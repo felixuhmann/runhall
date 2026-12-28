@@ -103,7 +103,8 @@ describe("the session that a turn goes on with", () => {
       milliseconds: 1,
       claim: 1,
     };
-    const content = "deviceId" in on ? { ...rest, ...on, session } : { ...rest, ...on };
+    const content =
+      "deviceId" in on ? { ...rest, ...on, session, refused: null } : { ...rest, ...on };
     return { position, event: { kind: "step", content } };
   };
   const stopped: Saved = {

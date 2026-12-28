@@ -122,6 +122,7 @@ const onDevice = (
     ...picked,
     harness: "scripted",
     session: null,
+    refused: null,
     instructions: 1,
     note: null,
     seen: 1_000_000,
@@ -679,6 +680,7 @@ describe("tool results saved after a step", () => {
         },
       ],
       waiting: [],
+      refused: null,
     },
   };
   it("pairs late receipts and a stopped call before the words that arrived in between", () => {

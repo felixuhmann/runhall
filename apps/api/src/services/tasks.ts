@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { requestContent, run as runContract, waitReason } from "@company/shared";
+import { isPlanPause, requestContent, run as runContract, waitReason } from "@company/shared";
 import { commandId, stoppedReceipt } from "../domain/computer.ts";
 import { freeName } from "../domain/file.ts";
 import { isForPerson, STOPPED, UNKNOWN } from "../domain/request.ts";
 import { attachedIn, replyOf } from "../domain/run.ts";
 import { stateOf } from "../domain/task.ts";
-import { isSamePayer } from "../domain/turn.ts";
+import { isOnDevice, isSamePayer } from "../domain/turn.ts";
 import type { Question, Reports } from "../domain/task.ts";
 import type { ThreadJob } from "../repositories/queue.ts";
 import { isWaiting, OPEN } from "../repositories/run-records.ts";
@@ -168,6 +168,32 @@ export async function questionsOf(
   return asked;
 }
 
+/**
+ * Why the plan or key of the caller does not work now, as one of these tasks found out: it was paused,
+ * or its answer was the last one that got through.
+ */
+async function refusalIn({ runs }: WorkspaceRecords, caller: string, group: Array<Task>) {
+  const own = (await runs.thread(caller))?.model;
+  for (const { waitingFor, conversationId, resultPosition } of group) {
+    if (!conversationId || !isOnDevice(own)) {
+      continue;
+    }
+    const model = (await runs.thread(conversationId))?.model;
+    if (!isOnDevice(model) || model.deviceId !== own.deviceId || model.harness !== own.harness) {
+      continue;
+    }
+    const last = resultPosition === null ? null : await runs.event(conversationId, resultPosition);
+    const reason =
+      last?.kind === "step" && "refused" in last.content
+        ? last.content.refused
+        : waitReason.nullable().parse(waitingFor);
+    if (isPlanPause(reason)) {
+      return reason;
+    }
+  }
+  return null;
+}
+
 /** Once no task of the group works. A question wakes the caller too, but only once. */
 async function wake(
   records: WorkspaceRecords,
@@ -188,7 +214,11 @@ async function wake(
       return;
     }
   }
-  const content: Reports = { done: [], waiting: [] };
+  const content: Reports = {
+    done: [],
+    waiting: [],
+    refused: await refusalIn(records, conversationId, group),
+  };
   for (const task of group) {
     const named = { taskId: task.id, title: task.title, agent: task.agentId };
     if (task.state === "waiting") {

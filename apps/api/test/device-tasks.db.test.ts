@@ -91,6 +91,15 @@ const untilTask = (who: Person, target: Target, expected: object, place = 0) =>
     },
     { timeout: 20_000 },
   );
+/** The caller had ended its answer, so it is complete until the results come. */
+const untilPaused = (who: Person, target: Target) =>
+  vi.waitFor(async () => {
+    const { run } = await read(who, target);
+    expect(run).toMatchObject({
+      status: "paused",
+      reason: { kind: "plan_failed", because: "extra_usage" },
+    });
+  });
 const resultsIn = async (who: Person, target: Target) =>
   (await read(who, target)).events.flatMap((event) => (event.kind === "results" ? [event] : []));
 const chosenIn = async ({ workspaceId, conversationId }: Target) => {
@@ -351,6 +360,95 @@ describe.concurrent("an answer that the plan no longer covers", () => {
       requests: [{ state: "open" }],
     });
     expect(begunOn(line)).toEqual([]);
+  });
+
+  it.each([
+    ["ends its turn", true],
+    ["has its turn ended by the coding tool", false],
+  ])(
+    "completes the task and pauses its caller before the next request, when it %s",
+    async (_, isLast) => {
+      const it = await desk();
+      const { mira, line } = it;
+      const { target, threads } = await handedOver(it, ["costs"]);
+      const task = await turnOf(line, threads[0]!);
+      task.say(2, paid);
+      task.say(3, { ...stepOf("They fell by 7%."), isLast });
+      if (!isLast) {
+        task.say(4, { ...paid, isOver: true });
+      }
+      await untilPaused(mira, target);
+      await untilTask(mira, target, { state: "complete" });
+      expect((await read(mira, threads[0]!)).run.status).toBe("complete");
+      expect(begunOn(line)).toEqual([]);
+      await say(mira, target, null);
+      const caller = await turnOf(line, target);
+      expect(JSON.stringify(caller.begin.prompt)).toContain("They fell by 7%.");
+      caller.say(2, stepOf("Costs fell."));
+      await untilRun(mira, target, "complete");
+      expect(await resultsIn(mira, target)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["was paid", false],
+    ["has paused its task", true],
+  ])("pauses the caller of several tasks when one of them %s", async (_, isPaused) => {
+    const it = await desk();
+    const { mira, line, company } = it;
+    const { target, threads } = await handedOver(it, ["May", "June"]);
+    const turns = [await line.begin(), await line.begin()];
+    const of = (place: number) =>
+      turns.find(({ begin }) => begin.conversationId === threads[place]?.conversationId);
+    of(0)?.say(2, { ...paid, isOver: isPaused });
+    if (!isPaused) {
+      of(0)?.say(3, stepOf("May was cheap."));
+    }
+    await untilTask(mira, target, { state: isPaused ? "waiting" : "complete" });
+    of(1)?.say(2, stepOf("June was dear."));
+    await untilPaused(mira, target);
+    expect(begunOn(line)).toEqual([]);
+    await goOnCompany(mira, target, company);
+    await untilRun(mira, target, "complete");
+    expect(await resultsIn(mira, target)).toHaveLength(1);
+    expect(begunOn(line)).toEqual([]);
+  });
+
+  it("also pauses a caller that is still at work", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Plan");
+    const caller = await line.begin();
+    caller.say(2, stepOf("", handOver(["costs"])));
+    await line.next("result");
+    const [open] = (await read(mira, target)).tasks;
+    const task = await turnOf(line, { workspaceId, conversationId: open?.conversationId ?? "" });
+    task.say(2, paid);
+    task.say(3, stepOf("They fell by 7%."));
+    await untilTask(mira, target, { state: "complete" });
+    await vi.waitFor(async () => expect(await resultsIn(mira, target)).toHaveLength(1));
+    caller.say(3, stepOf("I wait for them."));
+    await untilPaused(mira, target);
+    expect(begunOn(line)).toEqual([]);
+  });
+
+  it("does not hold up a caller that the company pays for by then", async () => {
+    const it = await desk();
+    const { mira, line, device, company } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    await turnOf(line, threads[0]!);
+    await loses(it);
+    await untilWaits(mira, threads[0]!);
+    await say(mira, target, "And then?");
+    await untilWaits(mira, target);
+    await goOnCompany(mira, target, company);
+    await untilRun(mira, target, "complete");
+    const task = await turnOf(await device.dial(), threads[0]!);
+    task.say(2, paid);
+    task.say(3, stepOf("They fell by 7%."));
+    await untilTask(mira, target, { state: "complete", open: false });
+    await untilRun(mira, target, "complete");
+    expect(await resultsIn(mira, target)).toHaveLength(1);
   });
 });
 

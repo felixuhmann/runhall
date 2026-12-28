@@ -212,6 +212,18 @@ describe("looking back on a device that does not go on", () => {
     },
   );
 
+  it("does not begin after an answer that was paid", async () => {
+    const it = await desk();
+    const target = await it.ask("Look");
+    const turn = await it.line.begin();
+    turn.say(2, stepOf("", search("a")));
+    await it.line.next("result");
+    turn.say(3, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false });
+    turn.say(4, stepOf("Costs fell."));
+    await untilRun(it.mira, target, "complete");
+    expect(await jobsOf(target)).toEqual([]);
+  });
+
   it("ends without a word when its person disconnects the device", async () => {
     const it = await desk();
     const { mira, workspaceId, deviceId, line } = it;

@@ -465,6 +465,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   work.tries = 0;
   const { text, spent } = outcome;
+  const refusal = work.turns.refusal();
   // A step on a device can come before another one without calling anything.
   const isAnswer = outcome.isAnswer && !(onDevice && work.turns.openOn());
   if (toSummarize) {
@@ -480,25 +481,33 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   work.isTooLong = false;
   work.withoutPicture = false;
-  const step = {
-    ...("deviceId" in spent ? { ...spent, session: work.turns.session() } : spent),
-    messages: outcome.messages,
-    instructions: instructions.version,
-    note: newestShown(saved, note?.revision ?? null),
-    seen: saved.at(-1)?.position ?? 0,
-    claim: claim.claim,
-  };
   const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
     const key = { agentId, userId: agent.forId };
+    // Nothing comes after it once the plan failed. A task then ends, and its caller pauses instead.
+    const isResult =
+      refusal !== null &&
+      outcome.isAnswer &&
+      (await records.tasks.of(job.conversationId))?.endedAt === null;
+    const refused = refusal && (await planFailed(records, job, refusal));
+    const step = {
+      ...("deviceId" in spent ? { ...spent, session: work.turns.session(), refused } : spent),
+      messages: outcome.messages,
+      instructions: instructions.version,
+      note: newestShown(saved, note?.revision ?? null),
+      seen: saved.at(-1)?.position ?? 0,
+      claim: claim.claim,
+    };
     const more = await transition(
       records,
       job.conversationId,
-      () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
+      () => records.runs.saveStep(claim, step, (isAnswer || isResult) && !isLast, key),
       (next) => next === false,
     );
     if (more === false) {
       await dropAllowed(records, claim);
-      await records.runs.lookBackLater(job, runtime.limits);
+      if (!refusal) {
+        await records.runs.lookBackLater(job, runtime.limits);
+      }
     }
     // Other threads of this person and agent share the usage row. Take it last.
     if (more !== null) {

@@ -230,6 +230,7 @@ PR 4 has shown two more, with a runner whose process was stopped for five minute
 - **Company content goes to a personal plan.** The person’s own privacy settings with Anthropic or OpenAI apply then, not a contract of the company.
 - **PR 2 changes how steps and threads are saved.** The migration converts no old rows.
 - **PR 2 lets the API and the worker share a turn.** Only the current claim may write, and every part has a number, so sending it twice changes nothing.
+- **Claude may ask once more than the limit on steps allows.** The last step of a run is a new turn without tools. If the step before it used Claude’s own tools, Claude goes on by itself, and its next request can go out before the stop arrives. Runhall uses nothing of that answer. We accept this.
 - **Claude could pick the wrong computer.** The instructions name both. PR 3 repeats the runs above with the real computer.
 - **The runner needs Node 22.** That is fine for engineers. The macOS app can remove it later.
 
