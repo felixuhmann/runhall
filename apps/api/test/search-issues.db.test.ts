@@ -128,10 +128,11 @@ describe.concurrent("search", () => {
     await ana.ask(endpoints.deleteComment, comment(other), null);
     await expect(issuesFor(workspaceId, "seconds")).resolves.toEqual(["Silent"]);
     await ana.ask(endpoints.editComment, comment(reason), { body: "It bakes rye bread." });
-    await expect(issuesFor(workspaceId, "seconds")).resolves.toEqual([]);
-    // By its meaning, the text that is left can still be the best there is.
+    // What is left can still be the closest in meaning, but the words of before are gone.
     await untilRead();
-    expect((await search(workspaceId, PARAPHRASE)).issues.map(words)).not.toContain(LATE.body);
+    for (const query of ["seconds", PARAPHRASE]) {
+      expect((await search(workspaceId, query)).issues.map(words)).not.toContain(LATE.body);
+    }
     await expect(issuesFor(workspaceId, "rye")).resolves.toEqual(["Silent"]);
     await ana.ask(endpoints.trashIssue, at(workspaceId, number), null);
     await expect(issuesFor(workspaceId, "rye")).resolves.toEqual([]);
