@@ -832,14 +832,6 @@ The [central workspace MCP gateway](../research/mcp-gateway.md) exposes the same
 
 The gateway is a workspace interface in the API. The web client uses ordinary HTTP endpoints and the harnesses use MCP. Both invoke the same authorized application services. A hosted worker can use the same gateway logic in process. Model requests go directly from the selected executor to its inference provider. Connecting a harness exposes workspace tools to it without making the harness available for remote execution.
 
-### Codex on the paired Mac
-
-Use [Codex App Server](../research/t3-codex.md) for private Codex sessions. Keep the selected workspace, member, device, provider profile and native thread bound together locally. The companion drives the child process over JSON-RPC on standard input and output. Configure the workspace MCP grant per thread. Map progress, questions, results and interruptions to the same Runhall events as Claude Code.
-
-Prioritize Sign in with ChatGPT for eligible local open-source use. Require explicit plan consent and keep credentials under the user’s control on the device. Access to the workspace and consent to spend a model allowance are independent. Never use built-in app-server authentication for a hosted or commercial service. Check the [provider conditions](../research/providers.md#openai) before enabling subscriptions in each distribution. Shared jobs always use workspace API credentials.
-
-Route a blocking question back to its live request. An asynchronous question may remain open while work continues. On answer, check the question revision, actor, current turn and payer before steering the active turn or starting a continuation. A cancelled or superseded question cannot restart work. Reconnecting to an existing session must never replay the last prompt or tool write.
-
 ### Claude Code on your own computer
 
 This is the third step of the [plan for devices](devices.md). `apps/runner/src/claude.ts` drives the installed, unmodified Claude Code through Anthropic’s Agent SDK, for **Only me** threads alone. It needs version 2.1.358 or newer.
@@ -873,6 +865,45 @@ flowchart LR
 **A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage, before the next request. Waiting for a computer that is off is the [next step](devices.md#implementation).
 
 An independently opened Claude Code client can also [use the gateway](../research/providers.md#using-claude-code-directly). Starting shared work creates a separate workspace job. Neither path supplies the server with a Claude login.
+
+### Codex on your own computer
+
+This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/codex.ts` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming and pauses are the same code, and `harnesses.test.ts` and `harnesses.db.test.ts` run the same cases with both.
+
+```mermaid
+flowchart LR
+    C[Codex, one process for each turn] -->|Runhall’s tools| Q[One queue in the runner]
+    C -->|its own tools| S{Does its sandbox stop it?}
+    S -->|no, it reads in the folder of the thread| Q
+    S -->|yes, it asks for paths or the network| K[Card, or the call that was allowed before] --> Q
+    Q -->|one step for each call, masked and cut| W[Worker]
+    C -->|a token for this turn| H[runhall token] --> L[(Login in the folder of the device)]
+```
+
+**One signs in for Runhall, and not with the login of Codex.** OpenAI [asks for that](https://developers.openai.com/codex/app-server/#auth-endpoints). The command on **Your devices** opens a page on the computer itself, with **Continue with ChatGPT** and a box for work in the background. The same command changes the account and signs out. Each device has its own login, in `chatgpt.sqlite` in its folder, which only the person can read. The runner, Codex and the sign-in take turns with it, because each refresh token works once. The server never gets it.
+
+**Codex fetches its token with a command.** `runhall token` gives out the token that is there. When Codex asks a second time in a turn, OpenAI refused that one, and the command renews it. The token is in no argument, setting or variable. The sandbox denies Codex the login, the key of the device and the program itself, also for a command that someone allowed.
+
+**The sandbox decides what needs a question.** Codex may read in the folder of the thread and nothing else. A command names the paths or the network that it needs, and the card shows them. **Allow** counts once, for exactly this call, and never for what a running command asks for later. A patch can change several files, and all of them must be as they were when the card was made. While a card waits, Codex hears at once that nothing was done, so that the turn can end.
+
+**Switched off**, each for one reason:
+
+- What the person set up for themselves: `AGENTS.md`, settings, skills, hooks, plugins, apps, memories and login shells. Claude Code does not load them here either. Codex gets a home of its own in the folder of the device.
+- Sub-agents, goals, sleeping and its own questions, because Runhall has its own way to hand on work, to ask and to go on later.
+- Terminals that one can type into, because a command ends with its turn.
+- Making pictures, because OpenAI does not have it with a ChatGPT plan.
+- Its own repeated requests, because they could run a call twice. Runhall tries again from the history.
+
+**What a person can notice:**
+
+- One signs in with ChatGPT, agrees to work in the background, and finds **Using ChatGPT plan** and **Manage usage** beside the picker. OpenAI asks for all of it.
+- A card says **Run** and **Change** as for Claude Code, but reading a file is a command such as `cat`. A card for several files lists each one.
+- A command can fail once before Codex asks for what it needs.
+- A pause for the limit names no time and can come from too many requests at once, because OpenAI does not say which it was. **Manage usage** comes before **Continue**.
+- Runhall cannot see whether credits that someone bought pay for a request. ChatGPT shows it.
+- Codex searches the web without asking, at OpenAI. Some models have no such search.
+- Codex shows its model about 10,000 tokens of a long result, unless the model asks for more.
+- After a change to the instructions or skills of the agent, the next turn begins a new session with the history from Runhall.
 
 ### Tool identity
 

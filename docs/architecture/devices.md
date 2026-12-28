@@ -1,6 +1,6 @@
 # MODEL-3, MODEL-6, MODEL-7, MODEL-8, MODEL-9, MODEL-11 · Agents on your own plan
 
-**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), PR 3, [Claude Code](README.md#claude-code-on-your-own-computer), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), PR 3, [Claude Code](README.md#claude-code-on-your-own-computer), PR 6, [Codex](README.md#codex-on-your-own-computer), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
 
 ```mermaid
 flowchart LR
@@ -21,14 +21,15 @@ flowchart LR
 
 Dashed boxes are new. Solid ones stay as they are.
 
-**Change.** In an **Only me** thread, an agent can think with your own Claude or ChatGPT plan. A small program on your computer, the runner, starts Claude Code or Codex there. Claude Code keeps its own instructions and tools and gets Runhall’s on top. The agent still does its work in its cloud computer, with the same tools, approvals and history. It touches your Mac only when you ask for that. Shared threads, agent versions, connected accounts and budgets are unchanged.
+**Change.** In an **Only me** thread, an agent can think with your own Claude or ChatGPT plan. A small program on your computer, the runner, starts Claude Code or Codex there. Both keep their own instructions and tools and get Runhall’s on top. The agent still does its work in its cloud computer, with the same tools, approvals and history. It touches your Mac only when you ask for that. Shared threads, agent versions, connected accounts and budgets are unchanged.
 
 ## What you see
 
 ```text
 Your devices  (behind your picture, next to Your usage)
 
-Mira’s MacBook          Online       Claude · Max plan     ChatGPT · not signed in     [Disconnect]
+Mira’s MacBook          Online       Claude · Max plan     Codex · not signed in       [Disconnect]
+                                     npx … runhall chatgpt <device>                     [Copy]
 Office Mac mini         Offline since 09:12                                            [Disconnect]
 
 Add a device:  npx --yes --package=https://runhall.example.com/api/runner/<version>.tgz
@@ -78,7 +79,8 @@ sequenceDiagram
 - One connection is for one person in one workspace. Run the command again for another workspace.
 - The runner starts with the computer and keeps it awake while an agent works. It runs on macOS and Linux, so an always-on Mac mini or your own server works the same way.
 - You sign in to Claude Code yourself, as you always do. Every way to sign in works, also an API key. Runhall never sees or stores that login and never puts it into the computer of an agent.
-- Before **Allow**, the page says that the thread also keeps what Claude reads and changes on this computer, on the server of this Runhall.
+- For Codex you run a second command on that computer. It opens a page there with **Continue with ChatGPT** and a box to agree to work while you are away. The login stays in the folder of the device.
+- Before **Allow**, the page says that the thread also keeps what the coding tool reads and changes on this computer, on the server of this Runhall.
 
 ## One turn
 
@@ -191,7 +193,7 @@ flowchart LR
 | 3   | Drive the installed Claude Code through Anthropic’s Agent SDK. Keep its instructions (`claude_code`) and tools and append Runhall’s instructions. Load Runhall’s tools when needed. Name Runhall with `CLAUDE_AGENT_SDK_CLIENT_APP`. Leave every way to sign in alone, and report who pays and the models. Send its permission questions to the thread. Save what it does on the Mac as steps, masked and cut. Show progress, resume sessions and stop. Pass the tool ID of Claude Code on, so a repeated call counts once | `apps/runner/src/{claude,tools,mac-steps}.ts` (new), `services/device-turns.ts`, `domain/run.ts`, `packages/shared/src/contracts.ts`, `components/chat/task-group.tsx`, `routes/devices.tsx`                                                                                                                    |
 | 4   | Add waiting for a device, the pauses for the limit and the sign-in, and **Continue on company server**                                                                                                                                                                                                                                                                                                                                                                                                                     | `packages/shared/src/contracts.ts`, `services/{runs,conversations,devices}.ts`, `repositories/run-records.ts`, `lib/messages.ts`, `components/chat/{thread,task-group}.tsx`                                                                                                                                     |
 | 5   | Tasks in an Only me thread take over the device, harness and model. Looking back uses the device too, never the company’s key. Pass on messages written while it works, and pictures of the screen                                                                                                                                                                                                                                                                                                                         | `services/{tasks,look-back,pictures,device-turns}.ts`, `apps/runner/src`                                                                                                                                                                                                                                        |
-| 6   | Add Codex through `codex app-server`, with Sign in with ChatGPT and a separate consent that names work in the background. Register as Runhall, with one lasting ID for each device. Keep the login only on the device, renew it and resume the thread. Show **Using ChatGPT plan** and **Manage usage**. Switch off what OpenAI does not support there, such as `tool_search`. Run it in its read-only sandbox                                                                                                             | `apps/runner/src/{codex,chatgpt-sign-in}.ts` (new), `routes/devices.tsx`                                                                                                                                                                                                                                        |
+| 6   | **Built.** Drive the installed Codex through `codex app-server`, as Claude Code is driven: its own instructions and tools, the same cards, history, Stop and resuming. Add Sign in with ChatGPT under the name Runhall, with a consent that names work in the background and one lasting ID for each device. Keep the login only on the device and renew it. Show **Using ChatGPT plan** and **Manage usage**                                                                                                              | `apps/runner/src/{codex,codex-items,app-server,chatgpt,chatgpt-sign-in}.ts` (new), `domain/mac.ts`, `routes/devices.tsx`, `components/chat-gpt.tsx` (new)                                                                                                                                                       |
 | 7   | **Built.** Add **Share with workspace** with preview, omissions and a request ID, so that pressing twice makes one copy                                                                                                                                                                                                                                                                                                                                                                                                    | `packages/shared/src/{contracts,endpoints}.ts`, `services/sharing.ts` (new), `repositories/run-records.ts`, `domain/run.ts`, `components/chat/{thread-bar,share-dialog}.tsx`                                                                                                                                    |
 
 Proposed names: `device`, `turn`, `turn_part`, `apps/runner`, `runhall connect`.
@@ -207,13 +209,13 @@ Proposed names: `device`, `turn`, `turn_part`, `apps/runner`, `runhall connect`.
 | Claude asks before it touches the Mac                         | Yes. It asked before creating a file and before reading outside its folder, and did nothing after a no. Reading in its folder did not ask                                                                  |
 | All these tools fit into a request                            | Yes. The first request has about 15,600 tokens with only our tools, 32,900 with Claude’s too, and 22,100 when ours load on demand. Later requests came almost fully from the cache                         |
 | Claude Code takes all our tools as they are                   | **No.** It silently dropped `tasks`, because its input is a choice between several forms. Wrapped in one object it was offered. PR 3 wraps such inputs and compares the offered tools with ours            |
-| Codex works with our tools                                    | Yes, with 0.180.0 and a stand-in for the model, without an account. Its shell can be switched off                                                                                                          |
-| Codex has no tools of its own                                 | **No.** It still offers `apply_patch` and its own helpers with everything switched off. The read-only sandbox refused to write a file                                                                      |
+| Codex works with our tools                                    | Yes, with 0.180.0 and a stand-in for the model, without an account. Its shell and its patches stay on                                                                                                      |
+| Codex asks before it touches the Mac                          | Yes, with a read-only sandbox. A command that names what it needs gets a card. One that does not fails, and nothing happens                                                                                |
 | An installation can serve the runner itself                   | Yes. `npx` started a package from a local address                                                                                                                                                          |
 
 PR 3 has shown three more: allowing a call on the Mac in a later turn, masking, and a key from a helper in the user’s own settings.
 
-**Not tried:** a runner and a server on two computers, a tool call of several minutes, a Mac that sleeps in the middle of a turn, and Sign in with ChatGPT. PR 4 and 6 have to show them.
+**Not tried:** a runner and a server on two computers, a tool call of several minutes, a Mac that sleeps in the middle of a turn, and Sign in with ChatGPT. PR 4 has to show the first three. Sign in with ChatGPT runs against a stand-in, and the founder tries it with an account.
 
 **Risks.**
 
@@ -221,14 +223,14 @@ PR 3 has shown three more: allowing a call on the Mac in a later turn, masking, 
 - **Parts of files from the Mac reach the Runhall server.** Only the person sees the thread, but whoever runs the server can open its database. Masking finds only known kinds of secrets.
 - **A page or a website could tell Claude to read the Mac.** Reading outside the folder of the thread always asks, and so does every change.
 - **OpenAI’s rules.** No request is needed. ChatGPT plan usage is [available to all open-source partners](https://developers.openai.com/siwc/quickstart), an app registers itself at the first sign-in, and T3 Code is one of the [listed examples](https://learn.chatgpt.com/docs/sign-in-with-chatgpt). We read “remotely hosted” as where the requests and the login are, because the [terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) ask for a runtime that only this user controls. That is the runner. The [form](https://openai.com/form/sign-in-with-chatgpt-interest/) is for paid or hosted apps, so managed hosting would need it.
-- **OpenAI’s DevKit cannot go into Runhall.** Its [license](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE) excludes use by or for a business. PR 6 writes the sign-in itself from the public documentation.
+- **OpenAI’s DevKit cannot go into Runhall.** Its [license](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE) excludes use by or for a business. PR 6 has a sign-in of its own, written from the public documentation.
 - **Anthropic can treat Runhall as a third-party app.** Then it asks for paid extra usage although the plan has room. The Hermes plugin also runs the unmodified Claude Code, and [people report this](https://github.com/NousResearch/hermes-official-plugins/issues/296) for it since November, on and off. The cause is not known. Anthropic’s [help page](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) says that third-party apps still draw from the plan “for now”, so this can also change by decision. PR 3 names Runhall openly through the SDK, never pretends to be something else, and pauses with this reason. Anthropic has not confirmed our reading here either, and the founder decided to go ahead without waiting.
 - **A plan may last shorter than expected.** Claude’s own tools make each request larger. How cached text counts towards a plan is not published. Someone [measured](https://github.com/anthropics/claude-code/issues/97074) that Claude Code uses about 1.8 times more of the 5-hour limit when a program drives it.
 - **Company content goes to a personal plan.** The person’s own privacy settings with Anthropic or OpenAI apply then, not a contract of the company.
 - **PR 2 changes how steps and threads are saved.** The migration converts no old rows.
 - **PR 2 lets the API and the worker share a turn.** Only the current claim may write, and every part has a number, so sending it twice changes nothing.
 - **Claude could pick the wrong computer.** The instructions name both. PR 3 repeats the runs above with the real computer.
-- **The runner needs Node 22.** That is fine for engineers. The macOS app can remove it later.
+- **The runner needs Node 22.13.** That is the first one with SQLite. That is fine for engineers. The macOS app can remove it later.
 
 ## Verification
 
@@ -256,7 +258,7 @@ Start each case with the baseline of the [verify-runhall](../../.agents/skills/v
 | 4   | Third-party app    | Let the harness report “Third-party apps now draw from your extra usage”                   | The thread pauses and names this reason, not a used up plan. **Continue on company server** is offered                                              |
 | 5   | Hand-off           | An agent hands work to another one in an Only me thread                                    | Both use the device. Spending stays the same                                                                                                        |
 | 5   | Long thread        | Work for more than 10 steps, then write while it works                                     | It looks back on the device, and follows the new message in the same turn                                                                           |
-| 6   | Codex              | Repeat the cases of PR 3 and ask it to use `apply_patch`                                   | Same results, and the file is refused                                                                                                               |
+| 6   | Codex              | Repeat the cases of PR 3 and ask it to use `apply_patch`                                   | Same results. The file on the Mac is changed after **Allow** and not before                                                                         |
 | 6   | ChatGPT plan       | Sign in, work past the renewal of the login, then turn the plan off for Runhall in ChatGPT | ChatGPT lists Runhall with its usage. The thread goes on after the renewal. Then it pauses with the reason. No token is in the database or the logs |
 | 7   | Share once         | Share, leave out one message and press twice                                               | One Shared thread without that message. The original stays private and unchanged                                                                    |
 | 7   | Not yet            | Share while it runs, waits or is paused                                                    | Not offered, and the API refuses                                                                                                                    |
@@ -284,7 +286,7 @@ Every PR ends with this list.
 - [x] PR 1: [MODEL-6](../requirements/providers.md#model-6-pair-an-execution-environment) keeps its ID. One signs in first, and the code only confirms the computer. Update Execution environments in the [architecture](README.md#execution-environments), the setup in the root README, [PROTOTYPE](../PROTOTYPE.md) and the verification file `accounts`, with a new one for devices.
 - [x] PR 3: “Claude Code on your own computer” in the architecture replaces “on the paired Mac”. The setup in the root README and the verification file `devices`.
 - [ ] PRs 2 to 5: MODEL-3, MODEL-7, MODEL-8 and MODEL-9, [agent runs](agent-runs.md), “Shared thread state” in the architecture, [DIRECTION](../DIRECTION.md), [NON_FUNCTIONAL](../NON_FUNCTIONAL.md) and the verification files `agents`, `conversations`, `models` and `spending`.
-- [ ] PR 6: “Codex on the paired Mac” in the architecture and the [notes on Codex](../research/t3-codex.md), if the version behaves differently.
+- [x] PR 6: “Codex on your own computer” in the architecture replaces “on the paired Mac”. The [notes on Codex](../research/t3-codex.md), the setup in the root README and the verification file `devices`.
 - [x] PR 7: [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation), “Share after a private run” in the architecture and the verification file `conversations`.
 - [ ] Leave older notes and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
 - [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed verification files and attach the results.

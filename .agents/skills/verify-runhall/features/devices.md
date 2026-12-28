@@ -20,7 +20,10 @@ A person connects their own computer to a workspace with a command, a link and a
 - `last` starts the next Only me thread with this agent on the same model.
 - `free` adds nothing to Spending.
 - `claude` says under each device who pays for Claude Code there: a plan, an API key or a cloud account. It also says when Claude Code is missing, too old or not signed in.
-- `mac` asks with a card before Claude Code changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder when it is another one.
+- `codex` says under each device whether Codex uses the ChatGPT plan, and shows the command that signs in or out. It also says when Codex is missing or too old.
+- `chatgpt` signs in on a page of the computer itself, with a box for work in the background, and offers to sign out there.
+- `usage` names the ChatGPT plan by the picker while a thread uses Codex, and links to ChatGPT’s page about usage. A pause for the limit has the same link.
+- `mac` asks with a card before Claude Code or Codex changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder when it is another one.
 - `mac-history` keeps each call on the computer with its result under **Worked on your own computer**, with keys masked and long text cut.
 - `mac-stop` ends a command there and says that a part of it may have been done.
 - `plan` pauses with the reason when the plan or key does not work.
@@ -68,6 +71,9 @@ allow() { # person on the page of the link, code
 - **Free.** **Spending** has nothing of these threads. The same question on a model of the workspace adds its cost.
 - **Lost.** Disconnect `desk` during `slow-researcher`. The thread pauses and asks for another model. Pick one of the workspace and choose `Continue`.
 - **Claude Code.** `e2e/devices.spec.ts` drives it without an account, against a stand-in for Anthropic’s API. By hand it needs the person’s own Claude Code, so ask them first, keep the turns short and use a small model. Run the command of **Your devices** yourself with `--foreground`, the real `HOME` and a `RUNHALL_HOME` below `.local/verify/runners/<name>`. `app runner` gives the computer a home of its own, where nobody is signed in.
+- **Codex.** Run `app runner codex --codex`, and connect it as Sam like the others. It has the real Codex and a stand-in for OpenAI, so it needs no account. **Your devices** says `Codex · not signed in` with a command. Take the ID at the end of that command and run `app runner codex --sign-in <ID>`. Open its link as Sam. Without the box, the page does not go on. With it, `Continue with ChatGPT` ends with `You’re using your ChatGPT plan`, and the device says `Using ChatGPT plan`.
+- **Work with Codex.** In an Only me thread pick `GPT-6.2 Sol` and send anything. A card has the text of `offer.txt` with a masked password. After `Allow once` the file exists below `.local/verify/runners/codex/runhall/devices`. The next message pauses with `ChatGPT takes no more requests`, and `Manage usage` stands before `Continue`.
+- **A real ChatGPT plan** needs the person themselves. Never sign in for them.
 - **Who pays.** **Your devices** and the picker name the plan. For a key, connect a second computer with a temporary `HOME` that has a dummy key in `.claude/settings.json`. Both name the key, and a question pauses with `Claude could not sign in on this device`. **Spending** stays empty.
 - **Right computer.** Ask for a script and its output without naming the Mac. The file is in the computer of the agent, and the folder of the thread below `RUNHALL_HOME` is empty.
 - **Change on the Mac.** Put a file into that folder and ask to change it there. The card shows the old and the new text. After `Don’t allow` the file is the same. Ask again, choose `Allow once`, and it changed once.
