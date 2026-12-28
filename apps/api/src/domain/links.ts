@@ -12,6 +12,7 @@ interface Here {
 
 const UUID = String.raw`[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}`;
 const pageAddress = new RegExp(`^page:(${UUID})$`, "iu");
+const issuePath = new RegExp(String.raw`^/w/(${UUID})/issues/\d+/?$`, "iu");
 const brainPath = new RegExp(`^/w/(${UUID})/brain/(${UUID})/?$`, "iu");
 
 const decoded = (path: string) => {
@@ -24,7 +25,7 @@ const decoded = (path: string) => {
 
 /**
  * The page behind an address, or null when it leads anywhere else in this installation. Undefined
- * for an address outside.
+ * for an address outside, and for an issue, which everyone here can read.
  */
 function pageAt(address: string, { baseUrl, workspaceId }: Here): string | null | undefined {
   if (/^page:/iu.test(address)) {
@@ -41,6 +42,9 @@ function pageAt(address: string, { baseUrl, workspaceId }: Here): string | null 
   const [, workspace, page] = brainPath.exec(path) ?? [];
   if (page) {
     return workspace?.toLowerCase() === workspaceId ? page.toLowerCase() : null;
+  }
+  if (issuePath.exec(path)?.[1]?.toLowerCase() === workspaceId) {
+    return undefined;
   }
   // `report.csv` is a file somewhere, although it reads like an address here.
   const isHere = URL.canParse(address) || /^[/\\]/u.test(address);
@@ -97,8 +101,8 @@ const REMOVED = "(link removed)";
 const TOO_COMPLEX = "(This message was left out, because its links could not be checked.)";
 
 /**
- * Takes every link into this installation out of a text, with its words, unless it leads to a page
- * that `isOpen` lets through. The words are often the title of the page.
+ * Takes every link into this installation out of a text, with its words, unless it leads to an
+ * issue or to a page that `isOpen` lets through. The words are often the title of the page.
  */
 export function withoutClosedLinks(
   written: string,

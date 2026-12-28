@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { mentionedIn, replaceMentions } from "./mentions.ts";
+import { mentionedIn, replaceMentions, withNames } from "./mentions.ts";
 
 const [ana, sam] = ["0198f0aa-0000-7000-8000-00000000000a", "0198f0aa-0000-7000-8000-00000000000b"];
 
@@ -15,5 +15,10 @@ it("puts something else in place of each", () => {
     [sam, "Sam"],
   ]);
   const body = `<person:${ana.toUpperCase()}>, ask <person:${sam}>.`;
-  expect(replaceMentions(body, (id) => `@${names.get(id)}`)).toBe("@Ana $& Co, ask @Sam.");
+  expect(replaceMentions(body, (kind, id) => `${kind} ${names.get(id)}`)).toBe(
+    "person Ana $& Co, ask person Sam.",
+  );
+  expect(withNames(body, (id) => names.get(id))).toBe("@Ana $& Co, ask @Sam.");
+  names.delete(ana);
+  expect(withNames(body, (id) => names.get(id))).toBe(`<person:${ana.toUpperCase()}>, ask @Sam.`);
 });

@@ -10,7 +10,10 @@ import {
   issueStatus,
   issueView,
   matches,
+  partOf,
   positionBetween,
+  priorityName,
+  statusName,
   todayIn,
 } from "@company/shared";
 import type {
@@ -25,8 +28,6 @@ import type {
   IssueLayout,
   IssueList,
   IssueOrder,
-  IssuePriority,
-  IssueStatus,
   IssueSummary,
   IssueView,
   Looker,
@@ -44,28 +45,8 @@ import {
 import type { inferParserType } from "nuqs";
 import { codeOf } from "./api.ts";
 import { explain } from "./messages.ts";
-
-export const statusName: Record<IssueStatus, string> = {
-  backlog: "Backlog",
-  todo: "To do",
-  in_progress: "In progress",
-  in_review: "In review",
-  done: "Done",
-  canceled: "Canceled",
-  duplicate: "Duplicate",
-};
-
-export const priorityName: Record<IssuePriority, string> = {
-  none: "No priority",
-  urgent: "Urgent",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-};
-
-export const NOBODY = "No assignee";
-
-export const NO_LABEL = "No label";
+import { addressIn } from "./pages.ts";
+import type { Here } from "./pages.ts";
 
 export const viewName: Record<IssueView | "trash", string> = {
   mine: "My issues",
@@ -90,12 +71,6 @@ export const orderName: Record<IssueOrder, string> = {
 };
 
 export const layoutName: Record<IssueLayout, string> = { list: "List", board: "Board" };
-
-export const dueName: Record<"overdue" | "week" | "none", string> = {
-  overdue: "Overdue",
-  week: "Due this week",
-  none: "No due day",
-};
 
 /** Leaves out what the schema does not know, so that a changed address opens all the same. */
 const listOf = <Value extends string>(schema: {
@@ -131,6 +106,17 @@ export const issuesPath = (workspaceId: string, shown: Partial<IssueAddress> = {
 /** Only the number, so that a link outlives a change of the prefix. */
 export const issuePath = (workspaceId: string, number: number, shown: Partial<IssueAddress> = {}) =>
   withAddress(`/w/${workspaceId}/issues/${number}`, shown);
+
+const issueLink = /^issue:([1-9]\d{0,8})$/iu;
+/** The number of the issue a Markdown address points to, or undefined for any other address. */
+export const linkedIssue = (address: string) => {
+  const digits = issueLink.exec(address)?.[1];
+  return digits === undefined ? undefined : Number(digits);
+};
+
+/** The number when the whole text is the address of an issue in the workspace that is open. */
+export const pastedIssue = (text: string, here: Here) =>
+  linkedIssue(`issue:${addressIn("issues", text, here)}`);
 
 /** An issue that was opened from Trash stands among the active ones. */
 export const viewOf = ({ view }: IssueAddress): IssueView => (view === "trash" ? "active" : view);
@@ -273,6 +259,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
   return {
     cursor: answer.cursor,
     all: true,
+    issuePrefix: answer.issuePrefix,
     issues: [...issues.values()].toSorted((one, other) => other.number - one.number),
     gone: [],
     labels: answer.labels,
@@ -354,9 +341,6 @@ export function describeActivity(line: IssueEvent, isShort = false): string {
       return `${who} restored it from Trash`;
   }
 }
-
-/** What a change is about. A place is never refused by itself. */
-const partOf = (input: ChangeIssueInput) => (input.property === "position" ? input.change : input);
 
 /** Why a change was not saved. What someone else did instead comes from the newest line about it. */
 export function describeRefusal(

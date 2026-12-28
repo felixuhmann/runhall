@@ -1,6 +1,9 @@
 import { replaceMentions } from "@company/shared";
 import type { Issue, IssueComment } from "@company/shared";
+import { issuePath, linkedIssue, pastedIssue } from "./issues.ts";
 import { formDraft } from "./leaving.ts";
+import { linkedPageId, pagePath, pastedPage } from "./pages.ts";
+import type { Here } from "./pages.ts";
 
 export interface Named {
   userId: string;
@@ -109,8 +112,32 @@ export function toTyped(
     return { userId, words: member ? wordsFor(member, people) : `@${name}` };
   });
   const words = new Map(mentions.map((it) => [it.userId, it.words]));
-  return { text: replaceMentions(body ?? "", (userId) => words.get(userId) ?? ""), mentions };
+  return { text: replaceMentions(body ?? "", (_, userId) => words.get(userId)), mentions };
 }
+
+/**
+ * Each address of an issue or a page of this workspace as a link that says what it is called now.
+ * Code and what is a link already are found too, and stay as they are.
+ */
+export const withLinks = (text: string, here: Here): string =>
+  text.replaceAll(
+    /(`+).*?\1|<[^\s<>]*>|https?:\/\/[^\s()<>`]*[^\s!"'()*,.:;<>?_`]/gsu,
+    (address) => {
+      const [number, pageId] = [pastedIssue(address, here), pastedPage(address, here)];
+      return number ? `<issue:${number}>` : pageId ? `<page:${pageId}>` : address;
+    },
+  );
+
+/** The same links as addresses, for a box without them. Code stays as it is here too. */
+export const withAddresses = (text: string, workspaceId: string, { origin }: Here): string =>
+  text.replaceAll(/(`+).*?\1|<([^\s<>]+)>/gsu, (written, _, link: string = "") => {
+    const [number, pageId] = [linkedIssue(link), linkedPageId(link)];
+    return number
+      ? origin + issuePath(workspaceId, number)
+      : pageId
+        ? origin + pagePath(workspaceId, pageId)
+        : written;
+  });
 
 export const commentsIn = ({ activity }: Pick<Issue, "activity">): Array<IssueComment> =>
   activity.flatMap((line) => (line.kind === "comment" ? [line, ...line.replies] : []));

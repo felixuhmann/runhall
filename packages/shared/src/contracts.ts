@@ -114,7 +114,7 @@ export const joinPreview = z.object({
 /** A page in Trash can be restored for this long. The database applies the same limit. */
 export const TRASH_DAYS = 30;
 export const PAGE_BODY_LENGTH = 100_000;
-/** How many pages one search returns. */
+/** How many pages, issues and threads one search returns, of each. */
 export const SEARCH_LIMIT = 20;
 
 /** Control characters and halves of characters, which PostgreSQL cannot store or would replace. */
@@ -218,7 +218,7 @@ export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() }
 export const pageRevisionSummary = pageEdit.extend({ number: z.int(), title: z.string() });
 export const pageRevision = pageRevisionSummary.extend({ body: z.string() });
 /** The words around a hit, in segments. */
-const snippet = z.array(z.object({ text: z.string(), hit: z.boolean() }));
+export const snippet = z.array(z.object({ text: z.string(), hit: z.boolean() }));
 export const pageMatch = z.object({
   id,
   title: z.string(),
@@ -511,6 +511,8 @@ export const sayInput = z
 export const stopInput = z.object({ runId: id });
 
 const threadName = z.object({ id, title: z.string(), agentId: id });
+/** As it was when an agent saw or saved it. */
+export const issueName = z.object({ number: z.int(), key: z.string(), title: z.string() });
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
@@ -530,6 +532,14 @@ export const lookup = z.discriminatedUnion("kind", [
     hasMore: z.boolean(),
   }),
   z.object({ kind: z.literal("thread"), thread: threadName.nullable(), isDone: z.boolean() }),
+  /** `query` is null when it asked for no words. `filter` is what else has to fit, in words. */
+  z.object({
+    kind: z.literal("issues"),
+    query: z.string().nullable(),
+    filter: z.array(z.string()),
+    found: z.int().nullable(),
+  }),
+  z.object({ kind: z.literal("issue"), issue: issueName.nullable(), isDone: z.boolean() }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
   z.object({
     kind: z.literal("skill"),
@@ -590,6 +600,13 @@ export const change = z.discriminatedUnion("kind", [
     isNew: z.boolean(),
     /** With who could open it when it was saved. */
     page: z.object({ id, title: z.string(), readers: readerNames }).nullable(),
+  }),
+  /** `issue` is null when nothing was saved. The words say what was, or why not. */
+  z.object({
+    kind: z.literal("issue"),
+    did: z.enum(["created", "changed", "commented"]),
+    text: z.string(),
+    issue: issueName.nullable(),
   }),
   /** Null when nothing was sent. `isNew` for one that it started. */
   z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),
@@ -1092,12 +1109,6 @@ export const threadMatch = z.object({
   /** Whether an agent handed it over. */
   isTask: z.boolean(),
 });
-/** The best match first in each list. */
-export const searchResults = z.object({
-  pages: z.array(pageMatch),
-  threads: z.array(threadMatch),
-});
-
 /** What each lookup of one step gave the model, or one change, as Markdown, in the order of the lookups. */
 export const stepResults = z.object({ results: z.array(z.string()) });
 
@@ -1166,7 +1177,6 @@ export type TrashedPage = z.infer<typeof trashedPage>;
 export type PageRevisionSummary = z.infer<typeof pageRevisionSummary>;
 export type PageRevision = z.infer<typeof pageRevision>;
 export type PageMatch = z.infer<typeof pageMatch>;
-export type SearchResults = z.infer<typeof searchResults>;
 
 export type PageEdit = z.infer<typeof pageEdit>;
 export type AgentChange = z.infer<typeof agentChange>;

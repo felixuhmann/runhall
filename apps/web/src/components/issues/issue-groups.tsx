@@ -1,4 +1,11 @@
-import { issuePriority, issueStatus } from "@company/shared";
+import {
+  NOBODY,
+  NO_LABEL,
+  issuePriority,
+  issueStatus,
+  priorityName,
+  statusName,
+} from "@company/shared";
 import type { ArrangedGroup, IssueGroup } from "@company/shared";
 import { cn } from "cn";
 import { Plus, Tag } from "lucide-react";
@@ -6,7 +13,6 @@ import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icon
 import { IssueCard, Row, ShowMore } from "@/components/issues/issue-item";
 import type { Items } from "@/components/issues/issue-item";
 import { Button } from "@/components/ui/button";
-import { NOBODY, NO_LABEL, priorityName, statusName } from "@/lib/issues";
 
 interface Props {
   groups: Array<ArrangedGroup>;

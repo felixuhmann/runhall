@@ -25,6 +25,7 @@ import { RequestCard } from "@/components/chat/request-card";
 import { ComputerSpace } from "@/components/computer-panel";
 import { EmptyState, ErrorText } from "@/components/feedback";
 import { AuthorFace } from "@/components/author";
+import { Markdown } from "@/components/markdown";
 import { AgentFace } from "@/components/names";
 import { Screen } from "@/components/screen";
 import { ThreadDialog } from "@/components/thread-forms";
@@ -357,6 +358,7 @@ function NewsOfIssue({ inbox, number }: { inbox: Entries; number: number }) {
 }
 
 function IssueItem({ item }: { item: IssueNewsItem }) {
+  const { workspace } = useShell();
   return (
     <li className="flex items-start gap-3 rounded-xl border p-4 text-sm leading-relaxed">
       <AuthorFace by={item.by} />
@@ -365,7 +367,12 @@ function IssueItem({ item }: { item: IssueNewsItem }) {
           <span className="font-medium">{describeIssueItem(item)}</span>{" "}
           <span className="text-xs text-muted-foreground">· {formatAgo(item.at)}</span>
         </p>
-        {item.kind === "comment" ? <p className="whitespace-pre-line">{item.text}</p> : null}
+        {item.kind === "comment" ? (
+          // A few lines, and all of it once the keyboard reaches a link, which could be a hidden one.
+          <div className="line-clamp-6 max-h-44 mask-b-from-38 mask-b-to-44 has-focus-visible:line-clamp-none has-focus-visible:max-h-none has-focus-visible:mask-none">
+            <Markdown workspaceId={workspace.id} text={item.text} />
+          </div>
+        ) : null}
       </div>
     </li>
   );

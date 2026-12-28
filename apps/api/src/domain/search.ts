@@ -55,12 +55,15 @@ export type Snippet = Array<{ text: string; hit: boolean }>;
 const plain = (markdown: string) =>
   markdown
     .replaceAll(/!?\[([^\][\n]*)\]\([^()\s]*\)/gu, "$1")
-    .replaceAll(/^#{1,6} |^\|[\s|:-]+\|$|\*\*|`|<page:[^>\n]*>/gmu, "")
+    .replaceAll(/^#{1,6} |^\|[\s|:-]+\|$|\*\*|`|<(?:page|issue):[^>\n]*>/gmu, "")
     .replaceAll(/\s+/gu, " ")
     .trim();
 
 /** How much before the first hit is shown. */
 const BEFORE = 60;
+
+/** For a regular expression that finds the text as it is written. */
+export const literal = (text: string) => text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
 
 /** The part of a passage with the most of the found words, which are marked in it. */
 export function snippetOf(passage: string, found: Array<string>, length: number): Snippet {
@@ -68,7 +71,7 @@ export function snippetOf(passage: string, found: Array<string>, length: number)
   const words = found
     .flatMap((word) => word.match(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/su)?.[0] ?? [])
     .toSorted((a, b) => b.length - a.length)
-    .map((word) => word.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`));
+    .map(literal);
   const hits =
     words.length === 0
       ? []

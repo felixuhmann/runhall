@@ -9,6 +9,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
 import { CALLOUT_KINDS, calloutAttributes } from "@/lib/callouts";
 import type { CalloutKind } from "@/lib/callouts";
+import { linkedIssue } from "@/lib/issues";
 import { isOutside, linkedPageId } from "@/lib/pages";
 
 const known = createLowlight(common);
@@ -24,6 +25,7 @@ export type Attributes = {
   alt?: string;
   checked?: boolean;
   href?: string;
+  issueNumber?: number;
   kind?: CalloutKind;
   language?: string | null;
   level?: 1 | 2 | 3 | 4 | 5 | 6;
@@ -105,26 +107,40 @@ const Image = Node.create({
   },
 });
 
-/** A link that shows the title of its page. In Markdown it has no words, as in `<page:ID>`. */
-export const PageLink = Node.create({
-  name: "pageLink",
-  group: "inline",
-  inline: true,
-  atom: true,
-  addAttributes: () => ({ pageId: { default: "" } }),
-  parseHTML: () => [
-    {
-      tag: "a[data-page]",
-      priority: 60,
-      getAttrs: ({ dataset }) => ({ pageId: dataset.page }),
-    },
-  ],
-  renderHTML: ({ node }) => {
-    const { pageId = "" } = attributesOf(node);
-    return ["a", { "data-page": pageId, href: `page:${pageId}` }, `page:${pageId}`];
-  },
-  renderText: ({ node }) => `page:${attributesOf(node).pageId}`,
-});
+/** The address of a link without words of its own, and null for any other node. */
+export function addressOf(node: { readonly attrs: Attributes }): string | null {
+  const { pageId, issueNumber } = attributesOf(node);
+  return pageId ? `page:${pageId}` : issueNumber ? `issue:${issueNumber}` : null;
+}
+
+/** A link that shows what its target is called now. In Markdown it has no words, as in `<page:ID>`. */
+const liveLink = (
+  kind: "page" | "issue",
+  attribute: "pageId" | "issueNumber",
+  read: (value: string) => string | number,
+) =>
+  Node.create({
+    name: `${kind}Link`,
+    group: "inline",
+    inline: true,
+    atom: true,
+    addAttributes: () => ({ [attribute]: { default: "" } }),
+    parseHTML: () => [
+      {
+        tag: `a[data-${kind}]`,
+        priority: 60,
+        getAttrs: ({ dataset }) => ({ [attribute]: read(dataset[kind] ?? "") }),
+      },
+    ],
+    renderHTML: ({ node }) => [
+      "a",
+      { [`data-${kind}`]: attributesOf(node)[attribute], href: addressOf(node) },
+      addressOf(node) ?? "",
+    ],
+    renderText: ({ node }) => addressOf(node) ?? "",
+  });
+export const PageLink = liveLink("page", "pageId", String);
+export const IssueLink = liveLink("issue", "issueNumber", Number);
 
 export const pageLink = (pageId: string) => [
   { type: "pageLink", attrs: { pageId } },
@@ -210,7 +226,7 @@ const oneLine = <Options>(cell: Node<Options>) =>
   });
 
 export const canLink = (address: string) =>
-  isOutside(address) || linkedPageId(address) !== undefined;
+  isOutside(address) || linkedPageId(address) !== undefined || linkedIssue(address) !== undefined;
 
 export const schemaExtensions: Extensions = [
   StarterKit.configure({
@@ -239,6 +255,7 @@ export const schemaExtensions: Extensions = [
   Callout,
   Image,
   PageLink,
+  IssueLink,
   written("writtenBlock", "div"),
   written("writtenInline", "span"),
 ];

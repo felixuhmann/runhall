@@ -3,6 +3,7 @@ import type { SearchResults } from "@company/shared";
 import { namedBy, writerOf } from "../domain/run.ts";
 import { snippetOf } from "../domain/search.ts";
 import { enter } from "./gate.ts";
+import { searchIssues } from "./issues.ts";
 import { searchPages } from "./pages.ts";
 import { wantedBy } from "./passages.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -19,8 +20,12 @@ export async function search(
 ): Promise<SearchResults> {
   const userId = actor.id;
   const wanted = await wantedBy(runtime, query);
-  const [pages, threads] = await Promise.all([
+  const [pages, { issuePrefix, issues }, threads] = await Promise.all([
     searchPages(runtime, { userId }, workspaceId, wanted, SNIPPET_LENGTH),
+    enter(runtime.database, { userId, workspaceId }, async (entry) => ({
+      ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
+      issuePrefix: entry.workspace.issuePrefix,
+    })),
     enter(runtime.database, { userId, workspaceId }, async ({ records }) => {
       const found = await records.search.threads(wanted, SEARCH_LIMIT);
       const names = await records.runs.names(found.flatMap(({ hit }) => namedBy(hit?.copied)));
@@ -32,6 +37,8 @@ export async function search(
   ]);
   return {
     pages,
+    issuePrefix,
+    issues,
     threads: threads.map(({ id, title, agent, handedOverBy, hit, copiedFrom }) => ({
       id,
       title,

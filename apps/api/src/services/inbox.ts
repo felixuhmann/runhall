@@ -1,4 +1,4 @@
-import { inboxNews, issueNews, NEWS_LIMIT, replaceMentions } from "@company/shared";
+import { inboxNews, issueNews, NEWS_LIMIT, withNames } from "@company/shared";
 import type { Inbox, InboxNews, InboxRequest, IssueNews, ReadInput } from "@company/shared";
 import type { IssueNewsRow } from "../repositories/comment-records.ts";
 import type { NewsRow } from "../repositories/inbox-records.ts";
@@ -17,14 +17,14 @@ function toNews(rows: Array<NewsRow>): Array<InboxNews> {
   );
 }
 
-const EXCERPT_LENGTH = 280;
-/** How a comment begins. */
-const excerpt = (body: string, nameOf: (id: string) => string) => {
-  const text = replaceMentions(body, (id) => `@${nameOf(id)}`);
-  return text.length > EXCERPT_LENGTH
-    ? `${text.slice(0, EXCERPT_LENGTH).toWellFormed().trimEnd()}…`
+/** How a long comment begins. The inbox shows a few lines, so what the cut breaks is out of sight. */
+const beginningOf = (text: string) =>
+  text.length > 2000
+    ? text
+        .slice(0, 2000)
+        .replace(/\s\S*$/u, "")
+        .toWellFormed()
     : text;
-};
 
 function toIssueNews(rows: Array<IssueNewsRow>, nameOf: (id: string) => string): Array<IssueNews> {
   const byIssue = Map.groupBy(rows, ({ issue }) => issue.id);
@@ -34,7 +34,7 @@ function toIssueNews(rows: Array<IssueNewsRow>, nameOf: (id: string) => string):
       items: items.map(({ body, at, ...item }) => ({
         ...item,
         at: at.toISOString(),
-        text: excerpt(body ?? "", nameOf),
+        text: beginningOf(withNames(body ?? "", nameOf)),
       })),
     }),
   );

@@ -9,13 +9,13 @@ import { Confirm } from "@/components/confirm";
 import { CommentBox } from "@/components/issues/comment-box";
 import { ErrorText, Loading } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
-import { AuthorFace } from "@/components/author";
+import { AuthorFace, ThreadLink } from "@/components/author";
 import { RowMenu } from "@/components/row-menu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { toTyped } from "@/lib/comments";
+import { toTyped, withAddresses } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { explain, formatAgo, formatInstant } from "@/lib/messages";
 import { peopleQuery, useIssueSave } from "@/lib/queries";
@@ -95,11 +95,12 @@ export function Box({
       </div>
     );
   }
+  const { text, mentions } = toTyped(comment, people.data.members);
   return (
     <CommentBox
       {...shared}
       isFocused
-      start={{ id, ...toTyped(comment, people.data.members) }}
+      start={{ id, text: withAddresses(text, workspace.id, location), mentions }}
       label="Your comment"
       icon={Save}
       action="Save"
@@ -122,7 +123,7 @@ export function Comment({
 }) {
   const { me, workspace } = useShell();
   const article = useRef<HTMLElement>(null);
-  const { by, at, body, editedAt, mentions } = comment;
+  const { by, at, body, editedAt, mentions, thread } = comment;
   const { open, setOpen } = boxes;
   const boxOf = (kind: OpenBox["kind"]) =>
     open.find((box) => box.kind === kind && box.comment.id === comment.id);
@@ -163,6 +164,12 @@ export function Comment({
                 {formatAgo(at)}
               </time>
               {editedAt ? <span title={formatInstant(editedAt)}> · Edited</span> : null}
+              {thread ? (
+                <>
+                  {" · "}
+                  <ThreadLink thread={thread} />
+                </>
+              ) : null}
             </p>
             {comment.authorId === me.user.id && !editing ? (
               <OwnMenu

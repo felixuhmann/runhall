@@ -576,7 +576,9 @@ describe("a function that reads past the policies", () => {
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
       { name: "hold_devices", callers: ["company_app"] },
+      { name: "index_comment", callers: null },
       { name: "index_event", callers: null },
+      { name: "index_issue", callers: null },
       { name: "index_page", callers: null },
       { name: "index_title", callers: null },
       { name: "is_creating_agent", callers: ["company_app"] },
@@ -1168,6 +1170,7 @@ const issueCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
     issues: await tx.issue.count({ where: { id } }),
     texts: await tx.issueRevision.count({ where: { issueId: id } }),
     events: await tx.workEvent.count({ where: { issueId: id } }),
+    passages: await tx.passage.count({ where: { issueId: id } }),
     comments: await tx.issueComment.count({ where: { issueId: id } }),
     followers: await tx.issueFollower.count({ where: { issueId: id } }),
   }));
@@ -1184,11 +1187,12 @@ const storedOfIssue = (issueId: string) =>
     await tx.workEvent.count({ where: { issueId } }),
     await tx.issueComment.count({ where: { issueId } }),
     await tx.issueFollower.count({ where: { issueId } }),
+    await tx.passage.count({ where: { issueId } }),
   ]);
 
 describe("an issue", () => {
-  const all = { issues: 1, texts: 1, events: 1, comments: 1, followers: 1 };
-  const none = { issues: 0, texts: 0, events: 0, comments: 0, followers: 0 };
+  const all = { issues: 1, texts: 1, events: 1, comments: 1, followers: 1, passages: 2 };
+  const none = { issues: 0, texts: 0, events: 0, comments: 0, followers: 0, passages: 0 };
   let ana: string;
 
   beforeAll(async () => {
@@ -1334,8 +1338,8 @@ describe("an issue", () => {
     await expect(issueCounts(inForma(mira), recent)).resolves.toEqual(all);
     await expect(issueCounts(inForma(mira), id)).resolves.toEqual(none);
     await db.$queryRaw`SELECT purge_expired_issues()::text`;
-    await expect(storedOfIssue(id)).resolves.toEqual([0, 0, 0, 0, 0]);
-    await expect(storedOfIssue(recent)).resolves.toEqual([1, 1, 1, 1, 1]);
+    await expect(storedOfIssue(id)).resolves.toEqual([0, 0, 0, 0, 0, 0]);
+    await expect(storedOfIssue(recent)).resolves.toEqual([1, 1, 1, 1, 1, 2]);
   });
 
   it("goes with its workspace, in one statement", async () => {
@@ -1773,22 +1777,27 @@ describe("an agent", () => {
   });
 });
 
-type Of = { threadId: string } | { pageId: string };
+type Of = { threadId: string } | { pageId: string } | { issueId: string };
 const passagesOf = (scope: Parameters<typeof inScope>[1], of: Of) =>
   inScope(db, scope, (tx) =>
     tx.passage.findMany({
-      where: "pageId" in of ? of : { conversationId: of.threadId },
+      where: "threadId" in of ? { conversationId: of.threadId } : of,
       select: { id: true, heading: true, text: true },
       orderBy: { text: "asc" },
     }),
   );
-/** Where a word stands, among the passages of the workspace of this scope. */
-const placesOf = (scope: Parameters<typeof inScope>[1], word: string) =>
+type Owner = "page_id" | "conversation_id" | "issue_id";
+/** Where a word stands, among the passages of threads, or of `owner`, in the workspace of this scope. */
+const placesOf = (
+  scope: Parameters<typeof inScope>[1],
+  word: string,
+  owner: Owner = "conversation_id",
+) =>
   inScope(
     db,
     scope,
     (tx) => tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM passages_with('{1,1,1,1}'::real[], websearch_to_tsquery('simple', ${word}))`,
+      SELECT id FROM passages_with(${owner}, '{1,1,1,1}'::real[], websearch_to_tsquery('simple', ${word}))`,
   );
 const writeWords = (id: string, words: string) =>
   unrestricted((tx) => tx.event.updateMany({ where: { conversationId: id }, data: { words } }));
@@ -1854,6 +1863,31 @@ describe("a passage", () => {
     }
   });
 
+  it("of an issue is there for everyone in its workspace, and for nobody else", async () => {
+    const id = await issue(inForma(mira));
+    const helpdesk = await publicAgent(inForma(mira));
+    const asAgent = { workspaceId: forma, agentId: helpdesk, privateTo: null };
+    for (const scope of [inForma(mira), asAgent]) {
+      await expect(passagesOf(scope, { issueId: id })).resolves.toMatchObject([
+        { heading: "", text: "Paid?" },
+        { heading: "Pay", text: "Salaries" },
+      ]);
+    }
+    for (const scope of [inJuniper(), {}]) {
+      await expect(passagesOf(scope, { issueId: id })).resolves.toEqual([]);
+    }
+  });
+
+  it("belongs to one page, message or issue", async () => {
+    const [pageId, issueId] = [await page(inForma(mira)), await issue(inForma(mira))];
+    for (const of of [{}, { pageId, issueId }, { pageId, commentId: issueId }]) {
+      const data = { workspaceId: forma, heading: "x", text: "x", ...of };
+      await expect(unrestricted((tx) => tx.passage.createMany({ data }))).rejects.toThrow(
+        /passage_of_(?:one|comment)/u,
+      );
+    }
+  });
+
   it("is looked up in the workspace of the transaction only, and so are similar words", async () => {
     const id = await conversation(inForma(mira));
     await writeWords(id, "Only zebras");
@@ -1866,6 +1900,41 @@ describe("a passage", () => {
     for (const scope of [inForma(mira), {}]) {
       await expect(like(scope)).resolves.toEqual([]);
     }
+  });
+
+  it("is looked up among its own kind, and its words are kept for every kind", async () => {
+    const scope = inForma(mira);
+    const [pageId, threadId, issueId] = [
+      await page(scope),
+      await conversation(scope),
+      await issue(scope),
+    ];
+    await rewrite(pageId, 2, { title: "Narwhal", body: "" });
+    await writeWords(threadId, "Capybara");
+    await unrestricted((tx) =>
+      tx.issueComment.updateMany({ where: { issueId }, data: { body: "Pangolin" } }),
+    );
+    const kinds = [
+      ["page_id", "narwhal"],
+      ["conversation_id", "capybara"],
+      ["issue_id", "pangolin"],
+    ] as const;
+    for (const [owner] of kinds) {
+      for (const [of, word] of kinds) {
+        const places = await placesOf(scope, word, owner);
+        expect([owner, word, places.length]).toEqual([owner, word, of === owner ? 1 : 0]);
+      }
+    }
+    const words = [...kinds.map(([, word]) => word), "quagga"].toSorted();
+    const left = await unrestricted(async (tx) => {
+      await tx.word.createMany({ data: words.map((word) => ({ workspaceId: forma, word })) });
+      await tx.$executeRaw`SELECT purge_words()`;
+      return tx.word.findMany({
+        where: { workspaceId: forma, word: { in: words } },
+        orderBy: { word: "asc" },
+      });
+    });
+    expect(left.map(({ word }) => word)).toEqual(["capybara", "narwhal", "pangolin"]);
   });
 
   it("is written by nobody but the database", async () => {

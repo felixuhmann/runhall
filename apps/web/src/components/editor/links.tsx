@@ -15,7 +15,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { IssueName } from "@/components/issues/issue-name";
 import { useShell } from "@/hooks/use-shell";
+import { issuePath, linkedIssue } from "@/lib/issues";
 import { addressFrom, isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { pagesQuery } from "@/lib/queries";
 import type { TextSession } from "./commands.ts";
@@ -213,6 +215,12 @@ export function LinkCard({
   }
   const { href, from, to, box } = place;
   const pageId = linkedPageId(href);
+  const number = linkedIssue(href);
+  const path = pageId
+    ? pagePath(workspace.id, pageId)
+    : number === undefined
+      ? null
+      : issuePath(workspace.id, number, { view: "all" });
   const name = pageId
     ? (pages.find(({ id }) => id === pageId)?.title ?? "A page you cannot open")
     : href.replace(/^(?:https?:\/\/|mailto:)/iu, "");
@@ -233,8 +241,8 @@ export function LinkCard({
         setPlace(null);
       }}
     >
-      <span className="mr-1 truncate" title={name}>
-        {name}
+      <span className="mr-1 truncate" title={number === undefined ? name : undefined}>
+        {number === undefined ? name : <IssueName number={number} />}
       </span>
       <Button
         variant="ghost"
@@ -253,7 +261,7 @@ export function LinkCard({
         aria-label="Copy address"
         title="Copy address"
         onClick={() => {
-          const address = pageId ? location.origin + pagePath(workspace.id, pageId) : href;
+          const address = path ? location.origin + path : href;
           void navigator.clipboard.writeText(address).then(() => toast.success("Address copied."));
         }}
       >

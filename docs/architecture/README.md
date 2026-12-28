@@ -102,7 +102,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 ## Issues
 
-The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. The first three of its nine steps are built: issues with a status, a priority, an assignee, a due day and labels, their activity and Trash, shown as a list or a board with filters, and comments with news in the [inbox](README.md#inbox). Everyone in the workspace sees and changes every issue.
+The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. The first three of its nine steps are built: issues with a status, a priority, an assignee, a due day and labels, their activity and Trash, shown as a list or a board with filters, and comments with news in the [inbox](README.md#inbox). Everyone in the workspace sees and changes every issue. Of the fourth, search and the tools of agents are here too.
 
 ```mermaid
 flowchart LR
@@ -144,13 +144,21 @@ flowchart LR
 
 **Trash works as for pages.** An issue there leaves the lists and the counts at once. Its address says so and offers to restore it. Moving one there saves its text first, and it stays when that fails. Whoever still has unsaved text in it can restore it from there. After 30 days no query returns it, and the hourly job deletes it.
 
+**Agents have five tools for issues.** `find_issues`, `read_issue`, `create_issue`, `change_issue` and `comment_on_issue` are On for every agent, and an editor can set the three that write to [Ask](README.md#questions-and-approvals). An agent names an issue as people do, `FOR-12`, `#12` or `12`. A key with any other prefix, also one the workspace had before, is refused with an example of how keys look now, because it could be of another tracker. A click, a drop on the board, a change to several issues and a tool share the part that works out a change and saves it. `change_issue` locks the issue, checks everything in the call and then saves all of it or nothing. It changes passages of the text, as `edit_page` does, so words that someone wrote meanwhile stay. It does not say which value it saw: its description tells it to read the issue first, and the activity names the value before. The issue and its comments are under the name of the agent, and a line leads to its thread for those who can open it. A step in a thread keeps the key and the title as they were when the agent saw or saved the issue. Everyone sees what an agent does here, also from an Only me thread. The description of the tool says so.
+
+**An agent filters as people do.** `find_issues` takes the status, priority, assignee, label and due day of the toolbar, and the order. The same code in `issue-filter.ts` reads both, so the same filter finds the same issues. An agent writes names, and a name that several people have stands for all of them. `none` is an issue without a label, unless a label has this name. `me` is the person it works for, and is refused in a shared thread of a public agent. With words, the filter comes before the search, so it finds a match behind any number of issues that do not fit. The answer has at most 20 issues and says how many there are. Labels go on and off by name, and all others stay. No tool creates one: an unknown name is refused with the names there are.
+
+**An agent comments as a person does.** `comment_on_issue` uses the same function as the screen, so followers and whoever is named hear of it, and assigning or closing by an agent is news too. The agent itself follows nothing. It names people as `@Ana` or `@Ana Rivera`. A name that several members have is refused, and an `@` before anything else stays as it is. The comment, its number, the news and the receipt of the call are one transaction, so a crash leaves exactly one comment. `read_issue` lists the newest 30 comments, the oldest first, and says how to read those before them. Each has an ID, which the agent gives to answer it.
+
+**A link to an issue is `<issue:12>`.** It shows the status, the number and the title as they are now, on pages, in issues and in answers. It holds the number, which people and models read and addresses use. So it means another issue when someone copies the text into another workspace. Pasting the address of an issue makes such a link. The box for a comment is plain text, so an address of an issue or a page stays there as it is and becomes a link when the comment is sent. **Edit** shows the address again. Code stays as it was written, both ways. Agents are told to write this link too, so a thread shows how an issue stands today, not how it stood when the agent answered. The list of issues and the answer of a search carry the prefix they were read with, so both show a new one with the next answer.
+
 ## Search
 
-People search in the menu and agents with `search_pages` and `find_threads`. All three use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Filters are not built.
+People search in the menu, and agents with `search_pages`, `find_issues` and `find_threads`. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Only `find_issues` has filters.
 
 ```mermaid
 flowchart LR
-  Save[Page, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
+  Save[Page, issue, comment, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
   Worker -- meaning of new passages --> Passage
   Worker -- words that are there --> Word[(word)]
   Query --> Words[Words, beginnings, similar words]
@@ -158,11 +166,13 @@ flowchart LR
   Passage --> Words
   Word --> Words
   Passage --> Meaning
-  Words -- half --> Fit[Best passage of each page or thread]
+  Words -- half --> Fit[Best passage of each page, issue or thread]
   Meaning -- half --> Fit
 ```
 
-**A passage is what is searched.** Triggers cut each page and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page or thread takes the place of its best passage, and the menu and the agent see that passage.
+**A passage is what is searched.** Triggers cut each page, issue, comment and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. A passage of a comment has no title, because the words of the title belong to the issue and would count for every comment. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page, an issue or a thread takes the place of its best passage, and the menu and the agent see that passage. So an issue comes once, also when only a comment fits. The words of a comment show the names of people as they are now. A search does not find a comment by a name after `@`, because the comment keeps an ID there. A deleted comment loses its passages with its words. An issue in Trash keeps them, and no search looks at them.
+
+**`FOR-12` is looked up and not ranked.** With the prefix of now or as `#12`, in any case, that issue comes before everything else. `12` alone is a word like others, so an amount or a year never puts an issue first.
 
 **The worker adds the meaning.** A passage without a `meaning` waits for it, which is all the queue there is. So nothing is lost with a worker, and older text gets its meaning after an update. One worker does it at a time, about 45 long passages a second. Until then the passage is found by its words, and one that the model cannot read stays like that. A changed passage has a new ID, so the meaning of an old text cannot land on it.
 
@@ -172,11 +182,11 @@ flowchart LR
 
 **"Quoted words" have to stand together as written, `or` offers a choice and `-word` leaves out.** Otherwise not every word has to be there.
 
-**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words in this workspace past the policies, and how often, but no text. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
+**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words among the pages, the threads or the issues of this workspace past the policies, and how often, but no text. The words of each kind have an index of their own, so a search for pages does not weigh the words of comments. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
 
-**It reads every vector of the workspace.** That is exact and needs no index for vectors. Among 5,000 pages and 5,000 threads with 79,000 passages, one search in both takes about 125 ms, and 220 ms at the 95th percentile, on a Mac. The part for the vectors grows with the passages.
+**It reads every vector of the kind that it looks for.** That is exact and needs no index for vectors. The menu looks for pages, threads and issues at the same time. Among 5,000 of each, with a comment on every issue and 25,000 passages, that takes 69 ms, and 83 ms at the 95th percentile, on a Mac with two processors for the database. With one processor it takes 170 and 229 ms. The time grows with everything that is written. Only for the results that are shown does the database look up the rest, such as the status of a thread.
 
-**Two tests hold the quality.** [One](../../apps/api/test/search-quality.db.test.ts) asks 165 queries of six kinds about 20 pages among 288 others, and fails when too few find the right page first or among the first five, or when a code is not found. [The other](../../apps/api/test/search-speed.db.test.ts) needs an answer within 300 ms at the 95th percentile. The first weights were picked with 86 of the queries. The other 79 came later, so they say more about how good the search is for others. The [meeting notes](../meetings/2026-12-27/search.md) have the measurements and what was left out.
+**Two tests hold the quality.** [One](../../apps/api/test/search-quality.db.test.ts) asks 165 queries of six kinds about 20 pages among 288 others and 60 comments, and fails when too few find the right page first or among the first five, or when a code is not found. [The other](../../apps/api/test/search-speed.db.test.ts) needs an answer within 300 ms at the 95th percentile. The first weights were picked with 86 of the queries. The other 79 came later, so they say more about how good the search is for others. The [meeting notes](../meetings/2026-12-27/search.md) have the measurements and what was left out.
 
 ## Model connections
 
@@ -374,7 +384,7 @@ flowchart LR
 
 **A card shows in every thread above.** The thread whose agent asked has it, and so has each thread that this one works for, up to where a person began the work. `request_thread` lists them, and the database fills it together with the card. Everyone who can open one of them decides. The agent that handed the task over [may answer a question](agent-runs.md#handing-over-work) of it, and the card then names that agent. An approval is only for people. The decision is carried out with the access of the thread whose agent asked, so nobody learns more about the task than the card says.
 
-**What the card showed is what happens.** Before an allowed call runs, the tool makes its card again from what is true now. If that is another card, for example because the agent on it has a new name, nothing runs. The agent learns why and can make the call again, which makes a new card unless someone allowed more than this call. **What is compared is what is used.** A tool looks up a page, its readers or an agent once, makes the card from that and works with exactly that. Before it looks, it takes the lock that a change of it needs, so the change comes first or waits until the call is saved. A call that could not work gets no card at all. The card of a page says who can read it. The request also keeps the IDs of those roles and people, because another role can have the same name by then. What teammates change in the text around an approved passage is no reason to ask again.
+**What the card showed is what happens.** Before an allowed call runs, the tool makes its card again from what is true now. If that is another card, for example because the agent on it has a new name, nothing runs. The agent learns why and can make the call again, which makes a new card unless someone allowed more than this call. **What is compared is what is used.** A tool looks up a page, its readers or an agent once, makes the card from that and works with exactly that. Before it looks, it takes the lock that a change of it needs, so the change comes first or waits until the call is saved. A call that could not work gets no card at all. The card of a page says who can read it. The request also keeps the IDs of those roles, people and labels, because another one can have the same name by then. What teammates change in the text around an approved passage is no reason to ask again.
 
 **Rules and allowances are two things.** `agent_tool_rule` has one row for each tool whose rule an editor chose. Editors do that in the **Tools** tab, at once and without a new version. `tool_grant` has what people allowed beyond one call. It names the card it came from, so **Ask again** takes back exactly that. It holds for one thread and the tasks below it, for one person of a private agent, or for everyone who uses a public one. It counts only while the rule is Ask, and an editor’s choice ends all of them. Both changes take the same lock, so neither can undo the other. A call shares that lock from the look at its rule until it is saved. Once Off or **Ask again** has returned, nothing that they end can still happen. The tab says who chose the rule and who allowed what.
 
@@ -795,14 +805,14 @@ flowchart LR
     D -->|first message| E[Work with the model of the agent]
 ```
 
-| Part                     | What happens                                                                                                                                                                                                               |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What is offered          | Messages and notes, what someone answered on a card, and the last text of each answer. Never tool calls, approvals, summaries or the agent’s note about the person. Files are offered one by one and stay out until chosen |
-| Links into Runhall       | A link stays when the chosen agent can open the page in a Shared thread. Any other becomes “(link removed)”, its words included. Private words that a message quotes are not found, and the dialog says so                 |
-| What was reviewed        | The preview comes with a digest of all it shows and of the newest run. Sharing builds the preview again under the lock of the thread and compares. A difference copies nothing, and the dialog marks what is new           |
-| Pressing twice           | The new thread has the ID of the request. The same request finds the copy that exists. The same ID with another choice is refused                                                                                          |
-| The copy                 | An ordinary Shared thread owned by whoever shared it, with one complete run and an event of kind `copied` for each message. Sharing starts no work and costs nothing                                                       |
-| What the next model gets | The newest messages up to a quarter of its window, each marked as history that asks for nothing, and a hint that `read_thread` has the rest                                                                                |
+| Part                     | What happens                                                                                                                                                                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is offered          | Messages and notes, what someone answered on a card, and the last text of each answer. Never tool calls, approvals, summaries or the agent’s note about the person. Files are offered one by one and stay out until chosen                |
+| Links into Runhall       | A link stays when it leads to an issue, or to a page that the chosen agent can open in a Shared thread. Any other becomes “(link removed)”, its words included. Private words that a message quotes are not found, and the dialog says so |
+| What was reviewed        | The preview comes with a digest of all it shows and of the newest run. Sharing builds the preview again under the lock of the thread and compares. A difference copies nothing, and the dialog marks what is new                          |
+| Pressing twice           | The new thread has the ID of the request. The same request finds the copy that exists. The same ID with another choice is refused                                                                                                         |
+| The copy                 | An ordinary Shared thread owned by whoever shared it, with one complete run and an event of kind `copied` for each message. Sharing starts no work and costs nothing                                                                      |
+| What the next model gets | The newest messages up to a quarter of its window, each marked as history that asks for nothing, and a hint that `read_thread` has the rest                                                                                               |
 
 Neither thread knows the other. Nothing is synchronized, and a teammate cannot learn the ID of the original. The [research on sharing](../research/thread-sharing.md) says why. A summary that the person writes instead of the messages is not built, and neither is a list of citations beside the links in the text.
 

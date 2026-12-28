@@ -3,6 +3,7 @@ import type { Change, Lookup } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Blocks,
+  CircleDot,
   ChevronRight,
   FilePen,
   FileText,
@@ -42,9 +43,11 @@ import {
   shortCommand,
   summaryOf,
   troubleOf,
+  withFilter,
   withoutOldLooks,
 } from "@/lib/conversations";
 import type { Work } from "@/lib/conversations";
+import { issuePath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
@@ -254,6 +257,8 @@ const icons = {
   step: History,
   threads: TextSearch,
   thread: MessageSquareText,
+  issues: Search,
+  issue: CircleDot,
   skill: Blocks,
   skills: Blocks,
 };
@@ -285,6 +290,17 @@ function labelOf(lookup: Lookup): string {
         : lookup.isDone
           ? "Tried a thread that is not there"
           : "Opening a thread";
+    case "issues": {
+      const what =
+        lookup.query === null ? "Looked through issues" : `Searched issues for “${lookup.query}”`;
+      return `${withFilter(what, lookup.filter)}${counted(lookup.found, "issue", "issues")}`;
+    }
+    case "issue":
+      return lookup.issue
+        ? `Read ${lookup.issue.key} ${lookup.issue.title}`
+        : lookup.isDone
+          ? "Tried an issue that is not there"
+          : "Opening an issue";
     case "skill": {
       const { name, file, skill, isDone } = lookup;
       if (!skill) {
@@ -324,6 +340,7 @@ function LookupLine({
       {lookup.kind === "read" && lookup.page ? (
         <OpenLink to={pagePath(workspace.id, lookup.page.id)}>Open {lookup.page.title}</OpenLink>
       ) : null}
+      {lookup.kind === "issue" && lookup.issue ? <IssueLink {...lookup.issue} /> : null}
       {lookup.kind === "thread" && lookup.thread ? <ThreadLink {...lookup.thread} /> : null}
       {lookup.kind === "skill" && lookup.skill && !("server" in lookup.skill) ? (
         <OpenLink to={skillPath(workspace.id, lookup.skill.id)}>Open {lookup.skill.name}</OpenLink>
@@ -342,6 +359,11 @@ function ThreadLink({ id, agentId }: { id: string; agentId: string }) {
   ) : (
     <OpenLink to={conversationPath(workspace.id, agentId, id)}>Open the thread</OpenLink>
   );
+}
+
+function IssueLink({ number, title }: { number: number; title: string }) {
+  const { workspace } = useShell();
+  return <OpenLink to={issuePath(workspace.id, number)}>Open {title}</OpenLink>;
 }
 
 const PlainLine = ({ icon: Icon, label }: { icon: LucideIcon; label: string }) => (
@@ -392,6 +414,14 @@ function ChangeLine({
         {change.page ? (
           <OpenLink to={pagePath(workspace.id, change.page.id)}>Open {change.page.title}</OpenLink>
         ) : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "issue") {
+    return (
+      <Opens icon={CircleDot} label={change.text}>
+        {change.issue ? <IssueLink {...change.issue} /> : null}
         <StepResult position={position} place={0} />
       </Opens>
     );

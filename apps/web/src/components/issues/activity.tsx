@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { ThreadLink } from "@/components/author";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { CommentBox } from "@/components/issues/comment-box";
@@ -65,6 +66,12 @@ function EventLine({ line }: { line: IssueEvent }) {
         <time dateTime={line.at} title={formatInstant(line.at)}>
           {formatAgo(line.at)}
         </time>
+        {line.thread ? (
+          <>
+            {" · "}
+            <ThreadLink thread={line.thread} />
+          </>
+        ) : null}
       </span>
     </div>
   );

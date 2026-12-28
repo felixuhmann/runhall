@@ -541,6 +541,25 @@ describe("the messages of a conversation", () => {
     expect(summaryOf([before, step(3, { lookups: [read] }), organized])).toBe(
       "Searched once, read 1 page, and organized a thread",
     );
+    const issue = { number: 12, key: "FOR-12", title: "Checkout is late" };
+    const looked = [
+      { kind: "issues" as const, query: "checkout", filter: [], found: 1 },
+      { kind: "issue" as const, issue, isDone: true },
+    ];
+    const saved = (did: "created" | "changed", isSaved = true) => ({
+      kind: "result" as const,
+      position: 4,
+      change: { kind: "issue" as const, did, text: "Saved.", issue: isSaved ? issue : null },
+    });
+    expect(
+      summaryOf([
+        step(3, { lookups: looked }),
+        saved("created"),
+        saved("changed"),
+        saved("changed", false),
+      ]),
+    ).toBe("Searched once, read 1 issue, created 1 issue, and changed 1 issue");
+    expect(summaryOf([saved("changed", false)])).toBe("Worked on this");
     expect(summaryOf([{ kind: "summary", text: "So far", count: 2 }])).toBe("Worked on this");
   });
 

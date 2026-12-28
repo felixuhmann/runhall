@@ -144,8 +144,8 @@ async function settle(
     content: card.content,
     ...(card.plan && {
       plan:
-        "people" in card.plan
-          ? { people: card.plan.people }
+        "ids" in card.plan
+          ? { ids: card.plan.ids }
           : { readers: card.plan.readers && { ...card.plan.readers } },
     }),
     askedId: card.askedId ?? null,
@@ -158,10 +158,10 @@ const approvedPlan = z.union([
   z.object({
     readers: z.object({ readerIds: z.array(z.uuid()), roleIds: z.array(z.uuid()) }).nullable(),
   }),
-  z.object({ people: z.array(z.uuid()) }),
+  z.object({ ids: z.array(z.uuid()) }),
 ]);
 function isSame(approved: z.infer<typeof approvedPlan>, now: NonNullable<Card["plan"]>) {
-  if ("people" in approved || "people" in now) {
+  if ("ids" in approved || "ids" in now) {
     return isDeepStrictEqual(approved, now);
   }
   return isSamePlan(approved, now);

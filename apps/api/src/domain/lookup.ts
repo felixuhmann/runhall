@@ -10,6 +10,7 @@ import {
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
+import { changedIssue, findIssuesTool, issueLookup, readIssueTool } from "./issue-tools.ts";
 import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
 import { DIFFERS, UNKNOWN } from "./request.ts";
@@ -204,6 +205,21 @@ export function resultOf(output: unknown, tool?: string): string {
         .join("\n") || "It found no pages."
     );
   }
+  const { data: issues } = findIssuesTool.output.safeParse(output);
+  if (issues) {
+    const { issues: shown, total } = issues;
+    const lines = shown.map(
+      ({ key, number, title, found: hit = "" }) =>
+        `- [${escaped(`${key} ${title}`)}](issue:${number}) ${oneLine(hit)}`,
+    );
+    const more = total > shown.length ? `\n\nThe first ${shown.length} of ${total} issues.` : "";
+    return lines.join("\n") + more || "It found no issues.";
+  }
+  const { data: issue } = readIssueTool.output.safeParse(output);
+  if (issue) {
+    const comments = issue.comments.map(({ by, text }) => `**${escaped(by)}**\n\n${text}`);
+    return [issue.text, ...comments].join("\n\n");
+  }
   const { data: list } = findThreadsTool.output.safeParse(output);
   if (list) {
     return (
@@ -274,14 +290,25 @@ export function lookupOf(
   const { data: page } = pageName.safeParse(output);
   return toolName === "read_page"
     ? { kind: "read", page: page ? { id: page.id, title: page.title } : null, isDone }
-    : skillLookup(toolName, input, output);
+    : (issueLookup(toolName, input, output) ?? skillLookup(toolName, input, output));
 }
+
+const didToIssue = {
+  create_issue: "created",
+  change_issue: "changed",
+  comment_on_issue: "commented",
+} as const;
 
 /** What a call did that a thread shows. Null for calls that do something else. */
 export function changeBy({ tool, output }: { tool: string; output: unknown }): Change | null {
   if (tool === "message_thread" || tool === "start_thread") {
     const thread = changedThread.safeParse(output).data?.thread ?? null;
     return { kind: "thread", isNew: tool === "start_thread", thread };
+  }
+  if (tool === "create_issue" || tool === "change_issue" || tool === "comment_on_issue") {
+    const saved = changedIssue.safeParse(output).data;
+    const did = didToIssue[tool];
+    return { kind: "issue", did, ...(saved ?? { text: String(output), issue: null }) };
   }
   if (tool === "organize_thread") {
     // Words alone say why it never ran.

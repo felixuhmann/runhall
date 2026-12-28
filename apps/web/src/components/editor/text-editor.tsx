@@ -1,29 +1,36 @@
-import { getSchema } from "@tiptap/core";
+import { getSchema, isNodeSelection } from "@tiptap/core";
 import type { AnyExtension } from "@tiptap/core";
 import { Placeholder, Selection } from "@tiptap/extensions";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import type { ReactNodeViewProps } from "@tiptap/react";
 import { useImperativeHandle, useRef } from "react";
-import type { Ref } from "react";
+import type { ComponentType, Ref } from "react";
 import { useNavigate } from "react-router";
+import { issuePath, linkedIssue } from "@/lib/issues";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { useShell } from "@/hooks/use-shell";
 import { readMarkdown, writeMarkdown } from "./markdown.ts";
-import { PageLinkView } from "./page-link.tsx";
+import { IssueLinkView, PageLinkView } from "./live-links.tsx";
 import { Paste } from "./paste.ts";
-import { PageLink, schemaExtensions } from "./schema.ts";
+import { addressOf, IssueLink, PageLink, schemaExtensions } from "./schema.ts";
 import { Tables } from "./tables.ts";
 import { elementAt } from "./view.ts";
 
+const linkViews = new Map<AnyExtension, ComponentType<ReactNodeViewProps>>([
+  [PageLink, PageLinkView],
+  [IssueLink, IssueLinkView],
+]);
+
 const shared = [
-  ...schemaExtensions.map((extension) =>
-    extension === PageLink
-      ? PageLink.extend({
+  ...schemaExtensions.map((extension) => {
+    const view = linkViews.get(extension);
+    return view
+      ? extension.extend({
           // Its clicks go to the handlers of the text, like those on any other link.
-          addNodeView: () =>
-            ReactNodeViewRenderer(PageLinkView, { as: "span", stopEvent: () => false }),
+          addNodeView: () => ReactNodeViewRenderer(view, { as: "span", stopEvent: () => false }),
         })
-      : extension,
-  ),
+      : extension;
+  }),
   Tables,
   Paste,
   Selection.configure({ className: "kept-selection" }),
@@ -72,8 +79,11 @@ export function useTextEditor({
 
   const openLink = (href: string) => {
     const target = linkedPageId(href);
+    const number = linkedIssue(href);
     if (target) {
       void navigate(pagePath(workspace.id, target));
+    } else if (number !== undefined) {
+      void navigate(issuePath(workspace.id, number, { view: "all" }));
     } else if (isOutside(href)) {
       window.open(href, "_blank", "noopener,noreferrer");
     }
@@ -97,7 +107,7 @@ export function useTextEditor({
         mousedown: (view, event) => {
           const anchor = elementAt(event.target)?.closest("a");
           // Its words cannot be edited, so there is nowhere to put the caret.
-          const isWhole = anchor?.dataset.page !== undefined;
+          const isWhole = (anchor?.dataset.page ?? anchor?.dataset.issue) !== undefined;
           wasReading.current =
             Boolean(anchor) && (isWhole || !view.hasFocus() || event.metaKey || event.ctrlKey);
           if (wasReading.current) {
@@ -135,7 +145,11 @@ export function useTextEditor({
 
   /** Follows the link or the image where someone writes. Returns whether there is one. */
   const openLinkAtCaret = () => {
-    const href: unknown = editor.getAttributes("link").href ?? editor.getAttributes("image").src;
+    const { selection } = editor.state;
+    const href: unknown =
+      editor.getAttributes("link").href ??
+      editor.getAttributes("image").src ??
+      (isNodeSelection(selection) ? addressOf(selection.node) : null);
     if (typeof href !== "string" || !editor.view.hasFocus()) {
       return false;
     }
