@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { CLOCK, MAC } from "@company/shared";
 import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
@@ -42,8 +43,24 @@ const toml = (value: Setting): string =>
       : JSON.stringify(value);
 type Setting = string | number | boolean | Array<Setting> | { [name: string]: Setting };
 
+/** Where Codex is. What npm installs only starts the program in a package beside it. */
+function filesOf(program: string) {
+  const { platform, arch } = process;
+  try {
+    const it = createRequire(program).resolve(`@openai/codex-${platform}-${arch}/package.json`);
+    return dirname(it);
+  } catch {
+    return program;
+  }
+}
+
 /** All that is different from the Codex that the person uses alone. */
-const settingsFor = (host: Host, device: string, turn: string): Record<string, Setting> => ({
+const settingsFor = (
+  host: Host,
+  program: string,
+  device: string,
+  turn: string,
+): Record<string, Setting> => ({
   model_provider: "chatgpt_plan",
   "model_providers.chatgpt_plan": {
     name: "ChatGPT plan",
@@ -67,6 +84,8 @@ const settingsFor = (host: Host, device: string, turn: string): Record<string, S
   "permissions.runhall.filesystem": {
     ":minimal": "read",
     ":workspace_roots": { ".": "read" },
+    // On Linux its sandbox starts Codex again from within.
+    [filesOf(program)]: "read",
     // Codex lets everyone write here on a Mac.
     ...(host.platform === "macos" && { "/private/tmp": "deny", "/private/var/tmp": "deny" }),
     // Nothing that signs in, and nothing that could get it.
@@ -251,10 +270,11 @@ export function codex(host: Host, device: string): Harness {
     /** Takes the calls one after the other, as Codex began them. */
     let line = Promise.resolve();
 
+    // Its sandbox lets it start itself again, and does not follow a link.
+    const real = await realpath(program);
     const server = startAppServer(
-      // Its sandbox lets it start itself again, and does not follow a link.
-      await realpath(program),
-      Object.entries(settingsFor(host, device, randomUUID())).flatMap(([name, value]) => [
+      real,
+      Object.entries(settingsFor(host, real, device, randomUUID())).flatMap(([name, value]) => [
         "-c",
         `${name}=${toml(value)}`,
       ]),

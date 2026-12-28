@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { HarnessName, TurnBegin, TurnPart } from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
 import { claude } from "../src/claude.ts";
@@ -234,6 +235,16 @@ export const harnesses = {
     return codexDesk(() => asCodex(next()), options);
   },
 };
+
+/** A command that writes into `beat` as long as it runs. The sandbox of Linux hides its number. */
+export const BEATS = "while sleep 0.1; do echo x >> beat; done";
+/** Whether that one has begun, and whether it goes on. */
+export async function beatsIn(folder: string): Promise<"none" | "goes on" | "over"> {
+  const beats = () => readFile(resolve(folder, "beat"), "utf8").catch(() => "");
+  const before = await beats();
+  await sleep(1000);
+  return before === "" ? "none" : before === (await beats()) ? "over" : "goes on";
+}
 
 export const forever = () => Promise.withResolvers<never>().promise;
 

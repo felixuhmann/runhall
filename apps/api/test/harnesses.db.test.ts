@@ -3,6 +3,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
 import { listen } from "./devices.ts";
 import {
@@ -282,28 +283,24 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
   });
 
   it("ends a command on Stop and says that nobody knows what it did", async () => {
-    const command = run("echo $$ > pid && sleep 60 && touch marker");
+    const command = run(BEATS);
     const it = await open([command, text("It waits."), command]);
     const { target, folder } = await it.newThread();
     await it.ask(target);
     await untilAnswer(it, target, "It waits.");
     await it.decide(target, "allow");
-    const pid = await vi.waitFor(
-      async () => Number((await readFile(resolve(folder, "pid"), "utf8")).trim() || "none"),
-      { timeout: 30_000 },
-    );
+    await vi.waitFor(async () => expect(await beatsIn(folder)).toBe("goes on"), {
+      timeout: 30_000,
+    });
     expect((await it.cards(target)).map(({ mac }) => mac)).toEqual(["running"]);
     await stop(it.mira, target);
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), {
-      timeout: 10_000,
-    });
+    await vi.waitFor(async () => expect(await beatsIn(folder)).toBe("over"), { timeout: 10_000 });
     expect((await ends(it, target)).map(([, ...rest]) => rest)).toEqual([["allowed", "unknown"]]);
     expect((await it.cards(target))[0]?.result).toContain("pressed Stop while this ran");
     await vi.waitFor(async () => {
       const { workspaceId } = target;
       expect(await unrestricted((tx) => tx.turn.count({ where: { workspaceId } }))).toBe(0);
     });
-    expect(existsSync(resolve(folder, "marker"))).toBe(false);
   });
 
   it("pauses when the plan is used up, and goes on when someone continues", async () => {

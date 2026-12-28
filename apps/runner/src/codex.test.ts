@@ -4,8 +4,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { CLOCK, macCall } from "@company/shared";
-import { describe, expect, it, vi } from "vite-plus/test";
-import { codexDesk, command, heard, patch, script } from "../test/desk.ts";
+import { describe, expect, it } from "vite-plus/test";
+import { BEATS, beatsIn, codexDesk, command, heard, patch, script } from "../test/desk.ts";
 import type { Verdict } from "../test/desk.ts";
 import type { OpenAiAnswer } from "../test/openai.ts";
 import { loginFilesIn } from "./chatgpt.ts";
@@ -253,7 +253,7 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
   it("end with the turn when they still run", async () => {
     const { turn, folder } = await codexDesk(
       [
-        { code: script(command("echo $$ > pid; sleep 60", { writes: ["."], yield_time_ms: 300 })) },
+        { code: script(command(BEATS, { writes: ["."], yield_time_ms: 300 })) },
         { text: "It runs" },
       ],
       { verdict: allow },
@@ -261,8 +261,7 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
     const { said, outcome } = turn();
     expect(await outcome).toBeNull();
     expect(heard(said)).toEqual(["calls mac", "asks", "failed", "It runs"]);
-    const pid = Number(await readFile(resolve(folder, "pid"), "utf8"));
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"));
+    expect(await beatsIn(folder)).toBe("over");
   });
 
   // The real one asks again only for what is switched off here, so this one is not real.

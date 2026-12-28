@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { macCall } from "@company/shared";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { forever, harnesses, heard } from "../test/desk.ts";
+import { BEATS, beatsIn, forever, harnesses, heard } from "../test/desk.ts";
 import type { Act, Same, Verdict } from "../test/desk.ts";
 
 const pieces = (text: string) => text.match(/[\s\S]{1,9}/gu) ?? [];
@@ -71,10 +71,9 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
   it("does an allowed call once, and none whose file changed while it was asked about", async () => {
     let asked = 0;
     let folder = "";
-    const writes: Array<string> = [];
     const opened = await desk(
       [
-        { acts: [{ run: "echo one >> log.txt", writes }] },
+        { acts: [{ run: "echo one >> log.txt", writes: ["."] }] },
         { acts: [{ write: "log.txt", content: "two" }] },
         { text: "Done" },
       ],
@@ -89,7 +88,6 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
       },
     );
     ({ folder } = opened);
-    writes.push(folder);
     const { said, outcome } = opened.turn();
     expect(await outcome).toBeNull();
     expect(heard(said)).toEqual([
@@ -226,42 +224,32 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
   });
 
   it("ends a command when someone presses Stop", async () => {
-    const writes: Array<string> = [];
-    const { turn, folder } = await desk(
-      [{ acts: [{ run: "echo $$ > pid && sleep 5 && touch marker", writes }] }],
-      { verdict: () => "allow" },
-    );
-    writes.push(folder);
+    const { turn, folder } = await desk([{ acts: [{ run: BEATS, writes: ["."] }] }], {
+      verdict: () => "allow",
+    });
     const { stop, outcome } = turn();
-    const pid = await vi.waitFor(
-      async () => Number((await readFile(resolve(folder, "pid"), "utf8")).trim() || "none"),
-      { timeout: 15_000 },
-    );
-    expect(pid).toBeGreaterThan(1);
+    await vi.waitFor(async () => expect(await beatsIn(folder)).toBe("goes on"), {
+      timeout: 15_000,
+    });
     stop.abort();
     await outcome;
-    expect(() => process.kill(pid, 0)).toThrow("ESRCH");
-    await sleep(6000);
-    expect(existsSync(resolve(folder, "marker"))).toBe(false);
+    expect(await beatsIn(folder)).toBe("over");
   });
 
   // One that ends at once can be over before the runner looks, and then nobody knows its group.
   it("ends what a command of a moment left behind in the background", async () => {
-    const writes: Array<string> = [];
-    const run = "(sleep 20 && touch marker) >/dev/null 2>&1 & echo $! > pid; sleep 1";
+    const run = `(${BEATS}) >/dev/null 2>&1 & sleep 1`;
     const { turn, folder } = await desk(
-      [{ acts: [{ run, writes }] }, { acts: [{ search: "zebra" }] }],
+      [{ acts: [{ run, writes: ["."] }] }, { acts: [{ search: "zebra" }] }],
       { verdict: () => "allow", found: forever },
     );
-    writes.push(folder);
     const { steps, stop, outcome } = turn();
     await vi.waitFor(() => expect(steps()).toHaveLength(2), { timeout: 20_000 });
-    const pid = Number((await readFile(resolve(folder, "pid"), "utf8")).trim());
     // Codex ends it by itself.
-    expect(name === "codex" || process.kill(pid, 0)).toBe(true);
+    expect(await beatsIn(folder)).toBe(name === "codex" ? "over" : "goes on");
     stop.abort();
     await outcome;
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"));
+    await vi.waitFor(async () => expect(await beatsIn(folder)).toBe("over"), { timeout: 10_000 });
   });
 
   it("asks the model nothing after Stop at the first word of the coding tool", async () => {
@@ -306,6 +294,23 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
       expect(api.asked.length).toBeLessThanOrEqual(before + 1);
     },
   );
+
+  it("does nothing when someone presses Stop just after Allow", async () => {
+    let stop = new AbortController();
+    const { turn, folder } = await desk([{ acts: [{ write: "a.txt", content: "x" }] }], {
+      verdict: () => {
+        queueMicrotask(() => {
+          stop.abort();
+        });
+        return "allow";
+      },
+    });
+    const now = turn();
+    ({ stop } = now);
+    await now.outcome;
+    await sleep(500);
+    expect(existsSync(resolve(folder, "a.txt"))).toBe(false);
+  });
 
   it.concurrent.for<[Act, string]>([
     [{ write: "a.txt", content: "x" }, "asks"],
