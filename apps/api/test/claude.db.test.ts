@@ -345,7 +345,7 @@ describe.concurrent("what reaches Runhall", { timeout: 120_000 }, () => {
 
 describe.concurrent("Stop", { timeout: 120_000 }, () => {
   it("ends the command on the Mac and says that nobody knows what it did", async () => {
-    const command = bash("echo $$ > pid && sleep 5 && touch marker");
+    const command = bash("echo $$ > pid && sleep 60 && touch marker");
     const it = await desk([command, text("It waits."), command]);
     const { target, folder } = await it.newThread();
     await it.ask(target);

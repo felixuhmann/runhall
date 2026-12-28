@@ -59,7 +59,7 @@ export function payerOf({
   }
   // A sign-in with a plan names only the plan. A long-lived token of one does not name it.
   if (subscriptionType || tokenSource === "CLAUDE_CODE_OAUTH_TOKEN") {
-    return { pays: "plan", plan: subscriptionType ?? null };
+    return { pays: "plan", plan: subscriptionType?.replace(/^Claude /u, "") ?? null };
   }
   return tokenSource === "none" ? null : { pays: "api_key", plan: null };
 }

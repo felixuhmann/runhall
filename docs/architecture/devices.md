@@ -1,6 +1,6 @@
 # MODEL-3, MODEL-6, MODEL-7, MODEL-8, MODEL-9, MODEL-11 · Agents on your own plan
 
-**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), PR 3, [Claude Code](README.md#claude-code-on-your-own-computer), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
 
 ```mermaid
 flowchart LR
@@ -211,7 +211,9 @@ Proposed names: `device`, `turn`, `turn_part`, `apps/runner`, `runhall connect`.
 | Codex has no tools of its own                                 | **No.** It still offers `apply_patch` and its own helpers with everything switched off. The read-only sandbox refused to write a file                                                                      |
 | An installation can serve the runner itself                   | Yes. `npx` started a package from a local address                                                                                                                                                          |
 
-**Not tried:** allowing a call on the Mac in a later turn, masking, signing in through a helper in the user’s own settings, a runner and a server on two computers, a tool call of several minutes, a Mac that sleeps in the middle of a turn, and Sign in with ChatGPT. PR 3, 4 and 6 have to show them.
+PR 3 has shown three more: allowing a call on the Mac in a later turn, masking, and a key from a helper in the user’s own settings.
+
+**Not tried:** a runner and a server on two computers, a tool call of several minutes, a Mac that sleeps in the middle of a turn, and Sign in with ChatGPT. PR 4 and 6 have to show them.
 
 **Risks.**
 
@@ -280,7 +282,8 @@ Every PR ends with this list.
 
 - [ ] Compare the diff and what you saw with all documentation. Search for `pair`, `companion`, `Runhall Cloud`, `execution environment`, `personal subscription`, `paired Mac` and `MacBook`.
 - [x] PR 1: [MODEL-6](../requirements/providers.md#model-6-pair-an-execution-environment) keeps its ID. One signs in first, and the code only confirms the computer. Update Execution environments in the [architecture](README.md#execution-environments), the setup in the root README, [PROTOTYPE](../PROTOTYPE.md) and the verification file `accounts`, with a new one for devices.
-- [ ] PRs 2 to 5: MODEL-3, MODEL-7, MODEL-8 and MODEL-9, [agent runs](agent-runs.md), “Claude Code on the paired Mac” and “Shared thread state” in the architecture, [DIRECTION](../DIRECTION.md), [NON_FUNCTIONAL](../NON_FUNCTIONAL.md) and the verification files `agents`, `conversations`, `models` and `spending`.
+- [x] PR 3: “Claude Code on your own computer” in the architecture replaces “on the paired Mac”. The setup in the root README and the verification file `devices`.
+- [ ] PRs 2 to 5: MODEL-3, MODEL-7, MODEL-8 and MODEL-9, [agent runs](agent-runs.md), “Shared thread state” in the architecture, [DIRECTION](../DIRECTION.md), [NON_FUNCTIONAL](../NON_FUNCTIONAL.md) and the verification files `agents`, `conversations`, `models` and `spending`.
 - [ ] PR 6: “Codex on the paired Mac” in the architecture and the [notes on Codex](../research/t3-codex.md), if the version behaves differently.
 - [x] PR 7: [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation), “Share after a private run” in the architecture and the verification file `conversations`.
 - [ ] Leave older notes and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.

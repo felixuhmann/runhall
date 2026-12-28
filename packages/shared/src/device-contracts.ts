@@ -50,7 +50,7 @@ export const readyHarness = z.object({
   state: z.literal("ready"),
   harness: harnessName,
   pays: payer,
-  /** The name of the plan, as its provider calls it. */
+  /** The name of the plan, such as Max. */
   plan: z.string().max(100).nullable(),
   models: z
     .array(
