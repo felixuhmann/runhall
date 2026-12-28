@@ -9,7 +9,9 @@ The founder decided this while planning devices and personal plans, and approved
 - The runner starts Claude Code or Codex, so that people can use their own plan. The agent stays a Runhall agent and works in its cloud computer.
 - Work may wait while a laptop is closed. The same runner can run on an always-on computer.
 - The login of a person never goes into the computer of an agent.
-- At first, agents reach only their cloud computer. Chosen folders on the Mac come later.
+- Claude Code stays as close to the original as possible. It keeps its own instructions and tools, and Runhall adds its own. This replaces the first version of the plan, which switched its tools off.
+- So an agent can also work on the Mac when the person asks for it. It asks before it changes something or reads outside the folder of the thread. Choosing a project folder comes later.
+- The thread keeps this work like that of every other tool: the call, the decision and the result, with long text cut and known secrets masked. The founder chose this over a single line for each action, knowing that parts of files reach the Runhall server.
 - When an agent hands work to another one in an **Only me** thread, that uses the person’s plan too. Shared threads stay on the company’s API key.
 - Interrupted runs and sharing a thread afterwards are part of this work.
 - Everyone may use a personal plan with company content. The page with **Allow** says that the content goes to the person’s own provider account.
