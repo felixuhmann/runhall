@@ -274,18 +274,19 @@ test("a card dropped on In review changes its status, and stays where it was put
 test("a card dropped on someone is news for them", async ({ team: { mira, ana, workspace } }) => {
   await addIssue(mira, workspace, { title: "One" });
   await addIssue(mira, workspace, { title: "Two" });
-  await addIssue(mira, workspace, { title: "Three", assigneeId: await idOf(mira) });
+  // The board has a column for whoever has an issue, and this one is no news for her.
+  await addIssue(ana, workspace, { title: "Three", assigneeId: await idOf(ana) });
   await ana.goto(`${workspace}/inbox`);
   await expect(ana.getByText("You are all caught up")).toBeVisible();
   const news = ana.getByRole("list", { name: "News", exact: true }).getByRole("link");
   await mira.goto(`${workspace}/issues?layout=board&group=assignee`);
   await item(mira, "FOR-1").dragTo(group(mira, "Ana Rivera"));
-  await expect(numbersIn(mira, "Ana Rivera")).toHaveText(["FOR-1"]);
-  await expect(news).toContainText(["Mira Klein assigned you"]);
+  await expect(numbersIn(mira, "Ana Rivera")).toHaveText(["FOR-3", "FOR-1"]);
+  await expect(news).toContainText(["Mira Klein assigned it to you"]);
   // With an order by hand the place and the person are sent together.
   await pick(mira, /^Order: /u, "By hand");
   await item(mira, "FOR-2").dragTo(item(mira, "FOR-1"), { targetPosition: { x: 100, y: 5 } });
-  await expect(numbersIn(mira, "Ana Rivera")).toHaveText(["FOR-2", "FOR-1"]);
+  await expect(numbersIn(mira, "Ana Rivera")).toHaveText(["FOR-3", "FOR-2", "FOR-1"]);
   await expect(news).toHaveCount(2);
   await expect(news.first()).toContainText("Two");
 });
