@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { claude } from "./claude.ts";
 import { connect, readOrigin } from "./connect.ts";
 import { thisHost } from "./host.ts";
 import { keepRunning, run, versionOf } from "./run.ts";
@@ -33,7 +34,11 @@ async function main(): Promise<number> {
   const host = thisHost();
   const program = await readFile(import.meta.filename);
   if (command === "run") {
-    return run(host, target, versionOf(program), { say, signal, harnesses: [] });
+    return run(host, target, versionOf(program), {
+      say,
+      signal,
+      harnesses: [claude(host, target)],
+    });
   }
   const { foreground, name } = values;
   const origin = readOrigin(target);

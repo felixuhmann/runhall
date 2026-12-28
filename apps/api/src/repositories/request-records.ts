@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { MAC_TOOL, macAsk } from "../domain/mac.ts";
 import { UNKNOWN } from "../domain/request.ts";
 import { actorFields } from "./actor-records.ts";
 import { storable } from "./storable.ts";
@@ -10,6 +11,7 @@ const shown = {
   conversationId: true,
   step: true,
   call: true,
+  toolCallId: true,
   tool: true,
   /** Only those that whoever acts can see. */
   threads: { select: { conversationId: true, step: true } },
@@ -89,9 +91,36 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
       return cards.find(({ isWaiting }) => isWaiting) ?? cards[0];
     },
 
+    /**
+     * The cards for calls on the computer of the person that are open, allowed and without a result, or
+     * among `decided`.
+     */
+    onMac: async (conversationId: string, decidedIds: Array<string> = []) => {
+      const rows = await tx.request.findMany({
+        where: {
+          workspaceId,
+          conversationId,
+          tool: MAC_TOOL,
+          OR: [{ state: "open" }, isDue, { id: { in: decidedIds } }],
+        },
+        select: {
+          id: true,
+          step: true,
+          call: true,
+          toolCallId: true,
+          state: true,
+          input: true,
+          decidedBy: true,
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      return rows.map((row) => ({ ...row, input: macAsk.parse(row.input) }));
+    },
+
+    /** Not those on the computer of the person, which only the model can make again. */
     due: (conversationId: string) =>
       tx.request.findMany({
-        where: { workspaceId, conversationId, ...isDue },
+        where: { workspaceId, conversationId, ...isDue, tool: { not: MAC_TOOL } },
         select: {
           id: true,
           step: true,
@@ -180,7 +209,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     find: (id: string) =>
       tx.request.findUnique({
         where: { workspaceId_id: { workspaceId, id } },
-        select: { ...shown, runId: true, toolCallId: true, input: true, content: true },
+        select: { ...shown, runId: true, input: true, content: true },
       }),
 
     /** Whom the work is for. Needs the access of whoever reads in the thread. */

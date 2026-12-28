@@ -2,6 +2,8 @@ import {
   awaitedCommand,
   harnessName,
   lesson,
+  MAC,
+  macCall,
   modelKey,
   pauseReason,
   threadFile,
@@ -26,6 +28,7 @@ import type { SentFile } from "./file.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
 import { changeBy, forModel, lookupOf, resultOf } from "./lookup.ts";
+import { macAllowed } from "./mac.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 import {
@@ -70,10 +73,13 @@ const request = z.object({
   claim,
 });
 /** Two endpoints or devices can offer a model of the same name. */
-const requested = <Shape extends z.ZodRawShape>(rest: Shape) =>
+const requested = <Shape extends z.ZodRawShape, Own extends z.ZodRawShape>(
+  rest: Shape,
+  onDevice: Own,
+) =>
   z.union([
     request.extend({ connectionId: z.uuid(), ...rest }),
-    request.extend({ deviceId: z.uuid(), harness: harnessName, ...rest }),
+    request.extend({ deviceId: z.uuid(), harness: harnessName, ...onDevice, ...rest }),
   ]);
 
 const runEvent = z.discriminatedUnion("kind", [
@@ -114,20 +120,24 @@ const runEvent = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("step"),
-    content: requested({
-      /** The whole reply with its reasoning and tool results, because some providers need it back. */
-      messages: z.array(modelMessageSchema),
-      instructions: z.int(),
-      /** The newest version of the note about the person that its request had shown. */
-      note: z.int().nullable(),
-      /** The position of the newest event when it began. */
-      seen: z.int(),
-    }),
+    content: requested(
+      {
+        /** The whole reply with its reasoning and tool results, because some providers need it back. */
+        messages: z.array(modelMessageSchema),
+        instructions: z.int(),
+        /** The newest version of the note about the person that its request had shown. */
+        note: z.int().nullable(),
+        /** The position of the newest event when it began. */
+        seen: z.int(),
+      },
+      /** The session of the harness that ended with it. Null for a step that was not the last one. */
+      { session: z.string().nullable() },
+    ),
   }),
   /** Stands for everything up to and with the step at `upTo`, apart from what the person said. */
   z.object({
     kind: z.literal("summary"),
-    content: requested({ text: z.string(), upTo: z.int() }),
+    content: requested({ text: z.string(), upTo: z.int() }, {}),
   }),
   /** `command` is the one that it waited for. */
   z.object({
@@ -467,6 +477,27 @@ function messagesOf(
     const { reason } = event.content.decision;
     return [{ ...user(declinedMessage(event.content, reason, names), position), isReport: true }];
   }
+  if (event.kind === "decided" && event.content.tool === MAC) {
+    const { step, call, by } = event.content;
+    const input = ordered
+      .filter((it) => it.position === step)
+      .flatMap((it) => (it.event.kind === "step" ? partsOf(it.event.content.messages) : []))
+      .filter((part) => part.type === "tool-call")[call - 1]?.input;
+    return [
+      {
+        ...user(macAllowed(event.content, names.get(by), macCall.parse(input)), position),
+        isReport: true,
+      },
+    ];
+  }
+  // What became of an allowed call stands with the one that the model made again.
+  if (
+    event.kind === "made" &&
+    event.content.tool === MAC &&
+    typeof event.content.output !== "string"
+  ) {
+    return [];
+  }
   if (event.kind === "made") {
     return [
       {
@@ -598,6 +629,27 @@ export const tokensOf = ({ tokens: { input, output } }: Pick<Step, "tokens">) =>
 export const hasNewSummary = (saved: Array<Saved>) =>
   saved.findLastIndex(isSummary) > saved.findLastIndex(isStep);
 
+/**
+ * The session of a harness that ended with the last answer, for a turn of the same model on the same
+ * device. After anything else that the harness does not know, a new one gets the whole thread. So it
+ * does when the note about the person is another one, because the session still has the old one.
+ */
+export function sessionOf(
+  saved: Array<Saved>,
+  model: ThreadModel,
+  note: number | null,
+): string | null {
+  const last = saved.findLast(({ event: { kind } }) =>
+    ["step", "summary", "stopped"].includes(kind),
+  )?.event;
+  return last?.kind === "step" &&
+    "session" in last.content &&
+    last.content.note === note &&
+    modelKey(last.content) === modelKey(model)
+    ? last.content.session
+    : null;
+}
+
 type OfRun = Saved & { runId: string };
 
 const stepMessages = (rows: Array<Saved>) =>
@@ -692,7 +744,7 @@ export function toScreen({
     case "result":
       return { position, kind, change: changeOf(event, forId) };
     case "made": {
-      const change = changeBy(content);
+      const change = content.tool === MAC ? null : changeBy(content);
       const isChanged =
         change &&
         (change.kind !== "page" || change.page) &&

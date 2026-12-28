@@ -1,19 +1,20 @@
 import { DEVICE_MESSAGE_LIMIT, STEP_LIMIT, turnPart } from "@company/shared";
 import type { FromDevice, ToDevice, TurnBegin, TurnPart, TurnResult } from "@company/shared";
 import { isHarnessFailure } from "./harness.ts";
-import type { Harness, HarnessFailure } from "./harness.ts";
+import type { Failure, Harness } from "./harness.ts";
 
 /** How often Runhall hears what the model has written so far. */
 const DRAFT_MS = 400;
+/** How often Runhall hears what this computer offers, because a person can install or sign in. */
+const REPORT_MS = 10 * 60_000;
 /** The rest of the message around a part. */
 const ENVELOPE = 1000;
 
 type Send = (message: FromDevice) => void;
-type Output = TurnResult["output"];
 
-/** The result of a call, which can come before the harness asks for it. */
+/** What Runhall says to a call, which can come before the harness asks for it. */
 function newAnswer() {
-  const answer = Promise.withResolvers<Output>();
+  const answer = Promise.withResolvers<TurnResult>();
   // Nobody may ask for it before the turn is over.
   answer.promise.catch(() => undefined);
   return answer;
@@ -45,6 +46,7 @@ export function openTurns(
   const turns = new Map<string, Turn>();
   let send: Send | null = null;
   let sleep: (() => void) | null = null;
+  let reports: NodeJS.Timeout | undefined;
 
   function lookAfterSleep() {
     const isBusy = [...turns.values()].some(({ isOver }) => !isOver);
@@ -84,23 +86,63 @@ export function openTurns(
     send?.({ type: "part", turnId: turn.id, number: turn.sent, part });
   }
 
-  function fail(turn: Turn, reason: HarnessFailure["reason"]) {
+  function fail(turn: Turn, part: Failure) {
     if (!turn.isOver) {
-      add(turn, { kind: "failed", reason });
+      add(turn, part);
       finish(turn);
+      if (part.kind === "refused") {
+        void report();
+      }
+    }
+  }
+
+  async function report() {
+    const to = send;
+    clearTimeout(reports);
+    const offers = await Promise.all(harnesses.map((harness) => harness.report()));
+    // Another connection has begun meanwhile, and reports for itself.
+    if (to && send === to) {
+      to({ type: "report", harnesses: offers });
+      clearTimeout(reports);
+      reports = setTimeout(() => void report(), REPORT_MS).unref();
     }
   }
 
   async function start(turn: Turn) {
     const { begin, id, stop } = turn;
     const harness = harnesses.find(({ name }) => name === begin.harness);
+    const heard = (callId: string) =>
+      turn.isOver ? Promise.reject(new Error("The turn is over")) : resultOf(turn, callId).promise;
     try {
       await harness?.run(begin, {
         signal: stop.signal,
-        result: (callId) =>
-          turn.isOver
-            ? Promise.reject(new Error("The turn is over"))
-            : resultOf(turn, callId).promise,
+        result: async (callId) => {
+          const result = await heard(callId);
+          if ("isAllowed" in result) {
+            throw new Error("Runhall sent no output");
+          }
+          return result.output;
+        },
+        ask: async (asks) => {
+          if (turn.results.has(asks.callId)) {
+            throw new Error("This was asked about before");
+          }
+          if (!turn.isOver) {
+            add(turn, { kind: "asks", ...asks });
+          }
+          const result = await heard(asks.callId);
+          // It answers this question, and not the next call with the same ID.
+          turn.results.delete(asks.callId);
+          if (!("isAllowed" in result)) {
+            throw new Error("Runhall did not decide");
+          }
+          return result;
+        },
+        did: (did) => {
+          if (!turn.isOver) {
+            add(turn, { kind: "did", ...did });
+          }
+        },
         draft: (text) => {
           if (turn.isOver || text.length > STEP_LIMIT) {
             return;
@@ -125,7 +167,7 @@ export function openTurns(
           const { data: part } = turnPart.safeParse({ kind: "step", ...step });
           if (!part || Buffer.byteLength(JSON.stringify(part)) > DEVICE_MESSAGE_LIMIT - ENVELOPE) {
             say("An answer was too large for Runhall.");
-            fail(turn, "failed");
+            fail(turn, { kind: "failed", reason: "failed" });
             return;
           }
           add(turn, part);
@@ -135,11 +177,11 @@ export function openTurns(
         },
       });
       // A harness that ended without its last step has lost something on the way.
-      fail(turn, "retry");
+      fail(turn, { kind: "failed", reason: "retry" });
     } catch (error) {
       if (!turn.isOver) {
         say("A turn failed. " + (error instanceof Error ? error.message : ""));
-        fail(turn, isHarnessFailure(error) ? error.reason : "retry");
+        fail(turn, isHarnessFailure(error) ? error.part : { kind: "failed", reason: "retry" });
       }
     }
   }
@@ -157,13 +199,7 @@ export function openTurns(
           to({ type: "part", turnId: id, number, part });
         }
       }
-      const offers = await Promise.all(
-        harnesses.map((harness) => harness.report().catch(() => null)),
-      );
-      // Another connection has begun meanwhile, and reports for itself.
-      if (send === to) {
-        to({ type: "report", harnesses: offers.filter((offer) => offer !== null) });
-      }
+      await report();
     },
 
     disconnected: () => {
@@ -199,7 +235,7 @@ export function openTurns(
         }
       } else if (message.type === "result" && message.number > turn.heard) {
         turn.heard = message.number;
-        resultOf(turn, message.result.callId).resolve(message.result.output);
+        resultOf(turn, message.result.callId).resolve(message.result);
       } else if (message.type === "stop") {
         finish(turn);
         turns.delete(turnId);
@@ -208,6 +244,7 @@ export function openTurns(
 
     /** The runner stops, and everything it runs with it. */
     end: () => {
+      clearTimeout(reports);
       for (const turn of turns.values()) {
         finish(turn);
       }

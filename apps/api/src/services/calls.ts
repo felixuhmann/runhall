@@ -251,11 +251,8 @@ async function settleOne(
   const state = (records: WorkspaceRecords) =>
     records.runs.callState(job.conversationId, item, approved);
 
-  async function save(
-    { requests, runs, tasks }: WorkspaceRecords,
-    answer: Settled | Answer,
-    afterStop = false,
-  ) {
+  async function save(records: WorkspaceRecords, answer: Settled | Answer, afterStop = false) {
+    const { requests, runs } = records;
     if (item.kind === "approved") {
       const { id: requestId, decidedBy: by } = item;
       if (!by || answer.kind !== "made") {
@@ -288,8 +285,8 @@ async function settleOne(
       kind: "result",
       content: { step, toolCallId, tool, output: answer.output, waitsFor },
     });
-    if (last && (await tasks.open(job.conversationId)).some((it) => it.state !== "working")) {
-      await tasks.notify(job.conversationId);
+    if (last) {
+      await records.tasks.notifyOfResults(job.conversationId);
     }
   }
 

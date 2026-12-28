@@ -1,6 +1,6 @@
 # MODEL-3, MODEL-6, MODEL-7, MODEL-8, MODEL-9, MODEL-11 · Agents on your own plan
 
-**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), PR 3, [Claude Code](README.md#claude-code-on-your-own-computer), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
 
 ```mermaid
 flowchart LR
@@ -128,7 +128,7 @@ Claude’s own tools act on your Mac and not in the cloud computer. The instruct
 | Write or change a file               | Yes      | The change, your decision and whether it worked |
 
 - These steps have the same format as every other step, and the mark **On your Mac**. There is no second kind of history.
-- The runner masks keys and tokens that it recognizes and cuts long text after 8 KB, before anything leaves the Mac.
+- The runner masks keys that it recognizes. In what Claude does on the Mac it also masks what is named like a password, and cuts long text after 8 KB.
 - **Allow** lets exactly this call through, once. A changed call asks again.
 - If the runner stops in the middle of such a call, the thread shows its result as unknown and does not repeat it.
 - The company server can read these steps when it continues the thread. It cannot reach the files on the Mac.
@@ -211,16 +211,18 @@ Proposed names: `device`, `turn`, `turn_part`, `apps/runner`, `runhall connect`.
 | Codex has no tools of its own                                 | **No.** It still offers `apply_patch` and its own helpers with everything switched off. The read-only sandbox refused to write a file                                                                      |
 | An installation can serve the runner itself                   | Yes. `npx` started a package from a local address                                                                                                                                                          |
 
-**Not tried:** allowing a call on the Mac in a later turn, masking, signing in through a helper in the user’s own settings, a runner and a server on two computers, a tool call of several minutes, a Mac that sleeps in the middle of a turn, and Sign in with ChatGPT. PR 3, 4 and 6 have to show them.
+PR 3 has shown three more: allowing a call on the Mac in a later turn, masking, and a key from a helper in the user’s own settings.
+
+**Not tried:** a runner and a server on two computers, a tool call of several minutes, a Mac that sleeps in the middle of a turn, and Sign in with ChatGPT. PR 4 and 6 have to show them.
 
 **Risks.**
 
-- **Anthropic’s rules.** Anthropic [allows](https://code.claude.com/docs/en/legal-and-compliance) people to sign in to the unmodified Claude Code themselves, but not a product that offers this login, passes it on or stores it. The same page tells developers to use API keys. We read the plan as allowed, and Anthropic has not confirmed it. Multica, Paperclip and T3 Code start Claude Code in a similar way, and that proves nothing. Ask Anthropic before PR 3 is released.
+- **Anthropic’s rules.** Anthropic [allows](https://code.claude.com/docs/en/legal-and-compliance) people to sign in to the unmodified Claude Code themselves, but not a product that offers this login, passes it on or stores it. The same page tells developers to use API keys. We read the plan as allowed. Multica, Paperclip and T3 Code start Claude Code in a similar way, and that proves nothing. Anthropic has not confirmed our reading, and the founder decided to go ahead without waiting for an answer.
 - **Parts of files from the Mac reach the Runhall server.** Only the person sees the thread, but whoever runs the server can open its database. Masking finds only known kinds of secrets.
 - **A page or a website could tell Claude to read the Mac.** Reading outside the folder of the thread always asks, and so does every change.
 - **OpenAI’s rules.** No request is needed. ChatGPT plan usage is [available to all open-source partners](https://developers.openai.com/siwc/quickstart), an app registers itself at the first sign-in, and T3 Code is one of the [listed examples](https://learn.chatgpt.com/docs/sign-in-with-chatgpt). We read “remotely hosted” as where the requests and the login are, because the [terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) ask for a runtime that only this user controls. That is the runner. The [form](https://openai.com/form/sign-in-with-chatgpt-interest/) is for paid or hosted apps, so managed hosting would need it.
 - **OpenAI’s DevKit cannot go into Runhall.** Its [license](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/LICENSE) excludes use by or for a business. PR 6 writes the sign-in itself from the public documentation.
-- **Anthropic can treat Runhall as a third-party app.** Then it asks for paid extra usage although the plan has room. The Hermes plugin also runs the unmodified Claude Code, and [people report this](https://github.com/NousResearch/hermes-official-plugins/issues/296) for it since November, on and off. The cause is not known. Anthropic’s [help page](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) says that third-party apps still draw from the plan “for now”, so this can also change by decision. PR 3 names Runhall openly through the SDK, never pretends to be something else, and pauses with this reason. Ask Anthropic about it before PR 3 is released.
+- **Anthropic can treat Runhall as a third-party app.** Then it asks for paid extra usage although the plan has room. The Hermes plugin also runs the unmodified Claude Code, and [people report this](https://github.com/NousResearch/hermes-official-plugins/issues/296) for it since November, on and off. The cause is not known. Anthropic’s [help page](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) says that third-party apps still draw from the plan “for now”, so this can also change by decision. PR 3 names Runhall openly through the SDK, never pretends to be something else, and pauses with this reason. Anthropic has not confirmed our reading here either, and the founder decided to go ahead without waiting.
 - **A plan may last shorter than expected.** Claude’s own tools make each request larger. How cached text counts towards a plan is not published. Someone [measured](https://github.com/anthropics/claude-code/issues/97074) that Claude Code uses about 1.8 times more of the 5-hour limit when a program drives it.
 - **Company content goes to a personal plan.** The person’s own privacy settings with Anthropic or OpenAI apply then, not a contract of the company.
 - **PR 2 changes how steps and threads are saved.** The migration converts no old rows.
@@ -280,7 +282,8 @@ Every PR ends with this list.
 
 - [ ] Compare the diff and what you saw with all documentation. Search for `pair`, `companion`, `Runhall Cloud`, `execution environment`, `personal subscription`, `paired Mac` and `MacBook`.
 - [x] PR 1: [MODEL-6](../requirements/providers.md#model-6-pair-an-execution-environment) keeps its ID. One signs in first, and the code only confirms the computer. Update Execution environments in the [architecture](README.md#execution-environments), the setup in the root README, [PROTOTYPE](../PROTOTYPE.md) and the verification file `accounts`, with a new one for devices.
-- [ ] PRs 2 to 5: MODEL-3, MODEL-7, MODEL-8 and MODEL-9, [agent runs](agent-runs.md), “Claude Code on the paired Mac” and “Shared thread state” in the architecture, [DIRECTION](../DIRECTION.md), [NON_FUNCTIONAL](../NON_FUNCTIONAL.md) and the verification files `agents`, `conversations`, `models` and `spending`.
+- [x] PR 3: “Claude Code on your own computer” in the architecture replaces “on the paired Mac”. The setup in the root README and the verification file `devices`.
+- [ ] PRs 2 to 5: MODEL-3, MODEL-7, MODEL-8 and MODEL-9, [agent runs](agent-runs.md), “Shared thread state” in the architecture, [DIRECTION](../DIRECTION.md), [NON_FUNCTIONAL](../NON_FUNCTIONAL.md) and the verification files `agents`, `conversations`, `models` and `spending`.
 - [ ] PR 6: “Codex on the paired Mac” in the architecture and the [notes on Codex](../research/t3-codex.md), if the version behaves differently.
 - [x] PR 7: [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation), “Share after a private run” in the architecture and the verification file `conversations`.
 - [ ] Leave older notes and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.

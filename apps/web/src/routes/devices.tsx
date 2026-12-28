@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/item";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { formatInstant, platformName } from "@/lib/messages";
+import { formatInstant, harnessText, platformName } from "@/lib/messages";
 import { devicesQuery, useChange } from "@/lib/queries";
 
 /** The computers that this person connected to this workspace. */
@@ -58,7 +58,11 @@ export function Devices() {
   );
 }
 
-function DeviceItem({ device: { id, name, platform, isOnline, seenAt } }: { device: Device }) {
+function DeviceItem({
+  device: { id, name, platform, isOnline, seenAt, harnesses },
+}: {
+  device: Device;
+}) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
   const disconnect = useChange(workspace.id, () =>
@@ -82,6 +86,11 @@ function DeviceItem({ device: { id, name, platform, isOnline, seenAt } }: { devi
               ? `, offline since ${formatInstant(seenAt)}`
               : ", has not connected yet"}
         </ItemDescription>
+        {harnesses.map((it) => (
+          <p key={it.harness} className="text-sm wrap-anywhere text-muted-foreground">
+            {harnessText(it)}
+          </p>
+        ))}
       </ItemContent>
       <ItemActions>
         <Button

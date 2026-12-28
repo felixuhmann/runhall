@@ -1,4 +1,4 @@
-import { requestCard, requestContent } from "@company/shared";
+import { MAC, requestCard, requestContent } from "@company/shared";
 import type { DecideInput, RequestCard, RequestContent } from "@company/shared";
 import { asksEachTime } from "../domain/learning.ts";
 import { isConnected } from "../domain/connected.ts";
@@ -25,7 +25,7 @@ type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]
 
 /** As this person sees them. Someone who only sees a thread above may not use the agent. */
 export async function toCards(
-  { requests, toolRules }: WorkspaceRecords,
+  { requests, runs, toolRules }: WorkspaceRecords,
   rows: Array<Row>,
 ): Promise<Array<RequestCard>> {
   if (rows.length === 0) {
@@ -34,6 +34,13 @@ export async function toCards(
   const ids = rows.map(({ id }) => id);
   const access = await requests.access(ids);
   const allowed = await toolRules.stillAllowed(ids);
+  const running = new Set<string>();
+  for (const { id, conversationId, tool, state, result, step, toolCallId } of rows) {
+    const isDue = tool === MAC && state === "allowed" && result === null;
+    if (isDue && (await runs.sent(conversationId, { step, toolCallId }))) {
+      running.add(id);
+    }
+  }
   return rows.map((row) => {
     const { id, agentId, agent, decidedBy, decider, result } = row;
     const { canUse = false, isPublic = false, isOnlyMe = false } = access.get(id) ?? {};
@@ -41,15 +48,28 @@ export async function toCards(
     return requestCard.parse({
       ...row,
       agent: { id: agentId, name: agent.name, face: agent.face },
-      tool: isConnected(row.tool) ? row.title : (settingOf([], row.tool)?.title ?? row.tool),
+      tool:
+        isConnected(row.tool) || row.tool === MAC
+          ? row.title
+          : (settingOf([], row.tool)?.title ?? row.tool),
       asked: row.asked && nameOf(row.asked),
       since: row.createdAt.toISOString(),
       by: decidedBy && decider ? { id: decidedBy, name: nameOf(decider) } : null,
       at: row.decidedAt?.toISOString() ?? null,
       isStillAllowed: allowed.has(id),
       connected: change?.kind === "connected" ? change.status : null,
+      mac:
+        row.tool !== MAC
+          ? null
+          : result === null
+            ? running.has(id)
+              ? "running"
+              : "waiting"
+            : change?.kind === "mac"
+              ? change.status
+              : "not_run",
       canAllowAlways: canUse,
-      asksEachTime: isPublic && isOnlyMe && asksEachTime.has(row.tool),
+      asksEachTime: row.tool === MAC || (isPublic && isOnlyMe && asksEachTime.has(row.tool)),
       isPublic,
       result: result === null ? null : resultOf(result, row.tool),
     });
@@ -147,7 +167,8 @@ async function grantFor(
 
 /**
  * Where they allow it has to show them the card, and Always needs the right to use the agent. What
- * would show others something from an Only me thread is allowed one by one.
+ * would show others something from an Only me thread, or acts on the computer of the person, is
+ * allowed one by one.
  */
 async function checkAllowance(
   { requests }: WorkspaceRecords,
@@ -156,6 +177,9 @@ async function checkAllowance(
 ) {
   if (input.allowance === "once") {
     return;
+  }
+  if (tool === MAC) {
+    throw new Problem("invalid");
   }
   const access = (await requests.access([id])).get(id);
   if (access?.isPublic && access.isOnlyMe && asksEachTime.has(tool)) {

@@ -1,5 +1,5 @@
 import { deviceHarnesses, harnessName, toDevice, turnPart } from "@company/shared";
-import type { DeviceModel, FromDevice, ThreadModel, turnBegin } from "@company/shared";
+import type { DeviceModel, FromDevice, ThreadModel, turnBegin, turnResult } from "@company/shared";
 import type { z } from "zod";
 
 /** What the database has about devices and their turns, in the words that both ends use. */
@@ -17,5 +17,9 @@ export const isOnDevice = (model: ThreadModel | null | undefined): model is Devi
 
 export type Harnesses = ReturnType<typeof readHarnesses>;
 export type Begin = z.infer<typeof turnBegin>;
+export type Part = z.infer<typeof turnPart>;
+export type Result = z.infer<typeof turnResult>;
+/** The plan or key of the person does not work now. */
+export type Refusal = Extract<Part, { kind: "refused" }>;
 export type SentPart = Extract<FromDevice, { type: "part" }>;
 export type SentDraft = Extract<FromDevice, { type: "draft" }>;

@@ -48,7 +48,7 @@ import {
   namingIn,
   projectCalled,
 } from "../../domain/names.ts";
-import { partOf } from "../../domain/part.ts";
+import { PART_LENGTH, partOf } from "../../domain/part.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
@@ -489,20 +489,30 @@ async function planChange(
 type Comments = Awaited<ReturnType<WorkspaceRecords["comments"]["list"]>>;
 
 const COMMENTS = 30;
-/** The newest of the first `until` comments, and how to get those before them. */
+/** The newest of the first `until` comments that fit into one part, and how to get those before them. */
 function commentsIn({ comments, nameOf }: Comments, until?: number) {
   const written = comments
     .flatMap(({ body, ...comment }) => (body === null ? [] : [{ ...comment, body }]))
     .slice(0, until);
-  const older = Math.max(0, written.length - COMMENTS);
-  return {
-    comments: written.slice(older).map((comment) => ({
+  const shown = [];
+  let left = PART_LENGTH;
+  for (const comment of written.slice(-COMMENTS).toReversed()) {
+    const text = withNames(comment.body, nameOf);
+    if (shown.length > 0 && text.length > left) {
+      break;
+    }
+    left -= text.length;
+    shown.unshift({
       id: comment.id,
       by: comment.by.name,
       at: comment.at,
-      text: withNames(comment.body, nameOf),
+      text,
       ...(comment.parentId && { replyTo: comment.parentId }),
-    })),
+    });
+  }
+  const older = written.length - shown.length;
+  return {
+    comments: shown,
     ...(older > 0 && {
       moreComments: `Older comments that are not here: ${older}. Read them with olderComments: ${older}.`,
     }),
@@ -655,7 +665,7 @@ export const issueTools = {
       about: "Opens an issue with its description and its comments.",
     },
     description:
-      "Returns an issue as it is now: its title, status, priority, assignee, the agent that works on it, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
+      "Returns an issue as it is now: its title, status, priority, assignee, the agent that works on it, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and at first only the newest comments come, at most 30.",
     input: readIssueTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { issue: name, from, olderComments }) =>
       enterAs(

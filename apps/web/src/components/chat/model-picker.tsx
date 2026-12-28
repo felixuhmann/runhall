@@ -13,6 +13,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { harnessNames, payerText } from "@/lib/messages";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** An endpoint or a coding tool on a device, and what it offers. */
@@ -23,6 +24,8 @@ export interface ModelSource<Picked extends ThreadModel = ThreadModel> {
   note: string | null;
   isOffline: boolean;
   models: Array<Picked>;
+  /** What people call a model, by its name. An endpoint has no other words. */
+  titles: ReadonlyMap<string, string>;
 }
 
 export const endpointsOf = ({ endpoints }: ModelChoices): Array<ModelSource<PickedModel>> =>
@@ -32,14 +35,8 @@ export const endpointsOf = ({ endpoints }: ModelChoices): Array<ModelSource<Pick
     note: null,
     isOffline: false,
     models: models.map((model) => ({ connectionId: id, model })),
+    titles: new Map(),
   }));
-
-const harnessNames = { scripted: "Scripted" };
-const payers = {
-  plan: "Uses your plan",
-  api_key: "Uses your API key",
-  cloud: "Uses your cloud account",
-};
 
 /** For a thread that only its person sees. */
 const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =>
@@ -47,9 +44,10 @@ const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =
     harnesses.map(({ harness, pays, models }) => ({
       id: `${deviceId}/${harness}`,
       name: `${name} · ${harnessNames[harness]}`,
-      note: isOnline ? payers[pays] : "Offline",
+      note: isOnline ? payerText(pays) : "Offline",
       isOffline: !isOnline,
       models: models.map((model) => ({ deviceId, harness, model: model.name })),
+      titles: new Map(models.map((model) => [model.name, model.title])),
     })),
   );
 
@@ -78,9 +76,16 @@ export const stillOffered = (
 
 /** The model, with its source when there are several, because two can offer the same one. */
 function nameOf(sources: Array<ModelSource>, value: ThreadModel) {
-  const source = sources.length > 1 && sources.find((each) => has(each, value));
-  return source ? `${value.model} · ${source.name}` : value.model;
+  const source = sources.find((each) => has(each, value));
+  const title = titleIn(source, value);
+  return source && sources.length > 1 ? `${title} · ${source.name}` : title;
 }
+
+const titleIn = (source: ModelSource | undefined, { model }: ThreadModel) =>
+  source?.titles.get(model) ?? model;
+/** The names of a coding tool do not always say who made them. */
+const iconOf = (value: ThreadModel) =>
+  "deviceId" in value ? `${value.harness} ${value.model}` : value.model;
 
 /** The model a thread runs on, without a way to change it. */
 export function ModelName({ sources, value }: { sources: Array<ModelSource>; value: ThreadModel }) {
@@ -90,7 +95,7 @@ export function ModelName({ sources, value }: { sources: Array<ModelSource>; val
       title={name}
       className="flex min-w-0 items-center gap-1.5 px-2 text-sm text-muted-foreground"
     >
-      <ModelIcon name={value.model} />
+      <ModelIcon name={iconOf(value)} />
       <span className="truncate">{name}</span>
     </span>
   );
@@ -158,7 +163,7 @@ export function ModelPicker<Picked extends ThreadModel>({
           />
         }
       >
-        {value ? <ModelIcon name={value.model} /> : null}
+        {value ? <ModelIcon name={iconOf(value)} /> : null}
         <span className="truncate">{name}</span>
         <ChevronDown aria-hidden data-icon="inline-end" />
       </PopoverTrigger>
@@ -203,7 +208,9 @@ function Lists<Picked extends ThreadModel>({
   const shown = sources.flatMap((source) => {
     const matches = source.name.toLowerCase().includes(words)
       ? source.models
-      : source.models.filter(({ model }) => model.toLowerCase().includes(words));
+      : source.models.filter((it) =>
+          `${it.model} ${titleIn(source, it)}`.toLowerCase().includes(words),
+        );
     return matches.length > 0 ? [{ ...source, models: matches }] : [];
   });
   const source = shown.find(({ id }) => id === chosen) ?? shown[0];
@@ -294,8 +301,8 @@ function Lists<Picked extends ThreadModel>({
                   onPick(pick);
                 }}
               >
-                <ModelIcon name={pick.model} />
-                <span className="truncate">{pick.model}</span>
+                <ModelIcon name={iconOf(pick)} />
+                <span className="truncate">{titleIn(source, pick)}</span>
                 {preferred && modelKey(preferred) === key ? (
                   <Badge variant="secondary">Default</Badge>
                 ) : null}

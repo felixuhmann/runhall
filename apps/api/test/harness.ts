@@ -64,7 +64,7 @@ export const options = {
   privateModelOrigins: [modelServer.origin],
   gitHubMirror: gitHub.origin,
   testToolOrigins: [modelServer.origin],
-  harnesses: ["scripted" as const],
+  harnesses: ["claude" as const, "scripted" as const],
   answerDelay: 0,
   runner,
   // Nothing of it is there. Tests of computers bring their own.

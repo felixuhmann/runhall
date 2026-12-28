@@ -32,6 +32,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
     canAllowAlways: true,
     asksEachTime: false,
     connected: null,
+    mac: null,
     isPublic: true,
     reason: null,
     result: null,

@@ -146,6 +146,7 @@ async function look({
       ask,
       instructions: instructionsFor(last.agent, last.skills, {
         isShared: thread.shared,
+        onDevice: false,
         // As in the run, because a provider reads what it has cached for less.
         now: last.agent.beganAt.toISOString(),
         computerIn: runtime.computers && conversationId,
