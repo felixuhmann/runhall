@@ -19,6 +19,16 @@ const browserConfig = resolve(folder, "browser.json");
 
 /** What a computer with the scripted coding tool offers. */
 const SCRIPTED = "follows,scribe,slow-researcher,steps-4";
+const OFFER = { acts: [{ write: "offer.txt", content: "Nine euros\npassword=hunter2000" }] };
+/** What the model of the computer with Codex answers, one after the other. */
+const CODEX = [
+  OFFER,
+  { text: "The offer waits for you." },
+  OFFER,
+  { text: "The offer is written." },
+  { isUsedUp: true },
+  { text: "Here I am again." },
+];
 
 const say = (text) => process.stdout.write(text + "\n");
 const quiet = (command, args) => {
@@ -268,25 +278,31 @@ async function computer(change, agent) {
   say(name);
 }
 
-const hasCode = (output) => readFileSync(output, "utf8").includes("Code ");
+const hasLink = (output) => readFileSync(output, "utf8").includes("Open ");
 
 /**
  * Runs the command from Your devices as a computer of its own, which touches nothing else on this one.
- * With `--scripted` it is a computer whose coding tool follows a script. Without a command it prints
- * what that computer said since.
+ * With `--scripted` it is a computer whose coding tool follows a script, and with `--codex` one with the
+ * real Codex and a stand-in for OpenAI. `--sign-in <device>` signs that one in to it. Without a command
+ * it prints what that computer said since.
  */
-async function runner(name, command) {
+async function runner(name, command, device) {
   const instance = requireInstance();
   const home = resolve(runners, name);
-  const output = resolve(home, "output.log");
+  const said = resolve(home, "output.log");
+  const output = command === "--sign-in" ? resolve(home, "sign-in.log") : said;
   if (command) {
     mkdirSync(home, { recursive: true });
+    const own = ["node", "apps/runner/test/main.ts"];
+    const openAi =
+      command === "--sign-in" ? /OpenAI (\S+)/u.exec(readFileSync(said, "utf8"))?.[1] : "";
     const file = openSync(output, "w");
-    const [program, ...rest] = (
-      command === "--scripted"
-        ? `node apps/runner/test/main.ts ${instance.baseUrl} --url ${instance.modelUrl} --models ${SCRIPTED}`
-        : command
-    ).split(" ");
+    const [program, ...rest] =
+      {
+        "--scripted": [...own, instance.baseUrl, "--url", instance.modelUrl, "--models", SCRIPTED],
+        "--codex": [...own, instance.baseUrl, "--codex", JSON.stringify(CODEX)],
+        "--sign-in": [...own, "chatgpt", device, "--openai", openAi],
+      }[command] ?? command.split(" ");
     const child = spawn(program, [...rest, "--foreground", "--name", name], {
       detached: true,
       env: {
@@ -304,7 +320,7 @@ async function runner(name, command) {
       stateFile,
       JSON.stringify({ ...instance, runnerPids: [...instance.runnerPids, pid] }),
     );
-    for (let tries = 0; tries < 120 && isAlive(pid) && !hasCode(output); tries += 1) {
+    for (let tries = 0; tries < 120 && isAlive(pid) && !hasLink(output); tries += 1) {
       await sleep(250);
     }
   }
