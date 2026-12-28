@@ -608,6 +608,7 @@ it.concurrent(
         tools: [
           { name: "search_pages", description: "Finds pages", inputSchema: { type: "object" } },
         ],
+        own: true,
         resume: null,
       },
       {

@@ -1,7 +1,7 @@
 import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -10,7 +10,7 @@ import { MAC, macCall } from "@company/shared";
 import type { TurnBegin, TurnPart } from "@company/shared";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { startAnthropic } from "../test/anthropic.ts";
-import type { Answer } from "../test/anthropic.ts";
+import type { Answer, Asked } from "../test/anthropic.ts";
 import { claudeHost } from "../test/claude.ts";
 import { claude, DISALLOWED, LOWEST_VERSION } from "./claude.ts";
 import { isHarnessFailure } from "./harness.ts";
@@ -31,7 +31,7 @@ const searchTool = {
 };
 
 async function desk(
-  script: Array<Answer> | (() => Answer),
+  script: Array<Answer> | ((asked: Asked) => Answer),
   {
     settings = {},
     env = {},
@@ -49,9 +49,9 @@ async function desk(
 ) {
   const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-claude-")));
   const answers = typeof script === "function" ? null : [...script];
-  const api = await startAnthropic(() =>
+  const api = await startAnthropic((asked) =>
     typeof script === "function"
-      ? script()
+      ? script(asked)
       : (answers?.shift() ?? { text: "Nothing is left in the script." }),
   );
   finished(async () => {
@@ -68,6 +68,7 @@ async function desk(
     instructions: "Be kind.",
     prompt: [{ role: "user", content: [{ type: "text", text: "/help me with @notes" }] }],
     tools: [searchTool],
+    own: true,
     resume: null,
   };
   /** Runs a turn. Runhall answers its calls at once. */
@@ -389,9 +390,38 @@ describe("a turn", { timeout: 30_000 }, () => {
     expect(whole).toContain("Sure?");
   });
 
+  it("works with the tools of Runhall alone, beside the next turn, and leaves nothing behind", async () => {
+    const answered = Promise.withResolvers<void>();
+    const { turn, api, home } = await desk((asked) =>
+      asked.tools.some(({ name }) => name === "Bash")
+        ? { text: "Meanwhile" }
+        : JSON.stringify(asked.messages).includes("Found ")
+          ? { text: "Nothing to save." }
+          : { calls: [["mcp__runhall__search_pages", { query: "a" }]], until: answered.promise },
+    );
+    const alone = turn({ own: false });
+    await expect.poll(() => api.asked.length).toBe(1);
+    const saved = () => readdir(resolve(home, ".claude/projects")).catch(() => []);
+    expect(await saved()).toEqual([]);
+    expect(await turn().outcome).toBeNull();
+    const before = await saved();
+    expect(before).toHaveLength(1);
+    answered.resolve();
+    expect(await alone.outcome).toBeNull();
+    // Claude Code also names a placeholder that no model can call.
+    const offered = api.asked[0]?.tools.filter((it) => it["defer_loading"] !== true) ?? [];
+    expect(offered.map(({ name }) => name)).toEqual(["mcp__runhall__search_pages"]);
+    expect(alone.steps().at(-1)).toMatchObject({
+      text: "Nothing to save.",
+      isLast: true,
+      session: null,
+    });
+    expect(await saved()).toEqual(before);
+  });
+
   it("has no tool at all without those of Runhall", async () => {
     const { turn, api } = await desk([{ text: "A summary" }]);
-    expect(await turn({ tools: [] }).outcome).toBeNull();
+    expect(await turn({ own: false, tools: [] }).outcome).toBeNull();
     expect(api.asked[0]?.tools).toEqual([]);
   });
 });

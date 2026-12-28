@@ -36,6 +36,7 @@ import { skillNotes } from "../domain/skill-use.ts";
 import { serverAccess } from "./connections.ts";
 import { toolsAtStart } from "./tools/connected.ts";
 import { deviceTurns } from "./device-turns.ts";
+import type { Session } from "./device-turns.ts";
 import { settingOf, toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
@@ -228,16 +229,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
-  let session: string | null = null;
-  const ask =
-    "model" in found.ask
-      ? found.ask
-      : {
-          ...found.ask,
-          model: work.turns.model(found.ask, () => session),
-          readsPictures: false,
-          silence: Infinity,
-        };
+  let session: Session = { own: true, from: null };
+  const ask = "model" in found.ask ? found.ask : work.turns.ask(found.ask, () => session);
   const { readsPictures } = ask;
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
@@ -332,10 +325,13 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
-  session =
-    toSummarize || work.tries > 0
-      ? null
-      : sessionOf(saved, claim, ask.picked, note?.revision ?? null);
+  session = {
+    own: !toSummarize,
+    from:
+      toSummarize || work.tries > 0
+        ? null
+        : sessionOf(saved, claim, ask.picked, note?.revision ?? null),
+  };
 
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread.shared,
@@ -525,7 +521,13 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
         isTooLong: false,
         withoutPicture: false,
         mouse: { computer: null },
-        turns: deviceTurns({ runtime, workspaceId: job.workspaceId, reader, claim }),
+        turns: deviceTurns({
+          runtime,
+          workspaceId: job.workspaceId,
+          reader,
+          claim,
+          isHeld: ({ runs }) => runs.keep(claim),
+        }),
       };
       await work.turns.pickUp();
       let isOpen = true;

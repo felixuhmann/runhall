@@ -286,7 +286,6 @@ export function runRecords(
   /**
    * Whether this run was longer work that nobody has looked back at, and the last word in its thread.
    * Not while a card waits, because the work goes on after it.
-   * Not on a device, because the workspace would pay for it.
    * Not in a task, where the caller has the result, and not in an Only me thread of a public agent,
    * because everyone who can use the agent can read what it learns.
    */
@@ -297,7 +296,6 @@ export function runRecords(
       JOIN "run" r ON r."workspace_id" = c."workspace_id" AND r."conversation_id" = c."id" AND r."id" = ${runId}::uuid
       WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
         AND r."status" = 'complete' AND (c."agent_kind" = 'private' OR c."private_to" IS NULL)
-        AND c."device_id" IS NULL
         AND NOT EXISTS (SELECT 1 FROM "run" later WHERE later."workspace_id" = c."workspace_id"
           AND later."conversation_id" = c."id" AND later."created_at" > r."created_at")
         AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id"

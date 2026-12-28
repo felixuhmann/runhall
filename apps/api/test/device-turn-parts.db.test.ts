@@ -26,7 +26,7 @@ import type { Person, Target } from "./harness.ts";
 const api = await listen();
 
 beforeAll(async () => {
-  await work({ limits: { retries: [100, 100], quiet: 0, lookBackSteps: 1 } });
+  await work({ limits: { retries: [100, 100] } });
 });
 
 const desk = () => bareDesk(api.origin);
@@ -140,7 +140,7 @@ describe.concurrent("the parts of a turn", () => {
       }
       const summary = await line.begin();
       expect(summary.begin.instructions).toContain("summarization");
-      expect(summary.begin.tools).toEqual([]);
+      expect([summary.begin.own, summary.begin.tools]).toEqual([false, []]);
       summary.say(2, { ...stepOf("I sum up."), isLast: false });
       summary.say(3, stepOf("The short version."));
       const again = await line.begin();
@@ -235,21 +235,6 @@ describe.concurrent("the parts of a turn", () => {
       run: { reason: "model_failed" },
     });
     expect(await written(workspaceId)).toEqual([]);
-  });
-
-  it("does not learn from work on a device yet", async () => {
-    const { mira, workspaceId, line, ask } = await desk();
-    const target = await ask("Correct me");
-    const { say: tell } = await line.begin();
-    tell(2, stepOf("", search("a")));
-    await line.next("result");
-    tell(3, stepOf("Done."));
-    await untilRun(mira, target, "complete");
-    const jobs = await unrestricted(
-      (tx) => tx.$queryRaw<Array<unknown>>`
-        SELECT 1 FROM pgboss.job WHERE name LIKE 'look%' AND data->>'workspaceId' = ${workspaceId}`,
-    );
-    expect(jobs).toEqual([]);
   });
 });
 

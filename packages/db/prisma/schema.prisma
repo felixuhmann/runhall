@@ -1771,12 +1771,14 @@ model Device {
 }
 
 /// What a device works on for a run: one session of a harness that can take many steps. It is open while
-/// the run is running under this claim. Only the person of the device sees it.
+/// the run is running under this claim, or while its agent looks back. Only the person of the device
+/// sees it.
 model Turn {
   workspaceId String   @map("workspace_id") @db.Uuid
   id          String   @default(uuid()) @db.Uuid
   runId       String   @map("run_id") @db.Uuid
-  /// The claim of the worker that began it. Another worker begins its own.
+  /// The claim of the worker that began it, or the negative number of the look back. Another worker
+  /// begins its own.
   claim       Int
   deviceId    String   @map("device_id") @db.Uuid
   /// Everything that the harness needs to begin.

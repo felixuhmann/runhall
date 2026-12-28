@@ -242,7 +242,10 @@ function reading(io: TurnIO, { platform }: Host) {
     return it;
   };
 
-  function send({ text, calls: made, input, output }: Response, session: string | null) {
+  function send(
+    { text, calls: made, input, output }: Response,
+    { isLast = false, session = null }: { isLast?: boolean; session?: string | null } = {},
+  ) {
     const shown = made.filter(({ name }) => name !== "ToolSearch");
     const tokens = { input: spent.input + input, output: spent.output + output };
     const isNothing = made.length > 0 && shown.length === 0 && !text.trim();
@@ -260,7 +263,7 @@ function reading(io: TurnIO, { platform }: Host) {
           return { callId: id, tool: MAC, input: JSON.stringify(call) };
         }),
         tokens,
-        isLast: session !== null,
+        isLast,
         session,
       });
     }
@@ -272,7 +275,7 @@ function reading(io: TurnIO, { platform }: Host) {
   function stream(event: z.infer<typeof streamed>) {
     if (event.type === "message_start") {
       if (held) {
-        send(held, null);
+        send(held);
         held = null;
       }
       // The connection broke, and Claude Code asks again.
@@ -310,7 +313,7 @@ function reading(io: TurnIO, { platform }: Host) {
         throw failed("failed", "Claude refused to answer");
       }
       if (open.calls.length > 0) {
-        send(open, null);
+        send(open);
       } else {
         held = open;
       }
@@ -351,13 +354,13 @@ function reading(io: TurnIO, { platform }: Host) {
     /** Sends the answer that came before a failure. It may have cost something. */
     keep: () => {
       if (held) {
-        send(held, null);
+        send(held);
       }
     },
     /** Claude Code is done. Returns false when it ended without an answer. */
-    finish: (session: string) => {
+    finish: (session: string | null) => {
       if (held) {
-        send(held, session);
+        send(held, { isLast: true, session });
       }
       return held !== null;
     },
@@ -441,7 +444,8 @@ export function claude(host: Host, device: string): Harness {
     if (!program) {
       throw refused("signed_out");
     }
-    const made = threadIn(device, begin.conversationId);
+    // Without tools of its own it needs no folder, and leaves that of the thread to the next turn.
+    const made = begin.own ? threadIn(device, begin.conversationId) : device;
     await mkdir(made, { recursive: true, mode: 0o700 });
     const folder = await realpath(made);
     const turn = reading(io, host);
@@ -547,16 +551,12 @@ export function claude(host: Host, device: string): Harness {
       verbatimPrompts: true,
       // The session that it goes on from stays as it is, for the case that this turn is lost.
       ...(resume && { resume: resume.session, forkSession: true }),
-      ...(begin.tools.length > 0
-        ? {
-            mcpServers: {
-              runhall: runhallTools(begin.tools, turn.known, (callId) =>
-                unlessOver(io.result(callId)),
-              ),
-            },
-            canUseTool,
-          }
-        : { tools: [] }),
+      ...(!begin.own && { tools: [], persistSession: false }),
+      ...(begin.tools.length > 0 && {
+        mcpServers: {
+          runhall: runhallTools(begin.tools, turn.known, (callId) => unlessOver(io.result(callId))),
+        },
+      }),
       spawnClaudeCodeProcess: ({ command, args, cwd, env }) => {
         child = spawn(command, args, {
           cwd,
@@ -640,7 +640,7 @@ export function claude(host: Host, device: string): Harness {
           if (message.subtype !== "success" || message.is_error) {
             throw failed("retry", "Claude Code ended with an error");
           }
-          if (!turn.finish(message.session_id)) {
+          if (!turn.finish(begin.own ? message.session_id : null)) {
             throw failed("failed", "Claude Code ended without an answer");
           }
           return true;
@@ -663,6 +663,10 @@ export function claude(host: Host, device: string): Harness {
     name: "claude",
     report,
     run: async (begin, io) => {
+      if (!begin.own) {
+        await work(begin, io);
+        return;
+      }
       const { conversationId } = begin;
       const before = turns.get(conversationId);
       const now = (async () => {

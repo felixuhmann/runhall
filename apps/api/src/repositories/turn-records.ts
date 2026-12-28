@@ -105,7 +105,10 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       };
     },
 
+    /** A run also removes what a worker before had. It never touches a look back, nor the other way. */
     end: ({ runId, claim }: Claim) =>
-      tx.turn.deleteMany({ where: { workspaceId, runId, claim: { lte: claim } } }),
+      tx.turn.deleteMany({
+        where: { workspaceId, runId, claim: claim < 0 ? claim : { gt: 0, lte: claim } },
+      }),
   };
 }
