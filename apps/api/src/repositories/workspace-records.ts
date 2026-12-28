@@ -3,6 +3,7 @@ import type { Prisma, Scope, Transaction } from "@company/db";
 import type { WorkspaceEvent } from "../domain/events.ts";
 import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
+import { commentRecords } from "./comment-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
 import { connectionRecords } from "./connection-records.ts";
 import { computerRecords } from "./computer-records.ts";
@@ -84,6 +85,7 @@ export function workspaceRecords(
   return {
     pages: pageRecords(tx, workspaceId),
     issues: issueRecords(tx, workspaceId),
+    comments: commentRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     connections,
     models: modelRecords(tx, workspaceId),

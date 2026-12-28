@@ -33,7 +33,6 @@ import {
   createWorkspaceInput,
   decideInput,
   editWorkspaceInput,
-  inbox,
   inboxRequest,
   installation,
   invitation,
@@ -84,12 +83,17 @@ import {
   workspaceSummary,
   writtenText,
 } from "./contracts.ts";
+import { inbox } from "./inbox-contracts.ts";
 import {
   changeIssueInput,
+  createCommentInput,
   createIssueInput,
+  editCommentInput,
+  followInput,
   issue,
   issueList,
   issuesInput,
+  readIssueInput,
   saveIssueTextInput,
   trashedIssue,
 } from "./issue-contracts.ts";
@@ -146,6 +150,7 @@ const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
 const issuePath = `${workspacePath}/issues/:number` as const;
+const commentPath = `${issuePath}/comments/:commentId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
 const commandPath = `${conversationPath}/commands/:commandId` as const;
@@ -402,6 +407,29 @@ export const endpoints = {
   /** Moves the issue to Trash. */
   trashIssue: { method: "DELETE", path: issuePath, input: nothing, output: nothing },
   restoreIssue: { method: "POST", path: `${issuePath}/restore`, input: nothing, output: issue },
+  /**
+   * A repeated request gives the issue as it is now, also once the comment was edited or deleted.
+   * Answers `not_found` for a reply to a deleted comment, `invalid` for one to a reply or when it
+   * names someone who is no member, and `already_created` when someone else used the ID.
+   */
+  createComment: {
+    method: "POST",
+    path: `${issuePath}/comments`,
+    input: createCommentInput,
+    output: issue,
+  },
+  /** Only for its author. It is no news for anybody. */
+  editComment: { method: "PATCH", path: commentPath, input: editCommentInput, output: issue },
+  /** Only for its author. Its replies stay. */
+  deleteComment: { method: "DELETE", path: commentPath, input: nothing, output: issue },
+  followIssue: { method: "PUT", path: `${issuePath}/following`, input: followInput, output: issue },
+  /** Seeing it once clears the news on every device of the caller. */
+  readIssueNews: {
+    method: "POST",
+    path: `${issuePath}/read`,
+    input: readIssueInput,
+    output: nothing,
+  },
 
   /** Every page the caller can read, without those in Trash. */
   pages: {

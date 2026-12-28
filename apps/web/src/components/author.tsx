@@ -1,5 +1,6 @@
 import type { PageEdit } from "@company/shared";
 import { Link } from "react-router";
+import { AgentFace, PersonAvatar } from "@/components/names";
 import { useShell } from "@/hooks/use-shell";
 import { conversationPath } from "@/lib/conversations";
 import { formatInstant } from "@/lib/messages";
@@ -12,6 +13,11 @@ export function Author({ by: { name, face } }: { by: PageEdit["by"] }) {
       {name}
     </>
   );
+}
+
+/** The same as a picture, beside the name. */
+export function AuthorFace({ by: { name, face } }: { by: PageEdit["by"] }) {
+  return face === null ? <PersonAvatar name={name} /> : <AgentFace face={face} />;
 }
 
 /** Leads to where an agent saved a page. Shows nothing to someone who cannot open that thread. */

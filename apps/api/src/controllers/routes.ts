@@ -46,6 +46,13 @@ import { callbackPath } from "../services/tool-oauth.ts";
 import { readCommand, stopCommand } from "../services/computer-commands.ts";
 import { readComputer, resetComputer, wakeComputer } from "../services/computers.ts";
 import { logFailure } from "../services/failure-log.ts";
+import {
+  createComment,
+  deleteComment,
+  editComment,
+  followIssue,
+  readIssueNews,
+} from "../services/comments.ts";
 import { markRead, readInbox, readRequest } from "../services/inbox.ts";
 import { downloadFile, uploadFile } from "../services/files.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
@@ -429,6 +436,21 @@ export function registerRoutes(
   );
   signedIn(endpoints.restoreIssue, (actor, { params }) =>
     restoreIssue(runtime, actor, issueIn(params)),
+  );
+  signedIn(endpoints.createComment, (actor, { input, params }) =>
+    createComment(runtime, actor, issueIn(params), input),
+  );
+  signedIn(endpoints.editComment, (actor, { input, params }) =>
+    editComment(runtime, actor, { ...issueIn(params), commentId: params.commentId }, input),
+  );
+  signedIn(endpoints.deleteComment, (actor, { params }) =>
+    deleteComment(runtime, actor, { ...issueIn(params), commentId: params.commentId }),
+  );
+  signedIn(endpoints.followIssue, (actor, { input, params }) =>
+    followIssue(runtime, actor, issueIn(params), input),
+  );
+  signedIn(endpoints.readIssueNews, (actor, { input, params }) =>
+    readIssueNews(runtime, actor, issueIn(params), input),
   );
 
   signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));

@@ -9,6 +9,8 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
+- `comments` stand between the changes, with replies one level deep. `@` mentions a teammate. Only the author changes or deletes one.
+- `following` decides who hears of comments and closing in the [inbox](inbox.md). An assignment and a mention reach a person anyway.
 - `neighbours` go to the previous and next issue of the list someone came from.
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
 - `prefix` changes the letters before all numbers. Links stay the same.
@@ -20,6 +22,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `New issue` is at the top. `+` beside a status adds one with that status.
 - Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
 - `Copy link` and `…` with `Move to Trash` are at the top of an issue.
+- The box for a comment stands below the activity, `Follow` or `Following` above it on the right. `Reply` stands below a comment, `Edit` and `Delete` in the `…` beside your own.
 - An admin changes `Issue prefix` in `Settings`, then `General`.
 
 ## Driving it with verify-app
@@ -41,6 +44,9 @@ set_property() { # person, property, choice
 - **Change.** Run `app as mira goto "$WORK/issues/1"` and `set_property mira Status "In progress"`. `app see ana "Mira Klein moved it from To do to In progress"` finds it within 5 seconds, without a reload.
 - **Same property.** Open the menu as Ana with `app as ana click "getByRole('button', { name: /^Priority: / })"`. Run `set_property mira Priority High`, then `app as ana click "getByRole('menuitemradio', { name: 'Low', exact: true })"`. `app see ana "Mira Klein set priority to High. Your change was not saved."` finds the refusal, and the priority is High for both.
 - **Write.** Run `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "The total is wrong."` and `app as mira press ControlOrMeta+s`. `app see ana "The total is wrong."` finds it.
+- **Mention.** Run `app as mira click "getByRole('textbox', { name: 'Comment', exact: true })"`, `app as mira type "Can you look, @an"` and `app see mira "$ANA"`. Then `app as mira press Enter`, `app as mira type "today?"` and `app as mira press ControlOrMeta+Enter`. `app see ana "today?"` finds it in the issue. The [inbox](inbox.md) of Ana has it only while she looks at something else.
+- **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
+- **Unsent words.** `pnpm run test:e2e comments.spec.ts` proves that they survive a lost answer, a deleted comment, Trash and leaving.
 - **Prefix.** Run `app as mira goto "$WORK/settings"`, `app as mira fill "getByLabel('Issue prefix')" "FRM"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. After `app as ana goto "$WORK/issues/1"`, `app see ana "FRM-1"` finds the new number at the same address.
 - **Trash.** Run `choose ana "More actions" "Move to Trash"` and `confirm ana "Move to Trash"`. After `app as mira goto "$WORK/issues/1"`, `app see mira "FRM-1 is in Trash"` finds it. Run `app as mira click "getByRole('button', { name: 'Restore FRM-1' })"`. `app see mira "The total is wrong."` finds the same issue.
 - **Leaving.** Run `set_property mira Assignee "Ana Rivera"`, `app as mira goto "$WORK/settings/members"` and `choose mira "Actions for Ana Rivera" "Remove"`. `app see mira "Ana Rivera is assigned 1 open issue."` finds the question. Run `confirm mira "Remove member"` and `app as mira goto "$WORK/issues/1"`. `app see mira "Ana Rivera left the workspace, so this issue has no assignee"` finds the reason.
@@ -49,6 +55,10 @@ set_property() { # person, property, choice
 
 ## Gotchas
 
+- Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
+- After a lost answer, the same words make one comment and changed words make another one.
+- Of two teammates with one name, the box writes both with their email, and the comment shows only the name.
+- A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
 - A closed issue keeps an assignee who left. Reopening it clears them.

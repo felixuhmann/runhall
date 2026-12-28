@@ -28,6 +28,7 @@ it("tells what happened in one order, with titles and texts from their versions"
       { by, at: at(3), kind: "assignee", detail: { from: "id-Sam", to: "id-Kim" } },
       { by, at: at(5), kind: "assignee_left", detail: { userId: "id-Kim" } },
     ],
+    [],
     (userId) => userId.slice(3),
   );
   expect(lines).toEqual([
@@ -40,4 +41,41 @@ it("tells what happened in one order, with titles and texts from their versions"
     { kind: "text", by, at: at(4) },
     { kind: "assignee_left", by, at: at(5), who: kim },
   ]);
+});
+
+it("puts replies under their comment and leaves out deleted ones without any", () => {
+  const by = { name: "Ana", face: null };
+  const comment = (id: string, minute: number, body: string | null, parentId: string | null) => ({
+    id,
+    parentId,
+    authorId: "ana",
+    by,
+    at: at(minute),
+    body,
+    mentions: [],
+    editedAt: null,
+  });
+  const lines = toActivity(
+    [{ by, at: at(0), number: 1, title: "One", before: null, isNewText: true }],
+    [{ by, at: at(2), kind: "restored", detail: {} }],
+    [
+      comment("first", 1, "Paid?", null),
+      comment("deleted with a reply", 2, null, null),
+      comment("deleted", 3, null, null),
+      comment("reply", 4, "No.", "first"),
+      comment("deleted reply", 5, null, "first"),
+      comment("other reply", 6, "Yes.", "deleted with a reply"),
+      comment("deleted reply of a deleted one", 7, null, "deleted"),
+    ],
+    () => "",
+  );
+  expect(lines.map((line) => (line.kind === "comment" ? line.id : line.kind))).toEqual([
+    "created",
+    "first",
+    "restored",
+    "deleted with a reply",
+  ]);
+  expect(
+    lines.flatMap((line) => (line.kind === "comment" ? [line.replies.map(({ id }) => id)] : [])),
+  ).toEqual([["reply"], ["other reply"]]);
 });

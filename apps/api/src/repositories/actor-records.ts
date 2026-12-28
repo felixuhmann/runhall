@@ -1,4 +1,4 @@
-import type { Prisma } from "@company/db";
+import type { Prisma, Transaction } from "@company/db";
 
 export const actorFields = {
   name: true,
@@ -13,3 +13,13 @@ export const nameOf = ({ name, user }: Pick<ActorRow, "name" | "user">) => user?
 
 /** Only an agent has a face. */
 export const authorOf = (actor: ActorRow) => ({ name: nameOf(actor), face: actor.face });
+
+/** What the actors with these IDs are called, also those who left. */
+export async function namesOf(tx: Transaction, workspaceId: string, ids: Array<string>) {
+  const actors = await tx.actor.findMany({
+    where: { workspaceId, id: { in: ids } },
+    select: { id: true, ...actorFields },
+  });
+  const names = new Map(actors.map((actor) => [actor.id, nameOf(actor)]));
+  return (id: string) => names.get(id) ?? "";
+}

@@ -18,13 +18,14 @@ flowchart LR
 
 Draft · First · [Source](../meetings/2026-12-25/decisions.md#dec)
 
-As a thread owner, I want one inbox of agent questions, decisions and noteworthy results so I can unblock work without monitoring every conversation.
+As a teammate, I want one inbox of agent questions, decisions, noteworthy results and what concerns me on issues so I can unblock work without monitoring every conversation.
 
 1. An agent asking a question or for permission in a thread creates an open request in that conversation. Each current owner sees it in their workspace inbox, and so does a person the agent names. A request from a task goes to the owners of the thread where the person asked. Start with the human who opened the thread or the designated owner of the recurring automation that opened it.
 2. Open the oldest request, or the newest unread notice when only notices remain. List the others beside it under Waiting for you and News. On a phone show one at a time. Show the agent, the request and the relevant action, such as choosing an option, answering in own words or allowing exactly this call. After a decision open the next one and say how many are left.
-3. Updates to a request keep its position. A routine progress message or receipt creates no decision by itself. Include results the agent flags as worth reading and work that is paused, with its reason. The count in the rail covers only what waits. Show the empty state and access to the brain only when neither requests nor notices remain.
+3. Updates to a request keep its position. A routine progress message or receipt creates no decision by itself. Include results the agent flags as worth reading, work that is paused, with its reason, and news of [issues](work.md). The count in the rail covers only what waits. Show the empty state and access to the brain only when neither requests nor notices remain.
 4. Open thread leads to the original request. A restricted agent, private thread or inaccessible citation cannot disclose content through the card, queue or history.
 5. A person can turn on browser notifications for new requests with a click. Each request notifies once while Runhall is open, not when they already look at it, and shows the agent and the workspace but nothing from the request.
+6. Whoever is assigned an issue or mentioned in a comment has it in News. Whoever follows the issue also hears of other comments and of closing. Nobody hears of what they did themselves, and changing a comment is no news. Creating an issue, being assigned, commenting and being mentioned begin to follow it, and Following ends that.
 
 ## DEC-2 Steer the work
 
@@ -99,4 +100,4 @@ As a thread owner, I want an agent to flag a result worth reading even when it n
 
 1. An agent can flag a result in its thread with one line. Each current owner receives an informational item with that line and a link to the thread. The last line of an answer counts, and replaying the same event adds no duplicate. An agent that works on a task for another one flags nothing, because its answer goes back there.
 2. A notice needs no answer or acknowledgement. Show no implied approval or prepared send action. The workflow continues even if nobody opens it.
-3. Proposed behavior for review — opening the thread or choosing Mark as read clears the notice for that reader only. A result that came in after the notice was shown stays. Settling the thread clears it for everyone, also when new words bring the thread back, unless its own agent settled it. If the agent later needs a decision, create a distinct shared request that any eligible owner can resolve.
+3. Proposed behavior for review — opening the thread or choosing Mark as read clears the notice for that reader only. A result that came in after the notice was shown stays. Settling the thread clears it for everyone, also when new words bring the thread back, unless its own agent settled it. If the agent later needs a decision, create a distinct shared request that any eligible owner can resolve. News of an issue are cleared in the same way, by opening the issue or with Mark as read.

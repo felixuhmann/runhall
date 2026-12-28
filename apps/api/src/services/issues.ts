@@ -15,12 +15,12 @@ import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
-interface Target {
+export interface Target {
   workspaceId: string;
   number: number;
 }
 
-type IssueRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["issues"]["find"]>>>;
+export type IssueRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["issues"]["find"]>>>;
 type SummaryRow = Awaited<ReturnType<WorkspaceRecords["issues"]["changed"]>>["rows"][number];
 
 const toSummary = ({
@@ -42,10 +42,13 @@ const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
     at: row.savedAt.toISOString(),
   },
   activity: await records.issues.activity(row.id),
+  news: row.news,
+  following: row.follower?.following ?? false,
+  seen: row.follower?.seen ?? null,
 });
 
 /** An issue in Trash gives the same answer as one that is missing. */
-async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> {
+export async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> {
   const row = await records.issues.find({ number });
   if (!row || row.trashedAt) {
     throw new Problem("not_found");
@@ -53,7 +56,7 @@ async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> 
   return row;
 }
 
-const describeNow = async (entry: Entry, number: number) =>
+export const describeNow = async (entry: Entry, number: number) =>
   describe(entry, await liveIssue(entry, number));
 
 /** Needs either workspace lock, so that nobody chosen here can go in between. */
@@ -95,7 +98,7 @@ export function createIssue(
   input: CreateIssueInput,
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    const { issues } = entry.records;
+    const { issues, comments } = entry.records;
     await issues.lockCounter();
     const known = await issues.find({ id: input.id });
     if (known?.trashedAt) {
@@ -105,7 +108,16 @@ export function createIssue(
       return describe(entry, known);
     }
     await checkAssignee(entry.records, input.assigneeId);
-    return describeNow(entry, await issues.create(actor.id, input));
+    const number = await issues.create(actor.id, input);
+    await comments.follow(input.id, [actor.id], 0);
+    if (input.assigneeId !== null && input.assigneeId !== actor.id) {
+      await recordChange(entry.records, actor, input.id, {
+        property: "assignee",
+        from: null,
+        to: input.assigneeId,
+      });
+    }
+    return describeNow(entry, number);
   });
 }
 
@@ -114,7 +126,9 @@ export function readIssue(
   actor: Actor,
   { workspaceId, number }: Target,
 ): Promise<Issue> {
-  return enter(database, { userId: actor.id, workspaceId }, (entry) => describeNow(entry, number));
+  return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, (entry) =>
+    describeNow(entry, number),
+  );
 }
 
 export function saveIssueText(
@@ -150,6 +164,30 @@ const COLUMNS = {
 } as const;
 
 /**
+ * Adds a change to the activity. An assignment and closing are news, and whoever is assigned follows
+ * the issue from then on. Needs the lock of the issue.
+ */
+async function recordChange(
+  { issues, comments }: WorkspaceRecords,
+  actor: Actor,
+  issueId: string,
+  { property, from, to }: ChangeIssueInput,
+) {
+  const event = { kind: property, detail: { from, to } };
+  const assigneeId = property === "assignee" ? to : null;
+  const isClosed = property === "status" && isOpen(from) && !isOpen(to);
+  if (assigneeId === null && !isClosed) {
+    await issues.record(actor.id, issueId, event);
+    return;
+  }
+  const position = await comments.nextNews(issueId);
+  await issues.record(actor.id, issueId, event, position);
+  if (assigneeId !== null) {
+    await comments.follow(issueId, [assigneeId], position - 1);
+  }
+}
+
+/**
  * Compares and writes one property. Needs the lock of the issue and its row as it is under that lock,
  * so of two changes to one property the second sees the first. The value and its line in the activity
  * are saved together or not at all.
@@ -158,8 +196,9 @@ async function applyChange(
   records: WorkspaceRecords,
   actor: Actor,
   row: IssueRow,
-  { property, from, to }: ChangeIssueInput,
+  input: ChangeIssueInput,
 ) {
+  const { property, from, to } = input;
   const column = COLUMNS[property];
   if (row[column] === to) {
     return;
@@ -171,7 +210,7 @@ async function applyChange(
     await checkAssignee(records, to);
   }
   await records.issues.change(row.id, { [column]: to });
-  await records.issues.record(actor.id, row.id, { kind: property, detail: { from, to } });
+  await recordChange(records, actor, row.id, input);
   if (property === "status" && isOpen(to) && !isOpen(from)) {
     await releaseFormer(records, actor, row);
   }

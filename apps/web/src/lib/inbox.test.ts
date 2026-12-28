@@ -1,6 +1,14 @@
-import type { Inbox } from "@company/shared";
+import type { Inbox, IssueNews } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { describeDecision, nextPath, pathsOf, wants, withoutSeen } from "./inbox.ts";
+import {
+  describeDecision,
+  describeIssueItem,
+  nextPath,
+  pathsOf,
+  wants,
+  withoutSeen,
+  withoutSeenIssues,
+} from "./inbox.ts";
 
 const agent = { id: "a", name: "Finance", face: "🧮" };
 const thread = (id: string) => ({ id, agentId: "a", name: id });
@@ -35,6 +43,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
 const inbox: Inbox = {
   waiting: [waiting("one", "t1"), waiting("two", "t1"), waiting("three", "t2")],
   news: [{ thread: thread("t3"), items: [] }],
+  issues: [],
 };
 const request = (id: string) => `/w/w/inbox/requests/${id}`;
 
@@ -57,13 +66,13 @@ describe("the next entry", () => {
     });
     expect(nextPath("w", without("two"), request("two"), known)).toBe(request("three"));
     expect(nextPath("w", without("one", "two"), request("one"), known)).toBe(request("three"));
-    expect(nextPath("w", { waiting: without("two").waiting, news: [] }, news, known)).toBe(
-      request("one"),
-    );
+    expect(
+      nextPath("w", { waiting: without("two").waiting, news: [], issues: [] }, news, known),
+    ).toBe(request("one"));
   });
 
   it("is the inbox when nothing else is left", () => {
-    const last = { waiting: inbox.waiting.slice(0, 1), news: [] };
+    const last = { waiting: inbox.waiting.slice(0, 1), news: [], issues: [] };
     expect(nextPath("w", last, request("one"))).toBe("/w/w/inbox");
   });
 });
@@ -89,6 +98,7 @@ describe("the news after a thread was seen", () => {
       { thread: thread("t1"), items: [late, old] },
       { thread: thread("t2"), items: [old] },
     ],
+    issues: [],
   };
 
   it("leave out what was seen, and keep what came later and what is in other threads", () => {
@@ -103,5 +113,50 @@ describe("the news after a thread was seen", () => {
 
   it("are all there again when nothing counts as seen", () => {
     expect(withoutSeen(both, { t1: "" })).toEqual(both);
+  });
+});
+
+const news = (number: number, ...items: IssueNews["items"]): IssueNews => ({
+  issue: { id: `i${number}`, number, title: "Invoice" },
+  items,
+});
+
+describe("the news of issues", () => {
+  const by = { name: "Ana", face: null };
+  const [early, late] = ["2026-12-27T09:00:00.000Z", "2026-12-27T09:00:02.000Z"];
+  const comment = { kind: "comment" as const, by, text: "Look", isMention: false };
+  const mixed: Inbox = {
+    waiting: [],
+    news: [{ thread: thread("t1"), items: [item("2026-12-27T09:00:01.000Z")] }],
+    issues: [
+      news(1, { ...comment, position: 3, at: late }, { ...comment, position: 2, at: early }),
+      news(2, { ...comment, position: 9, at: early }),
+    ],
+  };
+
+  it("stand between those of threads by their time", () => {
+    expect(pathsOf("w", mixed)).toEqual([
+      "/w/w/inbox/issues/1",
+      "/w/w/inbox/news/t1",
+      "/w/w/inbox/issues/2",
+    ]);
+  });
+
+  it("leave out what was seen, item by item, and nothing of other issues or threads", () => {
+    const seen = (through: number) => withoutSeenIssues(mixed, { i1: through });
+    expect(seen(2)).toEqual({
+      ...mixed,
+      issues: [news(1, { ...comment, position: 3, at: late }), mixed.issues[1]],
+    });
+    expect(seen(3).issues).toEqual([mixed.issues[1]]);
+    expect(seen(0)).toEqual(mixed);
+  });
+
+  it("say who did what", () => {
+    const base = { by, at: early, position: 1 };
+    expect(describeIssueItem({ ...base, ...comment, isMention: true })).toBe("Ana mentioned you");
+    expect(describeIssueItem({ ...base, ...comment })).toBe("Ana commented");
+    expect(describeIssueItem({ ...base, kind: "assigned" })).toBe("Ana assigned it to you");
+    expect(describeIssueItem({ ...base, kind: "closed", to: "done" })).toBe("Ana moved it to Done");
   });
 });
