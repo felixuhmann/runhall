@@ -32,7 +32,14 @@ export const readProjectTool = {
   input: z.object({ projectId: z.string() }),
   output: described.extend({
     milestones: z.array(
-      z.object({ id: z.string(), name: z.string(), due: z.string(), issues: progress }),
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        due: z.string(),
+        issues: progress,
+        /** It has issues, and all are closed, also as canceled or duplicates. */
+        isDone: z.boolean(),
+      }),
     ),
     /** Null when the reader cannot open it. */
     home: page.nullable(),
@@ -111,7 +118,8 @@ export function projectsInWords(
     ].join(" · "),
     [
       ...milestones.map(
-        ({ name, due, issues: own }) => `- **${escaped(name)}** · ${due} · ${done(own)}`,
+        ({ name, due, issues: own, isDone }) =>
+          `- **${escaped(name)}** · ${due} · ${done(own)}${isDone ? " · Complete" : ""}`,
       ),
       ...(home ? [`- <page:${home.id}>`] : []),
       ...links.map((link) =>

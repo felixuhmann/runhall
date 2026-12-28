@@ -787,8 +787,8 @@ model Passage {
   comment IssueComment? @relation(fields: [workspaceId, issueId, commentId], references: [workspaceId, issueId, id], onDelete: Cascade, onUpdate: NoAction)
   project Project?      @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
+  /// The migration adds a unique index of the projects alone.
   @@id([workspaceId, id])
-  @@unique([workspaceId, projectId])
   @@index([workspaceId, pageId])
   @@index([workspaceId, conversationId, position])
   @@index([workspaceId, issueId])
@@ -1455,8 +1455,8 @@ model WorkEvent {
   /// The migration sets only `runId` to null.
   run     Run?     @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
 
+  /// The migration adds an index of the events of projects alone.
   @@index([workspaceId, issueId, createdAt])
-  @@index([workspaceId, projectId, createdAt])
   @@index([workspaceId, runId])
   @@map("work_event")
 }
@@ -1494,7 +1494,7 @@ model Project {
   links      ProjectLink[]
   issues     Issue[]
   events     WorkEvent[]
-  passage    Passage?
+  passages   Passage[]
 
   @@id([workspaceId, id])
   @@index([workspaceId, leadId])

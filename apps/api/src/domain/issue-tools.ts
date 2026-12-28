@@ -16,6 +16,7 @@ import {
 } from "@company/shared";
 import type { Lookup } from "@company/shared";
 import { z } from "zod";
+import { isNone } from "./names.ts";
 
 const described = issueName.extend({
   status: issueStatus,
@@ -23,8 +24,8 @@ const described = issueName.extend({
   assignee: z.string().nullable(),
   due: z.string().nullable(),
   labels: z.array(z.string()),
-  project: projectName.nullable(),
-  milestone: projectName.nullable(),
+  project: z.string().nullable(),
+  milestone: z.string().nullable(),
 });
 const related = z.object({ key: z.string(), title: z.string(), status: issueStatus });
 /** The filter that people have, with names in place of IDs. */
@@ -51,6 +52,8 @@ export const readIssueTool = {
     olderComments: z.int().min(0).optional(),
   }),
   output: described.extend({
+    project: projectName.nullable(),
+    milestone: projectName.nullable(),
     /** None of these are in Trash. */
     parent: related.nullable(),
     subIssues: z.object({ done: z.int(), of: z.int(), issues: z.array(related) }),
@@ -78,20 +81,22 @@ export type ChangedIssue = z.infer<typeof changedIssue>;
 
 const said = (names: Array<string>, own: Record<string, string>) =>
   names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
-/** A filter as people read it above their own list. `projects` have the names of those that were found. */
+/** A filter as people read it above their own list. `inside` has the names of the projects of what was found. */
 const filterInWords = (
   { status = [], priority = [], assignee = [], label = [], project = [], due = [] }: NamedFilter,
-  projects: Record<string, string>,
-) => [
-  ...status.map((value) => statusName[value]),
-  ...priority.map((value) => priorityName[value]),
-  ...said(assignee, { me: "Me", none: NOBODY }),
-  ...said(label, { none: NO_LABEL }),
-  ...project.map(
-    (value) => ({ ...projects, none: NO_PROJECT })[value.trim().toLowerCase()] ?? "A project",
-  ),
-  ...due.map((value) => dueName[value]),
-];
+  inside: Array<string>,
+) => {
+  const ids = project.filter((value) => !isNone(value));
+  return [
+    ...status.map((value) => statusName[value]),
+    ...priority.map((value) => priorityName[value]),
+    ...said(assignee, { me: "Me", none: NOBODY }),
+    ...said(label, { none: NO_LABEL }),
+    ...ids.map((_, at) => inside[at] ?? "A project"),
+    ...(ids.length < project.length ? [NO_PROJECT] : []),
+    ...due.map((value) => dueName[value]),
+  ];
+};
 
 export function issueLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
   const isDone = output !== undefined;
@@ -102,14 +107,9 @@ export function issueLookup(toolName: string, input: unknown, output?: unknown):
       ? {
           kind: "issues",
           query: call.words?.trim() || null,
-          filter: filterInWords(
-            call,
-            Object.fromEntries(
-              (result?.issues ?? []).flatMap(({ project }) =>
-                project ? [[project.id, project.name]] : [],
-              ),
-            ),
-          ),
+          filter: filterInWords(call, [
+            ...new Set(result?.issues.flatMap((it) => it.project ?? [])),
+          ]),
           // A refusal is no search that found nothing.
           found: result?.total ?? null,
         }

@@ -53,7 +53,7 @@ export function namingIn(text: string, people: Array<{ userId: string; name: str
 }
 
 const lower = (name: string) => name.trim().toLowerCase();
-const isNone = (name: string) => lower(name) === "none";
+export const isNone = (name: string) => lower(name) === "none";
 
 /** The labels with these names, or why one is not there. */
 export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<Label> | string {

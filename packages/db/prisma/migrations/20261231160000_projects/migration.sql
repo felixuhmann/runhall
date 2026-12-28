@@ -64,13 +64,7 @@ CREATE UNIQUE INDEX "project_link_workspace_id_project_id_page_id_key" ON "proje
 CREATE UNIQUE INDEX "project_link_workspace_id_project_id_url_key" ON "project_link"("workspace_id", "project_id", "url");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "passage_workspace_id_project_id_key" ON "passage"("workspace_id", "project_id");
-
--- CreateIndex
 CREATE INDEX "issue_workspace_id_project_id_milestone_id_idx" ON "issue"("workspace_id", "project_id", "milestone_id");
-
--- CreateIndex
-CREATE INDEX "work_event_workspace_id_project_id_created_at_idx" ON "work_event"("workspace_id", "project_id", "created_at");
 
 -- AddForeignKey
 ALTER TABLE "passage" ADD CONSTRAINT "passage_workspace_id_project_id_fkey" FOREIGN KEY ("workspace_id", "project_id") REFERENCES "project"("workspace_id", "id") ON DELETE CASCADE ON UPDATE NO ACTION;
@@ -114,6 +108,10 @@ ALTER TABLE "project_link" ADD CONSTRAINT "project_link_target" CHECK (
 );
 CREATE UNIQUE INDEX "project_home" ON "project_link" ("workspace_id", "project_id") WHERE "is_home";
 CREATE UNIQUE INDEX "project_of_home" ON "project_link" ("workspace_id", "page_id") WHERE "is_home";
+
+-- Of the rows about projects alone, which are few beside those about everything else.
+CREATE UNIQUE INDEX "passage_workspace_id_project_id_key" ON "passage" ("workspace_id", "project_id") WHERE "project_id" IS NOT NULL;
+CREATE INDEX "work_event_workspace_id_project_id_created_at_idx" ON "work_event" ("workspace_id", "project_id", "created_at") WHERE "project_id" IS NOT NULL;
 
 GRANT UPDATE ("project_id", "milestone_id") ON "issue" TO company_app;
 GRANT SELECT, INSERT, UPDATE ("name", "summary", "lead_id", "status", "start_on", "target_on", "trashed_at") ON "project" TO company_app;

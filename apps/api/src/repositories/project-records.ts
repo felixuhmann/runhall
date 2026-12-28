@@ -66,21 +66,26 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       FROM "project" p WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
       ORDER BY lower(p."name"), p."id"`,
 
-    /** Those that fit best by name and summary, without those in Trash. */
-    search: (wanted: Wanted, limit: number) =>
-      rankedBy(
+    /** Those that fit best by name and summary, without those in Trash. `total` counts all that fit. */
+    search: async (wanted: Wanted, limit: number) => {
+      const found = await rankedBy(
         tx,
-        () => tx.$queryRaw<Array<Named & { summary: string | null }>>`
+        () => tx.$queryRaw<Array<Named & { summary: string | null; total: number }>>`
         WITH ${ranked(wanted, {
           seen: Prisma.sql`SELECT "id" FROM "project"
             WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL`,
           of: "project_id",
         })}
-        SELECT p."id", p."name", p."summary" FROM best
+        SELECT p."id", p."name", p."summary", count(*) OVER ()::int AS "total" FROM best
         JOIN "project" p ON p."workspace_id" = ${workspaceId}::uuid AND p."id" = best."owner"
         WHERE ${closeToBest(Prisma.sql`best`)}
         ORDER BY best."fit" DESC, p."id" LIMIT ${limit}`,
-      ),
+      );
+      return {
+        total: found[0]?.total ?? 0,
+        found: found.map(({ id, name, summary }) => ({ id, name, summary })),
+      };
+    },
 
     /** Also returns a project in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`p."id" = ${id}::uuid`))[0],
@@ -234,7 +239,7 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
     },
 
     removeLink: async (projectId: string, id: string) => {
-      await tx.projectLink.deleteMany({ where: { workspaceId, projectId, id, isHome: false } });
+      await tx.projectLink.deleteMany({ where: { workspaceId, projectId, id } });
     },
 
     /**

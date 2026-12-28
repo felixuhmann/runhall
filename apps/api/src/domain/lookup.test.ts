@@ -65,11 +65,11 @@ describe("a call about issues", () => {
       ],
       found: null,
     });
-    const app = { id: "0b7c1f7e-6d0c-4b53-9d0a-0a4f5d3c2b1a", name: "App" };
+    const app = "0b7c1f7e-6d0c-4b53-9d0a-0a4f5d3c2b1a";
     const inApp = (output?: unknown) =>
-      lookupOf({ toolName: "find_issues", input: { project: [app.id, "none"] } }, output);
+      lookupOf({ toolName: "find_issues", input: { project: [app, "none"] } }, output);
     expect(inApp()).toMatchObject({ filter: ["A project", "No project"] });
-    expect(inApp({ total: 1, issues: [{ ...described, project: app }] })).toMatchObject({
+    expect(inApp({ total: 1, issues: [{ ...described, project: "App" }] })).toMatchObject({
       filter: ["App", "No project"],
     });
     expect(open()).toEqual({ kind: "issue", issue: null, isDone: false });

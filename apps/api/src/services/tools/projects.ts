@@ -186,46 +186,42 @@ function asChange(row: ProjectRow, given: Given, leadId: string | null) {
 
 const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) => `${name}, ${dueOn}`;
 /**
- * What a card says about a milestone or a link, and the IDs that it is about. Not everyone who sees
- * the card can open a page that it names, so its title stays out.
+ * What a card says about a milestone or a link. Not everyone who sees the card can open a page that
+ * it names, so its title stays out.
  */
 async function partIn(
   { projects }: WorkspaceRecords,
   { row, part }: ProjectPlan,
-): Promise<{ fields: Array<{ name: string; value: string }>; ids: Array<string> }> {
+): Promise<Array<{ name: string; value: string }>> {
   if (part === null) {
-    return { fields: [], ids: [] };
+    return [];
   }
   if (part.property === "milestone") {
     const { id, from, to } = part;
     const losing = row.issues.filter(({ milestoneId }) => to === null && milestoneId === id).length;
-    return {
-      fields: [
-        {
-          name: to ? "Milestone" : "No longer a milestone",
-          value: [from, to].flatMap((it) => (it ? [sayMilestone(it)] : [])).join(" → "),
-        },
-        ...(losing > 0 ? [{ name: "Issues that lose it", value: String(losing) }] : []),
-      ],
-      ids: from ? [id] : [],
-    };
+    return [
+      {
+        name: to ? "Milestone" : "No longer a milestone",
+        value: [from, to].flatMap((it) => (it ? [sayMilestone(it)] : [])).join(" → "),
+      },
+      ...(losing > 0 ? [{ name: "Issues that lose it", value: String(losing) }] : []),
+    ];
   }
   if (part.property === "link") {
     const { to } = part;
-    return to.kind === "page"
-      ? { fields: [{ name: "Page", value: `<page:${to.pageId}>` }], ids: [to.pageId] }
-      : { fields: [{ name: "Link", value: `${to.title}, ${to.url}` }], ids: [] };
+    return [
+      to.kind === "page"
+        ? { name: "Page", value: `<page:${to.pageId}>` }
+        : { name: "Link", value: `${to.title}, ${to.url}` },
+    ];
   }
   const { links } = await projects.links(row.id);
-  return {
-    fields: links
-      .filter(({ id }) => id === part.id)
-      .map((link) => ({
-        name: "No longer linked",
-        value: link.kind === "page" ? `<page:${link.pageId}>` : `${link.title}, ${link.url}`,
-      })),
-    ids: [part.id],
-  };
+  return links
+    .filter(({ id }) => id === part.id)
+    .map((link) => ({
+      name: "No longer linked",
+      value: link.kind === "page" ? `<page:${link.pageId}>` : `${link.title}, ${link.url}`,
+    }));
 }
 
 /** Why a link cannot be there. Nothing else is refused, because the values of now are what it saw. */
@@ -272,29 +268,25 @@ async function planChange(
   if (typeof plan === "string") {
     return refused(plan);
   }
-  if (!plan.isChange) {
+  if (!plan) {
     return `“${row.name}” is already so. Nothing was changed.`;
   }
   const { values, events } = plan;
   const next = { ...row, ...values, lead: "leadId" in values ? lead : row.lead };
-  const part = await partIn(records, plan);
   const fields = [
     ...properties.flatMap(({ name, kinds, say }) =>
       events.some(({ kind }) => kinds.includes(kind))
         ? [{ name, value: `${say(row)} → ${say(next)}` }]
         : [],
     ),
-    ...part.fields,
+    ...(await partIn(records, plan)),
   ];
   return {
     title: `Change the project “${row.name}”`,
     content: { kind: "fields", fields },
+    // The call names everything else by its ID.
     plan: {
-      ids: [
-        row.id,
-        ...("leadId" in values ? [row.leadId, values.leadId].flatMap((id) => id ?? []) : []),
-        ...part.ids,
-      ],
+      ids: "leadId" in values ? [row.leadId, values.leadId].flatMap((id) => id ?? []) : [],
     },
     run: async () => {
       await saveProjectChange(records, signerOf(call), plan);
@@ -312,7 +304,7 @@ export const projectTools = {
   find_projects: reads({
     setting: { title: "Find projects", about: "Finds projects by their names and summaries." },
     description:
-      "Finds projects, the best match of words first, or all by name without words. At most 20 of total come. issues says how many are done, without canceled ones and duplicates. To find the issues of a project, give its id to find_issues.",
+      "Finds projects, the best match of words first, or all by name without words. At most 20 of total come. issues says how many are done, without canceled ones and duplicates.",
     input: findProjectsTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
@@ -320,11 +312,13 @@ export const projectTools = {
     ): Promise<z.output<typeof findProjectsTool.output>> => {
       const wanted = words === undefined ? null : await wantedBy(runtime, words);
       return enterAs(runtime.database, workspaceId, reader, async ({ records: { projects } }) => {
-        const all = new Map((await projects.live()).map((row) => [row.id, row]));
-        const found = wanted
-          ? (await projects.search(wanted, SEARCH_LIMIT)).flatMap(({ id }) => all.get(id) ?? [])
-          : [...all.values()];
-        return { total: found.length, projects: found.slice(0, SEARCH_LIMIT).map(forModel) };
+        const all = await projects.live();
+        if (!wanted) {
+          return { total: all.length, projects: all.slice(0, SEARCH_LIMIT).map(forModel) };
+        }
+        const { total, found } = await projects.search(wanted, SEARCH_LIMIT);
+        const rows = new Map(all.map((row) => [row.id, row]));
+        return { total, projects: found.flatMap(({ id }) => rows.get(id) ?? []).map(forModel) };
       });
     },
   }),
@@ -346,12 +340,15 @@ export const projectTools = {
           const { home, links } = await records.projects.links(row.id);
           return {
             ...forModel(row),
-            milestones: countProject(row).milestoneDetails.map(({ id, name, dueOn, progress }) => ({
-              id,
-              name,
-              due: dueOn,
-              issues: progress,
-            })),
+            milestones: countProject(row).milestoneDetails.map(
+              ({ id, name, dueOn, progress, isDone }) => ({
+                id,
+                name,
+                due: dueOn,
+                issues: progress,
+                isDone,
+              }),
+            ),
             home,
             links: links.map((link) =>
               link.kind === "page"
@@ -365,7 +362,7 @@ export const projectTools = {
   create_project: writes({
     setting: { title: "Create projects", about: "Creates projects, each with a page as its home." },
     description:
-      "Creates a project under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. status is backlog unless you say otherwise. lead is the name of a member. start and target are days such as 2027-01-05.",
+      "Creates a project under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. start and target are days such as 2027-01-05.",
     input: createInput,
     // Nobody leaves the workspace while they become the lead.
     exclusive: () => true,
@@ -374,7 +371,7 @@ export const projectTools = {
   change_project: writes({
     setting: { title: "Change projects", about: "Changes a project, its milestones and links." },
     description:
-      "Changes one thing about a project for everyone, under your name. Read the project first. null clears a summary, lead, start or target. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Everyone sees the change, also when you work in an Only me thread.",
+      "Changes one thing about a project for everyone, under your name. Read the project first. null clears a summary, lead, start or target. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link.",
     input: changeInput,
     exclusive: () => true,
     ...prepared(planChange),

@@ -120,6 +120,33 @@ describe.concurrent("tools for projects", () => {
     ]);
   });
 
+  it("count all that fit the words, also those that do not come", async () => {
+    const { workspaceId, start } = await desk();
+    for (let count = 1; count <= 22; count++) {
+      await add(workspaceId, `Billing ${count}`);
+    }
+    await add(workspaceId, "App");
+    const target = await start(find('"billing"'), find());
+    const { events } = await read(owner, target);
+    expect(events.flatMap((it) => (it.kind === "step" ? it.lookups : []))).toEqual([
+      { kind: "projects", query: '"billing"', found: 22 },
+      { kind: "projects", query: null, found: 23 },
+    ]);
+    const [some] = await results(target);
+    expect(some!.match(/\*\*Billing/gu)).toHaveLength(20);
+  });
+
+  it("say that a milestone is complete, also when all of it was canceled", async () => {
+    const { workspaceId, run } = await desk();
+    const { id } = await add(workspaceId, "App");
+    const beta = await addMilestone(workspaceId, id, "Beta");
+    await addMilestone(workspaceId, id, "Release");
+    await addIssue(owner, workspaceId, { assignment: within(id, beta), status: "canceled" });
+    const [shown] = await run(open(id));
+    expect(shown).toContain("- **Beta** · 2027-01-08 · 0 of 0 issues · Complete\n");
+    expect(shown).toContain("- **Release** · 2027-01-08 · 0 of 0 issues\n");
+  });
+
   it("create a project with its home under the name of the agent, for everyone", async () => {
     const { workspaceId, create: createAgent, ask } = await team();
     const agentId = await createAgent("Notes", { kind: "private" });

@@ -34,8 +34,10 @@ export async function search(
         copiedFrom: thread.hit?.copied ? writerOf(thread.hit.copied, names) : null,
       }));
     }),
-    enter(runtime.database, { userId, workspaceId }, ({ records }) =>
-      records.projects.search(wanted, SEARCH_LIMIT),
+    enter(
+      runtime.database,
+      { userId, workspaceId },
+      async ({ records }) => (await records.projects.search(wanted, SEARCH_LIMIT)).found,
     ),
   ]);
   return {

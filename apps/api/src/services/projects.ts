@@ -26,18 +26,26 @@ interface Target {
 
 export type ProjectRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["projects"]["find"]>>>;
 
-export function toProjectSummary(row: ProjectRow): ProjectSummary {
+const valuesOf = ({ id, name, summary, lead, status, startOn, targetOn }: ProjectRow) => ({
+  id,
+  name,
+  summary,
+  lead,
+  status,
+  startOn,
+  targetOn,
+});
+function toProjectSummary(row: ProjectRow): ProjectSummary {
   const { milestoneDetails: _, ...counts } = countProject(row);
-  const { id, name, summary, lead, status, startOn, targetOn } = row;
-  return { id, name, summary, lead, status, startOn, targetOn, ...counts };
+  return { ...valuesOf(row), ...counts };
 }
 
 const describeProject = async (
   { projects }: WorkspaceRecords,
   row: ProjectRow,
 ): Promise<Project> => ({
-  ...toProjectSummary(row),
-  milestoneDetails: countProject(row).milestoneDetails,
+  ...valuesOf(row),
+  ...countProject(row),
   ...(await projects.links(row.id)),
   activity: await projects.activity(row.id),
 });
@@ -153,23 +161,19 @@ type Change<Property extends ChangeProjectInput["property"]> = Extract<
   { property: Property }
 >;
 
-/** What a change takes. All is left out when it is so already. */
+/** A milestone with what it was and the values that it gets, or that goes. */
+type MilestoneChange = { property: "milestone"; id: string } & (
+  | { from: MilestoneInput | null; to: MilestoneInput }
+  | { from: MilestoneInput; to: null }
+);
+
+/** What a change takes. */
 export interface ProjectPlan {
   row: ProjectRow;
   values: Partial<ProjectValues>;
   events: Array<ProjectEvent>;
-  /** Such as a milestone, with the values that it gets. */
-  part: Change<"milestone" | "link" | "unlink"> | null;
-  isChange: boolean;
+  part: MilestoneChange | Change<"link" | "unlink"> | null;
 }
-
-const nothing = (row: ProjectRow): ProjectPlan => ({
-  row,
-  values: {},
-  events: [],
-  part: null,
-  isChange: false,
-});
 
 const isSame = (one: MilestoneInput | null, other: MilestoneInput | null) =>
   one?.name === other?.name && one?.dueOn === other?.dueOn;
@@ -178,7 +182,7 @@ const isSame = (one: MilestoneInput | null, other: MilestoneInput | null) =>
 function mergedMilestone(
   { milestones }: ProjectRow,
   { id, from, to }: Change<"milestone">,
-): Change<"milestone"> | null {
+): MilestoneChange | null {
   const now = milestones.find((milestone) => milestone.id === id) ?? null;
   if (isSame(now, to)) {
     return null;
@@ -187,7 +191,8 @@ function mergedMilestone(
     if (!isSame(now, from)) {
       throw new Problem("changed_elsewhere");
     }
-    return { property: "milestone", id, from, to };
+    const part = { property: "milestone", id } as const;
+    return to ? { ...part, from: now, to } : now && { ...part, from: now, to };
   }
   const merged = { name: now.name, dueOn: now.dueOn };
   for (const field of ["name", "dueOn"] as const) {
@@ -223,19 +228,15 @@ async function isLinked(
 }
 
 /**
- * What it takes to change a project. It writes nothing. What is so already is no change, and what is
- * no longer as the caller saw it is refused. Needs the workspace alone and the row as it is then.
+ * What it takes to change a project, or null when it is so already. It writes nothing. What is no
+ * longer as the caller saw it is refused. Needs the workspace alone and the row as it is then.
  */
 export async function planProjectChange(
   records: WorkspaceRecords,
   row: ProjectRow,
   input: ChangeProjectInput,
-): Promise<ProjectPlan> {
-  const withPart = (part: ProjectPlan["part"]) => ({
-    ...nothing(row),
-    part,
-    isChange: part !== null,
-  });
+): Promise<ProjectPlan | null> {
+  const withPart = (part: ProjectPlan["part"]) => part && { row, values: {}, events: [], part };
   if (input.property === "milestone") {
     return withPart(mergedMilestone(row, input));
   }
@@ -250,7 +251,7 @@ export async function planProjectChange(
   const column = COLUMNS[kind];
   const now = row[column];
   if (now === to) {
-    return nothing(row);
+    return null;
   }
   if (now !== from) {
     throw new Problem("changed_elsewhere");
@@ -266,7 +267,7 @@ export async function planProjectChange(
     values.leadId = null;
     events.push({ kind: "lead_left", detail: { userId: row.leadId } });
   }
-  return { ...nothing(row), values, events, isChange: true };
+  return { row, values, events, part: null };
 }
 
 export async function saveProjectChange(
@@ -274,7 +275,7 @@ export async function saveProjectChange(
   by: Signer,
   { row: { id, name }, values, events, part }: ProjectPlan,
 ) {
-  if (events.length > 0) {
+  if (Object.keys(values).length > 0) {
     await projects.change(id, values);
   }
   for (const event of events) {
@@ -283,7 +284,7 @@ export async function saveProjectChange(
   if (part?.property === "milestone") {
     await (part.to
       ? projects.saveMilestone(id, part.id, part.to)
-      : projects.deleteMilestone(by, { id, name }, { id: part.id, name: part.from?.name ?? "" }));
+      : projects.deleteMilestone(by, { id, name }, { id: part.id, name: part.from.name }));
   }
   if (part?.property === "link") {
     await projects.addLink(id, part.to);
@@ -302,7 +303,7 @@ export function changeProject(
   return enter(database, alone(actor, workspaceId), async ({ records }) => {
     const row = await liveProject(records, projectId);
     const plan = await planProjectChange(records, row, input);
-    if (plan.isChange) {
+    if (plan) {
       await saveProjectChange(records, byPerson(actor), plan);
     }
     return describeNow(records, projectId);

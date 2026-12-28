@@ -11,7 +11,7 @@ import type {
   MilestoneInput,
   ProjectActivity,
 } from "@company/shared";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   addPage,
   DAY,
@@ -650,7 +650,12 @@ describe("an issue in a project", () => {
       await addIssue(ana, workspaceId, { assignment: beta }),
       await addIssue(ana, workspaceId, { assignment: beta }),
     ];
-    const { cursor } = await listIssues(sam, workspaceId);
+    // Other tests hold the cursor back, so that a new issue comes more than once.
+    const cursor = await vi.waitFor(async () => {
+      const all = await listIssues(sam, workspaceId);
+      expect((await listIssues(sam, workspaceId, all.cursor)).issues).toEqual([]);
+      return all.cursor;
+    }, 20_000);
     await trash(ana, workspaceId, project.id);
     const gone = await listIssues(sam, workspaceId, cursor);
     expect(gone.projects.map(({ id }) => id)).toEqual([web.id]);

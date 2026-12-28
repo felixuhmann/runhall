@@ -609,12 +609,14 @@ async function findIssues(
       { filters: [filter], order: order ?? "newest" },
       { me, today: todayIn(timeZone, new Date()) },
     );
-    const describe = (issue: IssueSummary) =>
-      forModel(
+    const describe = (issue: IssueSummary) => {
+      const { project, milestone, ...rest } = forModel(
         { ...issue, key: issueKey(issuePrefix, issue.number) },
         known.labels,
         known.projects,
       );
+      return { ...rest, project: project?.name ?? null, milestone: milestone?.name ?? null };
+    };
     if (!wanted) {
       return { total: fitting.length, issues: fitting.slice(0, SEARCH_LIMIT).map(describe) };
     }

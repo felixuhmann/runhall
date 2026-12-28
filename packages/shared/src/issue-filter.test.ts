@@ -39,6 +39,7 @@ const choice = (id: string, name: string, status: ProjectChoice["status"]): Proj
 const projects = [
   choice(mobile, "Mobile", "in_progress"),
   choice(old, "Old", "completed"),
+  choice("00000000-0000-4000-8000-0000000000a4", "Shut", "canceled"),
   choice(web, "Web", "backlog"),
 ];
 const looker: Looker = { me: mira, today: "2027-01-06" };
