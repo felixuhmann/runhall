@@ -532,10 +532,11 @@ export const lookup = z.discriminatedUnion("kind", [
     hasMore: z.boolean(),
   }),
   z.object({ kind: z.literal("thread"), thread: threadName.nullable(), isDone: z.boolean() }),
-  /** `query` is null when it looked at the newest issues. */
+  /** `query` is null when it asked for no words. `filter` is what else has to fit, in words. */
   z.object({
     kind: z.literal("issues"),
     query: z.string().nullable(),
+    filter: z.array(z.string()),
     found: z.int().nullable(),
   }),
   z.object({ kind: z.literal("issue"), issue: issueName.nullable(), isDone: z.boolean() }),

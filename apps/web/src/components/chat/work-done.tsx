@@ -43,6 +43,7 @@ import {
   shortCommand,
   summaryOf,
   troubleOf,
+  withFilter,
   withoutOldLooks,
 } from "@/lib/conversations";
 import type { Work } from "@/lib/conversations";
@@ -291,10 +292,8 @@ function labelOf(lookup: Lookup): string {
           : "Opening a thread";
     case "issues": {
       const what =
-        lookup.query === null
-          ? "Looked at the newest issues"
-          : `Searched issues for “${lookup.query}”`;
-      return `${what}${counted(lookup.found, "issue", "issues")}`;
+        lookup.query === null ? "Looked through issues" : `Searched issues for “${lookup.query}”`;
+      return `${withFilter(what, lookup.filter)}${counted(lookup.found, "issue", "issues")}`;
     }
     case "issue":
       return lookup.issue

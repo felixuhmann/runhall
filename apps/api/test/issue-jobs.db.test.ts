@@ -189,3 +189,42 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(last).toMatchObject({ by: { name: "Office" }, mentions: [{ userId: ana.id }] });
   },
 );
+
+it.runIf(TASKS_ADDRESS)(
+  "answers three questions with a filter and a real model, and changes labels",
+  { timeout: 600_000 },
+  async () => {
+    const { owner, ana, ben, workspaceId, ask, issue } = await office();
+    const label = (name: string) =>
+      owner.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name });
+    const legal = await label("Legal");
+    await label("Bug");
+    const issues: Array<Partial<CreateIssueInput>> = [
+      { title: "Checkout rejects cards from abroad", priority: "urgent" },
+      { title: "Renew the certificate", priority: "urgent", assigneeId: ben.id },
+      { title: "Restore the backup", priority: "urgent", status: "done" },
+      { title: "Check the new terms", assigneeId: ana.id, labelIds: [legal.id] },
+      { title: "Pay the rent", assigneeId: ana.id, dueOn: "2026-01-05" },
+    ];
+    for (const input of issues) {
+      await addIssue(owner, workspaceId, { body: "", ...input });
+    }
+    // Without a filter, none of the others would be among those that a tool gives.
+    for (let count = 1; count <= 25; count += 1) {
+      await addIssue(owner, workspaceId, { title: `Tidy up room ${count}`, body: "" });
+    }
+    const questions: Array<[string, number]> = [
+      ["What is urgent and nobody has it?", 1],
+      ["Which open issues does Ana have for Legal?", 4],
+      ["What is overdue?", 5],
+    ];
+    for (const [question, number] of questions) {
+      const links = (await ask(question)).matchAll(/\(issue:(\d+)\)/gu);
+      expect.soft([...new Set([...links].map((link) => Number(link[1])))]).toEqual([number]);
+    }
+    await ask("FOR-1 is a bug. Please label it.");
+    const { labels, labelIds } = await issue(1);
+    const names = labels.filter(({ id }) => labelIds.includes(id)).map(({ name }) => name);
+    expect.soft(names).toEqual(["Bug"]);
+  },
+);

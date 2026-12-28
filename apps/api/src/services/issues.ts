@@ -16,10 +16,10 @@ import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
-import type { Reader as ThreadReader } from "../repositories/database.ts";
+import type { Among } from "../repositories/issue-records.ts";
 import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { enter, enterAs } from "./gate.ts";
+import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -32,7 +32,7 @@ export interface Target {
 export type IssueRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["issues"]["find"]>>>;
 type SummaryRow = Awaited<ReturnType<WorkspaceRecords["issues"]["changed"]>>["rows"][number];
 
-const toSummary = ({
+export const toSummary = ({
   id,
   number,
   title,
@@ -84,36 +84,32 @@ export async function liveIssue({ records }: Entry, number: number): Promise<Iss
 export const describeNow = async (entry: Entry, number: number) =>
   describeIssue(entry, await liveIssue(entry, number));
 
-/** What a person or an agent that reads in a thread finds. FOR-12 puts that issue first. */
-export function searchIssues(
-  { database }: Runtime,
-  reader: ThreadReader,
-  workspaceId: string,
+/** FOR-12 puts that issue first. With `among`, only these issues can be found. */
+export async function searchIssues(
+  { records: { issues }, workspace: { issuePrefix } }: Pick<Entry, "records" | "workspace">,
   query: string,
   wanted: Wanted,
   length: number,
-): Promise<{ issuePrefix: string; issues: Array<IssueMatch> }> {
-  return enterAs(database, workspaceId, reader, async ({ records: { issues }, workspace }) => {
-    const { issuePrefix } = workspace;
-    const number = readIssueKey(query, issuePrefix);
-    const named = number === null ? null : await issues.find({ number });
-    const exact = named?.trashedAt ? null : named;
-    const found = (await issues.search(wanted, SEARCH_LIMIT)).map((row) => ({
-      ...toSummary(row),
-      snippet: snippetOf(row.text, row.found, length),
-      isExact: row.id === exact?.id,
-    }));
-    if (!exact) {
-      return { issuePrefix, issues: found };
-    }
-    const first = found.find(({ isExact }) => isExact) ?? {
-      ...toSummary(exact),
-      snippet: snippetOf(exact.body, [], length),
-      isExact: true,
-    };
-    const others = found.filter(({ isExact }) => !isExact);
-    return { issuePrefix, issues: [first, ...others].slice(0, SEARCH_LIMIT) };
+  among: Among | null = null,
+): Promise<{ total: number; issues: Array<IssueMatch> }> {
+  const number = readIssueKey(query, issuePrefix);
+  const named = number === null ? null : await issues.find({ number });
+  const isThere = named && !named.trashedAt && (!among || among.ids.includes(named.id));
+  const exact = isThere ? named : null;
+  const { total, rows } = await issues.search(wanted, SEARCH_LIMIT, {
+    first: exact?.id ?? null,
+    among,
   });
+  const found = rows.map((row) => ({
+    ...toSummary(row),
+    snippet: snippetOf(row.text, row.found, length),
+    isExact: row.id === exact?.id,
+  }));
+  if (!exact || found[0]?.isExact) {
+    return { total, issues: found };
+  }
+  const first = { ...toSummary(exact), snippet: snippetOf(exact.body, [], length), isExact: true };
+  return { total: total + 1, issues: [first, ...found].slice(0, SEARCH_LIMIT) };
 }
 
 /** Needs either workspace lock, so that nobody chosen here can go in between. */

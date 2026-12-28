@@ -1,4 +1,4 @@
-import { issuePriority, issueStatus, priorityName, statusName } from "@company/shared";
+import { NOBODY, issuePriority, issueStatus, priorityName, statusName } from "@company/shared";
 import type { IssuePriority, IssueStatus } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar, CalendarCheck, X } from "lucide-react";
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { NOBODY, formatDay } from "@/lib/issues";
+import { formatDay } from "@/lib/issues";
 import { peopleQuery } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 

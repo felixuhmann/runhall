@@ -1,4 +1,23 @@
+import type { IssueFilter, Label } from "@company/shared";
+import type { NamedFilter } from "./issue-tools.ts";
 import { literal } from "./search.ts";
+
+const NAMES = 50;
+const listed = new Intl.ListFormat("en", { type: "conjunction" });
+/** Such as “Ana, Ben, and Mira”. */
+export const listOf = (names: Array<string>) => listed.format(names);
+
+/** Says that nothing has this name, and which names there are. */
+export function noneCalled(
+  given: string,
+  [one, many]: ["member" | "person" | "label", string],
+  names: Array<string>,
+): string {
+  const first = names.length > NAMES ? `The first ${NAMES} ${many} are` : `The ${many} are`;
+  const some =
+    names.length === 0 ? `There are no ${many}.` : `${first} ${listOf(names.slice(0, NAMES))}.`;
+  return `There is no ${one} called “${given}”. ${some}`;
+}
 
 /** Those with this name or, when nobody has it, those with this first name. */
 export function peopleCalled<Person extends { name: string }>(
@@ -31,4 +50,68 @@ export function namingIn(text: string, people: Array<{ userId: string; name: str
     return person ? `<person:${person.userId}>` : words;
   });
   return { body, unclear };
+}
+
+const lower = (name: string) => name.trim().toLowerCase();
+const isNone = (name: string) => lower(name) === "none";
+
+/** The labels with these names, or why one is not there. */
+export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<Label> | string {
+  const wanted = new Set(given.map(lower));
+  const known = new Set(labels.map(({ name }) => lower(name)));
+  const unknown = given.find((name) => !known.has(lower(name)));
+  return unknown === undefined
+    ? labels.filter(({ name }) => wanted.has(lower(name)))
+    : `${noneCalled(
+        unknown,
+        ["label", "labels"],
+        labels.map(({ name }) => name),
+      )} Only a person can create one.`;
+}
+
+/**
+ * A filter with the IDs of whom and what it names, or why one is not there. A name that several people
+ * have stands for all of them. `me` is null where several people can write.
+ */
+export function filterCalled(
+  { status = [], priority = [], assignee = [], label = [], due = [] }: NamedFilter,
+  {
+    people,
+    labels,
+    me,
+  }: { people: Array<{ userId: string; name: string }>; labels: Array<Label>; me: string | null },
+): IssueFilter | string {
+  const wanted: IssueFilter["assignee"] = [];
+  for (const name of assignee) {
+    const isMe = lower(name) === "me";
+    if (isMe && me === null) {
+      return "Several people can write in this thread, so “me” is nobody. Give a name.";
+    }
+    const found = isMe
+      ? ["me" as const]
+      : isNone(name)
+        ? ["none" as const]
+        : peopleCalled(people, name).map(({ userId }) => userId);
+    if (found.length === 0) {
+      return noneCalled(
+        name,
+        ["person", "people"],
+        people.map((it) => it.name),
+      );
+    }
+    wanted.push(...found);
+  }
+  const chosen = labelsCalled(
+    labels,
+    label.filter((name) => !isNone(name)),
+  );
+  return typeof chosen === "string"
+    ? chosen
+    : {
+        status,
+        priority,
+        assignee: wanted,
+        label: [...(label.some(isNone) ? ["none" as const] : []), ...chosen.map(({ id }) => id)],
+        due,
+      };
 }

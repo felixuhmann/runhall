@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
-import type { AgentAccess, ChangeIssueInput, Issue, IssuePriority } from "@company/shared";
+import { arrange, endpoints, flat, noFilter, todayIn } from "@company/shared";
+import type {
+  AgentAccess,
+  ChangeIssueInput,
+  CreateIssueInput,
+  Issue,
+  IssueFilter,
+  IssueOrder,
+  IssuePriority,
+} from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { allow, onlyCard } from "./cards.ts";
 import {
@@ -31,7 +39,10 @@ interface Call {
   name: string;
   input: object;
 }
-const find = (words?: string): Call => ({ name: "find_issues", input: { words } });
+const find = (words?: string, filter: object = {}): Call => ({
+  name: "find_issues",
+  input: { words, ...filter },
+});
 const open = (issue: string, olderComments?: number): Call => ({
   name: "read_issue",
   input: { issue, olderComments },
@@ -46,6 +57,14 @@ const comment = (issue: string, input: object): Call => ({
   name: "comment_on_issue",
   input: { issue, ...input },
 });
+
+const addLabel = async (workspaceId: string, name: string) =>
+  (await mira.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name })).id;
+/** The numbers of the issues in a list that a tool gave. */
+const numbersIn = (list: string) =>
+  [...list.matchAll(/\(issue:(\d+)\)/gu)].map(([, it]) => Number(it));
+
+const sorted = (numbers: Array<number>) => numbers.toSorted((one, other) => one - other);
 
 /** Mira made the agent. Its model makes the calls that a message lists, step by step. */
 async function team(access: AgentAccess = { kind: "public", reads: [], edits: [] }) {
@@ -147,13 +166,216 @@ describe.concurrent("tools for issues", () => {
       "This contains characters that cannot be saved.",
     ]);
     await expect(lookupsIn(target)).resolves.toEqual([
-      { kind: "issues", query: "checkout", found: 1 },
-      { kind: "issues", query: "#2", found: 1 },
-      { kind: "issues", query: null, found: 2 },
-      { kind: "issues", query: "zeppelin", found: 0 },
-      { kind: "issues", query: "check\u0007out", found: 0 },
+      { kind: "issues", query: "checkout", filter: [], found: 1 },
+      { kind: "issues", query: "#2", filter: [], found: 1 },
+      { kind: "issues", query: null, filter: [], found: 2 },
+      { kind: "issues", query: "zeppelin", filter: [], found: 0 },
+      { kind: "issues", query: "check\u0007out", filter: [], found: 0 },
     ]);
   });
+
+  it("find the issues that a person finds with the same filter, in the same order", async () => {
+    const { workspaceId, start } = await team({ kind: "private" });
+    const kim = await person("Kim");
+    await join(mira, workspaceId, kim);
+    const [bug, late] = [await addLabel(workspaceId, "Bug"), await addLabel(workspaceId, "Late")];
+    const today = todayIn("Europe/Vienna", new Date());
+    const issues: Array<Partial<CreateIssueInput>> = [
+      { priority: "urgent", labelIds: [bug] },
+      { priority: "urgent", assigneeId: mira.id, status: "in_progress", dueOn: today },
+      { priority: "low", assigneeId: jay.id, dueOn: "2026-01-05", labelIds: [bug, late] },
+      { priority: "high", assigneeId: kim.id, status: "done", dueOn: "2026-01-05" },
+      { priority: "urgent", status: "done", labelIds: [late] },
+      { assigneeId: sam.id, status: "backlog", dueOn: "2099-01-05" },
+      { priority: "medium", assigneeId: mira.id, status: "in_review", labelIds: [late] },
+    ];
+    for (const issue of issues) {
+      await addIssue(mira, workspaceId, issue);
+    }
+    await mira.ask(endpoints.trashIssue, { workspaceId, number: "6" }, null);
+    // Kim keeps the closed issue.
+    await mira.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    const asked: Array<[object, Partial<IssueFilter>, IssueOrder?]> = [
+      [{}, {}],
+      [
+        { priority: ["urgent"], assignee: ["none"] },
+        { priority: ["urgent"], assignee: ["none"] },
+      ],
+      [{ status: ["todo", "in_review"] }, { status: ["todo", "in_review"] }, "priority"],
+      [{ assignee: ["me"] }, { assignee: ["me"] }, "due"],
+      [{ assignee: ["Jay", "mira"] }, { assignee: [jay.id, mira.id] }],
+      [{ assignee: ["Kim"] }, { assignee: [kim.id] }],
+      [{ label: ["bug"] }, { label: [bug] }, "manual"],
+      [{ label: ["none", " LATE "] }, { label: ["none", late] }, "priority"],
+      [{ due: ["overdue"] }, { due: ["overdue"] }],
+      [{ due: ["week", "none"] }, { due: ["week", "none"] }, "due"],
+    ];
+    const target = await start(
+      false,
+      asked.map(([filter, , order]) => find(undefined, { ...filter, order })),
+    );
+    const { issues: all } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
+    const lists = asked.map(([, filter, order = "newest"]) => {
+      const filters = [{ ...noFilter, ...filter }];
+      const looker = { me: mira.id, today };
+      const shown = arrange(
+        all,
+        { filters, order, group: "status", layout: "list" },
+        looker,
+        new Map(),
+      );
+      return flat(shown).map(({ number }) => number);
+    });
+    const found = (await results(target)).map(numbersIn);
+    expect(found.map(sorted)).toEqual(lists.map(sorted));
+    // Within one status, a list has the order that the tool gives.
+    const inStatus = (numbers: Array<number>) =>
+      ["todo", "in_progress", "in_review", "done"].map((status) =>
+        numbers.filter((number) => all.find((it) => it.number === number)?.status === status),
+      );
+    expect(found.map(inStatus)).toEqual(lists.map(inStatus));
+    expect(found.map(({ length }) => length)).toEqual([6, 2, 3, 2, 3, 1, 2, 5, 1, 4]);
+  });
+
+  it("filter before the limit, with words and without, and say how many there are", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId, { priority: "urgent", dueOn: "2027-01-05" });
+    await addIssue(mira, workspaceId, { priority: "urgent", dueOn: "2027-01-04" });
+    for (let count = 0; count < 21; count += 1) {
+      await addIssue(mira, workspaceId);
+    }
+    const urgent = { priority: ["urgent"] };
+    const target = await start(true, [
+      find(undefined, urgent),
+      find("invoice", urgent),
+      find("invoice", { ...urgent, order: "due" }),
+      find("invoice", { ...urgent, order: "newest" }),
+      find("FOR-1", urgent),
+      find("FOR-3", urgent),
+      find("zeppelin", urgent),
+      find("invoice", { status: ["done"] }),
+      find("invoice"),
+      find(),
+    ]);
+    const found = await results(target);
+    expect(found.slice(0, 8).map(numbersIn)).toEqual([
+      [2, 1],
+      expect.toSatisfy((it: Array<number>) => sorted(it).join() === "1,2"),
+      [2, 1],
+      [2, 1],
+      [1],
+      [],
+      [],
+      [],
+    ]);
+    for (const list of found.slice(8)) {
+      expect(numbersIn(list)).toHaveLength(20);
+      expect(list).toContain("The first 20 of 23 issues.");
+    }
+    const totals = (await lookupsIn(target)).map((it) => it.kind === "issues" && it.found);
+    expect(totals).toEqual([2, 2, 2, 2, 1, 0, 0, 0, 23, 23]);
+  });
+
+  it("know who “me” is only where they work for one person", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId, { assigneeId: mira.id });
+    await addIssue(mira, workspaceId, { assigneeId: jay.id });
+    const mine = [find(undefined, { assignee: ["me"] })];
+    await expect(only(await start(false, mine))).resolves.toBe("- [FOR-1 Invoice](issue:1) ");
+    const shared = await start(true, mine);
+    await expect(only(shared)).resolves.toBe(
+      "Several people can write in this thread, so “me” is nobody. Give a name.",
+    );
+  });
+
+  it("put labels on and take them off by name, and never make one", async () => {
+    const { workspaceId, start } = await team();
+    const without = await start(true, [create({ title: "Offer", labels: ["Bug"] })]);
+    await expect(only(without)).resolves.toBe(
+      "There is no label called “Bug”. There are no labels. Only a person can create one. Nothing was saved.",
+    );
+    for (const name of ["Bug", "Late", "Paid"]) {
+      await addLabel(workspaceId, name);
+    }
+    const unknown =
+      "There is no label called “Bugs”. The labels are Bug, Late, and Paid. Only a person can create one.";
+    const target = await start(
+      true,
+      [create({ title: "Offer", labels: [" bug", "BUG", "late"] })],
+      [
+        create({ title: "Lost", labels: ["Bugs"] }),
+        change("1", { status: "done", addLabels: ["Paid", "Bugs"] }),
+        change("1", { status: "done", removeLabels: ["Bugs"] }),
+        find(undefined, { label: ["Bugs"] }),
+        change("1", { addLabels: ["Late"], removeLabels: ["Paid"] }),
+        change("1", { addLabels: ["Paid"], removeLabels: ["Bug", "Paid"] }),
+      ],
+      [change("1", { removeLabels: ["Late", "Paid"] })],
+      [open("1")],
+    );
+    await expect(results(target)).resolves.toEqual([
+      "Created FOR-1 “Offer”.",
+      // Looking comes before saving.
+      unknown,
+      ...Array.from({ length: 3 }, () => `${unknown} Nothing was saved.`),
+      "FOR-1 is already so. Nothing was changed.",
+      "Changed FOR-1: labels Bug, Late → Late, Paid.",
+      "Changed FOR-1: labels Late, Paid → No label.",
+      "",
+    ]);
+    const { labels, labelIds, activity } = await issueNow(mira, workspaceId, 1);
+    expect(labels.map(({ name }) => name)).toEqual(["Bug", "Late", "Paid"]);
+    expect(labelIds).toEqual([]);
+    expect(
+      activity.flatMap((it) =>
+        it.kind === "label" ? [[it.by.name, it.added, it.label.name].join(" ")] : [],
+      ),
+    ).toEqual(["Desk false Bug", "Desk true Paid", "Desk false Late", "Desk false Paid"]);
+    const log = JSON.stringify((await stored(workspaceId)).log);
+    expect(log).toContain('"labels":[]');
+  });
+
+  it(
+    "put no label on that someone deletes or renames meanwhile",
+    { timeout: 120_000 },
+    async () => {
+      const { workspaceId, agentId, start } = await team();
+      await addIssue(mira, workspaceId);
+      const lines = async () =>
+        (await issueNow(mira, workspaceId, 1)).activity.flatMap((it) =>
+          it.kind === "label" ? [[it.by.name, it.added, it.label.name].join(" ")] : [],
+        );
+      // The tool is first and waits for the issue, and deleting waits for the tool.
+      const bug = await addLabel(workspaceId, "Bug");
+      await inTurn(workspaceId, [
+        () => start(true, [change("1", { addLabels: ["Bug"] })]),
+        () => jay.ask(endpoints.deleteLabel, { workspaceId, labelId: bug }, null),
+      ]);
+      await expect(lines()).resolves.toEqual(["Desk true Bug", "Jay Park false Bug"]);
+      await expect(issueNow(mira, workspaceId, 1)).resolves.toMatchObject({ labelIds: [] });
+
+      // Here the card is open while the label gets another name or goes.
+      const rule = { rule: "ask", base: "on" } as const;
+      await mira.ask(endpoints.setAgentTool, { workspaceId, agentId, tool: "change_issue" }, rule);
+      const late = { workspaceId, labelId: await addLabel(workspaceId, "Late") };
+      const turns = [
+        ["Late", () => jay.ask(endpoints.renameLabel, late, { name: "Overdue" })],
+        ["Overdue", () => jay.ask(endpoints.deleteLabel, late, null)],
+      ] as const;
+      for (const [name, meanwhile] of turns) {
+        const asked = await start(true, [change("1", { addLabels: [name] })]);
+        const card = await onlyCard(asked, mira);
+        await expect(
+          jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+        ).resolves.toMatchObject({ fields: [{ name: "Labels", value: `No label → ${name}` }] });
+        await meanwhile();
+        await allow(mira, asked, card);
+        await untilRun(mira, asked, "complete");
+      }
+      await expect(lines()).resolves.toHaveLength(2);
+      await expect(issueNow(mira, workspaceId, 1)).resolves.toMatchObject({ labelIds: [] });
+    },
+  );
 
   it("read an issue by any spelling of its key, and say why there is none", async () => {
     const { workspaceId, start } = await team();
@@ -231,7 +453,7 @@ describe.concurrent("tools for issues", () => {
       {
         kind: "issue",
         did: "changed",
-        text: "Changed FOR-1: status To do → In review, priority No priority → High, assignee Jay Park → Nobody, description.",
+        text: "Changed FOR-1: status To do → In review, priority No priority → High, assignee Jay Park → No assignee, description.",
         issue: name,
       },
       {
@@ -547,6 +769,7 @@ describe.concurrent("tools for issues", () => {
       );
     }
     await addIssue(mira, workspaceId);
+    await addLabel(workspaceId, "Bug");
     const asked = await start(true, [
       change("1", { status: "done", edits: [{ old: "Send", new: "Pay" }] }),
     ]);
@@ -565,7 +788,9 @@ describe.concurrent("tools for issues", () => {
     const issue = await issueNow(mira, workspaceId, 1);
     expect(issue).toMatchObject({ status: "in_review", body: "Send it." });
 
-    const offered = await start(true, [create({ title: "Offer", assignee: "Sam" })]);
+    const offered = await start(true, [
+      create({ title: "Offer", assignee: "Sam", labels: ["bug"] }),
+    ]);
     const second = await onlyCard(offered, mira);
     expect(second.title).toBe("Create the issue “Offer”");
     await expect(contentOf(second.id)).resolves.toEqual({
@@ -575,6 +800,7 @@ describe.concurrent("tools for issues", () => {
         { name: "Priority", value: "No priority" },
         { name: "Assignee", value: "Sam" },
         { name: "Due", value: "No day" },
+        { name: "Labels", value: "Bug" },
       ],
     });
     await allow(mira, offered, second);

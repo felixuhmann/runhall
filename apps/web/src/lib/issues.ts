@@ -48,10 +48,6 @@ import { explain } from "./messages.ts";
 import { addressIn } from "./pages.ts";
 import type { Here } from "./pages.ts";
 
-export const NOBODY = "No assignee";
-
-export const NO_LABEL = "No label";
-
 export const viewName: Record<IssueView | "trash", string> = {
   mine: "My issues",
   active: "Active",
@@ -75,12 +71,6 @@ export const orderName: Record<IssueOrder, string> = {
 };
 
 export const layoutName: Record<IssueLayout, string> = { list: "List", board: "Board" };
-
-export const dueName: Record<"overdue" | "week" | "none", string> = {
-  overdue: "Overdue",
-  week: "Due this week",
-  none: "No due day",
-};
 
 /** Leaves out what the schema does not know, so that a changed address opens all the same. */
 const listOf = <Value extends string>(schema: {

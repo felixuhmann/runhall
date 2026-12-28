@@ -21,7 +21,10 @@ export async function search(
   const wanted = await wantedBy(runtime, query);
   const [pages, { issuePrefix, issues }, threads] = await Promise.all([
     searchPages(runtime, { userId }, workspaceId, wanted, SNIPPET_LENGTH),
-    searchIssues(runtime, { userId }, workspaceId, query, wanted, SNIPPET_LENGTH),
+    enter(runtime.database, { userId, workspaceId }, async (entry) => ({
+      ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
+      issuePrefix: entry.workspace.issuePrefix,
+    })),
     enter(runtime.database, { userId, workspaceId }, ({ records }) =>
       records.search.threads(wanted, SEARCH_LIMIT),
     ),

@@ -542,7 +542,7 @@ describe("the messages of a conversation", () => {
     );
     const issue = { number: 12, key: "FOR-12", title: "Checkout is late" };
     const looked = [
-      { kind: "issues" as const, query: "checkout", found: 1 },
+      { kind: "issues" as const, query: "checkout", filter: [], found: 1 },
       { kind: "issue" as const, issue, isDone: true },
     ];
     const saved = (did: "created" | "changed", isSaved = true) => ({

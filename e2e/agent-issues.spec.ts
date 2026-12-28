@@ -32,6 +32,8 @@ async function say(page: Page, ...steps: Array<Array<{ name: string; input: obje
   await box.press("Enter");
 }
 
+const addLabel = (page: Page, workspaceId: string, name: string) =>
+  callApi(page, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name });
 const create = (input: object) => ({ name: "create_issue", input });
 const change = (input: object) => ({ name: "change_issue", input });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -40,25 +42,31 @@ const steps = (page: Page) => page.getByRole("list", { name: "Steps" });
 test("an agent creates, finds and changes an issue, and the issue says who did it and where", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { path } = await withDesk(mira, workspace);
+  const { workspaceId, path } = await withDesk(mira, workspace);
+  await addLabel(mira, workspaceId, "Bank");
   await mira.goto(path);
   await button(mira, "Who sees this thread: Shared").click();
   await mira.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  const filter = { priority: ["none"], assignee: ["me", "Ana"] };
   await say(
     mira,
     [create({ title: "Send the invoice", assignee: "Ana Rivera" })],
-    [{ name: "find_issues", input: { words: "invoice" } }],
+    [{ name: "find_issues", input: { words: "invoice", ...filter } }],
     [{ name: "read_issue", input: { issue: "1" } }],
-    [change({ issue: "1", status: "in_review" })],
+    [change({ issue: "1", status: "in_review", addLabels: ["bank"] })],
     [change({ issue: "1", assignee: "Nobody Known", status: "done" })],
   );
   const summary = button(mira, /^Searched once, read 1 issue, created 1 issue,? and changed 1/u);
   await summary.press("Enter");
   const lines = steps(mira);
   await expect(lines).toContainText("Created FOR-1 “Send the invoice”.");
-  await expect(lines).toContainText("Searched issues for “invoice” · 1 issue");
+  await expect(lines).toContainText(
+    "Searched issues for “invoice” · No priority, Me, Ana · 1 issue",
+  );
   await expect(lines).toContainText("Read FOR-1 Send the invoice");
-  await expect(lines).toContainText("Changed FOR-1: status To do → In review.");
+  await expect(lines).toContainText(
+    "Changed FOR-1: status To do → In review, labels No label → Bank.",
+  );
   await button(mira, /^There is no member called “Nobody Known”/u).press("Enter");
   await expect(lines).toContainText("Nothing was saved.");
   const thread = mira.url();
@@ -69,6 +77,7 @@ test("an agent creates, finds and changes an issue, and the issue says who did i
   const address = mira.url();
   const activity = mira.getByText("Desk moved it from To do to In review");
   await expect(activity).toBeVisible();
+  await expect(mira.getByText("Desk added the label Bank")).toBeVisible();
   await mira.getByRole("link", { name: "Open thread" }).last().click();
   await expect(mira).toHaveURL(thread);
 
@@ -137,6 +146,8 @@ for (const width of [1280, 390]) {
     team: { mira, ana, workspace },
   }) => {
     const { workspaceId, agentId, path } = await withDesk(mira, workspace);
+    const { id: label } = await addLabel(mira, workspaceId, "Waits for the bank");
+    await addLabel(mira, workspaceId, "Paid");
     await callApi(
       mira,
       endpoints.createIssue,
@@ -149,7 +160,7 @@ for (const width of [1280, 390]) {
         priority: "none",
         assigneeId: null,
         dueOn: null,
-        labelIds: [],
+        labelIds: [label],
       },
     );
     await callApi(
@@ -161,6 +172,8 @@ for (const width of [1280, 390]) {
     const input = {
       issue: "FOR-1",
       status: "done",
+      addLabels: ["Paid"],
+      removeLabels: ["Waits for the bank"],
       edits: [{ old: "Ask the bank.", new: "The bank has paid." }],
     };
     await mira.setViewportSize({ width, height: 820 });
@@ -168,6 +181,7 @@ for (const width of [1280, 390]) {
     await say(mira, [change(input)]);
     const card = mira.getByRole("group", { name: /Desk: Change FOR-1/u });
     await expect(card).toContainText("To do → Done");
+    await expect(card).toContainText("Waits for the bank → Paid");
     await expect(card).toContainText("Ask the bank.");
     await expect(card).toContainText("The bank has paid.");
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

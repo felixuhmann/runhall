@@ -1,4 +1,7 @@
 import {
+  NOBODY,
+  NO_LABEL,
+  dueName,
   issueFilter,
   issueGroup,
   issueLayout,
@@ -37,7 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { NOBODY, NO_LABEL, dueName, groupByName, layoutName, orderName } from "@/lib/issues";
+import { groupByName, layoutName, orderName } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 
 interface Choice {

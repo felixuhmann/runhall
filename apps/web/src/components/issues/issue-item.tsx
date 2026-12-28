@@ -1,4 +1,4 @@
-import { issueKey, priorityName, statusName } from "@company/shared";
+import { NOBODY, issueKey, priorityName, statusName } from "@company/shared";
 import type { ArrangedGroup, IssueSummary } from "@company/shared";
 import { cn } from "cn";
 import {
@@ -35,7 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
-import { NOBODY, formatDay, issuePath } from "@/lib/issues";
+import { formatDay, issuePath } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 
 export interface Items {

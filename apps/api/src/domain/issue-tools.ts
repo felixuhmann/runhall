@@ -1,4 +1,16 @@
-import { issueName, issuePriority, issueStatus, PAGE_BODY_LENGTH } from "@company/shared";
+import {
+  NOBODY,
+  NO_LABEL,
+  PAGE_BODY_LENGTH,
+  dueName,
+  issueFilter,
+  issueName,
+  issueOrder,
+  issuePriority,
+  issueStatus,
+  priorityName,
+  statusName,
+} from "@company/shared";
 import type { Lookup } from "@company/shared";
 import { z } from "zod";
 
@@ -7,10 +19,20 @@ const described = issueName.extend({
   priority: issuePriority,
   assignee: z.string().nullable(),
   due: z.string().nullable(),
+  labels: z.array(z.string()),
 });
+/** The filter that people have, with names in place of IDs. */
+const namedFilter = issueFilter
+  .extend({ assignee: z.array(z.string()), label: z.array(z.string()) })
+  .partial();
+export type NamedFilter = z.infer<typeof namedFilter>;
 export const findIssuesTool = {
-  input: z.object({ words: z.string().optional() }),
-  output: z.object({ issues: z.array(described.extend({ found: z.string().optional() })) }),
+  input: namedFilter.extend({ words: z.string().optional(), order: issueOrder.optional() }),
+  output: z.object({
+    /** How many fit, also those that are not here. */
+    total: z.int(),
+    issues: z.array(described.extend({ found: z.string().optional() })),
+  }),
 };
 export const readIssueTool = {
   input: z.object({
@@ -40,6 +62,23 @@ export const readIssueTool = {
 export const changedIssue = z.object({ text: z.string(), issue: issueName });
 export type ChangedIssue = z.infer<typeof changedIssue>;
 
+const said = (names: Array<string>, own: Record<string, string>) =>
+  names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
+/** A filter as people read it above their own list. */
+const filterInWords = ({
+  status = [],
+  priority = [],
+  assignee = [],
+  label = [],
+  due = [],
+}: NamedFilter) => [
+  ...status.map((value) => statusName[value]),
+  ...priority.map((value) => priorityName[value]),
+  ...said(assignee, { me: "Me", none: NOBODY }),
+  ...said(label, { none: NO_LABEL }),
+  ...due.map((value) => dueName[value]),
+];
+
 export function issueLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
   const isDone = output !== undefined;
   if (toolName === "find_issues") {
@@ -49,7 +88,8 @@ export function issueLookup(toolName: string, input: unknown, output?: unknown):
       ? {
           kind: "issues",
           query: call.words?.trim() || null,
-          found: isDone ? (result?.issues.length ?? 0) : null,
+          filter: filterInWords(call),
+          found: isDone ? (result?.total ?? 0) : null,
         }
       : null;
   }

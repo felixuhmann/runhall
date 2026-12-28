@@ -39,6 +39,12 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   trashedAt: Date | null;
 }
 
+/** The issues that a search is about. With `isOrdered` they keep their order, whichever fits best. */
+export interface Among {
+  ids: Array<string>;
+  isOrdered: boolean;
+}
+
 interface IssueRow extends SummaryRow {
   assigneeId: string | null;
   body: string;
@@ -156,42 +162,53 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       return nameOf(author);
     },
 
-    newest: (limit: number) =>
-      tx.$queryRaw<Array<SummaryRow>>`
-        SELECT ${summary} FROM ${current}
-        WHERE i."workspace_id" = ${workspaceId}::uuid AND i."trashed_at" IS NULL
-        ORDER BY i."number" DESC LIMIT ${limit}`,
-
     /**
-     * The best match first, with its best passage and the words found in it. The passage can be of a
-     * comment, where the people it names have the names of now.
+     * The best match first, with its best passage and the words found in it, and how many match. The
+     * passage can be of a comment, where the people it names have the names of now. `first` is the ID
+     * of an issue that comes before all others if it matches. With `among`, only these can match.
      */
-    search: async (wanted: Wanted, limit: number) => {
+    search: async (
+      wanted: Wanted,
+      limit: number,
+      { first, among }: { first: string | null; among: Among | null },
+    ) => {
+      const order = Prisma.sql`"owner" IS NOT DISTINCT FROM ${first}::uuid DESC, ${
+        among?.isOrdered
+          ? Prisma.sql`array_position(${among.ids}::uuid[], "owner")`
+          : Prisma.sql`"fit" DESC`
+      }, "owner"`;
       const rows = await rankedBy(
         tx,
-        () => tx.$queryRaw<Array<SummaryRow & { text: string; found: Array<string> }>>`
+        () => tx.$queryRaw<
+          Array<SummaryRow & { text: string; found: Array<string>; total: number }>
+        >`
         WITH ${ranked(wanted, {
           seen: Prisma.sql`SELECT "id" FROM "issue"
-            WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL`,
+            WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL
+              ${among ? Prisma.sql`AND "id" = ANY(${among.ids}::uuid[])` : Prisma.empty}`,
           of: "issue_id",
         })}
-        SELECT ${summary}, p."text", ${foundIn} AS "found"
+        SELECT ${summary}, p."text", ${foundIn} AS "found", best."total"
         FROM (
-          SELECT * FROM best WHERE ${closeToBest(Prisma.sql`best`)}
-          ORDER BY "fit" DESC, "owner" LIMIT ${limit}
+          SELECT *, count(*) OVER ()::int AS "total", row_number() OVER (ORDER BY ${order}) AS "place"
+          FROM best WHERE ${closeToBest(Prisma.sql`best`)}
+          ORDER BY "place" LIMIT ${limit}
         ) best
         JOIN (${current}) ON i."workspace_id" = ${workspaceId}::uuid AND i."id" = best."owner"
         CROSS JOIN LATERAL (
           SELECT * FROM "passage" p WHERE p."workspace_id" = i."workspace_id" AND p."id" = best."passage" LIMIT 1
         ) p
-        ORDER BY best."fit" DESC, i."id"`,
+        ORDER BY best."place"`,
       );
       const nameOf = await namesOf(
         tx,
         workspaceId,
         rows.flatMap(({ text }) => namedIn({ body: text })),
       );
-      return rows.map((row) => ({ ...row, text: withNames(row.text, nameOf) }));
+      return {
+        total: rows[0]?.total ?? 0,
+        rows: rows.map((row) => ({ ...row, text: withNames(row.text, nameOf) })),
+      };
     },
 
     trashed: () =>

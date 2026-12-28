@@ -495,6 +495,10 @@ export function reachOf(readers: ReaderNames, workspace: string): string {
     : "Only the owner and roles that read every page";
 }
 
+/** Such as “Looked through issues · Urgent, No assignee”. */
+export const withFilter = (what: string, filter: Array<string>) =>
+  [what, ...(filter.length > 0 ? [filter.join(", ")] : [])].join(" · ");
+
 export function nameOf(lookup: Lookup): string {
   switch (lookup.kind) {
     case "search":
@@ -510,9 +514,10 @@ export function nameOf(lookup: Lookup): string {
     case "thread":
       return lookup.thread ? `Opening “${lookup.thread.title}”` : "Opening a thread";
     case "issues":
-      return lookup.query === null
-        ? "Looking at the newest issues"
-        : `Searching issues for “${lookup.query}”`;
+      return withFilter(
+        lookup.query === null ? "Looking through issues" : `Searching issues for “${lookup.query}”`,
+        lookup.filter,
+      );
     case "issue":
       return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
     case "skill":

@@ -37,6 +37,8 @@ export const priorityName: Record<IssuePriority, string> = {
   medium: "Medium",
   low: "Low",
 };
+export const NOBODY = "No assignee";
+export const NO_LABEL = "No label";
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
 export const isOpen = (status: IssueStatus) => OPEN.has(status);

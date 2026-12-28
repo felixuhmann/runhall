@@ -207,14 +207,13 @@ export function resultOf(output: unknown, tool?: string): string {
   }
   const { data: issues } = findIssuesTool.output.safeParse(output);
   if (issues) {
-    return (
-      issues.issues
-        .map(
-          ({ key, number, title, found: hit = "" }) =>
-            `- [${escaped(`${key} ${title}`)}](issue:${number}) ${oneLine(hit)}`,
-        )
-        .join("\n") || "It found no issues."
+    const { issues: shown, total } = issues;
+    const lines = shown.map(
+      ({ key, number, title, found: hit = "" }) =>
+        `- [${escaped(`${key} ${title}`)}](issue:${number}) ${oneLine(hit)}`,
     );
+    const more = total > shown.length ? `\n\nThe first ${shown.length} of ${total} issues.` : "";
+    return lines.join("\n") + more || "It found no issues.";
   }
   const { data: issue } = readIssueTool.output.safeParse(output);
   if (issue) {
