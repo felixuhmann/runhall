@@ -97,6 +97,22 @@ describe("numbers", () => {
     await expect(add(ana, workspaceId)).resolves.toMatchObject({ number: 21 });
   });
 
+  it("to those who wait in the order in which they came", async () => {
+    const workspaceId = await team();
+    await add(ana, workspaceId);
+    const { waiting } = await inScope(db, { userId: ana.id, workspaceId }, async (tx) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "issue_counter" WHERE "workspace_id" = ${workspaceId}::uuid FOR UPDATE`;
+      const all: Array<ReturnType<typeof add>> = [];
+      for (const round of ROUNDS.slice(0, 8)) {
+        all.push(add(ana, workspaceId, { title: `Issue ${round}` }));
+        await untilBlocked(tx, round + 1);
+      }
+      return { waiting: Promise.all(all) };
+    });
+    expect((await waiting).map(({ number }) => number)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
   it("the same issue once when two requests wait for each other", async () => {
     const workspaceId = await team();
     await add(ana, workspaceId);

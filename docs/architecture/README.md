@@ -114,7 +114,7 @@ flowchart LR
     C -->|someone chose another| R[Refuse, and show what they chose]
 ```
 
-**A number belongs to the workspace.** `issue_counter` holds the last one. Creating an issue locks that row until it is saved, so numbers have no gaps and never repeat. The browser chooses the ID, so a repeated request finds the issue it already made. An address holds only the number, `/issues/12`. Admins can change the prefix in Settings, and every link still opens.
+**A number belongs to the workspace.** `issue_counter` holds the last one. New issues take turns until each is saved, so numbers have no gaps and never repeat, and nobody is overtaken. The browser chooses the ID, so a repeated request finds the issue it already made. An address holds only the number, `/issues/12`. Admins can change the prefix in Settings, and every link still opens.
 
 **A property is saved alone, and a change names the value the person saw.** Changing the priority never touches the due day someone else sets at that moment. If the same property has another value by now, nothing is saved. The screen shows that value and who chose it, and never tries again by itself. A menu keeps the value it opened with, also when a newer one arrives while it is open. When the person has gone on to another issue by then, a toast names the issue and says the same.
 

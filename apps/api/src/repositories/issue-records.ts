@@ -112,11 +112,13 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     });
   };
   return {
-    /** Holds until the transaction ends, so that new issues take turns. The first one makes it. */
+    /**
+     * Holds until the transaction ends, so that new issues take turns. Not the lock of the row,
+     * because whoever waits for that can be overtaken again and again until their time is up.
+     */
     lockCounter: async () => {
-      await tx.$executeRaw`
-        INSERT INTO "issue_counter" ("workspace_id", "last") VALUES (${workspaceId}::uuid, 0)
-        ON CONFLICT ("workspace_id") DO UPDATE SET "last" = "issue_counter"."last"`;
+      const name = `issue counter:${workspaceId}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
     },
 
     /** Holds until the transaction ends, so that changes to one issue take turns. */
@@ -280,9 +282,10 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         labelIds,
       }: { id: string; labelIds: Array<string> } & Text & Properties,
     ) => {
-      const { last: number } = await tx.issueCounter.update({
+      const { last: number } = await tx.issueCounter.upsert({
         where: { workspaceId },
-        data: { last: { increment: 1 } },
+        create: { workspaceId, last: 1 },
+        update: { last: { increment: 1 } },
       });
       await tx.issue.createMany({
         data: {
