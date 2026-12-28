@@ -1,6 +1,6 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeDesk } from "./claude.ts";
 import { addCheckpoint, countWaiting } from "./crash-desk.ts";
@@ -22,8 +22,6 @@ const waitingFor = async (command: string, ...rest: Array<Answer>) => {
   const { target, folder } = await it.newThread();
   await it.ask(target);
   await untilRun(it.mira, target, "complete");
-  // A command goes on when its runner is killed.
-  onTestFinished(() => writeFile(resolve(folder, "go"), ""));
   const lines = () => readFile(resolve(folder, "made"), "utf8").catch(() => "");
   const untilEnd = () =>
     vi.waitFor(
@@ -67,7 +65,8 @@ const killAt = async (
 };
 
 describe("a command on the Mac that someone allowed", { timeout: 120_000 }, () => {
-  const HANGS = "echo x >> made; while [ ! -f go ]; do sleep 0.1; done";
+  // It goes on when its runner is killed, and ends with its folder.
+  const HANGS = "echo x >> made; while [ -f made ]; do sleep 0.1; done";
 
   it("runs once when the worker dies before it says so", async () => {
     const it = await waitingFor("echo x >> made");
