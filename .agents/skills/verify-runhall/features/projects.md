@@ -14,7 +14,7 @@ A project is work with an outcome and an end, such as `Mobile launch`. Everyone 
 - `issues` is the list or board of [issues](issues.md) in this project. What someone adds there is in it too.
 - `assign` gives an issue one project, and a milestone of that project.
 - `progress` counts done issues of all that are not canceled or duplicates. A milestone is done when it has issues and all are closed.
-- `trash` takes a project away for up to 30 days and restores it with its issues. Its page stays.
+- `trash` takes a project away for up to 30 days and restores it with its issues. Its page stays. An agent can do both, as [Sales](sales.md) shows.
 - `updates` say On track, At risk or Off track in a few words, with author and day. Nobody changes or deletes one. The newest is the health.
 - `at-risk` lists the open projects whose newest update says At risk or Off track.
 - `objectives` have an owner, a status, days, a home, updates and the projects that serve them. Progress counts completed projects of all that are not canceled.
