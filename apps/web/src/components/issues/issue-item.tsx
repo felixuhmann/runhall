@@ -20,7 +20,7 @@ import { changes } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { copyLink } from "@/components/issues/copy-link";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
-import { LabelChips } from "@/components/issues/labels";
+import { LabelChips, LabelCount } from "@/components/issues/labels";
 import { IssueMarks } from "@/components/issues/marks";
 import type { Dragging } from "@/components/issues/use-drag";
 import type { Shown } from "@/components/issues/use-shown";
@@ -243,6 +243,7 @@ const Due = ({ day }: { day: string }) => (
   </span>
 );
 
+/** The title comes first. The narrower the list, the less stands beside it. */
 export function Row(props: ItemProps) {
   const { issue, items } = props;
   const { key, assignee, labelNames, row, look, link, isSelected } = useItem(props);
@@ -251,26 +252,36 @@ export function Row(props: ItemProps) {
       {...row}
       className={cn(
         look,
-        "flex h-11 items-center gap-3 pr-2 pl-4 text-sm ring-inset hover:bg-muted/40 has-[[data-issue]:focus-visible]:ring-3 has-[[data-issue]:focus-visible]:ring-ring/50",
+        "flex h-11 items-center gap-3 pr-2 pl-4 text-sm @max-2xl/list:gap-2 ring-inset hover:bg-muted/40 has-[[data-issue]:focus-visible]:ring-3 has-[[data-issue]:focus-visible]:ring-ring/50",
         isSelected && "bg-muted/60",
       )}
     >
       <Select issue={issue} name={key} isSelected={isSelected} items={items} />
-      <Link {...link} className="flex h-full min-w-0 flex-1 items-center gap-3 outline-none">
+      <Link
+        {...link}
+        className="flex h-full min-w-0 flex-1 items-center gap-3 outline-none @max-2xl/list:gap-2"
+      >
         <Priority priority={issue.priority} />
-        <span className="min-w-16 shrink-0 text-muted-foreground tabular-nums">{key}</span>
+        <span className="min-w-16 shrink-0 text-muted-foreground tabular-nums @max-2xl/list:min-w-0">
+          {key}
+        </span>
         <Status status={issue.status} />
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <span className="truncate">{issue.title}</span>
           <IssueMarks ties={items.ties(issue)} />
         </span>
         {labelNames.length > 0 ? (
-          <span className="flex min-w-0 shrink-0 gap-1 max-sm:hidden">
-            <LabelChips names={labelNames} most={2} />
-          </span>
+          <>
+            <span className="flex min-w-0 shrink-0 gap-1 @max-4xl/list:hidden">
+              <LabelChips names={labelNames} most={2} />
+            </span>
+            <span className="flex @max-2xl/list:hidden @4xl/list:hidden">
+              <LabelCount names={labelNames} />
+            </span>
+          </>
         ) : null}
         {issue.dueOn ? (
-          <span className="max-sm:hidden">
+          <span className="@max-2xl/list:hidden">
             <Due day={issue.dueOn} />
           </span>
         ) : null}

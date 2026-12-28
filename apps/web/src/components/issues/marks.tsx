@@ -30,7 +30,7 @@ export function IssueMarks({ ties: { children, blockers } }: { ties: Ties }) {
           className="flex shrink-0 items-center gap-1 text-xs font-medium text-destructive"
         >
           <Ban aria-hidden className="size-3.5" />
-          <span aria-hidden className="max-sm:hidden">
+          <span aria-hidden className="max-sm:hidden @max-4xl/list:hidden">
             Blocked
           </span>
           <span className="sr-only">{waiting}</span>

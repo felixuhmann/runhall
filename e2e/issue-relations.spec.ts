@@ -238,6 +238,42 @@ test("a row keeps its marks on a phone, and long titles push nothing out of sigh
   await expect(remove).toBeInViewport({ ratio: 1 });
 });
 
+test("a title comes before the names of labels where a row has little room", async ({
+  solo: { page, workspace },
+}) => {
+  const labelIds: Array<string> = [];
+  for (const name of ["Customer support", "Website"]) {
+    const input = { id: randomUUID(), name };
+    labelIds.push(input.id);
+    await callApi(page, endpoints.createLabel, { workspaceId: workspaceIn(workspace) }, input);
+  }
+  const title = "Answer everyone who asked about the new prices";
+  await seed(
+    page,
+    workspace,
+    { title, labelIds, dueOn: "2027-01-05" },
+    { title: "Prices", parent: 1 },
+  );
+  await change(page, workspace, 1, {
+    property: "relation",
+    side: "blocked_by",
+    other: 2,
+    added: true,
+    status: "todo",
+  });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(workspace + "/issues");
+  const words = row(page, title).getByText(title, { exact: true });
+  const width = () => words.evaluate((it) => it.clientWidth);
+  await expect.poll(width).toBeGreaterThan(200);
+  await expect(row(page, title)).toHaveAccessibleName(/Labels: Customer support, Website/u);
+  await page.setViewportSize({ width: 800, height: 768 });
+  await expect.poll(width).toBeGreaterThan(130);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(row(page, title).getByText("Customer support", { exact: true })).toBeVisible();
+  expect(await width()).toBeGreaterThan(300);
+});
+
 test("one question before leaving covers the text and a sub-issue that is open", async ({
   solo: { page, workspace },
 }) => {
