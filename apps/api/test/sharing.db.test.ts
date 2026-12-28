@@ -130,80 +130,6 @@ const find = (who: Person, workspaceId: string, query: string) =>
   who.ask(endpoints.search, { workspaceId }, { query });
 
 describe.concurrent("sharing an Only me thread", () => {
-  it("opens it for everyone who can use the agent, and leaves the original alone", async () => {
-    const { workspaceId, desk, research, done } = await team();
-    const source = await done("Task about the Lumo callipers");
-    const before = await threadIn(source);
-    const { usage } = await stored(workspaceId);
-
-    const seen = await preview(source, research);
-    expect(seen).toMatchObject({
-      agent: { id: research, name: "Research" },
-      model: { model: "teammate" },
-      people: [{ name: "Jay" }, { name: "Mira" }],
-      names: { [mira.id]: "Mira", [desk]: "Desk" },
-      messages: [
-        { by: mira.id, isAnswer: false, text: "Task about the Lumo callipers" },
-        { by: desk, isAnswer: true, text: "The task is done." },
-      ],
-    });
-    const copy = await share(source, research);
-    await expect(threadIn(source)).resolves.toEqual(before);
-    expect((await stored(workspaceId)).usage).toEqual(usage);
-
-    const opened = await read(jay, copy);
-    expect(opened).toMatchObject({
-      shared: true,
-      agent: { id: research },
-      names: { [mira.id]: "Mira", [desk]: "Desk" },
-      run: { status: "complete" },
-      events: kept(seen),
-    });
-    expect(opened.events[0]).not.toHaveProperty("request");
-    expect(await outcome(jay.call(endpoints.conversation, source, null))).toEqual(
-      problem(404, "not_found"),
-    );
-    const { conversations } = await listOf(jay, { workspaceId, agentId: null }, "active");
-    expect(conversations).toMatchObject([
-      {
-        id: copy.conversationId,
-        question: "Task about the Lumo callipers",
-        starter: "Mira",
-        owners: [{ name: "Mira" }],
-        status: "complete",
-      },
-    ]);
-    for (const who of [mira, jay]) {
-      expect(await who.ask(endpoints.inbox, { workspaceId }, null)).toMatchObject({
-        waiting: [],
-        news: [],
-      });
-    }
-
-    await untilRead();
-    expect((await find(jay, workspaceId, "Lumo callipers")).threads).toMatchObject([
-      { id: copy.conversationId, copiedFrom: "Mira" },
-    ]);
-    expect((await find(jay, workspaceId, "task is done")).threads).toMatchObject([
-      { id: copy.conversationId, copiedFrom: 'Agent "Desk"' },
-    ]);
-
-    // Jay goes on in it, on the model of the agent and for his own budget.
-    await say(jay, copy, "Anything new?");
-    const { events } = await untilRun(jay, copy, "complete");
-    expect(events.at(-1)).toMatchObject({ kind: "step", text: "I read your message." });
-    const now = (await stored(workspaceId)).usage;
-    expect(now.filter(({ personId }) => personId === jay.id)).toMatchObject([
-      { agentId: research },
-    ]);
-    await setPersonBudget(mira, workspaceId, jay, { unit: "tokens", amount: 1 });
-    expect(
-      await outcome(
-        jay.call(endpoints.say, copy, { id: randomUUID(), text: "More?", files: [], skills: [] }),
-      ),
-    ).toEqual(problem(409, "weekly_budget_used_up", { people: [usedUpBy(jay).person] }));
-  });
-
   it("makes one copy, however often the same request arrives", async () => {
     const { research, done } = await team();
     const source = await done("Task about May");
@@ -403,6 +329,169 @@ describe.concurrent("sharing an Only me thread", () => {
     const input = inputFor(await preview(source, research), { leftOut: [1], files: [plan.id] });
     expect(await outcome(sharing(source, input))).toEqual(problem(400, "invalid"));
   });
+});
+
+describe.concurrent("a long copy", () => {
+  const WINDOW = 8000;
+  /** A window of this size, which the model enforces, and a private agent with a long thread. */
+  async function longTeam() {
+    const { workspaceId, desk, research, create, done } = await team(
+      `notes-12-within-${WINDOW}`,
+      WINDOW,
+    );
+    const numbers = Array.from({ length: 12 }, (_, index) => index + 1).join(" ");
+    await addPage(mira, workspaceId, { title: "All the notes", body: numbers });
+    const model = await pickModel(mira, workspaceId, "writes-at-length");
+    const writer = await create("Writer", { kind: "private" }, model);
+    return { workspaceId, desk, research, writer, done };
+  }
+  /** Jay asks, and the model takes notes until its window is full and it has to summarize. */
+  async function goesOn(copy: Target) {
+    const marker = `Take the notes ${randomUUID()}`;
+    await say(jay, copy, marker);
+    const { events } = await untilRun(jay, copy, "complete");
+    expect(events.at(-1)).toMatchObject({ text: "Done after 12 notes." });
+    const [first, ...others] = sentAbout(marker);
+    for (const { messages } of [first!, ...others]) {
+      expect(JSON.stringify(messages).length / 4).toBeLessThan(WINDOW);
+    }
+    return { text: JSON.stringify(first?.messages), events };
+  }
+
+  it("of one giant answer is cut for the model, and whole for people", async () => {
+    const { writer, research, done } = await longTeam();
+    const source = await done("Write.", { agentId: writer });
+    const copy = await share(source, research);
+    const { events } = await read(jay, copy);
+    expect(events[1]).toMatchObject({
+      text: expect.stringMatching(/^The foreword.*afterword\.$/su),
+    });
+
+    const { text } = await goesOn(copy);
+    expect(text).toMatch(/The foreword.*more characters/su);
+    expect(text).not.toContain("The afterword.");
+    expect(text).toContain(`read_thread and threadId ${copy.conversationId}`);
+  });
+
+  it("of many messages keeps the newest, and is summarized later on", async () => {
+    const { workspaceId, research, writer, done } = await longTeam();
+    const source = await done("Entry 0. Write.", { agentId: writer });
+    const { runId } = (await threadIn(source)).log[0]!;
+    // As if a hundred notes had come there.
+    await unrestricted((tx) =>
+      tx.event.createMany({
+        data: Array.from({ length: 100 }, (_, index) => {
+          const text = `Entry ${index + 1}. ${"word ".repeat(200)}`;
+          return {
+            ...source,
+            runId,
+            position: index + 3,
+            kind: "note",
+            words: text,
+            content: { id: randomUUID(), text, by: mira.id, for: null, to: [], files: [] },
+          };
+        }),
+      }),
+    );
+    const copy = await share(source, research);
+    await mira.ask(
+      endpoints.setAgentTool,
+      { workspaceId, agentId: research, tool: "read_thread" },
+      { rule: "off", base: "on" },
+    );
+    const { text, events } = await goesOn(copy);
+    expect(text).toContain("Entry 100.");
+    expect(text).not.toMatch(/Entry [1-9]\. |read_thread/u);
+    expect(text).toContain("Say so when they matter.");
+    expect(events.filter(({ kind }) => kind === "copied")).toHaveLength(102);
+
+    // Until the window is full again and again.
+    let summaries = 0;
+    for (let round = 0; round < 12 && summaries === 0; round += 1) {
+      const words = `Round ${round} ${randomUUID()} ${"more ".repeat(1500)}`;
+      await say(jay, copy, words);
+      const { events: now } = await untilRun(jay, copy, "complete");
+      summaries = now.filter(({ kind }) => kind === "summary").length;
+    }
+    expect(summaries).toBeGreaterThan(0);
+  });
+});
+
+// One after the other, because they wait until the worker has read what every test wrote.
+describe("a copy", () => {
+  it("opens it for everyone who can use the agent, and leaves the original alone", async () => {
+    const { workspaceId, desk, research, done } = await team();
+    const source = await done("Task about the Lumo callipers");
+    const before = await threadIn(source);
+    const { usage } = await stored(workspaceId);
+
+    const seen = await preview(source, research);
+    expect(seen).toMatchObject({
+      agent: { id: research, name: "Research" },
+      model: { model: "teammate" },
+      people: [{ name: "Jay" }, { name: "Mira" }],
+      names: { [mira.id]: "Mira", [desk]: "Desk" },
+      messages: [
+        { by: mira.id, isAnswer: false, text: "Task about the Lumo callipers" },
+        { by: desk, isAnswer: true, text: "The task is done." },
+      ],
+    });
+    const copy = await share(source, research);
+    await expect(threadIn(source)).resolves.toEqual(before);
+    expect((await stored(workspaceId)).usage).toEqual(usage);
+
+    const opened = await read(jay, copy);
+    expect(opened).toMatchObject({
+      shared: true,
+      agent: { id: research },
+      names: { [mira.id]: "Mira", [desk]: "Desk" },
+      run: { status: "complete" },
+      events: kept(seen),
+    });
+    expect(opened.events[0]).not.toHaveProperty("request");
+    expect(await outcome(jay.call(endpoints.conversation, source, null))).toEqual(
+      problem(404, "not_found"),
+    );
+    const { conversations } = await listOf(jay, { workspaceId, agentId: null }, "active");
+    expect(conversations).toMatchObject([
+      {
+        id: copy.conversationId,
+        question: "Task about the Lumo callipers",
+        starter: "Mira",
+        owners: [{ name: "Mira" }],
+        status: "complete",
+      },
+    ]);
+    for (const who of [mira, jay]) {
+      expect(await who.ask(endpoints.inbox, { workspaceId }, null)).toMatchObject({
+        waiting: [],
+        news: [],
+      });
+    }
+
+    await untilRead();
+    expect((await find(jay, workspaceId, "Lumo callipers")).threads).toMatchObject([
+      { id: copy.conversationId, copiedFrom: "Mira" },
+    ]);
+    expect((await find(jay, workspaceId, "task is done")).threads).toMatchObject([
+      { id: copy.conversationId, copiedFrom: 'Agent "Desk"' },
+    ]);
+
+    // Jay goes on in it, on the model of the agent and for his own budget.
+    await say(jay, copy, "Anything new?");
+    const { events } = await untilRun(jay, copy, "complete");
+    expect(events.at(-1)).toMatchObject({ kind: "step", text: "I read your message." });
+    const now = (await stored(workspaceId)).usage;
+    expect(now.filter(({ personId }) => personId === jay.id)).toMatchObject([
+      { agentId: research },
+    ]);
+    await setPersonBudget(mira, workspaceId, jay, { unit: "tokens", amount: 1 });
+    expect(
+      await outcome(
+        jay.call(endpoints.say, copy, { id: randomUUID(), text: "More?", files: [], skills: [] }),
+      ),
+    ).toEqual(problem(409, "weekly_budget_used_up", { people: [usedUpBy(jay).person] }));
+  });
 
   it("shows teammates nothing that its person did not include", async () => {
     const { workspaceId, desk, research, create } = await team("follows-thinking");
@@ -544,91 +633,5 @@ describe.concurrent("sharing an Only me thread", () => {
     expect(JSON.parse(found)).toMatchObject({
       threads: [{ found: { by: 'Agent "Desk", working for Mira', history } }],
     });
-  });
-});
-
-describe.concurrent("a long copy", () => {
-  const WINDOW = 8000;
-  /** A window of this size, which the model enforces, and a private agent with a long thread. */
-  async function longTeam() {
-    const { workspaceId, desk, research, create, done } = await team(
-      `notes-12-within-${WINDOW}`,
-      WINDOW,
-    );
-    const numbers = Array.from({ length: 12 }, (_, index) => index + 1).join(" ");
-    await addPage(mira, workspaceId, { title: "All the notes", body: numbers });
-    const model = await pickModel(mira, workspaceId, "writes-at-length");
-    const writer = await create("Writer", { kind: "private" }, model);
-    return { workspaceId, desk, research, writer, done };
-  }
-  /** Jay asks, and the model takes notes until its window is full and it has to summarize. */
-  async function goesOn(copy: Target) {
-    const marker = `Take the notes ${randomUUID()}`;
-    await say(jay, copy, marker);
-    const { events } = await untilRun(jay, copy, "complete");
-    expect(events.at(-1)).toMatchObject({ text: "Done after 12 notes." });
-    const [first, ...others] = sentAbout(marker);
-    for (const { messages } of [first!, ...others]) {
-      expect(JSON.stringify(messages).length / 4).toBeLessThan(WINDOW);
-    }
-    return { text: JSON.stringify(first?.messages), events };
-  }
-
-  it("of one giant answer is cut for the model, and whole for people", async () => {
-    const { writer, research, done } = await longTeam();
-    const source = await done("Write.", { agentId: writer });
-    const copy = await share(source, research);
-    const { events } = await read(jay, copy);
-    expect(events[1]).toMatchObject({
-      text: expect.stringMatching(/^The foreword.*afterword\.$/su),
-    });
-
-    const { text } = await goesOn(copy);
-    expect(text).toMatch(/The foreword.*more characters/su);
-    expect(text).not.toContain("The afterword.");
-    expect(text).toContain(`read_thread and threadId ${copy.conversationId}`);
-  });
-
-  it("of many messages keeps the newest, and is summarized later on", async () => {
-    const { workspaceId, research, writer, done } = await longTeam();
-    const source = await done("Entry 0. Write.", { agentId: writer });
-    const { runId } = (await threadIn(source)).log[0]!;
-    // As if a hundred notes had come there.
-    await unrestricted((tx) =>
-      tx.event.createMany({
-        data: Array.from({ length: 100 }, (_, index) => {
-          const text = `Entry ${index + 1}. ${"word ".repeat(200)}`;
-          return {
-            ...source,
-            runId,
-            position: index + 3,
-            kind: "note",
-            words: text,
-            content: { id: randomUUID(), text, by: mira.id, for: null, to: [], files: [] },
-          };
-        }),
-      }),
-    );
-    const copy = await share(source, research);
-    await mira.ask(
-      endpoints.setAgentTool,
-      { workspaceId, agentId: research, tool: "read_thread" },
-      { rule: "off", base: "on" },
-    );
-    const { text, events } = await goesOn(copy);
-    expect(text).toContain("Entry 100.");
-    expect(text).not.toMatch(/Entry [1-9]\. |read_thread/u);
-    expect(text).toContain("Say so when they matter.");
-    expect(events.filter(({ kind }) => kind === "copied")).toHaveLength(102);
-
-    // Until the window is full again and again.
-    let summaries = 0;
-    for (let round = 0; round < 12 && summaries === 0; round += 1) {
-      const words = `Round ${round} ${randomUUID()} ${"more ".repeat(1500)}`;
-      await say(jay, copy, words);
-      const { events: now } = await untilRun(jay, copy, "complete");
-      summaries = now.filter(({ kind }) => kind === "summary").length;
-    }
-    expect(summaries).toBeGreaterThan(0);
   });
 });
