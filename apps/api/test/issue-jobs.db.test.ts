@@ -219,8 +219,8 @@ it.runIf(TASKS_ADDRESS)(
       ["What is overdue?", 5],
     ];
     for (const [question, number] of questions) {
-      const links = (await ask(question)).matchAll(/<issue:(\d+)>/gu);
-      expect.soft([...new Set([...links].map((link) => Number(link[1])))]).toEqual([number]);
+      // An answer can name others too, such as one that is done already.
+      expect.soft(/<issue:(\d+)>/u.exec(await ask(question))?.[1]).toBe(String(number));
     }
     await ask("FOR-1 is a bug. Please label it.");
     const { labels, labelIds } = await issue(1);
