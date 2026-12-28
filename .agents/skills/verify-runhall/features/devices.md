@@ -19,7 +19,7 @@ A person connects their own computer to a workspace with a command, a link and a
 - `turn` answers with the same steps, cards and pages as on a model of the workspace. The row of the thread shows the device.
 - `last` starts the next Only me thread with this agent on the same model.
 - `free` adds nothing to Spending.
-- `lost` pauses a thread whose device was disconnected and asks for another model.
+- `lost` pauses a thread whose device was disconnected and asks for another model. One whose device no longer offers its model asks for another too, also when nothing is under way.
 
 ## How to get to it (user POV)
 

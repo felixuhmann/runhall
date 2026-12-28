@@ -67,6 +67,15 @@ export function startingModel(choices: ModelChoices | undefined): PickedModel | 
 const has = ({ models }: ModelSource, value: ThreadModel) =>
   models.some((model) => modelKey(model) === modelKey(value));
 
+/** Null for one that its device does not offer any more. */
+export const stillOffered = (
+  sources: Array<ModelSource> | undefined,
+  value: ThreadModel | null,
+): ThreadModel | null =>
+  value && "deviceId" in value && sources && !sources.some((source) => has(source, value))
+    ? null
+    : value;
+
 /** The model, with its source when there are several, because two can offer the same one. */
 function nameOf(sources: Array<ModelSource>, value: ThreadModel) {
   const source = sources.length > 1 && sources.find((each) => has(each, value));
@@ -90,7 +99,7 @@ export function ModelName({ sources, value }: { sources: Array<ModelSource>; val
 /**
  * Endpoints and devices on the left, or above on a phone, the models of the chosen one on the right,
  * and one search over all. Left and Right move between the two lists. With a single model there is
- * nothing to pick.
+ * nothing to pick, but the lists still say who pays for one on a device and whether it is offline.
  */
 export function ModelPicker<Picked extends ThreadModel>({
   sources,
@@ -117,7 +126,12 @@ export function ModelPicker<Picked extends ThreadModel>({
     return null;
   }
   const name = value ? nameOf(sources, value) : "Pick a model";
-  if (all.length === 1 && value && modelKey(only) === modelKey(value)) {
+  if (
+    all.length === 1 &&
+    value &&
+    modelKey(only) === modelKey(value) &&
+    sources.every(({ note }) => note === null)
+  ) {
     return <ModelName sources={sources} value={only} />;
   }
   return (

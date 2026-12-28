@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ComputerPanel, ComputerSpace } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
-import { ModelName, ModelPicker, sourcesOf } from "@/components/chat/model-picker";
+import { ModelName, ModelPicker, sourcesOf, stillOffered } from "@/components/chat/model-picker";
 import { WaitingRequests } from "@/components/chat/waiting-requests";
 import { SendFailed } from "@/components/chat/send-failed";
 import {
@@ -64,7 +64,8 @@ export function Thread({
   const sources = choices.data && sourcesOf(choices.data, conversation.shared);
   const isNoneLeft = sources?.length === 0;
   const [picked, setPicked] = useState<ThreadModel | null>(null);
-  const mayPick = !conversation.model || mayChangeModel(run.reason);
+  const model = stillOffered(sources, conversation.model);
+  const mayPick = !model || mayChangeModel(run.reason);
   const say = useSay(workspace.id, conversationId, mayPick ? picked : null, () => {
     setPicked(null);
   });
@@ -162,13 +163,13 @@ export function Thread({
                     ? `Write to ${agent.name}, or use @ for an agent or teammate`
                     : `Write to ${agent.name}`,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
-              model: !sources ? null : conversation.model && !mayPick ? (
-                <ModelName sources={sources} value={conversation.model} />
+              model: !sources ? null : model && !mayPick ? (
+                <ModelName sources={sources} value={model} />
               ) : (
                 <ModelPicker
                   sources={sources}
                   preferred={choices.data.default}
-                  value={picked ?? conversation.model}
+                  value={picked ?? model}
                   onOpen={() => void choices.refetch()}
                   onChange={setPicked}
                 />
@@ -186,9 +187,7 @@ export function Thread({
               </>
             }
             error={
-              conversation.model === null &&
-              !picked &&
-              (run.reason !== "model_removed" || isNoneLeft) ? (
+              model === null && !picked && (run.reason !== "model_removed" || isNoneLeft) ? (
                 <Alert>
                   <TriangleAlert />
                   <AlertDescription>

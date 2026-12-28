@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { AudiencePicker } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
-import { ModelPicker, sourcesOf } from "@/components/chat/model-picker";
+import { ModelPicker, sourcesOf, stillOffered } from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useShell } from "@/hooks/use-shell";
@@ -42,7 +42,8 @@ export function NewThread({
   const sources = choices.data && sourcesOf(choices.data, shared);
   // One that was picked on a device stays behind when the thread becomes a shared one.
   const kept = shared && picked && "deviceId" in picked ? null : picked;
-  const model = kept ?? (shared ? null : agent.lastPicked) ?? agent.yours?.model ?? null;
+  const lastPicked = shared ? null : stillOffered(sources, agent.lastPicked);
+  const model = kept ?? lastPicked ?? agent.yours?.model ?? null;
   const ask = useMutation({
     mutationFn: (input: AskInput) =>
       call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),

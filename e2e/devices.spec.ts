@@ -234,4 +234,40 @@ test("a thread of one's own thinks on one's own computer", async ({
   await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
   await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
   await expect(picked).toBeVisible();
+
+  // As if this model were the only one, while the computer is away.
+  const choices = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const offer = (name: string) =>
+    page.route("**/model-choices", (route) =>
+      route.fulfill({
+        json: {
+          default: null,
+          endpoints: [],
+          devices: choices.devices.map((device) => ({
+            ...device,
+            isOnline: false,
+            harnesses: device.harnesses.map((harness) => ({
+              ...harness,
+              models: [{ name, contextWindow: null }],
+            })),
+          })),
+        },
+      }),
+    );
+  await offer("steps-2");
+  await page.reload();
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await page.getByRole("button", { name: "Model: steps-2" }).click();
+  await expect(page.getByText("Offline")).toBeVisible();
+
+  // As if the computer did not offer it any more.
+  await offer("other");
+  await page.reload();
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+  await threads.getByRole("link", { name: /Look it up/u }).click();
+  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
 });
