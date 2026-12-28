@@ -1,6 +1,5 @@
 import { endpoints } from "@company/shared";
 import type { IssueComment } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { Pencil, Reply, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -14,12 +13,13 @@ import { AuthorFace, ThreadLink } from "@/components/author";
 import { RowMenu } from "@/components/row-menu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useMentionables } from "@/hooks/use-mentionables";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { asMentionable, toTyped, withAddresses } from "@/lib/comments";
+import { toTyped, withAddresses } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { explain, formatAgo, formatInstant } from "@/lib/messages";
-import { peopleQuery, useIssueSave } from "@/lib/queries";
+import { useIssueSave } from "@/lib/queries";
 
 /** A box that someone opened below a comment or in its place. */
 export interface OpenBox {
@@ -51,7 +51,7 @@ export function Box({
   onClosed,
 }: Omit<Boxes, "open" | "onDeleted"> & { box: OpenBox; onClosed?: () => void }) {
   const { workspace } = useShell();
-  const people = useQuery(peopleQuery(workspace.id));
+  const { data: all, error, refetch } = useMentionables();
   const target = { workspaceId: workspace.id, number: String(number) };
   const { kind, comment } = box;
   const { id, by } = comment;
@@ -75,22 +75,22 @@ export function Box({
       />
     );
   }
-  // Two people with one name are written differently, which only the list can tell.
-  if (!people.data) {
+  // Two with one name are written differently, which only the list can tell.
+  if (!all) {
     return (
       <div className="grid gap-2">
-        {people.error ? <ErrorText>{explain(people.error)}</ErrorText> : <Loading />}
+        {error ? <ErrorText>{explain(error)}</ErrorText> : <Loading />}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={close}>
             <X aria-hidden data-icon="inline-start" />
             Cancel
           </Button>
-          {people.error ? (
+          {error ? (
             <PendingButton
               size="sm"
               icon={RotateCcw}
               pending={false}
-              onClick={() => void people.refetch()}
+              onClick={() => void refetch()}
             >
               Try again
             </PendingButton>
@@ -99,12 +99,12 @@ export function Box({
       </div>
     );
   }
-  const { text, mentions } = toTyped(comment, people.data.members.map(asMentionable));
+  const body = withAddresses(comment.body ?? "", workspace.id, location);
   return (
     <CommentBox
       {...shared}
       isFocused
-      start={{ id, text: withAddresses(text, workspace.id, location), mentions }}
+      start={{ id, ...toTyped({ ...comment, body }, all) }}
       label="Your comment"
       icon={Save}
       action="Save"

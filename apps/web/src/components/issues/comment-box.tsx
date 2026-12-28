@@ -1,6 +1,5 @@
 import { createCommentInput } from "@company/shared";
 import type { Issue } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,11 +10,10 @@ import { ErrorText } from "@/components/feedback";
 import { AgentFace, PersonAvatar } from "@/components/names";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
+import { useMentionables } from "@/hooks/use-mentionables";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import {
-  agentToMention,
-  asMentionable,
   mentionAt,
   newDraft,
   offered,
@@ -27,7 +25,7 @@ import {
 import type { CommentDraft, CommentDrafts } from "@/lib/comments";
 import { NO_MODEL } from "@/lib/issues";
 import { explain } from "@/lib/messages";
-import { agentsQuery, peopleQuery, useIssueSave } from "@/lib/queries";
+import { useIssueSave } from "@/lib/queries";
 
 function explainComment(error: unknown) {
   switch (codeOf(error)) {
@@ -162,7 +160,7 @@ export function CommentBox({
           readOnly={isPending}
           onChange={(event) => {
             inputProps.onChange(event);
-            write(rewrite(draft, event.target.value));
+            write(rewrite(draft, event.target.value, event.target.selectionStart));
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -206,23 +204,19 @@ function useMentionMenu(
   input: RefObject<HTMLTextAreaElement | null>,
   hasAgents: boolean,
 ) {
-  const { me, workspace } = useShell();
-  const people = useQuery(peopleQuery(workspace.id));
-  const agents = useQuery({ ...agentsQuery(workspace.id), enabled: hasAgents });
-  const error = people.error ?? agents.error;
-  const members = (people.data?.members ?? []).map(asMentionable);
-  const usable = (hasAgents ? (agents.data ?? []) : [])
-    .filter(({ canUse }) => canUse)
-    .map(agentToMention);
-  const all = [...members, ...usable];
+  const { me } = useShell();
+  const { data: all = [], error } = useMentionables();
+  const others = all.filter(
+    ({ kind, id }) => id !== me.user.id && (hasAgents || kind === "person"),
+  );
   return useTypedMenu({
     input,
     text: draft.text,
     typedAt: mentionAt,
     label: hasAgents ? "Teammates and agents" : "Teammates",
-    isPending: people.isPending || agents.isLoading,
+    isPending: all.length === 0 && !error,
     find: (letters) => {
-      const found = offered(letters, [...members.filter(({ id }) => id !== me.user.id), ...usable]);
+      const found = offered(letters, others);
       if (found?.length === 0) {
         return error ? explain(error) : `No matching teammate${hasAgents ? " or agent" : ""}.`;
       }
@@ -242,8 +236,9 @@ function useMentionMenu(
         </span>
       </span>
     ),
-    onWrite: (text, one) => {
-      write(rewrite(draft, text, one && { kind: one.kind, id: one.id, words: wordsFor(one, all) }));
+    onWrite: (text, { start, end }, one) => {
+      const picked = one && { kind: one.kind, id: one.id, start, words: wordsFor(one, all) };
+      write(rewrite(draft, text, end, picked));
     },
   });
 }

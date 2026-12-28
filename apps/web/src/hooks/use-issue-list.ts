@@ -17,7 +17,8 @@ export function useIssueList() {
   const query = useQuery(issuesQuery(workspace.id));
   const members = useQuery(peopleQuery(workspace.id)).data?.members ?? noMembers;
   const labels = query.data?.labels ?? noLabels;
-  const usable = useQuery(agentsQuery(workspace.id)).data;
+  // As often as the issues, so that nobody is offered an agent that is gone.
+  const usable = useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 }).data;
   const { data, dataUpdatedAt } = query;
   /** Those that work on an issue and those that could, by their ID. */
   const agents = useMemo<ReadonlyMap<string, NamedAgent>>(

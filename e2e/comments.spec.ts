@@ -461,7 +461,12 @@ test("of two people with one name, only who was picked is mentioned", async ({
   }
   const [first, second] = [`@Ana Rivera (${email}) `, `@Ana Rivera (${other.email}) `];
   await expect(box(mira)).toHaveValue(first + second);
-  await box(mira).fill(second + "Can you look?");
+  await mira.keyboard.type("Can you look?");
+  await box(mira).evaluate((input: HTMLTextAreaElement, end) => {
+    input.setSelectionRange(0, end);
+  }, first.length);
+  await box(mira).press("Backspace");
+  await expect(box(mira)).toHaveValue(second + "Can you look?");
   await box(mira).press("ControlOrMeta+Enter");
   await expect(comment(mira, "Can you look?")).toContainText("@Ana Rivera Can you look?");
   await other.page.goto(workspace + "/inbox");

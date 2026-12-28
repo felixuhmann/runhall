@@ -361,12 +361,12 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
         ? `${who} assigned it to ${line.to.name}`
         : `${who} changed the assignee from ${line.from.name} to ${line.to.name}`;
     case "agent":
-      if (!line.to) {
-        return `${who} took it from ${line.from?.name ?? ""}`;
+      if (line.from && line.to && !isShort) {
+        return `${who} changed the agent from ${line.from.name} to ${line.to.name}`;
       }
-      return isShort || !line.from
+      return line.to
         ? `${who} gave it to ${line.to.name}`
-        : `${who} changed the agent from ${line.from.name} to ${line.to.name}`;
+        : `${who} took it from ${line.from?.name}`;
     case "due":
       if (!line.to) {
         return isShort || !line.from
@@ -391,7 +391,7 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
 
 /** Why an agent cannot start. */
 export const NO_MODEL =
-  "This agent has no model to work with. Pick one in its settings, or in its thread for this issue. Nothing was saved.";
+  "An agent you chose has no model to work with. Pick one in its settings. Nothing was saved.";
 
 /**
  * Whether a line can say why a change was refused. Of all relations only “duplicate of” can be, after

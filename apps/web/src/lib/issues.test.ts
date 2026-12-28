@@ -331,7 +331,7 @@ describe("a change that is refused", () => {
         [],
         "FOR",
       ),
-    ).toContain("This agent has no model");
+    ).toContain("has no model to work with");
   });
 
   it("names what a relation or a parent met", () => {

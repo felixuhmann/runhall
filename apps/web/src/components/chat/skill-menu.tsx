@@ -40,7 +40,7 @@ export function useSkillMenu(
         <span className="truncate text-muted-foreground">{skill.description}</span>
       </>
     ),
-    onWrite: (text, skill) => {
+    onWrite: (text, _, skill) => {
       if (skill) {
         picked.set(skill.name, skill.id);
       }

@@ -13,14 +13,14 @@ export function mentionedIn(body: string): Array<Mention> {
   return [...new Map(found.map((it) => [it.id, it])).values()];
 }
 
-/** A comment with something else in place of each mention, or as it is where `by` has nothing. */
+/** A comment with something else in place of each mention, or as it is where `by` has nothing. `at` is where the mention began. */
 export const replaceMentions = (
   body: string,
-  by: (kind: Kind, id: string) => string | undefined,
+  by: (kind: Kind, id: string, at: number) => string | undefined,
 ): string =>
   body.replaceAll(
     MENTION,
-    (written, kind: Kind, id: string) => by(kind, id.toLowerCase()) ?? written,
+    (written, kind: Kind, id: string, at: number) => by(kind, id.toLowerCase(), at) ?? written,
   );
 
 /** What a comment says with `@Ana` in place of `<person:ID>`. An ID without a name stays. */

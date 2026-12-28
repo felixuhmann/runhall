@@ -16,6 +16,9 @@ import {
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 const box = (page: Page) => page.getByRole("textbox", { name: "Comment", exact: true });
 const threads = (page: Page) => page.getByRole("region", { name: "Threads" });
+/** Whom the menu of the comment box offers. */
+const options = (page: Page) =>
+  page.getByRole("listbox", { name: "Teammates and agents" }).getByRole("option");
 const numberOf = (path: string) => path.split("/").at(-1) ?? "";
 
 /** An agent for everyone, or only for whoever has this window. */
@@ -141,7 +144,7 @@ test("someone names an agent in a comment, and keeps their words when it cannot 
   await mira.keyboard.press("Enter");
   await mira.keyboard.type("please look");
   await button(mira, /^Comment$/u).click();
-  await expect(mira.getByText(/^This agent has no model to work with/u)).toBeVisible();
+  await expect(mira.getByText(/has no model to work with/u)).toBeVisible();
   await expect(box(mira)).toHaveValue("@Lost please look");
   // No agent hears about a change to a comment, so the menu there offers none.
   await choose(mira, "Actions for your comment", "Edit");
@@ -156,7 +159,7 @@ test("someone names an agent in a comment, and keeps their words when it cannot 
   await expect(ana.getByRole("article")).toHaveCount(1);
   // The menu says it too, and the issue has no agent.
   await give(mira, "Lost");
-  await expect(mira.getByText(/^This agent has no model to work with/u)).toHaveCount(2);
+  await expect(mira.getByText(/has no model to work with/u)).toHaveCount(2);
   await expect(button(mira, "Agent: No agent")).toBeVisible();
 
   // Someone deletes it while its name stands in the box.
@@ -173,6 +176,92 @@ test("someone names an agent in a comment, and keeps their words when it cannot 
   await button(mira, /^Comment$/u).click();
   await expect(mira.getByText(/is an agent you can’t use/u)).toBeVisible();
   await expect(box(mira)).toHaveValue("@Lost ");
+});
+
+test("a comment reaches exactly the agents that were picked and still stand in it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const [first, second] = [
+    await agent(mira, workspace, "Robin"),
+    await agent(mira, workspace, "Robin"),
+  ];
+  const path = await addIssue(mira, workspace, { title: "Offer" });
+  await mira.goto(path);
+  await ana.goto(path);
+  const target = { workspaceId: workspaceIn(workspace), number: numberOf(path) };
+  /** Of the last comment that a person wrote. */
+  const lastBody = async () => {
+    const { activity } = await callApi(mira, endpoints.issue, target, null);
+    return activity
+      .flatMap((line) => (line.kind === "comment" && line.by.face === null ? [line.body] : []))
+      .at(-1);
+  };
+  /** Deletes the beginning of the comment, as someone who selects it with the mouse. */
+  const deleteBefore = async (words: string) => {
+    await box(mira).evaluate((input: HTMLTextAreaElement, rest) => {
+      input.setSelectionRange(0, input.value.indexOf(rest));
+    }, words);
+    await mira.keyboard.press("Backspace");
+  };
+
+  // What is left is an address that contains the name.
+  await box(mira).fill("@rob");
+  await expect(options(mira)).toHaveCount(2);
+  await mira.keyboard.press("Enter");
+  await mira.keyboard.type("is it right? Contact support@Robin.example");
+  await deleteBefore("Contact");
+  await expect(box(mira)).toHaveValue("Contact support@Robin.example");
+  await mira.keyboard.press("ControlOrMeta+Enter");
+  await expect(mira.getByRole("article")).toHaveCount(1);
+  expect(await lastBody()).toBe("Contact support@Robin.example");
+  await expect(threads(mira)).toHaveCount(0);
+
+  // Two with one name and one note have numbers, and the second stays the second.
+  const pickBoth = async () => {
+    await box(mira).fill("@rob");
+    await mira.keyboard.press("Enter");
+    await mira.keyboard.type("and @rob");
+    await expect(options(mira).nth(1)).toContainText("Agent · For everyone, 2");
+    await mira.keyboard.press("ArrowDown");
+    await mira.keyboard.press("Enter");
+    await expect(box(mira)).toHaveValue("@Robin (For everyone, 1) and @Robin (For everyone, 2) ");
+  };
+  await pickBoth();
+  await deleteBefore("and");
+  await mira.keyboard.press("ControlOrMeta+Enter");
+  await expect(threads(mira).getByRole("link")).toHaveCount(1);
+  expect(await lastBody()).toBe(`and <agent:${second}>`);
+  await pickBoth();
+  await mira.keyboard.press("ControlOrMeta+Enter");
+  await expect(threads(mira).getByRole("link")).toHaveCount(2);
+  const both = `<agent:${first}> and <agent:${second}>`;
+  expect(await lastBody()).toBe(both);
+  await mira.getByRole("button", { name: "Actions for your comment" }).last().click();
+  await mira.getByRole("menuitem", { name: "Edit" }).click();
+  const editing = mira.getByRole("textbox", { name: "Your comment" });
+  await expect(editing).toHaveValue("@Robin (For everyone, 1) and @Robin (For everyone, 2)");
+  await mira.keyboard.type(", thank you.");
+  await button(mira, "Save").click();
+  await expect(editing).toHaveCount(0);
+  expect(await lastBody()).toBe(`${both}, thank you.`);
+
+  // Whoever is deleted goes from every menu without a reload.
+  await box(ana).fill("@rob");
+  await expect(options(ana)).toHaveCount(2);
+  await callApi(
+    mira,
+    endpoints.deleteAgent,
+    { workspaceId: target.workspaceId, agentId: first },
+    null,
+  );
+  await expect(options(ana)).toHaveCount(1, { timeout: 20_000 });
+  await expect(options(ana)).not.toContainText("1");
+  await mira.goto(`/w/${target.workspaceId}/agents/${second}`);
+  await mira.getByRole("textbox", { name: "Message" }).fill("Look at <issue:1>, please.");
+  await mira.keyboard.press("Enter");
+  // In any thread a person can write what a comment brings along.
+  await expect(mira.getByRole("link", { name: /FOR-1 Offer|Offer/u }).first()).toBeVisible();
+  await expect(mira.getByText("Look at")).not.toContainText("<issue:1>");
 });
 
 test("an agent does not start on a text that is not saved", async ({
