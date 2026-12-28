@@ -165,10 +165,15 @@ async function nextRequest(work: Work): Promise<boolean> {
       return false;
     }
   }
-  const found = await findPlace(runtime, reader, workspaceId, thread.model, {
-    personId: agent.forId,
-    privateTo: thread.privateTo,
-  });
+  // A turn under way still has steps to read when its device no longer offers the model. The API
+  // gives a device no other turn on that one.
+  const openOn = onDevice ? work.turns.openOn() : null;
+  const found = openOn
+    ? { ask: openOn }
+    : await findPlace(runtime, reader, workspaceId, thread.model, {
+        personId: agent.forId,
+        privateTo: thread.privateTo,
+      });
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
@@ -387,7 +392,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   work.tries = 0;
   const { text, spent } = outcome;
   // A step on a device can come before another one without calling anything.
-  const isAnswer = outcome.isAnswer && !(onDevice && work.turns.isOpen());
+  const isAnswer = outcome.isAnswer && !(onDevice && work.turns.openOn());
   if (toSummarize) {
     const { upTo } = toSummarize;
     const summary = { ...spent, text, upTo, claim: claim.claim };

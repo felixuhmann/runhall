@@ -14,6 +14,7 @@ import type { Reader } from "../repositories/database.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enterAs } from "./gate.ts";
+import { REPLY_LIMIT } from "./model-request.ts";
 import type { DeviceInUse } from "./models.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -26,8 +27,7 @@ const ENVELOPE = 1000;
 
 interface Turn {
   id: string;
-  /** The key of its model. */
-  on: string;
+  on: DeviceInUse;
   /** What its last request asked, without the instructions. */
   prompt: LanguageModelV4Prompt;
   /** How many parts came and how many results went down. */
@@ -143,9 +143,10 @@ export function deviceTurns({
   }
 
   async function begin(
-    { deviceId, harness, model }: DeviceInUse["picked"],
+    on: DeviceInUse,
     { prompt, tools = [] }: LanguageModelV4CallOptions,
   ): Promise<Turn | keyof typeof failures> {
+    const { deviceId, harness, model } = on.picked;
     const sent = JSON.stringify({
       conversationId: claim.conversationId,
       harness,
@@ -178,7 +179,7 @@ export function deviceTurns({
     return isBegun
       ? {
           id,
-          on: modelKey({ deviceId, harness, model }),
+          on,
           prompt: withoutSystem(prompt),
           heard: 0,
           told: 0,
@@ -191,9 +192,10 @@ export function deviceTurns({
   }
 
   /** The turn under way with the results of its last step, or a new one. */
-  async function turnFor(picked: DeviceInUse["picked"], options: LanguageModelV4CallOptions) {
+  async function turnFor(on: DeviceInUse, options: LanguageModelV4CallOptions) {
     const prompt = withoutSystem(options.prompt);
-    const answers = turn?.on === modelKey(picked) ? onlyAnswers(turn, prompt) : null;
+    const isSame = turn !== null && modelKey(turn.on.picked) === modelKey(on.picked);
+    const answers = turn && isSame ? onlyAnswers(turn, prompt) : null;
     if (turn && answers) {
       turn.prompt = prompt;
       await tell(turn, answers);
@@ -203,19 +205,22 @@ export function deviceTurns({
     if (turn) {
       return turn;
     }
-    const begun = await begin(picked, options);
+    const begun = await begin(on, options);
     turn = typeof begun === "string" ? null : begun;
     return begun;
   }
 
   async function* answer(
-    picked: DeviceInUse["picked"],
+    on: DeviceInUse,
     options: LanguageModelV4CallOptions,
   ): AsyncGenerator<LanguageModelV4StreamPart> {
     yield { type: "stream-start", warnings: [] };
-    const open = await turnFor(picked, options);
+    const open = await turnFor(on, options);
+    // Without tools, as for a summary, only the step that ends the turn counts.
+    const isWhole = !options.tools?.length;
     let failure: keyof typeof failures | null = typeof open === "string" ? open : null;
     let text = "";
+    let size = 0;
     let wait = SOONEST_MS;
     while (typeof open !== "string" && !failure) {
       const news = await asPerson((turns) => turns.news(open.id, open.heard + 1));
@@ -230,11 +235,23 @@ export function deviceTurns({
         failure = part ? "failed" : "retry";
         continue;
       }
-      if (part && !part.isLast && !part.calls.length && !written.trim()) {
-        open.heard += 1;
-        continue;
+      if (part) {
+        size += written.length + part.calls.reduce((sum, { input }) => sum + input.length, 0);
+        if (size > REPLY_LIMIT) {
+          failure = "failed";
+          continue;
+        }
+        if (!part.isLast && !part.calls.length && (isWhole || !written.trim())) {
+          open.heard += 1;
+          continue;
+        }
       }
-      if (written.trim() && written.length > text.length && written.startsWith(text)) {
+      if (
+        (part || !isWhole) &&
+        written.trim() &&
+        written.length > text.length &&
+        written.startsWith(text)
+      ) {
         if (!text) {
           yield { type: "text-start", id: "0" };
         }
@@ -252,10 +269,6 @@ export function deviceTurns({
         open.waiting = new Set(open.last);
         for (const { callId, tool, input } of part.calls) {
           open.calls.add(callId);
-          // So that it counts towards the limit of an answer.
-          yield { type: "tool-input-start", id: callId, toolName: tool };
-          yield { type: "tool-input-delta", id: callId, delta: input };
-          yield { type: "tool-input-end", id: callId };
           yield { type: "tool-call", toolCallId: callId, toolName: tool, input };
         }
         yield {
@@ -286,16 +299,16 @@ export function deviceTurns({
 
   return {
     /** The device as one more model for `requestModel`. Each request is one step. */
-    model: ({ picked }: DeviceInUse): LanguageModelV4 => ({
+    model: (on: DeviceInUse): LanguageModelV4 => ({
       specificationVersion: "v4",
       provider: "runhall.device",
-      modelId: picked.model,
+      modelId: on.picked.model,
       supportedUrls: {},
       doGenerate: () => {
         throw new Error("A device only streams");
       },
       doStream: async (options) => {
-        const parts = answer(picked, options);
+        const parts = answer(on, options);
         return {
           stream: new ReadableStream<LanguageModelV4StreamPart>({
             pull: async (controller) => {
@@ -311,8 +324,8 @@ export function deviceTurns({
       },
     }),
 
-    /** Whether the last step said that another one follows. */
-    isOpen: () => turn !== null && !turn.isOver,
+    /** What the turn under way runs on. Null once its last step came. */
+    openOn: () => (turn && !turn.isOver ? turn.on : null),
 
     /** Lets the harness go on with every call that has a saved result, before the others have one. */
     passOn: async () => {
