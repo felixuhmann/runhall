@@ -248,9 +248,13 @@ async function planChange(
     return refused(member);
   }
   const labels = await records.labels.all();
-  const [added, removed] = [labelsCalled(labels, addLabels), labelsCalled(labels, removeLabels)];
-  if (typeof added === "string" || typeof removed === "string") {
-    return refused(typeof added === "string" ? added : String(removed));
+  const added = labelsCalled(labels, addLabels);
+  const removed = labelsCalled(labels, removeLabels);
+  if (typeof added === "string") {
+    return refused(added);
+  }
+  if (typeof removed === "string") {
+    return refused(removed);
   }
   // Those that this call does not name stay, also when someone else has just put them on.
   const kept = row.labelIds.filter((id) => !removed.some((label) => label.id === id));

@@ -358,7 +358,7 @@ export const saveIssueText = (
 
 /** What a person wants, unless the property has neither the value they saw nor the new one. */
 function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
-  if (!change) {
+  if (!change || change.from === change.to) {
     return {};
   }
   if (change.property === "label") {
