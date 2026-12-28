@@ -301,15 +301,14 @@ async function forgotten(unread: TurnPart, { isOffered = true } = {}) {
       await line.next("ack");
       line.socket.terminate();
       const back = await device.dial([], isOffered ? undefined : []);
+      await vi.waitFor(async () => {
+        const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+        expect(devices).toHaveLength(isOffered ? 1 : 0);
+      });
       if (isOffered) {
         // Once another turn has begun, the API knows that this one is lost.
         await ask("Another");
         await back.next("begin");
-      } else {
-        await vi.waitFor(async () => {
-          const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
-          expect(devices).toEqual([]);
-        });
       }
       return back;
     },
