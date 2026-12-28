@@ -530,6 +530,7 @@ export function runRecords(
         files,
         note,
         picked,
+        issue,
       }: {
         agent: { id: string; kind: "private" | "public" };
         isShared: boolean;
@@ -540,6 +541,8 @@ export function runRecords(
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
         picked: PickedModel;
+        /** The number of the issue it is the work on, and what the thread is called for that. */
+        issue?: { issueNumber: number; title: string };
       },
     ) => {
       const created = await unlessModelRemoved(
@@ -552,6 +555,7 @@ export function runRecords(
             agentId: agent.id,
             agentKind: agent.kind,
             ...picked,
+            ...issue,
           },
           skipDuplicates: true,
         }),
@@ -581,15 +585,24 @@ export function runRecords(
           connectionId: string | null;
           model: string | null;
           shared: boolean;
+          /** The issue that the thread is the work on, unless that is in Trash. */
+          issueNumber: number | null;
           agent: { id: string; name: string; face: string; kind: "private" | "public" };
         }>
       >`
         SELECT c."connection_id" AS "connectionId", c."model", c."private_to" IS NULL AS "shared",
+          i."number" AS "issueNumber",
           json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") AS "agent"
         FROM "conversation" c
         JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        LEFT JOIN "issue" i ON i."workspace_id" = c."workspace_id" AND i."number" = c."issue_number"
+          AND i."trashed_at" IS NULL
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
-      return found ? { model: pickedModel(found), shared: found.shared, agent: found.agent } : null;
+      if (!found) {
+        return null;
+      }
+      const { shared, issueNumber, agent } = found;
+      return { model: pickedModel(found), shared, issueNumber, agent };
     },
 
     /** Only the first worker with a live claim can choose the tools of this run. */
@@ -618,12 +631,14 @@ export function runRecords(
           timeZone: string;
           beganAt: Date;
           workspace: string;
+          /** The key of the issue that the thread is the work on, unless that is in Trash. */
+          issue: string | null;
         }>
       >`
         SELECT c."agent_id" AS "id", c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
           u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone",
           r."created_at" AS "beganAt",
-          w."name" AS "workspace"
+          w."name" AS "workspace", w."issue_prefix" || '-' || i."number" AS "issue"
         FROM "run" r
         JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
         JOIN "agent_version" v
@@ -631,6 +646,8 @@ export function runRecords(
         JOIN "actor" a ON a."workspace_id" = r."workspace_id" AND a."id" = c."agent_id"
         JOIN "user" u ON u."id" = r."for_id"
         JOIN "workspace" w ON w."id" = r."workspace_id"
+        LEFT JOIN "issue" i ON i."workspace_id" = c."workspace_id" AND i."number" = c."issue_number"
+          AND i."trashed_at" IS NULL
         WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
       return found;
     },

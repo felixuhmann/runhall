@@ -255,6 +255,7 @@ model Agent {
   shares      AgentShare[]
   roles       AgentRole[]
   threads     Conversation[]
+  issues      Issue[]
   notes       PersonNote[]
   toolRules   AgentToolRule[]
   grants      ToolGrant[]
@@ -624,6 +625,9 @@ model Conversation {
   revision     Int       @default(1)
   /// The position up to which its agent looked back for something to learn.
   lookedBackTo Int       @default(0) @map("looked_back_to")
+  /// The issue that it is the work on. A unique index allows one for each agent, and for each person
+  /// with a private agent.
+  issueNumber  Int?      @map("issue_number")
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person     Membership?     @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
@@ -633,6 +637,8 @@ model Conversation {
   picked     Model?          @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
   /// The migration makes this key deferrable, like that of the starter.
   putter     Actor?          @relation("putter", fields: [workspaceId, putAsideBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `issueNumber` to null.
+  issue      Issue?          @relation(fields: [workspaceId, issueNumber], references: [workspaceId, number], onDelete: SetNull, onUpdate: NoAction)
   runs       Run[]
   task       Task?
   requests   RequestThread[]
@@ -1345,6 +1351,8 @@ model Issue {
   priority    IssuePriority
   /// Someone who left keeps the issues that were closed then.
   assigneeId  String?       @map("assignee_id") @db.Uuid
+  /// The agent that works on it, beside the assignee, who stays responsible.
+  agentId     String?       @map("agent_id") @db.Uuid
   dueOn       DateTime?     @map("due_on") @db.Date
   /// Digits. Where it stands in the order by hand, in every list. Null until someone placed it.
   position    String?
@@ -1360,6 +1368,8 @@ model Issue {
   workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration makes the keys to actors and to the current revision deferrable.
   assignee  Actor?          @relation(fields: [workspaceId, assigneeId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `agentId` to null.
+  agent     Agent?          @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
   current   IssueRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, issueId, number], onDelete: NoAction, onUpdate: NoAction)
   project   Project?        @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `milestoneId` to null when the milestone is deleted.
@@ -1372,12 +1382,14 @@ model Issue {
   outgoing  IssueRelation[] @relation("source")
   incoming  IssueRelation[] @relation("target")
   passages  Passage[]
+  threads   Conversation[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, number])
   @@unique([workspaceId, id, revision])
   @@index([workspaceId, changedXid])
   @@index([workspaceId, assigneeId])
+  @@index([workspaceId, agentId])
   @@index([workspaceId, projectId, milestoneId])
   @@map("issue")
 }

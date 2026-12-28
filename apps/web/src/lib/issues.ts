@@ -69,6 +69,7 @@ export const groupByName: Record<IssueGroup, string> = {
   status: "Status",
   priority: "Priority",
   assignee: "Assignee",
+  agent: "Agent",
   label: "Label",
   project: "Project",
 };
@@ -99,6 +100,7 @@ const address = {
   status: listOf(issueFilter.shape.status.element),
   priority: listOf(issueFilter.shape.priority.element),
   assignee: listOf(issueFilter.shape.assignee.element),
+  agent: listOf(issueFilter.shape.agent.element),
   label: listOf(issueFilter.shape.label.element),
   project: listOf(issueFilter.shape.project.element),
   due: listOf(issueFilter.shape.due.element),
@@ -160,9 +162,9 @@ export const scopeOf = (shown: IssueAddress): IssueFilter =>
   shown.fromProject ? { ...noFilter, project: [shown.fromProject] } : VIEW_FILTER[viewOf(shown)];
 
 export function arrangementOf(shown: IssueAddress): IssueArrangement {
-  const { status, priority, assignee, label, project, due, group, order, layout } = shown;
+  const { status, priority, assignee, agent, label, project, due, group, order, layout } = shown;
   return {
-    filters: [scopeOf(shown), { status, priority, assignee, label, project, due }],
+    filters: [scopeOf(shown), { status, priority, assignee, agent, label, project, due }],
     group,
     order,
     layout,
@@ -212,6 +214,8 @@ export function startIn(
       return { ...start, labelIds: within.key === "none" ? [] : [within.key] };
     case "project":
       return { ...start, assignment: assignmentTo(idOf(within.key)) };
+    // An agent starts to work as soon as it gets an issue, so nobody adds one there in passing.
+    case "agent":
     case undefined:
       return start;
   }
@@ -223,7 +227,10 @@ const idOf = (key: string) => (key === "none" ? null : key);
 export const assignmentTo = (projectId: string | null): Assignment =>
   projectId === null ? null : { projectId, milestoneId: null };
 
-/** How an issue has to change to stand in another group, or null when it stands there already. */
+/**
+ * How an issue has to change to stand in another group. Null when it stands there already, and for
+ * another agent, which would start to work.
+ */
 function groupChange(
   group: IssueGroup,
   issue: IssueSummary,
@@ -242,6 +249,8 @@ function groupChange(
       return { property: "assignee", from: issue.assignee?.userId ?? null, to: idOf(to) };
     case "label":
       return { property: "label", from: idOf(from), to: idOf(to) };
+    case "agent":
+      return null;
     case "project":
       return { property: "project", from: issue.assignment, to: assignmentTo(idOf(to)) };
   }
@@ -314,6 +323,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
     issues: [...issues.values()].toSorted((one, other) => other.number - one.number),
     gone: [],
     labels: answer.labels,
+    agents: answer.agents,
     projects: answer.projects,
   };
 }
@@ -423,6 +433,13 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
       return isShort || !line.from
         ? `${who} assigned it to ${line.to.name}`
         : `${who} changed the assignee from ${line.from.name} to ${line.to.name}`;
+    case "agent":
+      if (line.from && line.to && !isShort) {
+        return `${who} changed the agent from ${line.from.name} to ${line.to.name}`;
+      }
+      return line.to
+        ? `${who} gave it to ${line.to.name}`
+        : `${who} took it from ${line.from?.name}`;
     case "due":
       if (!line.to) {
         return isShort || !line.from
@@ -446,6 +463,10 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
       return `${who} restored it from Trash`;
   }
 }
+
+/** Why an agent cannot start. */
+export const NO_MODEL =
+  "An agent you chose has no model to work with. Pick one in its settings. Nothing was saved.";
 
 /**
  * Whether a line can say why a change was refused. Of all relations only “duplicate of” can be, after
@@ -486,6 +507,12 @@ export function describeRefusal(
   }
   if (code === "invalid" && change?.property === "project") {
     return "That project or milestone is no longer there. Your change was not saved.";
+  }
+  if (code === "invalid" && change?.property === "agent") {
+    return "You can’t use this agent any more. Your change was not saved.";
+  }
+  if (code === "model_removed") {
+    return NO_MODEL;
   }
   if (code === "invalid" && (change?.property === "parent" || change?.property === "relation")) {
     return "That issue is no longer there. Your change was not saved.";

@@ -9,8 +9,14 @@ export const flagTools = {
     run: async ({ records, job }, { line }) => {
       const task = await records.tasks.of(job.conversationId);
       // What it finds goes back to the caller, whose thread has the owners.
-      return task && !task.endedAt
-        ? "Nothing was flagged, because this is a task. Say it in your answer, which goes back to the agent that asked."
+      if (task && !task.endedAt) {
+        return "Nothing was flagged, because this is a task. Say it in your answer, which goes back to the agent that asked.";
+      }
+      // The comment on the issue is news already, and the same result would arrive twice. In Trash the
+      // issue takes no comment.
+      const thread = await records.runs.thread(job.conversationId);
+      return thread?.issueNumber
+        ? "Nothing was flagged, because this thread is the work on an issue. Report the result there with comment_on_issue, once. Its people hear of that."
         : { line };
     },
   }),

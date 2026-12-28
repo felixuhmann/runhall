@@ -131,6 +131,13 @@ export async function agentFor({ records }: Entry, agentId: string) {
   return { number: agent.number, kind: agent.kind, model: pickedModel(agent) };
 }
 
+/** Needs either workspace lock, so that nobody takes the agent away in between. */
+export async function checkAgent({ records }: Pick<Entry, "records">, agentId: string) {
+  if (!(await records.agents.canUse(agentId))) {
+    throw new Problem("invalid");
+  }
+}
+
 /** Needs either workspace lock, so that no role chosen here is deleted in between. */
 async function checkRoles({ records }: Entry, { reads, edits }: AgentRoles) {
   const known = new Set((await records.readRoles.all()).map(({ id }) => id));
@@ -530,6 +537,7 @@ export function deleteAgent(
     for (const { id } of await entry.records.tasks.openThreadsOf(agentId)) {
       await stopTree(entry.records, id);
     }
+    await entry.records.issues.releaseAgent(agentId);
     await entry.records.agents.remove(agentId);
     await entry.records.record(actor.id, {
       kind: "agent.deleted",

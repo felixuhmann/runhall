@@ -22,8 +22,7 @@ function OutsideLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
-const nameIn = (people: Array<Named>) => (id: string) =>
-  people.find(({ userId }) => userId === id)?.name;
+const nameIn = (people: Array<Named>) => (id: string) => people.find((it) => it.id === id)?.name;
 
 const componentsFor = (workspaceId: string, people: Array<Named>): Components => ({
   a: ({ href = "", children }) => {
@@ -43,7 +42,7 @@ const componentsFor = (workspaceId: string, people: Array<Named>): Components =>
         </Link>
       );
     }
-    const person = people.find(({ userId }) => href === `person:${userId}`);
+    const person = people.find(({ kind, id }) => href === `${kind}:${id}`);
     if (person) {
       return <span className="font-medium">@{person.name}</span>;
     }
@@ -85,7 +84,7 @@ export function Markdown({
 }: {
   workspaceId: string;
   text: string;
-  /** Whom `<person:ID>` stands for in a comment. */
+  /** Whom `<person:ID>` and `<agent:ID>` stand for in a comment. */
   people?: Array<Named>;
 }) {
   const components = useMemo(() => componentsFor(workspaceId, people), [workspaceId, people]);

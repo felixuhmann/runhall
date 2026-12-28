@@ -18,13 +18,17 @@ import { Composer } from "@/components/chat/composer";
 import { SentFiles } from "@/components/chat/files";
 import { History } from "@/components/chat/history";
 import { ErrorText } from "@/components/feedback";
+import { IssueName } from "@/components/issues/issue-name";
+import { PageTitle } from "@/components/page-title";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { latestAnswer } from "@/lib/conversations";
 import type { Authors, ChatMessage, Started } from "@/lib/conversations";
+import { issuePath, linkedIssue } from "@/lib/issues";
 import { explain, formatNames } from "@/lib/messages";
 import { isFor } from "@/lib/mentions";
+import { linkedPageId, pagePath } from "@/lib/pages";
 import { useStartable } from "@/lib/queries";
 import { showCard } from "@/lib/requests";
 import { namesIn, skillPath, startedIn } from "@/lib/skills";
@@ -307,7 +311,7 @@ function UserMessage({
         <div
           className={`max-w-[85%] rounded-[22px] px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%] ${isNote ? "border border-dashed" : "bg-muted"}`}
         >
-          {text}
+          <Written text={text} />
         </div>
       )}
       <SentFiles files={files ?? []} isMine={isMine} />
@@ -316,6 +320,29 @@ function UserMessage({
       ))}
     </MessagePrimitive.Root>
   );
+}
+
+const LINK = /(<(?:issue|page):[^\s<>]+>)/u;
+
+/** What a person wrote. In a comment that came here, each issue and page is a link with its name. */
+function Written({ text }: { text: string }) {
+  const { workspace } = useShell();
+  return text.split(LINK).map((part, index) => {
+    const address = part.slice(1, -1);
+    const [number, pageId] = LINK.test(part) ? [linkedIssue(address), linkedPageId(address)] : [];
+    const key = `${index} ${part}`;
+    return number ? (
+      <Link key={key} to={issuePath(workspace.id, number, { view: "all" })} className="underline">
+        <IssueName number={number} />
+      </Link>
+    ) : pageId ? (
+      <Link key={key} to={pagePath(workspace.id, pageId)} className="underline">
+        <PageTitle workspaceId={workspace.id} pageId={pageId} />
+      </Link>
+    ) : (
+      part
+    );
+  });
 }
 
 const STANDS = {

@@ -68,6 +68,7 @@ As someone working in an agent’s thread, I want to ask another agent for help 
 2. Each task gets its own thread and the instructions it needs. It keeps the audience of the original request. A public agent reads with its own roles. A private agent reads as its person. Both sign their own messages.
 3. See each agent, task, current step and elapsed time. Open the task beside the chat to read and write there. Continue a paused task or stop it and everything it handed over. Stop in the main thread ends all its open tasks.
 4. Results arrive together, once. If a task needs a person, the others report without it and the caller learns why it paused. Its answer comes once it finishes.
+5. On an issue, choose an agent or name it in a comment. The assignee stays. The agent works in one thread for this issue, which the issue shows to whoever can open it. It reports with a comment, and a later mention continues the same thread. An edit and a mention by an agent start nothing.
 
 ## WORK-6 Bring project work together
 

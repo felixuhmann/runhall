@@ -82,6 +82,7 @@ export function SubIssues({
       ) : null}
       {isAdding ? (
         <NewIssueDialog
+          // Never the agent of the parent, because choosing one starts paid work.
           start={{
             status: "todo",
             priority: issue.priority,

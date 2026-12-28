@@ -10,6 +10,7 @@ const issue = (number: number, more: Partial<IssueSummary> = {}): IssueSummary =
   status: "todo",
   priority: "none",
   assignee: null,
+  agentId: null,
   dueOn: null,
   labelIds: [],
   assignment: null,

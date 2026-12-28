@@ -15,7 +15,7 @@ import type {
 import { jobOf } from "../domain/agent.ts";
 import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { agentFor } from "./agents.ts";
+import { agentFor, checkAgent } from "./agents.ts";
 import { filesToSend, isSameFiles } from "./files.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -263,22 +263,14 @@ export async function ask(
 const isForPerson = (reason: PauseReason) =>
   typeof reason === "object" && reason.kind === "weekly_budget_used_up";
 
-/**
- * Under the thread lock, check the model and both budgets without leaving this transaction, for work
- * that counts for `personId`. A thread without a model takes the one that comes along, and so does
- * one that paused for a `reason` that allows it.
- */
-async function checkAllowed(
+/** Checks the model and both budgets without leaving this transaction, for work that counts for `personId`. */
+async function allowedModel(
   runtime: Runtime,
   { records, workspace }: Entry,
-  conversationId: string,
+  picked: PickedModel | null | undefined,
   personId: string,
-  model?: PickedModel,
   reason: PauseReason | null = null,
-) {
-  const { runs } = records;
-  const current = (await runs.thread(conversationId))?.model;
-  const picked = model ?? current;
+): Promise<PickedModel> {
   if (!picked) {
     throw new Problem("model_removed");
   }
@@ -297,6 +289,24 @@ async function checkAllowed(
       throw refuse(refusal);
     }
   }
+  return picked;
+}
+
+/**
+ * Needs the thread lock. A thread without a model takes the one that comes along, and so does one
+ * that paused for a `reason` that allows it.
+ */
+async function checkAllowed(
+  runtime: Runtime,
+  entry: Entry,
+  conversationId: string,
+  personId: string,
+  model?: PickedModel,
+  reason: PauseReason | null = null,
+) {
+  const { runs } = entry.records;
+  const current = (await runs.thread(conversationId))?.model;
+  const picked = await allowedModel(runtime, entry, model ?? current, personId, reason);
   if (current && isSame(current, picked)) {
     return;
   }
@@ -308,12 +318,16 @@ async function checkAllowed(
   }
 }
 
+export type HeldRun = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
+/** Without a text they only continue a pause. */
+type Words = Parameters<WorkspaceRecords["runs"]["continue"]>[1];
+
 async function continuePaused(
   runtime: Runtime,
   entry: Entry,
   conversationId: string,
-  run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>,
-  words: Parameters<WorkspaceRecords["runs"]["continue"]>[1],
+  run: HeldRun,
+  words: Words,
   model?: PickedModel,
 ) {
   await checkAllowed(runtime, entry, conversationId, run.forId, model, run.reason);
@@ -326,6 +340,49 @@ async function continuePaused(
       edge && !edge.endedAt ? run.requestId : undefined,
     ),
   );
+}
+
+/**
+ * Brings new words to a thread whose run is held: they go on from a pause, reach the work under way,
+ * or begin the next run.
+ */
+async function deliver(
+  runtime: Runtime,
+  entry: Entry,
+  conversationId: string,
+  run: HeldRun,
+  agentId: string,
+  words: Words,
+  model?: PickedModel,
+) {
+  const { records } = entry;
+  const { runs } = records;
+  const { text, by, ...rest } = words;
+  const runId = run.id;
+  if (text !== null) {
+    await closeQuestions(records, { conversationId, runId });
+  }
+  if (run.status === "paused") {
+    await continuePaused(runtime, entry, conversationId, run, words, model);
+  } else if (text !== null && isUnderWay(run.status)) {
+    if (model) {
+      await checkAllowed(runtime, entry, conversationId, run.forId, model);
+    }
+    await runs.setHandOffs(runId, 0);
+    await runs.addMessage({ conversationId, runId }, { ...rest, text, by, for: null });
+  } else if (text !== null) {
+    await checkAllowed(runtime, entry, conversationId, by, model);
+    const { number } = await agentFor(entry, agentId);
+    const edge = await records.tasks.of(conversationId);
+    await transition(records, conversationId, () =>
+      runs.followUp(
+        { userId: by, version: number },
+        { conversationId, runId: randomUUID() },
+        { ...rest, text },
+        edge && !edge.endedAt ? run.requestId : undefined,
+      ),
+    );
+  }
 }
 
 export async function say(
@@ -345,7 +402,7 @@ export async function say(
     if (!run || !thread) {
       throw new Problem("not_found");
     }
-    const { id: runId, status } = run;
+    const { id: runId } = run;
     const said = await runs.said(conversationId, id);
     if (
       said &&
@@ -381,56 +438,68 @@ export async function say(
     if (!said && skills.length > 0) {
       await checkStarted(records, skills, thread.agent);
     }
-    if (status === "paused" && isContinue) {
+    if (isContinue) {
       const words = said
         ? { id: randomUUID(), text: null, delegateTo: null, skillIds: [] }
         : { id, text, delegateTo: handOff(mention), skillIds: skills };
-      if (words.text !== null) {
-        await closeQuestions(records, { conversationId, runId });
-      }
-      await continuePaused(
+      await deliver(
         runtime,
         entry,
         conversationId,
         run,
+        thread.agent.id,
         { ...words, by: actor.id, files: sent },
         model,
       );
-    } else if (!said && text !== null) {
-      await closeQuestions(records, { conversationId, runId });
-      if (isUnderWay(status)) {
-        if (model) {
-          await checkAllowed(runtime, entry, conversationId, run.forId, model);
-        }
-        await runs.setHandOffs(runId, 0);
-        await runs.addMessage(
-          { conversationId, runId },
-          {
-            id,
-            text,
-            by: actor.id,
-            for: null,
-            delegateTo: handOff(mention),
-            skillIds: skills,
-            files: sent,
-          },
-        );
-      } else {
-        await checkAllowed(runtime, entry, conversationId, actor.id, model);
-        const { number } = await agentFor(entry, thread.agent.id);
-        const edge = await records.tasks.of(conversationId);
-        await transition(records, conversationId, () =>
-          runs.followUp(
-            { userId: actor.id, version: number },
-            { conversationId, runId: randomUUID() },
-            { id, text, delegateTo: handOff(mention), skillIds: skills, files: sent },
-            edge && !edge.endedAt ? run.requestId : undefined,
-          ),
-        );
-      }
     }
     return describe(records, conversationId);
   });
+}
+
+/**
+ * Gives an agent a message in its thread for an issue. `held` is that thread, or undefined before
+ * there is one. Whoever calls this saves what the message is about in the same transaction, so a
+ * refusal here takes that back too.
+ */
+export async function sendOnIssue(
+  runtime: Runtime,
+  entry: Entry,
+  actor: Actor,
+  {
+    agentId,
+    text,
+    ...issue
+  }: { agentId: string; text: string; issueNumber: number; title: string },
+  held: { conversationId: string; run: HeldRun } | undefined,
+) {
+  await checkAgent(entry, agentId);
+  const { number, kind, model } = await agentFor(entry, agentId);
+  const plain = { delegateTo: null, skillIds: [], files: [] };
+  if (held) {
+    const words = { id: randomUUID(), text, by: actor.id, ...plain };
+    const thread = await entry.records.runs.thread(held.conversationId);
+    // A thread whose model was removed goes on with the one that the agent has now.
+    const own = thread?.model ? undefined : (model ?? undefined);
+    await deliver(runtime, entry, held.conversationId, held.run, agentId, words, own);
+    return;
+  }
+  const picked = await allowedModel(runtime, entry, model, actor.id);
+  const isAsked = await entry.records.runs.ask(
+    { userId: actor.id, version: number },
+    { conversationId: randomUUID(), runId: randomUUID() },
+    {
+      agent: { id: agentId, kind },
+      isShared: kind === "public",
+      question: text,
+      note: null,
+      picked,
+      issue,
+      ...plain,
+    },
+  );
+  if (!isAsked) {
+    throw new Problem("model_removed");
+  }
 }
 
 export function readConversation(

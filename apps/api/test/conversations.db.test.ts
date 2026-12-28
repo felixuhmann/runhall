@@ -722,6 +722,7 @@ describe.concurrent("the list of conversations", () => {
     const mine = {
       agent: { id: expect.any(String), name: "Helper", face: "🤖" },
       title: null,
+      issueNumber: null,
       shared: false,
       starter: "Member",
       isYours: true,

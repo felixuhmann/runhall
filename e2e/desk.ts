@@ -3,26 +3,30 @@ import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { callApi, pickModel, workspaceIn } from "./person.ts";
 
+/** An agent for everyone, or only for whoever has this window. Without a model it cannot work. */
+export async function newAgent(
+  page: Page,
+  workspace: string,
+  name: string,
+  kind: "public" | "private" = "public",
+  model = "issue-worker",
+) {
+  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
+  await callApi(page, endpoints.createAgent, target, {
+    name,
+    face: kind === "public" ? "🦊" : "🔭",
+    instructions: "Help.",
+    model: model === "" ? null : await pickModel(page, workspace, model),
+    skillIds: [],
+    access: kind === "public" ? { kind, reads: [], edits: [] } : { kind },
+  });
+  return target.agentId;
+}
+
 /** An agent that makes the calls a message lists, step by step. */
 export async function withDesk(page: Page, workspace: string) {
-  const workspaceId = workspaceIn(workspace);
-  await pickModel(page, workspace, "follows");
-  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
-  const agentId = randomUUID();
-  await callApi(
-    page,
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Desk",
-      face: "🧾",
-      instructions: "Look after the work.",
-      model,
-      skillIds: [],
-      access: { kind: "public", reads: [], edits: [] },
-    },
-  );
-  return { workspaceId, agentId, path: `${workspace}/agents/${agentId}` };
+  const agentId = await newAgent(page, workspace, "Desk", "public", "follows");
+  return { workspaceId: workspaceIn(workspace), agentId, path: `${workspace}/agents/${agentId}` };
 }
 
 export async function say(page: Page, ...steps: Array<Array<{ name: string; input: object }>>) {

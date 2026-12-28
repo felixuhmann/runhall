@@ -30,9 +30,9 @@ Projects and Issues are separate sidebar destinations, and both are [built](arch
 
 ## Issues belong to the company brain
 
-An issue has at most one project. A person is responsible for it, and an agent can work on it beside them. In Issues, group work by status or project. [Issues](architecture/README.md#issues) with a list, a board, filters, comments, sub-issues, relations and tools for agents are built, and the [plan](architecture/work.md) says what follows. The board and list keep the same grouping and filter when you switch layouts. Open an issue from a board card, a list row or a citation and you land on the same page. Its status tells you where the work stands. Its discussion, dependencies and linked sources explain why. For example, an agent can cite the comment on BIL-42 explaining that staging passed and production verification is still pending. A separate inbox choice about the release date can remain open even after the fix ships.
+An issue has at most one project. A person is responsible for it, and an agent can work on it beside them. In Issues, group work by status or project. [Issues](architecture/README.md#issues) with a list, a board, filters, comments, sub-issues, relations and agents that work on them are built, and the [plan](architecture/work.md) says what follows. The board and list keep the same grouping and filter when you switch layouts. Open an issue from a board card, a list row or a citation and you land on the same page. Its status tells you where the work stands. Its discussion, dependencies and linked sources explain why. For example, an agent can cite the comment on BIL-42 explaining that staging passed and production verification is still pending. A separate inbox choice about the release date can remain open even after the fix ships.
 
-Use the graph to follow relationships between issues, projects, people and meetings. To delegate from an issue, post an explicit agent mention. Its session stays linked in the discussion.
+Use the graph to follow relationships between issues, projects, people and meetings. To delegate from an issue, choose an agent or mention it in a comment. Its thread stays linked beside the issue, and its result comes back as a comment.
 
 ## Record a discussion where the work lives
 

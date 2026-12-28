@@ -66,6 +66,7 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("status"), detail: change(issueStatus) }),
   z.object({ kind: z.literal("priority"), detail: change(issuePriority) }),
   z.object({ kind: z.literal("assignee"), detail: change(uuid.nullable()) }),
+  z.object({ kind: z.literal("agent"), detail: change(uuid.nullable()) }),
   z.object({ kind: z.literal("due"), detail: change(day.nullable()) }),
   /** The label as it was then, because it can get another name or go. */
   z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
@@ -81,8 +82,8 @@ export const workEvent = z.discriminatedUnion("kind", [
 export type WorkEvent = z.infer<typeof workEvent>;
 export type RelationChange = Extract<WorkEvent, { kind: "relation" }>["detail"];
 
-export function peopleIn({ kind, detail }: WorkEvent): Array<string> {
-  if (kind === "assignee") {
+export function actorsIn({ kind, detail }: WorkEvent): Array<string> {
+  if (kind === "assignee" || kind === "agent") {
     return [detail.from, detail.to].filter((id) => id !== null);
   }
   return kind === "assignee_left" ? [detail.userId] : [];
@@ -120,14 +121,17 @@ function ofText({
 
 function ofEvent(
   { by, at, thread, kind, detail }: Signed & WorkEvent,
-  nameOf: (userId: string) => string,
+  nameOf: (id: string) => string,
 ): IssueActivity {
   const signed = { by, at, thread };
   const person = (userId: string) => ({ userId, name: nameOf(userId) });
+  const agent = (id: string | null) => (id === null ? null : { id, name: nameOf(id) });
   const anyone = (userId: string | null) => (userId === null ? null : person(userId));
   switch (kind) {
     case "assignee":
       return { kind, ...signed, from: anyone(detail.from), to: anyone(detail.to) };
+    case "agent":
+      return { kind, ...signed, from: agent(detail.from), to: agent(detail.to) };
     case "assignee_left":
       return { kind, ...signed, who: person(detail.userId) };
     case "status":
@@ -175,7 +179,7 @@ export const toActivity = (
   texts: Array<TextLine>,
   events: Array<Signed & WorkEvent>,
   comments: Array<CommentLine>,
-  nameOf: (userId: string) => string,
+  nameOf: (id: string) => string,
 ): Array<IssueActivity> =>
   [
     ...texts.flatMap(ofText),

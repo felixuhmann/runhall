@@ -81,27 +81,26 @@ const saved = (text: string, issue: ChangedIssue["issue"]): Outcome => ({
 
 const namesOf = (labels: Array<Label>, ids: Array<string>) =>
   labels.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []));
-const forModel = (
-  {
-    key,
-    number,
-    title,
-    status,
-    priority,
-    assignee,
-    dueOn,
-    labelIds,
-    assignment,
-  }: IssueSummary & { key: string },
-  labels: Array<Label>,
-  projects: Array<ProjectChoice>,
-) => ({
+const forModel = ({
+  issue: { key, number, title, status, priority, assignee, dueOn, labelIds, assignment },
+  agent,
+  labels,
+  projects,
+}: {
+  issue: IssueSummary & { key: string };
+  /** What the one that works on it is called. */
+  agent: string | null;
+  /** All of the workspace. */
+  labels: Array<Label>;
+  projects: Array<ProjectChoice>;
+}) => ({
   key,
   number,
   title,
   status,
   priority,
   assignee: assignee?.name ?? null,
+  agent,
   due: dueOn,
   labels: namesOf(labels, labelIds),
   project: null,
@@ -543,10 +542,10 @@ async function planComment(
   if (replyTo !== undefined && !(answered?.body && first?.body)) {
     return refused("The comment in replyTo is not there. Read the issue again.");
   }
-  const people = mentionedIn(body);
+  const people = mentionedIn(body).map(({ id }) => id);
   const memberName = (id: string) => members.find(({ userId }) => userId === id)?.name;
   const names = people.flatMap((id) => memberName(id) ?? []);
-  // The ID of nobody.
+  // The ID of nobody, or of an agent. Only a person brings another agent to an issue.
   if (names.length < people.length) {
     return refused("Name people with @ and their name, not with an ID.");
   }
@@ -589,9 +588,10 @@ async function findIssues(
   const wanted = query ? await wantedBy(runtime, query) : null;
   return enterAs(runtime.database, workspaceId, reader, async (entry) => {
     const { issuePrefix, timeZone } = entry.workspace;
-    const { issues, labels, projects, members } = entry.records;
+    const { agents, issues, labels, projects, members } = entry.records;
     const all = (await issues.changed(null)).rows.map(toSummary);
     const known = { labels: await labels.all(), projects: await projects.choices() };
+    const working = await issues.agents();
     const me = "userId" in reader ? reader.userId : reader.privateTo;
     // Someone who left still stands on closed issues.
     const people = new Map([
@@ -600,7 +600,13 @@ async function findIssues(
         ({ userId, user }) => [userId, { userId, name: user.name }] as const,
       ),
     ]);
-    const filter = filterCalled(named, { people: [...people.values()], ...known, me });
+    const filter = filterCalled(named, {
+      people: [...people.values()],
+      // Those on issues that this reader cannot use come too.
+      agents: [...working, ...(await agents.usable())],
+      ...known,
+      me,
+    });
     if (typeof filter === "string") {
       return filter;
     }
@@ -610,11 +616,11 @@ async function findIssues(
       { me, today: todayIn(timeZone, new Date()) },
     );
     const describe = (issue: IssueSummary) => {
-      const { project, milestone, ...rest } = forModel(
-        { ...issue, key: issueKey(issuePrefix, issue.number) },
-        known.labels,
-        known.projects,
-      );
+      const { project, milestone, ...rest } = forModel({
+        issue: { ...issue, key: issueKey(issuePrefix, issue.number) },
+        agent: working.find(({ id }) => id === issue.agentId)?.name ?? null,
+        ...known,
+      });
       return { ...rest, project: project?.name ?? null, milestone: milestone?.name ?? null };
     };
     if (!wanted) {
@@ -639,7 +645,7 @@ export const issueTools = {
   find_issues: reads({
     setting: { title: "Find issues", about: "Finds issues by their words and by what they say." },
     description:
-      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. label has names of labels, or none. project has IDs from find_projects, or none. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
+      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. agent has names of the agents that work on it, or none. label has names of labels, or none. project has IDs from find_projects, or none. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
     input: findIssuesTool.input,
     run: findIssues,
   }),
@@ -649,7 +655,7 @@ export const issueTools = {
       about: "Opens an issue with its description and its comments.",
     },
     description:
-      "Returns an issue as it is now: its title, status, priority, assignee, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
+      "Returns an issue as it is now: its title, status, priority, assignee, the agent that works on it, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
     input: readIssueTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { issue: name, from, olderComments }) =>
       enterAs(
@@ -672,7 +678,12 @@ export const issueTools = {
             relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
           const subIssues = othersAt("child");
           return {
-            ...forModel(row, await records.labels.all(), await records.projects.choices()),
+            ...forModel({
+              issue: row,
+              agent: row.agent?.name ?? null,
+              labels: await records.labels.all(),
+              projects: await records.projects.choices(),
+            }),
             parent: othersAt("parent")[0] ?? null,
             subIssues: { ...progressOf(subIssues), issues: subIssues },
             relations: relations.filter(({ side }) => side !== "parent" && side !== "child"),
@@ -694,7 +705,7 @@ export const issueTools = {
   change_issue: writes({
     setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
     description:
-      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Only a person can give an issue to an agent. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
     input: changeInput,
     // Two changes that look fine alone can lead issues back to themselves together.
     exclusive: ({ parent, relation }) => parent !== undefined || relation !== undefined,

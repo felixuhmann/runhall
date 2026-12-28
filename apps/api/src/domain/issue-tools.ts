@@ -1,5 +1,6 @@
 import {
   NOBODY,
+  NO_AGENT,
   NO_LABEL,
   NO_PROJECT,
   PAGE_BODY_LENGTH,
@@ -22,6 +23,8 @@ const described = issueName.extend({
   status: issueStatus,
   priority: issuePriority,
   assignee: z.string().nullable(),
+  /** Works on it beside the assignee. */
+  agent: z.string().nullable(),
   due: z.string().nullable(),
   labels: z.array(z.string()),
   project: z.string().nullable(),
@@ -32,6 +35,7 @@ const related = z.object({ key: z.string(), title: z.string(), status: issueStat
 const namedFilter = issueFilter
   .extend({
     assignee: z.array(z.string()),
+    agent: z.array(z.string()),
     label: z.array(z.string()),
     project: z.array(z.string()),
   })
@@ -83,7 +87,15 @@ const said = (names: Array<string>, own: Record<string, string>) =>
   names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
 /** A filter as people read it above their own list. `inside` has the names of the projects of what was found. */
 const filterInWords = (
-  { status = [], priority = [], assignee = [], label = [], project = [], due = [] }: NamedFilter,
+  {
+    status = [],
+    priority = [],
+    assignee = [],
+    agent = [],
+    label = [],
+    project = [],
+    due = [],
+  }: NamedFilter,
   inside: Array<string>,
 ) => {
   const ids = project.filter((value) => !isNone(value));
@@ -91,6 +103,7 @@ const filterInWords = (
     ...status.map((value) => statusName[value]),
     ...priority.map((value) => priorityName[value]),
     ...said(assignee, { me: "Me", none: NOBODY }),
+    ...said(agent, { none: NO_AGENT }),
     ...said(label, { none: NO_LABEL }),
     ...ids.map((_, at) => inside[at] ?? "A project"),
     ...(ids.length < project.length ? [NO_PROJECT] : []),

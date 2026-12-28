@@ -42,6 +42,14 @@ const INFORMATION =
 const ISSUES =
   "The team tracks its work in issues such as FOR-12. When a question is about work, who does it or why it is late, look with find_issues and read_issue too. Link every issue you used where you use it, as <issue:12> with its number. People see its key, title and status in place of the link, so write only the link, as in “<issue:12> waits for the bank.”, and do not repeat the title beside it.";
 
+/** Only in the thread of an issue. Empty anywhere else, so that every other thread is told the same. */
+const issueText = (key: string | null) =>
+  key === null
+    ? ""
+    : `
+
+For work on ${key}, read_issue first. Its title and description say what to do. Ask questions here with ask_person. Report the result once on ${key} with comment_on_issue. Everyone sees it, so leave out private conversation. When a person should review it, use change_issue to set the status in_review. Only close or reopen when a person explicitly asks.`;
+
 interface Clock {
   now: string;
   timeZone: string;
@@ -63,6 +71,7 @@ const agentInstructions = ({
   instructions,
   skills,
   computerIn,
+  issue,
   ...clock
 }: Clock & {
   name: string;
@@ -73,8 +82,10 @@ const agentInstructions = ({
   skills: string;
   /** The thread, for an agent with a computer. */
   computerIn: string | null;
+  /** The key of the issue that the thread is the work on. */
+  issue: string | null;
 }): Instructions => ({
-  version: 27,
+  version: issue === null ? 27 : 29,
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work for ${person} and see exactly what they can see.
 
 ${clockOf(clock, person)}
@@ -97,7 +108,7 @@ ${LEARNING} What you learn is for ${person} alone, until they make it a team ski
 
 ${computerText(computerIn)}Your instructions, from the people who set you up:
 
-${instructions}`,
+${instructions}${issueText(issue)}`,
 });
 
 /**
@@ -112,6 +123,7 @@ const publicAgentInstructions = ({
   instructions,
   skills,
   computerIn,
+  issue,
   ...clock
 }: Clock & {
   name: string;
@@ -123,8 +135,10 @@ const publicAgentInstructions = ({
   skills: string;
   /** The thread, for an agent with a computer. */
   computerIn: string | null;
+  /** The key of the issue that the thread is the work on. */
+  issue: string | null;
 }): Instructions => ({
-  version: 28,
+  version: issue === null ? 28 : 30,
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work with your own access, which is the same whoever writes to you. Everyone who can write to you may know what you can read.
 
 ${
@@ -153,7 +167,7 @@ ${LEARNING} Everyone who can use you can read what you learn, so write nothing i
 
 ${computerText(computerIn)}Your instructions, from the people who set you up:
 
-${instructions}`,
+${instructions}${issueText(issue)}`,
 });
 
 type Records = Pick<WorkspaceRecords, "runs" | "skills">;

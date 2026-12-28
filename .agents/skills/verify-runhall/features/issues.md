@@ -1,12 +1,12 @@
 # Issues
 
-An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees and changes every issue. It has a title, a text, a status, a priority, an assignee, a due day and labels, and it shows what happened to it.
+An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees and changes every issue. It has a title, a text, a status, a priority, an assignee, an agent, a due day and labels, and it shows what happened to it.
 
 ## Sub-features
 
 - `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices. `Open` in the notice keeps the list it was added in, if it is there.
 - `views` are My issues, Active, Backlog and All, each with its count.
-- `shown` is a list or a board, filtered, grouped by status, priority, assignee, project or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
+- `shown` is a list or a board, filtered, grouped by status, priority, assignee, agent, project or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
 - `labels` are the same for the whole workspace. Anyone creates, renames and deletes them.
 - `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
 - `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
@@ -14,7 +14,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
-- `comments` stand between the changes, with replies one level deep. `@` mentions a teammate. Only the author changes or deletes one.
+- `comments` stand between the changes, with replies one level deep. `@` mentions a teammate, or an agent that then works on it. Only the author changes or deletes one.
 - `following` decides who hears of comments and closing in the [inbox](inbox.md). An assignment and a mention reach a person anyway.
 - `sub-issues` stand below the text with how many are done. Each is an issue of its own and names its `Parent` in the properties.
 - `relations` say what blocks an issue, what it blocks, what is related and what it duplicates. Both issues show each one.
@@ -23,6 +23,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
 - `links` to an issue show its status, number and title as they are now, on pages, in issues and in answers.
 - `search` puts `FOR-1` first and finds issues by their words and by what they and their comments say.
+- `delegate` chooses an agent, which starts at once. The assignee stays. `Threads` below the properties lists where agents work on the issue, for those who can open them.
 - `agents` find, read, create, split, relate and change issues and comment on them, and sign with their own name.
 - `prefix` changes the letters before all numbers. Links stay the same.
 - `leaving` counts the open issues of whoever goes, then clears them there.
@@ -34,7 +35,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `Filter`, `Group`, `Order` and `List` or `Board` stand above the issues. On a phone they are icons.
 - Point at an issue for its checkbox and its `…` menu. On a touch screen both always show.
 - Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
-- `Add sub-issue` stands below the text, and becomes `+` once there is one. `Parent` is the last property.
+- `Add sub-issue` stands below the text, and becomes `+` once there is one. `Parent` is the last property. A new one starts with the priority and the project of its parent, never with its agent or milestone.
 - `Add relation` stands below the properties. `✕` beside an issue removes it from there.
 - `Copy link` and `…` with `Move to Trash` are at the top of an issue.
 - The box for a comment stands below the activity, `Follow` or `Following` above it on the right. `Reply` stands below a comment, `Edit` and `Delete` in the `…` beside your own.
@@ -67,11 +68,15 @@ set_property() { # person, property, choice
 - **Link.** Create a page and paste the address of the issue into its text. `app see mira "FOR-1 Fix the invoice"` finds the link with the status before it. Change the status as Ana: the link follows within 5 seconds. The address of a page becomes a link with its title, in a page and in the text of an issue.
 - **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"change_issue","input":{"issue":"FOR-1","status":"in_review"}}]]'`. Open `Changed 1 issue` and the line below it, then `Open Fix the invoice`. The activity names the agent and has `Open thread`. When the thread is Only me, Ana sees the name alone. Set `Change issues` to `Ask` in the `Tools` tab and send another change: the card has the value before and after. Change the same property as Ana, then allow it: nothing is saved, and the card says `Nothing was changed.` So does a card that adds a label when someone renames the label meanwhile and gives its old name to a new one.
 - **Filter and labels of an agent.** With a label `Bug` in the workspace, `tell mira 'Calls: [[{"name":"change_issue","input":{"issue":"FOR-1","addLabels":["bug"]}}],[{"name":"find_issues","input":{"label":["Bug"],"assignee":["none"]}}]]'`. The steps say `labels No label → Bug` and `Looked through issues · No assignee, Bug`, with the number that the list shows for the same filter. The activity says that the agent added the label. A label that is not there is refused, and the answer names those there are.
-- **Parent and relation of an agent.** With two issues, `tell mira 'Calls: [[{"name":"create_issue","input":{"title":"Write the letter","parent":"FOR-1"}},{"name":"change_issue","input":{"issue":"FOR-1","relation":{"side":"blocks","issue":"FOR-2","on":true}}}],[{"name":"change_issue","input":{"issue":"FOR-1","parent":"FOR-1"}}]]'`. FOR-1 shows the sub-issue and `Blocks`, and its activity names the agent. The last call changes nothing and says that FOR-1 is this issue itself. The sub-issue has the priority of FOR-1. With `Change issues` set to `Ask`, the card names the other issue. Rename that issue or put it in Trash, then allow the card: nothing is saved.
+- **Parent and relation of an agent.** With two issues, `tell mira 'Calls: [[{"name":"create_issue","input":{"title":"Write the letter","parent":"FOR-1"}},{"name":"change_issue","input":{"issue":"FOR-1","relation":{"side":"blocks","issue":"FOR-2","on":true}}}],[{"name":"change_issue","input":{"issue":"FOR-1","parent":"FOR-1"}}]]'`. FOR-1 shows the sub-issue and `Blocks`, and its activity names the agent. The last call changes nothing and says that FOR-1 is this issue itself. The sub-issue has the priority and the project of FOR-1, and no agent. With `Change issues` set to `Ask`, the card names the other issue. Rename that issue or put it in Trash, then allow the card: nothing is saved.
 - **Mention.** Run `app as mira click "getByRole('textbox', { name: 'Comment', exact: true })"`, `app as mira type "Can you look, @an"` and `app see mira "$ANA"`. Then `app as mira press Enter`, `app as mira type "today?"` and `app as mira press ControlOrMeta+Enter`. `app see ana "today?"` finds it in the issue. The [inbox](inbox.md) of Ana has it only while she looks at something else.
 - **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
 - **Address in a comment.** Paste the address of an issue and of a page into the box. They stay as they are. After `Comment` both are links with their title. `Edit` shows the addresses again. Write `<issue:1>` in a comment twice, once as code, then choose `Edit`: only the other one becomes an address, and after `Save` the code still says `<issue:1>`.
 - **Comment of an agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"comment_on_issue","input":{"issue":"FOR-1","text":"@Ana the total is right now."}}]]'`. The thread says `Commented on 1 issue`, and the line below it leads to the issue. The comment has the name of the agent and `Open thread`. Ana has it in her inbox. When the thread is Only me, she sees the comment without `Open thread`. With `Comment on issues` set to `Ask`, the card shows the issue and the words with the name.
+- **Delegate.** Run `use_model issue-worker` and create a public agent Cleo with it. On an issue in `To do`, run `app as mira click "getByRole('button', { name: /^Agent: / })"`. The menu says that it starts right away. Run `app as mira click "getByRole('option', { name: 'Cleo' })"`. The status is `In progress` at once, the assignee stays, and `Threads` shows Cleo. `app see ana "The figures are ready."` finds the comment of Cleo, and the status is `In review`. As Ana, open Cleo under `Threads`: the message of Mira says `Work on FOR-1.`, and the bar above it leads back to the issue. Choosing Cleo again sends nothing. `Remove agent` leaves the thread where it is.
+- **Private agent.** Choose a private agent of Mira for an issue that Ana looks at. She sees its name and its comment, and no `Threads`.
+- **Mention of an agent.** Type `@cle` in the comment box, choose Cleo and send more words. The same thread has the whole comment as its next message, and the status stays. Delete the name before sending, and nothing starts. `Edit` with another `@` offers teammates only and starts nothing. With an agent without a model the words stay in the box and the screen says why.
+- **Agent as a filter.** `Filter`, then `Agent`, and `Group`, then `Agent`, show the same issues and counts on the list and the board. A card cannot be dragged to another agent, and no key opens the menu of agents.
 - **Search by a comment.** `total right` in Search finds the issue once, with the words of the comment below its title. After the comment is deleted it finds nothing.
 - **Unsent words.** `pnpm run test:e2e comments.spec.ts` proves that they survive a lost answer, a deleted comment, Trash and leaving.
 - **Sub-issue.** Run `app as mira goto "$WORK/issues/1"`, `app as mira click "getByRole('button', { name: 'Add sub-issue' })"`, `app as mira fill "getByRole('dialog').getByLabel('Title')" "Send the invoice again"` and `app as mira click "getByRole('button', { name: 'Create issue' })"`. `app see ana "0 of 1 done"` finds it in FOR-1.
@@ -93,7 +98,7 @@ set_property() { # person, property, choice
 - Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
 - After a lost answer, the same words make one comment and changed words make another one.
 - An agent that writes `@Ana` when two members are called that gets a refusal, and nothing is saved.
-- Of two teammates with one name, the box writes both with their email, and the comment shows only the name.
+- Of two teammates with one name, the box writes both with their email, and the comment shows only the name. Two agents with one name and the same people have numbers, such as `@Robin (For everyone, 2)`.
 - A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.

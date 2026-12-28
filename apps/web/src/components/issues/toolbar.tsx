@@ -1,5 +1,6 @@
 import {
   NOBODY,
+  NO_AGENT,
   NO_LABEL,
   NO_PROJECT,
   dueName,
@@ -11,9 +12,17 @@ import {
   priorityName,
   statusName,
 } from "@company/shared";
-import type { IssueFilter, IssueLayout, Label, Member, ProjectChoice } from "@company/shared";
+import type {
+  IssueFilter,
+  IssueLayout,
+  Label,
+  Member,
+  NamedAgent,
+  ProjectChoice,
+} from "@company/shared";
 import {
   ArrowUpDown,
+  Bot,
   Box,
   CalendarClock,
   Columns3,
@@ -28,6 +37,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Hint } from "@/components/issues/hint";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
+import { AgentFace } from "@/components/names";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,6 +73,7 @@ const { status, priority, due } = issueFilter.shape;
 
 function fieldsOf(
   members: Array<Member>,
+  agents: ReadonlyMap<string, NamedAgent>,
   labels: Array<Label>,
   projects: Array<ProjectChoice>,
 ): Array<Field> {
@@ -103,6 +114,20 @@ function fieldsOf(
         })),
       ],
       gone: "Former teammate",
+    },
+    {
+      field: "agent",
+      name: "Agent",
+      icon: <Bot aria-hidden />,
+      choices: [
+        { value: "none", name: NO_AGENT, icon: <Bot aria-hidden /> },
+        ...[...agents.values()].map(({ id, name, face }) => ({
+          value: id,
+          name,
+          icon: <AgentFace face={face} />,
+        })),
+      ],
+      gone: "Deleted agent",
     },
     {
       field: "label",
@@ -183,6 +208,7 @@ export function Toolbar({
   isFilterOpen,
   onFilterOpen,
   members,
+  agents,
   labels,
   projects,
 }: {
@@ -191,10 +217,11 @@ export function Toolbar({
   isFilterOpen: boolean;
   onFilterOpen: (isOpen: boolean) => void;
   members: Array<Member>;
+  agents: ReadonlyMap<string, NamedAgent>;
   labels: Array<Label>;
   projects: Array<ProjectChoice>;
 }) {
-  const fields = fieldsOf(members, labels, projects).filter(
+  const fields = fieldsOf(members, agents, labels, projects).filter(
     ({ field }) => field !== "project" || !address.fromProject,
   );
   const used = fields.filter(({ field }) => address[field].length > 0);

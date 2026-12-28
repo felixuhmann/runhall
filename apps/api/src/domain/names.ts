@@ -10,7 +10,7 @@ export const listOf = (names: Array<string>) => listed.format(names);
 /** Says that nothing has this name, and which names there are. */
 export function noneCalled(
   given: string,
-  [one, many]: ["member" | "person" | "label", string],
+  [one, many]: ["member" | "person" | "agent" | "label", string],
   names: Array<string>,
 ): string {
   const first = names.length > NAMES ? `The first ${NAMES} ${many} are` : `The ${many} are`;
@@ -82,14 +82,24 @@ export const noProjectCalled = (id: string) =>
  * have stands for all of them. `me` is null where several people can write.
  */
 export function filterCalled(
-  { status = [], priority = [], assignee = [], label = [], project = [], due = [] }: NamedFilter,
+  {
+    status = [],
+    priority = [],
+    assignee = [],
+    agent = [],
+    label = [],
+    project = [],
+    due = [],
+  }: NamedFilter,
   {
     people,
+    agents,
     labels,
     projects,
     me,
   }: {
     people: Array<{ userId: string; name: string }>;
+    agents: Array<{ id: string; name: string }>;
     labels: Array<Label>;
     projects: Array<ProjectChoice>;
     me: string | null;
@@ -115,6 +125,14 @@ export function filterCalled(
     }
     wanted.push(...found);
   }
+  const working: IssueFilter["agent"] = [];
+  for (const name of agent) {
+    const found = isNone(name) ? ["none" as const] : peopleCalled(agents, name).map(({ id }) => id);
+    if (found.length === 0) {
+      return noneCalled(name, ["agent", "agents"], [...new Set(agents.map((it) => it.name))]);
+    }
+    working.push(...found);
+  }
   // A label can really have this name.
   const isAbsent = (name: string) => isNone(name) && !labels.some((it) => isNone(it.name));
   const chosen = labelsCalled(
@@ -131,6 +149,7 @@ export function filterCalled(
         status,
         priority,
         assignee: wanted,
+        agent: working,
         label: [...(label.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)],
         project: project.map(lower),
         due,

@@ -1,5 +1,5 @@
 import { NOBODY, issueKey, priorityName, statusName } from "@company/shared";
-import type { ArrangedGroup, IssueSummary } from "@company/shared";
+import type { ArrangedGroup, IssueSummary, NamedAgent } from "@company/shared";
 import { cn } from "cn";
 import {
   ArrowDown,
@@ -23,6 +23,7 @@ import { copyLink } from "@/components/issues/copy-link";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { LabelChips, LabelCount } from "@/components/issues/labels";
 import { IssueMarks } from "@/components/issues/marks";
+import { AgentFace } from "@/components/names";
 import type { Dragging } from "@/components/issues/use-drag";
 import type { Shown } from "@/components/issues/use-shown";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ import type { Ties } from "@/lib/relations";
 export interface Items {
   address: IssueAddress;
   names: ReadonlyMap<string, string>;
+  agents: ReadonlyMap<string, NamedAgent>;
   ties: (issue: IssueSummary) => Ties;
   selected: ReadonlySet<string>;
   /** On their way to the server. */
@@ -68,13 +70,14 @@ interface ItemProps {
 
 function useItem({ issue, group: { key: from }, items }: ItemProps) {
   const { workspace } = useShell();
-  const { address, names, selected, running, drag } = items;
-  const { id, number, title, assignee, labelIds, assignment } = issue;
+  const { address, names, agents, selected, running, drag } = items;
+  const { id, number, title, assignee, agentId, labelIds, assignment } = issue;
   const mark = drag.over?.group === from && drag.over.mark?.id === id ? drag.over.mark : null;
   return {
     key: issueKey(workspace.issuePrefix, number),
     // The name on the issue can be an old one.
     assignee: assignee ? names.get(assignee.userId) : undefined,
+    agent: agentId ? agents.get(agentId) : undefined,
     // Within a project everything here is in it.
     project: assignment && !address.fromProject ? names.get(assignment.projectId) : undefined,
     labelNames: labelIds
@@ -247,6 +250,14 @@ const Project = ({ name }: { name: string }) => (
     <span className="truncate">{name}</span>
   </Badge>
 );
+const Agent = ({ agent: { face, name } }: { agent: NamedAgent }) => (
+  <>
+    <span title={name}>
+      <AgentFace face={face} />
+    </span>
+    <span className="sr-only">Agent {name}</span>
+  </>
+);
 const Due = ({ day }: { day: string }) => (
   <span className="shrink-0 text-muted-foreground">
     <span className="sr-only">Due </span>
@@ -257,7 +268,7 @@ const Due = ({ day }: { day: string }) => (
 /** The title comes first. The narrower the list, the less stands beside it. */
 export function Row(props: ItemProps) {
   const { issue, items } = props;
-  const { key, assignee, project, labelNames, row, look, link, isSelected } = useItem(props);
+  const { key, assignee, agent, project, labelNames, row, look, link, isSelected } = useItem(props);
   return (
     <li
       {...row}
@@ -301,6 +312,7 @@ export function Row(props: ItemProps) {
             <Due day={issue.dueOn} />
           </span>
         ) : null}
+        {agent ? <Agent agent={agent} /> : null}
         <Assignee name={assignee} />
       </Link>
       <Menu {...props} name={key} />
@@ -310,7 +322,7 @@ export function Row(props: ItemProps) {
 
 export function IssueCard(props: ItemProps) {
   const { issue, items } = props;
-  const { key, assignee, project, labelNames, row, look, link, isSelected } = useItem(props);
+  const { key, assignee, agent, project, labelNames, row, look, link, isSelected } = useItem(props);
   return (
     <li
       {...row}
@@ -333,7 +345,8 @@ export function IssueCard(props: ItemProps) {
               <span className={cn("flex", items.address.group === "status" && "sr-only")}>
                 <Status status={issue.status} />
               </span>
-              <span className="ml-auto">
+              <span className="ml-auto flex items-center gap-2">
+                {agent ? <Agent agent={agent} /> : null}
                 <Assignee name={assignee} />
               </span>
             </span>

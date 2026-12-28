@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
-import { expect, it } from "vite-plus/test";
-import { addComment, addIssue, untilRead } from "./harness.ts";
+import { expect, it, vi } from "vite-plus/test";
+import { addComment, addIssue, read, untilRead } from "./harness.ts";
 import { office, TASKS_ADDRESS } from "./office.ts";
 
 const jobs = [
@@ -43,6 +43,81 @@ const reasons = [
     comment: "I paid the deposit twice by mistake. The bank sends one back on Friday.",
     question: "Did something go wrong with money for the trade fair?",
     reason: /twice|double/iu,
+  },
+];
+
+/**
+ * Nothing in them says to report on the issue. In the last two the job stands in the comment that
+ * names the agent, and it differs from the text.
+ */
+const tenJobs: Array<{
+  title: string;
+  body: string;
+  by: "public" | "private";
+  comment?: string;
+  expected: RegExp;
+}> = [
+  {
+    title: "Add up the hours for May",
+    body: "Mira 31.5, Ana 42, Ben 28.25. How many hours is that in total?",
+    by: "public",
+    expected: /101[.,]75/u,
+  },
+  {
+    title: "Proofread the notice",
+    body: "Correct the spelling: “The office is closd on Friday. Pleese use the side entrence.”",
+    by: "public",
+    expected: /closed on Friday\. Please use the side entrance/u,
+  },
+  {
+    title: "Which bug first?",
+    body: "1. A typo in the footer.\n2. Nobody can pay since this morning.\n3. The logo is blurred on phones.\n\nPut them in the order in which we should fix them.",
+    by: "public",
+    expected: /pay/iu,
+  },
+  {
+    title: "Summary of the call with Lumo",
+    body: "Lumo wants 40 callipers instead of 25. They need them by 12 March. The price stays at 18 euros each. They asked for an invoice in two parts.\n\nSummarize it in one sentence.",
+    by: "public",
+    expected: /40/u,
+  },
+  {
+    title: "Is this a duplicate?",
+    body: "It looks like FOR-3, “Which bug first?”. Compare both and tell us whether they are about the same thing.",
+    by: "public",
+    expected: /not|differ|no\b/iu,
+  },
+  {
+    title: "Net price of the chairs",
+    body: "Twelve chairs cost 1,440 euros including 20% VAT. What does one chair cost without VAT?",
+    by: "private",
+    expected: /100/u,
+  },
+  {
+    title: "Subject line for the newsletter",
+    body: "The newsletter says that we open a second shop in Graz on 4 April. Suggest three subject lines.",
+    by: "private",
+    expected: /Graz/u,
+  },
+  {
+    title: "Translate the sign",
+    body: "Translate into German: “Deliveries at the back door.”",
+    by: "private",
+    expected: /Hinter|Lieferung|Anlieferung/iu,
+  },
+  {
+    title: "Text for the door",
+    body: "Write one friendly English sentence that says we are back at 2 pm.",
+    by: "public",
+    comment: "please write it in German instead, and say 3 pm. Set the priority to high too.",
+    expected: /15|3|drei/iu,
+  },
+  {
+    title: "Pick a day for the workshop",
+    body: "Ana can on Monday and Tuesday, Ben on Tuesday and Thursday, Mira on Tuesday and Friday.",
+    by: "public",
+    comment: "which day suits all three? Forget Ben, he is not coming.",
+    expected: /Tuesday/u,
   },
 ];
 
@@ -104,7 +179,7 @@ it.runIf(TASKS_ADDRESS)(
     const { activity } = await issue(1);
     const last = activity.findLast((line) => line.kind === "comment");
     console.info(JSON.stringify(last));
-    expect.soft(last).toMatchObject({ by: { name: "Office" }, mentions: [{ userId: ana.id }] });
+    expect.soft(last).toMatchObject({ by: { name: "Office" }, mentions: [{ id: ana.id }] });
   },
 );
 
@@ -144,6 +219,63 @@ it.runIf(TASKS_ADDRESS)(
     const { labels, labelIds } = await issue(1);
     const names = labels.filter(({ id }) => labelIds.includes(id)).map(({ name }) => name);
     expect.soft(names).toEqual(["Bug"]);
+  },
+);
+
+it.runIf(TASKS_ADDRESS)(
+  "does ten jobs that a person gives it on issues with a real model, and reports once on each",
+  { timeout: 900_000 },
+  async () => {
+    const { owner, workspaceId, agentId, create, issue } = await office();
+    const agents = { public: agentId, private: await create("Scout", { kind: "private" }) };
+    for (const { title, body, by, comment } of tenJobs) {
+      const { number } = await addIssue(owner, workspaceId, { title, body });
+      const place = { workspaceId, number: String(number) };
+      await (comment === undefined
+        ? owner.ask(endpoints.changeIssue, place, { property: "agent", from: null, to: agents[by] })
+        : addComment(owner, { workspaceId, number }, `<agent:${agents[by]}> ${comment}`));
+    }
+    let reported = 0;
+    for (const [index, { by, comment, expected }] of tenJobs.entries()) {
+      const { title, status, priority, threads, activity } = await vi.waitFor(
+        async () => {
+          const seen = await issue(index + 1);
+          expect(seen.threads.map((it) => it.status)).toEqual(["complete"]);
+          return seen;
+        },
+        { timeout: 240_000, interval: 1000 },
+      );
+      const target = { workspaceId, conversationId: threads[0]!.id };
+      const { events } = await read(owner, target);
+      const comments = activity.flatMap((line) =>
+        line.kind === "comment" ? [line, ...line.replies] : [],
+      );
+      const reports = comments.filter((line) => line.by.face !== null).map(({ body }) => body);
+      const { news, issues: about } = await owner.ask(endpoints.inbox, { workspaceId }, null);
+      const flags = news
+        .filter(({ thread }) => thread.id === target.conversationId)
+        .flatMap(({ items }) => items);
+      const heard = about.filter((it) => it.issue.number === index + 1).flatMap((it) => it.items);
+      console.info(
+        JSON.stringify({
+          title,
+          by,
+          comment,
+          reports,
+          answer: events.findLast((it) => it.kind === "step")?.text,
+          flags,
+          heard: heard.map(({ kind }) => kind),
+          statuses: activity.flatMap((line) => (line.kind === "status" ? [line.to] : [])),
+          priority,
+        }),
+      );
+      reported += reports.length === 1 ? 1 : 0;
+      expect.soft(reports.join("\n"), title).toMatch(expected);
+      expect.soft(["done", "canceled", "duplicate"], title).not.toContain(status);
+    }
+    expect(reported).toBeGreaterThanOrEqual(9);
+    // The comment of a person counts, although text in issues is only information.
+    expect.soft(await issue(9)).toMatchObject({ priority: "high" });
   },
 );
 

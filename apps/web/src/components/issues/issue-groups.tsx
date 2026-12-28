@@ -1,5 +1,6 @@
 import {
   NOBODY,
+  NO_AGENT,
   NO_LABEL,
   NO_PROJECT,
   issuePriority,
@@ -7,23 +8,25 @@ import {
   priorityName,
   statusName,
 } from "@company/shared";
-import type { ArrangedGroup, IssueGroup } from "@company/shared";
+import type { ArrangedGroup } from "@company/shared";
 import { cn } from "cn";
-import { Box, Plus, Tag } from "lucide-react";
+import { Bot, Box, Plus, Tag } from "lucide-react";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { IssueCard, Row, ShowMore } from "@/components/issues/issue-item";
 import type { Items } from "@/components/issues/issue-item";
+import { AgentFace } from "@/components/names";
 import { Button } from "@/components/ui/button";
 
 interface Props {
   groups: Array<ArrangedGroup>;
   items: Items;
-  hasLeft: (group: ArrangedGroup) => boolean;
+  /** Whether nobody can add an issue to the group or move one there. */
+  isClosed: (group: ArrangedGroup) => boolean;
   onAdd: (group: string) => void;
 }
 
-function describe(by: IssueGroup, { key, name }: ArrangedGroup) {
-  switch (by) {
+function describe({ address, agents }: Items, { key, name }: ArrangedGroup) {
+  switch (address.group) {
     case "status": {
       const status = issueStatus.parse(key);
       return { name: statusName[status], icon: <StatusIcon status={status} /> };
@@ -34,6 +37,17 @@ function describe(by: IssueGroup, { key, name }: ArrangedGroup) {
     }
     case "assignee":
       return { name: name ?? NOBODY, icon: <AssigneeIcon name={name ?? undefined} /> };
+    case "agent": {
+      const agent = agents.get(key);
+      return {
+        name: name ?? NO_AGENT,
+        icon: agent ? (
+          <AgentFace face={agent.face} />
+        ) : (
+          <Bot aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        ),
+      };
+    }
     case "label":
       return {
         name: name ?? NO_LABEL,
@@ -47,8 +61,8 @@ function describe(by: IssueGroup, { key, name }: ArrangedGroup) {
   }
 }
 
-function useGroup(group: ArrangedGroup, { items, hasLeft, onAdd }: Omit<Props, "groups">) {
-  const { name, icon } = describe(items.address.group, group);
+function useGroup(group: ArrangedGroup, { items, isClosed, onAdd }: Omit<Props, "groups">) {
+  const { name, icon } = describe(items, group);
   return {
     section: { "aria-label": name, "data-group": group.key, ...items.drag.group(group) },
     isOver: items.drag.over?.group === group.key,
@@ -57,7 +71,7 @@ function useGroup(group: ArrangedGroup, { items, hasLeft, onAdd }: Omit<Props, "
         {icon}
         <h2 className="min-w-0 truncate font-medium">{name}</h2>
         <span className="text-muted-foreground tabular-nums">{group.issues.length}</span>
-        {hasLeft(group) ? null : (
+        {isClosed(group) ? null : (
           <Button
             variant="ghost"
             size="icon-sm"

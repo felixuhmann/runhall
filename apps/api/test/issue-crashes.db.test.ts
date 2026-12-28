@@ -18,7 +18,7 @@ import {
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 it(
-  "creates, changes and comments on an issue once when the worker dies before the receipt and after it",
+  "creates, changes and comments on an issue once in the thread of that issue when the worker dies before the receipt and after it",
   { timeout: 240_000 },
   async () => {
     const owner = await person("Mira");
@@ -55,23 +55,33 @@ it(
       { name: "change_issue", input: { issue: "1", status: "done", title: "Paid invoice" } },
       { name: "comment_on_issue", input: { issue: "1", text: "The bank has paid." } },
     ];
-    const target = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, target, {
-      skills: [],
-      agentId,
-      shared: true,
-      files: [],
-      question: `${words} Calls: ${JSON.stringify([calls])}`,
-    });
+    const { threads } = await owner.ask(
+      endpoints.createComment,
+      { workspaceId, number: "1" },
+      {
+        id: randomUUID(),
+        parentId: null,
+        body: `<agent:${agentId}> ${words} Calls: ${JSON.stringify([calls])}`,
+      },
+    );
+    expect(threads).toHaveLength(1);
+    const target = { workspaceId, conversationId: threads[0]?.id ?? "" };
 
     const state = async () => {
       const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
-      const { activity } = await owner.ask(endpoints.issue, { workspaceId, number: "1" }, null);
+      const { activity, threads: now } = await owner.ask(
+        endpoints.issue,
+        { workspaceId, number: "1" },
+        null,
+      );
+      expect(now.map(({ id }) => id)).toEqual([target.conversationId]);
       const { events } = await read(owner, target);
       return {
         titles: issues.map(({ title }) => title),
         changes: activity.map(({ kind }) => kind).toSorted(),
-        said: activity.flatMap((it) => (it.kind === "comment" ? [it.body] : [])),
+        said: activity.flatMap((it) =>
+          it.kind === "comment" && it.by.name === "Desk" ? [it.body] : [],
+        ),
         ...(await inScope(db, { userId: owner.id, workspaceId }, async (tx) => ({
           passages: await tx.passage.count({ where: { commentId: { not: null } } }),
         }))),
@@ -81,13 +91,18 @@ it(
         receipts: events.filter(({ kind }) => kind === "result").length,
       };
     };
-    const nothing = { said: [], passages: 0, news: [] };
-    const untouched = { titles: ["Invoice"], changes: ["created"], ...nothing, receipts: 0 };
+    const nothing = { said: [], passages: 1, news: [] };
+    const untouched = {
+      titles: ["Invoice"],
+      changes: ["comment", "created"],
+      ...nothing,
+      receipts: 0,
+    };
     const created = { ...untouched, titles: ["Offer", "Invoice"], receipts: 1 };
     const changed = {
       ...created,
       titles: ["Offer", "Paid invoice"],
-      changes: ["created", "status", "title"],
+      changes: ["comment", "created", "status", "title"],
       news: ["closed"],
       receipts: 2,
     };
@@ -95,7 +110,7 @@ it(
       ...changed,
       changes: ["comment", ...changed.changes],
       said: ["The bank has paid."],
-      passages: 1,
+      passages: 2,
       news: ["comment", "closed"],
       receipts: 3,
     };

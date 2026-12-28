@@ -2,6 +2,7 @@ import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
 import { isOpen, isOpenProject, issuePriority, issueStatus } from "./issue-contracts.ts";
 import type { IssueStatus, IssueSummary, Label, ProjectChoice } from "./issue-contracts.ts";
+import type { NamedAgent } from "./skill-contracts.ts";
 
 const NONE = "none";
 
@@ -11,6 +12,7 @@ export const issueFilter = z.object({
   priority: z.array(issuePriority),
   /** `me` is whoever looks, so that a filter means the same for everyone it is sent to. */
   assignee: z.array(z.union([z.enum(["me", NONE]), id])),
+  agent: z.array(z.union([z.literal(NONE), id])),
   label: z.array(z.union([z.literal(NONE), id])),
   project: z.array(z.union([z.literal(NONE), id])),
   due: z.array(z.enum(["overdue", "week", NONE])),
@@ -25,12 +27,13 @@ export const noFilter: IssueFilter = {
   status: [],
   priority: [],
   assignee: [],
+  agent: [],
   label: [],
   project: [],
   due: [],
 };
 
-export const issueGroup = z.enum(["status", "priority", "assignee", "label", "project"]);
+export const issueGroup = z.enum(["status", "priority", "assignee", "agent", "label", "project"]);
 export type IssueGroup = z.infer<typeof issueGroup>;
 export const issueOrder = z.enum(["priority", "manual", "newest", "due"]);
 export type IssueOrder = z.infer<typeof issueOrder>;
@@ -108,7 +111,7 @@ const fits = <Value>(allowed: Array<Value>, test: (value: Value) => boolean) =>
 
 export function matches(
   issue: IssueSummary,
-  { status, priority, assignee, label, project, due }: IssueFilter,
+  { status, priority, assignee, agent, label, project, due }: IssueFilter,
   { me, today }: Looker,
 ): boolean {
   const userId = issue.assignee?.userId ?? null;
@@ -120,6 +123,7 @@ export function matches(
         ? userId === null
         : userId !== null && userId === (value === "me" ? me : value),
     ) &&
+    fits(agent, (value) => value === (issue.agentId ?? NONE)) &&
     fits(label, (value) =>
       value === NONE ? issue.labelIds.length === 0 : issue.labelIds.includes(value),
     ) &&
@@ -139,10 +143,11 @@ export const inOrder = (
 ): Array<IssueSummary> =>
   issues.filter((issue) => matchesAll(issue, filters, looker)).toSorted(ORDERS[order]);
 
-/** What people, labels and projects are called, by their ID. Someone who left has only the name on their issues. */
+/** What people, agents, labels and projects are called, by their ID. Who left has only the name on their issues. */
 export const namesIn = (
   issues: Array<IssueSummary>,
   members: Array<{ userId: string; name: string }>,
+  agents: Array<NamedAgent>,
   labels: Array<Label>,
   projects: Array<ProjectChoice>,
 ): ReadonlyMap<string, string> =>
@@ -150,7 +155,7 @@ export const namesIn = (
     ...[...issues.flatMap(({ assignee }) => assignee ?? []), ...members].map(
       ({ userId, name }) => [userId, name] as const,
     ),
-    ...[...labels, ...projects].map((each) => [each.id, each.name] as const),
+    ...[...agents, ...labels, ...projects].map((named) => [named.id, named.name] as const),
   ]);
 
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
@@ -195,16 +200,16 @@ const ORDERS: Record<IssueOrder, (one: IssueSummary, other: IssueSummary) => num
   due: (one, other) => compare(one.dueOn ?? "~", other.dueOn ?? "~") || byNumber(one, other),
 };
 
-/** `key` is a status, a priority, or the ID of a person, a label or a project. Without one it is `none`. */
+/** `key` is a status, a priority, or the ID of a person, an agent, a label or a project. Without one it is `none`. */
 export interface ArrangedGroup {
   key: string;
-  /** That of the person, the label or the project. A status, a priority and `none` have words of their own. */
+  /** That of whom or what the ID names. A status, a priority and `none` have words of their own. */
   name: string | null;
   issues: Array<IssueSummary>;
 }
 
 function keysOf(
-  { status, priority, assignee, labelIds, assignment }: IssueSummary,
+  { status, priority, assignee, agentId, labelIds, assignment }: IssueSummary,
   group: IssueGroup,
 ) {
   switch (group) {
@@ -214,6 +219,8 @@ function keysOf(
       return [priority];
     case "assignee":
       return [assignee?.userId ?? NONE];
+    case "agent":
+      return [agentId ?? NONE];
     case "label":
       return labelIds.length > 0 ? labelIds : [NONE];
     case "project":
