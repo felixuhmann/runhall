@@ -134,4 +134,6 @@ As the creator of a private conversation, I want to share what I learned with te
 4. The creator initially owns the shared copy. Eligible teammates may join, take ownership and reply there. The first new request starts a fresh workspace-funded run with shared tool connections. Sharing alone triggers no inference or writes to external tools.
 5. The private source stays private. Later messages on either side never synchronize. Canceling creates nothing and duplicate submissions return the same shared copy. A teammate cannot discover or resume the original.
 
-See [provider terms and T3 Code source](../research/thread-sharing.md). The copy is a proposed implementation of post-run sharing. It requires no live session migration.
+See [provider terms and T3 Code source](../research/thread-sharing.md). The copy requires no live session migration.
+
+Built for threads on company models and on my devices, see [the design](../architecture/README.md#share-after-a-private-run). Still open: a summary that I write instead of the messages, and a list of citations beside the links in the text.

@@ -29,7 +29,7 @@ import {
   messagesOf,
   turnsOf,
 } from "@/lib/conversations";
-import { explain, pauseText } from "@/lib/messages";
+import { explain } from "@/lib/messages";
 import {
   agentQuery,
   agentsQuery,
@@ -192,9 +192,12 @@ export function Thread({
                 <Alert>
                   <TriangleAlert />
                   <AlertDescription>
+                    {latest?.history.length
+                      ? "This thread has no model. "
+                      : "The model of this thread was removed. "}
                     {isNoneLeft
-                      ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
-                      : pauseText("model_removed")}
+                      ? `${workspace.owner.name} owns this workspace and can add one.`
+                      : "Pick one to go on."}
                   </AlertDescription>
                 </Alert>
               ) : say.error ? (

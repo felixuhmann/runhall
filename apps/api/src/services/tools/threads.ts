@@ -11,6 +11,7 @@ import {
 } from "../../domain/lookup.ts";
 import type { ChangedThread } from "../../domain/lookup.ts";
 import { agentFor } from "../../domain/request.ts";
+import { namedBy, writerOf } from "../../domain/run.ts";
 import type { Reason } from "../../domain/run.ts";
 import { snippetOf } from "../../domain/search.ts";
 import { nameFrom } from "../../domain/thread.ts";
@@ -27,6 +28,9 @@ import type { Approvable, Call, Outcome } from "./tool.ts";
 const LIST_LENGTH = 20;
 const MESSAGES = 100;
 
+/** Stands beside what was copied, so that no agent takes it for something said there. */
+const COPIED = "Copied from a private thread. It was not said here.";
+
 const findThreads = reads({
   setting: { title: "Find threads", about: "Looks through the threads it has access to." },
   description:
@@ -34,8 +38,9 @@ const findThreads = reads({
   input: findThreadsTool.input,
   run: async ({ runtime, reader, job: { workspaceId, conversationId } }, { words, ...input }) => {
     const wanted = words === undefined ? null : await wantedBy(runtime, words);
-    return enterAs(runtime.database, workspaceId, reader, async ({ records: { search } }) => {
+    return enterAs(runtime.database, workspaceId, reader, async ({ records: { search, runs } }) => {
       const found = await search.threadsFrom(conversationId, input, wanted, LIST_LENGTH + 1);
+      const names = await runs.names(found.flatMap(({ hit }) => namedBy(hit?.copied)));
       const threads = found
         .slice(0, LIST_LENGTH)
         .map(({ id, title, agent, status, place, at, handedOverBy, hit }) => ({
@@ -52,6 +57,7 @@ const findThreads = reads({
               text: snippetOf(hit.text, hit.found, PASSAGE_LENGTH)
                 .map(({ text }) => text)
                 .join(""),
+              ...(hit.copied && { by: writerOf(hit.copied, names), history: COPIED }),
             },
           }),
         }));
@@ -108,15 +114,18 @@ const readThread = reads({
         const to = it.to.flatMap((reader) => names.get(reader) ?? []);
         messages.push({
           position,
-          by: it.for
-            ? agentFor(author, names.get(it.for))
-            : it.by === null
-              ? `Agent "${author}"`
-              : to.length > 0
-                ? `${author} to ${listed.format(to)}`
-                : author,
+          by: it.copied
+            ? writerOf(it.copied, names)
+            : it.for
+              ? agentFor(author, names.get(it.for))
+              : it.by === null
+                ? `Agent "${author}"`
+                : to.length > 0
+                  ? `${author} to ${listed.format(to)}`
+                  : author,
           at: at.toISOString(),
           text,
+          ...(it.copied && { history: COPIED }),
         });
         left -= length;
         if (length > PART_LENGTH) {

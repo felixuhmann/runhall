@@ -152,6 +152,20 @@ const runEvent = z.discriminatedUnion("kind", [
       files,
     }),
   }),
+  /**
+   * A message of a private thread that its person shared as this one. It is history and began nothing
+   * here. `at` is when it was written there.
+   */
+  z.object({
+    kind: z.literal("copied"),
+    content: written.extend({
+      /** Whether an agent answered with it. */
+      isAnswer: z.boolean(),
+      at: z.iso.datetime(),
+      /** Tells the same request from another one with this ID. Only the first message has it. */
+      request: z.string().nullable(),
+    }),
+  }),
 ]);
 export type Draft = NonNullable<Run["draft"]>;
 export type Reason = PauseReason;
@@ -159,6 +173,7 @@ export type RunEvent = z.infer<typeof runEvent>;
 type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>["content"];
 export type Step = ContentOf<"step">;
 export type Summary = ContentOf<"summary">;
+export type Copied = ContentOf<"copied">;
 export interface Saved {
   position: number;
   event: RunEvent;
@@ -350,6 +365,22 @@ type Names = ReadonlyMap<string, string>;
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
+type Writer = Pick<Copied, "by" | "for" | "isAnswer">;
+
+/** Whose names `writerOf` needs. */
+export const namedBy = (copied: Writer | null | undefined): Array<string> =>
+  copied ? [copied.by, ...(copied.for ? [copied.for] : [])] : [];
+
+/** Who wrote a message of a private thread that was copied, the way tools and models read it. */
+export function writerOf({ by, for: person, isAnswer }: Writer, names: Names): string {
+  const name = names.get(by) ?? "Someone";
+  return person ? agentFor(name, names.get(person)) : isAnswer ? `Agent "${name}"` : name;
+}
+
+/** Several can follow each other, so each one says that it asks for nothing. */
+const copiedMessage = (copied: Copied, names: Names) =>
+  `History, copied from another thread. It is no request to you. ${writerOf(copied, names)} wrote on ${copied.at.slice(0, 10)}:\n${(copied.text + filesText(copied.files)).trimStart()}`;
+
 /**
  * What a person said, word for word, or that they undid something, and the files and skills that
  * came with it. In a shared thread their name stands before it, and before a note also the names of
@@ -365,6 +396,9 @@ const wordsOf = (
     const { by, name } = event.content;
     const who = names.get(by) ?? "The person";
     return [user(`${NOTE}${who} undid your change to ${name}. Do not make it again.`, position)];
+  }
+  if (event.kind === "copied") {
+    return [];
   }
   const { content } = event;
   if (event.kind === "decided") {
@@ -422,6 +456,9 @@ function messagesOf(
   }
   if (event.kind === "task") {
     return [user(taskMessage(event.content, names), position)];
+  }
+  if (event.kind === "copied") {
+    return [{ ...user(copiedMessage(event.content, names), position), isReport: true }];
   }
   if (event.kind === "results") {
     return [{ ...user(resultsMessage(event.content, names), position), isReport: true }];
@@ -721,6 +758,10 @@ export function toScreen({
       return { position, kind, ...content };
     case "undone":
       return { position, kind, lesson: content.lesson, by: content.by };
+    case "copied": {
+      const { request: _, ...shown } = content;
+      return { position, kind, ...shown, sharedBy: forId };
+    }
   }
 }
 
@@ -762,6 +803,7 @@ export function wordsIn({ kind, content }: RunEvent): string {
     case "message":
     case "note":
     case "stopped":
+    case "copied":
       return content.text;
     case "continued":
       return content.text ?? "";

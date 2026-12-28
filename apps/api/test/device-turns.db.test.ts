@@ -268,6 +268,40 @@ describe.concurrent("a thread on a device", () => {
     expect(usage[0]?.tokensIn).toBe(steps * 20);
   });
 
+  it("leaves the device behind when its person shares the thread", async () => {
+    const { mira, workspaceId, ask } = await desk();
+    const source = await ask("Hello", "works");
+    await untilRun(mira, source, "complete");
+    const model = await pickModel(mira, workspaceId, "steps-0");
+    const agentId = randomUUID();
+    await mira.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name: "Support",
+        face: "🤖",
+        instructions: "Help.",
+        model,
+        skillIds: [],
+        access: { kind: "public", reads: [], edits: [] },
+      },
+    );
+    const { review } = await mira.ask(endpoints.sharePreview, source, { agentId });
+    const copy = { workspaceId, conversationId: randomUUID() };
+    const shared = await mira.ask(endpoints.share, source, {
+      id: copy.conversationId,
+      agentId,
+      review,
+      leftOut: [],
+      files: [],
+    });
+    expect(shared).toMatchObject({ shared: true, model });
+    await say(mira, copy, "And now?");
+    await untilRun(mira, copy, "complete");
+    const { usage } = await stored(workspaceId);
+    expect(usage).toMatchObject([{ agentId, tokensIn: 20 }]);
+  });
+
   it("takes many steps in one turn and leaves nothing of it behind", async () => {
     const { mira, workspaceId, ask, begun } = await desk();
     const target = await ask("Research this", "steps-4");

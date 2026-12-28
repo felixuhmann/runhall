@@ -49,6 +49,7 @@ const eventFields = {
   runId: true,
   kind: true,
   content: true,
+  createdAt: true,
   run: { select: { forId: true } },
 } satisfies Prisma.EventSelect;
 
@@ -66,6 +67,7 @@ const readable = (
   return {
     position: stored.position,
     runId: stored.runId,
+    at: stored.createdAt,
     forId,
     event: forId === personId ? event : withoutNote(event),
   };
@@ -96,23 +98,26 @@ export function runRecords(
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
 
+  const insert = ({ conversationId, runId }: RunKey, from: number, events: Array<RunEvent>) =>
+    tx.event.createMany({
+      data: events.map((event, index) => ({
+        workspaceId,
+        conversationId,
+        runId,
+        position: from + index,
+        kind: event.kind,
+        content: storable(event.content),
+        words: storableText(wordsIn(event)),
+      })),
+    });
+
   /** Needs the lock on the run that changing it gives, so that two events never get the same position. */
   const append = async ({ conversationId, runId }: RunKey, event: RunEvent) => {
     const { _max: last } = await tx.event.aggregate({
       where: { workspaceId, conversationId },
       _max: { position: true },
     });
-    await tx.event.createMany({
-      data: {
-        workspaceId,
-        conversationId,
-        runId,
-        position: (last.position ?? 0) + 1,
-        kind: event.kind,
-        content: storable(event.content),
-        words: storableText(wordsIn(event)),
-      },
-    });
+    await insert({ conversationId, runId }, (last.position ?? 0) + 1, [event]);
     if (WAKING.has(event.kind)) {
       const isFromAgent = "for" in event.content && event.content.for !== null;
       await (isFromAgent ? threads.stir(conversationId) : threads.wake(conversationId));
@@ -162,7 +167,8 @@ export function runRecords(
       goesOnFrom?: string;
     },
   ) => {
-    const status = first.kind === "note" ? "complete" : reason ? "paused" : "queued";
+    const isIdle = first.kind === "note" || first.kind === "copied";
+    const status = isIdle ? "complete" : reason ? "paused" : "queued";
     const jobId = status === "queued" ? randomUUID() : null;
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
@@ -371,9 +377,27 @@ export function runRecords(
         where: { workspaceId_id: { workspaceId, id: runId } },
         select: { requestId: true, forId: true, handOffs: true },
       }),
-    /** A thread that an agent starts. Needs `start`, because every thread has a run. */
-    open: (thread: Omit<Prisma.ConversationCreateManyInput, "workspaceId">) =>
-      tx.conversation.createMany({ data: { workspaceId, ...thread } }),
+    /**
+     * A new thread, which needs `start`, because every thread has a run. Returns false when the ID is
+     * taken, also by a thread that whoever acts cannot see.
+     */
+    open: async (thread: Omit<Prisma.ConversationCreateManyInput, "workspaceId">) => {
+      const { count } = await tx.conversation.createMany({
+        data: { workspaceId, ...thread },
+        skipDuplicates: true,
+      });
+      return count === 1;
+    },
+    /** Fills a thread from `open` with the messages of another one. Nothing starts. */
+    addCopied: async (
+      work: Work,
+      run: RunKey,
+      first: Extract<RunEvent, { kind: "copied" }>,
+      others: Array<Extract<RunEvent, { kind: "copied" }>>,
+    ) => {
+      await start(work, run, first, { requestId: run.runId, handOffs: 0 });
+      await insert(run, 2, others);
+    },
     setHandOffs: (id: string, handOffs: number) =>
       tx.run.updateMany({ where: { workspaceId, id }, data: { handOffs } }),
 
@@ -428,7 +452,7 @@ export function runRecords(
             { content: { path: ["toolCallId"], equals: toolCallId } },
           ],
         },
-        select: { ...eventFields, createdAt: true },
+        select: eventFields,
       });
       const event = row && readEvent(row);
       return row && event?.kind === "sent"

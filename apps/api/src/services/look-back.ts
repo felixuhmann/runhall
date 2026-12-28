@@ -2,7 +2,8 @@ import { modelKey } from "@company/shared";
 import type { ModelMessage, ToolSet } from "ai";
 import { LEARNS_WITH, LOOK_BACK_PROMPT, LOOK_BACK_TOOLS } from "../domain/learning.ts";
 import { LOOK_BACK_REQUESTS } from "../domain/limits.ts";
-import { namedIn, openCalls, paired, toMessages, withoutOldReasoning } from "../domain/run.ts";
+import { namedIn, openCalls, paired, withoutOldReasoning } from "../domain/run.ts";
+import { messagesWithin } from "../domain/share.ts";
 import type { UsedSkill } from "../domain/skill-use.ts";
 import type { LookBack } from "../repositories/queue.ts";
 import type { Reader } from "../repositories/database.ts";
@@ -149,7 +150,13 @@ async function look({
         now: last.agent.beganAt.toISOString(),
         computerIn: runtime.computers && conversationId,
       }).text,
-      messages: [...toMessages(kept, last.names, thread.shared), ...looked],
+      messages: [
+        ...messagesWithin(kept, last.names, thread.shared, {
+          contextWindow: ask.contextWindow,
+          threadId: null,
+        }),
+        ...looked,
+      ],
       tools: whileLookingBack(toolsFor(context, last.allowed, [], [])),
       signal: AbortSignal.any([signal, lost.signal]),
       onProgress: async () => {

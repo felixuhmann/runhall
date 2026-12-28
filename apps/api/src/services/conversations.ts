@@ -74,7 +74,11 @@ export async function describe(
   const named = [
     ...namedIn(shown),
     ...screen.flatMap((event) =>
-      event.kind === "result" && event.change?.kind === "note" ? [event.change.about] : [],
+      event.kind === "result" && event.change?.kind === "note"
+        ? [event.change.about]
+        : event.kind === "copied"
+          ? [event.sharedBy]
+          : [],
     ),
   ];
   return conversationContract.parse({
