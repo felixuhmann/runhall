@@ -18,7 +18,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `following` decides who hears of comments and closing in the [inbox](inbox.md). An assignment and a mention reach a person anyway.
 - `sub-issues` stand below the text with how many are done. Each is an issue of its own and names its `Parent` in the properties.
 - `relations` say what blocks an issue, what it blocks, what is related and what it duplicates. Both issues show each one.
-- `marks` in the list are `2/3` for sub-issues and `Blocked` while an open issue blocks it.
+- `marks` on a row and a card are `2/3` for sub-issues and `Blocked` while an open issue blocks it.
 - `neighbours` go to the previous and next issue of the list someone came from.
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
 - `prefix` changes the letters before all numbers. Links stay the same.
@@ -85,13 +85,15 @@ set_property() { # person, property, choice
 - A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
-- `Duplicate of…` closes the issue as Duplicate. Any other status removes the original.
+- `Duplicate of…` closes the issue as Duplicate. Any other status removes the original, also by dragging the card or changing several.
 - `Duplicates` has no `✕`. Remove it on the duplicate, by changing its status.
 - `Duplicate of…` is refused when someone changed the status since the menu opened. The screen says who.
 - A sub-issue someone is writing stays when its parent goes to Trash, with `Restore FOR-1` above it.
+- `C` on an issue adds an ordinary issue. Only `Add sub-issue` makes one below it.
+- The marks count issues that a filter hides.
 - An issue in Trash is in no list of relations and blocks nothing. Restoring it brings both back.
 - A closed issue keeps an assignee who left. Reopening it clears them.
 - An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
 - The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.
-- Closing `New issue` with unsaved words asks first.
+- Closing `New issue` with unsaved words asks first. Leaving asks once for the text, the comments and the dialog together.
 - The text has no toolbar, Ask AI or `/page`. Select words or type `/` to format it.
