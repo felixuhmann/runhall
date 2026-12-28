@@ -29,6 +29,7 @@ import { threadRecords } from "./thread-records.ts";
 import { skillRecords } from "./skill-records.ts";
 import { turnRecords } from "./turn-records.ts";
 import { usageRecords } from "./usage-records.ts";
+import { viewRecords } from "./view-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -90,6 +91,7 @@ export function workspaceRecords(
     pages: pageRecords(tx, workspaceId),
     issues: issueRecords(tx, workspaceId),
     labels: labelRecords(tx, workspaceId),
+    views: viewRecords(tx, workspaceId),
     projects: projectRecords(tx, workspaceId, "project"),
     objectives: projectRecords(tx, workspaceId, "objective"),
     comments: commentRecords(tx, workspaceId),

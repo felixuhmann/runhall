@@ -1,5 +1,6 @@
 import { createIssueInput, endpoints, isSameAssignment, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -28,7 +29,7 @@ import { call, codeOf } from "@/lib/api";
 import type { IssueStart } from "@/lib/issues";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { peopleQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
 interface Props {
@@ -99,18 +100,30 @@ function NewIssueForm({
   });
   // Someone can delete a label while this is open.
   const labelIds = chosen.labelIds.filter((label) => labels.some((known) => known.id === label));
+  // Someone can leave as well.
+  const { data: people } = useQuery({ ...peopleQuery(workspace.id), refetchInterval: 5000 });
+  const hasLeft =
+    chosen.assigneeId !== null &&
+    people?.members.every(({ userId }) => userId !== chosen.assigneeId) === true;
+  const assigneeId = hasLeft ? null : chosen.assigneeId;
   // And someone can move a project to Trash, or delete a milestone.
   const project = projects.find(({ id: known }) => known === chosen.assignment?.projectId);
   const milestone = project?.milestones.find(
     ({ id: known }) => known === chosen.assignment?.milestoneId,
   );
   const assignment = project ? { projectId: project.id, milestoneId: milestone?.id ?? null } : null;
-  const lost =
+  const lost = [
+    hasLeft
+      ? "The assignee has left the workspace. Choose someone else, or create the issue without one."
+      : "",
     chosen.assignment && !project
       ? "Someone moved the project to Trash. Choose another one, or create the issue without a project."
       : chosen.assignment?.milestoneId && !milestone
         ? "Someone deleted the milestone. Choose another one, or create the issue without a milestone."
-        : null;
+        : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const [isAnother, setIsAnother] = useState(false);
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
   const titleBox = useRef<HTMLInputElement>(null);
@@ -157,7 +170,8 @@ function NewIssueForm({
     }
   };
   const submit = () => {
-    const input = createIssueInput.safeParse({ id, ...text, ...chosen, labelIds, assignment });
+    const known = { assigneeId, labelIds, assignment };
+    const input = createIssueInput.safeParse({ id, ...text, ...chosen, ...known });
     if (!input.success) {
       const [issue] = input.error.issues;
       setProblem(
@@ -167,7 +181,7 @@ function NewIssueForm({
     }
     setProblem({});
     // Whoever creates it has read what is lost.
-    setChosen({ ...chosen, assignment });
+    setChosen({ ...chosen, ...known });
     create.mutate(input.data, {
       onSuccess: finish,
       onError: (error) => {
@@ -236,7 +250,7 @@ function NewIssueForm({
           }}
         />
         <AssigneePicker
-          value={chosen.assigneeId}
+          value={assigneeId}
           onChange={(assigneeId) => {
             setChosen({ ...chosen, assigneeId });
           }}

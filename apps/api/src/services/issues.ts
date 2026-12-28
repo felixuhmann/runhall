@@ -175,6 +175,7 @@ export function listIssues(
         labels: await records.labels.all(),
         agents: await records.issues.agents(),
         projects: await records.projects.choices(),
+        views: await records.views.all(),
       };
     },
   );

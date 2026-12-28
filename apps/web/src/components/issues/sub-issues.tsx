@@ -27,7 +27,7 @@ export function SubIssues({
   onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
-  const [address] = useIssueAddress();
+  const { address } = useIssueAddress();
   const [isAdding, setIsAdding] = useState(false);
   const children = issue.relations.flatMap(({ side, issue: child }) =>
     side === "child" ? [child] : [],

@@ -283,24 +283,6 @@ export type ChangeIssueInput = z.infer<typeof changeIssueInput>;
 export const partOf = (input: ChangeIssueInput) =>
   input.property === "position" ? input.change : input;
 
-/** Where a list ends, for asking what changed after it. Digits that always fit the database. */
-const cursor = z.string().regex(/^\d{1,18}$/u);
-export const issuesInput = z.object({ since: cursor.nullable() });
-export const issueList = z.object({
-  cursor,
-  /** Whether these are all there are, or only what changed. */
-  all: z.boolean(),
-  issuePrefix: z.string(),
-  issues: z.array(issueSummary),
-  gone: z.array(id),
-  /** Always all of the workspace, by name. */
-  labels: z.array(label),
-  /** Always all that work on an issue here, also those that the caller cannot use. */
-  agents: z.array(namedAgent),
-  /** Always all that are not in Trash, by name. */
-  projects: z.array(projectChoice),
-});
-export type IssueList = z.infer<typeof issueList>;
 export const trashedIssue = z.object({
   id,
   number: z.int(),
