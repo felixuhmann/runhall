@@ -127,6 +127,7 @@ model Workspace {
   issues      Issue[]
   counter     IssueCounter?
   labels      Label[]
+  views       SavedView[]
   projects    Project[]
 
   @@unique([id, ownerId])
@@ -1561,6 +1562,22 @@ model Label {
 
   @@id([workspaceId, id])
   @@map("label")
+}
+
+model SavedView {
+  workspaceId String @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String @db.Uuid
+  name        String
+  /// `ViewSettings` in the contract.
+  settings    Json
+  /// Counts how often the settings were saved.
+  revision    Int    @default(1)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, id])
+  @@map("saved_view")
 }
 
 model IssueLabel {

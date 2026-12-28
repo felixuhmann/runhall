@@ -645,6 +645,7 @@ export function stored(workspaceId: string) {
       include: { issues: true },
       orderBy: { id: "asc" },
     }),
+    views: await tx.savedView.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
     comments: await tx.issueComment.findMany({
       where: { workspaceId },
       orderBy: [{ issueId: "asc" }, { position: "asc" }],

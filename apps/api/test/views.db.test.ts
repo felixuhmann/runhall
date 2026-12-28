@@ -1,0 +1,209 @@
+import { randomUUID } from "node:crypto";
+import { inScope } from "@company/db";
+import { endpoints, noFilter } from "@company/shared";
+import type { SavedView, ViewSettings } from "@company/shared";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { db, found, join, outcome, person, problem, stored, untilBlocked } from "./harness.ts";
+import type { Person } from "./harness.ts";
+
+let ana: Person;
+let sam: Person;
+
+beforeAll(async () => {
+  [ana, sam] = await Promise.all([person("Ana"), person("Sam")]);
+});
+
+async function team() {
+  const workspaceId = await found(ana);
+  await join(ana, workspaceId, sam);
+  return workspaceId;
+}
+
+const settings = (more: Partial<ViewSettings> = {}): ViewSettings => ({
+  ...noFilter,
+  view: "active",
+  group: "status",
+  order: "priority",
+  layout: "list",
+  ...more,
+});
+const high = settings({ priority: ["high"], layout: "board" });
+const low = settings({ priority: ["low"] });
+
+const create = (
+  author: Person,
+  workspaceId: string,
+  input: { id?: string; name?: string; settings?: ViewSettings } = {},
+) =>
+  author.call(
+    endpoints.createView,
+    { workspaceId },
+    { id: randomUUID(), name: "Urgent work", settings: high, ...input },
+  );
+const add = async (workspaceId: string, name?: string): Promise<SavedView> =>
+  endpoints.createView.output.parse(
+    await (await create(ana, workspaceId, name === undefined ? {} : { name })).json(),
+  );
+const rename = (author: Person, workspaceId: string, viewId: string, name: string) =>
+  author.call(endpoints.renameView, { workspaceId, viewId }, { name });
+const update = (
+  author: Person,
+  workspaceId: string,
+  viewId: string,
+  revision: number,
+  next: ViewSettings,
+) => author.call(endpoints.updateView, { workspaceId, viewId }, { revision, settings: next });
+const remove = (author: Person, workspaceId: string, viewId: string) =>
+  author.call(endpoints.deleteView, { workspaceId, viewId }, null);
+const list = (workspaceId: string, since: string | null = null) =>
+  sam.ask(endpoints.issues, { workspaceId }, { since });
+const views = async (workspaceId: string) => (await list(workspaceId)).views;
+
+const statuses = (responses: Array<Response>) => responses.map(({ status }) => status);
+
+/** Lets two requests wait for the same view, in this order. */
+async function inTurn(
+  workspaceId: string,
+  viewId: string,
+  first: () => Promise<Response>,
+  second: () => Promise<Response>,
+) {
+  const { waiting } = await inScope(db, { userId: ana.id, workspaceId }, async (tx) => {
+    await tx.$queryRaw`
+      SELECT 1 FROM "saved_view"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${viewId}::uuid FOR UPDATE`;
+    const one = first();
+    await untilBlocked(tx, 1);
+    const other = second();
+    await untilBlocked(tx, 2);
+    return { waiting: Promise.all([one, other]) };
+  });
+  return statuses(await waiting);
+}
+
+describe("the saved views of a workspace", () => {
+  it("reach everyone with every answer of the list, by name, also when none is left", async () => {
+    const workspaceId = await team();
+    const { cursor } = await list(workspaceId);
+    const [second, first] = [await add(workspaceId, "zebra"), await add(workspaceId, " Apple ")];
+    expect(first).toEqual({ id: first.id, name: "Apple", settings: high, revision: 1 });
+    await expect(list(workspaceId, cursor)).resolves.toMatchObject({
+      all: false,
+      issues: [],
+      views: [first, second],
+    });
+    await Promise.all([first, second].map(({ id }) => remove(sam, workspaceId, id)));
+    await expect(list(workspaceId, cursor)).resolves.toMatchObject({ all: false, views: [] });
+  });
+
+  it("are one when a request repeats, and it stays as it became since", async () => {
+    const workspaceId = await team();
+    const id = randomUUID();
+    const responses = await Promise.all([
+      create(ana, workspaceId, { id }),
+      create(ana, workspaceId, { id }),
+    ]);
+    expect(statuses(responses)).toEqual([200, 200]);
+    await rename(sam, workspaceId, id, "Fires");
+    await update(sam, workspaceId, id, 1, low);
+    const now = { id, name: "Fires", settings: low, revision: 2 };
+    await expect((await create(ana, workspaceId, { id })).json()).resolves.toEqual(now);
+    await expect(views(workspaceId)).resolves.toEqual([now]);
+    // Two views can have one name.
+    await add(workspaceId, "Fires");
+    await expect(views(workspaceId)).resolves.toHaveLength(2);
+  });
+
+  it("refuse what is no view", async () => {
+    const workspaceId = await team();
+    for (const name of [" ", "x".repeat(81)]) {
+      await expect(outcome(create(ana, workspaceId, { name }))).resolves.toEqual(
+        problem(400, "invalid"),
+      );
+    }
+    const { method } = endpoints.createView;
+    const trash = { id: randomUUID(), name: "Trash", settings: { ...high, view: "trash" } };
+    await expect(
+      outcome(ana.send(method, `/api/workspaces/${workspaceId}/views`, trash)),
+    ).resolves.toEqual(problem(400, "invalid"));
+    await expect(views(workspaceId)).resolves.toEqual([]);
+  });
+
+  it("stay in their workspace", async () => {
+    const [workspaceId, other] = [await team(), await found(ana, "Juniper")];
+    const secret = await add(other, "Secret");
+    for (const request of [
+      rename(ana, workspaceId, secret.id, "Taken"),
+      update(ana, workspaceId, secret.id, 1, low),
+      rename(sam, other, secret.id, "Taken"),
+      remove(sam, other, secret.id),
+      create(sam, other),
+    ]) {
+      await expect(outcome(request)).resolves.toEqual(problem(404, "not_found"));
+    }
+    expect((await remove(ana, workspaceId, secret.id)).status).toBe(200);
+    await expect(views(workspaceId)).resolves.toEqual([]);
+    expect((await stored(other)).views).toMatchObject([{ id: secret.id, name: "Secret" }]);
+  });
+});
+
+describe("two people who change a view", () => {
+  it("save one of two settings that began from the same", async () => {
+    const workspaceId = await team();
+    const { id } = await add(workspaceId);
+    const mine = () => update(ana, workspaceId, id, 1, settings());
+    await expect(
+      inTurn(workspaceId, id, mine, () => update(sam, workspaceId, id, 1, low)),
+    ).resolves.toEqual([200, 409]);
+    await expect(outcome(update(sam, workspaceId, id, 1, low))).resolves.toEqual(
+      problem(409, "changed_elsewhere"),
+    );
+    const now = { id, name: "Urgent work", settings: settings(), revision: 2 };
+    await expect(views(workspaceId)).resolves.toEqual([now]);
+    // A request whose answer got lost finds what it saved.
+    await expect((await mine()).json()).resolves.toEqual(now);
+    await expect(views(workspaceId)).resolves.toEqual([now]);
+  });
+
+  it("both save when one gives a name, and the last name wins", async () => {
+    const workspaceId = await team();
+    const { id } = await add(workspaceId);
+    await expect(
+      inTurn(
+        workspaceId,
+        id,
+        () => rename(ana, workspaceId, id, "Fires"),
+        () => update(sam, workspaceId, id, 1, low),
+      ),
+    ).resolves.toEqual([200, 200]);
+    await expect(
+      inTurn(
+        workspaceId,
+        id,
+        () => rename(ana, workspaceId, id, "First"),
+        () => rename(sam, workspaceId, id, "Last"),
+      ),
+    ).resolves.toEqual([200, 200]);
+    await expect(views(workspaceId)).resolves.toEqual([
+      { id, name: "Last", settings: low, revision: 2 },
+    ]);
+  });
+
+  it("change nothing that is deleted, and can delete it twice", async () => {
+    const workspaceId = await team();
+    const { id } = await add(workspaceId);
+    await expect(
+      inTurn(
+        workspaceId,
+        id,
+        () => remove(ana, workspaceId, id),
+        () => update(sam, workspaceId, id, 1, low),
+      ),
+    ).resolves.toEqual([200, 404]);
+    expect((await remove(sam, workspaceId, id)).status).toBe(200);
+    await expect(outcome(rename(sam, workspaceId, id, "Back"))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
+    await expect(views(workspaceId)).resolves.toEqual([]);
+  });
+});

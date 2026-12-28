@@ -1,7 +1,16 @@
 import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
-import { isOpen, isOpenProject, issuePriority, issueStatus } from "./issue-contracts.ts";
+import {
+  isOpen,
+  isOpenProject,
+  issuePriority,
+  issueStatus,
+  issueSummary,
+  label as issueLabel,
+  projectChoice,
+} from "./issue-contracts.ts";
 import type { IssueStatus, IssueSummary, Label, ProjectChoice } from "./issue-contracts.ts";
+import { namedAgent } from "./skill-contracts.ts";
 import type { NamedAgent } from "./skill-contracts.ts";
 
 const NONE = "none";
@@ -57,6 +66,50 @@ export const VIEW_FILTER: Record<IssueView, IssueFilter> = {
   all: noFilter,
 };
 
+/** How a view shows issues. `view` is the one it began from, and an issue has to fit both. */
+export const viewSettings = issueFilter.extend({
+  view: issueView,
+  group: issueGroup,
+  order: issueOrder,
+  layout: issueLayout,
+});
+export type ViewSettings = z.infer<typeof viewSettings>;
+export const viewName = z
+  .string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(80, "Use 80 characters or fewer.");
+/** The client picks the ID, so that repeating the request makes no second view. */
+export const createViewInput = z.object({ id, name: viewName, settings: viewSettings });
+export type CreateViewInput = z.infer<typeof createViewInput>;
+/** `revision` counts how often the settings were saved. A new name does not count. */
+export const savedView = createViewInput.extend({ revision: z.int().positive() });
+export type SavedView = z.infer<typeof savedView>;
+export const renameViewInput = createViewInput.pick({ name: true });
+/** With the revision that the person saw. */
+export const updateViewInput = savedView.pick({ settings: true, revision: true });
+export type UpdateViewInput = z.infer<typeof updateViewInput>;
+
+/** Where a list ends, for asking what changed after it. Digits that always fit the database. */
+const cursor = z.string().regex(/^\d{1,18}$/u);
+export const issuesInput = z.object({ since: cursor.nullable() });
+export const issueList = z.object({
+  cursor,
+  /** Whether these are all there are, or only what changed. */
+  all: z.boolean(),
+  issuePrefix: z.string(),
+  issues: z.array(issueSummary),
+  gone: z.array(id),
+  /** Always all of the workspace, by name. */
+  labels: z.array(issueLabel),
+  /** Always all that work on an issue here, also those that the caller cannot use. */
+  agents: z.array(namedAgent),
+  /** Always all that are not in Trash, by name. */
+  projects: z.array(projectChoice),
+  /** Always all of the workspace, by name. */
+  views: z.array(savedView),
+});
+export type IssueList = z.infer<typeof issueList>;
 /** Whoever looks, and when. */
 export interface Looker {
   /** Null when nobody is `me`. */

@@ -1,4 +1,4 @@
-import { VIEW_FILTER, arrange, flat, noFilter } from "@company/shared";
+import { VIEW_FILTER, arrange, flat, noFilter, viewSettings } from "@company/shared";
 import type {
   ArrangedGroup,
   IssueGroup,
@@ -66,6 +66,7 @@ const answer = (rest: Partial<IssueList>): IssueList => ({
   labels: [],
   agents: [],
   projects: [],
+  views: [],
   ...rest,
 });
 
@@ -80,6 +81,19 @@ describe("the list", () => {
     };
     const known = answer({ all: true, issues: [issue(1)], projects: [app] });
     expect(mergeIssues(known, answer({})).projects).toEqual([]);
+  });
+
+  it("replaces all views, also with none", () => {
+    const urgent = {
+      id: "urgent",
+      name: "Urgent",
+      settings: viewSettings.parse(readAddress("?priority=urgent")),
+      revision: 1,
+    };
+    const known = answer({ all: true, issues: [issue(1)], views: [urgent] });
+    const renamed = { ...urgent, name: "On fire" };
+    expect(mergeIssues(known, answer({ views: [renamed] })).views).toEqual([renamed]);
+    expect(mergeIssues(known, answer({})).views).toEqual([]);
   });
 
   const known = answer({ cursor: "10", all: true, issues: [issue(3), issue(2), issue(1)] });

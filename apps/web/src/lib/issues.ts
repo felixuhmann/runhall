@@ -325,6 +325,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
     labels: answer.labels,
     agents: answer.agents,
     projects: answer.projects,
+    views: answer.views,
   };
 }
 
