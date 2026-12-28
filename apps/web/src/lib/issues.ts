@@ -1,0 +1,387 @@
+import {
+  VIEW_FILTER,
+  flat,
+  isOpen,
+  issueFilter,
+  issueGroup,
+  issueLayout,
+  issueOrder,
+  issuePriority,
+  issueStatus,
+  issueView,
+  matches,
+  positionBetween,
+  todayIn,
+} from "@company/shared";
+import type {
+  ArrangedGroup,
+  ChangeIssueInput,
+  CreateIssueInput,
+  GroupChange,
+  IssueActivity,
+  IssueArrangement,
+  IssueFilter,
+  IssueGroup,
+  IssueLayout,
+  IssueList,
+  IssueOrder,
+  IssuePriority,
+  IssueStatus,
+  IssueSummary,
+  IssueView,
+  Looker,
+  Me,
+  Workspace,
+} from "@company/shared";
+import {
+  createLoader,
+  createParser,
+  createSerializer,
+  parseAsArrayOf,
+  parseAsStringLiteral,
+  useQueryStates,
+} from "nuqs";
+import type { inferParserType } from "nuqs";
+import { codeOf } from "./api.ts";
+import { explain } from "./messages.ts";
+
+export const statusName: Record<IssueStatus, string> = {
+  backlog: "Backlog",
+  todo: "To do",
+  in_progress: "In progress",
+  in_review: "In review",
+  done: "Done",
+  canceled: "Canceled",
+  duplicate: "Duplicate",
+};
+
+export const priorityName: Record<IssuePriority, string> = {
+  none: "No priority",
+  urgent: "Urgent",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+
+export const NOBODY = "No assignee";
+
+export const NO_LABEL = "No label";
+
+export const viewName: Record<IssueView | "trash", string> = {
+  mine: "My issues",
+  active: "Active",
+  backlog: "Backlog",
+  all: "All",
+  trash: "Trash",
+};
+
+export const groupByName: Record<IssueGroup, string> = {
+  status: "Status",
+  priority: "Priority",
+  assignee: "Assignee",
+  label: "Label",
+};
+
+export const orderName: Record<IssueOrder, string> = {
+  priority: "Priority",
+  manual: "By hand",
+  newest: "Newest",
+  due: "Due date",
+};
+
+export const layoutName: Record<IssueLayout, string> = { list: "List", board: "Board" };
+
+export const dueName: Record<"overdue" | "week" | "none", string> = {
+  overdue: "Overdue",
+  week: "Due this week",
+  none: "No due day",
+};
+
+/** Leaves out what the schema does not know, so that a changed address opens all the same. */
+const listOf = <Value extends string>(schema: {
+  safeParse: (text: string) => { data?: Value | undefined };
+}) =>
+  parseAsArrayOf(
+    createParser<Value>({
+      parse: (text) => schema.safeParse(text).data ?? null,
+      serialize: String,
+    }),
+  ).withDefault([]);
+
+/** The list that is open, or the one that an open issue was found in. A default is left out. */
+const address = {
+  view: parseAsStringLiteral([...issueView.options, "trash"]).withDefault("active"),
+  status: listOf(issueFilter.shape.status.element),
+  priority: listOf(issueFilter.shape.priority.element),
+  assignee: listOf(issueFilter.shape.assignee.element),
+  label: listOf(issueFilter.shape.label.element),
+  due: listOf(issueFilter.shape.due.element),
+  group: parseAsStringLiteral(issueGroup.options).withDefault("status"),
+  order: parseAsStringLiteral(issueOrder.options).withDefault("priority"),
+  layout: parseAsStringLiteral(issueLayout.options).withDefault("list"),
+};
+export type IssueAddress = inferParserType<typeof address>;
+export const useIssueAddress = () => useQueryStates(address);
+export const readAddress = createLoader(address);
+const withAddress = createSerializer(address);
+
+export const issuesPath = (workspaceId: string, shown: Partial<IssueAddress> = {}) =>
+  withAddress(`/w/${workspaceId}/issues`, shown);
+
+/** Only the number, so that a link outlives a change of the prefix. */
+export const issuePath = (workspaceId: string, number: number, shown: Partial<IssueAddress> = {}) =>
+  withAddress(`/w/${workspaceId}/issues/${number}`, shown);
+
+/** An issue that was opened from Trash stands among the active ones. */
+export const viewOf = ({ view }: IssueAddress): IssueView => (view === "trash" ? "active" : view);
+
+export function arrangementOf(shown: IssueAddress): IssueArrangement {
+  const { status, priority, assignee, label, due, group, order, layout } = shown;
+  return {
+    filters: [VIEW_FILTER[viewOf(shown)], { status, priority, assignee, label, due }],
+    group,
+    order,
+    layout,
+  };
+}
+
+export const hasFilter = (shown: IssueAddress) =>
+  issueFilter.keyof().options.some((field) => shown[field].length > 0);
+
+/** The day is that of the last answer, so that an open list notices midnight. */
+export const lookerAt = (me: Me, { timeZone }: Workspace, answeredAt: number): Looker => ({
+  me: me.user.id,
+  today: todayIn(timeZone, new Date(answeredAt)),
+});
+
+export const isIn = (view: IssueView, issue: IssueSummary, looker: Looker) =>
+  matches(issue, VIEW_FILTER[view], looker);
+
+/** What someone already knows about an issue that they add. */
+export type IssueStart = Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "labelIds">;
+
+/** An issue that is added in a view, or in one of its groups, belongs there. */
+export function startIn(
+  { status: [status = "todo", ...others], assignee }: IssueFilter,
+  userId: string,
+  within?: { group: IssueGroup; key: string },
+): IssueStart {
+  const start: IssueStart = {
+    status: others.length > 0 ? "todo" : status,
+    priority: "none",
+    assigneeId: assignee.includes("me") ? userId : null,
+    labelIds: [],
+  };
+  switch (within?.group) {
+    case "status":
+      return { ...start, status: issueStatus.parse(within.key) };
+    case "priority":
+      return { ...start, priority: issuePriority.parse(within.key) };
+    case "assignee":
+      return { ...start, assigneeId: idOf(within.key) };
+    case "label":
+      return { ...start, labelIds: within.key === "none" ? [] : [within.key] };
+    case undefined:
+      return start;
+  }
+}
+
+const idOf = (key: string) => (key === "none" ? null : key);
+
+/** How an issue has to change to stand in another group, or null when it stands there already. */
+function groupChange(
+  group: IssueGroup,
+  issue: IssueSummary,
+  from: string,
+  to: string,
+): GroupChange | null {
+  if (from === to) {
+    return null;
+  }
+  switch (group) {
+    case "status":
+      return { property: "status", from: issue.status, to: issueStatus.parse(to) };
+    case "priority":
+      return { property: "priority", from: issue.priority, to: issuePriority.parse(to) };
+    case "assignee":
+      return { property: "assignee", from: issue.assignee?.userId ?? null, to: idOf(to) };
+    case "label":
+      return { property: "label", from: idOf(from), to: idOf(to) };
+  }
+}
+
+/**
+ * What moving an issue changes, or null when that is nothing. `index` counts the other issues of the
+ * group that will stand above it, and matters only in the order by hand.
+ */
+export function moveIssue(
+  { group, order }: Pick<IssueArrangement, "group" | "order">,
+  issue: IssueSummary,
+  from: string,
+  to: ArrangedGroup,
+  index: number,
+): ChangeIssueInput | null {
+  const change = groupChange(group, issue, from, to.key);
+  if (order !== "manual") {
+    return change;
+  }
+  if (!change && to.issues[index]?.id === issue.id) {
+    return null;
+  }
+  const others = to.issues.filter(({ id }) => id !== issue.id);
+  return {
+    property: "position",
+    to: positionBetween(others[index - 1], others[index]),
+    change,
+  };
+}
+
+/** Where an issue stands among those of a list, and what is beside it. */
+export function placeIn(groups: Array<ArrangedGroup>, number: number) {
+  const shown = flat(groups);
+  const index = shown.findIndex((issue) => issue.number === number);
+  return index === -1
+    ? null
+    : {
+        position: index + 1,
+        count: shown.length,
+        previous: shown[index - 1]?.number,
+        next: shown[index + 1]?.number,
+      };
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Where to go on from the list that this window has. After a day it starts anew, long before an issue
+ * that went to Trash is deleted and nobody can say any more that it is gone.
+ */
+export const sinceOf = (known: IssueList | undefined, answeredAt: number, now = Date.now()) =>
+  known && now - answeredAt < DAY ? known.cursor : null;
+
+export function mergeIssues(known: IssueList | undefined, answer: IssueList): IssueList {
+  if (answer.all || !known) {
+    return answer;
+  }
+  const issues = new Map(known.issues.map((issue) => [issue.id, issue]));
+  for (const id of answer.gone) {
+    issues.delete(id);
+  }
+  for (const issue of answer.issues) {
+    issues.set(issue.id, issue);
+  }
+  return {
+    cursor: answer.cursor,
+    all: true,
+    issues: [...issues.values()].toSorted((one, other) => other.number - one.number),
+    gone: [],
+    labels: answer.labels,
+  };
+}
+
+/** What someone who leaves should know, or nothing when it does not concern them. */
+export function describeLeaving(who: string, issues: Array<IssueSummary>, userId: string) {
+  const count = issues.filter(
+    ({ status, assignee }) => isOpen(status) && assignee?.userId === userId,
+  ).length;
+  return count === 0
+    ? ""
+    : ` ${who} assigned ${count === 1 ? "1 open issue. It" : `${count} open issues. They`} will have no assignee.`;
+}
+
+const dayAndMonth = { day: "numeric", timeZone: "UTC" } as const;
+const short = new Intl.DateTimeFormat("en-GB", { ...dayAndMonth, month: "short" });
+const long = new Intl.DateTimeFormat("en-GB", { ...dayAndMonth, month: "long" });
+const withYear = new Intl.DateTimeFormat("en-GB", {
+  ...dayAndMonth,
+  month: "short",
+  year: "numeric",
+});
+
+/** Such as 5 Jan, or 5 January when `isLong`. Another year than this one is named. */
+export function formatDay(day: string, isLong = false, now = new Date()): string {
+  const isThisYear = day.startsWith(`${now.getFullYear()}-`);
+  return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
+}
+
+/** Everything in the activity except comments, which stand there with their own words. */
+export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
+
+/** With `isShort` only what a property became, and not what it was. */
+export function describeActivity(line: IssueEvent, isShort = false): string {
+  const who = line.by.name;
+  switch (line.kind) {
+    case "created":
+      return `${who} created this issue`;
+    case "title":
+      return `${who} renamed it from “${line.from}” to “${line.to}”`;
+    case "text":
+      return `${who} changed the text`;
+    case "status":
+      return isShort
+        ? `${who} moved it to ${statusName[line.to]}`
+        : `${who} moved it from ${statusName[line.from]} to ${statusName[line.to]}`;
+    case "priority":
+      if (line.to === "none") {
+        return `${who} removed the priority ${priorityName[line.from]}`;
+      }
+      return isShort || line.from === "none"
+        ? `${who} set priority to ${priorityName[line.to]}`
+        : `${who} changed priority from ${priorityName[line.from]} to ${priorityName[line.to]}`;
+    case "assignee":
+      if (!line.to) {
+        return `${who} took it from ${line.from?.name ?? ""}`;
+      }
+      return isShort || !line.from
+        ? `${who} assigned it to ${line.to.name}`
+        : `${who} changed the assignee from ${line.from.name} to ${line.to.name}`;
+    case "due":
+      if (!line.to) {
+        return isShort || !line.from
+          ? `${who} removed the due day`
+          : `${who} removed the due day of ${formatDay(line.from, true)}`;
+      }
+      return isShort || !line.from
+        ? `${who} set the due day to ${formatDay(line.to, true)}`
+        : `${who} changed the due day from ${formatDay(line.from, true)} to ${formatDay(line.to, true)}`;
+    case "label":
+      return `${who} ${line.added ? "added" : "removed"} the label ${line.label.name}`;
+    case "assignee_left":
+      return `${line.who.name} left the workspace, so this issue has no assignee`;
+    case "trashed":
+      return `${who} moved it to Trash`;
+    case "restored":
+      return `${who} restored it from Trash`;
+  }
+}
+
+/** What a change is about. A place is never refused by itself. */
+const partOf = (input: ChangeIssueInput) => (input.property === "position" ? input.change : input);
+
+/** Why a change was not saved. What someone else did instead comes from the newest line about it. */
+export function describeRefusal(
+  error: Error,
+  input: ChangeIssueInput | "trash",
+  activity: Array<IssueActivity>,
+): string {
+  const change = input === "trash" ? null : partOf(input);
+  const code = codeOf(error);
+  if (code === "not_found") {
+    return "Someone moved this issue to Trash.";
+  }
+  if (code === "invalid" && change?.property === "label") {
+    return "Someone deleted this label. Your change was not saved.";
+  }
+  if (code !== "changed_elsewhere" || !change) {
+    return explain(error);
+  }
+  const line = activity
+    .filter((each) => each.kind !== "comment")
+    .findLast((each) =>
+      each.kind === "label"
+        ? change.property === "label" && !each.added && each.label.id === change.from
+        : each.kind === change.property ||
+          (each.kind === "assignee_left" && change.property === "assignee"),
+    );
+  return `${line ? describeActivity(line, true) : "This changed elsewhere"}. Your change was not saved.`;
+}

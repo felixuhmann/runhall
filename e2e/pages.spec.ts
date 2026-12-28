@@ -7,6 +7,7 @@ import {
   choose,
   confirm,
   createWorkspace,
+  delayAnswer,
   heading,
   loseAnswer,
   newPerson,
@@ -472,6 +473,77 @@ test("a save that meets a newer version keeps the draft until its writer decides
   await expect(mira.getByRole("alert")).toContainText("Ana Rivera saved version");
   await button(mira, "Discard my changes").click();
   await expect(textOf(mira)).toHaveText("We launch on May 11. Or 12. Maybe.");
+});
+
+/** Coming back to a window loads what it shows again. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  });
+
+test("a save that is answered late never hides a newer version", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await mira.goto(workspace + "/brain");
+  const plan = await seedPage(mira, "Plan", "We launch on May 4.");
+  const url = `**/pages/${plan.split("/").at(-1)}`;
+  await ana.goto(plan);
+  await expect(textOf(ana)).toHaveText("We launch on May 4.");
+  const save = await delayAnswer(ana, "PATCH", url);
+  await textOf(ana).fill("We launch in June.");
+  await pressSave(ana);
+  await save.arrived;
+  await mira.goto(plan);
+  await expect(textOf(mira)).toHaveText("We launch in June.");
+  await mira.getByLabel("Title", { exact: true }).fill("Launch plan");
+  await textOf(mira).fill("We launch in July.");
+  await saveNow(mira);
+
+  // The newer version has arrived when the save ends, and nothing repairs what its answer does.
+  await comeBack(ana);
+  await expect(heading(ana, "Launch plan")).toBeVisible();
+  const reload = await delayAnswer(ana, "GET", url);
+  save.release();
+  await reload.arrived;
+  await expect(heading(ana, "Launch plan")).toBeVisible();
+  reload.release();
+  await expect(textOf(ana)).toHaveText("We launch in July.");
+
+  // A read that was answered before a save can also arrive after it.
+  const old = await delayAnswer(ana, "GET", url);
+  await comeBack(ana);
+  await old.arrived;
+  const answered = ana.waitForResponse((answer) => answer.request().method() === "PATCH");
+  await ana.getByLabel("Title", { exact: true }).fill("Autumn plan");
+  await pressSave(ana);
+  await answered;
+  const read = ana.waitForResponse((answer) => answer.request().method() === "GET");
+  old.release();
+  await (await read).finished();
+  // Long enough to show it.
+  await ana.waitForTimeout(200);
+  await expect(heading(ana, "Autumn plan")).toBeVisible();
+});
+
+test("a save that is answered late brings no page back from Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await mira.goto(workspace + "/brain");
+  const plan = await seedPage(mira, "Plan", "We launch on May 4.");
+  const pageId = plan.split("/").at(-1) ?? "";
+  await ana.goto(plan);
+  const save = await delayAnswer(ana, "PATCH", `**/pages/${pageId}`);
+  await textOf(ana).fill("We launch in June.");
+  await pressSave(ana);
+  await save.arrived;
+  await callApi(mira, endpoints.trashPage, { workspaceId: workspaceIn(workspace), pageId }, null);
+  const gone = ana.waitForResponse(
+    (answer) => answer.url().endsWith(pageId) && answer.status() === 404,
+  );
+  await comeBack(ana);
+  await (await gone).finished();
+  save.release();
+  await expect(unavailable(ana)).toBeVisible();
 });
 
 test("leaving a page saves it first, and asks only when that fails", async ({ browser }) => {

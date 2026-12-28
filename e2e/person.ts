@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { expect, test as base } from "@playwright/test";
 import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
-import type { PickedModel } from "../packages/shared/src/index.ts";
+import type { PickedModel, createIssueInput } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 
 const ORIGIN = "http://127.0.0.1:" + process.env.E2E_WEB_PORT;
@@ -246,6 +247,23 @@ export const loseAnswer = (page: Page, url: string) =>
     { times: 1 },
   );
 
+/** Lets requests of this kind reach the server and keeps their answers until `release`. */
+export async function delayAnswer(page: Page, method: string, url: string) {
+  const signals = new EventEmitter();
+  const [arrived, released] = [once(signals, "arrived"), once(signals, "released")];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    signals.emit("arrived");
+    await released;
+    await route.fulfill({ response });
+  });
+  return { arrived, release: () => signals.emit("released") };
+}
+
 /** Adds a page at the top level, or below another one, and returns its address. */
 export async function addPage(page: Page, title: string, text: string, parent?: string) {
   await page
@@ -258,6 +276,31 @@ export async function addPage(page: Page, title: string, text: string, parent?: 
   await expect(heading(page, title)).toBeVisible();
   await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
   return new URL(page.url()).pathname;
+}
+
+/** Adds an issue as an agent would. Returns the address of it. */
+export async function addIssue(
+  page: Page,
+  workspace: string,
+  more: Partial<z.input<typeof createIssueInput>>,
+) {
+  const { number } = await callApi(
+    page,
+    endpoints.createIssue,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      title: "Fix the invoice",
+      body: "",
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+      labelIds: [],
+      ...more,
+    },
+  );
+  return `${workspace}/issues/${number}`;
 }
 
 /** Opens a menu and chooses from it. */

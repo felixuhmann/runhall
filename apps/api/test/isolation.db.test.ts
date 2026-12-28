@@ -66,6 +66,17 @@ const pluginCommit = gitHub.push("team/plugin", {
   "skills/stamps/SKILL.md": skillFile("Stamps", "stamps")["SKILL.md"],
 });
 
+const newIssue = () => ({
+  id: randomUUID(),
+  title: "Invoice",
+  body: "",
+  status: "todo" as const,
+  priority: "none" as const,
+  assigneeId: null,
+  dueOn: null,
+  labelIds: [],
+});
+
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = {
   name: "Mail",
@@ -105,12 +116,22 @@ const inputs = (
       },
     ],
     ["setAgentTools", { base: 1, tools: [] }],
-    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
+    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
     ["invite", { email: newEmail(), role: "member" }],
     ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
     ["saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
+    ["issues", { since: null }],
+    ["createIssue", newIssue()],
+    ["saveIssueText", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["createLabel", { id: randomUUID(), name: "Taken" }],
+    ["renameLabel", { name: "Taken" }],
+    ["changeIssue", { property: "priority", from: "none", to: "high" }],
+    ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
+    ["editComment", { body: "Taken" }],
+    ["followIssue", { following: false }],
+    ["readIssueNews", { through: 1 }],
     ["movePage", { parentId: null, afterId: null }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
@@ -213,6 +234,12 @@ async function world() {
   await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
   const { id: invitationId } = await invite(owner, workspaceId, newEmail());
   const page = await addPage(owner, workspaceId);
+  const label = { id: randomUUID(), name: "Salaries" };
+  await owner.ask(endpoints.createLabel, { workspaceId }, label);
+  await owner.ask(endpoints.createIssue, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
+  const commentId = randomUUID();
+  const comment = { id: commentId, parentId: null, body: "Paid?" };
+  await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
   const roleId = randomUUID();
   await owner.ask(
     endpoints.saveReadRole,
@@ -418,6 +445,8 @@ async function world() {
     fileId,
     recordingId,
     number: "1",
+    labelId: label.id,
+    commentId,
   };
 }
 type World = Awaited<ReturnType<typeof world>>;
@@ -541,6 +570,8 @@ const anyParams = {
   fileId: randomUUID(),
   recordingId: randomUUID(),
   number: "1",
+  labelId: randomUUID(),
+  commentId: randomUUID(),
 };
 
 describe("signed out", () => {

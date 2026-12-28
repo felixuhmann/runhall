@@ -1,0 +1,250 @@
+import { z } from "zod";
+import { uuid as id } from "./contracts.ts";
+import { isOpen, issuePriority, issueStatus } from "./issue-contracts.ts";
+import type { IssueStatus, IssueSummary, Label } from "./issue-contracts.ts";
+
+const NONE = "none";
+
+/** Values of one field are alternatives, and all fields have to fit. An empty field allows everything. */
+export const issueFilter = z.object({
+  status: z.array(issueStatus),
+  priority: z.array(issuePriority),
+  /** `me` is whoever looks, so that a filter means the same for everyone it is sent to. */
+  assignee: z.array(z.union([z.enum(["me", NONE]), id])),
+  label: z.array(z.union([z.literal(NONE), id])),
+  due: z.array(z.enum(["overdue", "week", NONE])),
+});
+export type IssueFilter = z.infer<typeof issueFilter>;
+export const noFilter: IssueFilter = { status: [], priority: [], assignee: [], label: [], due: [] };
+
+export const issueGroup = z.enum(["status", "priority", "assignee", "label"]);
+export type IssueGroup = z.infer<typeof issueGroup>;
+export const issueOrder = z.enum(["priority", "manual", "newest", "due"]);
+export type IssueOrder = z.infer<typeof issueOrder>;
+export const issueLayout = z.enum(["list", "board"]);
+export type IssueLayout = z.infer<typeof issueLayout>;
+export const issueArrangement = z.object({
+  /** An issue has to fit all of them, such as that of a view and that of the person. */
+  filters: z.array(issueFilter),
+  group: issueGroup,
+  order: issueOrder,
+  layout: issueLayout,
+});
+export type IssueArrangement = z.infer<typeof issueArrangement>;
+
+export const issueView = z.enum(["mine", "active", "backlog", "all"]);
+export type IssueView = z.infer<typeof issueView>;
+export const VIEW_FILTER: Record<IssueView, IssueFilter> = {
+  mine: { ...noFilter, status: issueStatus.options.filter(isOpen), assignee: ["me"] },
+  active: { ...noFilter, status: ["todo", "in_progress", "in_review"] },
+  backlog: { ...noFilter, status: ["backlog"] },
+  all: noFilter,
+};
+
+/** Whoever looks, and when. */
+export interface Looker {
+  /** Null when nobody is `me`. */
+  me: string | null;
+  /** The day it is in the time zone of the workspace. */
+  today: string;
+}
+
+/** The day it is somewhere, such as 2027-01-05. */
+export function todayIn(timeZone: string, now: Date): string {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone,
+    calendar: "gregory",
+    numberingSystem: "latn",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((each) => each.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+/** Monday and Sunday of the week around a day. */
+function weekOf(day: string): [string, string] {
+  const date = new Date(day);
+  const sinceMonday = (date.getUTCDay() + 6) % 7;
+  const shifted = (days: number) => {
+    const other = new Date(date);
+    other.setUTCDate(date.getUTCDate() + days);
+    return other.toISOString().slice(0, 10);
+  };
+  return [shifted(-sinceMonday), shifted(6 - sinceMonday)];
+}
+
+function isDue(
+  { dueOn, status }: IssueSummary,
+  when: IssueFilter["due"][number],
+  today: string,
+): boolean {
+  if (when === NONE) {
+    return dueOn === null;
+  }
+  if (dueOn === null || !isOpen(status)) {
+    return false;
+  }
+  const [monday, sunday] = weekOf(today);
+  return when === "overdue" ? dueOn < today : monday <= dueOn && dueOn <= sunday;
+}
+
+const fits = <Value>(allowed: Array<Value>, test: (value: Value) => boolean) =>
+  allowed.length === 0 || allowed.some(test);
+
+export function matches(
+  issue: IssueSummary,
+  { status, priority, assignee, label, due }: IssueFilter,
+  { me, today }: Looker,
+): boolean {
+  const userId = issue.assignee?.userId ?? null;
+  return (
+    fits(status, (value) => value === issue.status) &&
+    fits(priority, (value) => value === issue.priority) &&
+    fits(assignee, (value) =>
+      value === NONE
+        ? userId === null
+        : userId !== null && userId === (value === "me" ? me : value),
+    ) &&
+    fits(label, (value) =>
+      value === NONE ? issue.labelIds.length === 0 : issue.labelIds.includes(value),
+    ) &&
+    fits(due, (value) => isDue(issue, value, today))
+  );
+}
+
+export const matchesAll = (issue: IssueSummary, filters: Array<IssueFilter>, looker: Looker) =>
+  filters.every((filter) => matches(issue, filter, looker));
+
+/** What people and labels are called, by their ID. Someone who left has only the name on their issues. */
+export const namesIn = (
+  issues: Array<IssueSummary>,
+  members: Array<{ userId: string; name: string }>,
+  labels: Array<Label>,
+): ReadonlyMap<string, string> =>
+  new Map([
+    ...[...issues.flatMap(({ assignee }) => assignee ?? []), ...members].map(
+      ({ userId, name }) => [userId, name] as const,
+    ),
+    ...labels.map(({ id: labelId, name }) => [labelId, name] as const),
+  ]);
+
+const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
+/** A list begins with what is nearly done, and a board follows the work from left to right. */
+const STATUSES: Record<IssueLayout, ReadonlyArray<IssueStatus>> = {
+  list: ["in_review", "in_progress", "todo", "backlog", "done", "canceled", "duplicate"],
+  board: ["backlog", "todo", "in_progress", "in_review", "done", "canceled", "duplicate"],
+};
+
+/** Ten digits for every number, and smaller ones for newer issues. */
+const newestFirst = (number: number) => 6_000_000_000 - number;
+/** Compared as text. Two issues with the same position still differ in their numbers. */
+const manualKey = ({ position, number }: IssueSummary) => `${position ?? ""}${newestFirst(number)}`;
+
+/** The shortest digits that sort after the issue above and before the one below, for any number. */
+export function positionBetween(above?: IssueSummary, below?: IssueSummary): string {
+  const low = above ? manualKey(above) : "";
+  let high = below ? manualKey(below) : "";
+  let digits = "";
+  for (let index = 0; ; index += 1) {
+    const least = Number(low[index] ?? 0);
+    const most = Number(high[index] ?? 10);
+    if (most - least > 1) {
+      return digits + Math.floor((least + most) / 2);
+    }
+    digits += least;
+    if (most > least) {
+      high = "";
+    }
+  }
+}
+
+const compare = <Value extends string | number>(one: Value, other: Value) =>
+  one < other ? -1 : one > other ? 1 : 0;
+const byNumber = (one: IssueSummary, other: IssueSummary) => other.number - one.number;
+const ORDERS: Record<IssueOrder, (one: IssueSummary, other: IssueSummary) => number> = {
+  priority: (one, other) =>
+    PRIORITIES.indexOf(one.priority) - PRIORITIES.indexOf(other.priority) || byNumber(one, other),
+  manual: (one, other) => compare(manualKey(one), manualKey(other)),
+  newest: byNumber,
+  // No day sorts after every day.
+  due: (one, other) => compare(one.dueOn ?? "~", other.dueOn ?? "~") || byNumber(one, other),
+};
+
+/** `key` is a status, a priority, or the ID of a person or a label. Without one it is `none`. */
+export interface ArrangedGroup {
+  key: string;
+  /** That of the person or the label. A status, a priority and `none` have words of their own. */
+  name: string | null;
+  issues: Array<IssueSummary>;
+}
+
+function keysOf({ status, priority, assignee, labelIds }: IssueSummary, group: IssueGroup) {
+  switch (group) {
+    case "status":
+      return [status];
+    case "priority":
+      return [priority];
+    case "assignee":
+      return [assignee?.userId ?? NONE];
+    case "label":
+      return labelIds.length > 0 ? labelIds : [NONE];
+  }
+}
+
+const isAllowed = (allowed: ReadonlyArray<string>, key: string) =>
+  allowed.length === 0 || allowed.includes(key);
+
+const alphabet = new Intl.Collator("en");
+
+/**
+ * What a list or a board shows, in its order. An issue with two labels stands in both of their groups.
+ * Empty groups are left out, except for the columns of a board that a card could move to.
+ */
+export function arrange(
+  issues: Array<IssueSummary>,
+  { filters, group, order, layout }: IssueArrangement,
+  looker: Looker,
+  names: ReadonlyMap<string, string>,
+): Array<ArrangedGroup> {
+  const groups = new Map<string, Array<IssueSummary>>();
+  const fixed = group === "status" ? STATUSES[layout] : group === "priority" ? PRIORITIES : null;
+  if (fixed && layout === "board") {
+    for (const key of fixed) {
+      if (filters.every((filter) => isAllowed(filter[group], key))) {
+        groups.set(key, []);
+      }
+    }
+  }
+  for (const issue of issues
+    .filter((each) => matchesAll(each, filters, looker))
+    .toSorted(ORDERS[order])) {
+    for (const key of keysOf(issue, group)) {
+      const known = groups.get(key);
+      if (known) {
+        known.push(issue);
+      } else {
+        groups.set(key, [issue]);
+      }
+    }
+  }
+  const keys = fixed
+    ? fixed.filter((key) => groups.has(key))
+    : [...groups.keys()].toSorted(
+        (one, other) =>
+          Number(one === NONE) - Number(other === NONE) ||
+          alphabet.compare(names.get(one) ?? "", names.get(other) ?? "") ||
+          compare(one, other),
+      );
+  return keys.map((key) => ({
+    key,
+    name: names.get(key) ?? null,
+    issues: groups.get(key) ?? [],
+  }));
+}
+
+/** Every issue once, as someone comes across it. */
+export const flat = (groups: Array<ArrangedGroup>): Array<IssueSummary> => [
+  ...new Set(groups.flatMap((group) => group.issues)),
+];

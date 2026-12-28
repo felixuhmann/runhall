@@ -7,14 +7,15 @@ description: Launch a throwaway copy of the Runhall web app, drive it in a real 
 
 Automated checks come first. Then drive what changed the way a person would, using the [feature map](features/README.md).
 
-| Changed                                | Run                      | Proves                                                  |
-| -------------------------------------- | ------------------------ | ------------------------------------------------------- |
-| Role rules in `packages/shared`        | `pnpm run verify`        | Who may do what                                         |
-| Tables, policies or `inScope`          | `pnpm run test:db`       | One workspace cannot read or write another              |
-| API services, repositories or contract | `pnpm run test:db`       | Access, joining, ownership, password resets and races   |
-| The worker, its queue or its steps     | `pnpm run test:crashes`  | 50 runs of 40 steps while workers are killed            |
-| Screens or routing                     | `pnpm run test:e2e`      | The journeys in `e2e/` on a build, in real Chromium     |
-| `packages/computer` or `computer-*.ts` | `pnpm run test:computer` | Sleep, updates, Stop, limits and removal in real Docker |
+| Changed                                | Run                      | Proves                                                      |
+| -------------------------------------- | ------------------------ | ----------------------------------------------------------- |
+| Role rules in `packages/shared`        | `pnpm run verify`        | Who may do what                                             |
+| Tables, policies or `inScope`          | `pnpm run test:db`       | One workspace cannot read or write another                  |
+| API services, repositories or contract | `pnpm run test:db`       | Access, joining, ownership, password resets and races       |
+| The worker, its queue or its steps     | `pnpm run test:crashes`  | 50 runs of 40 steps while workers are killed                |
+| Screens or routing                     | `pnpm run test:e2e`      | The journeys in `e2e/` on a build, in real Chromium         |
+| How issues are listed                  | `pnpm run test:speed`    | 5,000 issues open and change in time. Run nothing beside it |
+| `packages/computer` or `computer-*.ts` | `pnpm run test:computer` | Sleep, updates, Stop, limits and removal in real Docker     |
 
 ## Launch
 

@@ -32,7 +32,9 @@ async function addMembers(
 async function workspace(ownerId: string) {
   const id = randomUUID();
   await inScope(db, { userId: ownerId, workspaceId: id }, async (tx) => {
-    await tx.workspace.create({ data: { id, name: "Same name", timeZone: "UTC", ownerId } });
+    await tx.workspace.create({
+      data: { id, name: "Same name", timeZone: "UTC", issuePrefix: "SAM", ownerId },
+    });
     await addMembers(tx, id, [{ userId: ownerId, role: "admin" }]);
   });
   return id;
@@ -68,6 +70,69 @@ const revision = (
   pageId: string,
   number: number,
 ) => ({ workspaceId, pageId, number, title: "Pay", body: "Salaries", authorId: userId });
+
+/** Adds an issue the way the API does. */
+async function issue(
+  scope: { userId: string; workspaceId: string },
+  { id = randomUUID(), assigneeId }: { id?: string; assigneeId?: string } = {},
+) {
+  const { workspaceId, userId } = scope;
+  await inScope(db, scope, async (tx) => {
+    const { last: number } = await tx.issueCounter.upsert({
+      where: { workspaceId },
+      create: { workspaceId, last: 1 },
+      update: { last: { increment: 1 } },
+    });
+    await tx.issue.createMany({
+      data: {
+        workspaceId,
+        id,
+        number,
+        revision: 1,
+        status: "todo",
+        priority: "none",
+        ...(assigneeId && { assigneeId }),
+      },
+    });
+    await tx.issueRevision.createMany({ data: issueText(scope, id, 1) });
+    await tx.workEvent.createMany({ data: issueEvent(workspaceId, id, userId) });
+    await tx.issueComment.createMany({ data: issueComment(workspaceId, id, userId) });
+    await tx.issueFollower.createMany({ data: issueFollower(workspaceId, id, userId) });
+  });
+  return id;
+}
+
+const issueText = (
+  { userId, workspaceId }: { userId: string; workspaceId: string },
+  issueId: string,
+  number: number,
+) => ({ workspaceId, issueId, number, title: "Pay", body: "Salaries", authorId: userId });
+
+const issueComment = (workspaceId: string, issueId: string, authorId: string) => ({
+  workspaceId,
+  issueId,
+  id: randomUUID(),
+  authorId,
+  body: "Paid?" as string | null,
+  named: [],
+  position: 1,
+});
+
+const issueFollower = (workspaceId: string, issueId: string, userId: string) => ({
+  workspaceId,
+  issueId,
+  userId,
+  following: true,
+  seen: 0,
+});
+
+const issueEvent = (workspaceId: string, issueId: string, actorId: string) => ({
+  workspaceId,
+  issueId,
+  actorId,
+  kind: "priority",
+  detail: { from: "low", to: "none" },
+});
 
 async function connection(tx: Transaction, workspaceId: string) {
   const [id, model] = [randomUUID(), "works"];
@@ -347,6 +412,7 @@ let forma: string;
 let juniper: string;
 let studio: string;
 let secret: string;
+let secretIssue: string;
 
 beforeAll(async () => {
   mira = await person();
@@ -362,6 +428,8 @@ beforeAll(async () => {
   });
   await page({ userId: jay, workspaceId: juniper });
   secret = await page({ userId: jay, workspaceId: juniper }, { readers: [jay] });
+  secretIssue = await issue({ userId: jay, workspaceId: juniper });
+  await labelOf({ userId: jay, workspaceId: juniper }, secretIssue);
   await unrestricted((tx) =>
     tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
   );
@@ -506,6 +574,7 @@ describe("a function that reads past the policies", () => {
       { name: "keep_meanings", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "passages_with", callers: ["company_app"] },
+      { name: "purge_expired_issues", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
@@ -1079,6 +1148,265 @@ describe("a page in Trash", () => {
     await expect(
       unrestricted((tx) => tx.pageRevision.count({ where: { pageId: parent } })),
     ).resolves.toBe(0);
+  });
+});
+
+const issueCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
+  inScope(db, scope, async (tx) => ({
+    issues: await tx.issue.count({ where: { id } }),
+    texts: await tx.issueRevision.count({ where: { issueId: id } }),
+    events: await tx.workEvent.count({ where: { issueId: id } }),
+    comments: await tx.issueComment.count({ where: { issueId: id } }),
+    followers: await tx.issueFollower.count({ where: { issueId: id } }),
+  }));
+
+const trashIssue = (issueId: string, days: number) =>
+  unrestricted((tx) =>
+    tx.issue.updateMany({ where: { id: issueId }, data: { trashedAt: daysAgo(days) } }),
+  );
+
+const storedOfIssue = (issueId: string) =>
+  unrestricted(async (tx) => [
+    await tx.issue.count({ where: { id: issueId } }),
+    await tx.issueRevision.count({ where: { issueId } }),
+    await tx.workEvent.count({ where: { issueId } }),
+    await tx.issueComment.count({ where: { issueId } }),
+    await tx.issueFollower.count({ where: { issueId } }),
+  ]);
+
+describe("an issue", () => {
+  const all = { issues: 1, texts: 1, events: 1, comments: 1, followers: 1 };
+  const none = { issues: 0, texts: 0, events: 0, comments: 0, followers: 0 };
+  let ana: string;
+
+  beforeAll(async () => {
+    ana = await person();
+    await inScope(db, inForma(mira), (tx) =>
+      addMembers(tx, forma, [{ userId: ana, role: "member" }]),
+    );
+  });
+
+  it("shows itself and all that belongs to it to everyone in its workspace, and to nobody else", async () => {
+    const id = await issue(inForma(mira));
+    const helpdesk = await publicAgent(inForma(mira));
+    await expect(issueCounts(inForma(ana), id)).resolves.toEqual(all);
+    await expect(
+      issueCounts({ workspaceId: forma, agentId: helpdesk, privateTo: null }, id),
+    ).resolves.toEqual(all);
+    await expect(issueCounts({ userId: jay, workspaceId: juniper }, id)).resolves.toEqual(none);
+    await expect(issueCounts(inForma(ana), secretIssue)).resolves.toEqual(none);
+  });
+
+  it("can have the ID and the number of one in another workspace, which stays hidden", async () => {
+    await issue(inForma(mira), { id: secretIssue });
+    await expect(issueCounts(inForma(ana), secretIssue)).resolves.toEqual(all);
+    await inScope(db, inForma(mira), (tx) =>
+      tx.issue.updateMany({ where: { id: secretIssue }, data: { status: "done" } }),
+    );
+    const { status } = await inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
+      tx.issue.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId: juniper, id: secretIssue } },
+      }),
+    );
+    expect(status).toBe("todo");
+  });
+
+  it("cannot be written into another workspace", async () => {
+    const elsewhere = { userId: mira, workspaceId: juniper };
+    for (const work of [
+      (tx: Transaction) => tx.issueCounter.createMany({ data: { workspaceId: juniper, last: 9 } }),
+      (tx: Transaction) =>
+        tx.issue.createMany({
+          data: {
+            workspaceId: juniper,
+            id: randomUUID(),
+            number: 99,
+            revision: 1,
+            status: "todo",
+            priority: "none",
+          },
+        }),
+      (tx: Transaction) =>
+        tx.issueRevision.createMany({ data: issueText(elsewhere, secretIssue, 2) }),
+      (tx: Transaction) =>
+        tx.workEvent.createMany({ data: issueEvent(juniper, secretIssue, mira) }),
+      (tx: Transaction) =>
+        tx.issueComment.createMany({ data: issueComment(juniper, secretIssue, mira) }),
+      (tx: Transaction) =>
+        tx.issueFollower.createMany({ data: issueFollower(juniper, secretIssue, mira) }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("names whoever wrote it and whoever changed it", async () => {
+    const id = await issue(inForma(ana));
+    for (const work of [
+      (tx: Transaction) => tx.issueRevision.createMany({ data: issueText(inForma(ana), id, 2) }),
+      (tx: Transaction) => tx.workEvent.createMany({ data: issueEvent(forma, id, ana) }),
+      (tx: Transaction) => tx.issueComment.createMany({ data: issueComment(forma, id, ana) }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("lets a person take back their own later texts only", async () => {
+    const id = await issue(inForma(ana));
+    await inScope(db, inForma(ana), async (tx) => {
+      await tx.issueRevision.createMany({
+        data: [2, 3].map((number) => issueText(inForma(ana), id, number)),
+      });
+      await tx.issue.updateMany({ where: { id }, data: { revision: 3 } });
+    });
+    const remove = (userId: string) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.issueRevision.deleteMany({ where: { issueId: id, number: { lt: 3 } } }),
+      );
+    await expect(remove(mira)).resolves.toEqual({ count: 0 });
+    await expect(remove(ana)).resolves.toEqual({ count: 1 });
+  });
+
+  it("keeps its number, its history and itself", async () => {
+    for (const work of [
+      (tx: Transaction) => tx.issue.updateMany({ data: { number: 1 } }),
+      (tx: Transaction) => tx.issue.deleteMany(),
+      (tx: Transaction) => tx.issueRevision.updateMany({ data: { body: "Rewritten" } }),
+      (tx: Transaction) => tx.workEvent.updateMany({ data: { kind: "status" } }),
+      (tx: Transaction) => tx.workEvent.deleteMany(),
+      (tx: Transaction) => tx.issueComment.updateMany({ data: { position: 9 } }),
+      (tx: Transaction) => tx.issueComment.updateMany({ data: { named: [] } }),
+      (tx: Transaction) => tx.issueComment.deleteMany(),
+      (tx: Transaction) => tx.issueFollower.deleteMany(),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/permission denied/u);
+    }
+  });
+
+  it("lets only its author change a comment, and nobody bring back a deleted one", async () => {
+    const id = await issue(inForma(ana));
+    const write = (userId: string, body: string | null) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.issueComment.updateMany({ where: { issueId: id }, data: { body } }),
+      );
+    await expect(write(mira, "Rewritten")).resolves.toEqual({ count: 0 });
+    await expect(write(ana, "Corrected")).resolves.toEqual({ count: 1 });
+    await expect(write(ana, null)).resolves.toEqual({ count: 1 });
+    await expect(write(ana, "Back again")).resolves.toEqual({ count: 0 });
+  });
+
+  it("lets everyone make someone follow it, and only them stop or read", async () => {
+    const id = await issue(inForma(mira));
+    await inScope(db, inForma(mira), (tx) =>
+      tx.issueFollower.createMany({ data: issueFollower(forma, id, ana) }),
+    );
+    const stop = (userId: string) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.issueFollower.updateMany({
+          where: { issueId: id, userId: ana },
+          data: { following: false },
+        }),
+      );
+    await expect(stop(mira)).resolves.toEqual({ count: 0 });
+    await expect(stop(ana)).resolves.toEqual({ count: 1 });
+  });
+
+  it("belongs to someone of its own workspace", async () => {
+    await expect(issue(inForma(mira), { assigneeId: jay })).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+  });
+
+  it("disappears 30 days after it went to Trash, and the purge takes all of it", async () => {
+    const id = await issue(inForma(mira));
+    const recent = await issue(inForma(mira));
+    await trashIssue(recent, 29.99);
+    await trashIssue(id, 30.01);
+    await expect(issueCounts(inForma(mira), recent)).resolves.toEqual(all);
+    await expect(issueCounts(inForma(mira), id)).resolves.toEqual(none);
+    await db.$queryRaw`SELECT purge_expired_issues()::text`;
+    await expect(storedOfIssue(id)).resolves.toEqual([0, 0, 0, 0, 0]);
+    await expect(storedOfIssue(recent)).resolves.toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("goes with its workspace, in one statement", async () => {
+    const gone = await workspace(mira);
+    const id = await issue({ userId: mira, workspaceId: gone }, { assigneeId: mira });
+    await inScope(db, { userId: mira, workspaceId: gone }, (tx) =>
+      tx.workspace.deleteMany({ where: { id: gone } }),
+    );
+    await expect(
+      unrestricted((tx) => tx.issue.count({ where: { workspaceId: gone, id } })),
+    ).resolves.toBe(0);
+  });
+});
+
+/** Adds a label and puts it on an issue. */
+async function labelOf(scope: { userId: string; workspaceId: string }, issueId: string) {
+  const { workspaceId } = scope;
+  const id = randomUUID();
+  await inScope(db, scope, async (tx) => {
+    await tx.label.createMany({ data: { workspaceId, id, name: id } });
+    await tx.issueLabel.createMany({ data: { workspaceId, issueId, labelId: id } });
+  });
+  return id;
+}
+
+const labelCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
+  inScope(db, scope, async (tx) => [
+    await tx.label.count({ where: { id } }),
+    await tx.issueLabel.count({ where: { labelId: id } }),
+  ]);
+
+describe("a label", () => {
+  it("shows itself and its issues to everyone in its workspace, and to nobody else", async () => {
+    const id = await labelOf(inForma(mira), await issue(inForma(mira)));
+    const helpdesk = await publicAgent(inForma(mira));
+    await expect(
+      labelCounts({ workspaceId: forma, agentId: helpdesk, privateTo: null }, id),
+    ).resolves.toEqual([1, 1]);
+    await expect(labelCounts({ userId: jay, workspaceId: juniper }, id)).resolves.toEqual([0, 0]);
+  });
+
+  it("cannot be written into another workspace, or put on an issue there", async () => {
+    const issueId = await issue(inForma(mira));
+    const labelId = await labelOf(inForma(mira), issueId);
+    const secretLabel = await labelOf({ userId: jay, workspaceId: juniper }, secretIssue);
+    for (const work of [
+      (tx: Transaction) =>
+        tx.label.createMany({ data: { workspaceId: juniper, id: randomUUID(), name: "Taken" } }),
+      (tx: Transaction) =>
+        tx.issueLabel.createMany({
+          data: { workspaceId: juniper, issueId: secretIssue, labelId: secretLabel },
+        }),
+      (tx: Transaction) =>
+        tx.issueLabel.createMany({ data: { workspaceId: forma, issueId: randomUUID(), labelId } }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/row-level security/u);
+    }
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.issueLabel.createMany({
+          data: { workspaceId: forma, issueId, labelId: secretLabel },
+        }),
+      ),
+    ).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    const changed = await inScope(db, inForma(mira), async (tx) => [
+      await tx.label.updateMany({ where: { id: secretLabel }, data: { name: "Taken" } }),
+      await tx.label.deleteMany({ where: { id: secretLabel } }),
+      await tx.issueLabel.deleteMany({ where: { labelId: secretLabel } }),
+    ]);
+    expect(changed).toEqual([{ count: 0 }, { count: 0 }, { count: 0 }]);
+  });
+
+  it("leaves an issue that is deleted, and its issues when it is deleted itself", async () => {
+    const [old, live] = [await issue(inForma(mira)), await issue(inForma(mira))];
+    const [first, second] = [await labelOf(inForma(mira), old), await labelOf(inForma(mira), live)];
+    await trashIssue(old, 30.01);
+    await expect(labelCounts(inForma(mira), first)).resolves.toEqual([1, 0]);
+    await db.$queryRaw`SELECT purge_expired_issues()::text`;
+    await inScope(db, inForma(mira), (tx) => tx.label.deleteMany({ where: { id: second } }));
+    await expect(
+      unrestricted((tx) => tx.issueLabel.count({ where: { labelId: { in: [first, second] } } })),
+    ).resolves.toBe(0);
+    await expect(labelCounts(inForma(mira), first)).resolves.toEqual([1, 0]);
   });
 });
 

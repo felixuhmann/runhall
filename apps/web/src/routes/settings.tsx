@@ -11,6 +11,7 @@ import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
+import { useLeaving } from "@/components/issues/leaving";
 import { Screen } from "@/components/screen";
 import { TimeZonePicker } from "@/components/time-zone";
 import { Button } from "@/components/ui/button";
@@ -54,10 +55,10 @@ function WorkspaceDetails() {
   const edit = useChange(workspace.id, (input: z.infer<typeof editWorkspaceInput>) =>
     call(endpoints.editWorkspace, { workspaceId: workspace.id }, input),
   );
-  const { name, timeZone, owner, lastEdit } = workspace;
+  const { name, timeZone, issuePrefix, owner, lastEdit } = workspace;
   const form = useForm({
     resolver: zodResolver(editWorkspaceInput),
-    values: { name, timeZone },
+    values: { name, timeZone, issuePrefix },
     resetOptions: { keepDirtyValues: true },
   });
   const { errors } = form.formState;
@@ -69,7 +70,11 @@ function WorkspaceDetails() {
           edit.mutate(input, {
             onSuccess: (saved) => {
               client.setQueryData(workspaceQuery(workspace.id).queryKey, saved);
-              form.reset({ name: saved.name, timeZone: saved.timeZone });
+              form.reset({
+                name: saved.name,
+                timeZone: saved.timeZone,
+                issuePrefix: saved.issuePrefix,
+              });
               toast.success("Changes saved.");
             },
           });
@@ -102,6 +107,28 @@ function WorkspaceDetails() {
                     name="timeZone"
                     render={({ field: { value, onChange } }) => (
                       <TimeZonePicker {...control} value={value} onChange={onChange} />
+                    )}
+                  />
+                )}
+              </FormField>
+              <FormField
+                label="Issue prefix"
+                hint={`Issues are numbered ${issuePrefix}-1, ${issuePrefix}-2 and so on. Links stay the same when you change it.`}
+                error={errors.issuePrefix?.message}
+              >
+                {(control) => (
+                  <Controller
+                    control={form.control}
+                    name="issuePrefix"
+                    render={({ field }) => (
+                      <Input
+                        {...control}
+                        {...field}
+                        autoComplete="off"
+                        onChange={({ target }) => {
+                          field.onChange(target.value.toUpperCase());
+                        }}
+                      />
                     )}
                   />
                 )}
@@ -143,6 +170,7 @@ function DangerZone() {
     mutationFn: () => call(endpoints.deleteWorkspace, { workspaceId: workspace.id }, null),
     ...settle,
   });
+  const { sentence, ...count } = useLeaving("You are", me.user.id, open === "leave");
   const close = () => {
     setOpen(null);
   };
@@ -206,7 +234,8 @@ function DangerZone() {
         onOpenChange={close}
         icon={LogOut}
         title={`Leave ${workspace.name}?`}
-        body="You lose access right away. Threads that only you could read are deleted, and shared threads stay. Agents you shared stay with whoever has them. You need a new invitation to return."
+        body={`You lose access right away. Threads that only you could read are deleted, and shared threads stay. Agents you shared stay with whoever has them. You need a new invitation to return.${sentence}`}
+        {...count}
         action="Leave workspace"
         mutation={leave}
         onDone={done}

@@ -5,6 +5,7 @@ import { lazy, useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
+import { LeaveBlocker } from "@/components/leave-guard";
 import { localTimeZone } from "@/components/time-zone";
 import { call } from "@/lib/api";
 import { accountPath, useAccountSearch } from "@/lib/next";
@@ -12,8 +13,10 @@ import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { AgentNote } from "@/routes/agent-note";
 import { AgentSettings } from "@/routes/agent-settings";
 import { AgentsFrame, AllAgents } from "@/routes/agents";
-import { InboxScreen, NewsScreen, RequestScreen, Welcome } from "@/routes/inbox";
+import { InboxScreen, IssueNewsScreen, NewsScreen, RequestScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
+import { IssueScreen } from "@/routes/issue";
+import { IssuesScreen } from "@/routes/issues";
 import { Join } from "@/routes/join";
 import { McpServers } from "@/routes/mcp-servers";
 import { Models } from "@/routes/models";
@@ -53,9 +56,12 @@ export function App() {
     }
   }, [userId]);
   return (
-    <Loaded query={query} frame={(state) => <AccountFrame me={null}>{state}</AccountFrame>}>
-      {(me) => <Screens key={me?.user.id} me={me} />}
-    </Loaded>
+    <>
+      <LeaveBlocker />
+      <Loaded query={query} frame={(state) => <AccountFrame me={null}>{state}</AccountFrame>}>
+        {(me) => <Screens key={me?.user.id} me={me} />}
+      </Loaded>
+    </>
   );
 }
 
@@ -90,6 +96,11 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<InboxScreen />} />
             <Route path="requests/:requestId" element={<RequestScreen />} />
             <Route path="news/:conversationId" element={<NewsScreen />} />
+            <Route path="issues/:number" element={<IssueNewsScreen />} />
+          </Route>
+          <Route path="issues">
+            <Route index element={<IssuesScreen />} />
+            <Route path=":number" element={<IssueScreen />} />
           </Route>
           <Route path="settings">
             <Route index element={<GeneralSettings />} />

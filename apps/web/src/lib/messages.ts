@@ -43,6 +43,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   seats_full: "Every seat is taken. Remove a teammate or revoke an invitation first.",
   role_exists: "Another role already has this name.",
   role_held: "An agent still has this role. Take the role from the agent first.",
+  label_exists: "Another label already has this name.",
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   request_open: "A request is still open in this thread. Answer it first.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
@@ -179,10 +180,12 @@ export const explainAdded = (error: unknown): string =>
     : explain(error);
 
 /** What went wrong with a draft that is still on screen. */
-export function explainPage(error: unknown): string {
+export function explainText(error: unknown, what: "page" | "issue"): string {
   switch (codeOf(error)) {
     case "not_found":
-      return "This page is no longer available to you. Copy your text before you leave.";
+      return what === "page"
+        ? "This page is no longer available to you. Copy your text before you leave."
+        : "Someone moved this issue to Trash. Restore it to save your text, or copy it before you leave.";
     case "invalid":
       return "This was not saved. The text has characters that cannot be stored.";
     default:

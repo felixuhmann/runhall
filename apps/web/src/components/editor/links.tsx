@@ -18,7 +18,7 @@ import {
 import { useShell } from "@/hooks/use-shell";
 import { addressFrom, isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { pagesQuery } from "@/lib/queries";
-import type { Session } from "./commands.ts";
+import type { TextSession } from "./commands.ts";
 import { attributesOf, pageLink } from "./schema.ts";
 import { elementAt } from "./view.ts";
 
@@ -42,9 +42,9 @@ export function LinkDialog({
   except,
   onClose,
 }: {
-  session: Session;
+  session: TextSession;
   /** The page being written, which needs no link to itself. */
-  except: string;
+  except?: string;
   onClose: () => void;
 }) {
   const { workspace } = useShell();
@@ -153,7 +153,7 @@ export function LinkCard({
   session,
   onOpen,
 }: {
-  session: Session;
+  session: TextSession;
   onOpen: (href: string) => void;
 }) {
   const { editor, open } = session;

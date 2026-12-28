@@ -3,10 +3,13 @@ import type { Prisma, Scope, Transaction } from "@company/db";
 import type { WorkspaceEvent } from "../domain/events.ts";
 import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
+import { commentRecords } from "./comment-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
 import { connectionRecords } from "./connection-records.ts";
 import { computerRecords } from "./computer-records.ts";
 import { fileRecords } from "./file-records.ts";
+import { issueRecords } from "./issue-records.ts";
+import { labelRecords } from "./label-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
@@ -82,6 +85,9 @@ export function workspaceRecords(
   const skills = skillRecords(tx, workspaceId);
   return {
     pages: pageRecords(tx, workspaceId),
+    issues: issueRecords(tx, workspaceId),
+    labels: labelRecords(tx, workspaceId),
+    comments: commentRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     connections,
     models: modelRecords(tx, workspaceId),
@@ -146,6 +152,7 @@ export function workspaceRecords(
           id: true,
           name: true,
           timeZone: true,
+          issuePrefix: true,
           ownerId: true,
           owner: { select: { user: { select: { name: true } } } },
         },
@@ -161,7 +168,7 @@ export function workspaceRecords(
     /** Returns false when the ID is taken. */
     create: async (
       ownerId: string,
-      workspace: Pick<Prisma.WorkspaceCreateManyInput, "name" | "timeZone">,
+      workspace: Pick<Prisma.WorkspaceCreateManyInput, "name" | "timeZone" | "issuePrefix">,
     ) => {
       const { count } = await tx.workspace.createMany({
         data: { id: workspaceId, ownerId, ...workspace },
@@ -170,7 +177,7 @@ export function workspaceRecords(
       return count === 1;
     },
 
-    edit: (values: { name?: string; timeZone?: string; ownerId?: string }) =>
+    edit: (values: { name?: string; timeZone?: string; issuePrefix?: string; ownerId?: string }) =>
       tx.workspace.updateMany({ where: { id: workspaceId }, data: values }),
 
     /** Takes everything in the workspace with it. */

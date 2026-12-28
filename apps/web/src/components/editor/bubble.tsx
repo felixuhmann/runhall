@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { ChevronDown, Columns3, Rows3, Sparkles } from "lucide-react";
+import { ChevronDown, Columns3, Rows3 } from "lucide-react";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd } from "@/components/ui/kbd";
-import { AskAi } from "./ask-ai.tsx";
 import { COMMANDS } from "./commands.ts";
-import type { EditorCommand, Session } from "./commands.ts";
-import { keyText } from "./keys.tsx";
-import { rangeIn } from "./passage.ts";
+import type { TextCommand, TextSession } from "./commands.ts";
 import { Bar, BarSeparator, CommandButton } from "./toolbar.tsx";
 import { elementAt } from "./view.ts";
 
@@ -33,10 +29,10 @@ function CommandMenu({
   commands,
   children,
 }: {
-  session: Session;
+  session: TextSession;
   label: string;
   /** Groups of items, with a line between them. */
-  commands: Array<Array<EditorCommand>>;
+  commands: Array<Array<TextCommand>>;
   children: ReactNode;
 }) {
   return (
@@ -83,7 +79,7 @@ function CommandMenu({
   );
 }
 
-const styles: Array<Array<EditorCommand>> = [
+const styles: Array<Array<TextCommand>> = [
   [COMMANDS.text, COMMANDS.heading1, COMMANDS.heading2, COMMANDS.heading3],
   [COMMANDS.bulletList, COMMANDS.orderedList, COMMANDS.taskList],
   [COMMANDS.quote, COMMANDS.callout, COMMANDS.codeBlock],
@@ -98,26 +94,23 @@ function hasWords({ state }: Editor) {
   );
 }
 
-const SELECTION_MENU = "selection-menu";
+export const SELECTION_MENU = "selection-menu";
 
 export function SelectionMenu({
   session,
-  pageId,
-  isAsking,
-  onClose,
+  before,
+  instead,
 }: {
-  session: Session;
-  pageId: string;
-  /** Whether AI changes the selection instead of a command. */
-  isAsking: boolean;
-  onClose: () => void;
+  session: TextSession;
+  before?: ReactNode;
+  /** Takes the place of the commands. */
+  instead?: ReactNode;
 }) {
   const { editor } = session;
-  const { style, isInTable, canAsk } = useEditorState({
+  const { style, isInTable } = useEditorState({
     editor,
     selector: ({ editor: now }) => ({
       isInTable: now.isActive("table"),
-      canAsk: rangeIn(now.state) !== null,
       style:
         styles.flat().find(({ isActive }) => isActive?.({ ...session, editor: now }))?.label ??
         "Style",
@@ -130,33 +123,12 @@ export function SelectionMenu({
       pluginKey={SELECTION_MENU}
       updateDelay={150}
       shouldShow={shouldShow}
-      options={isAsking ? below : above}
+      options={instead ? below : above}
       className={look}
     >
-      {isAsking ? (
-        <AskAi session={session} pageId={pageId} menu={SELECTION_MENU} onClose={onClose} />
-      ) : (
+      {instead ?? (
         <Bar label="Selection">
-          {canAsk ? (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1.5 px-2"
-                title={COMMANDS.askAi.label}
-                onClick={() => {
-                  COMMANDS.askAi.run(session);
-                }}
-              >
-                <Sparkles aria-hidden />
-                Ask AI
-                <Kbd aria-hidden className="max-sm:hidden">
-                  {keyText("Mod-.")}
-                </Kbd>
-              </Button>
-              <BarSeparator />
-            </>
-          ) : null}
+          {before}
           {isInTable ? null : (
             <>
               <CommandMenu session={session} label="Change block type" commands={styles}>
@@ -176,18 +148,18 @@ export function SelectionMenu({
   );
 }
 
-const rows: Array<Array<EditorCommand>> = [
+const rows: Array<Array<TextCommand>> = [
   [COMMANDS.rowAbove, COMMANDS.rowBelow],
   [COMMANDS.deleteRow],
 ];
-const columns: Array<Array<EditorCommand>> = [
+const columns: Array<Array<TextCommand>> = [
   [COMMANDS.columnLeft, COMMANDS.columnRight],
   [COMMANDS.sortUp, COMMANDS.sortDown],
   [COMMANDS.deleteColumn],
 ];
 
 /** Stands above the table at the caret. */
-export function TableMenu({ session }: { session: Session }) {
+export function TableMenu({ session }: { session: TextSession }) {
   const { editor } = session;
   const shouldShow = useCallback(() => editor.isActive("table"), [editor]);
   const table = useCallback(() => {

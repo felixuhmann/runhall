@@ -20,22 +20,25 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Connections lists skills, MCP servers and plugins.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Issues leads to My issues, Active, Backlog and All, each with its count, and to Trash. A view keeps the layout, the grouping and the order of the one before, and lets go of its filters. Connections lists skills, MCP servers and plugins.
 - **The threads** stand on the right of everything in Agents, those of the open agent or of all. An active one has three lines, as in T3 Code: its agent and how long ago or what goes on, its name, and who sees it with the icon of its model. People and the names of its owners mean shared, a lock means Only me. Snooze, Settle and a `…` menu take the place of the time under the pointer and by keyboard. On a touch screen Settle and `…` always show, and `…` has Snooze. Snoozed and Settled are closed groups with one line for each thread. The newest activity comes first, but every row stays where it is while someone points at the list or moves through it. The place of one that leaves stays empty until then, and a new one waits while someone is in Snoozed or Settled. An open thread that is older than the loaded ones stands at the end. A thread opened from All agents has an address of its own, `agents/threads/:conversationId`, and **Open agent** leads to the same thread with its agent.
 - **An edge** in `components/shell/panel-edge.tsx` resizes both and the [computer](README.md#computers-of-agents), by dragging or with the arrow keys. `lib/panel.ts` keeps the width of each and whether it is hidden in the browser. About 400 pixels stay for the chat. When there is less room, a panel shows narrower than someone made it, and gets its own width back in a wider window. Opening the computer folds the threads, and closing it brings them back. Until then, **Show threads** opens them over the screen. Without room for the chat and the computer, and below 768 pixels, the computer stands over the window. Below 1024 pixels **Threads** in the bar opens the threads over the screen, and All agents shows them in the middle.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/conversations.ts` turns it into messages.
-- **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
+- **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. An [issue](README.md#issues) uses the same editor with fewer tools. Command or Control, Shift and P lists every command.
 
-| What a person needs    | Where it always is                                                                     |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K |
-| Where they are         | The bar at the top, left. A page shows the pages above it                              |
-| The main action        | The bar at the top, right                                                              |
-| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first        |
-| Adding something small | A dialog, such as an invitation or a model connection. A page has a screen of its own  |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it              |
+| What a person needs    | Where it always is                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K          |
+| Where they are         | The bar at the top, left. A page shows the pages above it                                       |
+| The main action        | The bar at the top, right                                                                       |
+| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                 |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                 |
+| Adding something small | A dialog, such as an invitation, an issue or a model connection. A page has a screen of its own |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it                       |
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
+
+Each form names what is not saved in it with a `LeaveGuard`. One `LeaveBlocker` above all screens holds back links, Back and closing the window. It saves what saves itself and asks once about the rest, also about what stands behind an open dialog. Closing a dialog asks only about its own words.
 
 ## Foundation
 
@@ -96,6 +99,50 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 **Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and an hourly job deletes the rows. Child pages stay where they are.
 
 **Pages are found by words and by meaning.** [Search](README.md#search) describes how, for pages and threads.
+
+## Issues
+
+The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. The first three of its nine steps are built: issues with a status, a priority, an assignee, a due day and labels, their activity and Trash, shown as a list or a board with filters, and comments with news in the [inbox](README.md#inbox). Everyone in the workspace sees and changes every issue.
+
+```mermaid
+flowchart LR
+    B[Browser] -->|"every 5 s: what changed since the cursor?"| L[List of issues]
+    L -->|changed issues, IDs in Trash, next cursor| B
+    B -->|"priority: from None to High"| C{Is it still None?}
+    C -->|yes| S[Save it with a line in the activity]
+    C -->|already High| D[Nothing to do]
+    C -->|someone chose another| R[Refuse, and show what they chose]
+```
+
+**A number belongs to the workspace.** `issue_counter` holds the last one. Creating an issue locks that row until it is saved, so numbers have no gaps and never repeat. The browser chooses the ID, so a repeated request finds the issue it already made. An address holds only the number, `/issues/12`. Admins can change the prefix in Settings, and every link still opens.
+
+**A property is saved alone, and a change names the value the person saw.** Changing the priority never touches the due day someone else sets at that moment. If the same property has another value by now, nothing is saved. The screen shows that value and who chose it, and never tries again by itself. A menu keeps the value it opened with, also when a newer one arrives while it is open. When the person has gone on to another issue by then, a toast names the issue and says the same.
+
+**Title and text work like a page.** They are revisions with the same ten minutes, and a save names the revision it began from. Both screens share the saving, the notice about a newer version and the editor. When something newer arrived while a change was on its way, the answer to that change is not shown and the screen loads again. That goes for a page or an issue that went to Trash meanwhile too. In an issue the editor leaves out the toolbar, Ask AI, suggestions, new pages and relations.
+
+**The activity is read, not written twice.** `work_event` holds each change of a property and each move to Trash and back, in the transaction that makes it. Creating an issue and changing its text come from the revisions.
+
+**Comments stand between the changes, in the order of time.** A comment has replies one level deep, which stand below it. It is Markdown and names a teammate as `<person:ID>`, so a new name shows everywhere. `@` in the box offers teammates, and of two with one name it writes the email too. Only its author changes or deletes a comment. A change shows **Edited** and is no news. The comment keeps whom it named when it was written in `named`, and they hear of it whatever the words say later. A deleted comment loses its words, and its place stays only while it has replies. The browser chooses the ID, so sending again after an error makes no second one. Changed words are always another comment. So someone who corrects a comment after a lost answer can have two, sees both and deletes one, and nobody loses words they have read. Words that are not sent stay in their box, and leaving asks first.
+
+**Following decides who hears more.** Whoever creates an issue, is assigned, comments or is mentioned follows it from then on. **Follow** and **Following** beside the activity change that, and nothing but **Follow** brings back someone who stopped. Followers hear of comments and of closing. An assignment and a mention always reach the person they are for, and nobody hears of what they did themselves. A card dropped on someone is an assignment too. A comment changes nothing in a list, on the board or in a filter.
+
+**News have a number, not a time.** Under the lock of the issue, `issue.news` goes up by one for each comment, assignment and closing, and the item keeps that number. `issue_follower.seen` holds the number up to which someone has seen them. So a comment that waited for another one is never missed. An issue comes with its number from the same moment of the database, and a visible window sends exactly that one back.
+
+**The list asks only for what changed.** The browser loads the short form of all issues once. After that it sends the cursor of its last answer every five seconds. The cursor is a transaction ID and not a time, because a transaction can commit long after it began. A trigger writes the ID of the transaction to every changed issue, and the next cursor is the oldest one still open. So a slow save is never missed, and an issue that comes twice replaces itself. After a day the browser loads everything again. The lists, their counts and the previous and next issue all come from this one result. A renamed person changes no issue, so the names of members come from the list of people.
+
+**One function decides what a list shows.** `arrange` in `packages/shared/src/issue-filter.ts` filters, groups and orders the short forms. The list, the board, the counts and the previous and next issue all use its result, and agents will too. `matchesAll` is its check of the filters alone, and `namesIn` holds what people and labels are called. A view is a filter like those a person adds, and an issue has to fit both. An issue that someone adds starts with what the filter of the view asks for. `me` stays `me` in the address, so a link means the same for everyone. Overdue and Due this week count days in the time zone of the workspace. The address holds the view, the filters, the grouping, the order and the layout. What is not in it is as usual, and a word it does not know is left out.
+
+**A label is part of the short form as an ID.** The names come with every answer, always all of them, so a renamed label changes no issue. Adding and removing a label writes a line in the activity with the name it had then. Two people who add different labels both succeed. Moving a card from one label to another replaces only that one. Renaming and deleting a label lock the workspace. Deleting takes it off every issue in the same transaction. The trigger sees only changes of the issue row, so `touch` in `issue-records.ts` names the issues whose short form changed without it.
+
+**The order by hand is text.** `position` holds digits and is compared as text, so there is always room between two issues, also when two people drop into the same gap at once. Without one an issue stands by its number, the newest first. A dragged card lands above the next one whose middle is further down, so the space between two cards counts too. On the header of a column it goes to the top. The last person to place an issue wins, and that writes no line. A drop into another group sends the place together with the change, and both are saved or neither.
+
+**Nothing moves before the server has answered.** A dropped card stays grey where it was. Several issues are changed one by one, each with the value the person saw. Afterwards only those that someone else changed stay selected, and a toast that stays open names what happened to each. A change that got no answer is sent once more, because one that was saved already counts as saved. A refusal is never sent again. An issue that leaves the list is no longer selected. While someone puts on labels, everything stays selected. A list, a key and the screen of an issue all send a change with `useIssueEdits`. `changes` in `change-dialog.tsx` names what a menu, a key and the bar of a selection can change.
+
+**Only some rows are drawn.** A list begins with 100 and a column with 50. More follow when the end comes near, with **Show more** or as `J` moves on. Counts are always of everything. `pnpm run test:speed` measures it with 5,000 issues.
+
+**Who leaves loses open issues only.** Removing someone clears them from every open issue, also in Trash, with a line in the activity that says why. A closed issue keeps the name. Opening it again clears it. The question before removing or leaving counts them when it opens, and nobody can go ahead before the number is known. Those in Trash are not in it. Assigning and removing take turns under the lock of the workspace.
+
+**Trash works as for pages.** An issue there leaves the lists and the counts at once. Its address says so and offers to restore it. Moving one there saves its text first, and it stays when that fails. Whoever still has unsaved text in it can restore it from there. After 30 days no query returns it, and the hourly job deletes it.
 
 ## Search
 
@@ -604,9 +651,10 @@ flowchart LR
     R[Open cards] --> W[Waiting for you, oldest first]
     F[Results an agent flagged] --> N[News, newest first]
     P[Paused work] --> N
+    I[Comments, mentions, assignments and closed issues] --> N
     W -->|decide, here or in the chat| X[Gone for every owner]
     W -->|Later| S[Back when the snooze ends]
-    N -->|thread was open, or Mark as read| Y[Gone for this person, up to what they saw]
+    N -->|thread or issue was open, or Mark as read| Y[Gone for this person, up to what they saw]
 ```
 
 **The inbox is a query, not a copy.** One statement in `inbox-records.ts` reads the open rows of `request`, the paused runs and the results of `flag_result` in `event`. So a card that someone decides in the chat is gone from every inbox at once, and nothing has to be kept in step. The transaction sees one moment of the database, so a card that is decided while the list loads is either open in it or absent.
@@ -618,6 +666,8 @@ flowchart LR
 **Later is the snooze of the thread.** It counts for everyone in it, takes all entries of the thread along and brings them back at the chosen time. There is no second kind of putting off. The thread is always the one where the person asked. Someone who cannot open that one has the card without **Later**.
 
 **News need no answer.** An agent flags a result with one line of at most 140 characters, and the last one of each answer counts. The tool has no rule, because it only reaches people who can read the thread anyway. In a task it does nothing, because the answer goes back to the agent that asked. Every paused run below a thread is an item of its own, where the person asked, with its reason, the agent that is stuck and the time in `run.paused_at`. News go for a person once they had the thread open, and for everyone once a person settles it. `conversation.news_until` keeps that when new words bring the thread back, and Undo takes it back. A thread that its own agent settles stays in the news, so an agent can finish quietly and still be read. The list has the 50 newest threads.
+
+**News of issues are a second list.** The query for threads is unchanged. `comment-records.ts` reads what is new for this person in the 50 issues where something happened last, and the browser puts both lists in one order by time. An entry shows who did what, with **Open issue**, **Mark as read** and **Next**. There is no **Later**, because an issue has no snooze. News leave with an issue that goes to Trash and return with it. [Issues](README.md#issues) says who hears of what.
 
 **Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, for the inbox and the lists of threads. Partial indexes find open cards, paused runs and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful and for no thread that anyone has read.
 

@@ -58,11 +58,29 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       files: [{ path: LONG + ".md", content: "", isExecutable: false }],
     },
   );
+  await callApi(
+    page,
+    endpoints.createIssue,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: crypto.randomUUID(),
+      title: LONG,
+      body: LONG,
+      status: "in_progress",
+      priority: "urgent",
+      assigneeId: null,
+      dueOn: "2031-03-05",
+      labelIds: [],
+    },
+  );
   const screens = {
     "/workspaces": "Your workspaces",
     "/workspaces/new": "Create workspace",
     [workspace + "/welcome"]: "Welcome to " + LONG,
     [workspace + "/inbox"]: "Inbox",
+    [workspace + "/issues"]: "Active",
+    [workspace + "/issues/1"]: "WWW-1",
+    [workspace + "/issues?view=trash"]: "Trash",
     [workspace + "/settings"]: "General",
     [workspace + "/settings/installation"]: "This item is unavailable",
     [workspace + "/settings/models"]: "Models",

@@ -172,7 +172,7 @@ The copy holds the messages and their authors. It leaves out tool calls, files y
 
 ## Implementation
 
-Seven PRs against `main` at `20d2d433`. No prerequisites outside this plan.
+Seven PRs against `main` at `58d4d88f`. No prerequisites outside this plan.
 
 ```mermaid
 flowchart LR

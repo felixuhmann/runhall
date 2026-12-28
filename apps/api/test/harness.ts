@@ -591,6 +591,29 @@ export function stored(workspaceId: string) {
       orderBy: { createdAt: "asc" },
     }),
     pages: await tx.page.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    issues: await tx.issue.findMany({ where: { workspaceId }, orderBy: { number: "asc" } }),
+    issueRevisions: await tx.issueRevision.findMany({
+      where: { workspaceId },
+      orderBy: [{ issueId: "asc" }, { number: "asc" }],
+    }),
+    workEvents: await tx.workEvent.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "asc" },
+    }),
+    labels: await tx.label.findMany({
+      where: { workspaceId },
+      include: { issues: true },
+      orderBy: { id: "asc" },
+    }),
+    comments: await tx.issueComment.findMany({
+      where: { workspaceId },
+      orderBy: [{ issueId: "asc" }, { position: "asc" }],
+    }),
+    followers: await tx.issueFollower.findMany({
+      where: { workspaceId },
+      orderBy: [{ issueId: "asc" }, { userId: "asc" }],
+    }),
+    issueCounter: await tx.issueCounter.findUnique({ where: { workspaceId } }),
     skills: await tx.skill.findMany({
       where: { workspaceId },
       include: { versions: { orderBy: { number: "asc" }, include: { files: true } } },

@@ -1,0 +1,84 @@
+# Issues
+
+An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees and changes every issue. It has a title, a text, a status, a priority, an assignee, a due day and labels, and it shows what happened to it.
+
+## Sub-features
+
+- `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices. `Open` in the notice keeps the list it was added in, if it is there.
+- `views` are My issues, Active, Backlog and All, each with its count.
+- `shown` is a list or a board, filtered, grouped by status, priority, assignee or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
+- `labels` are the same for the whole workspace. Anyone creates, renames and deletes them.
+- `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
+- `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
+- `keys` are `C` `J` `K` `X` `S` `P` `A` `L` `I` `F` `V` and Escape in a list, and `C` `J` `K` `S` `P` `A` `L` `I` on an issue.
+- `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
+- `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
+- `activity` lists every change with its author and time.
+- `comments` stand between the changes, with replies one level deep. `@` mentions a teammate. Only the author changes or deletes one.
+- `following` decides who hears of comments and closing in the [inbox](inbox.md). An assignment and a mention reach a person anyway.
+- `neighbours` go to the previous and next issue of the list someone came from.
+- `trash` saves the text, takes an issue away for up to 30 days and restores it.
+- `prefix` changes the letters before all numbers. Links stay the same.
+- `leaving` counts the open issues of whoever goes, then clears them there.
+
+## How to get to it (user POV)
+
+- Choose `Issues` in the sidebar, then a view. `Trash` is at the bottom.
+- `New issue` is at the top. `+` beside a group adds one with its value.
+- `Filter`, `Group`, `Order` and `List` or `Board` stand above the issues. On a phone they are icons.
+- Point at an issue for its checkbox and its `…` menu. On a touch screen both always show.
+- Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
+- `Copy link` and `…` with `Move to Trash` are at the top of an issue.
+- The box for a comment stands below the activity, `Follow` or `Following` above it on the right. `Reply` stands below a comment, `Edit` and `Delete` in the `…` beside your own.
+- An admin changes `Issue prefix` in `Settings`, then `General`.
+
+## Driving it with verify-app
+
+Preconditions:
+
+- Mira and Ana are signed in, as [Members](members.md) leaves them.
+
+```sh
+set_property() { # person, property, choice
+  app as "$1" click "getByRole('button', { name: /^$2: / })"
+  app as "$1" click "getByRole('menuitemradio', { name: '$3', exact: true })"
+}
+```
+
+- **A team for two.** Run `create_workspace mira "Forma Issues"`, `WORK=$(workspace_of mira)` and `invite mira "$WORK" "$ANA"`. Open the newest link of `app link "$ANA" <n>` as Ana and choose `Accept invitation`.
+- **Create.** Run `app as mira goto "$WORK/issues"`, `app as mira click "getByRole('button', { name: 'New issue', exact: true })"`, `app as mira fill "getByLabel('Title')" "Fix the invoice"` and `app as mira click "getByRole('button', { name: 'Create issue' })"`. `app see mira "FOR-1 created"` finds the notice, and the issue stands under `To do`.
+- **Second view.** Run `app as ana goto "$WORK/issues/1"`. `app see ana "Mira Klein created this issue"` finds the activity.
+- **Change.** Run `app as mira goto "$WORK/issues/1"` and `set_property mira Status "In progress"`. `app see ana "Mira Klein moved it from To do to In progress"` finds it within 5 seconds, without a reload.
+- **Same property.** Open the menu as Ana with `app as ana click "getByRole('button', { name: /^Priority: / })"`. Run `set_property mira Priority High`, then `app as ana click "getByRole('menuitemradio', { name: 'Low', exact: true })"`. `app see ana "Mira Klein set priority to High. Your change was not saved."` finds the refusal, and the priority is High for both.
+- **Label.** Run `app as mira click "getByRole('button', { name: /^Labels: / })"`, `app as mira fill "getByPlaceholder('Find or create a label…')" "Bug"` and `app as mira click "getByRole('option', { name: 'Create label “Bug”' })"`. `app see ana "Mira Klein added the label Bug"` finds it. Close the menu with `app as mira press Escape`.
+- **Board.** Run `app as ana goto "$WORK/issues?view=all&group=status&layout=board&priority=high"`. `app see ana "Priority: High"` finds the filter. Run `app as ana reload`. The board still shows only FOR-1, in `In progress`.
+- **Move.** Run `choose ana "Actions for FOR-1" "Status…"`, `app as ana fill "getByRole('combobox')" "In review"` and `app as ana press Enter`. `app see mira "Ana Rivera moved it from In progress to In review"` finds it. Drag the card back with `app as ana drag "getByRole('main').getByRole('listitem').filter({ hasText: 'FOR-1' })" "getByRole('region', { name: 'In progress' })"`.
+- **Keys.** Run `app as ana press j`, `app as ana press x` and `app see ana "1 selected"`. Run `app as ana press Escape`, `app as ana press v` for the list and `app as ana press v` for the board.
+- **Write.** Run `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "The total is wrong."` and `app as mira press ControlOrMeta+s`. `app see ana "The total is wrong."` finds it.
+- **Mention.** Run `app as mira click "getByRole('textbox', { name: 'Comment', exact: true })"`, `app as mira type "Can you look, @an"` and `app see mira "$ANA"`. Then `app as mira press Enter`, `app as mira type "today?"` and `app as mira press ControlOrMeta+Enter`. `app see ana "today?"` finds it in the issue. The [inbox](inbox.md) of Ana has it only while she looks at something else.
+- **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
+- **Unsent words.** `pnpm run test:e2e comments.spec.ts` proves that they survive a lost answer, a deleted comment, Trash and leaving.
+- **Prefix.** Run `app as mira goto "$WORK/settings"`, `app as mira fill "getByLabel('Issue prefix')" "FRM"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. After `app as ana goto "$WORK/issues/1"`, `app see ana "FRM-1"` finds the new number at the same address.
+- **Trash.** Run `choose ana "More actions" "Move to Trash"` and `confirm ana "Move to Trash"`. After `app as mira goto "$WORK/issues/1"`, `app see mira "FRM-1 is in Trash"` finds it. Run `app as mira click "getByRole('button', { name: 'Restore FRM-1' })"`. `app see mira "The total is wrong."` finds the same issue.
+- **Leaving.** Run `set_property mira Assignee "Ana Rivera"`, `app as mira goto "$WORK/settings/members"` and `choose mira "Actions for Ana Rivera" "Remove"`. `app see mira "Ana Rivera is assigned 1 open issue."` finds the question. Run `confirm mira "Remove member"` and `app as mira goto "$WORK/issues/1"`. `app see mira "Ana Rivera left the workspace, so this issue has no assignee"` finds the reason.
+- **Outsider.** Run `app as ana goto "$WORK/issues/1"`. `app see ana "This item is unavailable"` finds the refusal.
+- **Proof.** Run `app proof mira issues/left` and `app proof ana issues/outsider`.
+
+## Gotchas
+
+- An issue with two labels stands in both groups and counts once in `3 of 11`. With several labels it cannot be dragged to `No label`.
+- An issue that leaves the list, such as by a filter, is no longer selected, also when it comes back.
+- A label that someone deletes goes from a new issue that is still being written.
+- With an order other than By hand, a drop inside the same group does nothing.
+- A long list draws 100 issues and a column 50. Scroll or press `Show more` for the rest.
+- Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
+- After a lost answer, the same words make one comment and changed words make another one.
+- Of two teammates with one name, the box writes both with their email, and the comment shows only the name.
+- A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
+- An address names an issue by its number alone. `Copy link` leaves out the view.
+- `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
+- A closed issue keeps an assignee who left. Reopening it clears them.
+- An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
+- The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.
+- Closing `New issue` with unsaved words asks first.
+- The text has no toolbar, Ask AI or `/page`. Select words or type `/` to format it.

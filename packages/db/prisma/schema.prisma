@@ -100,11 +100,13 @@ enum MemberRole {
 
 /// The tenant. Row-level security applies to this model and to everything below it.
 model Workspace {
-  id        String   @id @db.Uuid
-  name      String
-  timeZone  String   @map("time_zone")
-  ownerId   String   @map("owner_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String   @id @db.Uuid
+  name        String
+  timeZone    String   @map("time_zone")
+  ownerId     String   @map("owner_id") @db.Uuid
+  /// What stands before the number of an issue, such as FOR in FOR-12.
+  issuePrefix String   @map("issue_prefix")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   /// The migration makes this key deferrable. The owner must be a member when the transaction commits.
   owner       Membership        @relation("owner", fields: [id, ownerId], references: [workspaceId, userId], onDelete: NoAction, onUpdate: NoAction)
@@ -122,6 +124,9 @@ model Workspace {
   plugins     Plugin[]
   files       File[]
   words       Word[]
+  issues      Issue[]
+  counter     IssueCounter?
+  labels      Label[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -154,6 +159,7 @@ model Membership {
   computers   Computer[]
   recordings  Recording[]
   budget      PersonBudget?
+  follows     IssueFollower[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -205,6 +211,10 @@ model Actor {
   files        File[]
   used         ModelUsage[]     @relation("user")
   worked       ModelUsage[]     @relation("worker")
+  assigned     Issue[]
+  issueTexts   IssueRevision[]
+  workEvents   WorkEvent[]
+  comments     IssueComment[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -1271,4 +1281,188 @@ model Recording {
   @@index([workspaceId, conversationId])
   @@index([workspaceId, userId])
   @@map("recording")
+}
+
+enum IssueStatus {
+  backlog
+  todo
+  in_progress
+  in_review
+  done
+  canceled
+  duplicate
+
+  @@map("issue_status")
+}
+
+enum IssuePriority {
+  none
+  urgent
+  high
+  medium
+  low
+
+  @@map("issue_priority")
+}
+
+/// The last number an issue got. A row of its own, because everyone who writes holds the workspace.
+/// The first issue makes it.
+model IssueCounter {
+  workspaceId String @id @map("workspace_id") @db.Uuid
+  last        Int
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("issue_counter")
+}
+
+/// One piece of work. Its title and text are in IssueRevision, and who began it is in the first one.
+model Issue {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String        @db.Uuid
+  /// Never changes. The application role cannot.
+  number      Int
+  revision    Int
+  status      IssueStatus
+  priority    IssuePriority
+  /// Someone who left keeps the issues that were closed then.
+  assigneeId  String?       @map("assignee_id") @db.Uuid
+  dueOn       DateTime?     @map("due_on") @db.Date
+  /// Digits. Where it stands in the order by hand, in every list. Null until someone placed it.
+  position    String?
+  trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
+  /// How much here could be news so far. Each such event or comment gets the next number.
+  news        Int           @default(0)
+  /// The transaction that changed it last. A trigger sets it.
+  changedXid  BigInt        @default(0) @map("changed_xid")
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration makes the keys to actors and to the current revision deferrable.
+  assignee  Actor?          @relation(fields: [workspaceId, assigneeId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  current   IssueRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, issueId, number], onDelete: NoAction, onUpdate: NoAction)
+  revisions IssueRevision[] @relation("history")
+  events    WorkEvent[]
+  labels    IssueLabel[]
+  comments  IssueComment[]
+  followers IssueFollower[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, number])
+  @@unique([workspaceId, id, revision])
+  @@index([workspaceId, changedXid])
+  @@index([workspaceId, assigneeId])
+  @@map("issue")
+}
+
+/// What an issue said after one save, with the same rules as PageRevision.
+model IssueRevision {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  issueId     String   @map("issue_id") @db.Uuid
+  number      Int
+  title       String
+  body        String
+  authorId    String   @map("author_id") @db.Uuid
+  /// The moment of the statement, which may have waited long for its lock. Events use the same clock.
+  createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  startedAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("started_at") @db.Timestamptz(6)
+
+  issue     Issue  @relation("history", fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author    Actor  @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  currentOf Issue? @relation("current")
+
+  @@id([workspaceId, issueId, number])
+  @@map("issue_revision")
+}
+
+/// Who changed what about an issue. Only added, never changed. Its title and text have revisions.
+model WorkEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  issueId     String   @map("issue_id") @db.Uuid
+  actorId     String   @map("actor_id") @db.Uuid
+  kind        String
+  detail      Json
+  /// Its number among the news of the issue, or null for what is never news.
+  position    Int?
+  /// The moment of the statement, because one transaction can add two.
+  createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  issue Issue @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  actor Actor @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([workspaceId, issueId, createdAt])
+  @@map("work_event")
+}
+
+/// A word that a workspace marks its issues with. No two of them differ only in capitals.
+model Label {
+  workspaceId String @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String @db.Uuid
+  name        String
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  issues    IssueLabel[]
+
+  @@id([workspaceId, id])
+  @@map("label")
+}
+
+model IssueLabel {
+  workspaceId String @map("workspace_id") @db.Uuid
+  issueId     String @map("issue_id") @db.Uuid
+  labelId     String @map("label_id") @db.Uuid
+
+  issue Issue @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  label Label @relation(fields: [workspaceId, labelId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, issueId, labelId])
+  @@index([workspaceId, labelId])
+  @@map("issue_label")
+}
+
+/// What someone wrote below an issue. Deleting it empties it, so that its replies and a repeated
+/// request still find it.
+model IssueComment {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  issueId     String    @map("issue_id") @db.Uuid
+  /// Chosen by whoever writes it, so that repeating the request finds it.
+  id          String    @db.Uuid
+  /// Set for a reply. A reply has none itself.
+  parentId    String?   @map("parent_id") @db.Uuid
+  authorId    String    @map("author_id") @db.Uuid
+  /// Markdown that names people as `<person:ID>`. Null once deleted.
+  body        String?
+  /// Whom it named when it was written. They hear of it, and an edit tells nobody.
+  named       String[]  @db.Uuid
+  /// Its number among the news of the issue.
+  position    Int
+  createdAt   DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  editedAt    DateTime? @map("edited_at") @db.Timestamptz(3)
+
+  issue   Issue          @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author  Actor          @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  parent  IssueComment?  @relation("replies", fields: [workspaceId, issueId, parentId], references: [workspaceId, issueId, id], onDelete: NoAction, onUpdate: NoAction)
+  replies IssueComment[] @relation("replies")
+
+  @@id([workspaceId, issueId, id])
+  @@map("issue_comment")
+}
+
+/// Whether someone follows an issue, and up to which of its news they have seen. Someone who stopped
+/// keeps the row, so that nothing but Follow brings them back.
+model IssueFollower {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  issueId     String  @map("issue_id") @db.Uuid
+  userId      String  @map("user_id") @db.Uuid
+  following   Boolean
+  seen        Int
+
+  issue  Issue      @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, issueId, userId])
+  @@index([workspaceId, userId])
+  @@map("issue_follower")
 }

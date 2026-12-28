@@ -949,6 +949,32 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       servers: [{ name: "mailbox", base: null }],
     },
   );
+  for (const place of [workspaceId, other]) {
+    const label = { id: randomUUID(), name: "Wages" };
+    await owner.ask(endpoints.createLabel, { workspaceId: place }, label);
+    const issue = {
+      title: "Pay Jay",
+      body: "",
+      assigneeId: null,
+      dueOn: null,
+      labelIds: [label.id],
+    };
+    const { number } = await owner.ask(
+      endpoints.createIssue,
+      { workspaceId: place },
+      { ...issue, id: randomUUID(), status: "todo", priority: "none" },
+    );
+    await owner.ask(
+      endpoints.changeIssue,
+      { workspaceId: place, number: String(number) },
+      { property: "priority", from: "none", to: "high" },
+    );
+    await owner.ask(
+      endpoints.createComment,
+      { workspaceId: place, number: String(number) },
+      { id: randomUUID(), parentId: null, body: "Paid?" },
+    );
+  }
   await setPersonBudget(owner, workspaceId, member, { unit: "usd", amount: 20 });
   await addPage(owner, other);
   const untouched = await stored(other);

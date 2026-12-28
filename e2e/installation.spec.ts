@@ -44,7 +44,7 @@ test("the first person runs the installation and decides who can sign up", async
   await loseAnswer(mira.page, "**/api/installation");
   await mira.page.getByRole("switch", { name: "Open sign-ups" }).click();
   await confirm(mira.page, "Open sign-ups");
-  await expect(mira.page.getByText(/^Anyone who can open this address/u)).toBeVisible();
+  await expect(mira.page.getByText(/address can create an account\.$/u)).toBeVisible();
 
   await signUp(sam);
   await sam.page.goto((await createWorkspace(sam.page, "Stone")) + "/settings");

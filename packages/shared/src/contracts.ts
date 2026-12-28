@@ -18,7 +18,7 @@ const email = z
   .trim()
   .toLowerCase()
   .pipe(z.email("Enter a valid email address.").max(254));
-const instant = z.iso.datetime();
+export const instant = z.iso.datetime();
 const timeZone = z.string().refine((value) => {
   try {
     return Boolean(new Intl.DateTimeFormat("en", { timeZone: value }));
@@ -26,6 +26,10 @@ const timeZone = z.string().refine((value) => {
     return false;
   }
 }, "Choose a time zone from the list.");
+/** What stands before the number of an issue, such as FOR in FOR-12. */
+const issuePrefix = z
+  .string()
+  .regex(/^[A-Z][A-Z0-9]{1,4}$/u, "Use 2 to 5 capital letters or digits, a letter first.");
 
 /** Better Auth serves these at /api/auth. It enforces the same password length. */
 export const PASSWORD_LENGTH = { min: 8, max: 128 };
@@ -39,7 +43,7 @@ export const requestResetInput = z.object({ email });
 export const resetPasswordInput = z.object({ newPassword });
 export const personName = z.object({ name });
 export const createWorkspaceInput = z.object({ name, timeZone });
-export const editWorkspaceInput = z.object({ name, timeZone });
+export const editWorkspaceInput = z.object({ name, timeZone, issuePrefix });
 export const inviteInput = z.object({ email, role: memberRole });
 export const changeRoleInput = z.object({ role: memberRole });
 export const transferInput = z.object({ userId: id });
@@ -66,6 +70,7 @@ export const me = z.object({
 export const timeZoneInput = z.object({ timeZone });
 export const workspace = workspaceSummary.extend({
   timeZone: z.string(),
+  issuePrefix: z.string(),
   owner: z.object({ userId: id, name: z.string() }),
   lastEdit: z.object({ by: z.string(), at: instant }).nullable(),
 });
@@ -191,12 +196,10 @@ export const pageListItem = z.object({
   title: z.string(),
   restricted: z.boolean(),
 });
+/** `face` is the emoji of an agent, and null for a person. */
+export const author = z.object({ name: z.string(), face: z.string().nullable() });
 /** Who saved something, and when. */
-const lastEdit = z.object({
-  /** `face` is the emoji of an agent, and null for a person. */
-  by: z.object({ name: z.string(), face: z.string().nullable() }),
-  at: instant,
-});
+export const lastEdit = z.object({ by: author, at: instant });
 /** The thread in which an agent saved a page. Null unless the caller can open it. */
 const pageEdit = lastEdit.extend({
   thread: z.object({ agentId: id, conversationId: id }).nullable(),
@@ -341,7 +344,7 @@ export const messageText = z
   .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
   .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
   .regex(printableLines, UNPRINTABLE);
-const words = (missing: string) => messageText.refine((text) => text !== "", missing);
+export const words = (missing: string) => messageText.refine((text) => text !== "", missing);
 const saysSomething = (text: string, files: Array<unknown>) => text !== "" || files.length > 0;
 
 export const INSTRUCTIONS_LENGTH = 20_000;
@@ -1023,12 +1026,6 @@ export const inboxNews = z.object({ thread: inboxThread, items: z.array(inboxIte
 export const NEWS_LIMIT = 50;
 /** `through` is from the newest item that the caller saw. Anything after it stays news. */
 export const readInput = z.object({ through: instant });
-export const inbox = z.object({
-  /** Oldest first. */
-  waiting: z.array(inboxRequest),
-  /** The newest `NEWS_LIMIT` threads. */
-  news: z.array(inboxNews),
-});
 
 export const threadMatch = z.object({
   id,
@@ -1080,7 +1077,6 @@ export type ConversationList = z.infer<typeof conversationList>;
 export type InboxRequest = z.infer<typeof inboxRequest>;
 export type InboxNews = z.infer<typeof inboxNews>;
 export type InboxItem = InboxNews["items"][number];
-export type Inbox = z.infer<typeof inbox>;
 export type ReadInput = z.infer<typeof readInput>;
 export type StepResults = z.infer<typeof stepResults>;
 
@@ -1142,6 +1138,7 @@ export const problemCode = z.enum([
   "seats_full",
   "role_exists",
   "role_held",
+  "label_exists",
   "not_a_reader",
   "still_working",
   "request_open",

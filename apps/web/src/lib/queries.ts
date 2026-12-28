@@ -1,9 +1,13 @@
 import { endpoints } from "@company/shared";
 import type {
   ApplySkillUpdateInput,
+  ChangeIssueInput,
   Conversation,
   ConversationsInput,
   InboxRequest,
+  Issue,
+  IssueList,
+  IssueSummary,
   Me,
   SkillSummary,
   SpendingInput,
@@ -17,13 +21,16 @@ import {
   keepPreviousData,
   queryOptions,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
+import type { DataTag, QueryKey } from "@tanstack/react-query";
+import { call, codeOf, isUnanswered, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./conversations.ts";
-import { withoutSeen } from "./inbox.ts";
-import type { Seen } from "./inbox.ts";
+import { withoutSeen, withoutSeenIssues } from "./inbox.ts";
+import type { Seen, SeenIssues } from "./inbox.ts";
+import { describeRefusal, mergeIssues, sinceOf } from "./issues.ts";
 import { mergeRequests } from "./requests.ts";
 
 const meKey = ["me"];
@@ -120,6 +127,197 @@ export const trashQuery = (workspaceId: string) =>
     queryFn: ({ signal }) => call(endpoints.trash, { workspaceId }, null, signal),
   });
 
+const issueKeyOf = (workspaceId: string) => [...workspaceKey(workspaceId), "issue"];
+
+/** Every issue in its short form. After the first time it loads only what changed. */
+export const issuesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "issues"],
+    queryFn: async ({ client, queryKey, signal }) => {
+      const state = client.getQueryState<IssueList>(queryKey);
+      const known = state?.data;
+      const since = sinceOf(known, state?.dataUpdatedAt ?? 0);
+      return mergeIssues(known, await call(endpoints.issues, { workspaceId }, { since }, signal));
+    },
+    refetchInterval: 5000,
+  });
+
+/** Also asks again after it went to Trash, so that it opens once someone restores it. */
+export const issueQuery = (workspaceId: string, number: string) =>
+  queryOptions({
+    queryKey: [...issueKeyOf(workspaceId), number],
+    queryFn: ({ signal }) => call(endpoints.issue, { workspaceId, number }, null, signal),
+    refetchInterval: 5000,
+  });
+
+export const trashedIssuesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "issues-trash"],
+    queryFn: ({ signal }) => call(endpoints.trashedIssues, { workspaceId }, null, signal),
+  });
+
+/** Done as soon as the issue is in Trash, so nobody waits on its screen until everything has loaded again. */
+export function useTrashIssue(workspaceId: string, number: number) {
+  const client = useQueryClient();
+  const list = issuesQuery(workspaceId);
+  return useMutation({
+    mutationFn: () => call(endpoints.trashIssue, { workspaceId, number: String(number) }, null),
+    onSuccess: async () => {
+      await client.cancelQueries(list);
+      client.setQueryData(
+        list.queryKey,
+        (known) =>
+          known && { ...known, issues: known.issues.filter((issue) => issue.number !== number) },
+      );
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
+    },
+  });
+}
+
+/**
+ * Sends a change and shows its answer. When something else arrived meanwhile or is still loading,
+ * nobody can tell which of the two is newer, so it loads again instead. That it is gone counts too.
+ */
+export async function sendAndShow<Data>(
+  client: QueryClient,
+  { queryKey }: { queryKey: DataTag<QueryKey, Data, Error> },
+  send: () => Promise<Data>,
+): Promise<Data> {
+  const before = client.getQueryState(queryKey);
+  const saved = await send();
+  const now = client.getQueryState(queryKey);
+  if (
+    now?.dataUpdateCount === before?.dataUpdateCount &&
+    now?.errorUpdateCount === before?.errorUpdateCount &&
+    now?.fetchStatus !== "fetching"
+  ) {
+    client.setQueryData<Data>(queryKey, saved);
+  } else {
+    await client.invalidateQueries({ queryKey });
+  }
+  return saved;
+}
+
+/**
+ * Saves something in the issue on the screen, one thing after another, and shows the answer. For its
+ * text and comments, and for following it. Its properties go through `useIssueEdits`.
+ */
+export function useIssueSave<Input>(
+  workspaceId: string,
+  number: number,
+  save: (input: Input) => Promise<Issue>,
+) {
+  const client = useQueryClient();
+  const current = issueQuery(workspaceId, String(number));
+  return useMutation({
+    mutationFn: (input: Input) => sendAndShow(client, current, () => save(input)),
+    scope: { id: `issue ${workspaceId} ${number}` },
+    onSuccess: () => {
+      void client.invalidateQueries(issuesQuery(workspaceId));
+    },
+    onError: async (error) => {
+      if (codeOf(error)) {
+        await client.invalidateQueries(current);
+      }
+    },
+  });
+}
+
+const reloadIssues = (client: QueryClient, workspaceId: string) =>
+  Promise.all([
+    client.invalidateQueries(issuesQuery(workspaceId)),
+    client.invalidateQueries({ queryKey: issueKeyOf(workspaceId) }),
+  ]);
+
+/** What someone asks of one issue. `issue` is what they saw. */
+export interface IssueEdit {
+  issue: IssueSummary;
+  input: ChangeIssueInput | "trash";
+}
+export interface RefusedEdit {
+  issue: IssueSummary;
+  reason: string;
+}
+
+const isEdits = (sent: unknown): sent is Array<IssueEdit> => Array.isArray(sent);
+
+const EDITS_AT_ONCE = 6;
+
+/**
+ * Changes one issue or many, each alone. Gives back those that were refused and why, once every list
+ * and screen shows how all of them stand. Whatever comes after waits for it. One that got no answer
+ * is sent once more, because a change that was saved already counts as saved.
+ */
+export function useIssueEdits(workspaceId: string) {
+  const client = useQueryClient();
+  const mutationKey = [...workspaceKey(workspaceId), "issue-edits"];
+  const send = async ({ issue: { number }, input }: IssueEdit): Promise<string | null> => {
+    const target = { workspaceId, number: String(number) };
+    const attempt = () =>
+      input === "trash"
+        ? call(endpoints.trashIssue, target, null)
+        : call(endpoints.changeIssue, target, input);
+    try {
+      await attempt().catch((error: unknown) => {
+        if (isUnanswered(error)) {
+          return attempt();
+        }
+        throw error;
+      });
+      return null;
+    } catch (error) {
+      const activity =
+        codeOf(error) === "changed_elsewhere"
+          ? await call(endpoints.issue, target, null).then(
+              (issue) => issue.activity,
+              () => [],
+            )
+          : [];
+      return describeRefusal(
+        error instanceof Error ? error : new Error("Unknown"),
+        input,
+        activity,
+      );
+    }
+  };
+  const edits = useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join(" ") },
+    mutationFn: async (asked: Array<IssueEdit>): Promise<Array<RefusedEdit>> => {
+      const waiting = asked.values();
+      const refused: Array<RefusedEdit> = [];
+      const work = async () => {
+        for (const edit of waiting) {
+          const reason = await send(edit);
+          if (reason !== null) {
+            refused.push({ issue: edit.issue, reason });
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: EDITS_AT_ONCE }, work));
+      return refused;
+    },
+    onSettled: () => reloadIssues(client, workspaceId),
+  });
+  const running = useMutationState({
+    filters: { mutationKey, status: "pending" },
+    select: ({ state }) =>
+      isEdits(state.variables) ? state.variables.map(({ issue }) => issue.id) : [],
+  });
+  return { edits, running: new Set(running.flat()) };
+}
+
+/** Creates, renames or deletes a label. Every list and issue that is open shows it afterwards. */
+export function useLabelChange<Output, Input>(
+  workspaceId: string,
+  mutationFn: (input: Input) => Promise<Output>,
+) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn, onSettled: () => reloadIssues(client, workspaceId) });
+}
+
 export const searchQuery = (workspaceId: string, query: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "search", query],
@@ -164,6 +362,7 @@ export const threadQuery = (workspaceId: string, conversationId: string) =>
   });
 
 const seenKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen"];
+const seenIssuesKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen-issues"];
 
 /** What waits for this person and what is new for them, also while they look at another window. */
 export const inboxQuery = (workspaceId: string) =>
@@ -171,7 +370,10 @@ export const inboxQuery = (workspaceId: string) =>
     queryKey: [...threadsKey(workspaceId), "inbox"],
     queryFn: async ({ client, signal }) => {
       const loaded = await call(endpoints.inbox, { workspaceId }, null, signal);
-      return withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {});
+      return withoutSeenIssues(
+        withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {}),
+        client.getQueryData<SeenIssues>(seenIssuesKey(workspaceId)) ?? {},
+      );
     },
     refetchInterval: 5000,
     refetchIntervalInBackground: true,
@@ -193,6 +395,40 @@ export function markSeen(
     inboxQuery(workspaceId).queryKey,
     (inbox) => inbox && withoutSeen(inbox, seen),
   );
+}
+
+/**
+ * Tells the server that this person has seen the news of an issue up to `through`, and takes them out
+ * of the inbox at once, also out of a list that is still on its way. A list from after the answer is
+ * right by itself, so a failed request only forgets what it said, unless a newer one is on its way.
+ * Then the next look sends it again. What is known already is not sent.
+ */
+export async function markIssueSeen(
+  client: QueryClient,
+  workspaceId: string,
+  { id, number }: Pick<Issue, "id" | "number">,
+  through: number,
+) {
+  const { queryKey } = inboxQuery(workspaceId);
+  const known = () => client.getQueryData<SeenIssues>(seenIssuesKey(workspaceId)) ?? {};
+  const set = (position: number) =>
+    client.setQueryData<SeenIssues>(seenIssuesKey(workspaceId), { ...known(), [id]: position });
+  if (through <= (known()[id] ?? 0)) {
+    return;
+  }
+  set(through);
+  client.setQueryData(queryKey, (inbox) => inbox && withoutSeenIssues(inbox, known()));
+  try {
+    const target = { workspaceId, number: String(number) };
+    await call(endpoints.readIssueNews, target, { through });
+  } catch (error) {
+    if (known()[id] === through) {
+      set(0);
+    }
+    throw error;
+  } finally {
+    await client.invalidateQueries({ queryKey });
+  }
 }
 
 /** One card, which stays after someone decided. An answer from before that never opens it again. */

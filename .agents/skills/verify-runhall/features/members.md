@@ -10,7 +10,7 @@ The owner and admins of a workspace invite people by email, change roles, set we
 - `role` moves someone between member and admin.
 - `budget` limits what one person may use in a week, with all agents and providers together.
 - `transfer` makes a member the owner. The former owner stays as an admin.
-- `remove-leave` ends access right away.
+- `remove-leave` ends access right away. The question before names the open [issues](issues.md) that lose their assignee.
 - `filter` narrows the list by role or invitation status.
 
 ## How to get to it (user POV)
