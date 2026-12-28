@@ -100,7 +100,12 @@ test("two issues never end up below each other", async ({ team: { mira, ana, wor
   await expect(ana.getByRole("option", { name: "First" })).toBeVisible();
   // Ana chooses from what she saw before the choice of Mira arrived.
   await ana.route("**/issues/list", (route) => route.abort());
+  // The page shows the parent before it is saved, so wait for the answer.
+  const saved = mira.waitForResponse(
+    (response) => response.request().method() === "PATCH" && response.url().endsWith("/issues/1"),
+  );
   await pick(mira, "Second");
+  expect((await saved).status()).toBe(200);
   await expect(button(mira, "Parent: FOR-2 Second")).toBeVisible();
   await pick(ana, "First");
   await expect(region(ana, "Properties").getByRole("alert")).toHaveText(
