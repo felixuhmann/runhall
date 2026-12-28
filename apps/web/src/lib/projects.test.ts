@@ -1,0 +1,123 @@
+import type { ChangeProjectInput, ProjectActivity } from "@company/shared";
+import { describe, expect, it } from "vite-plus/test";
+import { Refusal } from "./api.ts";
+import {
+  countOf,
+  describeProjectActivity,
+  describeProjectRefusal,
+  milestoneStatus,
+  percentOf,
+} from "./projects.ts";
+
+const by = (name: string) => ({
+  by: { name, face: null },
+  at: "2027-01-05T09:00:00.000Z",
+  thread: null,
+});
+const ana = { userId: "ana", name: "Ana" };
+const sam = { userId: "sam", name: "Sam" };
+const manualAt = (url: string) =>
+  ({ property: "link", to: { kind: "web", url, title: "Manual" } }) as const;
+
+describe("progress", () => {
+  it("is 100 only when nothing is left", () => {
+    expect(percentOf({ done: 0, of: 0 })).toBe(0);
+    expect(percentOf({ done: 14, of: 24 })).toBe(58);
+    expect(percentOf({ done: 199, of: 200 })).toBe(99);
+    expect(percentOf({ done: 200, of: 200 })).toBe(100);
+    expect(countOf({ done: 1, of: 1 }, "milestone")).toBe("1 of 1 milestone");
+    expect(countOf({ done: 0, of: 0 }, "issue")).toBe("0 of 0 issues");
+  });
+
+  it("shows a milestone as begun once one of its issues is done", () => {
+    const beta = { id: "beta", name: "Beta", dueOn: "2027-01-05", isDone: false };
+    expect(milestoneStatus({ ...beta, progress: { done: 0, of: 2 } })).toBe("planned");
+    expect(milestoneStatus({ ...beta, progress: { done: 1, of: 2 } })).toBe("in_progress");
+    // Only canceled ones are left in it.
+    expect(milestoneStatus({ ...beta, isDone: true, progress: { done: 0, of: 0 } })).toBe(
+      "completed",
+    );
+  });
+});
+
+describe("what happened to a project", () => {
+  it.each<[ProjectActivity, string]>([
+    [{ ...by("Ana"), kind: "created" }, "Ana created this project"],
+    [{ ...by("Ana"), kind: "name", from: "App", to: "Web" }, "Ana renamed it from “App” to “Web”"],
+    [{ ...by("Ana"), kind: "summary", from: null, to: "Go" }, "Ana wrote the summary"],
+    [{ ...by("Ana"), kind: "summary", from: "Go", to: "Stay" }, "Ana changed the summary"],
+    [{ ...by("Ana"), kind: "summary", from: "Go", to: null }, "Ana removed the summary"],
+    [
+      { ...by("Ana"), kind: "status", from: "backlog", to: "in_progress" },
+      "Ana moved it from Backlog to In progress",
+    ],
+    [{ ...by("Ana"), kind: "lead", from: null, to: sam }, "Ana made Sam the lead"],
+    [{ ...by("Ana"), kind: "lead", from: sam, to: ana }, "Ana changed the lead from Sam to Ana"],
+    [{ ...by("Ana"), kind: "lead", from: sam, to: null }, "Ana removed the lead Sam"],
+    [
+      { ...by("Kim"), kind: "lead_left", who: sam },
+      "Sam left the workspace, so this project has no lead",
+    ],
+    [
+      { ...by("Ana"), kind: "start", from: null, to: "2020-03-19" },
+      "Ana set the start day to 19 Mar 2020",
+    ],
+    [
+      { ...by("Ana"), kind: "target", from: "2020-03-19", to: "2021-04-02" },
+      "Ana changed the target day from 19 Mar 2020 to 2 Apr 2021",
+    ],
+    [
+      { ...by("Ana"), kind: "target", from: "2020-03-19", to: null },
+      "Ana removed the target day of 19 Mar 2020",
+    ],
+    [{ ...by("Ana"), kind: "trashed" }, "Ana moved it to Trash"],
+    [{ ...by("Ana"), kind: "restored" }, "Ana restored it from Trash"],
+  ])("%# reads as a sentence", (line, text) => {
+    expect(describeProjectActivity(line)).toBe(text);
+  });
+});
+
+describe("a change of a project that was refused", () => {
+  const activity: Array<ProjectActivity> = [
+    { ...by("Ana"), kind: "status", from: "backlog", to: "planned" },
+    { ...by("Sam"), kind: "status", from: "planned", to: "completed" },
+    { ...by("Kim"), kind: "lead_left", who: sam },
+  ];
+  const why = (code: string, input: ChangeProjectInput) =>
+    describeProjectRefusal(new Refusal(code), input, {
+      activity,
+      links: [{ id: "one", kind: "web", url: "https://example.com/doc", title: "User guide" }],
+    });
+  const lead = { property: "lead", from: "sam", to: "ana" } as const;
+  const link = { property: "link", to: { kind: "page", pageId: "plan" } } as const;
+
+  it("says what someone else did instead", () => {
+    expect(why("changed_elsewhere", { property: "status", from: "planned", to: "canceled" })).toBe(
+      "Sam moved it from Planned to Completed. Your change was not saved.",
+    );
+    expect(why("changed_elsewhere", lead)).toBe(
+      "Sam left the workspace, so this project has no lead. Your change was not saved.",
+    );
+    expect(
+      why("changed_elsewhere", { property: "milestone", id: "beta", from: null, to: null }),
+    ).toBe("This changed elsewhere. Your change was not saved.");
+  });
+
+  it("names the link that is there already", () => {
+    expect(why("changed_elsewhere", manualAt("https://example.com/doc"))).toBe(
+      "This address is already linked as “User guide”.",
+    );
+    // Someone removed it again by then.
+    expect(why("changed_elsewhere", manualAt("https://example.com/other"))).toBe(
+      "This changed elsewhere. The link was not added.",
+    );
+  });
+
+  it("says what is gone", () => {
+    expect(why("not_found", lead)).toBe("Someone moved this project to Trash.");
+    expect(why("invalid", lead)).toBe(
+      "This person is no longer in the workspace. Your change was not saved.",
+    );
+    expect(why("invalid", link)).toBe("This page is no longer there. The link was not added.");
+  });
+});

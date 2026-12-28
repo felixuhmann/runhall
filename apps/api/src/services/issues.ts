@@ -1,5 +1,13 @@
-import { SEARCH_LIMIT, isOpen, partOf, readIssueKey, withNames } from "@company/shared";
+import {
+  SEARCH_LIMIT,
+  isOpen,
+  isSameAssignment,
+  partOf,
+  readIssueKey,
+  withNames,
+} from "@company/shared";
 import type {
+  Assignment,
   ChangeIssueInput,
   CreateIssueInput,
   Issue,
@@ -8,6 +16,8 @@ import type {
   IssueSide,
   IssueSummary,
   PageTextInput,
+  Placement,
+  ProjectChoice,
   SavePageInput,
   RelationSide,
   TrashedIssue,
@@ -47,6 +57,7 @@ export const toSummary = ({
   parent,
   pointsTo,
   labelIds,
+  assignment,
   position,
 }: SummaryRow): IssueSummary => ({
   id,
@@ -60,6 +71,7 @@ export const toSummary = ({
   parent,
   pointsTo,
   labelIds,
+  assignment,
   position,
 });
 
@@ -80,6 +92,7 @@ const describeIssue = async (
     at: row.savedAt.toISOString(),
   },
   labels: await records.labels.all(),
+  projects: await records.projects.choices(),
   activity: await records.issues.activity(row.id),
   relations: await records.issues.relations(row.number),
   news: row.news,
@@ -161,9 +174,26 @@ export function listIssues(
         gone: rows.filter(({ trashedAt }) => trashedAt).map(({ id }) => id),
         labels: await records.labels.all(),
         agents: await records.issues.agents(),
+        projects: await records.projects.choices(),
       };
     },
   );
+}
+
+/**
+ * The names of a project and a milestone. The project cannot be in Trash and has that milestone.
+ * Needs either workspace lock, so that neither can go in between.
+ */
+export function placementOf(projects: Array<ProjectChoice>, assignment: Assignment): Placement {
+  if (!assignment) {
+    return null;
+  }
+  const project = projects.find(({ id }) => id === assignment.projectId);
+  const milestone = project?.milestones.find(({ id }) => id === assignment.milestoneId) ?? null;
+  if (!project || (assignment.milestoneId !== null && !milestone)) {
+    throw new Problem("invalid");
+  }
+  return { project: { id: project.id, name: project.name }, milestone };
 }
 
 /** The other issue of a relation has to be there, and not in Trash. */
@@ -251,6 +281,7 @@ export function createIssue(
     }
     const labelIds = [...new Set(input.labelIds)];
     await checkLabels(entry.records, labelIds);
+    placementOf(await entry.records.projects.choices(), input.assignment);
     if (input.parent !== null) {
       await checkOther(entry.records, input.parent);
     }
@@ -282,7 +313,10 @@ const PROPERTIES = ["agent", "status", "priority", "assignee", "due"] as const;
 
 type Wished = Partial<
   PageTextInput &
-    Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn" | "labelIds" | "parent"> &
+    Pick<
+      CreateIssueInput,
+      "status" | "priority" | "assigneeId" | "dueOn" | "labelIds" | "parent" | "assignment"
+    > &
     Pick<IssueRow, "agentId" | "position"> & {
       /** “Duplicate of” also sets the status, whatever else is wished. */
       relation: RelationChange & { side: RelationSide };
@@ -326,12 +360,23 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
     (await records.issues.isRelated(relationAt(row.number, relation.side, relation.number))) !==
       relation.added;
   const isOriginal = relation?.side === "duplicate_of";
-  const { title, body, status, priority, assigneeId, agentId, dueOn, labelIds, parent, position } =
-    {
-      ...row,
-      ...wished,
-      ...(isOriginal && relation.added && { status: "duplicate" as const }),
-    };
+  const {
+    title,
+    body,
+    status,
+    priority,
+    assigneeId,
+    agentId,
+    dueOn,
+    labelIds,
+    assignment,
+    parent,
+    position,
+  } = {
+    ...row,
+    ...wished,
+    ...(isOriginal && relation.added && { status: "duplicate" as const }),
+  };
   const values = { status, priority, assigneeId, agentId, dueOn, position };
   const events: Array<WorkEvent> = PROPERTIES.flatMap((kind) => {
     const [from, to] = [row[COLUMNS[kind]], values[COLUMNS[kind]]];
@@ -356,6 +401,12 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
       );
     }
   }
+  const isAssigned = !isSameAssignment(assignment, row.assignment);
+  if (isAssigned) {
+    const projects = await records.projects.choices();
+    const [from, to] = [row.assignment, assignment].map((each) => placementOf(projects, each));
+    events.push({ kind: "project", detail: { from: from ?? null, to: to ?? null } });
+  }
   if (parent !== row.parent) {
     events.push(
       ...relationEvent("parent", row.parent, false),
@@ -371,7 +422,14 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
   }
   const text = title === row.title && body === row.body ? null : { title, body };
   const isMoved = events.length > 0 || position !== row.position;
-  return { row, values, events, text, isMoved, isChange: isMoved || text !== null };
+  return {
+    row,
+    values: { ...values, ...(isAssigned && { assignment }) },
+    events,
+    text,
+    isMoved,
+    isChange: isMoved || text !== null,
+  };
 }
 type PlannedChange = Awaited<ReturnType<typeof plannedChange>>;
 
@@ -507,6 +565,16 @@ function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
       throw new Problem("changed_elsewhere");
     }
     return { relation: { side, number: other, added } };
+  }
+  if (change.property === "project") {
+    const { from, to } = change;
+    if (isSameAssignment(row.assignment, from)) {
+      return { assignment: to };
+    }
+    if (!isSameAssignment(from, to) && !isSameAssignment(row.assignment, to)) {
+      throw new Problem("changed_elsewhere");
+    }
+    return {};
   }
   if (change.from === change.to) {
     return {};

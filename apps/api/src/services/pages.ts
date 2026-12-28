@@ -39,7 +39,7 @@ export type PageRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["pages"]["
 const isManager = (row: PageRow, { workspace, role }: Entry, actor: Reader) =>
   canManageAccess(row, workspace, { userId: actor.id, role });
 
-const toPage = (row: PageRow, entry: Entry, actor: Reader): Page => ({
+const toPage = async (row: PageRow, entry: Entry, actor: Reader): Promise<Page> => ({
   id: row.id,
   parentId: row.parentId,
   title: row.title,
@@ -52,6 +52,7 @@ const toPage = (row: PageRow, entry: Entry, actor: Reader): Page => ({
   },
   access: row.selected ? { kind: "selected", ...row.selected } : { kind: "everyone" },
   canManageAccess: isManager(row, entry, actor),
+  projects: await entry.records.projects.ofPage(row.id),
 });
 
 /** A page in Trash gives the same answer as one that is missing or hidden from this person. */
@@ -137,8 +138,8 @@ export function readPage(
 }
 
 /**
- * For a run. With the names of the page above it and of the pages its text links to, as far as
- * whoever reads in the thread can read them.
+ * For a run. With the names of the page above it, of the pages its text links to and of the
+ * projects that link to it, as far as whoever reads in the thread can read them.
  */
 export function readPageWithRelations(
   { database }: Runtime,
@@ -166,7 +167,8 @@ export function readPageWithRelations(
       });
     const [parent] = named([page.parentId]);
     const related = named(linkedPageIds(page.body).filter((id) => id !== pageId));
-    return { ...page, parent, related };
+    const projects = await records.projects.ofPage(pageId);
+    return { ...page, parent, related, projects };
   });
 }
 

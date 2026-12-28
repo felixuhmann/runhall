@@ -5,6 +5,7 @@ import {
   lastEdit,
   mention,
   pageTextInput,
+  projectName,
   savePageInput,
   thread,
   uuid as id,
@@ -44,6 +45,8 @@ export const NOBODY = "No assignee";
 export const NO_LABEL = "No label";
 export const NO_AGENT = "No agent";
 export const NO_PARENT = "No parent";
+export const NO_PROJECT = "No project";
+export const NO_MILESTONE = "No milestone";
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
 export const isOpen = (status: IssueStatus) => OPEN.has(status);
@@ -98,10 +101,35 @@ export const createLabelInput = z.object({ id, name: labelName });
 export type CreateLabelInput = z.infer<typeof createLabelInput>;
 export const renameLabelInput = z.object({ name: labelName });
 
+export const projectStatus = z.enum(["backlog", "planned", "in_progress", "completed", "canceled"]);
+export type ProjectStatus = z.infer<typeof projectStatus>;
+export const projectStatusName: Record<ProjectStatus, string> = {
+  backlog: "Backlog",
+  planned: "Planned",
+  in_progress: "In progress",
+  completed: "Completed",
+  canceled: "Canceled",
+};
+const OPEN_PROJECT: ReadonlySet<ProjectStatus> = new Set(["backlog", "planned", "in_progress"]);
+export const isOpenProject = (status: ProjectStatus) => OPEN_PROJECT.has(status);
+
+/** What an issue can be put into, with its milestones in the order of their days. */
+export const projectChoice = projectName.extend({
+  status: projectStatus,
+  leadId: id.nullable(),
+  milestones: z.array(projectName),
+});
+export type ProjectChoice = z.infer<typeof projectChoice>;
+/** The milestone is one of that project. Two people who change either meet, so both go together. */
+const assignment = z.object({ projectId: id, milestoneId: id.nullable() }).nullable();
+export type Assignment = z.infer<typeof assignment>;
+export const isSameAssignment = (one: Assignment, other: Assignment) =>
+  one?.projectId === other?.projectId && one?.milestoneId === other?.milestoneId;
+
 /** Where an issue stands in the order by hand. Text that is compared as text, never a number. */
 const position = z.string().regex(/^\d+$/u);
 
-const issuePerson = z.object({ userId: id, name: z.string() });
+export const issuePerson = z.object({ userId: id, name: z.string() });
 export const issueSummary = z.object({
   id,
   number: z.int(),
@@ -123,18 +151,25 @@ export const issueSummary = z.object({
     z.object({ kind: z.enum(["blocks", "related", "duplicate"]), number: issueNumber }),
   ),
   labelIds: z.array(id),
+  /** Null also while its project is in Trash. */
+  assignment,
   /** Null until someone placed it by hand. */
   position: position.nullable(),
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
 
+export const placement = z
+  .object({ project: projectName, milestone: projectName.nullable() })
+  .nullable();
+export type Placement = z.infer<typeof placement>;
+
 /** `thread` is where an agent did it. Null for a person, and unless the caller can open it. */
-const line = z.object({
+export const activityLine = z.object({
   by: author,
   at: instant,
   thread: z.object({ agentId: id, conversationId: id }).nullable(),
 });
-const comment = line.extend({
+const comment = activityLine.extend({
   id,
   authorId: id,
   /** Markdown that names people as `<person:ID>` and agents as `<agent:ID>`. Null once deleted. */
@@ -146,31 +181,33 @@ const comment = line.extend({
 export type IssueComment = z.infer<typeof comment>;
 const named = z.object({ id, name: z.string() });
 export const issueActivity = z.discriminatedUnion("kind", [
-  line.extend({ kind: z.literal("created") }),
-  line.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
-  line.extend({ kind: z.literal("text") }),
-  line.extend({ kind: z.literal("status"), from: issueStatus, to: issueStatus }),
-  line.extend({ kind: z.literal("priority"), from: issuePriority, to: issuePriority }),
-  line.extend({
+  activityLine.extend({ kind: z.literal("created") }),
+  activityLine.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
+  activityLine.extend({ kind: z.literal("text") }),
+  activityLine.extend({ kind: z.literal("status"), from: issueStatus, to: issueStatus }),
+  activityLine.extend({ kind: z.literal("priority"), from: issuePriority, to: issuePriority }),
+  activityLine.extend({
     kind: z.literal("assignee"),
     from: issuePerson.nullable(),
     to: issuePerson.nullable(),
   }),
-  line.extend({ kind: z.literal("agent"), from: named.nullable(), to: named.nullable() }),
-  line.extend({ kind: z.literal("due"), from: day.nullable(), to: day.nullable() }),
+  activityLine.extend({ kind: z.literal("agent"), from: named.nullable(), to: named.nullable() }),
+  activityLine.extend({ kind: z.literal("due"), from: day.nullable(), to: day.nullable() }),
   /** With the name it had then. */
-  line.extend({ kind: z.literal("label"), label, added: z.boolean() }),
+  activityLine.extend({ kind: z.literal("label"), label, added: z.boolean() }),
+  /** With the names they had then. */
+  activityLine.extend({ kind: z.literal("project"), from: placement, to: placement }),
   /** `who` was assigned and left the workspace. */
-  line.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
+  activityLine.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
   /** The other issue became this to it, or stopped being it. */
-  line.extend({
+  activityLine.extend({
     kind: z.literal("relation"),
     side: issueSide,
     number: issueNumber,
     added: z.boolean(),
   }),
-  line.extend({ kind: z.literal("trashed") }),
-  line.extend({ kind: z.literal("restored") }),
+  activityLine.extend({ kind: z.literal("trashed") }),
+  activityLine.extend({ kind: z.literal("restored") }),
   /** A deleted one is only here while it has replies. They are the oldest first. */
   comment.extend({ kind: z.literal("comment"), replies: z.array(comment) }),
 ]);
@@ -200,8 +237,9 @@ export const issue = issueSummary.extend({
   revision: z.int(),
   /** Of the title and the text. */
   lastEdit,
-  /** All of the workspace, so that an issue can be read alone. */
+  /** All of the workspace, and all projects that are not in Trash, so that an issue can be read alone. */
   labels: z.array(label),
+  projects: z.array(projectChoice),
   activity: z.array(issueActivity),
   /** In both directions, without issues in Trash. */
   relations: z.array(issueRelation),
@@ -223,6 +261,7 @@ export const createIssueInput = pageTextInput.extend({
   dueOn: day.nullable(),
   parent: issueNumber.nullable(),
   labelIds: z.array(id),
+  assignment,
 });
 export type CreateIssueInput = z.infer<typeof createIssueInput>;
 /** `baseRevision` is the revision the writer started from. */
@@ -234,6 +273,7 @@ const groupChanges = [
   z.object({ property: z.literal("assignee"), from: id.nullable(), to: id.nullable() }),
   /** Adds a label, removes one or puts one in the place of another. Leaves all others alone. */
   z.object({ property: z.literal("label"), from: id.nullable(), to: id.nullable() }),
+  z.object({ property: z.literal("project"), from: assignment, to: assignment }),
 ] as const;
 const groupChange = z.discriminatedUnion("property", groupChanges);
 export type GroupChange = z.infer<typeof groupChange>;
@@ -282,6 +322,8 @@ export const issueList = z.object({
   labels: z.array(label),
   /** Always all that work on an issue here, also those that the caller cannot use. */
   agents: z.array(namedAgent),
+  /** Always all that are not in Trash, by name. */
+  projects: z.array(projectChoice),
 });
 export type IssueList = z.infer<typeof issueList>;
 export const trashedIssue = z.object({

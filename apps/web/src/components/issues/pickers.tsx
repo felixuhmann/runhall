@@ -1,7 +1,15 @@
-import { NOBODY, issuePriority, issueStatus, priorityName, statusName } from "@company/shared";
-import type { IssuePriority, IssueStatus } from "@company/shared";
+import {
+  NOBODY,
+  NO_MILESTONE,
+  NO_PROJECT,
+  issuePriority,
+  issueStatus,
+  priorityName,
+  statusName,
+} from "@company/shared";
+import type { Assignment, IssuePriority, IssueStatus, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, CalendarCheck, X } from "lucide-react";
+import { Box, Calendar, CalendarCheck, Milestone, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/form-field";
@@ -16,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatDay } from "@/lib/issues";
+import { assignmentTo, formatDay } from "@/lib/issues";
 import { peopleQuery } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
@@ -44,7 +52,7 @@ export const pickerTrigger = (label: string, name: string, isPlain: boolean) =>
     className: "h-auto min-h-7 max-w-full min-w-0 shrink",
   }) as const;
 
-function Menu<Value extends string | null>({
+export function Picker<Value extends string | null>({
   label,
   options,
   value,
@@ -105,49 +113,130 @@ export const priorityOptions = issuePriority.options.map((priority) => ({
 }));
 
 export const StatusPicker = (props: PickerProps<IssueStatus>) => (
-  <Menu label="Status" options={statusOptions} {...props} />
+  <Picker label="Status" options={statusOptions} {...props} />
 );
 
 export const PriorityPicker = (props: PickerProps<IssuePriority>) => (
-  <Menu label="Priority" options={priorityOptions} {...props} />
+  <Picker label="Priority" options={priorityOptions} {...props} />
 );
 
+interface Someone {
+  userId: string;
+  name: string;
+}
+/** `former` is someone who left and still stands on what is closed. */
 export const assigneeOptions = (
-  people: Array<{ userId: string; name: string }>,
+  members: Array<Someone>,
+  { former, nobody = NOBODY }: { former?: Someone | null | undefined; nobody?: string } = {},
 ): Array<Option<string | null>> => [
-  { value: null, label: NOBODY, icon: <AssigneeIcon name={undefined} /> },
-  ...people.map(({ userId, name }) => ({
+  { value: null, label: nobody, icon: <AssigneeIcon name={undefined} /> },
+  ...(former && !members.some(({ userId }) => userId === former.userId)
+    ? [...members, former]
+    : members
+  ).map(({ userId, name }) => ({
     value: userId,
     label: name,
     icon: <AssigneeIcon name={name} />,
   })),
 ];
 
-/** `former` is someone who left and still stands on a closed issue. */
 export function AssigneePicker({
   former,
   ...props
-}: PickerProps<string | null> & { former?: { userId: string; name: string } | null }) {
+}: PickerProps<string | null> & { former?: Someone | null }) {
   const { workspace } = useShell();
   const { data } = useQuery(peopleQuery(workspace.id));
-  const members = data?.members ?? [];
-  const people =
-    former && !members.some(({ userId }) => userId === former.userId)
-      ? [...members, former]
-      : members;
-  return <Menu label="Assignee" options={assigneeOptions(people)} {...props} />;
+  return (
+    <Picker
+      label="Assignee"
+      options={assigneeOptions(data?.members ?? [], { former })}
+      {...props}
+    />
+  );
 }
 
-export function DuePicker({
+export const projectOptions = (projects: Array<ProjectChoice>): Array<Option<string | null>> => [
+  { value: null, label: NO_PROJECT, icon: <Box aria-hidden /> },
+  ...projects.map(({ id, name }) => ({ value: id, label: name, icon: <Box aria-hidden /> })),
+];
+
+interface PlaceProps extends PickerProps<Assignment> {
+  projects: Array<ProjectChoice>;
+}
+
+/** Both know the whole place as it was when the menu opened, because it changes as one. */
+function usePlace({ value, onChange, onOpen, isPlain = false }: PlaceProps) {
+  const [seen, setSeen] = useState(value);
+  return {
+    seen,
+    choose: (next: Assignment) => {
+      onChange(next, seen);
+    },
+    menu: {
+      isPlain,
+      onOpen: () => {
+        setSeen(value);
+        onOpen?.();
+      },
+    },
+  };
+}
+
+export function ProjectPicker(props: PlaceProps) {
+  const { choose, menu } = usePlace(props);
+  return (
+    <Picker
+      {...menu}
+      label="Project"
+      options={projectOptions(props.projects)}
+      value={props.value?.projectId ?? null}
+      onChange={(id) => {
+        choose(assignmentTo(id));
+      }}
+    />
+  );
+}
+
+export function MilestonePicker(props: PlaceProps) {
+  const { value, projects } = props;
+  const { seen, choose, menu } = usePlace(props);
+  const milestones = projects.find(({ id }) => id === value?.projectId)?.milestones ?? [];
+  return (
+    <Picker
+      {...menu}
+      label="Milestone"
+      options={[
+        { value: null, label: NO_MILESTONE, icon: <Milestone aria-hidden /> },
+        ...milestones.map(({ id, name }) => ({
+          value: id,
+          label: name,
+          icon: <Milestone aria-hidden />,
+        })),
+      ]}
+      value={value?.milestoneId ?? null}
+      onChange={(milestoneId) => {
+        choose(seen && { ...seen, milestoneId });
+      }}
+    />
+  );
+}
+
+export const DuePicker = (props: PickerProps<string | null>) => (
+  <DayPicker {...props} label="Due" />
+);
+
+/** `label` is what the day is, such as Due. */
+export function DayPicker({
+  label,
   value,
   onChange,
   isPlain = false,
   onOpen,
-}: PickerProps<string | null>) {
+}: PickerProps<string | null> & { label: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [seen, setSeen] = useState(value);
   const [day, setDay] = useState("");
-  const name = value ? formatDay(value, true) : "No due day";
+  const name = value ? formatDay(value, true) : `No ${label.toLowerCase()} day`;
   const choose = (next: string | null) => {
     setIsOpen(false);
     if (next !== seen) {
@@ -166,7 +255,7 @@ export function DuePicker({
         }
       }}
     >
-      <PopoverTrigger render={<Button {...pickerTrigger("Due", name, isPlain)} />}>
+      <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
         <Calendar aria-hidden />
         <span className="truncate">{name}</span>
       </PopoverTrigger>
@@ -180,7 +269,7 @@ export function DuePicker({
             choose(day || null);
           }}
         >
-          <FormField label="Due day">
+          <FormField label={`${label} day`}>
             {(control) => (
               <Input
                 {...control}

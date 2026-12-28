@@ -11,6 +11,7 @@ import {
   db,
   found,
   holdAfter,
+  holdAnswer,
   join,
   outcome,
   person,
@@ -418,6 +419,73 @@ describe.concurrent("an agent on an issue", () => {
     await give(jay, at, cleo);
     const ofCleo = (await threadsOf(at)).filter(({ agentId }) => agentId === cleo);
     expect(ofCleo.map(({ words }) => words)).toEqual([["Work on FOR-1.", "Work on FOR-1."]]);
+  });
+
+  it("goes on when its issue moves to another project, and gives a part of it no agent", async () => {
+    const { workspaceId, create, add, onlyThread, threadsOf } = await team();
+    const cleo = await create(mira, "Cleo");
+    const project = async (name: string) => {
+      const id = randomUUID();
+      const rest = { summary: null, leadId: null, startOn: null, targetOn: null };
+      await mira.ask(
+        endpoints.createProject,
+        { workspaceId },
+        { ...rest, id, name, status: "backlog" },
+      );
+      return id;
+    };
+    const [mobile, web] = [await project("Mobile"), await project("Web")];
+    const milestoneId = randomUUID();
+    await mira.ask(
+      endpoints.changeProject,
+      { workspaceId, projectId: mobile },
+      {
+        property: "milestone",
+        id: milestoneId,
+        from: null,
+        to: { name: "Beta", dueOn: "2027-01-08" },
+      },
+    );
+    const from = { projectId: mobile, milestoneId };
+    const at = await add({ priority: "high", assigneeId: jay.id, assignment: from });
+    await give(jay, at, cleo);
+    const { target } = await onlyThread(at);
+    await untilRun(jay, target, "complete");
+
+    const words = `Split ${randomUUID()}`;
+    const held = holdAnswer(words);
+    const part = { name: "create_issue", input: { title: "A part", parent: "FOR-1" } };
+    const report = { name: "change_issue", input: { issue: "FOR-1", status: "in_review" } };
+    const look = { name: "read_issue", input: { issue: "FOR-1" } };
+    await say(jay, target, `${words} ${calls([part, report], [look])}`);
+    await held.entered;
+    const to = { projectId: web, milestoneId: null };
+    expect((await change(sam, at, { property: "project", from, to })).status).toBe(200);
+    held.release();
+    await untilRun(jay, target, "complete");
+
+    const moved = await see(jay, at);
+    expect(moved).toMatchObject({
+      status: "in_review",
+      assignee: { userId: jay.id },
+      agent: { id: cleo },
+      assignment: to,
+      threads: [{ id: target.conversationId }],
+    });
+    expect(moved.activity.at(-1)).toMatchObject({ kind: "status", by: { name: "Cleo" } });
+    expect(JSON.stringify(requestsAbout(words).at(-1)?.body)).toMatch(
+      /project.{1,99}name[\\":]+Web/u,
+    );
+    const below = { workspaceId, number: 2 };
+    await expect(see(jay, below)).resolves.toMatchObject({
+      title: "A part",
+      parent: 1,
+      priority: "high",
+      assignment: to,
+      agent: null,
+      threads: [],
+    });
+    await expect(threadsOf(below)).resolves.toEqual([]);
   });
 
   it("lets whoever chose it follow the issue, unless they stopped that", async () => {

@@ -16,7 +16,7 @@ import {
 } from "./issue-filter.ts";
 import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
 import { issuePriority, issueStatus } from "./issue-contracts.ts";
-import type { IssueSummary } from "./issue-contracts.ts";
+import type { IssueSummary, ProjectChoice } from "./issue-contracts.ts";
 
 const [mira, zoe, bug, design, cleo, scout] = [
   "00000000-0000-4000-8000-000000000001",
@@ -25,6 +25,24 @@ const [mira, zoe, bug, design, cleo, scout] = [
   "00000000-0000-4000-8000-00000000000b",
   "00000000-0000-4000-8000-0000000000c1",
   "00000000-0000-4000-8000-0000000000c2",
+];
+const [mobile, web, old] = [
+  "00000000-0000-4000-8000-0000000000a1",
+  "00000000-0000-4000-8000-0000000000a2",
+  "00000000-0000-4000-8000-0000000000a3",
+];
+const choice = (id: string, name: string, status: ProjectChoice["status"]): ProjectChoice => ({
+  id,
+  name,
+  status,
+  leadId: null,
+  milestones: [],
+});
+const projects = [
+  choice(mobile, "Mobile", "in_progress"),
+  choice(old, "Old", "completed"),
+  choice("00000000-0000-4000-8000-0000000000a4", "Shut", "canceled"),
+  choice(web, "Web", "backlog"),
 ];
 const looker: Looker = { me: mira, today: "2027-01-06" };
 const namesOf = (issues: Array<IssueSummary>) =>
@@ -42,6 +60,7 @@ const namesOf = (issues: Array<IssueSummary>) =>
       { id: bug, name: "Bug" },
       { id: design, name: "Design" },
     ],
+    projects,
   );
 const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary => ({
   id: `id-${number}`,
@@ -53,6 +72,7 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   agentId: null,
   dueOn: null,
   labelIds: [],
+  assignment: null,
   parent: null,
   pointsTo: [],
   position: null,
@@ -66,7 +86,7 @@ const arrangement = (rest: Partial<IssueArrangement> = {}): IssueArrangement => 
   ...rest,
 });
 const shape = (issues: Array<IssueSummary>, rest: Partial<IssueArrangement> = {}) =>
-  arrange(issues, arrangement(rest), looker, namesOf(issues)).map(
+  arrange(issues, arrangement(rest), looker, namesOf(issues), projects).map(
     (group) => [group.key, group.issues.map(({ number }) => number)] as const,
   );
 const found = (issues: Array<IssueSummary>, filter: Partial<IssueFilter>, given = looker) =>
@@ -78,7 +98,7 @@ const days = (issues: Array<IssueSummary>, today: string, due: IssueFilter["due"
     matches(each, { ...noFilter, due }, { ...looker, today }) ? [each.dueOn] : [],
   );
 const order = (issues: Array<IssueSummary>, by: IssueArrangement["order"]) =>
-  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues))).map(
+  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues), projects)).map(
     ({ number }) => number,
   );
 
@@ -208,7 +228,9 @@ describe("groups", () => {
       ["none", [6]],
     ]);
     const called = (group: IssueArrangement["group"]) =>
-      arrange(issues, arrangement({ group }), looker, namesOf(issues)).map(({ name }) => name);
+      arrange(issues, arrangement({ group }), looker, namesOf(issues), projects).map(
+        ({ name }) => name,
+      );
     const given = [issue(3), issue(2, { agentId: scout }), issue(1, { agentId: cleo })];
     expect(shape(given, { group: "agent" })).toEqual([
       [cleo, [1]],
@@ -225,8 +247,31 @@ describe("groups", () => {
       ["none", [6, 4, 2]],
     ]);
     expect(
-      flat(arrange(issues, byLabel, looker, namesOf(issues))).map(({ number }) => number),
+      flat(arrange(issues, byLabel, looker, namesOf(issues), projects)).map(({ number }) => number),
     ).toEqual([5, 3, 6, 4, 2]);
+  });
+});
+
+const within = (projectId: string) => ({ assignment: { projectId, milestoneId: null } });
+
+describe("projects", () => {
+  const issues = [issue(4, within(old)), issue(3, within(web)), issue(2), issue(1, within(web))];
+
+  it("filters by one of several, or by none", () => {
+    expect(found(issues, { project: [web] })).toEqual([3, 1]);
+    expect(found(issues, { project: [mobile, "none"] })).toEqual([2]);
+  });
+
+  it("groups by name, and a board also offers open projects without an issue", () => {
+    const list = [
+      [old, [4]],
+      [web, [3, 1]],
+      ["none", [2]],
+    ];
+    expect(shape(issues, { group: "project" })).toEqual(list);
+    expect(shape(issues, { group: "project", layout: "board" })).toEqual([[mobile, []], ...list]);
+    const filters = [{ ...noFilter, project: [web] }];
+    expect(shape(issues, { group: "project", layout: "board", filters })).toEqual([[web, [3, 1]]]);
   });
 });
 
@@ -240,6 +285,7 @@ it("shows the same issues in every grouping, order and layout", () => {
       assignee: pick([null, { userId: mira, name: "Mira" }, { userId: zoe, name: "Zoe" }], index),
       agentId: pick([null, cleo, scout, null], index),
       labelIds: pick([[], [bug], [design], [bug, design]], index),
+      assignment: pick([null, { projectId: web, milestoneId: null }], index),
       dueOn: pick([null, "2027-01-05", "2027-01-09"], index),
       position: pick([null, "5", "4"], index),
     }),
@@ -255,7 +301,13 @@ it("shows the same issues in every grouping, order and layout", () => {
     for (const group of issueGroup.options) {
       for (const order of issueOrder.options) {
         for (const layout of issueLayout.options) {
-          const groups = arrange(issues, { filters, group, order, layout }, looker, names);
+          const groups = arrange(
+            issues,
+            { filters, group, order, layout },
+            looker,
+            names,
+            projects,
+          );
           const shown = flat(groups).map(({ id }) => id);
           expect(shown).toHaveLength(expected.length);
           expect(new Set(shown)).toEqual(new Set(expected));

@@ -4,7 +4,11 @@ import { expect, test as base } from "@playwright/test";
 import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
-import type { PickedModel, createIssueInput } from "../packages/shared/src/index.ts";
+import type {
+  CreateProjectInput,
+  PickedModel,
+  createIssueInput,
+} from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 
 const ORIGIN = "http://127.0.0.1:" + process.env.E2E_WEB_PORT;
@@ -303,12 +307,31 @@ export async function addIssue(
       assigneeId: null,
       dueOn: null,
       labelIds: [],
+      assignment: null,
       parent: null,
       ...more,
     },
   );
   return `${workspace}/issues/${number}`;
 }
+
+/** Adds a project as an agent would. */
+export const addProject = (page: Page, workspace: string, more: Partial<CreateProjectInput> = {}) =>
+  callApi(
+    page,
+    endpoints.createProject,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      name: "Mobile launch",
+      summary: null,
+      leadId: null,
+      status: "backlog",
+      startOn: null,
+      targetOn: null,
+      ...more,
+    },
+  );
 
 /** Opens a menu and chooses from it. */
 export async function choose(page: Page, menu: string, item: string) {

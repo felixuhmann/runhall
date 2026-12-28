@@ -325,6 +325,46 @@ describe.concurrent("sharing an Only me thread", () => {
     });
   });
 
+  it("takes out the closed pages of a project that its agent read or changed", async () => {
+    const { workspaceId, research, done } = await team();
+    const access = { kind: "selected" as const, readerIds: [], roleIds: [] };
+    const { id: pageId } = await addPage(mira, workspaceId, { title: "Pay bands", access });
+    const { id: projectId, home } = await mira.ask(
+      endpoints.createProject,
+      { workspaceId },
+      {
+        id: randomUUID(),
+        name: "Mobile",
+        summary: null,
+        leadId: null,
+        status: "backlog",
+        startOn: null,
+        targetOn: null,
+      },
+    );
+    const change = { property: "page", pageId };
+    const answerTo = async (name: string, input: object) => {
+      const source = await done(`Show tools. ${calls({ name, input })}`);
+      const [, answer] = (await preview(source, research)).messages;
+      return [(await read(mira, source)).events.at(-1), answer?.text];
+    };
+    await expect(answerTo("change_project", { projectId, change })).resolves.toEqual([
+      expect.objectContaining({ text: expect.stringContaining(`page <page:${pageId}>`) }),
+      expect.stringContaining("page (link removed)"),
+    ]);
+    await expect(answerTo("read_project", { projectId })).resolves.toEqual([
+      expect.objectContaining({ text: expect.stringContaining("Pay bands") }),
+      "(link removed)",
+    ]);
+
+    const link = `/w/${workspaceId}/projects/${projectId}`;
+    const said = `Task with [Mobile](${link}), <page:${home!.id}> and <page:${pageId}>`;
+    const copy = await share(await done(said), research);
+    expect((await read(jay, copy)).events[0]).toMatchObject({
+      text: said.replace(`<page:${pageId}>`, "(link removed)"),
+    });
+  });
+
   it("asks for a new look when a page or the audience changed since", async () => {
     const { workspaceId, research, done } = await team();
     const { id: pageId } = await addPage(mira, workspaceId, { title: "Prices" });

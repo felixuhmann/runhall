@@ -151,6 +151,8 @@ it("removes every other address of this installation", () => {
   for (const address of [
     `/w/${HERE}/agents/${OPEN}/threads/${CLOSED}`,
     `${BASE}/w/${ELSEWHERE}/issues/12`,
+    `${BASE}/w/${ELSEWHERE}/projects/${OPEN}`,
+    `/w/${HERE}/projects/${OPEN}/${CLOSED}`,
     `/join/${HERE}/secret`,
     `/api/workspaces/${HERE}/files/${OPEN}`,
     page(OPEN, ELSEWHERE),
@@ -184,13 +186,14 @@ it("knows the port of an address without one", () => {
   expect(copied(`\`${base}:9000/x\` and me@runhall.example.test`, base).removed).toBe(0);
 });
 
-it("keeps links to pages that the agent can open, to issues and to the web", () => {
+it("keeps links to pages that the agent can open, to issues, to projects and to the web", () => {
   const text = [
     `[Price list](page:${OPEN})`,
     `<page:${OPEN}>`,
     `[Price list](${page(OPEN)})`,
     BASE + page(OPEN),
     `[Fix the invoice](issue:12), ${BASE}/w/${HERE}/issues/12`,
+    `[Mobile](/w/${HERE}/projects/${ELSEWHERE}), ${BASE}/w/${HERE}/projects/${ELSEWHERE}?view=board`,
     "[Docs](https://example.com/w/1/brain/2)",
     "https://runhall.example.test.evil.example/w/x",
     `https://example.com${page(OPEN)}`,

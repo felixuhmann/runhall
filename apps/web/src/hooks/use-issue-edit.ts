@@ -1,7 +1,7 @@
 import { issueKey } from "@company/shared";
 import type { ChangeIssueInput, Issue } from "@company/shared";
-import { useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { useIsShown } from "@/hooks/use-is-shown";
 import { useShell } from "@/hooks/use-shell";
 import { useIssueEdits } from "@/lib/queries";
 
@@ -12,13 +12,7 @@ import { useIssueEdits } from "@/lib/queries";
 export function useIssueEdit(issue: Issue) {
   const { workspace } = useShell();
   const { mutateAsync, reset, isPending, data: refused } = useIssueEdits(workspace).edits;
-  const isShown = useRef(false);
-  useEffect(() => {
-    isShown.current = true;
-    return () => {
-      isShown.current = false;
-    };
-  }, []);
+  const isShown = useIsShown();
   return {
     /** Resolves to whether it is saved. */
     send: async (input: ChangeIssueInput) => {

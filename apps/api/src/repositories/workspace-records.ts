@@ -15,6 +15,7 @@ import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
 import { pluginRecords } from "./plugin-records.ts";
+import { projectRecords } from "./project-records.ts";
 import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
 import { recordingRecords } from "./recording-records.ts";
@@ -89,6 +90,7 @@ export function workspaceRecords(
     pages: pageRecords(tx, workspaceId),
     issues: issueRecords(tx, workspaceId),
     labels: labelRecords(tx, workspaceId),
+    projects: projectRecords(tx, workspaceId),
     comments: commentRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     connections,

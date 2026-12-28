@@ -11,6 +11,7 @@ export * from "./learning-contracts.ts";
 export * from "./markdown-cost.ts";
 export * from "./mentions.ts";
 export * from "./pages.ts";
+export * from "./project-contracts.ts";
 export * from "./recording-contracts.ts";
 export * from "./search-contracts.ts";
 export * from "./skill-contracts.ts";

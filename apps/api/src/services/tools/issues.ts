@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import {
   NOBODY,
   NO_LABEL,
+  NO_MILESTONE,
   NO_PARENT,
+  NO_PROJECT,
   createCommentInput,
   day,
   inOrder,
@@ -23,11 +25,14 @@ import {
   withNames,
 } from "@company/shared";
 import type {
+  Assignment,
   IssuePriority,
   IssueSide,
   IssueStatus,
   IssueSummary,
   Label,
+  Placement,
+  ProjectChoice,
   RelationSide,
 } from "@company/shared";
 import { z } from "zod";
@@ -39,9 +44,9 @@ import {
   filterCalled,
   labelsCalled,
   listOf,
+  noProjectCalled,
   namingIn,
-  noneCalled,
-  peopleCalled,
+  projectCalled,
 } from "../../domain/names.ts";
 import { PART_LENGTH, partOf } from "../../domain/part.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
@@ -53,6 +58,7 @@ import {
   closesLoop,
   openIssue,
   originalOf,
+  placementOf,
   plannedChange,
   savePlannedChange,
   searchIssues,
@@ -61,6 +67,7 @@ import {
 import type { IssueRow } from "../issues.ts";
 import { wantedBy } from "../passages.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
+import { memberCalled, membersOf } from "./people.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
 
@@ -75,15 +82,17 @@ const saved = (text: string, issue: ChangedIssue["issue"]): Outcome => ({
 const namesOf = (labels: Array<Label>, ids: Array<string>) =>
   labels.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []));
 const forModel = ({
-  issue: { key, number, title, status, priority, assignee, dueOn, labelIds },
+  issue: { key, number, title, status, priority, assignee, dueOn, labelIds, assignment },
   agent,
   labels,
+  projects,
 }: {
   issue: IssueSummary & { key: string };
   /** What the one that works on it is called. */
   agent: string | null;
   /** All of the workspace. */
   labels: Array<Label>;
+  projects: Array<ProjectChoice>;
 }) => ({
   key,
   number,
@@ -94,6 +103,9 @@ const forModel = ({
   agent,
   due: dueOn,
   labels: namesOf(labels, labelIds),
+  project: null,
+  milestone: null,
+  ...placementOf(projects, assignment),
 });
 
 const titled = ({ key, title }: { key: string; title: string }) => `${key} ${title}`;
@@ -116,30 +128,39 @@ async function issueCalled({ issues }: WorkspaceRecords, name: string, lock = fa
     : `There is no issue ${issueKey(prefix, number)}. It may be in Trash.`;
 }
 
-const membersOf = async ({ records }: Call) =>
-  (await records.members()).map(({ userId, user }) => ({ userId, name: user.name }));
-
-/** The member who is meant by a name, or why nobody is. */
-async function memberCalled(call: Call, name: string) {
-  const members = await membersOf(call);
-  const [member, another] = peopleCalled(members, name);
-  if (!member) {
-    return noneCalled(
-      name,
-      ["member", "members"],
-      members.map((it) => it.name),
-    );
+/** The project and the milestone that a call names by their IDs, or why one is not there. */
+function assignmentCalled(
+  projects: Array<ProjectChoice>,
+  { project: given, milestone }: Pick<z.output<typeof changeInput>, "project" | "milestone">,
+  now: Assignment,
+): Assignment | string {
+  const id = given === undefined ? now?.projectId : given;
+  if (id === undefined || id === null) {
+    return milestone ? "Only an issue in a project can have a milestone." : null;
   }
-  return another
-    ? `Several members are called “${name}”. Only a person can choose one, on the page of the issue.`
-    : member;
+  const project = projectCalled(projects, id);
+  if (!project) {
+    return noProjectCalled(id);
+  }
+  if (milestone === undefined || milestone === null) {
+    const isKept = milestone === undefined && project.id === now?.projectId;
+    return { projectId: project.id, milestoneId: isKept ? now.milestoneId : null };
+  }
+  const found = projectCalled(project.milestones, milestone);
+  return found
+    ? { projectId: project.id, milestoneId: found.id }
+    : `“${project.name}” has no milestone with the ID “${milestone}”. Read the project again.`;
 }
+const placeIds = (place: Placement) =>
+  place ? [place.project.id, ...(place.milestone ? [place.milestone.id] : [])] : [];
+
 const isDay = (due: string | null) => day.nullable().safeParse(due).success;
 const NO_DAY = "due must be a day such as 2027-01-05.";
 
 const person = z.string().nullable().optional();
 const labelNames = z.array(z.string()).optional();
 const parentKey = z.string().nullable().optional();
+const placeId = z.string().nullable().optional();
 const createInput = z.object({
   title: z.string(),
   description: z.string().optional(),
@@ -149,6 +170,8 @@ const createInput = z.object({
   due: z.string().nullable().optional(),
   labels: labelNames,
   parent: parentKey,
+  project: placeId,
+  milestone: placeId,
 });
 const changeInput = z.object({
   issue: z.string(),
@@ -161,6 +184,8 @@ const changeInput = z.object({
   addLabels: labelNames,
   removeLabels: labelNames,
   parent: parentKey,
+  project: placeId,
+  milestone: placeId,
   relation: z.object({ side: relationSide, issue: z.string(), on: z.boolean() }).optional(),
 });
 
@@ -171,6 +196,7 @@ interface Stands {
   assignee: { name: string } | null;
   dueOn: string | null;
   labels: Array<string>;
+  place: Placement;
 }
 /** What people and models read about each property, and which changes are about it. */
 const properties: Array<{
@@ -187,6 +213,12 @@ const properties: Array<{
   },
   { name: "Due", kinds: ["due"], say: ({ dueOn }) => dueOn ?? "No day" },
   { name: "Labels", kinds: ["label"], say: ({ labels }) => labels.join(", ") || NO_LABEL },
+  {
+    name: "Project",
+    kinds: ["project"],
+    say: ({ place }) =>
+      place ? `${place.project.name}, ${place.milestone?.name ?? NO_MILESTONE}` : NO_PROJECT,
+  },
 ];
 
 /** What a card says about the issues that a change adds or takes away, and their IDs. */
@@ -236,8 +268,9 @@ async function planNew(
     priority,
     assignee = null,
     due = null,
-    labels: given = [],
+    labels: labelled = [],
     parent: above = null,
+    ...given
   }: z.output<typeof createInput>,
 ): Promise<Approvable | string> {
   const { data: text, error } = pageTextInput.safeParse({ title, body: description });
@@ -251,7 +284,7 @@ async function planNew(
   if (typeof member === "string") {
     return refused(member);
   }
-  const labels = labelsCalled(await call.records.labels.all(), given);
+  const labels = labelsCalled(await call.records.labels.all(), labelled);
   if (typeof labels === "string") {
     return refused(labels);
   }
@@ -259,6 +292,13 @@ async function planNew(
   if (typeof parent === "string") {
     return refused(parent);
   }
+  const projects = await call.records.projects.choices();
+  const project = given.project === undefined ? parent?.assignment?.projectId : given.project;
+  const assignment = assignmentCalled(projects, { ...given, project }, null);
+  if (typeof assignment === "string") {
+    return refused(assignment);
+  }
+  const place = placementOf(projects, assignment);
   const values = {
     status,
     priority: priority ?? parent?.priority ?? "none",
@@ -274,11 +314,13 @@ async function planNew(
         ...(parent ? [{ name: sideName.parent, value: titled(parent) }] : []),
         ...properties.map(({ name, say }) => ({
           name,
-          value: say({ ...values, assignee: member, labels: labels.map((it) => it.name) }),
+          value: say({ ...values, assignee: member, labels: labels.map((it) => it.name), place }),
         })),
       ],
     },
-    plan: { ids: [...(member ? [member.userId] : []), ...labels.map(({ id }) => id)] },
+    plan: {
+      ids: [...(member ? [member.userId] : []), ...labels.map(({ id }) => id), ...placeIds(place)],
+    },
     run: async () => {
       const { issues } = call.records;
       await issues.lockCounter();
@@ -288,6 +330,7 @@ async function planNew(
         ...values,
         parent: parent?.number ?? null,
         labelIds: labels.map((label) => label.id),
+        assignment,
       });
       const key = issueKey(await issues.prefix(), number);
       return saved(`Created ${key} “${text.title}”.`, { number, key, title: text.title });
@@ -372,6 +415,11 @@ async function planChange(
   if (typeof other === "string") {
     return refused(other);
   }
+  const projects = await records.projects.choices();
+  const assignment = assignmentCalled(projects, given, row.assignment);
+  if (typeof assignment === "string") {
+    return refused(assignment);
+  }
   const plan = await plannedChange(records, row, {
     ...text,
     ...(status && { status }),
@@ -379,6 +427,7 @@ async function planChange(
     ...(assignee !== undefined && { assigneeId: member?.userId ?? null }),
     ...(due !== undefined && { dueOn: due }),
     labelIds,
+    assignment,
     ...(above !== undefined && { parent: parent?.number ?? null }),
     ...(relation &&
       other && { relation: { side: relation.side, number: other.number, added: relation.on } }),
@@ -388,8 +437,17 @@ async function planChange(
     return `${key} is already so. Nothing was changed.`;
   }
   const related = await relationsIn(records, plan.events);
-  const before = { ...row, labels: namesOf(labels, row.labelIds) };
-  const next = { ...plan.values, assignee: member, labels: namesOf(labels, labelIds) };
+  const before = {
+    ...row,
+    labels: namesOf(labels, row.labelIds),
+    place: placementOf(projects, row.assignment),
+  };
+  const next = {
+    ...plan.values,
+    assignee: member,
+    labels: namesOf(labels, labelIds),
+    place: placementOf(projects, assignment),
+  };
   const fields = [
     ...(text.title === row.title ? [] : [{ name: "Title", value: `${row.title} → ${text.title}` }]),
     ...properties.flatMap(({ name: field, kinds, say }) =>
@@ -414,6 +472,11 @@ async function planChange(
         ...(member ? [member.userId] : []),
         ...[...added, ...removed].map(({ id }) => id),
         ...related.ids,
+        ...plan.events.flatMap((event) =>
+          event.kind === "project"
+            ? [...placeIds(event.detail.from), ...placeIds(event.detail.to)]
+            : [],
+        ),
       ],
     },
     run: async () => {
@@ -535,9 +598,9 @@ async function findIssues(
   const wanted = query ? await wantedBy(runtime, query) : null;
   return enterAs(runtime.database, workspaceId, reader, async (entry) => {
     const { issuePrefix, timeZone } = entry.workspace;
-    const { agents, issues, labels, members } = entry.records;
+    const { agents, issues, labels, projects, members } = entry.records;
     const all = (await issues.changed(null)).rows.map(toSummary);
-    const known = await labels.all();
+    const known = { labels: await labels.all(), projects: await projects.choices() };
     const working = await issues.agents();
     const me = "userId" in reader ? reader.userId : reader.privateTo;
     // Someone who left still stands on closed issues.
@@ -551,7 +614,7 @@ async function findIssues(
       people: [...people.values()],
       // Those on issues that this reader cannot use come too.
       agents: [...working, ...(await agents.usable())],
-      labels: known,
+      ...known,
       me,
     });
     if (typeof filter === "string") {
@@ -562,12 +625,14 @@ async function findIssues(
       { filters: [filter], order: order ?? "newest" },
       { me, today: todayIn(timeZone, new Date()) },
     );
-    const describe = (issue: IssueSummary) =>
-      forModel({
+    const describe = (issue: IssueSummary) => {
+      const { project, milestone, ...rest } = forModel({
         issue: { ...issue, key: issueKey(issuePrefix, issue.number) },
         agent: working.find(({ id }) => id === issue.agentId)?.name ?? null,
-        labels: known,
+        ...known,
       });
+      return { ...rest, project: project?.name ?? null, milestone: milestone?.name ?? null };
+    };
     if (!wanted) {
       return { total: fitting.length, issues: fitting.slice(0, SEARCH_LIMIT).map(describe) };
     }
@@ -590,7 +655,7 @@ export const issueTools = {
   find_issues: reads({
     setting: { title: "Find issues", about: "Finds issues by their words and by what they say." },
     description:
-      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. agent has names of the agents that work on it, or none. label has names of labels, or none. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
+      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. agent has names of the agents that work on it, or none. label has names of labels, or none. project has IDs from find_projects, or none. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
     input: findIssuesTool.input,
     run: findIssues,
   }),
@@ -600,7 +665,7 @@ export const issueTools = {
       about: "Opens an issue with its description and its comments.",
     },
     description:
-      "Returns an issue as it is now: its title, status, priority, assignee, the agent that works on it, due day, labels, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and at first only the newest comments come, at most 30.",
+      "Returns an issue as it is now: its title, status, priority, assignee, the agent that works on it, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and at first only the newest comments come, at most 30.",
     input: readIssueTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { issue: name, from, olderComments }) =>
       enterAs(
@@ -627,6 +692,7 @@ export const issueTools = {
               issue: row,
               agent: row.agent?.name ?? null,
               labels: await records.labels.all(),
+              projects: await records.projects.choices(),
             }),
             parent: othersAt("parent")[0] ?? null,
             subIssues: { ...progressOf(subIssues), issues: subIssues },
@@ -642,14 +708,14 @@ export const issueTools = {
   create_issue: writes({
     setting: { title: "Create issues", about: "Creates issues under its own name." },
     description:
-      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label. parent is the key of the issue that this one is a part of, such as FOR-12. Without a priority it takes that of its parent.",
+      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. Without a priority or a project it takes that of its parent.",
     input: createInput,
     ...prepared(planNew),
   }),
   change_issue: writes({
     setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
     description:
-      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Only a person can give an issue to an agent. parent is the key of the issue that this one is a part of, and null takes it out. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Only a person can give an issue to an agent. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
     input: changeInput,
     // Two changes that look fine alone can lead issues back to themselves together.
     exclusive: ({ parent, relation }) => parent !== undefined || relation !== undefined,

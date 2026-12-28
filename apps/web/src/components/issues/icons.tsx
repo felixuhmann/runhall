@@ -3,7 +3,7 @@ import { CircleCheck, CircleDashed, CircleEqual, CircleX, UserRound } from "luci
 import { PersonAvatar } from "@/components/names";
 
 /** A ring that fills up as the work goes on. `share` is a part of the way around. */
-function Progress({ share, className }: { share: number; className: string }) {
+function Pie({ share, className }: { share: number; className: string }) {
   const around = 2 * Math.PI * 3;
   return (
     <svg
@@ -32,11 +32,11 @@ export function StatusIcon({ status }: { status: IssueStatus }) {
     case "backlog":
       return <CircleDashed aria-hidden className={quiet} />;
     case "todo":
-      return <Progress share={0} className="text-muted-foreground" />;
+      return <Pie share={0} className="text-muted-foreground" />;
     case "in_progress":
-      return <Progress share={0.5} className="text-amber-600 dark:text-amber-500" />;
+      return <Pie share={0.5} className="text-amber-600 dark:text-amber-500" />;
     case "in_review":
-      return <Progress share={0.75} className="text-blue-600 dark:text-blue-400" />;
+      return <Pie share={0.75} className="text-blue-600 dark:text-blue-400" />;
     case "done":
       return (
         <CircleCheck

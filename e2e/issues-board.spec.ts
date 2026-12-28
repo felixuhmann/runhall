@@ -7,6 +7,7 @@ import {
   addAgent,
   addIssue,
   addPage,
+  addProject,
   callApi,
   choose,
   confirm,
@@ -83,6 +84,7 @@ test("a filter survives the board and a reload", async ({ team: { mira, ana, wor
     assigneeId: me,
     status: "done",
     labelIds: [bug],
+    assignment: null,
   });
   await addIssue(mira, workspace, { title: "Three", priority: "high", assigneeId: other });
   await addIssue(mira, workspace, { title: "Four", priority: "low", assigneeId: me });
@@ -124,6 +126,50 @@ test("a filter survives the board and a reload", async ({ team: { mira, ana, wor
   await filterBy(mira, "Due", "Overdue");
   await main(mira).getByRole("button", { name: "Clear filters" }).last().click();
   await expect(numbersIn(mira, "No assignee")).toHaveText(["FOR-5"]);
+});
+
+test("issues move between projects, also when two have one name", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const first = await addProject(mira, workspace, { name: "Mobile" });
+  const second = await addProject(mira, workspace, { name: "Mobile", status: "planned" });
+  await addProject(mira, workspace, { name: "Web" });
+  await addProject(mira, workspace, { name: "Old site", status: "completed" });
+  const assignment = { projectId: first.id, milestoneId: null };
+  await addIssue(mira, workspace, { title: "One", assignment });
+  await addIssue(mira, workspace, { title: "Two", assignment });
+  await addIssue(mira, workspace, { title: "Three" });
+  await mira.goto(`${workspace}/issues?group=project&layout=board`);
+  const mobile = group(mira, "Mobile");
+  await expect(mobile).toHaveCount(2);
+  await expect(main(mira).getByRole("region")).toHaveCount(4);
+  await expect(numbersIn(mira, "No project")).toHaveText(["FOR-3"]);
+  await expect(numbersIn(mira, "Web")).toHaveCount(0);
+
+  // Two at once, while one of them is somewhere else by then.
+  await item(mira, "FOR-1").getByRole("link").focus();
+  await mira.keyboard.press("x");
+  await item(mira, "FOR-2").getByRole("link").focus();
+  await mira.keyboard.press("x");
+  await mira.keyboard.press("Shift+P");
+  await expect(dialog(mira)).toBeVisible();
+  await change(ana, workspace, 2, {
+    property: "project",
+    from: assignment,
+    to: { projectId: second.id, milestoneId: null },
+  });
+  await answer(mira, "Web");
+  await expect(numbersIn(mira, "Web")).toHaveText(["FOR-1"]);
+  await expect(mira.getByText(/Ana Rivera moved it to the project Mobile/u)).toBeVisible();
+  await expect(selection(mira)).toContainText("1 selected");
+  await mira.keyboard.press("Escape");
+
+  await item(mira, "FOR-3").dragTo(group(mira, "Web"));
+  await expect(numbersIn(mira, "Web")).toHaveText(["FOR-3", "FOR-1"]);
+  await mira.goto(`${workspace}/issues`);
+  await filterBy(mira, "Project", "Web");
+  await expect(main(mira).getByText(/^FOR-\d+$/u)).toHaveText(["FOR-3", "FOR-1"]);
+  await expect(mira.getByText("Project: Web")).toBeVisible();
 });
 
 test("an issue from new to done without a mouse", async ({ team: { mira, workspace } }) => {

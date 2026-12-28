@@ -10,6 +10,8 @@ const described = {
   agent: null,
   due: null,
   labels: [],
+  project: null,
+  milestone: null,
 };
 
 const signed = { by: "Ana", at: "2027-01-05T09:00:00.000Z" };
@@ -66,6 +68,13 @@ describe("a call about issues", () => {
         "Due this week",
       ],
       found: null,
+    });
+    const app = "0b7c1f7e-6d0c-4b53-9d0a-0a4f5d3c2b1a";
+    const inApp = (output?: unknown) =>
+      lookupOf({ toolName: "find_issues", input: { project: [app, "none"] } }, output);
+    expect(inApp()).toMatchObject({ filter: ["A project", "No project"] });
+    expect(inApp({ total: 1, issues: [{ ...described, project: "App" }] })).toMatchObject({
+      filter: ["App", "No project"],
     });
     expect(open()).toEqual({ kind: "issue", issue: null, isDone: false });
     expect(open(opened)).toEqual({
