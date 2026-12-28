@@ -117,7 +117,7 @@ export function withoutClosedLinks(written: string, here: Here): { text: string;
     const source = text.slice(position?.start.offset, position?.end.offset);
     return (
       (type === "image" || type === "imageReference") &&
-      (isClosed(source) || (labels.size > 0 && source.includes("[", 2)))
+      (isClosed(source) || (labels.size > 0 && /^!\[[^\]]*\[/u.test(source)))
     );
   };
   const isClosedLink = (node: Nodes) =>
@@ -152,6 +152,8 @@ export function withoutClosedLinks(written: string, here: Here): { text: string;
 export function idsIn(text: string, baseUrl: string): Array<string> {
   const values = isQuickToRender(text)
     ? leavesOf(parser.parse(text)).flatMap((leaf) => valuesOf(within(leaf), baseUrl))
-    : [text];
-  return values.flatMap((value) => Array.from(value.matchAll(ids), ([id]) => id.toLowerCase()));
+    : [];
+  return [text, ...values].flatMap((value) =>
+    Array.from(value.matchAll(ids), ([id]) => id.toLowerCase()),
+  );
 }

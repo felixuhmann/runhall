@@ -215,6 +215,12 @@ it("takes out an image whose description holds a closed link", () => {
   expect(copied(named)).toEqual({ text: "A (link removed) B\n\n", removed: 1 });
   const open = `![Chart from [Price list](page:${OPEN})](${image})`;
   expect(copied(open)).toEqual({ text: open, removed: 0 });
+  expect(idsIn(open, BASE)).toContain(OPEN);
+  const others = `![Chart][img] ![img][]\n\n[img]: ${image}`;
+  expect(copied(`[Pay bands][a] ${others}\n\n[a]: page:${CLOSED}`)).toEqual({
+    text: `(link removed) ${others}\n\n`,
+    removed: 1,
+  });
 });
 
 it("keeps an open link that touches other words", () => {
