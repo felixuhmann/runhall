@@ -3,11 +3,14 @@ import {
   author,
   instant,
   lastEdit,
+  mention,
   pageTextInput,
   savePageInput,
+  thread,
   uuid as id,
   words,
 } from "./contracts.ts";
+import { namedAgent } from "./skill-contracts.ts";
 
 export const issueStatus = z.enum([
   "backlog",
@@ -39,6 +42,7 @@ export const priorityName: Record<IssuePriority, string> = {
 };
 export const NOBODY = "No assignee";
 export const NO_LABEL = "No label";
+export const NO_AGENT = "No agent";
 export const NO_PARENT = "No parent";
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
@@ -106,6 +110,8 @@ export const issueSummary = z.object({
   priority: issuePriority,
   /** Also someone who left, when the issue was closed before. */
   assignee: issuePerson.nullable(),
+  /** The agent that works on it, beside the assignee. */
+  agentId: id.nullable(),
   dueOn: day.nullable(),
   /** Also one in Trash, which is in no list. */
   parent: issueNumber.nullable(),
@@ -131,13 +137,14 @@ const line = z.object({
 const comment = line.extend({
   id,
   authorId: id,
-  /** Markdown that names people as `<person:ID>`. Null once deleted. */
+  /** Markdown that names people as `<person:ID>` and agents as `<agent:ID>`. Null once deleted. */
   body: z.string().nullable(),
-  /** The people it names, also those who left. */
-  mentions: z.array(issuePerson),
+  /** Whom it names, also those who left or were deleted. */
+  mentions: z.array(mention.extend({ name: z.string() })),
   editedAt: instant.nullable(),
 });
 export type IssueComment = z.infer<typeof comment>;
+const named = z.object({ id, name: z.string() });
 export const issueActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
   line.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
@@ -149,6 +156,7 @@ export const issueActivity = z.discriminatedUnion("kind", [
     from: issuePerson.nullable(),
     to: issuePerson.nullable(),
   }),
+  line.extend({ kind: z.literal("agent"), from: named.nullable(), to: named.nullable() }),
   line.extend({ kind: z.literal("due"), from: day.nullable(), to: day.nullable() }),
   /** With the name it had then. */
   line.extend({ kind: z.literal("label"), label, added: z.boolean() }),
@@ -168,6 +176,16 @@ export const issueActivity = z.discriminatedUnion("kind", [
 ]);
 export type IssueActivity = z.infer<typeof issueActivity>;
 
+/** The work of an agent on an issue. */
+export const issueThread = thread.pick({
+  id: true,
+  agent: true,
+  status: true,
+  isWaiting: true,
+  at: true,
+});
+export type IssueThread = z.infer<typeof issueThread>;
+
 const issueRelation = z.object({
   side: issueSide,
   issue: issueSummary.pick({ id: true, number: true, title: true, status: true, assignee: true }),
@@ -175,6 +193,9 @@ const issueRelation = z.object({
 export type IssueRelation = z.infer<typeof issueRelation>;
 
 export const issue = issueSummary.extend({
+  agent: namedAgent.nullable(),
+  /** Those that the caller can open. The latest activity first. */
+  threads: z.array(issueThread),
   body: z.string(),
   revision: z.int(),
   /** Of the title and the text. */
@@ -219,6 +240,8 @@ export type GroupChange = z.infer<typeof groupChange>;
 /** `from` is the value the person saw. A place has none, because the last one to choose it wins. */
 export const changeIssueInput = z.discriminatedUnion("property", [
   ...groupChanges,
+  /** Another agent starts to work at once. No group changes it, because that costs money. */
+  z.object({ property: z.literal("agent"), from: id.nullable(), to: id.nullable() }),
   z.object({ property: z.literal("due"), from: day.nullable(), to: day.nullable() }),
   z.object({
     property: z.literal("parent"),
@@ -257,6 +280,8 @@ export const issueList = z.object({
   gone: z.array(id),
   /** Always all of the workspace, by name. */
   labels: z.array(label),
+  /** Always all that work on an issue here, also those that the caller cannot use. */
+  agents: z.array(namedAgent),
 });
 export type IssueList = z.infer<typeof issueList>;
 export const trashedIssue = z.object({

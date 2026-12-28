@@ -43,6 +43,7 @@ const toThread = (row: ThreadRow): Thread => ({
   owners: row.owners,
   status: row.status,
   isWaiting: row.isWaiting,
+  issueNumber: row.issueNumber,
   at: row.at.toISOString(),
   place: placeOf(row),
   revision: row.revision,

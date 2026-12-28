@@ -1,5 +1,6 @@
 import {
   NOBODY,
+  NO_AGENT,
   NO_LABEL,
   PAGE_BODY_LENGTH,
   dueName,
@@ -19,13 +20,19 @@ const described = issueName.extend({
   status: issueStatus,
   priority: issuePriority,
   assignee: z.string().nullable(),
+  /** Works on it beside the assignee. */
+  agent: z.string().nullable(),
   due: z.string().nullable(),
   labels: z.array(z.string()),
 });
 const related = z.object({ key: z.string(), title: z.string(), status: issueStatus });
 /** The filter that people have, with names in place of IDs. */
 const namedFilter = issueFilter
-  .extend({ assignee: z.array(z.string()), label: z.array(z.string()) })
+  .extend({
+    assignee: z.array(z.string()),
+    agent: z.array(z.string()),
+    label: z.array(z.string()),
+  })
   .partial();
 export type NamedFilter = z.infer<typeof namedFilter>;
 export const findIssuesTool = {
@@ -75,12 +82,14 @@ const filterInWords = ({
   status = [],
   priority = [],
   assignee = [],
+  agent = [],
   label = [],
   due = [],
 }: NamedFilter) => [
   ...status.map((value) => statusName[value]),
   ...priority.map((value) => priorityName[value]),
   ...said(assignee, { me: "Me", none: NOBODY }),
+  ...said(agent, { none: NO_AGENT }),
   ...said(label, { none: NO_LABEL }),
   ...due.map((value) => dueName[value]),
 ];

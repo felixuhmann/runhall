@@ -48,7 +48,7 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
 /** Why the coding tool on the device of a thread cannot go on. */
 const planFailures: Record<PlanFailure, (resetsAt: string | null) => string> = {
   signed_out: () =>
-    "Claude is not signed in on this device. Run claude there and sign in, then continue.",
+    "Claude could not sign in on this device. Run claude there to sign in, or check your API key, then continue.",
   limit: (at) =>
     at
       ? `Your Claude plan is used up. It works again from ${formatInstant(at)}. You can also pick another model.`

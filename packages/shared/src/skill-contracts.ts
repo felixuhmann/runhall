@@ -126,6 +126,7 @@ export const skillSource = z.discriminatedUnion("kind", [
 ]);
 
 export const namedAgent = z.object({ id, name: z.string(), face: z.string() });
+export type NamedAgent = z.infer<typeof namedAgent>;
 
 export const pluginName = z.object({ id, name: z.string() });
 /** Where the newest version of a plugin was added from, and where the next one is looked for. */

@@ -360,6 +360,7 @@ describe.concurrent("Stop", { timeout: 120_000 }, () => {
       timeout: 10_000,
     });
     expect((await ends(it, target)).map(([, ...rest]) => rest)).toEqual([["allowed", "unknown"]]);
+    expect((await it.cards(target))[0]?.result).toContain("pressed Stop while this ran");
     await vi.waitFor(async () => {
       const { workspaceId } = target;
       expect(await unrestricted((tx) => tx.turn.count({ where: { workspaceId } }))).toBe(0);

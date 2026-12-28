@@ -54,6 +54,7 @@ function IssueView({ list }: { list: ShownIssues }) {
     query,
     groups = nothing,
     members,
+    agents,
     labels,
     names,
     ties,
@@ -93,8 +94,12 @@ function IssueView({ list }: { list: ShownIssues }) {
     return refused;
   };
 
-  const hasLeft = ({ key }: ArrangedGroup) =>
-    address.group === "assignee" && key !== "none" && !members.some(({ userId }) => userId === key);
+  /** Someone who left gets nothing more, and an agent would start to work, which costs money. */
+  const isClosed = ({ key }: ArrangedGroup) =>
+    address.group === "agent" ||
+    (address.group === "assignee" &&
+      key !== "none" &&
+      !members.some(({ userId }) => userId === key));
   const place = (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => {
     const input = moveIssue(address, issue, from, to, index);
     if (input) {
@@ -107,7 +112,7 @@ function IssueView({ list }: { list: ShownIssues }) {
       !running.has(issue.id) &&
       (from === to.key
         ? address.order === "manual"
-        : !hasLeft(to) &&
+        : !isClosed(to) &&
           // Which of its labels it should lose is not clear.
           !(address.group === "label" && to.key === "none" && issue.labelIds.length > 1)),
     onDrop: place,
@@ -136,6 +141,7 @@ function IssueView({ list }: { list: ShownIssues }) {
   const items: Items = {
     address,
     names,
+    agents,
     ties,
     selected: chosen,
     running,
@@ -244,6 +250,7 @@ function IssueView({ list }: { list: ShownIssues }) {
             isFilterOpen={isFilterOpen}
             onFilterOpen={setIsFilterOpen}
             members={members}
+            agents={agents}
             labels={labels}
           />
         }
@@ -253,7 +260,7 @@ function IssueView({ list }: { list: ShownIssues }) {
             <Loaded query={query}>
               {() =>
                 all.length > 0 ? (
-                  <Groups groups={groups} items={items} hasLeft={hasLeft} onAdd={add} />
+                  <Groups groups={groups} items={items} isClosed={isClosed} onAdd={add} />
                 ) : isFiltered ? (
                   <EmptyState
                     icon={ListFilter}

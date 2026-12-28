@@ -2,8 +2,8 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import {
   OPEN_STATUSES,
+  actorsIn,
   namedIn,
-  peopleIn,
   sideAt,
   toActivity,
   workEvent,
@@ -14,6 +14,9 @@ import type { Signer } from "./actor-records.ts";
 import { commentRecords } from "./comment-records.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
 import type { Wanted } from "./passages.ts";
+import type { ThreadRow } from "./thread-records.ts";
+
+type NamedAgent = ThreadRow["agent"];
 
 /** What someone chooses for an issue, beside its text. */
 interface Properties {
@@ -36,6 +39,7 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   number: number;
   title: string;
   assignee: { userId: string; name: string } | null;
+  agentId: string | null;
   parent: number | null;
   pointsTo: Array<{ kind: Exclude<Relation["kind"], "parent">; number: number }>;
   trashedAt: Date | null;
@@ -49,6 +53,7 @@ export interface Among {
 
 interface IssueRow extends SummaryRow {
   assigneeId: string | null;
+  agent: NamedAgent | null;
   body: string;
   revision: number;
   savedBy: string;
@@ -71,7 +76,7 @@ const short = Prisma.sql`
     'userId', i."assignee_id", 'name', person."name"
   ) END AS "assignee"`;
 // The day is read as text, because a `Date` would be a moment in some time zone.
-const summary = Prisma.sql`${short}, i."priority"::text AS "priority",
+const summary = Prisma.sql`${short}, i."priority"::text AS "priority", i."agent_id" AS "agentId",
   to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt", i."position", (
     SELECT e."target" FROM "issue_relation" e
     WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" = 'parent'
@@ -90,6 +95,9 @@ const current = Prisma.sql`
     ON r."workspace_id" = i."workspace_id" AND r."issue_id" = i."id" AND r."number" = i."revision"
   LEFT JOIN "user" person ON person."id" = i."assignee_id"`;
 
+const asAgent = Prisma.sql`
+  json_build_object('id', agent."id", 'name', agent."name", 'face', agent."face")`;
+
 /** The issues of one workspace, inside one transaction. Everyone in it sees all of them. */
 export function issueRecords(tx: Transaction, workspaceId: string) {
   const record = async (
@@ -104,17 +112,28 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     });
   };
   return {
-    /** Holds until the transaction ends, so that new issues take turns. The first one makes it. */
+    /**
+     * Holds until the transaction ends, so that new issues take turns. Not the lock of the row,
+     * because whoever waits for that can be overtaken again and again until their time is up.
+     */
     lockCounter: async () => {
-      await tx.$executeRaw`
-        INSERT INTO "issue_counter" ("workspace_id", "last") VALUES (${workspaceId}::uuid, 0)
-        ON CONFLICT ("workspace_id") DO UPDATE SET "last" = "issue_counter"."last"`;
+      const name = `issue counter:${workspaceId}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
     },
 
     /** Holds until the transaction ends, so that changes to one issue take turns. */
     lock: async (number: number) => {
       await tx.$queryRaw`
         SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = ${number} FOR UPDATE`;
+    },
+
+    /**
+     * For a person who gives work on an issue to agents, right after the workspace. So of two of them
+     * the second finds the thread that the first one began. A worker never takes it.
+     */
+    lockThreads: async (number: number) => {
+      const name = `issue threads:${workspaceId}:${number}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
     },
 
     /** Also of an issue in Trash. */
@@ -129,7 +148,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     /** Also returns an issue in Trash. */
     find: async (key: { id: string } | { number: number }) => {
       const [row] = await tx.$queryRaw<Array<IssueRow>>`
-        SELECT ${summary}, i."assignee_id" AS "assigneeId", r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
+        SELECT ${summary}, i."assignee_id" AS "assigneeId",
+          CASE WHEN agent."id" IS NOT NULL THEN ${asAgent} END AS "agent", r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
           author."face" AS "savedByFace", r."author_id" AS "savedById", r."run_id" AS "runId",
           r."created_at" AS "savedAt", r."started_at" AS "startedAt", i."news", (
             SELECT json_build_object('following', f."following", 'seen', f."seen") FROM "issue_follower" f
@@ -138,6 +158,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         FROM ${current}
         JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
         LEFT JOIN "user" account ON account."id" = author."user_id"
+        LEFT JOIN "actor" agent ON agent."workspace_id" = i."workspace_id" AND agent."id" = i."agent_id"
         WHERE i."workspace_id" = ${workspaceId}::uuid AND ${
           "id" in key
             ? Prisma.sql`i."id" = ${key.id}::uuid`
@@ -162,6 +183,16 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         }
         ORDER BY i."number" DESC`;
       return { cursor, rows };
+    },
+
+    /** What the agents on issues are called now, also those that whoever acts cannot use. */
+    agents: async () => {
+      const rows = await tx.$queryRaw<Array<{ agent: NamedAgent }>>`
+        SELECT ${asAgent} AS "agent" FROM "actor" agent
+        WHERE agent."workspace_id" = ${workspaceId}::uuid AND agent."id" IN (
+          SELECT "agent_id" FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid
+        ) ORDER BY agent."name", agent."id"`;
+      return rows.map(({ agent }) => agent);
     },
 
     prefix: async () => {
@@ -226,7 +257,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       const nameOf = await namesOf(
         tx,
         workspaceId,
-        rows.flatMap(({ text }) => namedIn({ body: text })),
+        rows.flatMap(({ text }) => namedIn({ body: text })).map(({ id }) => id),
       );
       return { total: rows[0]?.total ?? 0, rows, nameOf };
     },
@@ -251,9 +282,10 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         labelIds,
       }: { id: string; labelIds: Array<string> } & Text & Properties,
     ) => {
-      const { last: number } = await tx.issueCounter.update({
+      const { last: number } = await tx.issueCounter.upsert({
         where: { workspaceId },
-        data: { last: { increment: 1 } },
+        create: { workspaceId, last: 1 },
+        update: { last: { increment: 1 } },
       });
       await tx.issue.createMany({
         data: {
@@ -301,7 +333,10 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.issueRevision.deleteMany({ where: { workspaceId, issueId, number } });
     },
 
-    change: async (id: string, { dueOn, ...values }: Properties & Pick<SummaryRow, "position">) => {
+    change: async (
+      id: string,
+      { dueOn, ...values }: Properties & Pick<SummaryRow, "agentId" | "position">,
+    ) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
         data: { ...values, dueOn: dueOn && new Date(dueOn) },
@@ -387,6 +422,19 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         SELECT ${workspaceId}::uuid, "id", scope_actor(), 'assignee_left', ${detail}::jsonb FROM cleared`;
     },
 
+    /** For an agent that is deleted. Takes it off every issue and says so in its activity. */
+    releaseAgent: async (agentId: string) => {
+      const detail = JSON.stringify({ from: agentId, to: null });
+      await tx.$executeRaw`
+        WITH cleared AS (
+          UPDATE "issue" SET "agent_id" = NULL
+          WHERE "workspace_id" = ${workspaceId}::uuid AND "agent_id" = ${agentId}::uuid
+          RETURNING "id"
+        )
+        INSERT INTO "work_event" ("workspace_id", "issue_id", "actor_id", "kind", "detail")
+        SELECT ${workspaceId}::uuid, "id", scope_actor(), 'agent', ${detail}::jsonb FROM cleared`;
+    },
+
     /** What happened to an issue, the oldest first. */
     activity: async (issueId: string) => {
       const texts = await tx.$queryRaw<
@@ -432,7 +480,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         })),
         events,
         (await commentRecords(tx, workspaceId).list(issueId)).comments,
-        await namesOf(tx, workspaceId, events.flatMap(peopleIn)),
+        await namesOf(tx, workspaceId, events.flatMap(actorsIn)),
       );
     },
   };

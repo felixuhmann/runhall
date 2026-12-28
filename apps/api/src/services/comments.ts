@@ -6,7 +6,6 @@ import type {
   Issue,
   ReadIssueInput,
 } from "@company/shared";
-import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -34,7 +33,7 @@ const onIssue = <T>(
   });
 
 /** Needs either workspace lock, so that nobody named here can go in between. */
-async function checkMentions(records: WorkspaceRecords, named: Array<string>) {
+async function checkPeople(records: WorkspaceRecords, named: Array<string>) {
   const members = new Set((await records.members()).map(({ userId }) => userId));
   if (!named.every((id) => members.has(id))) {
     throw new Problem("invalid");
@@ -44,8 +43,8 @@ async function checkMentions(records: WorkspaceRecords, named: Array<string>) {
 /**
  * Adds a comment, which its author and whoever it names follow from then on. Needs the lock of the
  * issue and its row as it is under that lock, so of two requests with one ID the second finds the
- * comment. That comes before every check, because what it names can have gone since. Returns whom the
- * comment names, or null when it was there already.
+ * comment. That comes before every check, because what it names can have gone since. Returns the
+ * agents that the comment names, who do not hear of it here, or null when it was there already.
  */
 export async function addComment(
   records: WorkspaceRecords,
@@ -70,8 +69,9 @@ export async function addComment(
       throw new Problem("invalid");
     }
   }
-  const named = mentionedIn(body);
-  await checkMentions(records, named);
+  const { person = [], agent = [] } = Object.groupBy(mentionedIn(body), ({ kind }) => kind);
+  const named = person.map((it) => it.id);
+  await checkPeople(records, named);
   const position = await comments.nextNews(issueId);
   await comments.add({
     id,
@@ -84,19 +84,8 @@ export async function addComment(
     position,
   });
   await comments.follow(issueId, [by.id, ...named], position - 1);
-  return named;
+  return agent.map((it) => it.id);
 }
-
-export const createComment = (
-  runtime: Runtime,
-  actor: Actor,
-  target: Target,
-  input: CreateCommentInput,
-): Promise<Issue> =>
-  onIssue(runtime, actor, target, async (entry, { id }) => {
-    await addComment(entry.records, byPerson(actor), id, input);
-    return describeNow(entry, target.number);
-  });
 
 async function ownComment(
   { comments }: WorkspaceRecords,

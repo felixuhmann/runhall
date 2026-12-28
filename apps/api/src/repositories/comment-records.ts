@@ -66,14 +66,14 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
       const nameOf = await namesOf(
         tx,
         workspaceId,
-        comments.flatMap(({ named }) => named),
+        comments.flatMap(({ named }) => named.map(({ id }) => id)),
       );
       const all = comments.map(
         ({ row: { author, run, createdAt, editedAt, ...comment }, named }) => ({
           ...comment,
           by: authorOf(author),
           at: createdAt.toISOString(),
-          mentions: named.map((userId) => ({ userId, name: nameOf(userId) })),
+          mentions: named.map((it) => ({ ...it, name: nameOf(it.id) })),
           editedAt: editedAt?.toISOString() ?? null,
           thread: threadOf(run),
         }),
@@ -161,7 +161,14 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
         JOIN "actor" author ON author."workspace_id" = i."workspace_id" AND author."id" = n."by"
         LEFT JOIN "user" account ON account."id" = author."user_id"
         ORDER BY n."at" DESC, n."position" DESC`;
-      return { rows, nameOf: await namesOf(tx, workspaceId, rows.flatMap(namedIn)) };
+      return {
+        rows,
+        nameOf: await namesOf(
+          tx,
+          workspaceId,
+          rows.flatMap(namedIn).map(({ id }) => id),
+        ),
+      };
     },
   };
 }

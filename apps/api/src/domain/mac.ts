@@ -112,7 +112,8 @@ export const macWaiting = (card: Named) =>
 export const macDecided = (card: Named) =>
   `This is the same as ${nameOf(card)}, and the person did not allow that one while you wrote this. Nothing was done.`;
 export const MAC_UNKNOWN =
-  "The computer was lost before it said what came of this call. It may have been done. Runhall does not make it again. Look for its effect, or tell the person.";
+  "The computer was lost before it said what came of this call. It may have been done, so Runhall does not make it again. Look for its effect first.";
+export const MAC_STOPPED = "Someone pressed Stop while this ran. A part of it may have been done.";
 export const MAC_NOT_TOLD =
   "The computer was lost before it heard that this is allowed. Nothing was done. Make exactly this call again.";
 export const FILE_CHANGED =

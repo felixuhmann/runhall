@@ -138,8 +138,15 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
       return row?.allowed === true;
     },
 
+    /** The oldest first. */
     all: async () =>
-      withAccess(await tx.agent.findMany({ where: { workspaceId }, select: agentFields })),
+      withAccess(
+        await tx.agent.findMany({
+          where: { workspaceId },
+          select: agentFields,
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        }),
+      ),
 
     find: async (id: string) => {
       const row = await tx.agent.findUnique({ where: key(id), select: agentFields });

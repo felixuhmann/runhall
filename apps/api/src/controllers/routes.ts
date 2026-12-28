@@ -66,19 +66,13 @@ import {
 } from "../services/devices.ts";
 import type { RunnerFiles } from "../services/devices.ts";
 import { logFailure } from "../services/failure-log.ts";
-import {
-  createComment,
-  deleteComment,
-  editComment,
-  followIssue,
-  readIssueNews,
-} from "../services/comments.ts";
+import { deleteComment, editComment, followIssue, readIssueNews } from "../services/comments.ts";
 import { markRead, readInbox, readRequest } from "../services/inbox.ts";
 import { downloadFile, uploadFile } from "../services/files.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { undoLesson } from "../services/undo.ts";
+import { changeIssue, createComment } from "../services/issue-work.ts";
 import {
-  changeIssue,
   createIssue,
   listIssues,
   listTrashedIssues,

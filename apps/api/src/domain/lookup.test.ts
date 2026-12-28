@@ -7,6 +7,7 @@ const described = {
   status: "todo",
   priority: "none",
   assignee: null,
+  agent: null,
   due: null,
   labels: [],
 };
@@ -44,6 +45,7 @@ describe("a call about issues", () => {
       status: ["in_review"],
       priority: ["urgent"],
       assignee: ["ME", "Ana", "none"],
+      agent: ["Cleo", "none"],
       label: [" Late", "none"],
       due: ["week"],
     };
@@ -57,6 +59,8 @@ describe("a call about issues", () => {
         "Me",
         "Ana",
         "No assignee",
+        "Cleo",
+        "No agent",
         "Late",
         "No label",
         "Due this week",

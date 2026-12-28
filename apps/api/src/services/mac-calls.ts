@@ -4,6 +4,7 @@ import { MAC, macCall } from "@company/shared";
 import {
   FILE_CHANGED,
   MAC_NOT_TOLD,
+  MAC_STOPPED,
   MAC_UNKNOWN,
   macCard,
   macDecided,
@@ -110,7 +111,7 @@ export async function dropAllowed(
 export async function stopMacCalls(records: WorkspaceRecords, key: RunKey, text: string) {
   for (const call of await records.runs.pending(key.runId)) {
     if (call.toolName === MAC) {
-      await endCall(records, key, call, { status: "unknown", text: MAC_UNKNOWN });
+      await endCall(records, key, call, { status: "unknown", text: MAC_STOPPED });
     }
   }
   await dropAllowed(records, key, { text });

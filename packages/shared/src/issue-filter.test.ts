@@ -18,11 +18,13 @@ import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
 import { issuePriority, issueStatus } from "./issue-contracts.ts";
 import type { IssueSummary } from "./issue-contracts.ts";
 
-const [mira, zoe, bug, design] = [
+const [mira, zoe, bug, design, cleo, scout] = [
   "00000000-0000-4000-8000-000000000001",
   "00000000-0000-4000-8000-000000000002",
   "00000000-0000-4000-8000-00000000000a",
   "00000000-0000-4000-8000-00000000000b",
+  "00000000-0000-4000-8000-0000000000c1",
+  "00000000-0000-4000-8000-0000000000c2",
 ];
 const looker: Looker = { me: mira, today: "2027-01-06" };
 const namesOf = (issues: Array<IssueSummary>) =>
@@ -31,6 +33,10 @@ const namesOf = (issues: Array<IssueSummary>) =>
     [
       { userId: mira, name: "mira" },
       { userId: zoe, name: "Zoe" },
+    ],
+    [
+      { id: scout, name: "Scout", face: "🔭" },
+      { id: cleo, name: "cleo", face: "🦊" },
     ],
     [
       { id: bug, name: "Bug" },
@@ -44,6 +50,7 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   status: "todo",
   priority: "none",
   assignee: null,
+  agentId: null,
   dueOn: null,
   labelIds: [],
   parent: null,
@@ -79,8 +86,8 @@ describe("a filter", () => {
   const issues = [
     issue(5, { priority: "high", assignee: { userId: mira, name: "Mira" }, labelIds: [bug] }),
     issue(4, { priority: "high", assignee: { userId: zoe, name: "Zoe" } }),
-    issue(3, { priority: "low", assignee: { userId: mira, name: "Mira" } }),
-    issue(2, { priority: "urgent", labelIds: [bug, design] }),
+    issue(3, { priority: "low", assignee: { userId: mira, name: "Mira" }, agentId: cleo }),
+    issue(2, { priority: "urgent", agentId: scout, labelIds: [bug, design] }),
     issue(1, { status: "done" }),
   ];
 
@@ -90,6 +97,8 @@ describe("a filter", () => {
     expect(found(issues, { priority: ["high", "urgent"], assignee: ["me"] })).toEqual([5]);
     expect(found(issues, { assignee: ["none", zoe] })).toEqual([4, 2, 1]);
     expect(found(issues, { label: [design] })).toEqual([2]);
+    expect(found(issues, { agent: [cleo] })).toEqual([3]);
+    expect(found(issues, { agent: ["none", scout] })).toEqual([5, 4, 2, 1]);
     expect(found(issues, { label: ["none"], status: ["todo"] })).toEqual([4, 3]);
   });
 
@@ -183,7 +192,7 @@ describe("groups", () => {
     ]);
   });
 
-  it("sort people and labels by name and tell equal names apart, with none at the end", () => {
+  it("sort people, agents and labels by name and tell equal names apart, with none at the end", () => {
     const issues = [
       issue(6),
       issue(5, { assignee: { userId: zoe, name: "An old name" }, labelIds: [bug, design] }),
@@ -200,6 +209,12 @@ describe("groups", () => {
     ]);
     const called = (group: IssueArrangement["group"]) =>
       arrange(issues, arrangement({ group }), looker, namesOf(issues)).map(({ name }) => name);
+    const given = [issue(3), issue(2, { agentId: scout }), issue(1, { agentId: cleo })];
+    expect(shape(given, { group: "agent" })).toEqual([
+      [cleo, [1]],
+      [scout, [2]],
+      ["none", [3]],
+    ]);
     expect(called("assignee")).toEqual(["mira", "Nora", "Nora", "Zoe", null]);
     expect(called("label")).toEqual(["Bug", "Design", null]);
     expect(called("status")).toEqual([null]);
@@ -223,6 +238,7 @@ it("shows the same issues in every grouping, order and layout", () => {
       status: pick(issueStatus.options, index),
       priority: pick(issuePriority.options, index * 3 + 1),
       assignee: pick([null, { userId: mira, name: "Mira" }, { userId: zoe, name: "Zoe" }], index),
+      agentId: pick([null, cleo, scout, null], index),
       labelIds: pick([[], [bug], [design], [bug, design]], index),
       dueOn: pick([null, "2027-01-05", "2027-01-09"], index),
       position: pick([null, "5", "4"], index),
