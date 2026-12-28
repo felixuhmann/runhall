@@ -1,4 +1,15 @@
-import { issueFilter, issueGroup, issueLayout, issueOrder, noFilter } from "@company/shared";
+import {
+  NOBODY,
+  NO_LABEL,
+  dueName,
+  issueFilter,
+  issueGroup,
+  issueLayout,
+  issueOrder,
+  noFilter,
+  priorityName,
+  statusName,
+} from "@company/shared";
 import type { IssueFilter, IssueLayout, Label, Member } from "@company/shared";
 import {
   ArrowUpDown,
@@ -29,16 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  NOBODY,
-  NO_LABEL,
-  dueName,
-  groupByName,
-  layoutName,
-  orderName,
-  priorityName,
-  statusName,
-} from "@/lib/issues";
+import { groupByName, layoutName, orderName } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 
 interface Choice {

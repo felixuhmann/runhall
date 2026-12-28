@@ -6,6 +6,8 @@ import type {
   Issue,
   ReadIssueInput,
 } from "@company/shared";
+import { byPerson } from "../repositories/actor-records.ts";
+import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -42,18 +44,19 @@ async function checkMentions(records: WorkspaceRecords, named: Array<string>) {
 /**
  * Adds a comment, which its author and whoever it names follow from then on. Needs the lock of the
  * issue and its row as it is under that lock, so of two requests with one ID the second finds the
- * comment. That comes before every check, because what it names can have gone since.
+ * comment. That comes before every check, because what it names can have gone since. Returns whom the
+ * comment names, or null when it was there already.
  */
 export async function addComment(
   records: WorkspaceRecords,
-  authorId: string,
+  by: Signer,
   issueId: string,
   { id, parentId, body }: CreateCommentInput,
-) {
+): Promise<Array<string> | null> {
   const { comments } = records;
   const known = await comments.find(issueId, id);
-  if (known?.authorId === authorId) {
-    return;
+  if (known?.authorId === by.id) {
+    return null;
   }
   if (known) {
     throw new Problem("already_created");
@@ -70,8 +73,18 @@ export async function addComment(
   const named = mentionedIn(body);
   await checkMentions(records, named);
   const position = await comments.nextNews(issueId);
-  await comments.add({ id, issueId, parentId, authorId, body, named, position });
-  await comments.follow(issueId, [authorId, ...named], position - 1);
+  await comments.add({
+    id,
+    issueId,
+    parentId,
+    authorId: by.id,
+    runId: by.runId,
+    body,
+    named,
+    position,
+  });
+  await comments.follow(issueId, [by.id, ...named], position - 1);
+  return named;
 }
 
 export const createComment = (
@@ -81,7 +94,7 @@ export const createComment = (
   input: CreateCommentInput,
 ): Promise<Issue> =>
   onIssue(runtime, actor, target, async (entry, { id }) => {
-    await addComment(entry.records, actor.id, id, input);
+    await addComment(entry.records, byPerson(actor), id, input);
     return describeNow(entry, target.number);
   });
 

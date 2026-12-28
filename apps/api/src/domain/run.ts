@@ -624,6 +624,7 @@ export function toScreen({
       const isChanged =
         change &&
         (change.kind !== "page" || change.page) &&
+        (change.kind !== "issue" || change.issue) &&
         (change.kind !== "thread" || change.thread);
       return isChanged ? { position, kind: "result", change } : null;
     }

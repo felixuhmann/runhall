@@ -112,6 +112,19 @@ const pageLink = /^page:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/iu;
 /** The page a Markdown address points to, or undefined for any other address. */
 export const linkedPageId = (address: string) => pageLink.exec(address)?.[1]?.toLowerCase();
 
+export type Here = Pick<Location, "origin" | "pathname">;
+/** What names an issue or a page in its address, when that is all of the text and in this workspace. */
+export function addressIn(area: "issues" | "brain", text: string, here: Here): string {
+  const [workspace = ""] = /^\/w\/[^/]+/u.exec(here.pathname) ?? [];
+  const [, address = ""] = /^([^\s?#]+?)\/?(?:[?#]\S*)?$/u.exec(text.trim()) ?? [];
+  const start = `${here.origin}${workspace}/${area}/`;
+  return address.startsWith(start) ? address.slice(start.length) : "";
+}
+
+/** The ID when the whole text is the address of a page in the workspace that is open. */
+export const pastedPage = (text: string, here: Here) =>
+  linkedPageId(`page:${addressIn("brain", text, here)}`);
+
 /** An address a page may link to. Any other shows as plain words. */
 export const isOutside = (address: string) => /^(?:https?:\/\/|mailto:)/iu.test(address);
 

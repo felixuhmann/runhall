@@ -3,6 +3,7 @@ import type { OrganizeInput, Thread } from "@company/shared";
 import { z } from "zod";
 import { NO_THREAD } from "../../domain/lookup.ts";
 import type { Organized } from "../../domain/lookup.ts";
+import { peopleCalled } from "../../domain/names.ts";
 import { instantOf, shownIn } from "../../domain/thread.ts";
 import { isProblem } from "../problem.ts";
 import { checkSettles, organize, peopleOf } from "../threads.ts";
@@ -23,12 +24,7 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
 /** Who is meant by a name, or why that is not clear. */
 async function personCalled({ records }: Call, conversationId: string, given = "") {
   const people = await peopleOf(records, conversationId);
-  const wanted = given.trim().toLowerCase();
-  const exact = people.filter(({ name }) => name.toLowerCase() === wanted);
-  const found =
-    exact.length > 0
-      ? exact
-      : people.filter(({ name }) => name.toLowerCase().split(/\s+/u)[0] === wanted);
+  const found = peopleCalled(people, given);
   const [person] = found;
   return person && found.length === 1
     ? person
@@ -180,7 +176,7 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
         kind: "fields",
         fields: [{ name: "Thread", value: thread.title ?? thread.question }, ...plan.lines],
       },
-      plan: { people: plan.people },
+      plan: { ids: plan.people },
       run: async () => {
         try {
           const organizer = { actorId: agentId, userId: own.forId, ownRunId: own.id };

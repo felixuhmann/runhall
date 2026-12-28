@@ -58,7 +58,7 @@ invite() { # person, path of the workspace, address
 }
 find_page() { # person, words
   app as "$1" press ControlOrMeta+k
-  app as "$1" fill "getByPlaceholder('Search pages and threads, or go to…')" "$2"
+  app as "$1" fill "getByPlaceholder('Search pages, issues and threads, or go to…')" "$2"
 }
 workspace_of() { # person, prints /w/<id> for the open workspace
   app as "$1" --raw eval "location.pathname.split('/').slice(0, 3).join('/')" | tr -d '"'

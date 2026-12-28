@@ -1,4 +1,4 @@
-import { createLabelInput, endpoints, renameLabelInput } from "@company/shared";
+import { NO_LABEL, createLabelInput, endpoints, renameLabelInput } from "@company/shared";
 import type { CreateLabelInput, Label } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
@@ -31,7 +31,6 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { NO_LABEL } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { issuesQuery, useLabelChange } from "@/lib/queries";
 

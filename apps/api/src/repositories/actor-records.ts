@@ -1,5 +1,19 @@
 import type { Prisma, Transaction } from "@company/db";
 
+/** Who writes a page or changes an issue. An agent does it in a run. */
+export interface Signer {
+  id: string;
+  runId: string | null;
+}
+export const byPerson = ({ id }: { id: string }): Signer => ({ id, runId: null });
+
+/** Of a run. Row-level security leaves it out when the acting person cannot open its thread. */
+export const runFields = {
+  conversation: { select: { id: true, agentId: true } },
+} satisfies Prisma.RunSelect;
+export const threadOf = (run: Prisma.RunGetPayload<{ select: typeof runFields }> | null) =>
+  run && { agentId: run.conversation.agentId, conversationId: run.conversation.id };
+
 export const actorFields = {
   name: true,
   face: true,

@@ -19,8 +19,26 @@ export const issueStatus = z.enum([
   "duplicate",
 ]);
 export type IssueStatus = z.infer<typeof issueStatus>;
+export const statusName: Record<IssueStatus, string> = {
+  backlog: "Backlog",
+  todo: "To do",
+  in_progress: "In progress",
+  in_review: "In review",
+  done: "Done",
+  canceled: "Canceled",
+  duplicate: "Duplicate",
+};
 export const issuePriority = z.enum(["none", "urgent", "high", "medium", "low"]);
 export type IssuePriority = z.infer<typeof issuePriority>;
+export const priorityName: Record<IssuePriority, string> = {
+  none: "No priority",
+  urgent: "Urgent",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+export const NOBODY = "No assignee";
+export const NO_LABEL = "No label";
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
 export const isOpen = (status: IssueStatus) => OPEN.has(status);
@@ -30,6 +48,11 @@ export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Ch
 
 /** What people call an issue. Its prefix can change and its number cannot. */
 export const issueKey = (prefix: string, number: number) => `${prefix}-${number}`;
+/** The number in FOR-12, for-12 or #12. A key with another prefix names no issue here. */
+export function readIssueKey(text: string, prefix: string): number | null {
+  const [, before, digits] = /^(.*\D)(\d{1,9})$/u.exec(text.trim()) ?? [];
+  return before === "#" || before?.toUpperCase() === `${prefix}-` ? Number(digits) : null;
+}
 
 export const label = z.object({ id, name: z.string() });
 export type Label = z.infer<typeof label>;
@@ -58,7 +81,12 @@ export const issueSummary = z.object({
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
 
-const line = z.object({ by: author, at: instant });
+/** `thread` is where an agent did it. Null for a person, and unless the caller can open it. */
+const line = z.object({
+  by: author,
+  at: instant,
+  thread: z.object({ agentId: id, conversationId: id }).nullable(),
+});
 const comment = line.extend({
   id,
   authorId: id,
@@ -143,6 +171,9 @@ export const changeIssueInput = z.discriminatedUnion("property", [
   }),
 ]);
 export type ChangeIssueInput = z.infer<typeof changeIssueInput>;
+/** What a change is about, beside its place. */
+export const partOf = (input: ChangeIssueInput) =>
+  input.property === "position" ? input.change : input;
 
 /** Where a list ends, for asking what changed after it. Digits that always fit the database. */
 const cursor = z.string().regex(/^\d{1,18}$/u);
@@ -151,6 +182,7 @@ export const issueList = z.object({
   cursor,
   /** Whether these are all there are, or only what changed. */
   all: z.boolean(),
+  issuePrefix: z.string(),
   issues: z.array(issueSummary),
   gone: z.array(id),
   /** Always all of the workspace, by name. */

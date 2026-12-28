@@ -109,7 +109,7 @@ Draft · First · [Source](../meetings/2026-12-24/decisions.md#mem)
 
 As a teammate, I want to search with an exact code or everyday language so I can recover context even when I forget the wording.
 
-1. A literal issue identifier ranks the matching issue and linked discussion ahead of unrelated mentions.
+1. A literal issue identifier such as FOR-12 puts that issue first, ahead of everything that only mentions it.
 2. Asking about postponed rollout finds a meeting that used the words “push back release”.
 3. A person, project, date or source filter narrows results consistently for the web app and agent clients.
 
