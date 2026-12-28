@@ -27,14 +27,14 @@ const SIDES = {
   related: ["related", "related"],
   duplicate: ["duplicate_of", "duplicated_by"],
 } as const;
-/** One relation as it is stored, by the numbers of the issue that points and the one it points to. */
-export interface Edge {
+/** As it is stored, by the numbers of the issue that points and the one it points to. */
+export interface Relation {
   source: number;
   kind: keyof typeof SIDES;
   target: number;
 }
 
-export function edgeAt(number: number, side: RelationSide, other: number): Edge {
+export function relationAt(number: number, side: RelationSide, other: number): Relation {
   switch (side) {
     case "blocks":
       return { source: number, kind: "blocks", target: other };
@@ -48,7 +48,7 @@ export function edgeAt(number: number, side: RelationSide, other: number): Edge 
 }
 
 /** What the other issue of a relation is to this one. */
-export const sideAt = (number: number, { source, kind }: Edge): IssueSide =>
+export const sideAt = (number: number, { source, kind }: Relation): IssueSide =>
   SIDES[kind][source === number ? 0 : 1];
 
 const change = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
@@ -60,7 +60,7 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("due"), detail: change(day.nullable()) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
   z.object({
-    kind: z.literal("link"),
+    kind: z.literal("relation"),
     detail: z.object({ side: issueSide, number: z.int(), added: z.boolean() }),
   }),
   z.object({ kind: z.enum(["trashed", "restored"]), detail: z.object({}) }),
@@ -112,7 +112,7 @@ function ofEvent(
       return { kind, by, at, ...detail };
     case "due":
       return { kind, by, at, ...detail };
-    case "link":
+    case "relation":
       return { kind, by, at, ...detail };
     default:
       return { kind, by, at };

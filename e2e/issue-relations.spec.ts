@@ -166,6 +166,7 @@ test("someone splits an issue up with only the keyboard", async ({ solo: { page,
   await page.keyboard.press("Escape");
   await expect(button(page, "Parent: FOR-1 Invoice")).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("combobox")).toBeFocused();
   await expect(page.getByRole("option", { name: "No parent" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(button(page, "Parent: No parent")).toBeFocused();
@@ -182,7 +183,7 @@ test("a duplicate closes with its original and loses it when it opens again", as
   const relations = region(page, "Relations");
   await expect(relations.getByRole("list", { name: "Duplicate of" })).toContainText("FOR-1");
   await button(page, "Add relation").click();
-  await expect(page.getByRole("menuitem", { name: "Related to…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Related…" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Duplicate of…" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
@@ -210,14 +211,14 @@ test("an issue shows what belongs to it while the list does not load", async ({
     property: "relation",
     side: "blocks",
     other: 3,
-    from: false,
-    to: true,
+    added: true,
+    status: "todo",
   });
   await page.route("**/issues/list", (route) => route.abort());
   await page.goto(workspace + "/issues/1");
   await expect(region(page, "Sub-issues").getByRole("link")).toHaveCount(1);
   await expect(region(page, "Relations").getByRole("link", { name: "Send it" })).toBeVisible();
-  await choose(page, "Add relation", "Related to…");
+  await choose(page, "Add relation", "Related…");
   await expect(page.getByText("The issues did not load.")).toBeVisible();
   await page.unroute("**/issues/list");
   await button(page, "Try again").click();
@@ -234,8 +235,8 @@ test("a row keeps its marks on a phone, and long titles push nothing out of sigh
     property: "relation",
     side: "blocks",
     other: 1,
-    from: false,
-    to: true,
+    added: true,
+    status: "todo",
   });
   await page.goto(workspace + "/issues");
   const parent = page.getByRole("main").getByRole("link", { name: "FOR-1" }).first();
@@ -249,4 +250,42 @@ test("a row keeps its marks on a phone, and long titles push nothing out of sigh
   expect(await width()).toBe(390);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(remove).toBeInViewport({ ratio: 1 });
+});
+
+test("“Duplicate of” saves nothing over a newer status", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await seed(mira, workspace, { title: "Total is wrong" }, { title: "Wrong total" });
+  await ana.goto(workspace + "/issues/2");
+  await choose(ana, "Add relation", "Duplicate of…");
+  await expect(ana.getByRole("option", { name: "Total is wrong" })).toBeVisible();
+  await change(mira, workspace, 2, { property: "status", from: "todo", to: "done" });
+  // The answer to a later question has the new status, so Ana’s screen knows it too.
+  await expect(ana.getByText("Mira Klein moved it from To do to Done")).toBeAttached();
+  await pick(ana, "FOR-1");
+  await expect(region(ana, "Relations").getByRole("alert")).toHaveText(
+    "Mira Klein moved it to Done. Your change was not saved.",
+  );
+  await expect(button(ana, "Status: Done")).toBeVisible();
+  await expect(region(ana, "Relations").getByRole("list")).toHaveCount(0);
+});
+
+test("a long parent leaves room, and a closed picker says nothing", async ({
+  solo: { page, workspace },
+}) => {
+  const long = "A title that is far too long for one line beside its label, and then some";
+  await seed(page, workspace, { title: long }, { title: "Find the error", parent: 1 });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(workspace + "/issues/2");
+    const box = await page.getByRole("link", { name: "Open FOR-1" }).boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  }
+  const headings = page.getByRole("main").getByRole("heading", { level: 2 });
+  const names = ["Activity"];
+  await expect(headings).toHaveText(names);
+  await choose(page, "Add relation", "Related…");
+  await pick(page, "FOR-1");
+  await expect(headings).toHaveText(["Related", ...names]);
+  await expect(button(page, "Add relation")).toBeFocused();
 });

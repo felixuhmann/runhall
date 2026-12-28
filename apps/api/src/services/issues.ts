@@ -9,8 +9,8 @@ import type {
   TrashedIssue,
 } from "@company/shared";
 import { daysLeft, nextRevision } from "../domain/page.ts";
-import { edgeAt, sideAt } from "../domain/issue.ts";
-import type { Edge } from "../domain/issue.ts";
+import { relationAt, sideAt } from "../domain/issue.ts";
+import type { Relation } from "../domain/issue.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -34,7 +34,7 @@ const toSummary = ({
   assignee,
   dueOn,
   parent,
-  links,
+  pointsTo,
 }: SummaryRow): IssueSummary => ({
   id,
   number,
@@ -44,7 +44,7 @@ const toSummary = ({
   assignee,
   dueOn,
   parent,
-  links,
+  pointsTo,
 });
 
 const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
@@ -56,7 +56,7 @@ const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
     at: row.savedAt.toISOString(),
   },
   activity: await records.issues.activity(row.id),
-  related: await records.issues.related(row.number),
+  relations: await records.issues.relations(row.number),
   news: row.news,
   following: row.follower?.following ?? false,
   seen: row.follower?.seen ?? null,
@@ -141,7 +141,7 @@ export function createIssue(
       });
     }
     if (input.parent !== null) {
-      await saveEdge(entry.records, actor, parentOf(number, input.parent), true);
+      await saveRelation(entry.records, actor, parentOf(number, input.parent), true);
     }
     return describeNow(entry, number);
   });
@@ -190,29 +190,31 @@ async function checkOther({ issues }: WorkspaceRecords, number: number) {
   }
 }
 
-const parentOf = (number: number, parent: number): Edge => ({
+const parentOf = (number: number, parent: number): Relation => ({
   source: number,
   kind: "parent",
   target: parent,
 });
 
-/**
- * Adds or removes a relation and says so on both issues, except on one that is about to be purged.
- * Needs the lock of both.
- */
-async function saveEdge({ issues }: WorkspaceRecords, actor: Actor, edge: Edge, added: boolean) {
-  await (added ? issues.relate(edge) : issues.unrelate(edge));
-  const { source, target } = edge;
+/** Adds or removes a relation and says so on both issues, except on one that is about to be purged. */
+async function saveRelation(
+  { issues }: WorkspaceRecords,
+  actor: Actor,
+  relation: Relation,
+  added: boolean,
+) {
+  await (added ? issues.relate(relation) : issues.unrelate(relation));
+  const { source, target } = relation;
   for (const [number, other] of [
     [source, target],
     [target, source],
   ] as const) {
-    const issue = await issues.find({ number });
-    if (issue) {
-      const detail = { side: sideAt(number, edge), number: other, added };
-      await issues.record(actor.id, issue.id, { kind: "link", detail });
+    const id = await issues.idOf(number);
+    if (id) {
+      const detail = { side: sideAt(number, relation), number: other, added };
+      await issues.record(actor.id, id, { kind: "relation", detail });
       if (number === source) {
-        await issues.touch([issue.id]);
+        await issues.touch([id]);
       }
     }
   }
@@ -222,17 +224,22 @@ async function saveEdge({ issues }: WorkspaceRecords, actor: Actor, edge: Edge, 
  * Needs the workspace alone. Two changes that each look fine can close a loop together, also when
  * they have no issue in common.
  */
-async function addEdge(records: WorkspaceRecords, actor: Actor, edge: Edge, other: number) {
-  const { source, kind, target } = edge;
+async function addRelation(
+  records: WorkspaceRecords,
+  actor: Actor,
+  relation: Relation,
+  other: number,
+) {
+  const { source, kind, target } = relation;
   if (await records.issues.leads(kind, target, source)) {
     throw new Problem("issue_loop");
   }
   await checkOther(records, other);
-  await saveEdge(records, actor, edge, true);
+  await saveRelation(records, actor, relation, true);
 }
 
-type LinkChange = Extract<ChangeIssueInput, { property: "parent" | "relation" }>;
-type ValueChange = Exclude<ChangeIssueInput, LinkChange>;
+type RelationChange = Extract<ChangeIssueInput, { property: "parent" | "relation" }>;
+type ValueChange = Exclude<ChangeIssueInput, RelationChange>;
 
 const COLUMNS = {
   status: "status",
@@ -265,12 +272,14 @@ async function recordChange(
   }
 }
 
-const originalOf = ({ links }: IssueRow) => links.find(({ kind }) => kind === "duplicate")?.number;
+const originalOf = ({ pointsTo }: IssueRow) =>
+  pointsTo.find(({ kind }) => kind === "duplicate")?.number;
 
 /**
  * Compares and writes one property. Needs the lock of the issue and its row as it is under that lock,
  * so of two changes to one property the second sees the first. The value and its line in the activity
  * are saved together or not at all. An issue that is no duplicate any more loses its original.
+ * That closes no loop, so the workspace may be shared.
  */
 async function applyChange(
   records: WorkspaceRecords,
@@ -296,16 +305,16 @@ async function applyChange(
   }
   const original = originalOf(row);
   if (property === "status" && original !== undefined) {
-    await saveEdge(records, actor, edgeAt(row.number, "duplicate_of", original), false);
+    await saveRelation(records, actor, relationAt(row.number, "duplicate_of", original), false);
   }
 }
 
-/** As `applyChange`, for what links two issues. Needs the workspace alone and the lock of both. */
-async function applyLink(
+/** As `applyChange`, for what stands between two issues. Needs the workspace alone. */
+async function applyRelation(
   records: WorkspaceRecords,
   actor: Actor,
   row: IssueRow,
-  input: LinkChange,
+  input: RelationChange,
 ) {
   const { number } = row;
   if (input.property === "parent") {
@@ -317,56 +326,33 @@ async function applyLink(
       throw new Problem("changed_elsewhere");
     }
     if (from !== null) {
-      await saveEdge(records, actor, parentOf(number, from), false);
+      await saveRelation(records, actor, parentOf(number, from), false);
     }
     if (to !== null) {
-      await addEdge(records, actor, parentOf(number, to), to);
+      await addRelation(records, actor, parentOf(number, to), to);
     }
     return;
   }
-  const { side, other, from, to } = input;
-  const edge = edgeAt(number, side, other);
-  const isThere = await records.issues.isRelated(edge);
-  if (isThere === to) {
+  const { side, other, added, status } = input;
+  const relation = relationAt(number, side, other);
+  if ((await records.issues.isRelated(relation)) === added) {
     return;
   }
-  const isDuplicate = to && side === "duplicate_of";
-  if (isThere !== from || (isDuplicate && originalOf(row) !== undefined)) {
-    throw new Problem("changed_elsewhere");
-  }
-  if (!to) {
-    await saveEdge(records, actor, edge, false);
+  if (!added) {
+    await saveRelation(records, actor, relation, false);
     return;
   }
-  await addEdge(records, actor, edge, other);
-  if (isDuplicate) {
-    await applyChange(records, actor, row, {
-      property: "status",
-      from: row.status,
-      to: "duplicate",
-    });
+  if (side === "duplicate_of") {
+    if (originalOf(row) !== undefined) {
+      throw new Problem("changed_elsewhere");
+    }
+    await applyChange(records, actor, row, { property: "status", from: status, to: "duplicate" });
   }
+  await addRelation(records, actor, relation, other);
 }
 
-const isLink = (input: ChangeIssueInput): input is LinkChange =>
+const isRelation = (input: ChangeIssueInput): input is RelationChange =>
   input.property === "parent" || input.property === "relation";
-
-/** Every issue that a change writes to. */
-async function involved({ issues }: WorkspaceRecords, number: number, input: ChangeIssueInput) {
-  switch (input.property) {
-    case "parent":
-      return [number, input.from, input.to].filter((each) => each !== null);
-    case "relation":
-      return [number, input.other];
-    case "status": {
-      const row = input.from === "duplicate" ? await issues.find({ number }) : undefined;
-      const original = row && originalOf(row);
-      return original === undefined ? [number] : [number, original];
-    }
-    default:
-      return [number];
-  }
-}
 
 export function changeIssue(
   { database }: Runtime,
@@ -374,16 +360,16 @@ export function changeIssue(
   { workspaceId, number }: Target,
   input: ChangeIssueInput,
 ): Promise<Issue> {
-  const isAlone =
-    isLink(input) || (input.property === "status" && [input.from, input.to].includes("duplicate"));
-  const lock = isAlone ? true : "shared";
+  // Alone, nobody else changes any issue. Otherwise the changes to this one take turns.
+  const lock = isRelation(input) ? true : "shared";
   return enter(database, { userId: actor.id, workspaceId, lock }, async (entry) => {
     const { records } = entry;
-    await records.issues.lock(...(await involved(records, number, input)));
-    const row = await liveIssue(entry, number);
-    await (isLink(input)
-      ? applyLink(records, actor, row, input)
-      : applyChange(records, actor, row, input));
+    if (isRelation(input)) {
+      await applyRelation(records, actor, await liveIssue(entry, number), input);
+    } else {
+      await records.issues.lock(number);
+      await applyChange(records, actor, await liveIssue(entry, number), input);
+    }
     return describeNow(entry, number);
   });
 }

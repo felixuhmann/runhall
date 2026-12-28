@@ -6,7 +6,7 @@ import { progressOf } from "@/lib/relations";
 import type { Ties } from "@/lib/relations";
 
 /** How far the sub-issues of an issue are, and whether it waits for another one. */
-export function IssueMarks({ children, blockers }: Ties) {
+export function IssueMarks({ ties: { children, blockers } }: { ties: Ties }) {
   const { workspace } = useShell();
   const { done, of } = progressOf(children);
   const waiting = `Blocked by ${blockers

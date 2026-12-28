@@ -60,8 +60,11 @@ export const issueSummary = z.object({
   dueOn: day.nullable(),
   /** Also one in Trash, which is in no list. */
   parent: issueNumber.nullable(),
-  /** Where it points to, also in Trash. Of two related issues the smaller number has the link. */
-  links: z.array(
+  /**
+   * Where its other relations point to, also in Trash. Of two related issues the smaller number has
+   * it. Who points here is only in `relations` of an issue, or follows from the whole list.
+   */
+  pointsTo: z.array(
     z.object({ kind: z.enum(["blocks", "related", "duplicate"]), number: issueNumber }),
   ),
 });
@@ -94,7 +97,7 @@ export const issueActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
   /** The other issue became this to it, or stopped being it. */
   line.extend({
-    kind: z.literal("link"),
+    kind: z.literal("relation"),
     side: issueSide,
     number: issueNumber,
     added: z.boolean(),
@@ -106,11 +109,11 @@ export const issueActivity = z.discriminatedUnion("kind", [
 ]);
 export type IssueActivity = z.infer<typeof issueActivity>;
 
-const relatedIssue = z.object({
+const issueRelation = z.object({
   side: issueSide,
   issue: issueSummary.pick({ id: true, number: true, title: true, status: true, assignee: true }),
 });
-export type RelatedIssue = z.infer<typeof relatedIssue>;
+export type IssueRelation = z.infer<typeof issueRelation>;
 
 export const issue = issueSummary.extend({
   body: z.string(),
@@ -118,8 +121,8 @@ export const issue = issueSummary.extend({
   /** Of the title and the text. */
   lastEdit,
   activity: z.array(issueActivity),
-  /** Its relations in both directions, without issues in Trash. */
-  related: z.array(relatedIssue),
+  /** In both directions, without issues in Trash. */
+  relations: z.array(issueRelation),
   /** The number of its newest news, at the same moment as the activity. */
   news: z.int(),
   /** Whether the caller follows it. */
@@ -152,13 +155,13 @@ export const changeIssueInput = z.discriminatedUnion("property", [
     from: issueNumber.nullable(),
     to: issueNumber.nullable(),
   }),
-  /** Whether there is this one relation to the other issue. */
   z.object({
     property: z.literal("relation"),
     side: relationSide,
     other: issueNumber,
-    from: z.boolean(),
-    to: z.boolean(),
+    added: z.boolean(),
+    /** What the person saw. A new “duplicate of” closes the issue, and only from this status. */
+    status: issueStatus,
   }),
 ]);
 export type ChangeIssueInput = z.infer<typeof changeIssueInput>;

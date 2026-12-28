@@ -198,7 +198,7 @@ function Row({
         <span className="sr-only">{statusName[status]}</span>
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <span className="truncate">{title}</span>
-          <IssueMarks {...ties} />
+          <IssueMarks ties={ties} />
         </span>
         {dueOn ? (
           <span className="shrink-0 text-muted-foreground max-sm:hidden">

@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { OPEN_STATUSES, peopleIn, sideAt, toActivity, workEvent } from "../domain/issue.ts";
-import type { Edge, TextLine, WorkEvent } from "../domain/issue.ts";
+import type { Relation, TextLine, WorkEvent } from "../domain/issue.ts";
 import { actorFields, authorOf, namesOf } from "./actor-records.ts";
 import { commentRecords } from "./comment-records.ts";
 
@@ -25,7 +25,7 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   title: string;
   assignee: { userId: string; name: string } | null;
   parent: number | null;
-  links: Array<{ kind: Exclude<Edge["kind"], "parent">; number: number }>;
+  pointsTo: Array<{ kind: Exclude<Relation["kind"], "parent">; number: number }>;
   trashedAt: Date | null;
 }
 
@@ -60,7 +60,7 @@ const summary = Prisma.sql`${short}, i."priority"::text AS "priority",
       json_agg(json_build_object('kind', e."kind", 'number', e."target") ORDER BY e."kind", e."target"), '[]'
     ) FROM "issue_relation" e
     WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" <> 'parent'
-  ) AS "links"`;
+  ) AS "pointsTo"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
@@ -86,15 +86,20 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         ON CONFLICT ("workspace_id") DO UPDATE SET "last" = "issue_counter"."last"`;
     },
 
-    /**
-     * Holds until the transaction ends, so that changes to one issue take turns. Whoever needs
-     * several takes them at once, and always in the order of their numbers.
-     */
-    lock: async (...numbers: Array<number>) => {
+    /** Holds until the transaction ends, so that changes to one issue take turns. */
+    lock: async (number: number) => {
       await tx.$queryRaw`
-        SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = ANY(${numbers}::int[])
-        ORDER BY "number" FOR UPDATE`;
+        SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = ${number} FOR UPDATE`;
     },
+
+    /** Also of an issue in Trash. */
+    idOf: async (number: number) =>
+      (
+        await tx.issue.findUnique({
+          where: { workspaceId_number: { workspaceId, number } },
+          select: { id: true },
+        })
+      )?.id,
 
     /** Also returns an issue in Trash. */
     find: async (key: { id: string } | { number: number }) => {
@@ -207,22 +212,22 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])`;
     },
 
-    relate: async (edge: Edge) => {
-      await tx.issueRelation.createMany({ data: { workspaceId, ...edge } });
+    relate: async (relation: Relation) => {
+      await tx.issueRelation.createMany({ data: { workspaceId, ...relation } });
     },
 
-    unrelate: async (edge: Edge) => {
-      await tx.issueRelation.deleteMany({ where: { workspaceId, ...edge } });
+    unrelate: async (relation: Relation) => {
+      await tx.issueRelation.deleteMany({ where: { workspaceId, ...relation } });
     },
 
-    isRelated: async (edge: Edge) =>
-      (await tx.issueRelation.count({ where: { workspaceId, ...edge } })) > 0,
+    isRelated: async (relation: Relation) =>
+      (await tx.issueRelation.count({ where: { workspaceId, ...relation } })) > 0,
 
     /**
      * Whether relations of one kind lead from an issue to another. Also through Trash, because an
      * issue there can come back, but not through one whose 30 days are over.
      */
-    leads: async (kind: Edge["kind"], from: number, to: number) => {
+    leads: async (kind: Relation["kind"], from: number, to: number) => {
       const [{ leads }] = await tx.$queryRaw<[{ leads: boolean }]>`
         WITH RECURSIVE reached("number") AS (
           SELECT ${from}::int
@@ -237,9 +242,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** Both directions, without issues in Trash. */
-    related: async (number: number) => {
+    relations: async (number: number) => {
       const rows = await tx.$queryRaw<
-        Array<Pick<SummaryRow, "id" | "number" | "title" | "status" | "assignee"> & Edge>
+        Array<Pick<SummaryRow, "id" | "number" | "title" | "status" | "assignee"> & Relation>
       >`
         SELECT ${short}, e."source", e."kind"::text AS "kind", e."target" FROM ${current}
         JOIN "issue_relation" e ON e."workspace_id" = i."workspace_id"

@@ -156,10 +156,22 @@ export function formatDay(day: string, isLong = false, now = new Date()): string
   return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
 }
 
+/** The issues with this in their key or title. One that it names exactly comes first. */
+export function matchingIssues(issues: Array<IssueSummary>, prefix: string, text: string) {
+  const wanted = text.trim().toLowerCase();
+  const keyOf = ({ number }: IssueSummary) => issueKey(prefix, number).toLowerCase();
+  const isNamed = (issue: IssueSummary) =>
+    keyOf(issue) === wanted || String(issue.number) === wanted;
+  const found = issues.filter((issue) =>
+    `${keyOf(issue)} ${issue.title.toLowerCase()}`.includes(wanted),
+  );
+  return [...found.filter(isNamed), ...found.filter((issue) => !isNamed(issue))];
+}
+
 /** Everything in the activity except comments, which stand there with their own words. */
 export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
 
-const linkText: Record<IssueSide, (key: string, added: boolean) => string> = {
+const relationText: Record<IssueSide, (key: string, added: boolean) => string> = {
   parent: (key, added) => (added ? `made this a sub-issue of ${key}` : `took this out of ${key}`),
   child: (key, added) => `${added ? "added" : "removed"} the sub-issue ${key}`,
   blocks: (key, added) => `marked this as ${added ? "" : "no longer "}blocking ${key}`,
@@ -208,8 +220,8 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
         : `${who} changed the due day from ${formatDay(line.from, true)} to ${formatDay(line.to, true)}`;
     case "assignee_left":
       return `${line.who.name} left the workspace, so this issue has no assignee`;
-    case "link":
-      return `${who} ${linkText[line.side](issueKey(prefix, line.number), line.added)}`;
+    case "relation":
+      return `${who} ${relationText[line.side](issueKey(prefix, line.number), line.added)}`;
     case "trashed":
       return `${who} moved it to Trash`;
     case "restored":
@@ -217,16 +229,21 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
   }
 }
 
-/** Whether a line can say why a change was refused. Of all relations only a second original can be. */
+/**
+ * Whether a line can say why a change was refused. Of all relations only “duplicate of” can be, after
+ * another original or status.
+ */
 function concerns(line: IssueEvent, property: ChangeIssueInput["property"]): boolean {
   switch (line.kind) {
-    case "link":
+    case "relation":
       return (
         (property === "parent" && line.side === "parent") ||
         (property === "relation" && line.side === "duplicate_of")
       );
     case "assignee_left":
       return property === "assignee";
+    case "status":
+      return property === "status" || property === "relation";
     default:
       return line.kind === property;
   }

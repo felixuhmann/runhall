@@ -11,10 +11,10 @@ const issue = (number: number, more: Partial<IssueSummary> = {}): IssueSummary =
   assignee: null,
   dueOn: null,
   parent: null,
-  links: [],
+  pointsTo: [],
   ...more,
 });
-const blocks = (number: number) => ({ links: [{ kind: "blocks" as const, number }] });
+const blocks = (number: number) => ({ pointsTo: [{ kind: "blocks" as const, number }] });
 
 it("counts what is done of the sub-issues that still matter, one level deep", () => {
   const all = [
@@ -42,7 +42,7 @@ it("holds up an open issue until everything that blocks it is closed or in Trash
   expect(blockersOf(one, { ...two, status: "canceled" })).toEqual([2]);
   expect(blockersOf({ ...one, status: "done" })).toEqual([]);
   expect(blockersOf()).toEqual([]);
-  expect(blockersOf(issue(4, { links: [{ kind: "related", number: 1 }] }))).toEqual([]);
+  expect(blockersOf(issue(4, { pointsTo: [{ kind: "related", number: 1 }] }))).toEqual([]);
 
   const closed = { ...blocked, status: "done" as const };
   expect(tiesIn([closed, one])(closed).blockers).toEqual([]);

@@ -7,6 +7,7 @@ import {
   describeRefusal,
   formatDay,
   groupsIn,
+  matchingIssues,
   mergeIssues,
   placeIn,
   sinceOf,
@@ -21,7 +22,7 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   assignee: null,
   dueOn: null,
   parent: null,
-  links: [],
+  pointsTo: [],
   ...rest,
 });
 const mira = { userId: "mira", name: "Mira" };
@@ -135,8 +136,14 @@ it("says what a property was, if it was anything", () => {
     { ...line("Mira"), kind: "due" as const, from: null, to: `${now}-01-05` },
     { ...line("Mira"), kind: "due" as const, from: `${now}-01-05`, to: `${now}-02-07` },
     { ...line("Mira"), kind: "due" as const, from: "2020-03-19", to: null },
-    { ...line("Mira"), kind: "link" as const, side: "parent" as const, number: 2, added: true },
-    { ...line("Mira"), kind: "link" as const, side: "blocks" as const, number: 3, added: false },
+    { ...line("Mira"), kind: "relation" as const, side: "parent" as const, number: 2, added: true },
+    {
+      ...line("Mira"),
+      kind: "relation" as const,
+      side: "blocks" as const,
+      number: 3,
+      added: false,
+    },
   ];
   expect(lines.map((each) => describeActivity(each, "FOR"))).toEqual([
     "Mira moved it from To do to Done",
@@ -161,15 +168,16 @@ it("says who changed the same property last", () => {
     { ...line("Sam"), kind: "status" as const, from: "todo" as const, to: "done" as const },
     { ...line("Ana"), kind: "assignee_left" as const, who: { userId: "sam", name: "Sam" } },
     { ...line("Kim"), kind: "due" as const, from: "2020-03-19", to: null },
-    { ...line("Ana"), kind: "link" as const, side: "parent" as const, number: 2, added: true },
-    { ...line("Sam"), kind: "link" as const, side: "child" as const, number: 3, added: true },
+    { ...line("Ana"), kind: "relation" as const, side: "parent" as const, number: 2, added: true },
+    { ...line("Sam"), kind: "relation" as const, side: "child" as const, number: 3, added: true },
     {
       ...line("Kim"),
-      kind: "link" as const,
+      kind: "relation" as const,
       side: "duplicate_of" as const,
       number: 4,
       added: true,
     },
+    { ...line("Sam"), kind: "relation" as const, side: "blocks" as const, number: 5, added: true },
   ];
   const changes: Array<ChangeIssueInput> = [
     { property: "priority", from: "none", to: "low" },
@@ -177,7 +185,7 @@ it("says who changed the same property last", () => {
     { property: "assignee", from: "sam", to: "kim" },
     { property: "due", from: "2020-03-19", to: "2020-03-20" },
     { property: "parent", from: null, to: 9 },
-    { property: "relation", side: "duplicate_of", other: 9, from: false, to: true },
+    { property: "relation", side: "duplicate_of", other: 9, added: true, status: "todo" },
   ];
   const refused = (property: ChangeIssueInput["property"], code = "changed_elsewhere") =>
     describeRefusal(
@@ -196,8 +204,27 @@ it("says who changed the same property last", () => {
   expect(refused("relation")).toBe(
     "Kim marked this as a duplicate of FOR-4. Your change was not saved.",
   );
-  expect(refused("parent", "invalid")).toBe(
-    "That issue is no longer there. Your change was not saved.",
-  );
+  activity.push({
+    ...line("Mira"),
+    kind: "status" as const,
+    from: "todo" as const,
+    to: "done" as const,
+  });
+  expect(refused("relation")).toBe("Mira moved it to Done. Your change was not saved.");
+  for (const property of ["parent", "relation"] as const) {
+    expect(refused(property, "invalid")).toBe(
+      "That issue is no longer there. Your change was not saved.",
+    );
+  }
   expect(refused("parent", "issue_loop")).toBe("This would link an issue back to itself.");
+});
+
+it("finds an issue by its key or its title, and first the one that is named", () => {
+  const all = [issue(12), issue(2, { title: "Pay for 12 seats" }), issue(1)];
+  const numbers = (text: string) => matchingIssues(all, "FOR", text).map(({ number }) => number);
+  expect(numbers(" SEATS ")).toEqual([2]);
+  expect(numbers("for-1")).toEqual([1, 12]);
+  expect(numbers("1")).toEqual([1, 12, 2]);
+  expect(numbers("")).toEqual([12, 2, 1]);
+  expect(numbers("rent")).toEqual([]);
 });

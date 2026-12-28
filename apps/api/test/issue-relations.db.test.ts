@@ -84,32 +84,29 @@ const under = (to: number | null, from: number | null = null): ChangeIssueInput 
   from,
   to,
 });
-const add = (side: RelationSide, other: number): ChangeIssueInput => ({
-  property: "relation",
-  side,
-  other,
-  from: false,
-  to: true,
-});
-const remove = (side: RelationSide, other: number): ChangeIssueInput => ({
-  property: "relation",
-  side,
-  other,
-  from: true,
-  to: false,
-});
+const relate =
+  (added: boolean) =>
+  (side: RelationSide, other: number, seen: IssueStatus = "todo"): ChangeIssueInput => ({
+    property: "relation",
+    side,
+    other,
+    added,
+    status: seen,
+  });
+const add = relate(true);
+const remove = relate(false);
 const status = (from: IssueStatus, to: IssueStatus): ChangeIssueInput => ({
   property: "status",
   from,
   to,
 });
 
-const sides = ({ related }: Issue): Array<[IssueSide, number]> =>
-  related.map(({ side, issue }) => [side, issue.number]);
+const sides = ({ relations }: Issue): Array<[IssueSide, number]> =>
+  relations.map(({ side, issue }) => [side, issue.number]);
 /** What the history says about other issues, such as `+blocks 3`. */
-const links = ({ activity }: Issue) =>
+const history = ({ activity }: Issue) =>
   activity.flatMap((line) =>
-    line.kind === "link" ? [`${line.added ? "+" : "-"}${line.side} ${line.number}`] : [],
+    line.kind === "relation" ? [`${line.added ? "+" : "-"}${line.side} ${line.number}`] : [],
   );
 const kinds = ({ activity }: Issue) => activity.map(({ kind }) => kind);
 const inList = ({ issues }: IssueList, number: number) =>
@@ -138,7 +135,7 @@ describe("a parent", () => {
   it("is set, moved and taken away once each, and both issues say so", async () => {
     const workspaceId = await team(3);
     const child = await saved(workspaceId, 1, under(2));
-    expect(child).toMatchObject({ parent: 2, links: [] });
+    expect(child).toMatchObject({ parent: 2, pointsTo: [] });
     expect(sides(child)).toEqual([["parent", 2]]);
     await saved(workspaceId, 1, under(2));
     await expect(outcome(change(workspaceId, 1, under(3)))).resolves.toEqual(elsewhere);
@@ -149,9 +146,9 @@ describe("a parent", () => {
 
     const issues = [1, 2, 3].map((number) => read(workspaceId, number));
     const [one, two, three] = await Promise.all(issues);
-    expect(links(one!)).toEqual(["+parent 2", "-parent 2", "+parent 3", "-parent 3"]);
-    expect(links(two!)).toEqual(["+child 1", "-child 1"]);
-    expect(links(three!)).toEqual(["+child 1", "-child 1"]);
+    expect(history(one!)).toEqual(["+parent 2", "-parent 2", "+parent 3", "-parent 3"]);
+    expect(history(two!)).toEqual(["+child 1", "-child 1"]);
+    expect(history(three!)).toEqual(["+child 1", "-child 1"]);
     expect([one, two, three].flatMap((issue) => sides(issue!))).toEqual([]);
   });
 
@@ -161,7 +158,7 @@ describe("a parent", () => {
     await expect(outcome(change(workspaceId, 1, under(1)))).resolves.toEqual(loop);
     await expect(outcome(change(workspaceId, 1, under(2)))).resolves.toEqual(invalid);
     await expect(outcome(change(workspaceId, 1, under(9)))).resolves.toEqual(invalid);
-    expect(links(await read(workspaceId, 1))).toEqual([]);
+    expect(history(await read(workspaceId, 1))).toEqual([]);
   });
 
   it("changes no status when it or its sub-issues close", async () => {
@@ -170,13 +167,13 @@ describe("a parent", () => {
     await saved(workspaceId, 1, status("todo", "done"));
     const child = await read(workspaceId, 2);
     expect(child.status).toBe("todo");
-    expect(kinds(child)).toEqual(["created", "link"]);
+    expect(kinds(child)).toEqual(["created", "relation"]);
 
     await saved(workspaceId, 1, status("done", "todo"));
     await saved(workspaceId, 2, status("todo", "done"));
     const parent = await read(workspaceId, 1);
     expect(parent.status).toBe("todo");
-    expect(kinds(parent)).toEqual(["created", "link", "status", "status"]);
+    expect(kinds(parent)).toEqual(["created", "relation", "status", "status"]);
   });
 });
 
@@ -188,8 +185,8 @@ describe("a new sub-issue", () => {
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     const child = await read(workspaceId, 2);
     expect(child).toMatchObject({ parent: 1, priority: "high" });
-    expect(links(child)).toEqual(["+parent 1"]);
-    expect(links(await read(workspaceId, 1))).toEqual(["+child 2"]);
+    expect(history(child)).toEqual(["+parent 1"]);
+    expect(history(await read(workspaceId, 1))).toEqual(["+child 2"]);
 
     await trash(workspaceId, 1);
     expect((await send(workspaceId, input)).status).toBe(200);
@@ -259,7 +256,7 @@ describe("a loop", () => {
     await expect(outcome(change(workspaceId, 2, add("duplicate_of", 1)))).resolves.toEqual(loop);
     const original = await read(workspaceId, 2);
     expect(original.status).toBe("todo");
-    expect(links(original)).toEqual(["+duplicated_by 1"]);
+    expect(history(original)).toEqual(["+duplicated_by 1"]);
   });
 
   it("is closed by one of two people at once, never by both", async () => {
@@ -296,8 +293,8 @@ describe("a loop", () => {
       const [loser, wanted] = statuses[0] === 409 ? [2, 3] : [4, 1];
       const issue = await read(workspaceId, loser);
       expect(issue.status).toBe("todo");
-      expect(links(issue)).toHaveLength(1);
-      expect(links(await read(workspaceId, wanted))).toHaveLength(1);
+      expect(history(issue)).toHaveLength(1);
+      expect(history(await read(workspaceId, wanted))).toHaveLength(1);
     },
   );
 
@@ -311,7 +308,7 @@ describe("a loop", () => {
     await saved(workspaceId, 3, under(1));
     // The other one is gone, and only this side can still say so.
     await saved(workspaceId, 1, under(null, 2));
-    expect(links(await read(workspaceId, 1))).toEqual(["+parent 2", "+child 3", "-parent 2"]);
+    expect(history(await read(workspaceId, 1))).toEqual(["+parent 2", "+child 3", "-parent 2"]);
   });
 });
 
@@ -334,7 +331,7 @@ describe("a relation", () => {
       ["blocked_by", 1],
       ["related", 1],
     ]);
-    expect(two.related[0]?.issue).toEqual({
+    expect(two.relations[0]?.issue).toEqual({
       id: one.id,
       number: 1,
       title: "Invoice",
@@ -347,8 +344,8 @@ describe("a relation", () => {
     const after = await read(workspaceId, 1);
     // A late “remove Blocks” leaves the other relation of the two.
     expect(sides(after)).toEqual([["related", 2]]);
-    expect(links(after)).toEqual(["+blocks 2", "+related 2", "-blocks 2"]);
-    expect(links(await read(workspaceId, 2))).toEqual([
+    expect(history(after)).toEqual(["+blocks 2", "+related 2", "-blocks 2"]);
+    expect(history(await read(workspaceId, 2))).toEqual([
       "+blocked_by 1",
       "+related 1",
       "-blocked_by 1",
@@ -364,8 +361,8 @@ describe("a relation", () => {
         await expect(outcome(change(workspaceId, 1, add(side, number)))).resolves.toEqual(invalid);
       }
     }
-    await expect(read(workspaceId, 1)).resolves.toMatchObject({ status: "todo", related: [] });
-    expect(links(await read(other, 3))).toEqual([]);
+    await expect(read(workspaceId, 1)).resolves.toMatchObject({ status: "todo", relations: [] });
+    expect(history(await read(other, 3))).toEqual([]);
   });
 
   it("reaches the list through the issue that points", async () => {
@@ -374,12 +371,12 @@ describe("a relation", () => {
     await saved(workspaceId, 3, add("blocked_by", 2));
     await saved(workspaceId, 1, under(3));
     const during = await list(workspaceId, before.cursor);
-    expect(inList(during, 2)?.links).toEqual([{ kind: "blocks", number: 3 }]);
+    expect(inList(during, 2)?.pointsTo).toEqual([{ kind: "blocks", number: 3 }]);
     expect(inList(during, 1)?.parent).toBe(3);
     await saved(workspaceId, 3, remove("blocked_by", 2));
     await saved(workspaceId, 1, under(null, 3));
     const after = await list(workspaceId, during.cursor);
-    expect(inList(after, 2)?.links).toEqual([]);
+    expect(inList(after, 2)?.pointsTo).toEqual([]);
     expect(inList(after, 1)?.parent).toBeNull();
     // No version of the text came from it.
     await expect(read(workspaceId, 2)).resolves.toMatchObject({ revision: 1 });
@@ -393,12 +390,12 @@ describe("a relation", () => {
     const after = await list(workspaceId, before.cursor);
     expect(inList(after, 2)).toMatchObject({
       status: "done",
-      links: [{ kind: "blocks", number: 3 }],
+      pointsTo: [{ kind: "blocks", number: 3 }],
     });
     const blocked = await read(workspaceId, 3);
     expect(blocked.status).toBe("todo");
-    expect(kinds(blocked)).toEqual(["created", "link"]);
-    expect(blocked.related).toMatchObject([{ side: "blocked_by", issue: { status: "done" } }]);
+    expect(kinds(blocked)).toEqual(["created", "relation"]);
+    expect(blocked.relations).toMatchObject([{ side: "blocked_by", issue: { status: "done" } }]);
   });
 
   it("is out of sight while one end is in Trash, and back after it is restored", async () => {
@@ -412,9 +409,9 @@ describe("a relation", () => {
     }
     const during = await read(workspaceId, 1);
     expect(during).toMatchObject({
-      related: [],
+      relations: [],
       parent: 2,
-      links: [{ kind: "blocks", number: 3 }],
+      pointsTo: [{ kind: "blocks", number: 3 }],
     });
     expect((await list(workspaceId)).issues.map(({ number }) => number)).toEqual([1]);
     for (const number of [2, 3, 4]) {
@@ -431,9 +428,12 @@ describe("a relation", () => {
     await db.$queryRaw`SELECT purge_expired_issues()::text`;
     expect((await stored(workspaceId)).relations).toEqual([]);
     const issue = await read(workspaceId, 1);
-    expect(issue).toMatchObject({ parent: null, related: [] });
-    expect(links(issue)).toEqual(["+parent 2"]);
-    await expect(read(workspaceId, 3)).resolves.toMatchObject({ status: "duplicate", links: [] });
+    expect(issue).toMatchObject({ parent: null, relations: [] });
+    expect(history(issue)).toEqual(["+parent 2"]);
+    await expect(read(workspaceId, 3)).resolves.toMatchObject({
+      status: "duplicate",
+      pointsTo: [],
+    });
   });
 });
 
@@ -442,36 +442,36 @@ describe("a duplicate", () => {
     const workspaceId = await team(3);
     const duplicate = await saved(workspaceId, 1, add("duplicate_of", 2));
     expect(duplicate.status).toBe("duplicate");
-    expect(kinds(duplicate)).toEqual(["created", "link", "status"]);
+    expect(kinds(duplicate)).toEqual(["created", "status", "relation"]);
     await saved(workspaceId, 1, add("duplicate_of", 2));
     await expect(outcome(change(workspaceId, 1, add("duplicate_of", 3)))).resolves.toEqual(
       elsewhere,
     );
 
     const open = await saved(workspaceId, 1, status("duplicate", "todo"));
-    expect(open).toMatchObject({ status: "todo", links: [], related: [] });
-    expect(links(open)).toEqual(["+duplicate_of 2", "-duplicate_of 2"]);
+    expect(open).toMatchObject({ status: "todo", pointsTo: [], relations: [] });
+    expect(history(open)).toEqual(["+duplicate_of 2", "-duplicate_of 2"]);
     const original = await read(workspaceId, 2);
     expect(original.status).toBe("todo");
-    expect(links(original)).toEqual(["+duplicated_by 1", "-duplicated_by 1"]);
+    expect(history(original)).toEqual(["+duplicated_by 1", "-duplicated_by 1"]);
   });
 
   it("stays closed without an original", async () => {
     const workspaceId = await team(2);
     await saved(workspaceId, 1, add("duplicate_of", 2));
     const alone = await saved(workspaceId, 1, remove("duplicate_of", 2));
-    expect(alone).toMatchObject({ status: "duplicate", links: [] });
-    await saved(workspaceId, 1, add("duplicate_of", 2));
+    expect(alone).toMatchObject({ status: "duplicate", pointsTo: [] });
+    await saved(workspaceId, 1, add("duplicate_of", 2, "duplicate"));
     expect(kinds(await read(workspaceId, 1))).toEqual([
       "created",
-      "link",
       "status",
-      "link",
-      "link",
+      "relation",
+      "relation",
+      "relation",
     ]);
     await expect(saved(workspaceId, 2, status("todo", "duplicate"))).resolves.toMatchObject({
       status: "duplicate",
-      links: [],
+      pointsTo: [],
     });
   });
 
@@ -484,7 +484,7 @@ describe("a duplicate", () => {
 
     await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
     const open = await saved(workspaceId, 1, status("duplicate", "todo"));
-    expect(open).toMatchObject({ assignee: null, links: [] });
+    expect(open).toMatchObject({ assignee: null, pointsTo: [] });
   });
 
   it("has one original when two people choose at once", async () => {
@@ -495,7 +495,58 @@ describe("a duplicate", () => {
     ]);
     expect(new Set(responses.map((response) => response.status))).toEqual(new Set([200, 409]));
     const issue = await read(workspaceId, 1);
-    expect(issue.links).toHaveLength(1);
-    expect(kinds(issue)).toEqual(["created", "link", "status"]);
+    expect(issue.pointsTo).toHaveLength(1);
+    expect(kinds(issue)).toEqual(["created", "status", "relation"]);
+  });
+
+  it("saves nothing over a newer status, and a repeated request still succeeds", async () => {
+    const workspaceId = await team(2);
+    await saved(workspaceId, 1, status("todo", "done"));
+    const before = await read(workspaceId, 1);
+    await expect(outcome(change(workspaceId, 1, add("duplicate_of", 2)))).resolves.toEqual(
+      elsewhere,
+    );
+    await expect(read(workspaceId, 1)).resolves.toEqual(before);
+    for (const _ of ["the first", "again after a lost answer"]) {
+      await saved(workspaceId, 1, add("duplicate_of", 2, "done"));
+    }
+    expect(kinds(await read(workspaceId, 1))).toEqual(["created", "status", "status", "relation"]);
+  });
+
+  it("never keeps an original without its status when two people change both, 20 times", async () => {
+    const workspaceId = await team(3);
+    for (const round of ROUNDS) {
+      await saved(workspaceId, 1, status("todo", "duplicate"));
+      if (round % 2 === 0) {
+        await saved(workspaceId, 1, add("duplicate_of", 2, "duplicate"));
+      }
+      const answers = await Promise.all([
+        change(workspaceId, 1, status("duplicate", "todo")),
+        change(workspaceId, 1, remove("duplicate_of", 2), sam),
+        change(workspaceId, 1, add("duplicate_of", 3, "duplicate"), sam),
+      ]);
+      expect(answers.map((response) => response.status)).toEqual([
+        200,
+        200,
+        expect.toSatisfy((code: number) => code === 200 || code === 409),
+      ]);
+      await expect(read(workspaceId, 1)).resolves.toMatchObject({ status: "todo", pointsTo: [] });
+    }
+    expect((await stored(workspaceId)).relations).toEqual([]);
+  });
+
+  it("opens and closes while someone else’s change is on its way", async () => {
+    const workspaceId = await team(3);
+    await saved(workspaceId, 1, add("duplicate_of", 2));
+    const { waiting } = await inScope(db, { userId: ana.id, workspaceId }, async (tx) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = 3 FOR UPDATE`;
+      const other = change(workspaceId, 3, status("todo", "done"));
+      await untilBlocked(tx, 1);
+      await saved(workspaceId, 1, status("duplicate", "todo"));
+      await saved(workspaceId, 1, status("todo", "duplicate"));
+      return { waiting: other };
+    });
+    expect((await waiting).status).toBe(200);
   });
 });

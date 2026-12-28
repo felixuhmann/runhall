@@ -37,7 +37,7 @@ const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIc
   assignee: UserRound,
   due: Calendar,
   assignee_left: UserMinus,
-  link: Link2,
+  relation: Link2,
   trashed: Trash2,
   restored: Undo2,
 };

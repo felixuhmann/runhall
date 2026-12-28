@@ -37,8 +37,10 @@ export interface Ties {
  */
 export function tiesIn(all: Array<IssueSummary>): (issue: IssueSummary) => Ties {
   const childrenOf = childrenIn(all);
-  const blockersOf = pointing(all, ({ status, links }) =>
-    isOpen(status) ? links.filter(({ kind }) => kind === "blocks").map(({ number }) => number) : [],
+  const blockersOf = pointing(all, ({ status, pointsTo }) =>
+    isOpen(status)
+      ? pointsTo.filter(({ kind }) => kind === "blocks").map(({ number }) => number)
+      : [],
   );
   return ({ number, status }) => ({
     children: childrenOf(number),
