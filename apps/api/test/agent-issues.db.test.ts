@@ -276,7 +276,7 @@ describe.concurrent("tools for issues", () => {
       priority: "none",
       assignee: { name: "Jay Park" },
     });
-    expect(kindsOf(issue)).toEqual(["created"]);
+    expect(kindsOf(issue)).toEqual(["created", "assignee"]);
     const { issues } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
     expect(issues).toHaveLength(1);
   });
@@ -307,9 +307,9 @@ describe.concurrent("tools for issues", () => {
       issueNow(mira, workspaceId, 2),
     ]);
     expect(one).toMatchObject({ status: "todo", assignee: { name: "Jay Park" } });
-    expect(kindsOf(one).toSorted()).toEqual(["assignee", "created", "status"]);
+    expect(kindsOf(one).toSorted()).toEqual(["assignee", "assignee", "created", "status"]);
     expect(two).toMatchObject({ status: "todo", assignee: null });
-    expect(kindsOf(two).toSorted()).toEqual(["assignee_left", "created", "status"]);
+    expect(kindsOf(two).toSorted()).toEqual(["assignee", "assignee_left", "created", "status"]);
   });
 
   it("show a card under Ask that says all of it, and do nothing when that is no longer so", async () => {

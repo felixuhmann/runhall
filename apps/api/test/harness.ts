@@ -330,6 +330,19 @@ export const addIssue = (
     },
   );
 
+/** Returns the ID of the comment. */
+export async function addComment(
+  author: Person,
+  target: { workspaceId: string; number: number },
+  body: string,
+  parentId: string | null = null,
+) {
+  const id = randomUUID();
+  const place = { ...target, number: String(target.number) };
+  await author.ask(endpoints.createComment, place, { id, parentId, body });
+  return id;
+}
+
 export async function connectModels(
   owner: Person,
   workspaceId: string,

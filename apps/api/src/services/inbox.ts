@@ -1,5 +1,6 @@
-import { inboxNews, issueNews, NEWS_LIMIT, replaceMentions } from "@company/shared";
+import { inboxNews, issueNews, NEWS_LIMIT } from "@company/shared";
 import type { Inbox, InboxNews, InboxRequest, IssueNews, ReadInput } from "@company/shared";
+import { withNames } from "../domain/issue.ts";
 import type { IssueNewsRow } from "../repositories/comment-records.ts";
 import type { NewsRow } from "../repositories/inbox-records.ts";
 import { enter } from "./gate.ts";
@@ -20,7 +21,7 @@ function toNews(rows: Array<NewsRow>): Array<InboxNews> {
 const EXCERPT_LENGTH = 280;
 /** How a comment begins. */
 const excerpt = (body: string, nameOf: (id: string) => string) => {
-  const text = replaceMentions(body, (id) => `@${nameOf(id)}`);
+  const text = withNames(body, nameOf);
   return text.length > EXCERPT_LENGTH
     ? `${text.slice(0, EXCERPT_LENGTH).toWellFormed().trimEnd()}…`
     : text;

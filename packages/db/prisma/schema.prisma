@@ -717,13 +717,14 @@ model Run {
   lookBack       Int?      @map("look_back")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  conversation Conversation   @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  person       Actor          @relation(fields: [workspaceId, forId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  conversation Conversation    @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  person       Actor           @relation(fields: [workspaceId, forId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   events       Event[]
   tasks        Task[]
   revisions    PageRevision[]
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
+  comments     IssueComment[]
   requests     Request[]
   skills       RunSkill[]
 
@@ -764,7 +765,9 @@ model Passage {
   conversationId String?                      @map("conversation_id") @db.Uuid
   position       Int?
   issueId        String?                      @map("issue_id") @db.Uuid
-  /// The title of the page or the issue, or the name of the thread.
+  /// Set beside its issue for what a comment says.
+  commentId      String?                      @map("comment_id") @db.Uuid
+  /// The title of the page or the issue, or the name of the thread. Empty for a comment.
   heading        String
   text           String
   /// What the model for search made of the heading and the text. Null until a worker has read it.
@@ -772,9 +775,10 @@ model Passage {
   /// Generated from the heading and the text.
   words          Unsupported("tsvector")      @default(dbgenerated())
 
-  page  Page?  @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  event Event? @relation(fields: [workspaceId, conversationId, position], references: [workspaceId, conversationId, position], onDelete: Cascade, onUpdate: NoAction)
-  issue Issue? @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  page    Page?         @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  event   Event?        @relation(fields: [workspaceId, conversationId, position], references: [workspaceId, conversationId, position], onDelete: Cascade, onUpdate: NoAction)
+  issue   Issue?        @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  comment IssueComment? @relation(fields: [workspaceId, issueId, commentId], references: [workspaceId, issueId, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([workspaceId, id])
   @@index([workspaceId, pageId])
@@ -1425,13 +1429,19 @@ model IssueComment {
   position    Int
   createdAt   DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
   editedAt    DateTime? @map("edited_at") @db.Timestamptz(3)
+  /// The run in which an agent wrote it. Null for a person, and once its thread is deleted.
+  runId       String?   @map("run_id") @db.Uuid
 
-  issue   Issue          @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  author  Actor          @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  parent  IssueComment?  @relation("replies", fields: [workspaceId, issueId, parentId], references: [workspaceId, issueId, id], onDelete: NoAction, onUpdate: NoAction)
-  replies IssueComment[] @relation("replies")
+  issue    Issue          @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author   Actor          @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  parent   IssueComment?  @relation("replies", fields: [workspaceId, issueId, parentId], references: [workspaceId, issueId, id], onDelete: NoAction, onUpdate: NoAction)
+  replies  IssueComment[] @relation("replies")
+  /// The migration sets only `runId` to null.
+  run      Run?           @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  passages Passage[]
 
   @@id([workspaceId, issueId, id])
+  @@index([workspaceId, runId])
   @@map("issue_comment")
 }
 

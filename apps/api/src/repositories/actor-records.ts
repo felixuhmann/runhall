@@ -7,6 +7,13 @@ export interface Signer {
 }
 export const byPerson = ({ id }: { id: string }): Signer => ({ id, runId: null });
 
+/** Of a run. Row-level security leaves it out when the acting person cannot open its thread. */
+export const runFields = {
+  conversation: { select: { id: true, agentId: true } },
+} satisfies Prisma.RunSelect;
+export const threadOf = (run: Prisma.RunGetPayload<{ select: typeof runFields }> | null) =>
+  run && { agentId: run.conversation.agentId, conversationId: run.conversation.id };
+
 export const actorFields = {
   name: true,
   face: true,

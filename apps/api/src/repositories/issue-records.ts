@@ -1,8 +1,15 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { OPEN_STATUSES, peopleIn, toActivity, workEvent } from "../domain/issue.ts";
+import {
+  OPEN_STATUSES,
+  namedIn,
+  peopleIn,
+  toActivity,
+  withNames,
+  workEvent,
+} from "../domain/issue.ts";
 import type { TextLine, WorkEvent } from "../domain/issue.ts";
-import { actorFields, authorOf, nameOf, namesOf } from "./actor-records.ts";
+import { actorFields, authorOf, nameOf, namesOf, runFields, threadOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
 import { commentRecords } from "./comment-records.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
@@ -149,9 +156,12 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         WHERE i."workspace_id" = ${workspaceId}::uuid AND i."trashed_at" IS NULL
         ORDER BY i."number" DESC LIMIT ${limit}`,
 
-    /** The best match first, with its best passage and the words found in it. */
-    search: (wanted: Wanted, limit: number) =>
-      rankedBy(
+    /**
+     * The best match first, with its best passage and the words found in it. The passage can be of a
+     * comment, where the people it names have the names of now.
+     */
+    search: async (wanted: Wanted, limit: number) => {
+      const rows = await rankedBy(
         tx,
         () => tx.$queryRaw<Array<SummaryRow & { text: string; found: Array<string> }>>`
         WITH ${ranked(wanted, {
@@ -169,7 +179,14 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           SELECT * FROM "passage" p WHERE p."workspace_id" = i."workspace_id" AND p."id" = best."passage" LIMIT 1
         ) p
         ORDER BY best."fit" DESC, i."id"`,
-      ),
+      );
+      const nameOf = await namesOf(
+        tx,
+        workspaceId,
+        rows.flatMap(({ text }) => namedIn({ body: text })),
+      );
+      return rows.map((row) => ({ ...row, text: withNames(row.text, nameOf) }));
+    },
 
     trashed: () =>
       tx.$queryRaw<Array<{ id: string; number: number; title: string; trashedAt: Date }>>`
@@ -286,8 +303,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           detail: true,
           createdAt: true,
           actor: { select: actorFields },
-          // Row-level security leaves out the run of a thread that the acting person cannot open.
-          run: { select: { conversation: { select: { id: true, agentId: true } } } },
+          run: { select: runFields },
         },
         orderBy: { createdAt: "asc" },
       });
@@ -295,10 +311,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         ...workEvent.parse({ kind, detail }),
         by: authorOf(actor),
         at: createdAt.toISOString(),
-        thread: run && {
-          agentId: run.conversation.agentId,
-          conversationId: run.conversation.id,
-        },
+        thread: threadOf(run),
       }));
       return toActivity(
         texts.map(({ name, face, at, ...text }) => ({

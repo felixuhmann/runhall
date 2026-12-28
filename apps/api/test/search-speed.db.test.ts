@@ -20,7 +20,7 @@ import { cloned } from "./threads.ts";
 const COUNT = 5000;
 const FAST_MS = 300;
 
-it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads and ${COUNT} issues`, async () => {
+it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads and ${COUNT} issues with a comment each`, async () => {
   const owner = await person("Mira");
   await work();
   const workspaceId = await found(owner);
@@ -73,6 +73,13 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads and ${COUNT}
       await tx.$executeRaw`
       UPDATE passage SET meaning = copy.meaning FROM copy
       WHERE workspace_id = ${workspaceId}::uuid AND issue_id = copy.id`;
+      // Each issue has one comment, with a text and a meaning of its own.
+      await tx.$executeRaw`
+      INSERT INTO issue_comment (workspace_id, issue_id, id, author_id, body, named, position)
+      SELECT ${workspaceId}::uuid, id, id, ${owner.id}::uuid, 'About ' || title || E'\n' || body, '{}', 1 FROM copy`;
+      await tx.$executeRaw`
+      UPDATE passage SET meaning = copy.meaning FROM copy
+      WHERE workspace_id = ${workspaceId}::uuid AND comment_id = copy.id`;
       await tx.$executeRaw`
       WITH thread AS (
         SELECT conversation_id, row_number() OVER (ORDER BY conversation_id) - 1 AS n FROM event

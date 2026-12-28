@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import type { IssueMatch } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { addIssue, addPage, found, person, untilRead, work } from "./harness.ts";
+import { addComment, addIssue, addPage, found, join, person, untilRead, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
 let ana: Person;
@@ -97,6 +97,55 @@ describe.concurrent("search", () => {
     const { issues } = await search(workspaceId, "FOR-1");
     expect(issues).toHaveLength(20);
     expect(issues[0]).toMatchObject({ number: 1, isExact: true });
+  });
+
+  it("finds an issue once by what its comments say, as they are now", async () => {
+    const workspaceId = await found(ana);
+    const { number } = await addIssue(ana, workspaceId, { title: "Quiet", body: "Nothing yet." });
+    const here = { workspaceId, number };
+    const reason = await addComment(ana, here, LATE.body);
+    await addComment(ana, here, "The provider will call.", reason);
+    const other = await addComment(ana, here, LATE.body);
+    await addIssue(ana, workspaceId, { title: "Loud", body: "The provider sings." });
+    const both = await issuesFor(workspaceId, "provider");
+    expect(both.toSorted()).toEqual(["Loud", "Quiet"]);
+    const { issues } = await search(workspaceId, "seconds");
+    expect(issues.map((it) => [it.title, words(it)])).toEqual([["Quiet", LATE.body]]);
+    await untilRead();
+    await expect(issuesFor(workspaceId, PARAPHRASE)).resolves.toEqual(["Quiet"]);
+    const { issues: exact } = await search(workspaceId, "FOR-1");
+    expect(exact.map((it) => [it.number, it.isExact, words(it)])).toEqual([
+      [number, true, "Nothing yet."],
+    ]);
+
+    // Saving the issue leaves what the comments say, and each comment has its own passages.
+    const saved = { title: "Silent", body: LATE.body, baseRevision: 1 };
+    const { revision } = await ana.ask(endpoints.saveIssueText, at(workspaceId, number), saved);
+    await expect(issuesFor(workspaceId, "call")).resolves.toEqual(["Silent"]);
+    const emptied = { title: "Silent", body: "", baseRevision: revision };
+    await ana.ask(endpoints.saveIssueText, at(workspaceId, number), emptied);
+    const comment = (commentId: string) => ({ ...at(workspaceId, number), commentId });
+    await ana.ask(endpoints.deleteComment, comment(other), null);
+    await expect(issuesFor(workspaceId, "seconds")).resolves.toEqual(["Silent"]);
+    await ana.ask(endpoints.editComment, comment(reason), { body: "It bakes rye bread." });
+    for (const query of ["seconds", PARAPHRASE]) {
+      await expect(issuesFor(workspaceId, query)).resolves.toEqual([]);
+    }
+    await expect(issuesFor(workspaceId, "rye")).resolves.toEqual(["Silent"]);
+    await ana.ask(endpoints.trashIssue, at(workspaceId, number), null);
+    await expect(issuesFor(workspaceId, "rye")).resolves.toEqual([]);
+    await ana.ask(endpoints.restoreIssue, at(workspaceId, number), null);
+    await expect(issuesFor(workspaceId, "rye")).resolves.toEqual(["Silent"]);
+  });
+
+  it("shows the name of whoever a comment mentions", async () => {
+    const workspaceId = await found(ana);
+    const jay = await person("Jay Park");
+    await join(ana, workspaceId, jay);
+    const { number } = await addIssue(ana, workspaceId, { title: "Quiet", body: "" });
+    await addComment(ana, { workspaceId, number }, `The bank waits for <person:${jay.id}>.`);
+    const { issues } = await search(workspaceId, "bank");
+    expect(issues.map(words)).toEqual(["The bank waits for @Jay Park."]);
   });
 
   it("follows an issue to Trash and back at once", async () => {

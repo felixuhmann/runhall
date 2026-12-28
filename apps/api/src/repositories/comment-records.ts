@@ -1,6 +1,6 @@
 import type { Prisma, Transaction } from "@company/db";
 import { namedIn } from "../domain/issue.ts";
-import { actorFields, authorOf, namesOf } from "./actor-records.ts";
+import { actorFields, authorOf, namesOf, runFields, threadOf } from "./actor-records.ts";
 
 export interface IssueNewsRow {
   issue: { id: string; number: number; title: string };
@@ -58,6 +58,7 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
           createdAt: true,
           editedAt: true,
           author: { select: actorFields },
+          run: { select: runFields },
         },
         orderBy: { position: "asc" },
       });
@@ -67,13 +68,13 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
         workspaceId,
         comments.flatMap(({ named }) => named),
       );
-      return comments.map(({ row: { author, createdAt, editedAt, ...comment }, named }) => ({
+      return comments.map(({ row: { author, run, createdAt, editedAt, ...comment }, named }) => ({
         ...comment,
         by: authorOf(author),
         at: createdAt.toISOString(),
         mentions: named.map((userId) => ({ userId, name: nameOf(userId) })),
         editedAt: editedAt?.toISOString() ?? null,
-        thread: null,
+        thread: threadOf(run),
       }));
     },
 
