@@ -2,13 +2,14 @@ import { spawn } from "node:child_process";
 import type { ChildProcessByStdio } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, mkdir, readFile } from "node:fs/promises";
+import { access, mkdir, readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as nextTurn, setTimeout as sleep } from "node:timers/promises";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type {
   CanUseTool,
+  HookCallback,
   Options,
   SDKAssistantMessageError,
   SDKMessage,
@@ -21,8 +22,9 @@ import { threadIn } from "./folder.ts";
 import { failed, HarnessFailure, isHarnessFailure } from "./harness.ts";
 import type { Harness, TurnIO } from "./harness.ts";
 import type { Host } from "./host.ts";
-import { macCallOf, masked, maskedDraft, maskedInput, shownText } from "./mask.ts";
+import { macCallOf, masked, maskedDraft, maskedHere, maskedInput, shownText } from "./mask.ts";
 import { endAll, treeOf } from "./processes.ts";
+import type { Process } from "./processes.ts";
 import { asText } from "./render.ts";
 import { payerOf, signInOf } from "./sign-in.ts";
 import { runhallTools, TOOL_PREFIX } from "./tools.ts";
@@ -212,8 +214,9 @@ function reading(io: TurnIO, { platform }: Host) {
   const calls = new Map<string, PromiseWithResolvers<boolean>>();
   /** Calls that Runhall refused already. */
   const refusals = new Set<string>();
-  /** Those of its own tools. */
+  /** Those of its own tools, and those that have a result. */
   const own = new Set<string>();
+  const done = new Set<string>();
   let open: Response | null = null;
   /** A response without calls. Only what comes next says whether it was the last one. */
   let held: Response | null = null;
@@ -241,7 +244,7 @@ function reading(io: TurnIO, { platform }: Host) {
         calls: shown.map(({ id, name, json }) => {
           if (name.startsWith(TOOL_PREFIX)) {
             const tool = name.slice(TOOL_PREFIX.length);
-            return { callId: id, tool, input: JSON.stringify(maskedInput(inputOf(json))) };
+            return { callId: id, tool, input: maskedInput(inputOf(json)) };
           }
           own.add(id);
           const call = macCallOf(name, inputOf(json), platform);
@@ -319,6 +322,7 @@ function reading(io: TurnIO, { platform }: Host) {
       for (const result of toolResults.safeParse(content).data ?? []) {
         if ("tool_use_id" in result) {
           const { tool_use_id: id, is_error: isError = false, content: given } = result;
+          done.add(id);
           const text =
             typeof given === "string"
               ? given
@@ -331,8 +335,10 @@ function reading(io: TurnIO, { platform }: Host) {
         }
       }
     },
-    /** Whether the model writes nothing at this moment. */
-    isBetween: () => open === null,
+    /** Whether the last answer is complete and calls nothing. */
+    hasAnswer: () => open === null && held !== null,
+    /** Whether a call of its own has a result. */
+    isDone: (id: string) => done.has(id),
     /** Sends the answer that came before a failure. It may have cost something. */
     keep: () => {
       if (held) {
@@ -407,7 +413,7 @@ export function claude(host: Host, device: string): Harness {
             ...payer,
             models: models.map(({ value, displayName }) => ({
               name: value,
-              title: displayName,
+              title: maskedHere(displayName),
               contextWindow: null,
             })),
           }
@@ -426,10 +432,29 @@ export function claude(host: Host, device: string): Harness {
     if (!program) {
       throw refused("signed_out");
     }
-    const folder = threadIn(device, begin.conversationId);
-    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const made = threadIn(device, begin.conversationId);
+    await mkdir(made, { recursive: true, mode: 0o700 });
+    const folder = await realpath(made);
     const turn = reading(io, host);
     let child: ChildProcessByStdio<Writable, Readable, null> | undefined;
+    let problem: HarnessFailure | null = null;
+    /** Where each call runs. A command can move those after it into another folder. */
+    const folders = new Map<string, string>();
+    /** What its commands started. One that has ended is no longer the parent of what it left behind. */
+    const started = new Map<number, Process>();
+    const note = async () => {
+      const found = child?.pid ? await treeOf(host, child.pid) : [];
+      for (const it of found) {
+        started.set(it.pid, it);
+      }
+    };
+    /** Looks often at first, because most commands are short. */
+    async function follow(callId: string) {
+      for (let wait = 25; !turn.isDone(callId) && !io.signal.aborted; wait *= 1.5) {
+        await note();
+        await sleep(Math.min(wait, 2000), undefined, { ref: false });
+      }
+    }
 
     /** Once the turn is over, any answer would have Claude ask its model once more before it ends. */
     const unlessOver = <T>(answer: Promise<T>): Promise<T> =>
@@ -449,12 +474,15 @@ export function claude(host: Host, device: string): Harness {
         turn.refuse(callId);
         return { behavior: "deny" as const, message };
       };
-      if (agentID || !(await turn.known(callId))) {
+      const place = folders.get(callId);
+      if (agentID || place === undefined || !(await turn.known(callId))) {
         return no("This cannot run here.");
       }
-      const stamp = () => (CHANGES.has(tool) ? stampOf(input, folder) : Promise.resolve(null));
+      const stamp = () => (CHANGES.has(tool) ? stampOf(input, place) : Promise.resolve(null));
       const before = await stamp();
-      const { isAllowed, message } = await unlessOver(io.ask({ callId, stamp: before }));
+      const { isAllowed, message } = await unlessOver(
+        io.ask({ callId, stamp: before, folder: place === folder ? null : maskedHere(place) }),
+      );
       if (!isAllowed) {
         return no(message);
       }
@@ -463,19 +491,40 @@ export function claude(host: Host, device: string): Harness {
         io.did({ callId, status: "not_run", text });
         return no(text);
       }
-      return io.signal.aborted ? Promise.withResolvers<never>().promise : { behavior: "allow" };
+      if (io.signal.aborted) {
+        return Promise.withResolvers<never>().promise;
+      }
+      void follow(callId);
+      return { behavior: "allow" };
+    };
+    const place: HookCallback = (input) => {
+      if (input.hook_event_name === "PreToolUse") {
+        folders.set(input.tool_use_id, input.cwd);
+      }
+      return Promise.resolve({});
+    };
+    /** Comes once all calls of an answer are over, right before Claude would ask its model again. */
+    const goOn: HookCallback = async () => {
+      // What came before this is read by then.
+      await nextTurn();
+      return problem || io.signal.aborted ? { continue: false } : {};
     };
 
     const { resume } = begin;
     const text = asText(begin.prompt.slice(resume?.from ?? 0));
     const over = Promise.withResolvers<void>();
+    const own = await optionsFor(program);
+    if (io.signal.aborted) {
+      return true;
+    }
     const options: Options = {
-      ...(await optionsFor(program)),
+      ...own,
       cwd: folder,
       model: begin.model,
       systemPrompt: { type: "preset", preset: "claude_code", append: begin.instructions },
       disallowedTools: DISALLOWED,
       canUseTool,
+      hooks: { PreToolUse: [{ hooks: [place] }], PostToolBatch: [{ hooks: [goOn] }] },
       includePartialMessages: true,
       // Nobody typed a command or a mention of a file into this.
       verbatimPrompts: true,
@@ -516,7 +565,7 @@ export function claude(host: Host, device: string): Harness {
     /** Its commands have process groups of their own and would outlive it. */
     async function end() {
       const root = child?.pid;
-      const noted = root ? await treeOf(host, root) : [];
+      await note();
       const ended = new Promise((done) => {
         child?.once("exit", done);
       });
@@ -526,9 +575,9 @@ export function claude(host: Host, device: string): Harness {
       asking.close();
       if (root && child?.exitCode === null) {
         await Promise.race([ended, limit]);
-        noted.push(...(await treeOf(host, root)));
+        await note();
       }
-      await endAll(host, noted);
+      await endAll(host, [...started.values()]);
     }
     let ending: Promise<void> | undefined;
     const stop = () => {
@@ -537,10 +586,11 @@ export function claude(host: Host, device: string): Harness {
     io.signal.addEventListener("abort", stop, { once: true });
 
     try {
-      let problem: HarnessFailure | null = null;
       for await (const message of asking) {
-        problem = read(message, turn, begin) ?? problem;
-        if (problem?.part.reason === "extra_usage" && turn.isBetween()) {
+        problem = reasonOf(problem, read(message, turn, begin));
+        // After calls, `goOn` ends it, and what became of them is still said.
+        const isRetry = message.type === "system" && message.subtype === "api_retry";
+        if (problem && (isRetry || (problem.part.reason === "extra_usage" && turn.hasAnswer()))) {
           throw problem;
         }
         if (message.type === "result") {
@@ -598,20 +648,21 @@ export function claude(host: Host, device: string): Harness {
   };
 }
 
-/** Reads one message. Throws what ends the turn, and returns what will unless Claude Code recovers. */
+/**
+ * What a refused request says last is less exact than its limit, unless it is the refusal as an app of
+ * someone else.
+ */
+const reasonOf = (before: HarnessFailure | null, now: HarnessFailure | null) =>
+  now && (before?.part.kind !== "refused" || now.part.reason === "third_party") ? now : before;
+
+/** Reads one message. Throws what ends the turn at once, and returns what ends it soon. */
 function read(
   message: SDKMessage,
   turn: ReturnType<typeof reading>,
   { tools }: TurnBegin,
 ): HarnessFailure | null {
   if (message.type === "rate_limit_event") {
-    const limit = limitOf(message.rate_limit_info);
-    if (limit?.part.reason === "extra_usage") {
-      return limit;
-    }
-    if (limit) {
-      throw limit;
-    }
+    return limitOf(message.rate_limit_info);
   } else if (message.type === "system" && message.subtype === "init") {
     const missing = tools.find(({ name }) => !message.tools.includes(TOOL_PREFIX + name));
     if (missing) {

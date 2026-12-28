@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
-import { macCallOf, masked, maskedDraft, SHOWN_BYTES, shownText } from "./mask.ts";
+import {
+  macCallOf,
+  masked,
+  maskedDraft,
+  maskedHere,
+  maskedInput,
+  SHOWN_BYTES,
+  shownText,
+} from "./mask.ts";
 
 const PEM = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nQmFz\n-----END RSA PRIVATE KEY-----";
+
+const LINE = "MIIEowIBAAKCAQEA".repeat(4);
 
 describe("what signs someone in", () => {
   it.each([
@@ -13,25 +23,59 @@ describe("what signs someone in", () => {
     ["xoxb-1234567890-abc", "[masked]"],
     ["AKIAIOSFODNN7EXAMPLE", "[masked]"],
     ["eyJhbGciOiJI.eyJzdWIiOiIx.abc-def", "[masked]"],
-    ["Authorization: Bearer abcdefghijklmnopqrst", "Authorization: Bearer [masked]"],
     ["postgres://mira:secret99@db/x", "postgres://mira:[masked]@db/x"],
+  ])("is left out of %j everywhere", (text, left) => {
+    for (const leaveOut of [masked, maskedHere]) {
+      expect(leaveOut(text)).toBe(left);
+      expect(leaveOut(left)).toBe(left);
+    }
+  });
+
+  it.each([
+    ["Authorization: Bearer abcdefghijklmnopqrst", "Authorization: Bearer [masked]"],
     ["DB_PASSWORD=hunter2000", "DB_PASSWORD=[masked]"],
     ['{"apiKey": "abcd1234"}', '{"apiKey": "[masked]"}'],
     [String.raw`{\"token\":\"abcd1234\"}`, String.raw`{\"token\":\"[masked]\"}`],
-  ])("is left out of %j", (text, left) => {
-    expect(masked(text)).toBe(left);
-    expect(masked(left)).toBe(left);
+    ["AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG", "AWS_SECRET_ACCESS_KEY=[masked]"],
+    ['password="abc secret phrase" next', 'password="[masked]" next'],
+    ["password: 'it is \"mine\" now'", "password: '[masked]'"],
+    // The rest of a key that is read without its first line, also as Claude Code numbers lines.
+    [`${LINE}\n${LINE}\nQmFz==\n-----END`, "[masked]\n-----END"],
+    [`    7→${LINE}\n    8→${LINE}\n`, "    7→[masked]\n"],
+  ])("is left out of %j only where it comes from this computer", (text, left) => {
+    expect(maskedHere(text)).toBe(left);
+    expect(maskedHere(left)).toBe(left);
+    expect(masked(text)).toBe(text);
   });
 
   it("leaves ordinary text alone", () => {
-    const text = "The token of the task is skipped: https://example.com:8080/a@b, sk-12.";
-    expect(masked(text)).toBe(text);
+    const sha = "0123456789abcdef".repeat(4);
+    const text = `The token of the task is skipped: https://example.com:8080/a@b, sk-12, ${sha}.`;
+    expect(maskedHere(text)).toBe(text);
+  });
+
+  it("is no code of a call of Runhall, whatever its names are", () => {
+    const input = {
+      pageToken: "abcdefghijkl",
+      password: "from the form",
+      command: [
+        'token = os.environ["MY_TOKEN"]',
+        "const token = await getToken();",
+        'API_KEY="$(cat key)" password=hunter2000 ./run',
+        'fetch(url, { headers: { Authorization: "Bearer abcdefghijklmnopqrst" } })',
+        "postgres://app:${DB_PASSWORD}@db/x postgres://app:$DB_PASSWORD@db/x",
+        `${LINE}\n${LINE}`,
+      ].join("\n"),
+    };
+    expect(maskedInput(input)).toBe(JSON.stringify(input));
+    expect(maskedInput({ text: [{ body: PEM }] })).toBe('{"text":[{"body":"[masked]"}]}');
   });
 
   it("waits with the end of a draft until it is clear", () => {
     expect(maskedDraft("The key is sk-ant-api")).toBe("The key is ");
     expect(maskedDraft("Look:\n-----BEGIN RSA PRIVATE KEY-----\nMIIEow QmFz")).toBe("Look:\n");
     expect(maskedDraft(`Look: ${PEM} and more`)).toBe("Look: [masked] and ");
+    expect(maskedDraft("Write token = getToken() now")).toBe("Write token = getToken() ");
   });
 });
 

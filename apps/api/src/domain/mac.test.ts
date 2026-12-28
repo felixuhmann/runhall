@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { MacCall, ThreadModel } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { macAllowed, macCard, macTitle } from "./mac.ts";
+import { macAllowed, macCard, macTitle, macWaiting } from "./mac.ts";
+import { withoutNote } from "./remember.ts";
 import { sessionOf } from "./run.ts";
 import type { Saved } from "./run.ts";
 
@@ -39,11 +40,13 @@ describe("a call on the computer of the person", () => {
       new_string: "nine",
       replace_all: true,
     };
-    const { title, content } = macCard(call("Edit", input, { isCut: true }));
+    const { title, content } = macCard({ ...call("Edit", input, { isCut: true }), folder: null });
     expect(title).toBe("On your Mac: Change offer.txt");
     expect(content).toEqual({
       kind: "mac",
       platform: "macos",
+      folder: null,
+      hasPath: true,
       fields: [
         { name: "File", value: "/Users/mira/offer.txt" },
         { name: "Every place where it stands", value: "true" },
@@ -56,9 +59,16 @@ describe("a call on the computer of the person", () => {
   });
 
   it("gives characters that nobody can see a name", () => {
-    const { title, content } = macCard(call("Bash", { command: "rm \u202Ea\u200B\tb\nc" }));
+    const { title, content } = macCard({
+      ...call("Bash", { command: "rm \u202Ea\u200B\tb\nc" }),
+      folder: "/tmp/\u202Ea",
+    });
     expect(title).toBe("On your Mac: Run rm \\u{202e}a\\u{200b}\tb…");
-    expect(content).toMatchObject({ fields: [{ value: "rm \\u{202e}a\\u{200b}\tb\nc" }] });
+    expect(content).toMatchObject({
+      folder: String.raw`/tmp/\u{202e}a`,
+      hasPath: false,
+      fields: [{ value: "rm \\u{202e}a\\u{200b}\tb\nc" }],
+    });
   });
 
   it("tells the model exactly what to repeat, and that parts are left out", () => {
@@ -69,16 +79,22 @@ describe("a call on the computer of the person", () => {
     expect(words({})).toContain('{"command":"touch a"}');
     expect(words({})).not.toContain("left out");
     expect(words({ isMasked: true })).toContain("left out");
+    expect(macWaiting({ step: 3, call: 2 }, "/tmp/other")).toContain("in step 3, in /tmp/other.");
   });
 });
 
 describe("the session that a turn goes on with", () => {
   const model: ThreadModel = { deviceId: randomUUID(), harness: "claude", model: "sonnet" };
-  const step = (position: number, session: string | null, on: ThreadModel = model): Saved => {
+  const step = (
+    position: number,
+    session: string | null,
+    on: ThreadModel = model,
+    note: number | null = null,
+  ): Saved => {
     const rest = {
       messages: [],
       instructions: 1,
-      note: null,
+      note,
       seen: 1,
       tokens: { input: 1, output: 1 },
       cost: null,
@@ -93,13 +109,25 @@ describe("the session that a turn goes on with", () => {
     event: { kind: "stopped", content: { text: "Half", command: null } },
   };
   it("is that of the last answer, and none after anything that the harness does not know", () => {
-    expect(sessionOf([], model)).toBeNull();
-    expect(sessionOf([step(1, "a"), step(2, "b")], model)).toBe("b");
-    expect(sessionOf([step(1, "a"), step(2, null)], model)).toBeNull();
-    expect(sessionOf([step(1, "a"), stopped], model)).toBeNull();
-    expect(sessionOf([step(1, "a")], { ...model, model: "opus" })).toBeNull();
-    expect(sessionOf([step(1, "a")], { ...model, deviceId: randomUUID() })).toBeNull();
+    expect(sessionOf([], model, null)).toBeNull();
+    expect(sessionOf([step(1, "a"), step(2, "b")], model, null)).toBe("b");
+    expect(sessionOf([step(1, "a"), step(2, null)], model, null)).toBeNull();
+    expect(sessionOf([step(1, "a"), stopped], model, null)).toBeNull();
+    expect(sessionOf([step(1, "a")], { ...model, model: "opus" }, null)).toBeNull();
+    expect(sessionOf([step(1, "a")], { ...model, deviceId: randomUUID() }, null)).toBeNull();
     const server: ThreadModel = { connectionId: randomUUID(), model: "sonnet" };
-    expect(sessionOf([step(1, "a"), step(2, null, server)], model)).toBeNull();
+    expect(sessionOf([step(1, "a"), step(2, null, server)], model, null)).toBeNull();
+  });
+
+  it("does not know a note about the person that is another one now, or none", () => {
+    const knows = step(1, "a", model, 5);
+    expect(sessionOf([knows], model, 5)).toBe("a");
+    expect(sessionOf([knows], model, 6)).toBeNull();
+    expect(sessionOf([knows], model, null)).toBeNull();
+    // Clearing it leaves no trace of the note in the step.
+    const cleared = { ...knows, event: withoutNote(knows.event) };
+    expect(sessionOf([cleared], model, null)).toBeNull();
+    const other = step(1, "a");
+    expect(sessionOf([{ ...other, event: withoutNote(other.event) }], model, null)).toBe("a");
   });
 });

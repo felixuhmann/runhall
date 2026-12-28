@@ -87,9 +87,9 @@ function DeviceItem({
               : ", has not connected yet"}
         </ItemDescription>
         {harnesses.map((it) => (
-          <ItemDescription key={it.harness} className="wrap-anywhere">
+          <p key={it.harness} className="text-sm wrap-anywhere text-muted-foreground">
             {harnessText(it)}
-          </ItemDescription>
+          </p>
         ))}
       </ItemContent>
       <ItemActions>

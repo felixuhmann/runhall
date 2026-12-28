@@ -27,8 +27,8 @@ export const CLEARED: Remembered = {
 };
 
 /**
- * An event without what it says about a note: the input and the result of each call, and what the
- * model thought once it knew the note. Clearing stores events like this. Everyone but the person whose
+ * An event without what it says about a note: the input and the result of each call, what the model
+ * thought once it knew the note, and the session of a harness that still has it. Clearing stores events like this. Everyone but the person whose
  * words began the run gets them like this anyway.
  */
 export function withoutNote(event: RunEvent): RunEvent {
@@ -72,6 +72,7 @@ export function withoutNote(event: RunEvent): RunEvent {
     ...event,
     content: {
       ...event.content,
+      ...("session" in event.content && hasThought && { session: null }),
       note: null,
       messages: hasThought ? messages.map(withoutReasoning) : messages,
     },

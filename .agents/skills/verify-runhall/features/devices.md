@@ -20,7 +20,7 @@ A person connects their own computer to a workspace with a command, a link and a
 - `last` starts the next Only me thread with this agent on the same model.
 - `free` adds nothing to Spending.
 - `claude` says under each device who pays for Claude Code there: a plan, an API key or a cloud account. It also says when Claude Code is missing, too old or not signed in.
-- `mac` asks with a card before Claude Code changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call.
+- `mac` asks with a card before Claude Code changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder when it is another one.
 - `mac-history` keeps each call on the computer with its result under **Worked on your own computer**, with keys masked and long text cut.
 - `mac-stop` ends a command there and says that a part of it may have been done.
 - `plan` pauses with the reason when the plan or key does not work.
@@ -73,7 +73,8 @@ allow() { # person on the page of the link, code
 - **Change on the Mac.** Put a file into that folder and ask to change it there. The card shows the old and the new text. After `Don’t allow` the file is the same. Ask again, choose `Allow once`, and it changed once.
 - **Outside the folder.** Name a file somewhere else. Both the reading tool and `cat` ask first.
 - **Mask and cut.** Let it read 20 KB with a made-up key. Neither `pg_dump` nor the logs have the key, and the result ends with `Cut here`.
-- **Stop.** Allow `sleep 45 && touch marker.txt` and press `Stop`. `pgrep -f "sleep 45"` finds nothing, and the file never comes.
+- **Code stays code.** Ask for a script in the computer of the agent that has `token = os.environ["MY_TOKEN"]`, and for a page with it. Both have that line as it is.
+- **Stop.** Allow `sleep 45 && touch marker.txt` and press `Stop`. `pgrep -f "sleep 45"` finds nothing, and the file never comes. Until then the card says `Doing it now`.
 - **Proof.** Run `app proof` after each of them, such as `app proof sam devices/online`, and look at both screens at 1024 and 390 pixels.
 
 ## Gotchas

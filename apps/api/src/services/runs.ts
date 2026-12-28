@@ -313,7 +313,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
-  session = toSummarize ? null : sessionOf(saved, ask.picked);
+  session = toSummarize ? null : sessionOf(saved, ask.picked, note?.revision ?? null);
 
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread.shared,

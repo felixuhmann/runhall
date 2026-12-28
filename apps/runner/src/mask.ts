@@ -6,9 +6,14 @@ import type { MacCall } from "@company/shared";
 export const SHOWN_BYTES = 8 * 1024;
 const MASKED = "[masked]";
 
+/** What people call something that signs in, with the sign after it. Code says it too. */
+const NAMED = String.raw`(?:password|passwd|secret|token|(?:api|access|private|secret)[_-]?key)(?:\\?["'])?\s*[=:]\s*`;
 const KEY = "(?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?";
-/** Things that sign someone in. Each keeps what is in its first group. */
-const secrets = [
+/**
+ * What signs someone in and shows it by its form. Each keeps what is in its first group. An address
+ * can have a variable where its password would be.
+ */
+const forms = [
   new RegExp(`()-----BEGIN ${KEY}-----[\\s\\S]*?(?:-----END ${KEY}-----|$)`, "gu"),
   /()\bsk-[\w-]{16,}/gu,
   /()\b(?:gh[oprsu]_|github_pat_)\w{16,}/gu,
@@ -16,15 +21,29 @@ const secrets = [
   /()\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/gu,
   /()\bAIza[\w-]{30,}/gu,
   /()\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/gu,
+  /(:\/\/[^\s/:@]*:)(?!\$?\{[^\s/@]*\}@|\$[A-Z_]+@)[^\s/@]+(?=@)/gu,
+];
+/** What only looks like it, from its name or its place. */
+const guesses = [
   /(\bBearer\s+)[\w.~+/=-]{16,}/giu,
-  /(:\/\/[^\s/:@]*:)[^\s/@]+(?=@)/gu,
+  // The middle of a private key, which can come without its first line, and with numbers before each.
+  /()(?<![\w+/])[\w+/]{64}(?:(?:\\r)?(?:\\n|\s)+(?:\d+(?:→|\t|\\t))?[\w+/]{64})+(?:(?:\\r)?(?:\\n|\s)+(?:\d+(?:→|\t|\\t))?[\w+/]+={0,2})?(?![\w+/])/gu,
   // Quotes can be escaped, because this also reads JSON.
-  /(\b[\w-]*(?:password|passwd|secret|token|api[_-]?key)(?:\\?["'])?\s*[=:]\s*(?:\\?["'])?)(?!\s|\[masked\])[^\s"'\\,;&]{4,}/giu,
+  new RegExp(`(${NAMED}(\\\\?["']))(?!\\[masked\\])(?:(?!\\2)(?:\\\\.|[^\\\\\\n]))+`, "giu"),
+  new RegExp(`(${NAMED})(?!\\s|\\[masked\\])[^\\s"'\\\\,;&]{4,}`, "giu"),
 ];
 
-/** Leaves out what signs someone in. Everything that leaves this computer comes through here. */
-export const masked = (text: string): string =>
-  secrets.reduce((rest, pattern) => rest.replace(pattern, `$1${MASKED}`), text);
+const without = (patterns: Array<RegExp>, text: string) =>
+  patterns.reduce((rest, pattern) => rest.replace(pattern, `$1${MASKED}`), text);
+
+/**
+ * Leaves out what is a key by its form. Answers and the input of Runhall's tools need every other
+ * character as the model wrote it, because they can be code.
+ */
+export const masked = (text: string): string => without(forms, text);
+
+/** Leaves out more, in what comes from this computer and what only a card shows. */
+export const maskedHere = (text: string): string => without([...forms, ...guesses], text);
 
 /** The same while the model still writes, without the end that can turn out to be a key. */
 export function maskedDraft(text: string): string {
@@ -48,7 +67,7 @@ function cutAt(text: string, bytes: number): string {
 
 /** What a tool here answered, masked and short. */
 export function shownText(text: string): string {
-  const all = masked(text).replaceAll("\0", "").toWellFormed();
+  const all = maskedHere(text).replaceAll("\0", "").toWellFormed();
   const start = cutAt(all, SHOWN_BYTES);
   const note = `\n[Cut here. It has ${Buffer.byteLength(text).toLocaleString("en")} bytes in all.]`;
   return (start === all ? all : start + note).slice(0, MAC_TEXT_LIMIT);
@@ -69,7 +88,7 @@ const inOrder = (input: Input) =>
   );
 
 const isSecretName = (name: string) =>
-  masked(name + "=".padEnd(20, "x")) !== name + "=".padEnd(20, "x");
+  maskedHere(name + "=".padEnd(20, "x")) !== name + "=".padEnd(20, "x");
 
 /** The input of a call, masked and with as much of it as fits into `bytes`. */
 function shownInput(input: Input, bytes: number) {
@@ -81,7 +100,7 @@ function shownInput(input: Input, bytes: number) {
     return left > 0;
   };
   const short = (text: string, name = "") => {
-    const clean = isSecretName(name) ? MASKED : masked(text);
+    const clean = isSecretName(name) ? MASKED : maskedHere(text);
     isMasked ||= clean !== text;
     const start = cutAt(clean, left);
     isCut ||= start !== clean;
@@ -110,12 +129,15 @@ function shownInput(input: Input, bytes: number) {
   return { input: record(input), isMasked, isCut };
 }
 
-/** The input of a call of Runhall's. The model can copy a key into a page. */
-export const maskedInput = (input: Input) => shownInput(input, Infinity).input;
+/** The input of a call of Runhall's, as JSON. The model can copy a key into a page. */
+export const maskedInput = (input: Input): string =>
+  JSON.stringify(input, (_, value: Json) =>
+    typeof value === "string" ? masked(value).replaceAll("\0", "").toWellFormed() : value,
+  );
 
 /** A call of a tool of the harness, as Runhall may see it. */
 export const macCallOf = (tool: string, input: Input, platform: MacCall["platform"]): MacCall => ({
-  tool: masked(tool).slice(0, 200),
+  tool: maskedHere(tool).slice(0, 200),
   platform,
   sha: createHash("sha256").update(inOrder(input)).digest("hex"),
   ...shownInput(input, SHOWN_BYTES),

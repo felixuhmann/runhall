@@ -88,6 +88,30 @@ it("gives a result to a call that asks before or after it, each only once", asyn
   });
 });
 
+it("asks again about the next call with the same ID", async () => {
+  const heard: Array<unknown> = [];
+  const { turns, turnId, sent, ack } = await desk(async (io) => {
+    for (const stamp of ["one", "two"]) {
+      heard.push((await io.ask({ callId: "a", stamp, folder: null })).isAllowed);
+    }
+    io.step(step("Done."));
+  });
+  const answer = (number: number, isAllowed: boolean) => {
+    const result = { callId: "a", isAllowed, message: "" };
+    turns.take({ type: "result", turnId, number, result });
+  };
+  ack(1);
+  answer(2, true);
+  await vi.waitFor(() => {
+    expect(parts(sent).at(-1)).toMatchObject([3, { kind: "asks", stamp: "two" }]);
+  });
+  expect(heard).toEqual([true]);
+  answer(3, false);
+  await vi.waitFor(() => {
+    expect(heard).toEqual([true, false]);
+  });
+});
+
 it("says again what Runhall has not confirmed, over the next connection", async () => {
   const { turns, turnId, line, ack, result } = await desk(async (io) => {
     io.step(step("Look.", "a"));

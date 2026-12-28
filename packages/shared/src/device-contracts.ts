@@ -172,9 +172,15 @@ export const turnPart = z.discriminatedUnion("kind", [
   }),
   /**
    * The harness asks whether a call of its own may run. `stamp` is the state of the file that it
-   * changes, and null when it changes no file.
+   * changes, and null when it changes no file. `folder` is where it would run, and null in the folder
+   * of the thread.
    */
-  z.object({ kind: z.literal("asks"), callId, stamp: z.string().max(100).nullable() }),
+  z.object({
+    kind: z.literal("asks"),
+    callId,
+    stamp: z.string().max(100).nullable(),
+    folder: z.string().max(10_000).nullable(),
+  }),
   /** What became of a call of its own. */
   z.object({
     kind: z.literal("did"),

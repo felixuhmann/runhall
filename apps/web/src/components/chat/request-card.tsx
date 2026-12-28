@@ -488,8 +488,8 @@ function Outcome({ card, children }: { card: Card; children: ReactNode }) {
           ) : null}
           {state === "allowed" && isDone === null ? (
             <p className="flex items-center gap-2 text-muted-foreground">
-              {card.mac ? null : <Spinner aria-hidden />}
-              {card.mac ? `Waits until ${card.agent.name} does it` : "Doing it now"}
+              {card.mac === "waiting" ? null : <Spinner aria-hidden />}
+              {card.mac === "waiting" ? `Waits until ${card.agent.name} does it` : "Doing it now"}
             </p>
           ) : null}
         </div>

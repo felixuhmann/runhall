@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -32,11 +32,13 @@ async function desk(
   script: Array<Answer> | (() => Answer),
   {
     settings = {},
+    env = {},
     verdict = () => "deny",
     found = (callId) => Promise.resolve({ type: "text", value: "Found " + callId }),
     finished = onTestFinished,
   }: {
     settings?: object;
+    env?: Record<string, string>;
     verdict?: (callId: string) => Verdict | Promise<Verdict>;
     found?: TurnIO["result"];
     /** Of the test itself where several run at the same time. */
@@ -55,7 +57,7 @@ async function desk(
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   });
   const host = await claudeHost(home, api.url, settings);
-  const harness = claude(host, home);
+  const harness = claude({ ...host, env: { ...host.env, ...env } }, home);
   const conversationId = randomUUID();
   const begin: TurnBegin = {
     conversationId,
@@ -100,6 +102,8 @@ async function desk(
   return { home, folder, api, harness, begin, turn };
 }
 
+const forever = () => Promise.withResolvers<never>().promise;
+
 const parts = (said: Array<Said>) =>
   said.flatMap((it) =>
     it.kind === "step"
@@ -121,6 +125,19 @@ describe("what Claude Code is here", { timeout: 30_000 }, () => {
       ]) as unknown,
     });
     expect(api.asked).toEqual([]);
+  });
+
+  it("says no key in the name of a model", async () => {
+    const { harness } = await desk([], {
+      env: {
+        ANTHROPIC_CUSTOM_MODEL_OPTION: "own",
+        ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: "Own token=abcd1234",
+      },
+    });
+    const report = await harness.report();
+    expect(report.state === "ready" && report.models).toContainEqual(
+      expect.objectContaining({ name: "own", title: "Own token=[masked]" }),
+    );
   });
 
   it("knows a key from a helper in the settings, and nobody who is signed in", async () => {
@@ -153,7 +170,7 @@ describe("what Claude Code is here", { timeout: 30_000 }, () => {
     await writeFile(resolve(home, ".claude/CLAUDE.md"), "Remember the zebra.");
     const { said, outcome } = turn();
     expect(await outcome).toBeNull();
-    expect(said).toContainEqual({ kind: "asks", callId: "toolu_1", stamp: null });
+    expect(said).toContainEqual({ kind: "asks", callId: "toolu_1", stamp: null, folder: null });
     expect(said).toContainEqual(expect.objectContaining({ kind: "did", text: "x-mine: 1" }));
     expect(existsSync(resolve(home, "hooked"))).toBe(false);
     expect(JSON.stringify(api.asked)).not.toContain("zebra");
@@ -250,7 +267,12 @@ describe("a turn", { timeout: 30_000 }, () => {
     ]);
     const call = macCall.parse(JSON.parse(steps()[1]?.calls[1]?.input ?? ""));
     expect(call).toMatchObject({ tool: "Write", input: { content: "Mine" }, isMasked: false });
-    expect(said).toContainEqual({ kind: "asks", callId: "toolu_3", stamp: "absent" });
+    expect(said).toContainEqual({
+      kind: "asks",
+      callId: "toolu_3",
+      stamp: "absent",
+      folder: null,
+    });
     expect(existsSync(resolve(folder, "notes.md"))).toBe(false);
     expect(JSON.stringify(api.asked.at(-1)?.messages)).toContain("It waits.");
   });
@@ -285,6 +307,40 @@ describe("a turn", { timeout: 30_000 }, () => {
       ["Done"],
     ]);
     expect(await readFile(file, "utf8")).toBe("someone else\n");
+  });
+
+  it("says in which folder a call runs after the model went to another one", async () => {
+    const { turn, folder } = await desk(
+      [
+        { calls: [["Bash", { command: "cd dir" }]] },
+        { calls: [["Bash", { command: "echo one > made" }]] },
+        { calls: [["Write", { file_path: "written", content: "two" }]] },
+        { text: "Done" },
+      ],
+      { verdict: () => "allow" },
+    );
+    const dir = resolve(folder, "dir");
+    await mkdir(dir, { recursive: true });
+    await writeFile(resolve(dir, "written"), "one");
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const asks = said.filter((it) => it.kind === "asks");
+    expect(asks).toMatchObject([
+      { callId: "toolu_2", folder: dir },
+      // The file is the one in that folder too.
+      { callId: "toolu_3", folder: dir, stamp: expect.not.stringMatching("absent") as unknown },
+    ]);
+    expect(await readFile(resolve(dir, "made"), "utf8")).toBe("one\n");
+  });
+
+  it("gives the model a long result of Runhall whole", async () => {
+    const value = "0123456789".repeat(20_000) + "zebra";
+    const { turn, api } = await desk(
+      [{ calls: [["mcp__runhall__search_pages", { query: "a" }]] }, { text: "Done" }],
+      { found: () => Promise.resolve({ type: "text", value }) },
+    );
+    expect(await turn().outcome).toBeNull();
+    expect(JSON.stringify(api.asked[1]?.messages)).toContain(value);
   });
 
   it("asks about a file outside of its folder", async () => {
@@ -350,6 +406,13 @@ const limited = (rest: Record<string, string>) => ({
   ...rest,
 });
 
+const paid = limited({
+  "anthropic-ratelimit-unified-overage-status": "allowed",
+  "anthropic-ratelimit-unified-overage-in-use": "true",
+});
+/** With the limit in full, Claude Code writes words of its own over those of the refusal. */
+const onlyWords = { "anthropic-ratelimit-unified-status": "allowed", "x-should-retry": "false" };
+
 describe("what leaves the computer", { timeout: 30_000 }, () => {
   const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz";
   const PEM = `-----BEGIN RSA PRIVATE KEY-----\nMIIEow${"x".repeat(80)}\nQmFz${"y".repeat(80)}\n-----END RSA PRIVATE KEY-----`;
@@ -381,6 +444,22 @@ describe("what leaves the computer", { timeout: 30_000 }, () => {
     expect(all).toContain("The rest");
   });
 
+  it("has the code for a tool of Runhall and in an answer just as Claude wrote it", async () => {
+    const query = [
+      'token = os.environ["MY_TOKEN"]',
+      "const password = await getPassword();",
+      'export API_KEY="$(cat key)"',
+    ].join("\n");
+    const { turn } = await desk([
+      { calls: [["mcp__runhall__search_pages", { query, pageToken: "abcdefghijkl" }]] },
+      { text: pieces(query) },
+    ]);
+    const { steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const input = JSON.stringify({ query, pageToken: "abcdefghijkl" });
+    expect(steps()).toMatchObject([{ calls: [{ input }] }, { text: query }]);
+  });
+
   it("has at most 8 KB of a call and of its result, and tells two long calls apart", async () => {
     const long = "ä".repeat(10_000);
     const write = (end: string): Answer => ({
@@ -408,8 +487,6 @@ describe("what leaves the computer", { timeout: 30_000 }, () => {
   });
 });
 
-const forever = () => Promise.withResolvers<never>().promise;
-
 describe("the end of a turn", { timeout: 40_000 }, () => {
   it("ends a command when someone presses Stop", async () => {
     const { turn, folder } = await desk(
@@ -428,6 +505,44 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
     await sleep(6000);
     expect(existsSync(resolve(folder, "marker"))).toBe(false);
   });
+
+  it("ends what a command left behind in the background", async () => {
+    const { turn, folder } = await desk(
+      [
+        {
+          calls: [
+            ["Bash", { command: "(sleep 20 && touch marker) >/dev/null 2>&1 & echo $! > pid" }],
+          ],
+        },
+        { calls: [["mcp__runhall__search_pages", { query: "zebra" }]] },
+      ],
+      { verdict: () => "allow", found: forever },
+    );
+    const { steps, stop, outcome } = turn();
+    await vi.waitFor(() => expect(steps()).toHaveLength(2), { timeout: 20_000 });
+    const pid = Number((await readFile(resolve(folder, "pid"), "utf8")).trim());
+    expect(process.kill(pid, 0)).toBe(true);
+    stop.abort();
+    await outcome;
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"));
+  });
+
+  it.concurrent.for([0, 50, 150, 400, 800])(
+    "asks the model nothing after Stop in its first %i ms",
+    async (delay, { onTestFinished: finished }) => {
+      const { turn, api } = await desk(() => ({ calls: [["Bash", { command: "ls" }]] }), {
+        finished,
+      });
+      const { stop, outcome } = turn();
+      await sleep(delay);
+      stop.abort();
+      const before = api.asked.length;
+      await outcome;
+      await sleep(3000);
+      // A request can be on its way at that moment.
+      expect(api.asked.length).toBeLessThanOrEqual(before + 1);
+    },
+  );
 
   it("asks the model nothing more when someone presses Stop while a call waits", async () => {
     for (const [call, last] of [
@@ -461,6 +576,19 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
       { kind: "refused", reason: "third_party" },
     ],
     [
+      "the same refusal with the status of a limit",
+      {
+        ...failing(
+          "Third-party apps now draw from your extra usage, not your plan limits.",
+          429,
+          "rate_limit_error",
+        ),
+        headers: onlyWords,
+      },
+      { kind: "refused", reason: "third_party" },
+      plan,
+    ],
+    [
       "a used up plan",
       { ...failing("Over your limit.", 429, "rate_limit_error"), headers: limited({}) },
       { kind: "refused", reason: "limit", resetsAt },
@@ -488,17 +616,26 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
     expect(steps()).toEqual([]);
   });
 
+  it.concurrent.for<[string, [string, object], number]>([
+    ["a command", ["Bash", { command: "ls" }], 1],
+    ["a tool of Runhall", ["mcp__runhall__search_pages", { query: "a" }], 0],
+    ["a search for tools", ["ToolSearch", { query: "select:WebFetch" }], 0],
+  ])(
+    "makes no request after one that cost more than the plan and calls %s",
+    async ([, call, ran], { onTestFinished: finished }) => {
+      const { turn, api } = await desk(() => ({ calls: [call], headers: paid }), {
+        settings: plan,
+        finished,
+      });
+      const { said, outcome } = turn();
+      expect(await outcome).toEqual({ kind: "refused", reason: "extra_usage", resetsAt });
+      expect(api.asked).toHaveLength(1);
+      expect(said.filter((it) => it.kind === "did")).toHaveLength(ran);
+    },
+  );
+
   it("stops after the first answer that cost more than the plan", async () => {
-    const { turn, api } = await desk(
-      () => ({
-        text: "Paid",
-        headers: limited({
-          "anthropic-ratelimit-unified-overage-status": "allowed",
-          "anthropic-ratelimit-unified-overage-in-use": "true",
-        }),
-      }),
-      { settings: plan },
-    );
+    const { turn, api } = await desk(() => ({ text: "Paid", headers: paid }), { settings: plan });
     const { steps, outcome } = turn();
     expect(await outcome).toEqual({ kind: "refused", reason: "extra_usage", resetsAt });
     expect(steps()).toMatchObject([{ text: "Paid", isLast: false, session: null }]);

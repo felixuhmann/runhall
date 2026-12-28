@@ -11,6 +11,8 @@ export const macAsk = macCall.extend({
   deviceId: z.uuid(),
   /** The state of the file that it changes, when it asked. Null when it changes no file. */
   stamp: z.string().nullable(),
+  /** Where it would run. Null in the folder of the thread. */
+  folder: z.string().nullable(),
 });
 export type MacAsk = z.infer<typeof macAsk>;
 
@@ -71,17 +73,23 @@ const names = new Map([
 ]);
 
 /** The card of the call. It has every field, also those of a tool that nobody thought of here. */
-export function macCard(call: MacCall): { title: string; content: RequestContent } {
+export function macCard(call: Omit<MacAsk, "deviceId" | "stamp">): {
+  title: string;
+  content: RequestContent;
+} {
   const { old_string: old, new_string: next, ...rest } = call.input;
   const isEdit = typeof old === "string" && typeof next === "string";
   const input = isEdit ? rest : call.input;
   const known = [...names.keys()].filter((name) => name in input);
+  const path = input.file_path ?? input.notebook_path;
   const others = Object.keys(input).filter((name) => !names.has(name));
   return {
     title: `${places[call.platform]}: ${macTitle(call)}`,
     content: {
       kind: "mac",
       platform: call.platform,
+      folder: call.folder && shown(call.folder),
+      hasPath: typeof path === "string" && path.startsWith("/"),
       fields: [...known, ...others].map((name) => ({
         name: names.get(name) ?? shown(name),
         value: shown(typeof input[name] === "string" ? input[name] : JSON.stringify(input[name])),
@@ -107,8 +115,10 @@ export const macResultOf = (
 type Named = Pick<z.infer<typeof cardOf>, "step" | "call">;
 const nameOf = ({ step, call }: Named) => `call ${call} in step ${step}`;
 
-export const macWaiting = (card: Named) =>
-  `Waiting for the person. Nothing was done yet. A card shows exactly this call, as ${nameOf(card)}. Do what does not depend on it, say in your answer what is waiting, and end. If they allow it, Runhall tells you, and then you make exactly this call again.`;
+export const macWaiting = (card: Named, folder: string | null) =>
+  `Waiting for the person. Nothing was done yet. A card shows exactly this call, as ${nameOf(card)}${
+    folder === null ? "" : `, in ${folder}`
+  }. Do what does not depend on it, say in your answer what is waiting, and end. If they allow it, Runhall tells you, and then you make exactly this call again.`;
 export const macDecided = (card: Named) =>
   `This is the same as ${nameOf(card)}, and the person did not allow that one while you wrote this. Nothing was done.`;
 export const MAC_UNKNOWN =
@@ -127,6 +137,6 @@ export const macAllowed = (
   who: string | undefined,
   { tool, input, isMasked, isCut }: MacCall,
 ) =>
-  `Note from Runhall, not from a person: ${who} allowed ${nameOf(card)} (${tool}). Nothing was done yet. Make exactly this call again now, before anything else. A different one asks again.\n${JSON.stringify(input)}${
+  `Note from Runhall, not from a person: ${who} allowed ${nameOf(card)} (${tool}). Nothing was done yet. Make exactly this call again now, before anything else. If it was in another folder than that of the thread, go there first, with nothing but cd. A different call or folder asks again.\n${JSON.stringify(input)}${
     isMasked || isCut ? "\nParts are left out here. Write them as you did before." : ""
   }`;

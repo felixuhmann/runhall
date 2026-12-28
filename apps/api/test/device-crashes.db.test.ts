@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -8,10 +8,8 @@ import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 import type { Answer } from "../../runner/test/anthropic.ts";
-import { scripted } from "../../runner/test/scripted.ts";
 import { claudeDesk } from "./claude.ts";
-import { runner } from "./runner.ts";
-import { listen, startApiProcess, startDevice, untilOnline } from "./devices.ts";
+import { listen, startApiProcess, startDeviceProcess } from "./devices.ts";
 import {
   db,
   found,
@@ -25,7 +23,6 @@ import {
   untilRun,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
-import { MODEL_KEY } from "./model-server.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 const isFull = Boolean(process.env.FULL_CRASH_TEST);
@@ -38,17 +35,13 @@ beforeAll(async () => {
   await noticeLostWorkersAfter(3);
 });
 
-const harness = scripted({
-  url: modelServer.origin + "/v1",
-  key: MODEL_KEY,
-  models: ["follows", "teammate"].map((name) => ({ name, title: name, contextWindow: null })),
-});
-
 async function desk(origin: string) {
   const workspaceId = await found(mira);
   const agentId = await helperOf(mira, workspaceId);
-  const device = await startDevice(mira, workspaceId, { origin, harnesses: [harness] });
-  const { requestId: deviceId } = device;
+  const device = await startDeviceProcess(mira, workspaceId, {
+    origin,
+    model: [modelServer.origin + "/v1"],
+  });
   await vi.waitFor(async () => {
     const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
     expect(devices).toHaveLength(1);
@@ -61,11 +54,11 @@ async function desk(origin: string) {
       question,
       files: [],
       skills: [],
-      model: { deviceId, harness: "scripted", model },
+      model: { deviceId: device.requestId, harness: "scripted", model },
     });
     return target;
   };
-  return { workspaceId, device, deviceId, ask };
+  return { workspaceId, device, ask };
 }
 
 /** One whose agents can also send letters. */
@@ -221,11 +214,16 @@ it.each([
 const waitingFor = async (command: string, ...rest: Array<Answer>) => {
   const { origin } = await listen();
   const bash: Answer = { calls: [["Bash", { command }]] };
-  const it = await claudeDesk([bash, { text: "It waits." }, bash, ...rest], { origin });
+  const it = await claudeDesk([bash, { text: "It waits." }, bash, ...rest], {
+    origin,
+    isApart: true,
+  });
   const worker = await startWorkerProcess();
   const { target, folder } = await it.newThread();
   await it.ask(target);
   await untilRun(it.mira, target, "complete");
+  // A command goes on when its runner is killed.
+  onTestFinished(() => writeFile(resolve(folder, "go"), ""));
   const lines = () => readFile(resolve(folder, "made"), "utf8").catch(() => "");
   const untilEnd = () =>
     vi.waitFor(
@@ -318,7 +316,7 @@ it(
     const { port, origin } = probe;
     let api = await startApiProcess(port);
     let workers = await Promise.all([startWorkerProcess(), startWorkerProcess()]);
-    const { workspaceId, device, deviceId, ask } = await desk(origin);
+    const { workspaceId, device, ask } = await desk(origin);
     const titles = Array.from({ length: THREADS }, (_, thread) =>
       Array.from({ length: STEPS - 1 }, (__, index) => `Page ${thread}.${index}`),
     );
@@ -330,15 +328,6 @@ it(
         ({ status }) => status === "queued" || status === "running",
       );
 
-    let { off } = device;
-    const restartRunner = async () => {
-      // Its turns are only in its memory, so an end of any kind loses them.
-      off.abort();
-      await untilOnline(mira, workspaceId, deviceId, false);
-      off = new AbortController();
-      device.start(runner.version, off.signal, [harness]).catch(() => undefined);
-      await untilOnline(mira, workspaceId, deviceId);
-    };
     const kills = { worker: 0, api: 0, runner: 0 };
     for (let kill = 0; kill < KILLS && (await isOpen()); kill += 1) {
       await sleep(randomInt(200, LONGEST_PAUSE));
@@ -351,7 +340,7 @@ it(
         await api.kill();
         api = await startApiProcess(port);
       } else {
-        await restartRunner();
+        await device.restart();
       }
     }
     await vi.waitFor(async () => expect(await isOpen()).toBe(false), {

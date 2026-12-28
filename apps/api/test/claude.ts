@@ -10,10 +10,9 @@ import type { Harness } from "../../runner/src/harness.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeHost } from "../../runner/test/claude.ts";
-import { cleanups, startDevice, untilOnline } from "./devices.ts";
+import { cleanups, startDevice, startDeviceProcess } from "./devices.ts";
 import { found, helperOf, person, read } from "./harness.ts";
 import type { Target } from "./harness.ts";
-import { runner } from "./runner.ts";
 
 export const claudeOn = (deviceId: string): ThreadModel => ({
   deviceId,
@@ -23,11 +22,11 @@ export const claudeOn = (deviceId: string): ThreadModel => ({
 
 /**
  * Mira with the real Claude Code on a computer of her own. Its model gives the answers of `script`,
- * one to each request.
+ * one to each request. A test can kill a runner that `isApart`.
  */
 export async function claudeDesk(
   script: Array<Answer>,
-  { origin, settings }: { origin: string; settings?: object },
+  { origin, settings, isApart = false }: { origin: string; settings?: object; isApart?: boolean },
 ) {
   const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-claude-")));
   const answers = [...script];
@@ -53,14 +52,11 @@ export async function claudeDesk(
     },
   ];
   const connect = () => startDevice(mira, workspaceId, { origin, harnesses });
-  const device = await connect();
-  /** Ends the runner, which loses its turns, and starts it again. */
-  const restart = async () => {
-    device.off.abort();
-    await untilOnline(mira, workspaceId, device.requestId, false);
-    device.start(runner.version, undefined, harnesses).catch(() => undefined);
-    await untilOnline(mira, workspaceId, device.requestId);
-  };
+  const apart = isApart
+    ? await startDeviceProcess(mira, workspaceId, { origin, model: [api.url, home] })
+    : null;
+  const device = apart ?? (await connect());
+  const restart = () => (apart ?? expect.unreachable("Its runner is no process")).restart();
   const untilOffered = (count: number) =>
     vi.waitFor(
       async () => {

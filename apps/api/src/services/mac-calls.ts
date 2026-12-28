@@ -118,15 +118,15 @@ export async function stopMacCalls(records: WorkspaceRecords, key: RunKey, text:
 }
 
 /**
- * Answers whether a call may run. It may once for each time that someone allowed exactly this call
- * for the file as it was then. The mark comes before the computer hears of it, so a call whose end
- * nobody saw is never made again. Returns whether the call has its result.
+ * Answers whether a call may run. It may once for each time that someone allowed exactly this call in
+ * the same folder and for the file as it was then. The mark comes before the computer hears of it, so
+ * a call whose end nobody saw is never made again. Returns whether the call has its result.
  */
 async function answer(
   records: WorkspaceRecords,
   { claim, job, agentId, deviceId, turns }: Settling,
   pending: Pending,
-  { stamp }: Asks,
+  { stamp, folder }: Asks,
 ): Promise<boolean> {
   const { runs, requests, threads } = records;
   const { conversationId } = claim;
@@ -142,6 +142,7 @@ async function answer(
   const isSame = (card: MacCard) =>
     card.input.tool === asked.tool &&
     card.input.sha === asked.sha &&
+    card.input.folder === folder &&
     card.input.deviceId === deviceId;
 
   const allowed = (await allowedCards(records, conversationId)).find(
@@ -180,12 +181,12 @@ async function answer(
       toolCallId,
       tool: MAC,
       kind: "approval",
-      input: { ...asked, deviceId, stamp } satisfies MacAsk,
-      ...macCard(asked),
+      input: { ...asked, deviceId, stamp, folder } satisfies MacAsk,
+      ...macCard({ ...asked, folder }),
     });
     await threads.wake(conversationId);
   }
-  const text = macWaiting(open);
+  const text = macWaiting(open, folder);
   const waitsFor = { requestId: open.id, step: open.step, call: open.call, tool: MAC };
   await runs.append(claim, {
     kind: "result",

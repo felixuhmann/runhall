@@ -1,6 +1,6 @@
 import type { Host } from "./host.ts";
 
-interface Process {
+export interface Process {
   pid: number;
   parent: number;
   group: number;
@@ -35,15 +35,20 @@ export async function treeOf(host: Host, root: number): Promise<Array<Process>> 
   return found;
 }
 
-/** Ends those of `noted` that are still there, each with its group. The first one goes first. */
+/**
+ * Ends those of `noted` that are still there, each with its group. The first one goes first. A group
+ * can outlive the command that led it, and until then no other process gets its number.
+ */
 export async function endAll(host: Host, noted: Array<Process>): Promise<void> {
-  const now = new Map((await all(host)).map((it) => [it.pid, it]));
-  for (const { pid, startedAt } of noted) {
+  const list = await all(host);
+  const now = new Map(list.map((it) => [it.pid, it]));
+  const groups = new Set(list.map(({ group }) => group));
+  for (const { pid, group, startedAt } of noted) {
     const found = now.get(pid);
-    if (found?.startedAt === startedAt) {
+    if (found ? found.startedAt === startedAt : group === pid && groups.has(pid)) {
       try {
         // Only the leader of a group stands for all of it.
-        process.kill(found.group === pid ? -pid : pid, "SIGKILL");
+        process.kill(group === pid ? -pid : pid, "SIGKILL");
       } catch {
         // It ended by itself.
       }

@@ -822,16 +822,17 @@ flowchart LR
 
 **Its own tools act on the Mac, and Claude Code decides what needs a question.** A question becomes a card under **On your Mac**, or **On your Linux computer**. `mac-calls.ts` keeps the rules:
 
-- **Allow** counts once, for exactly this call. A hash of the whole input decides, because the card can be masked and cut. If the call changes a file, that file must also be as it was when the card was made.
+- **Allow** counts once, for exactly this call in the same folder. A hash of the whole input decides, because the card can be masked and cut. If the call changes a file, that file must also be as it was when the card was made. The card names the folder when an earlier command moved out of that of the thread.
 - The worker marks the card as used before the computer hears of it. If the computer or the worker is lost after that, the result is unknown and the call is not made again.
 - For a command, the card promises the text of the command and its folder. It says nothing about what the programs in it do.
-- **Stop** ends the command with everything it started. What is still waiting for an answer gets none, because every answer would cost another request.
+- **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. A program that leaves its group on purpose can go on, and so can a command whose runner was killed. The thread then says that nobody knows what came of it.
+- What is still waiting for an answer at **Stop** gets none, because every answer would cost another request.
 
-**Little leaves the computer.** `mask.ts` replaces known kinds of keys and cuts a call or a result after 8 KB, before the runner sends it. Claude itself still sees everything.
+**Little leaves the computer.** `mask.ts` replaces what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
 
-**A session goes on where it can.** The next turn continues it if nothing else happened in the thread. Otherwise a new one begins with the history from Runhall. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
+**A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
 
-**A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage. Waiting for a computer that is off is the [next step](devices.md#implementation).
+**A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage, before the next request. Waiting for a computer that is off is the [next step](devices.md#implementation).
 
 An independently opened Claude Code client can also [use the gateway](../research/providers.md#using-claude-code-directly). Starting shared work creates a separate workspace job. Neither path supplies the server with a Claude login.
 

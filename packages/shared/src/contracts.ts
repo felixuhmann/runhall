@@ -879,10 +879,10 @@ export const requestCard = z.object({
   isStillAllowed: z.boolean(),
   connected: connectedChange.shape.status.nullable(),
   /**
-   * For a call on the computer of the person: what became of it. `waiting` as long as nothing has,
-   * also until the model has made the allowed call again.
+   * For a call on the computer of the person: what became of it. `waiting` until the model has made
+   * the allowed call again, and `running` from then on.
    */
-  mac: macChange.shape.status.or(z.literal("waiting")).nullable(),
+  mac: macChange.shape.status.or(z.enum(["waiting", "running"])).nullable(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */
   canAllowAlways: z.boolean(),
   /**
@@ -951,6 +951,10 @@ export const requestContent = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("mac"),
     platform: devicePlatform,
+    /** Where it runs. Null in the folder of the thread. */
+    folder: z.string().nullable(),
+    /** Whether it names its file with a whole path, which can be anywhere. */
+    hasPath: z.boolean(),
     fields: shownFields,
     edits: shownEdits,
     isMasked: z.boolean(),

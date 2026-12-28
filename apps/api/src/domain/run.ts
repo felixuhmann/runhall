@@ -631,14 +631,20 @@ export const hasNewSummary = (saved: Array<Saved>) =>
 
 /**
  * The session of a harness that ended with the last answer, for a turn of the same model on the same
- * device. After anything else that the harness does not know, a new one gets the whole thread.
+ * device. After anything else that the harness does not know, a new one gets the whole thread. So it
+ * does when the note about the person is another one, because the session still has the old one.
  */
-export function sessionOf(saved: Array<Saved>, model: ThreadModel): string | null {
+export function sessionOf(
+  saved: Array<Saved>,
+  model: ThreadModel,
+  note: number | null,
+): string | null {
   const last = saved.findLast(({ event: { kind } }) =>
     ["step", "summary", "stopped"].includes(kind),
   )?.event;
   return last?.kind === "step" &&
     "session" in last.content &&
+    last.content.note === note &&
     modelKey(last.content) === modelKey(model)
     ? last.content.session
     : null;

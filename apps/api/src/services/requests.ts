@@ -25,7 +25,7 @@ type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]
 
 /** As this person sees them. Someone who only sees a thread above may not use the agent. */
 export async function toCards(
-  { requests, toolRules }: WorkspaceRecords,
+  { requests, runs, toolRules }: WorkspaceRecords,
   rows: Array<Row>,
 ): Promise<Array<RequestCard>> {
   if (rows.length === 0) {
@@ -34,6 +34,13 @@ export async function toCards(
   const ids = rows.map(({ id }) => id);
   const access = await requests.access(ids);
   const allowed = await toolRules.stillAllowed(ids);
+  const running = new Set<string>();
+  for (const { id, conversationId, tool, state, result, step, toolCallId } of rows) {
+    const isDue = tool === MAC && state === "allowed" && result === null;
+    if (isDue && (await runs.sent(conversationId, { step, toolCallId }))) {
+      running.add(id);
+    }
+  }
   return rows.map((row) => {
     const { id, agentId, agent, decidedBy, decider, result } = row;
     const { canUse = false, isPublic = false, isOnlyMe = false } = access.get(id) ?? {};
@@ -55,7 +62,9 @@ export async function toCards(
         row.tool !== MAC
           ? null
           : result === null
-            ? "waiting"
+            ? running.has(id)
+              ? "running"
+              : "waiting"
             : change?.kind === "mac"
               ? change.status
               : "not_run",

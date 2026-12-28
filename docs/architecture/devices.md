@@ -128,7 +128,7 @@ Claude’s own tools act on your Mac and not in the cloud computer. The instruct
 | Write or change a file               | Yes      | The change, your decision and whether it worked |
 
 - These steps have the same format as every other step, and the mark **On your Mac**. There is no second kind of history.
-- The runner masks keys and tokens that it recognizes and cuts long text after 8 KB, before anything leaves the Mac.
+- The runner masks keys that it recognizes. In what Claude does on the Mac it also masks what is named like a password, and cuts long text after 8 KB.
 - **Allow** lets exactly this call through, once. A changed call asks again.
 - If the runner stops in the middle of such a call, the thread shows its result as unknown and does not repeat it.
 - The company server can read these steps when it continues the thread. It cannot reach the files on the Mac.

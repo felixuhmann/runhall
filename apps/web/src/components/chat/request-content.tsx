@@ -83,7 +83,12 @@ export function CallContent({
         <div className="grid gap-3">
           <p className="flex items-start gap-2 text-muted-foreground">
             <Laptop aria-hidden className="mt-1 size-4 shrink-0" />
-            This runs on {ownComputer[content.platform]}, in the folder of this thread there.
+            <span className="min-w-0 wrap-anywhere">
+              This runs on {ownComputer[content.platform]}
+              {content.hasPath
+                ? "."
+                : `, in ${content.folder ?? "the folder of this thread there"}.`}
+            </span>
           </p>
           {content.isMasked || content.isCut ? (
             <Alert>

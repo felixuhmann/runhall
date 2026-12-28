@@ -8,6 +8,8 @@ import type { TurnIO } from "./harness.ts";
 
 /** What Claude Code puts before the names of the tools of Runhall. */
 export const TOOL_PREFIX = "mcp__runhall__";
+/** Characters of a result. Claude Code puts a longer one into a file, and allows no more than this. */
+const LONGEST_RESULT = 500_000;
 /** A command on the computer of an agent can take ten minutes. */
 const LONGEST_CALL_MS = 15 * 60_000;
 
@@ -33,6 +35,7 @@ export function runhallTools(
       name,
       description,
       inputSchema: objectSchema.parse(inputSchema),
+      _meta: { "anthropic/maxResultSizeChars": LONGEST_RESULT },
     })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params: { _meta: meta } }) => {

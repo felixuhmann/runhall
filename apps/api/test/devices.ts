@@ -153,7 +153,7 @@ export const untilOnline = (who: Person, workspaceId: string, requestId: string,
       const devices = await listOf(who, workspaceId);
       expect(devices.find(({ id }) => id === requestId)?.isOnline).toBe(isOnline);
     },
-    { interval: 100 },
+    { timeout: 20_000, interval: 100 },
   );
 
 export const keyOf = async ({ folder }: Computer) =>
@@ -184,9 +184,7 @@ export async function bareDevice(
   workspaceId: string,
   { origin, model }: { origin: string; model: string },
 ) {
-  const it = await computer(origin);
-  expect((await allow(who, workspaceId, it)).status).toBe(200);
-  await it.connected;
+  const it = await allowed(who, workspaceId, origin);
   const key = await keyOf(it);
 
   async function dial(
@@ -277,15 +275,20 @@ export const stepOf = (
   session: null,
 });
 
+async function allowed(who: Person, workspaceId: string, origin: string) {
+  const it = await computer(origin);
+  expect((await allow(who, workspaceId, it)).status).toBe(200);
+  await it.connected;
+  return it;
+}
+
 /** A computer that this person has allowed, with its runner at work. */
 export async function startDevice(
   who: Person,
   workspaceId: string,
   { origin, harnesses = [] }: { origin: string; harnesses?: Array<Harness> },
 ) {
-  const it = await computer(origin);
-  expect((await allow(who, workspaceId, it)).status).toBe(200);
-  await it.connected;
+  const it = await allowed(who, workspaceId, origin);
   const off = new AbortController();
   cleanups.push(() => {
     off.abort();
@@ -294,4 +297,38 @@ export async function startDevice(
   ended.catch(() => undefined);
   await untilOnline(who, workspaceId, it.requestId);
   return { ...it, ended, off };
+}
+
+/**
+ * The same with its runner in a process of its own. `model` is the address and the home folder that
+ * `runner-process.ts` takes.
+ */
+export async function startDeviceProcess(
+  who: Person,
+  workspaceId: string,
+  { origin, model }: { origin: string; model: Array<string> },
+) {
+  const it = await allowed(who, workspaceId, origin);
+  const start = async () => {
+    const child = spawn(
+      process.execPath,
+      ["--import", "tsx", "test/runner-process.ts", it.folder, ...model],
+      { cwd: resolve(import.meta.dirname, ".."), stdio: ["ignore", "ignore", "inherit"] },
+    );
+    const exit = once(child, "exit");
+    await untilOnline(who, workspaceId, it.requestId);
+    return async () => {
+      child.kill("SIGKILL");
+      await exit;
+    };
+  };
+  let kill = await start();
+  cleanups.push(() => kill());
+  /** Kills the runner, which loses its turns, and starts it again. */
+  const restart = async () => {
+    await kill();
+    await untilOnline(who, workspaceId, it.requestId, false);
+    kill = await start();
+  };
+  return { ...it, restart };
 }

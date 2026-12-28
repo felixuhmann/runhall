@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -174,6 +174,39 @@ describe.concurrent("a change on the Mac", { timeout: 120_000 }, () => {
       false,
       false,
     ]);
+  });
+
+  it("asks again in another folder, and says which one it is", async () => {
+    const touch = bash("touch made");
+    const it = await desk([
+      touch,
+      text("It waits."),
+      bash("cd dir"),
+      touch,
+      text("It waits too."),
+      bash("cd dir"),
+      touch,
+      text("Done."),
+    ]);
+    const { target, folder } = await it.newThread();
+    const dir = resolve(folder, "dir");
+    await mkdir(dir);
+    await it.ask(target);
+    await untilAnswer(it, target, "It waits.");
+    await it.decide(target, "allow");
+    await untilAnswer(it, target, "It waits too.");
+    expect([folder, dir].map((it) => existsSync(resolve(it, "made")))).toEqual([false, false]);
+    const { workspaceId } = it;
+    const contents = await Promise.all(
+      (await it.cards(target)).map(({ id: requestId }) =>
+        it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+      ),
+    );
+    expect(contents).toMatchObject([{ folder: null }, { folder: dir }]);
+
+    await it.decide(target, "allow");
+    await untilAnswer(it, target, "Done.");
+    expect([folder, dir].map((it) => existsSync(resolve(it, "made")))).toEqual([false, true]);
   });
 
   it("uses what someone allowed once when Claude makes two such calls at the same time", async () => {
@@ -355,6 +388,7 @@ describe.concurrent("Stop", { timeout: 120_000 }, () => {
       async () => Number((await readFile(resolve(folder, "pid"), "utf8")).trim() || "none"),
       { timeout: 30_000 },
     );
+    expect((await it.cards(target)).map(({ mac }) => mac)).toEqual(["running"]);
     await stop(it.mira, target);
     await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), {
       timeout: 10_000,
@@ -440,6 +474,31 @@ describe.concurrent("the session of a thread", { timeout: 120_000 }, () => {
     await say(mira, target, "Fourth question");
     await untilAnswer(it, target, "Four.");
     expect(it.begun[3]?.resume?.session).not.toBe(it.begun[1]?.resume?.session);
+  });
+
+  it("begins again once the note about its person is another one, or none", async () => {
+    const it = await desk([text("One."), text("Two."), text("Three."), text("Four.")]);
+    const { mira, workspaceId, agentId } = it;
+    const save = (words: string, baseRevision: number) =>
+      mira.ask(endpoints.saveNote, { workspaceId, agentId }, { text: words, baseRevision });
+    const { revision } = await save("Likes a quokka", 0);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    await untilAnswer(it, target, "One.");
+    const next = await save("Likes a wombat", revision);
+    await say(mira, target, "And now?");
+    await untilAnswer(it, target, "Two.");
+    await save("", next.revision);
+    await say(mira, target, "And without it?");
+    await untilAnswer(it, target, "Three.");
+    await say(mira, target, "And again?");
+    await untilAnswer(it, target, "Four.");
+    expect(it.begun.map(({ resume }) => resume !== null)).toEqual([false, false, false, true]);
+    const [first, second, ...rest] = it.api.asked.map((asked) => JSON.stringify(asked));
+    expect(first).toContain("quokka");
+    expect(second).toContain("wombat");
+    expect(second).not.toContain("quokka");
+    expect(rest.join("")).not.toMatch(/quokka|wombat/u);
   });
 });
 

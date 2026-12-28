@@ -11,6 +11,7 @@ const shown = {
   conversationId: true,
   step: true,
   call: true,
+  toolCallId: true,
   tool: true,
   /** Only those that whoever acts can see. */
   threads: { select: { conversationId: true, step: true } },
@@ -208,7 +209,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     find: (id: string) =>
       tx.request.findUnique({
         where: { workspaceId_id: { workspaceId, id } },
-        select: { ...shown, runId: true, toolCallId: true, input: true, content: true },
+        select: { ...shown, runId: true, input: true, content: true },
       }),
 
     /** Whom the work is for. Needs the access of whoever reads in the thread. */

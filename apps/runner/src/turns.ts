@@ -124,10 +124,15 @@ export function openTurns(
           return result.output;
         },
         ask: async (asks) => {
+          if (turn.results.has(asks.callId)) {
+            throw new Error("This was asked about before");
+          }
           if (!turn.isOver) {
             add(turn, { kind: "asks", ...asks });
           }
           const result = await heard(asks.callId);
+          // It answers this question, and not the next call with the same ID.
+          turn.results.delete(asks.callId);
           if (!("isAllowed" in result)) {
             throw new Error("Runhall did not decide");
           }
