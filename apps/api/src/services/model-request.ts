@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Lookup, Reply } from "@company/shared";
+import type { Lookup, Reply, ThreadModel } from "@company/shared";
 import { APICallError, isStepCount, streamText } from "ai";
 import type { ModelMessage, ToolSet } from "ai";
 import { isPermanentGuardedFetchError } from "guarded-fetch";
@@ -188,7 +188,7 @@ export function instructionsFor(
 export const TICK_MS = 500;
 
 /** Characters in one reply, thinking included. Far above what models write unless they are stuck. */
-const REPLY_LIMIT = 500_000;
+export const REPLY_LIMIT = 500_000;
 
 /** Why an endpoint ended a reply that is not finished. */
 const CUT_SHORT = new Set(["length", "content-filter"]);
@@ -196,32 +196,34 @@ const CUT_SHORT = new Set(["length", "content-filter"]);
 const TOO_LONG =
   /context.{0,20}(?:length|window|size)|(?:prompt|input|request).{0,20}too long|reduce the length|(?:maximum|exceeds?).{0,40}tokens/iu;
 
-interface Request {
-  ask: ModelInUse;
+interface Request<Picked> {
+  ask: Pick<ModelInUse, "model" | "silence"> & { picked: Picked };
   instructions: string;
   messages: Array<ModelMessage>;
   tools?: ToolSet;
+  /** Whether an answer may have no text. */
+  mayBeEmpty?: boolean;
   signal: AbortSignal;
   /** Gets the reply so far, one call at a time and none after the step ends. */
   onProgress: (draft: Reply) => Promise<void>;
 }
 
-type Spent = Pick<Step, "connectionId" | "model" | "tokens" | "cost" | "milliseconds">;
+export type Spent<Picked = ThreadModel> = Picked & Pick<Step, "tokens" | "cost" | "milliseconds">;
 
 /** `spent` is there when the endpoint reported it, which it can also do for a failed reply. */
-type Outcome =
+type Outcome<Picked = never> =
   | {
       kind: "done";
       text: string;
       isAnswer: boolean;
       messages: Step["messages"];
-      spent: Spent;
+      spent: Spent<Picked>;
     }
   /** `isCutOff` says that the endpoint had begun a reply, which may cost something. */
-  | { kind: "failed"; isCutOff: boolean; spent?: Spent }
+  | { kind: "failed"; isCutOff: boolean; spent?: Spent<Picked> }
   | { kind: "too_long" }
   /** Can work later. `after` is how many milliseconds the endpoint asks to wait. */
-  | { kind: "retry"; after: number; spent?: Spent }
+  | { kind: "retry"; after: number; spent?: Spent<Picked> }
   | { kind: "cancelled" };
 
 function askedToWait(headers: Record<string, string> = {}): number {
@@ -258,14 +260,15 @@ function failureOf(error: unknown): Outcome {
     : { kind: "failed", isCutOff: !isRequest };
 }
 
-export async function requestModel({
+export async function requestModel<Picked extends ThreadModel>({
   ask,
   instructions,
   messages,
   tools,
+  mayBeEmpty = false,
   signal,
   onProgress,
-}: Request): Promise<Outcome> {
+}: Request<Picked>): Promise<Outcome<Picked>> {
   const end = new AbortController();
   const startedAt = Date.now();
   let heardAt = startedAt;
@@ -273,7 +276,7 @@ export async function requestModel({
   let size = 0;
   const lookups = new Map<string, Lookup | null>();
 
-  async function read(): Promise<Outcome> {
+  async function read(): Promise<Outcome<Picked>> {
     const reply = streamText({
       model: ask.model,
       instructions,
@@ -341,7 +344,7 @@ export async function requestModel({
     if (
       CUT_SHORT.has(finishReason) ||
       CUT_SHORT.has(rawFinishReason ?? "") ||
-      ((isAnswer || !tools) && !text.trim())
+      ((isAnswer || !tools) && !text.trim() && !mayBeEmpty)
     ) {
       return { kind: "failed", isCutOff: true, spent };
     }

@@ -3,6 +3,7 @@ import type {
   Budget,
   BudgetUsedUp,
   ConnectionResult,
+  DeviceModel,
   ModelChoices,
   ModelConnection,
   ModelSettings,
@@ -10,6 +11,7 @@ import type {
   PickedModel,
   ProblemCode,
   SaveConnectionInput,
+  ThreadModel,
 } from "@company/shared";
 import type { LanguageModel } from "ai";
 import { openKey, sealKey } from "../domain/sealed-key.ts";
@@ -17,6 +19,7 @@ import type { KeyPlace } from "../domain/sealed-key.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter, enterAs } from "./gate.ts";
+import type { Entry } from "./gate.ts";
 import { languageModel, readEndpoint, testEndpoint } from "./model-endpoint.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -330,8 +333,22 @@ async function asOwner<T>(
   return database.inWorkspace({ userId: ownerId, workspaceId }, ({ models }) => work(models));
 }
 
-export const listChoices = (runtime: Runtime, actor: Actor, workspaceId: string) =>
-  asOwner(runtime, { userId: actor.id }, workspaceId, async (models): Promise<ModelChoices> => ({
+type DeviceRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["devices"]["find"]>>>;
+
+/** What a computer offers and this installation takes. A computer can report anything. */
+const offeredBy = ({ harnesses }: Runtime, device: DeviceRow) =>
+  device.harnesses.filter(({ harness }) => harnesses.includes(harness));
+
+export async function listChoices(
+  runtime: Runtime,
+  actor: Actor,
+  workspaceId: string,
+): Promise<ModelChoices> {
+  const reader = { userId: actor.id };
+  const devices = await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
+    records.devices.all(),
+  );
+  return asOwner(runtime, reader, workspaceId, async (models) => ({
     endpoints: (await models.connections())
       .filter(({ models: offered }) => offered.length > 0)
       .map(({ id, name, models: offered }) => ({
@@ -339,8 +356,14 @@ export const listChoices = (runtime: Runtime, actor: Actor, workspaceId: string)
         name,
         models: offered.map((model) => model.name),
       })),
+    devices: devices.flatMap((device) => {
+      const { id, name, isOnline } = device;
+      const harnesses = offeredBy(runtime, device);
+      return harnesses.length > 0 ? [{ id, name, isOnline, harnesses }] : [];
+    }),
     default: await models.picked(),
   }));
+}
 
 export interface ModelInUse {
   picked: PickedModel;
@@ -352,11 +375,13 @@ export interface ModelInUse {
   /** How long it may send nothing, in milliseconds. */
   silence: number;
 }
+/** `deviceTurns` makes the model for it, which itself knows when the device is lost. */
+export interface DeviceInUse {
+  picked: DeviceModel;
+  contextWindow: number | null;
+}
 
-export const isSame = (one: PickedModel, other: PickedModel) =>
-  one.connectionId === other.connectionId && one.model === other.model;
-
-type Found<Refusal> = { ask: ModelInUse } | { refusal: Refusal };
+type Found<Refusal, InUse = ModelInUse> = { ask: InUse } | { refusal: Refusal };
 type Unusable = "model_removed" | "model_failed" | BudgetUsedUp;
 
 export function refuse(refusal: ProblemCode | BudgetUsedUp) {
@@ -415,19 +440,60 @@ export async function openModel(
   };
 }
 
-/** A model that someone picked, or why it cannot work for `personId` right now, as in `openModel`. */
-export const findModel = (
+interface For {
+  /** Whom the request counts for. Null when nothing asks the model. */
+  personId: string | null;
+  /** The person of an Only me thread. Null for a shared one. */
+  privateTo: string | null;
+}
+
+/**
+ * The one place that decides what a thread may run on: a model of the workspace, or a device of its
+ * own person that offers this. Works with any view, because it takes the one it needs.
+ */
+export async function openPlace(
+  runtime: Runtime,
+  { records, workspace }: Pick<Entry, "records" | "workspace">,
+  picked: ThreadModel | null,
+  { personId, privateTo }: For,
+): Promise<Found<Unusable, ModelInUse | DeviceInUse>> {
+  if (!picked) {
+    return { refusal: "model_removed" };
+  }
+  if (!("deviceId" in picked)) {
+    return records.actingAs(workspace.ownerId, () =>
+      openModel(runtime, records.models, workspace.id, picked, personId),
+    );
+  }
+  if (privateTo === null) {
+    throw new Problem("device_in_shared");
+  }
+  const device = await records.actingAs(privateTo, () => records.devices.find(picked.deviceId));
+  const model =
+    device &&
+    offeredBy(runtime, device)
+      .find(({ harness }) => harness === picked.harness)
+      ?.models.find(({ name }) => name === picked.model);
+  return model
+    ? { ask: { picked, contextWindow: model.contextWindow } }
+    : { refusal: "model_removed" };
+}
+
+/** Reads a connection without the lock on the access of people, so that Stop never waits for it. */
+export const findPlace = (
   runtime: Runtime,
   reader: Reader,
   workspaceId: string,
-  picked: PickedModel | null,
-  personId: string | null,
-): Promise<Found<Unusable>> =>
-  asOwner(runtime, reader, workspaceId, async (models) =>
-    picked
-      ? openModel(runtime, models, workspaceId, picked, personId)
-      : { refusal: "model_removed" },
-  );
+  picked: ThreadModel | null,
+  whose: For,
+): Promise<Found<Unusable, ModelInUse | DeviceInUse>> =>
+  picked && !("deviceId" in picked)
+    ? asOwner(runtime, reader, workspaceId, (models) =>
+        openModel(runtime, models, workspaceId, picked, whose.personId),
+      )
+    : enterAs(runtime.database, workspaceId, reader, (entry) =>
+        openPlace(runtime, entry, picked, whose),
+      );
 
 /** The model that the owner picked for everyone, for work that counts for `userId`. */
 export const findDefaultModel = (

@@ -54,13 +54,107 @@ export const devices = z.object({
   command: z.string(),
 });
 
-/** The largest message on any WebSocket of the API, in bytes. */
+/** The coding tools that Runhall can run on a computer. `scripted` is for its own tests. */
+export const harnessName = z.enum(["scripted"]);
+export type HarnessName = z.infer<typeof harnessName>;
+const deviceModelName = z.string().min(1).max(200);
+/** Who pays for what a harness does: a plan of the person, or their own key or cloud account. */
+export const payer = z.enum(["plan", "api_key", "cloud"]);
+export type Payer = z.infer<typeof payer>;
+/** A harness that is ready on a computer, and what it can run. */
+export const deviceHarness = z.object({
+  harness: harnessName,
+  pays: payer,
+  models: z
+    .array(z.object({ name: deviceModelName, contextWindow: z.int().positive().nullable() }))
+    .max(50),
+});
+export type DeviceHarness = z.infer<typeof deviceHarness>;
+export const deviceHarnesses = z.array(deviceHarness).max(10);
+/** A model on a computer of the person whose Only me thread it is. */
+export const deviceModel = z.object({ deviceId: id, harness: harnessName, model: deviceModelName });
+export type DeviceModel = z.infer<typeof deviceModel>;
+
+/** What a harness gets at the start of a turn. The rest are the results of its calls. */
+export const turnBegin = z.object({
+  /** The thread. */
+  conversationId: id,
+  harness: harnessName,
+  model: deviceModelName,
+  instructions: z.string(),
+  /** Every message so far, as the AI SDK gives them to a provider. */
+  prompt: z.array(z.json()),
+  tools: z.array(z.object({ name: z.string(), description: z.string(), inputSchema: z.json() })),
+});
+export type TurnBegin = z.infer<typeof turnBegin>;
+
+/** Characters in the text of one step, or in the input of one call. */
+export const STEP_LIMIT = 500_000;
+const count = z.int().nonnegative().nullable();
+/** What a device adds to a turn. Its parts count from 1. */
+export const turnPart = z.discriminatedUnion("kind", [
+  /** The first one. The harness starts only after it arrived. */
+  z.object({ kind: z.literal("begun") }),
+  /** One finished answer of the model. */
+  z.object({
+    kind: z.literal("step"),
+    text: z.string().max(STEP_LIMIT),
+    calls: z
+      .array(
+        z.object({
+          callId: z.string().regex(/^[\u0021-\u007e]{1,200}$/u),
+          tool: z.string().regex(/^[\u0021-\u007e]{1,200}$/u),
+          /** As the model wrote it, which need not be JSON. */
+          input: z.string().max(STEP_LIMIT),
+        }),
+      )
+      .max(100),
+    tokens: z.object({ input: count, output: count }),
+    /** Whether the turn is over. Otherwise the harness waits for the results of its calls. */
+    isLast: z.boolean(),
+  }),
+  /** Nothing more comes. `retry` can work later. */
+  z.object({ kind: z.literal("failed"), reason: z.enum(["retry", "failed", "too_long"]) }),
+]);
+export type TurnPart = z.infer<typeof turnPart>;
+/** The output of a call, as the AI SDK gives it to a provider. */
+export const turnResult = z.object({ callId: z.string(), output: z.json() });
+export type TurnResult = z.infer<typeof turnResult>;
+
+/** The largest message on the WebSocket of someone who controls a computer, in bytes. */
 export const SOCKET_MESSAGE_LIMIT = 300_000;
+/** The same on that of a device. A whole turn has to fit when it begins. */
+export const DEVICE_MESSAGE_LIMIT = 8_000_000;
+const turnId = id;
+const number = z.int().positive();
 /** What the API sends to a computer that is connected, as JSON. */
-export const toDevice = z.discriminatedUnion("type", [z.object({ type: z.literal("ping") })]);
+export const toDevice = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ping") }),
+  z.object({ type: z.literal("begin"), turnId, begin: turnBegin }),
+  z.object({ type: z.literal("result"), turnId, number, result: turnResult }),
+  /** A part is saved. Until then the computer keeps it and sends it again after a new connection. */
+  z.object({ type: z.literal("ack"), turnId, number }),
+  /** Nobody waits for this turn any more. */
+  z.object({ type: z.literal("stop"), turnId }),
+]);
 export type ToDevice = z.infer<typeof toDevice>;
 /** What the computer sends back. It is online as long as it answers. */
-export const fromDevice = z.discriminatedUnion("type", [z.object({ type: z.literal("pong") })]);
+export const fromDevice = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("pong") }),
+  /**
+   * The first message of a connection: the turns that the computer still has, and the number of the
+   * last result that it heard in each.
+   */
+  z.object({
+    type: z.literal("resume"),
+    turns: z.array(z.object({ turnId, heard: z.int().nonnegative() })).max(1000),
+  }),
+  /** What the computer offers. It gets new turns only after this. */
+  z.object({ type: z.literal("report"), harnesses: deviceHarnesses }),
+  z.object({ type: z.literal("part"), turnId, number, part: turnPart }),
+  /** The whole text so far of the step that `number` will be. */
+  z.object({ type: z.literal("draft"), turnId, number, text: z.string().max(STEP_LIMIT) }),
+]);
 export type FromDevice = z.infer<typeof fromDevice>;
 export const DEVICE_PING_SECONDS = 10;
 

@@ -169,7 +169,7 @@ After 1, pull requests 2, 3, 4 and 6 can run at the same time in separate worktr
 
 - **Deadlock (PR 5).** An agent that comments holds its thread and then needs the issue. So the thread is always locked first and the issue last. Delegating finds the threads under a lock of their own, locks them, then locks the issue and reads it again. The table of locks in [agent runs](agent-runs.md) has a row for both.
 - **Two threads instead of one (PR 5).** Two people who delegate at the same moment take turns under a lock on the threads of the issue. The second message joins the first thread.
-- **Numbers (PR 1).** The counter has a row of its own, taken last and held until the issue is saved. So new issues wait only for each other, and a save that fails leaves no gap.
+- **Numbers (PR 1).** The counter has a row and a lock of its own, taken last and held until the issue is saved. So new issues wait only for each other, and a save that fails leaves no gap.
 - **5,000 issues (PR 2).** Measure the first load and the board before adding a library that draws only visible rows.
 - **Search (PR 4).** A passage now belongs to a page, an event, an issue, a comment or a project. Policy, check and triggers change together, and the quality test must not get worse.
 - **An agent can publish by accident (PR 4).** Everyone sees an issue, also one written from an **Only me** thread. The descriptions of the tools say so, as `write_page` does for its readers, and an editor can set the tools to Ask.

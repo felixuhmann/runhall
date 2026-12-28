@@ -9,6 +9,7 @@ import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
+  MODELS,
   test as base,
   callApi,
   choose,
@@ -18,7 +19,9 @@ import {
   invite,
   joinAsNewAccount,
   newPerson,
+  pickModel,
   signUp,
+  workspaceIn,
 } from "./person.ts";
 
 interface Computer {
@@ -164,4 +167,107 @@ test("a computer that nobody allows ends, and keeps nothing", async ({
   await expect(computer.ended).resolves.toBe(1);
   expect(computer.said()).toContain("Not connected.");
   await expect(computer.devices()).resolves.toEqual([]);
+});
+
+test("a thread of one's own thinks on one's own computer", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Forma Studio");
+  const workspaceId = workspaceIn(workspace);
+  await pickModel(page, workspace, "steps-0");
+  const agentId = randomUUID();
+  await callApi(
+    page,
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Support",
+      face: "🛟",
+      instructions: "Help.",
+      model: null,
+      skillIds: [],
+      access: { kind: "public", reads: [], edits: [] },
+    },
+  );
+  const computer = await connect(
+    `node apps/runner/test/main.ts ${baseURL} --url ${MODELS}/v1 --models steps-2`,
+    "Studio",
+  );
+  await page.goto(computer.link);
+  await enter(page, computer.code);
+  await expect(devices(page)).toContainText("Online");
+
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await expect(page.getByRole("option", { name: "steps-0" })).toBeVisible();
+  await expect(page.getByText("Studio · Scripted")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "Studio · Scripted" }).click();
+  await expect(page.getByText("Uses your plan")).toBeVisible();
+  await page.getByRole("option", { name: "steps-2", exact: true }).click();
+  const picked = page.getByRole("button", { name: "Model: steps-2 · Studio · Scripted" });
+  await expect(picked).toBeVisible();
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  expect(await width()).toBe(390);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.getByLabel("Message").fill("Look it up");
+  await page.getByRole("button", { name: "Send" }).click();
+  const answer = page.getByRole("region", { name: "Answer" }).last();
+  await expect(answer).toContainText("Done after 2 steps");
+  const threads = page.getByRole("navigation", { name: "Threads" });
+  await expect(threads.getByRole("img", { name: "steps-2 on Studio" })).toBeVisible();
+
+  // The next thread starts where this one ran, unless others see it.
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await expect(picked).toBeVisible();
+
+  // As if this model were the only one, while the computer is away.
+  const choices = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const offer = (name: string) =>
+    page.route("**/model-choices", (route) =>
+      route.fulfill({
+        json: {
+          default: null,
+          endpoints: [],
+          devices: choices.devices.map((device) => ({
+            ...device,
+            isOnline: false,
+            harnesses: device.harnesses.map((harness) => ({
+              ...harness,
+              models: [{ name, contextWindow: null }],
+            })),
+          })),
+        },
+      }),
+    );
+  await offer("steps-2");
+  await page.reload();
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await page.getByRole("button", { name: "Model: steps-2" }).click();
+  await expect(page.getByText("Offline")).toBeVisible();
+
+  // As if the computer did not offer it any more.
+  await offer("other");
+  await page.reload();
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+  await threads.getByRole("link", { name: /Look it up/u }).click();
+  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
 });

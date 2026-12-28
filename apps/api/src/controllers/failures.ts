@@ -33,6 +33,7 @@ const statuses = {
   models_full: 409,
   no_model: 409,
   model_removed: 409,
+  device_in_shared: 422,
   budget_used_up: 409,
   weekly_budget_used_up: 409,
   server_unavailable: 502,

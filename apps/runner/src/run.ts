@@ -3,10 +3,13 @@ import { createHash } from "node:crypto";
 import { rename, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { runnerFile } from "@company/shared";
+import { stayAwake } from "./awake.ts";
 import { isDeviceFolder, programIn, readDevice } from "./folder.ts";
+import type { Harness } from "./harness.ts";
 import type { Host } from "./host.ts";
 import { stayConnected } from "./link.ts";
 import { uninstall } from "./service.ts";
+import { openTurns } from "./turns.ts";
 
 /** Anything but 0 has the service start the runner again, then with the new program. */
 const UPDATED = 75;
@@ -34,21 +37,29 @@ export async function run(
   host: Host,
   folder: string,
   version: string,
-  output: { say: (line: string) => void; signal: AbortSignal },
+  {
+    say,
+    signal,
+    harnesses,
+  }: { say: (line: string) => void; signal: AbortSignal; harnesses: Array<Harness> },
 ): Promise<number> {
   if (!isDeviceFolder(folder)) {
     throw new Error("This is not a folder of Runhall.");
   }
   const device = await readDevice(folder);
-  const end = device ? await stayConnected(device, version, output) : { kind: "gone" as const };
+  const turns = openTurns(harnesses, { say, stayAwake: () => stayAwake(host.platform) });
+  const end = device
+    ? await stayConnected(device, version, { say, signal, turns })
+    : { kind: "gone" as const };
+  turns.end();
   if (device && end?.kind === "outdated") {
     await update(device.origin, folder, end.version);
-    output.say("Updated");
+    say("Updated");
     return UPDATED;
   }
   if (end?.kind === "gone") {
     await uninstall(host, folder);
-    output.say("Disconnected");
+    say("Disconnected");
   }
   return 0;
 }

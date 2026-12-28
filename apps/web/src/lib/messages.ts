@@ -74,6 +74,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "There is no default model yet. The owner of the workspace can choose one in Models.",
   model_removed: "This model was removed. Pick another one.",
+  device_in_shared: "Devices work only in Only me threads.",
   server_unavailable:
     "Could not reach this MCP server or read its tools. Check the address or try again later.",
   sign_in_failed: "Could not sign in. Check your details and try again.",
@@ -116,6 +117,8 @@ export const commandProblems: Record<ComputerProblem, string> = {
 const draftProblems: Record<Extract<DraftProblem, string>, string> = {
   model_removed:
     "The model of this thread was removed. Pick another one in the thread and send a message, then try again.",
+  on_device:
+    "This thread runs on your own device, and a draft needs a model of the workspace. Show the task in another thread.",
   model_failed: "The model did not write a draft. Try again.",
   too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };

@@ -1,3 +1,4 @@
+import type { HarnessName } from "@company/shared";
 import { guardedFetch } from "guarded-fetch";
 import type { ComputerOptions } from "../domain/computer.ts";
 import { RUN_LIMITS } from "../domain/limits.ts";
@@ -22,6 +23,8 @@ export interface RuntimeOptions {
   privateModelOrigins: Array<string>;
   /** Only the test harness may trust a local MCP fixture. */
   testToolOrigins?: Array<string>;
+  /** What this installation runs on devices of people. */
+  harnesses: Array<HarnessName>;
   mailer: Mailer;
   /** The model for search. It runs in this process, so no text leaves the server. */
   embed: Embed;
@@ -46,6 +49,7 @@ export interface Runtime {
   modelFetch: ModelFetch;
   toolFetch: ModelFetch;
   testToolOrigins: Array<string>;
+  harnesses: Array<HarnessName>;
   limits: typeof RUN_LIMITS;
   /** Downloads repositories. It reaches nothing but GitHub. */
   gitHub: typeof guardedFetch;
@@ -96,6 +100,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     modelFetch,
     toolFetch: createModelFetch(options.testToolOrigins ?? []),
     testToolOrigins: options.testToolOrigins ?? [],
+    harnesses: options.harnesses,
     limits,
     gitHub: options.gitHubMirror ? mirrored(options.gitHubMirror) : guardedFetch,
     privateModelOrigins,
