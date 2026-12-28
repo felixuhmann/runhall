@@ -479,9 +479,10 @@ test("a dialog of a project stays until it is saved, so it closes no other one",
     const saving = await delayAnswer(page, "PATCH", `**/projects/${id}`);
     await dialog(page).getByRole("button", { name: save, exact: true }).click();
     await saving.arrived;
+    // The request can arrive before the screen shows that it saves.
+    await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await page.mouse.click(5, 5);
-    await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeDisabled();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(words).toHaveValue("Two");
     saving.release();
