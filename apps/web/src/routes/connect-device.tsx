@@ -68,11 +68,11 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
       toast.success(`${name} is one of your devices now.`);
       void navigate(`/w/${into}/settings/devices`, { replace: true });
     },
-    onError: async (error) => {
-      if (codeOf(error) === "wrong_account") {
+    onError: async () => {
+      await reload();
+      if (client.getQueryData(meQuery.queryKey)?.user.id !== me.user.id) {
         toast.error("Another account is signed in now. Check it before you go on.");
       }
-      await reload();
     },
   });
   const refuse = useMutation({

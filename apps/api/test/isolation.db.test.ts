@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import { hashToken } from "../src/domain/token.ts";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
   addPage,
+  askingComputer,
   askNew,
   browser,
   connectModels,
@@ -228,16 +228,6 @@ let owner: Person;
 let bystander: Person;
 let removed: Person;
 let outsider: Person;
-
-/** A computer that waits for someone to allow it. */
-async function askingComputer() {
-  const { id: requestId, code } = await browser().ask(
-    endpoints.requestDevice,
-    {},
-    { name: "MacBook", platform: "macos", keyHash: hashToken(randomUUID()) },
-  );
-  return { requestId, code };
-}
 
 /** One of everything an endpoint can name. */
 async function world() {

@@ -24,6 +24,7 @@ import { runtimeOptions } from "../src/infra/options.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
 import type { HeldAnswer } from "./model-server.ts";
+import { hashToken } from "../src/domain/token.ts";
 import { runner } from "./runner.ts";
 
 // Vitest replaces BASE_URL with its own value.
@@ -737,3 +738,13 @@ export const releaseDeliveries = () =>
     await tx.$executeRaw`DROP FUNCTION later() CASCADE`;
     return tx.$executeRaw`UPDATE pgboss.job SET start_after=now() WHERE name='threads' AND start_after>now()`;
   });
+
+/** A computer that waits for someone to allow it. */
+export async function askingComputer() {
+  const { id: requestId, code } = await browser().ask(
+    endpoints.requestDevice,
+    {},
+    { name: "MacBook", platform: "macos", keyHash: hashToken(randomUUID()) },
+  );
+  return { requestId, code };
+}
