@@ -18,6 +18,7 @@ import {
   jobsOf,
   join,
   newEmail,
+  newView,
   outcome,
   PASSWORD,
   person,
@@ -954,6 +955,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   for (const place of [workspaceId, other]) {
     const label = { id: randomUUID(), name: "Wages" };
     await owner.ask(endpoints.createLabel, { workspaceId: place }, label);
+    await owner.ask(endpoints.createView, { workspaceId: place }, newView());
     const issue = {
       title: "Pay Jay",
       body: "",

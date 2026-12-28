@@ -1,9 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints, noFilter } from "@company/shared";
+import { endpoints } from "@company/shared";
 import type { SavedView, ViewSettings } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { db, found, join, outcome, person, problem, stored, untilBlocked } from "./harness.ts";
+import {
+  db,
+  found,
+  join,
+  outcome,
+  person,
+  problem,
+  stored,
+  untilBlocked,
+  viewOf,
+} from "./harness.ts";
 import type { Person } from "./harness.ts";
 
 let ana: Person;
@@ -19,16 +29,8 @@ async function team() {
   return workspaceId;
 }
 
-const settings = (more: Partial<ViewSettings> = {}): ViewSettings => ({
-  ...noFilter,
-  view: "active",
-  group: "status",
-  order: "priority",
-  layout: "list",
-  ...more,
-});
-const high = settings({ priority: ["high"], layout: "board" });
-const low = settings({ priority: ["low"] });
+const high = viewOf({ priority: ["high"], layout: "board" });
+const low = viewOf({ priority: ["low"] });
 
 const create = (
   author: Person,
@@ -151,14 +153,14 @@ describe("two people who change a view", () => {
   it("save one of two settings that began from the same", async () => {
     const workspaceId = await team();
     const { id } = await add(workspaceId);
-    const mine = () => update(ana, workspaceId, id, 1, settings());
+    const mine = () => update(ana, workspaceId, id, 1, viewOf());
     await expect(
       inTurn(workspaceId, id, mine, () => update(sam, workspaceId, id, 1, low)),
     ).resolves.toEqual([200, 409]);
     await expect(outcome(update(sam, workspaceId, id, 1, low))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
-    const now = { id, name: "Urgent work", settings: settings(), revision: 2 };
+    const now = { id, name: "Urgent work", settings: viewOf(), revision: 2 };
     await expect(views(workspaceId)).resolves.toEqual([now]);
     // A request whose answer got lost finds what it saved.
     await expect((await mine()).json()).resolves.toEqual(now);

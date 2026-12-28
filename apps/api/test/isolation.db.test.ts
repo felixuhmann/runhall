@@ -16,10 +16,12 @@ import {
   mailTo,
   modelServer,
   newEmail,
+  newView,
   person,
   problem,
   stored,
   unrestricted,
+  viewOf,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -143,6 +145,9 @@ const inputs = (
     ["saveIssueText", { title: "Taken", body: "Taken", baseRevision: 1 }],
     ["createLabel", { id: randomUUID(), name: "Taken" }],
     ["renameLabel", { name: "Taken" }],
+    ["createView", newView()],
+    ["renameView", { name: "Taken" }],
+    ["updateView", { revision: 1, settings: viewOf({ layout: "board" }) }],
     ["changeIssue", { property: "priority", from: "none", to: "high" }],
     ["createProject", newProject()],
     ["changeProject", { property: "name", from: "Salaries", to: "Taken" }],
@@ -258,6 +263,8 @@ async function world() {
   const label = { id: randomUUID(), name: "Salaries" };
   await owner.ask(endpoints.createLabel, { workspaceId }, label);
   await owner.ask(endpoints.createIssue, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
+  const view = newView();
+  await owner.ask(endpoints.createView, { workspaceId }, view);
   const project = newProject();
   await owner.ask(endpoints.createProject, { workspaceId }, project);
   const commentId = randomUUID();
@@ -489,6 +496,7 @@ async function world() {
     recordingId,
     number: "1",
     labelId: label.id,
+    viewId: view.id,
     projectId: project.id,
     commentId,
   };
@@ -625,6 +633,7 @@ const anyParams = {
   recordingId: randomUUID(),
   number: "1",
   labelId: randomUUID(),
+  viewId: randomUUID(),
   projectId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),
