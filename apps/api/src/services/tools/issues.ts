@@ -223,54 +223,40 @@ const properties: Array<{
 ];
 
 /** What a card says about the issues that a change adds or takes away, and their IDs. */
-async function linksIn(
-  { issues }: WorkspaceRecords,
-  row: IssueRow,
-  events: Array<WorkEvent>,
-  added: Array<{ number: number; key: string; title: string } | null | undefined>,
-) {
-  const changes = events.flatMap((event) => (event.kind === "relation" ? [event.detail] : []));
-  if (changes.length === 0) {
-    return { fields: [], ids: [] };
-  }
+async function relationsIn({ issues }: WorkspaceRecords, events: Array<WorkEvent>) {
   const prefix = await issues.prefix();
-  const there = (await issues.relations(row.number)).map(({ issue }) => ({
-    ...issue,
-    key: issueKey(prefix, issue.number),
-  }));
-  const names = new Map(
-    [...there, ...added].flatMap((it) => (it ? [[it.number, titled(it)] as const] : [])),
-  );
-  const nameOf = (number: number) => names.get(number) ?? "An issue in Trash";
-  const ids: Array<string> = [];
-  for (const { number } of changes) {
-    const id = await issues.idOf(number);
-    if (id) {
-      ids.push(id);
+  const changes = [];
+  for (const { kind, detail } of events) {
+    if (kind === "relation") {
+      // Nothing comes back for one whose 30 days in Trash are over.
+      const other = await issues.find({ number: detail.number });
+      const name =
+        other && !other.trashedAt
+          ? titled({ key: issueKey(prefix, other.number), title: other.title })
+          : "An issue in Trash";
+      changes.push({ ...detail, name, ids: other ? [other.id] : [] });
     }
   }
   const parents = changes.filter(({ side }) => side === "parent");
-  const parentAt = (isNew: boolean) => {
-    const change = parents.find((it) => it.added === isNew);
-    return change ? nameOf(change.number) : NO_PARENT;
-  };
+  const parentAt = (isNew: boolean) =>
+    parents.find(({ added }) => added === isNew)?.name ?? NO_PARENT;
   return {
     fields: [
       ...(parents.length > 0
         ? [{ name: sideName.parent, value: `${parentAt(false)} → ${parentAt(true)}` }]
         : []),
-      ...changes.flatMap(({ side, number, added: isNew }) =>
+      ...changes.flatMap(({ side, added, name }) =>
         side === "parent"
           ? []
           : [
               {
-                name: isNew ? sideName[side] : `No longer ${sideName[side].toLowerCase()}`,
-                value: nameOf(number),
+                name: added ? sideName[side] : `No longer ${sideName[side].toLowerCase()}`,
+                value: name,
               },
             ],
       ),
     ],
-    ids,
+    ids: changes.flatMap(({ ids }) => ids),
   };
 }
 
@@ -280,7 +266,7 @@ async function planNew(
     title,
     description = "",
     status = "todo",
-    priority = "none",
+    priority,
     assignee = null,
     due = null,
     labels: labelled = [],
@@ -314,7 +300,12 @@ async function planNew(
     return refused(assignment);
   }
   const place = placementOf(projects, assignment);
-  const values = { status, priority, assigneeId: member?.userId ?? null, dueOn: due };
+  const values = {
+    status,
+    priority: priority ?? parent?.priority ?? "none",
+    assigneeId: member?.userId ?? null,
+    dueOn: due,
+  };
   return {
     title: `Create the issue “${text.title}”`,
     content: {
@@ -329,12 +320,7 @@ async function planNew(
       ],
     },
     plan: {
-      ids: [
-        ...(member ? [member.userId] : []),
-        ...labels.map(({ id }) => id),
-        ...(parent ? [parent.id] : []),
-        ...placeIds(place),
-      ],
+      ids: [...(member ? [member.userId] : []), ...labels.map(({ id }) => id), ...placeIds(place)],
     },
     run: async () => {
       const { issues } = call.records;
@@ -354,7 +340,7 @@ async function planNew(
 }
 
 /** The other issue of a new parent or relation, or why it cannot be that. */
-async function linkCalled(
+async function otherCalled(
   records: WorkspaceRecords,
   row: IssueRow & { key: string },
   side: "parent" | RelationSide,
@@ -364,8 +350,11 @@ async function linkCalled(
   if (typeof other === "string") {
     return other;
   }
+  if (other.number === row.number) {
+    return `${row.key} is this issue itself. Name another one.`;
+  }
   if (await closesLoop(records, row.number, side, other.number)) {
-    return `With this, ${row.key} would lead back to itself.`;
+    return `This would close a loop between ${row.key} and ${other.key}.`;
   }
   const original = originalOf(row);
   return side === "duplicate_of" && original !== null && original !== other.number
@@ -414,14 +403,15 @@ async function planChange(
   const kept = row.labelIds.filter((id) => !removed.some((label) => label.id === id));
   const labelIds = [...new Set([...kept, ...added.map(({ id }) => id)])];
   const { parent: above, relation } = given;
-  const parent = typeof above === "string" ? await linkCalled(records, row, "parent", above) : null;
+  const parent =
+    typeof above === "string" ? await otherCalled(records, row, "parent", above) : null;
   if (typeof parent === "string") {
     return refused(parent);
   }
   const other =
     relation &&
     (relation.on
-      ? await linkCalled(records, row, relation.side, relation.issue)
+      ? await otherCalled(records, row, relation.side, relation.issue)
       : await issueCalled(records, relation.issue));
   if (typeof other === "string") {
     return refused(other);
@@ -441,13 +431,13 @@ async function planChange(
     assignment,
     ...(above !== undefined && { parent: parent?.number ?? null }),
     ...(relation &&
-      other && { relation: { side: relation.side, other: other.number, added: relation.on } }),
+      other && { relation: { side: relation.side, number: other.number, added: relation.on } }),
   });
   const { number, key } = row;
   if (!plan.isChange) {
     return `${key} is already so. Nothing was changed.`;
   }
-  const links = await linksIn(records, row, plan.events, [parent, other]);
+  const related = await relationsIn(records, plan.events);
   const before = {
     ...row,
     labels: namesOf(labels, row.labelIds),
@@ -466,7 +456,7 @@ async function planChange(
         ? [{ name: field, value: `${say(before)} → ${say(next)}` }]
         : [],
     ),
-    ...links.fields,
+    ...related.fields,
   ];
   const what = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
@@ -482,7 +472,7 @@ async function planChange(
       ids: [
         ...(member ? [member.userId] : []),
         ...[...added, ...removed].map(({ id }) => id),
-        ...links.ids,
+        ...related.ids,
         ...plan.events.flatMap((event) =>
           event.kind === "project"
             ? [...placeIds(event.detail.from), ...placeIds(event.detail.to)]
@@ -657,7 +647,7 @@ export const issueTools = {
       about: "Opens an issue with its description and its comments.",
     },
     description:
-      "Returns an issue as it is now: its title, status, priority, assignee, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, who created it, its description as text and its comments, the oldest first. The side of a relation says what this issue is to the other one: it blocks it, is blocked_by it, is related to it, is a duplicate_of it, or is duplicated_by it. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
+      "Returns an issue as it is now: its title, status, priority, assignee, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, where side says what this issue is to the other one, such as blocks or duplicated_by, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
     input: readIssueTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { issue: name, from, olderComments }) =>
       enterAs(
@@ -676,12 +666,12 @@ export const issueTools = {
             title: issue.title,
             status: issue.status,
           }));
-          const linkedAs = (wanted: IssueSide) =>
+          const othersAt = (wanted: IssueSide) =>
             relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
-          const subIssues = linkedAs("child");
+          const subIssues = othersAt("child");
           return {
             ...forModel(row, await records.labels.all(), await records.projects.choices()),
-            parent: linkedAs("parent")[0] ?? null,
+            parent: othersAt("parent")[0] ?? null,
             subIssues: { ...progressOf(subIssues), issues: subIssues },
             relations: relations.filter(({ side }) => side !== "parent" && side !== "child"),
             createdBy: await records.issues.createdBy(row.id),
@@ -695,14 +685,14 @@ export const issueTools = {
   create_issue: writes({
     setting: { title: "Create issues", about: "Creates issues under its own name." },
     description:
-      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. Without project, it gets that of its parent.",
+      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. Without a priority or a project it takes that of its parent.",
     input: createInput,
     ...prepared(planNew),
   }),
   change_issue: writes({
     setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
     description:
-      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. relation adds one relation with on: true and takes it away with on: false. side says what this issue is to the other one: it blocks it, is blocked_by it, is related to it, or is a duplicate_of it, which also closes this one as duplicate. Another status takes that away again. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
     input: changeInput,
     // Two changes that look fine alone can lead issues back to themselves together.
     exclusive: ({ parent, relation }) => parent !== undefined || relation !== undefined,

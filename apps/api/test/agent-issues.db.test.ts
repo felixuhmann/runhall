@@ -150,7 +150,7 @@ async function inTurn(workspaceId: string, turns: Array<Turn>) {
   await waiting;
 }
 /** What an issue says about others now, such as `blocks 3`. */
-const linksOf = ({ relations }: Issue) =>
+const relationsOf = ({ relations }: Issue) =>
   relations.map(({ side, issue }) => `${side} ${issue.number}`);
 const kindsOf = ({ activity }: Issue) => activity.map(({ kind }) => kind);
 
@@ -929,7 +929,7 @@ describe.concurrent("tools for issues", () => {
       expect(log).toContain(part);
     }
     const shop = await issueNow(mira, workspaceId, 1);
-    expect(linksOf(shop)).toEqual(["child 5"]);
+    expect(relationsOf(shop)).toEqual(["child 5"]);
     const lines = shop.activity.flatMap((it) =>
       it.kind === "relation" ? [[it.by.name, it.added, it.side, it.number].join(" ")] : [],
     );
@@ -944,7 +944,57 @@ describe.concurrent("tools for issues", () => {
     ]);
   });
 
-  it("link no issue that is missing, leads back to itself or has an original", async () => {
+  it("keep a duplicate as it is when the same call comes again, also with another status", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId, { title: "Shop" });
+    await addIssue(mira, workspaceId, { title: "Shop again" });
+    const relation = { side: "duplicate_of", issue: "1", on: true };
+    const again = change("2", { status: "todo", relation });
+    const target = await start(true, [again], [again], [again]);
+    const said = (await changesIn(target)).map((it) => it?.kind === "issue" && it.text);
+    expect(said).toEqual([
+      "Changed FOR-2: status To do → Duplicate, duplicate of FOR-1 Shop.",
+      "FOR-2 is already so. Nothing was changed.",
+      "FOR-2 is already so. Nothing was changed.",
+    ]);
+    const [shop, copy] = [
+      await issueNow(mira, workspaceId, 1),
+      await issueNow(mira, workspaceId, 2),
+    ];
+    expect(copy.status).toBe("duplicate");
+    expect(relationsOf(copy)).toEqual(["duplicate_of 1"]);
+    expect(kindsOf(copy)).toEqual(["created", "status", "relation"]);
+    expect(kindsOf(shop)).toEqual(["created", "relation"]);
+  });
+
+  it("give a new sub-issue the priority of its parent, unless the call names one", async () => {
+    const { workspaceId, agentId, start } = await team();
+    await addIssue(mira, workspaceId, { title: "Shop", priority: "high" });
+    await start(true, [
+      create({ title: "Photos", parent: "1" }),
+      create({ title: "Prices", parent: "1", priority: "none" }),
+      create({ title: "Letter" }),
+    ]);
+    const { issues } = await stored(workspaceId);
+    expect(issues.map(({ priority }) => priority)).toEqual(["high", "high", "none", "none"]);
+
+    await mira.ask(
+      endpoints.setAgentTool,
+      { workspaceId, agentId, tool: "create_issue" },
+      { rule: "ask", base: "on" },
+    );
+    const asked = await start(true, [create({ title: "Terms", parent: "1" })]);
+    const { id: requestId } = await onlyCard(asked, mira);
+    const card = await mira.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    expect(card).toMatchObject({
+      fields: expect.arrayContaining([
+        { name: "Parent", value: "FOR-1 Shop" },
+        { name: "Priority", value: "High" },
+      ]),
+    });
+  });
+
+  it("relate no issue that is missing, closes a loop or has an original", async () => {
     const { workspaceId, start } = await team();
     for (let count = 0; count < 4; count += 1) {
       await addIssue(mira, workspaceId);
@@ -957,15 +1007,18 @@ describe.concurrent("tools for issues", () => {
     ]);
     const before = (await stored(workspaceId)).relations;
     const missing = "There is no issue FOR-4. It may be in Trash.";
-    const circle = "With this, FOR-1 would lead back to itself.";
+    const circle = "This would close a loop between FOR-1 and FOR-2.";
     const wrong: Array<[Call, string]> = [
       [change("1", { status: "done", parent: "4" }), missing],
       [create({ title: "Offer", parent: "4" }), missing],
       [relate("1", "related", "4"), missing],
-      [change("1", { status: "done", parent: "1" }), circle],
+      [
+        change("1", { status: "done", parent: "1" }),
+        "FOR-1 is this issue itself. Name another one.",
+      ],
       [change("1", { status: "done", parent: "2" }), circle],
       [relate("1", "blocked_by", "2"), circle],
-      [relate("1", "duplicate_of", "3"), circle],
+      [relate("1", "duplicate_of", "3"), "This would close a loop between FOR-1 and FOR-3."],
       [
         relate("3", "duplicate_of", "2"),
         "FOR-3 is a duplicate of another issue already. Give it another status first.",
@@ -1056,12 +1109,18 @@ describe.concurrent("tools for issues", () => {
     for (let count = 0; count < 4; count += 1) {
       await addIssue(mira, workspaceId);
     }
-    await start(true, [relate("1", "blocks", "2"), relate("3", "blocks", "4")]);
-    await inTurn(workspaceId, [
-      () => start(true, [relate("2", "blocks", "3")]),
-      () => start(true, [relate("4", "blocks", "1")]),
-    ]);
-    expect((await stored(workspaceId)).relations).toHaveLength(3);
+    const ways = [
+      (issue: string, other: string) => relate(issue, "blocks", other),
+      (issue: string, other: string) => change(issue, { parent: other }),
+    ];
+    for (const [index, point] of ways.entries()) {
+      await start(true, [point("1", "2"), point("3", "4")]);
+      await inTurn(workspaceId, [
+        () => start(true, [point("2", "3")]),
+        () => start(true, [point("4", "1")]),
+      ]);
+      expect((await stored(workspaceId)).relations).toHaveLength(3 * (index + 1));
+    }
   });
 
   it("put no issue below one that goes to Trash just before", async () => {
@@ -1078,7 +1137,7 @@ describe.concurrent("tools for issues", () => {
   });
 
   it(
-    "link nothing after a wait when what the card showed is no longer so",
+    "relate nothing after a wait when what the card showed is no longer so",
     { timeout: 120_000 },
     async () => {
       const { workspaceId, agentId, start } = await team();
@@ -1116,7 +1175,7 @@ describe.concurrent("tools for issues", () => {
       await expect(allowAfter(blocks, () => setTitle("New terms"))).resolves.toMatchObject({
         fields: [{ name: "Blocks", value: "FOR-2 Terms" }],
       });
-      expect(linksOf(await issueNow(mira, workspaceId, 1))).toEqual([]);
+      expect(relationsOf(await issueNow(mira, workspaceId, 1))).toEqual([]);
 
       const trash = () => jay.ask(endpoints.trashIssue, terms, null);
       await expect(allowAfter(blocks, trash)).resolves.toMatchObject({
@@ -1125,7 +1184,7 @@ describe.concurrent("tools for issues", () => {
       await jay.ask(endpoints.restoreIssue, terms, null);
       await allowAfter(create({ title: "Photos", parent: "2" }), trash);
       await jay.ask(endpoints.restoreIssue, terms, null);
-      expect(linksOf(await issueNow(mira, workspaceId, 2))).toEqual([]);
+      expect(relationsOf(await issueNow(mira, workspaceId, 2))).toEqual([]);
 
       // The original that a new status takes away is another one by now, and has the same name.
       const shop = { workspaceId, number: "1" };
@@ -1161,7 +1220,7 @@ describe.concurrent("tools for issues", () => {
       await allowAfter(relate("3", "related", "2"), () =>
         jay.ask(endpoints.changeIssue, terms, status),
       );
-      expect(linksOf(await issueNow(mira, workspaceId, 3))).toEqual([
+      expect(relationsOf(await issueNow(mira, workspaceId, 3))).toEqual([
         "duplicated_by 1",
         "related 2",
       ]);

@@ -1,4 +1,5 @@
 export * from "./access.ts";
+export * from "./answer.ts";
 export * from "./computer-contracts.ts";
 export * from "./contracts.ts";
 export * from "./device-contracts.ts";
@@ -7,6 +8,7 @@ export * from "./inbox-contracts.ts";
 export * from "./issue-contracts.ts";
 export * from "./issue-filter.ts";
 export * from "./learning-contracts.ts";
+export * from "./markdown-cost.ts";
 export * from "./mentions.ts";
 export * from "./pages.ts";
 export * from "./project-contracts.ts";

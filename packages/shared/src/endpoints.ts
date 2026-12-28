@@ -81,6 +81,9 @@ import {
   stopInput,
   setPageAccessInput,
   shareAgentInput,
+  shareInput,
+  sharePreview,
+  sharePreviewInput,
   signUpPolicy,
   thread,
   threadPeople,
@@ -1004,6 +1007,28 @@ export const endpoints = {
     method: "POST",
     path: `${conversationPath}/messages`,
     input: sayInput,
+    output: conversation,
+  },
+  /**
+   * What an Only me thread would show the people who can use this public agent. Answers `not_finished`
+   * unless its work is complete or stopped, with no task, card or call left open.
+   */
+  sharePreview: {
+    method: "POST",
+    path: `${conversationPath}/share/preview`,
+    input: sharePreviewInput,
+    output: sharePreview,
+  },
+  /**
+   * Copies the messages of an Only me thread into a new Shared one, which starts no work. Repeating
+   * the request returns the same thread, and another request with its `id` answers
+   * `already_created`. Refuses like the preview, and with `changed_elsewhere` once that would look
+   * different.
+   */
+  share: {
+    method: "POST",
+    path: `${conversationPath}/share`,
+    input: shareInput,
     output: conversation,
   },
   /** One card as the inbox shows it, also once it is decided. */

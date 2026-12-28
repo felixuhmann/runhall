@@ -26,7 +26,7 @@ const described = issueName.extend({
   project: projectName.nullable(),
   milestone: projectName.nullable(),
 });
-const linked = z.object({ key: z.string(), title: z.string(), status: issueStatus });
+const related = z.object({ key: z.string(), title: z.string(), status: issueStatus });
 /** The filter that people have, with names in place of IDs. */
 const namedFilter = issueFilter
   .extend({
@@ -52,9 +52,9 @@ export const readIssueTool = {
   }),
   output: described.extend({
     /** None of these are in Trash. */
-    parent: linked.nullable(),
-    subIssues: z.object({ done: z.int(), of: z.int(), issues: z.array(linked) }),
-    relations: z.array(linked.extend({ side: issueSide })),
+    parent: related.nullable(),
+    subIssues: z.object({ done: z.int(), of: z.int(), issues: z.array(related) }),
+    relations: z.array(related.extend({ side: issueSide })),
     createdBy: z.string(),
     lastEdit: z.object({ by: z.string(), at: z.string() }),
     text: z.string(),

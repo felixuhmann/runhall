@@ -1,5 +1,6 @@
 import { SEARCH_LIMIT } from "@company/shared";
 import type { SearchResults } from "@company/shared";
+import { namedBy, writerOf } from "../domain/run.ts";
 import { snippetOf } from "../domain/search.ts";
 import { enter } from "./gate.ts";
 import { searchIssues } from "./issues.ts";
@@ -25,9 +26,14 @@ export async function search(
       ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
       issuePrefix: entry.workspace.issuePrefix,
     })),
-    enter(runtime.database, { userId, workspaceId }, ({ records }) =>
-      records.search.threads(wanted, SEARCH_LIMIT),
-    ),
+    enter(runtime.database, { userId, workspaceId }, async ({ records }) => {
+      const found = await records.search.threads(wanted, SEARCH_LIMIT);
+      const names = await records.runs.names(found.flatMap(({ hit }) => namedBy(hit?.copied)));
+      return found.map((thread) => ({
+        ...thread,
+        copiedFrom: thread.hit?.copied ? writerOf(thread.hit.copied, names) : null,
+      }));
+    }),
     enter(runtime.database, { userId, workspaceId }, ({ records }) =>
       records.projects.search(wanted, SEARCH_LIMIT),
     ),
@@ -37,11 +43,12 @@ export async function search(
     issuePrefix,
     issues,
     projects,
-    threads: threads.map(({ id, title, agent, handedOverBy, hit }) => ({
+    threads: threads.map(({ id, title, agent, handedOverBy, hit, copiedFrom }) => ({
       id,
       title,
       agent,
       snippet: hit ? snippetOf(hit.text, hit.found, SNIPPET_LENGTH) : [],
+      copiedFrom,
       isTask: handedOverBy !== null,
     })),
   };

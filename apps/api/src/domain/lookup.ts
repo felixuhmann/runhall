@@ -56,6 +56,8 @@ const threadStatus = z.enum(["working", "waiting", "idle"]);
 export type ThreadStatus = z.infer<typeof threadStatus>;
 /** Lower case, because threads are locked in the order of their IDs. */
 const threadId = z.uuid().toLowerCase();
+/** Only what was copied from a private thread has it, and says so. */
+const history = z.string().optional();
 const threadName = z.object({ id: z.string(), title: z.string(), agentId: z.string() });
 /**
  * Where a page of found threads ended. With words it is how many came before, because how well each
@@ -82,7 +84,10 @@ export const findThreadsTool = {
         lastActivity: z.string(),
         /** The agent whose task it is. */
         handedOverBy: z.string().optional(),
-        found: z.object({ position: z.int(), text: z.string() }).optional(),
+        /** Says who wrote it when it was copied. */
+        found: z
+          .object({ position: z.int(), text: z.string(), by: z.string().optional(), history })
+          .optional(),
       }),
     ),
     next: z.union([shownBefore, lastSeen]).optional(),
@@ -103,7 +108,7 @@ export const readThreadTool = {
     status: threadStatus,
     place: threadPlace,
     messages: z.array(
-      z.object({ position: z.int(), by: z.string(), at: z.string(), text: z.string() }),
+      z.object({ position: z.int(), by: z.string(), at: z.string(), text: z.string(), history }),
     ),
     more: z.string().optional(),
   }),
@@ -231,16 +236,21 @@ export function resultOf(output: unknown, tool?: string): string {
   if (list) {
     return (
       list.threads
-        .map(
-          ({ title, agent, found: hit }) =>
-            `- **${escaped(oneLine(title))}** · ${escaped(agent.name)}${hit ? `: ${oneLine(hit.text)}` : ""}`,
-        )
+        .map(({ title, agent, found: hit }) => {
+          const writer = hit?.history ? `${escaped(hit.by ?? "")}, copied: ` : "";
+          const words = hit ? `: ${writer}${oneLine(hit.text)}` : "";
+          return `- **${escaped(oneLine(title))}** · ${escaped(agent.name)}${words}`;
+        })
         .join("\n") || "It found no threads."
     );
   }
   const { data: opened } = readThreadTool.output.safeParse(output);
   if (opened) {
-    return opened.messages.map(({ by, text }) => `**${escaped(by)}**\n\n${text}`).join("\n\n");
+    return opened.messages
+      .map(({ by, text, history: mark }) =>
+        [`**${escaped(by)}**`, ...(mark ? [`_${mark}_`] : []), text].join("\n\n"),
+      )
+      .join("\n\n");
   }
   const skills = foundSkills(output);
   if (skills !== null) {

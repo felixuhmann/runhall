@@ -16,7 +16,7 @@ import { unified } from "unified";
 import { calloutOf } from "@/lib/callouts";
 import { linkedIssue } from "@/lib/issues";
 import { linkedPageId } from "@/lib/pages";
-import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
+import { isQuickToRender, limitDepth } from "@company/shared";
 import { addressOf, attributesOf, canLink } from "./schema.ts";
 import type { Attributes } from "./schema.ts";
 
