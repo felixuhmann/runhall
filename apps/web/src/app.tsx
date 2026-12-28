@@ -13,6 +13,8 @@ import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { AgentNote } from "@/routes/agent-note";
 import { AgentSettings } from "@/routes/agent-settings";
 import { AgentsFrame, AllAgents } from "@/routes/agents";
+import { ConnectDevice } from "@/routes/connect-device";
+import { Devices } from "@/routes/devices";
 import { InboxScreen, IssueNewsScreen, NewsScreen, RequestScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { IssueScreen } from "@/routes/issue";
@@ -80,6 +82,7 @@ function Screens({ me }: { me: Me | null }) {
         {me ? (
           <>
             <Route path="/" element={<Start me={me} />} />
+            <Route path="/connect/:requestId" element={<ConnectDevice me={me} />} />
             <Route path="/workspaces" element={<Workspaces me={me} />} />
             <Route path="/workspaces/new" element={<NewWorkspace me={me} />} />
             <Route path="*" element={<Unavailable />} />
@@ -109,6 +112,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="models" element={<Models />} />
             <Route path="spending" element={<Spending />} />
             <Route path="usage" element={<YourUsage />} />
+            <Route path="devices" element={<Devices />} />
             <Route path="installation" element={<InstallationSettings />} />
           </Route>
           <Route path="brain">
