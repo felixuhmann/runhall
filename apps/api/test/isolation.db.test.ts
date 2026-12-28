@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
   addPage,
+  askingComputer,
   askNew,
   browser,
   connectModels,
@@ -30,7 +31,7 @@ interface Endpoint {
 }
 const registry: Array<[string, Endpoint]> = Object.entries(endpoints);
 
-const OPEN = new Set(["signUpPolicy", "previewInvitation", "signUpInvited"]);
+const OPEN = new Set(["signUpPolicy", "previewInvitation", "signUpInvited", "requestDevice"]);
 const FOUNDING = "createWorkspace";
 const inWorkspace = registry.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
@@ -91,6 +92,7 @@ const inputs = (
   grantRevision: string,
   helperId: string,
   pluginPart: string,
+  asking: { requestId: string; code: string },
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
@@ -205,6 +207,7 @@ const inputs = (
     ["setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
     ["spending", { month: null, whose: { kind: "person", id: memberId } }],
     ["ownUsage", { month: null }],
+    ["allowDevice", { ...asking, userId: owner.id }],
     ["answerDraft", { answer: "Ours" }],
     [
       "saveDraft",
@@ -417,7 +420,12 @@ async function world() {
       },
     }),
   );
+  const [allowed, asking] = [await askingComputer(), await askingComputer()];
+  await owner.ask(endpoints.allowDevice, { workspaceId }, { ...allowed, userId: owner.id });
   return {
+    deviceId: allowed.requestId,
+    askingId: asking.requestId,
+    askingCode: asking.code,
     serverId,
     pluginId: plugin.id,
     pluginPart,
@@ -454,12 +462,24 @@ type World = Awaited<ReturnType<typeof world>>;
 function inputFor(
   name: string,
   endpoint: Endpoint,
-  { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart }: World,
+  {
+    workspaceId,
+    userId,
+    connectionId,
+    grantRevision,
+    helperId,
+    pluginPart,
+    askingId,
+    askingCode,
+  }: World,
 ) {
   const input =
     endpoint.input.type === "null"
       ? null
-      : inputs(workspaceId, userId, connectionId, grantRevision, helperId, pluginPart).get(name);
+      : inputs(workspaceId, userId, connectionId, grantRevision, helperId, pluginPart, {
+          requestId: askingId,
+          code: askingCode,
+        }).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }
@@ -572,6 +592,7 @@ const anyParams = {
   number: "1",
   labelId: randomUUID(),
   commentId: randomUUID(),
+  deviceId: randomUUID(),
 };
 
 describe("signed out", () => {

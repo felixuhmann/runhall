@@ -3,6 +3,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./controllers/app.ts";
 import { readEnv } from "./infra/env.ts";
 import { runtimeOptions } from "./infra/options.ts";
+import { readRunner } from "./infra/runner-files.ts";
 
 const env = readEnv(process.env);
 const options = runtimeOptions(env);
@@ -11,6 +12,7 @@ await options.embed("Ready");
 const { app, startJobs, endStreams, close } = createApp({
   ...options,
   clientIpHeader: env.CLIENT_IP_HEADER,
+  runner: readRunner(),
 });
 const server = serve(
   {

@@ -12,6 +12,7 @@ import { computerOf, removeComputers } from "./remove-computers.mjs";
 const DATABASE = "runhall_test_verify";
 const folder = resolve(".local/verify");
 const evidence = resolve(folder, "evidence");
+const runners = resolve(folder, "runners");
 const stateFile = resolve(folder, "instance.json");
 const log = resolve(folder, "app.log");
 const browserConfig = resolve(folder, "browser.json");
@@ -95,6 +96,7 @@ async function up() {
       pid: app.pid,
       modelPid: models.pid,
       gitHubPid: gitHub.pid,
+      runnerPids: [],
       baseUrl,
       webPort,
       apiPort,
@@ -263,13 +265,51 @@ async function computer(change, agent) {
   say(name);
 }
 
+const hasCode = (output) => readFileSync(output, "utf8").includes("Code ");
+
+/**
+ * Runs the command from Your devices as a computer of its own, which touches nothing else on this one.
+ * Without a command it prints what that computer said since.
+ */
+async function runner(name, command) {
+  const instance = requireInstance();
+  const home = resolve(runners, name);
+  const output = resolve(home, "output.log");
+  if (command) {
+    mkdirSync(home, { recursive: true });
+    const file = openSync(output, "w");
+    const [program, ...rest] = command.split(" ");
+    const child = spawn(program, [...rest, "--foreground", "--name", name], {
+      detached: true,
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        RUNHALL_HOME: resolve(home, "runhall"),
+        npm_config_cache: resolve(home, "npm"),
+        npm_config_update_notifier: "false",
+      },
+      stdio: ["ignore", file, file],
+    });
+    child.unref();
+    const { pid } = child;
+    writeFileSync(
+      stateFile,
+      JSON.stringify({ ...instance, runnerPids: [...instance.runnerPids, pid] }),
+    );
+    for (let tries = 0; tries < 120 && isAlive(pid) && !hasCode(output); tries += 1) {
+      await sleep(250);
+    }
+  }
+  say(readFileSync(output, "utf8"));
+}
+
 async function down() {
   const instance = saved();
   if (instance) {
     closeBrowsers(instance);
   }
   const roots = instance
-    ? [instance.pid, instance.modelPid, instance.gitHubPid].filter(isAlive)
+    ? [instance.pid, instance.modelPid, instance.gitHubPid, ...instance.runnerPids].filter(isAlive)
     : [];
   const tree = roots.flatMap(processTree);
   for (const pid of roots) {
@@ -287,11 +327,12 @@ async function down() {
     // vite.config.ts gives every port its own cache, and this port was only for this run.
     rmSync("apps/web/node_modules/.vite/" + instance.webPort, { recursive: true, force: true });
   }
+  rmSync(runners, { recursive: true, force: true });
   rmSync(stateFile, { force: true });
   say("Stopped. Evidence stays in " + evidence);
 }
 
-const commands = { up, doctor, as, see, mail, link, proof, computer, down };
+const commands = { up, doctor, as, see, mail, link, proof, computer, runner, down };
 const [name, ...args] = process.argv.slice(2);
 try {
   if (!commands[name]) {

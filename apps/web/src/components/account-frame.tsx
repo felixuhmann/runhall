@@ -1,6 +1,6 @@
 import type { Me } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChartColumn, ChevronsUpDown, LogOut } from "lucide-react";
+import { ArrowRight, ChartColumn, ChevronsUpDown, Laptop, LogOut } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -46,10 +46,21 @@ function useSignOut(next = "/sign-in") {
 }
 
 /** `next` is where to go after signing out. */
-export function SignOutButton({ next }: { next: string }) {
+export function SignOutButton({
+  next,
+  variant = "default",
+}: {
+  next: string;
+  variant?: "default" | "outline";
+}) {
   const signOut = useSignOut(next);
   return (
-    <PendingButton icon={LogOut} pending={signOut.isPending} onClick={signOut.start}>
+    <PendingButton
+      icon={LogOut}
+      variant={variant}
+      pending={signOut.isPending}
+      onClick={signOut.start}
+    >
       Sign out
     </PendingButton>
   );
@@ -59,13 +70,13 @@ export function SignOutButton({ next }: { next: string }) {
 export function AccountMenu({
   me,
   trigger,
-  usagePath,
+  settingsPath,
   isCompact = false,
 }: {
   me: Me;
   trigger: ReactElement;
-  /** Usage belongs to a workspace, so there is none outside of one. */
-  usagePath?: string;
+  /** Usage and devices belong to a workspace, so there are none outside of one. */
+  settingsPath?: string;
   /** Shows only the initials. */
   isCompact?: boolean;
 }) {
@@ -85,11 +96,17 @@ export function AccountMenu({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">{me.user.email}</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {usagePath ? (
-            <DropdownMenuItem render={<Link to={usagePath} />}>
-              <ChartColumn />
-              Your usage
-            </DropdownMenuItem>
+          {settingsPath ? (
+            <>
+              <DropdownMenuItem render={<Link to={settingsPath + "/usage"} />}>
+                <ChartColumn />
+                Your usage
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link to={settingsPath + "/devices"} />}>
+                <Laptop />
+                Your devices
+              </DropdownMenuItem>
+            </>
           ) : null}
           <DropdownMenuItem onClick={signOut.start}>
             <LogOut />

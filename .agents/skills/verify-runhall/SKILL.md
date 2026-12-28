@@ -15,6 +15,7 @@ Automated checks come first. Then drive what changed the way a person would, usi
 | The worker, its queue or its steps     | `pnpm run test:crashes`  | 50 runs of 40 steps while workers are killed                |
 | Screens or routing                     | `pnpm run test:e2e`      | The journeys in `e2e/` on a build, in real Chromium         |
 | How issues are listed                  | `pnpm run test:speed`    | 5,000 issues open and change in time. Run nothing beside it |
+| `apps/runner`                          | `pnpm run test:db`       | Connecting, going offline, updating and removing itself     |
 | `packages/computer` or `computer-*.ts` | `pnpm run test:computer` | Sleep, updates, Stop, limits and removal in real Docker     |
 
 ## Launch
@@ -71,9 +72,9 @@ app link mira@forma.example
 
 ## Clean up
 
-`app computer` puts the computer of an agent to sleep or loses it, as in [Computers](features/computers.md).
+`app computer` puts the computer of an agent to sleep or loses it, as in [Computers](features/computers.md). `app runner` connects a pretend computer of a person, as in [Your devices](features/devices.md).
 
-`app down` closes these browsers, stops the servers and the scripted models, removes the computers of agents and drops the database. The evidence stays. Emails stay in the test inbox, so use a new address for each run.
+`app down` closes these browsers, stops the servers and the scripted models, removes the computers of agents and of people and drops the database. The evidence stays. Emails stay in the test inbox, so use a new address for each run.
 
 ## Adding to the app
 
