@@ -1,10 +1,10 @@
 -- What a device said when its plan began to cost extra, for a thread and all tasks below it. It is on
 -- the thread at the top. No turn begins in any of them until their person tries again.
 ALTER TABLE "conversation" ADD COLUMN "refused" JSONB;
-GRANT UPDATE ("refused") ON "conversation" TO company_app;
 
+-- Whoever works on a task may not see every thread above it, so these read past the policies.
 CREATE FUNCTION top_thread(workspace uuid, thread uuid) RETURNS uuid
-  LANGUAGE sql STABLE SET search_path = ''
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
     WITH RECURSIVE above AS (
       SELECT top_thread.thread AS id, 0 AS height
@@ -14,6 +14,26 @@ CREATE FUNCTION top_thread(workspace uuid, thread uuid) RETURNS uuid
     )
     SELECT id FROM above ORDER BY height DESC LIMIT 1;
   END;
+REVOKE EXECUTE ON FUNCTION top_thread(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION top_thread(uuid, uuid) TO company_app;
+
+CREATE FUNCTION paid_refusal(thread uuid) RETURNS jsonb
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  BEGIN ATOMIC
+    SELECT c.refused FROM public."conversation" c WHERE c.workspace_id = public.scope_workspace()
+      AND c.id = public.top_thread(public.scope_workspace(), paid_refusal.thread);
+  END;
+REVOKE EXECUTE ON FUNCTION paid_refusal(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION paid_refusal(uuid) TO company_app;
+
+CREATE FUNCTION may_cost_extra(thread uuid) RETURNS void
+  LANGUAGE sql SECURITY DEFINER SET search_path = ''
+  BEGIN ATOMIC
+    UPDATE public."conversation" c SET refused = NULL WHERE c.workspace_id = public.scope_workspace()
+      AND c.id = public.top_thread(public.scope_workspace(), may_cost_extra.thread);
+  END;
+REVOKE EXECUTE ON FUNCTION may_cost_extra(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION may_cost_extra(uuid) TO company_app;
 
 -- As before, and notes that the plan began to cost extra. Only once for each turn, because its end says
 -- it again, perhaps after its person tried again. That changes another thread than the one of the run, so

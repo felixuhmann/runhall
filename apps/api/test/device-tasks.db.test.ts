@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/t
 import { addCheckpoint } from "./crash-desk.ts";
 import {
   bareDesk,
+  bareDevice,
   goOnCompany,
   heardSecondsAgo,
   listen,
@@ -15,6 +16,9 @@ import {
   untilWaits,
 } from "./devices.ts";
 import {
+  found,
+  join,
+  person,
   pickModel,
   read,
   requestsAbout,
@@ -127,7 +131,7 @@ const untilResults = (who: Person, target: Target) =>
 
 /** Holds up whatever does this to that thread, until `during` is over. */
 async function holdingUp(
-  table: "run" | "conversation",
+  what: "UPDATE ON run" | "UPDATE ON conversation" | "INSERT ON turn",
   when: string,
   during: (tx: Transaction) => Promise<void>,
 ) {
@@ -137,7 +141,7 @@ async function holdingUp(
   await unrestricted(async (tx) => {
     await addCheckpoint(tx);
     await tx.$executeRawUnsafe(
-      `CREATE TRIGGER checkpoint BEFORE UPDATE ON ${table} FOR EACH ROW WHEN (${when}) EXECUTE FUNCTION checkpoint()`,
+      `CREATE TRIGGER checkpoint BEFORE ${what} FOR EACH ROW WHEN (${when}) EXECUTE FUNCTION checkpoint()`,
     );
   });
   await unrestricted(
@@ -629,7 +633,7 @@ describe("a plan that begins to cost extra while others work", () => {
           ? "NEW.status = 'paused'"
           : "OLD.status = 'paused' AND NEW.status <> 'paused'";
       await holdingUp(
-        "run",
+        "UPDATE ON run",
         `NEW.conversation_id = '${conversationId}' AND ${change}`,
         async (tx) => {
           first();
@@ -646,6 +650,97 @@ describe("a plan that begins to cost extra while others work", () => {
     },
   );
 
+  it(
+    "begins no turn between the check and what another task says",
+    { timeout: 60_000 },
+    async () => {
+      const it = await desk();
+      const { mira, line } = it;
+      const { threads } = await handedOver(it, ["May", "June"]);
+      const turns = [await line.begin(), await line.begin()];
+      const [may, june] = threads.map(({ conversationId }) =>
+        turns.find(({ begin }) => begin.conversationId === conversationId),
+      );
+      await holdingUp(
+        "INSERT ON turn",
+        `NEW.begin->>'conversationId' = '${threads[1]!.conversationId}'`,
+        async (tx) => {
+          june?.say(2, { kind: "failed", reason: "retry" });
+          await untilWants(tx, /INSERT INTO .*"turn"/u);
+          may?.say(2, paid);
+          await untilWants(tx, /add_turn_part/u);
+        },
+      );
+      // June was first, and this is its last turn.
+      const last = await turnOf(line, threads[1]!);
+      await untilPaused(mira, threads[0]!);
+      last.say(2, { kind: "failed", reason: "retry" });
+      await untilPaused(mira, threads[1]!);
+      expect(begunOn(line)).toEqual([]);
+    },
+  );
+
+  it(
+    "asks also in a task whose person can no longer open its caller",
+    { timeout: 60_000 },
+    async () => {
+      const [mira, sam] = [await person("Mira"), await person("Sam")];
+      const workspaceId = await found(mira);
+      await join(mira, workspaceId, sam);
+      const roleId = randomUUID();
+      const mayRead = (memberIds: Array<string>) =>
+        mira.ask(
+          endpoints.saveReadRole,
+          { workspaceId, roleId },
+          { name: "Finance", memberIds, unrestricted: false },
+        );
+      await mayRead([mira.id, sam.id]);
+      const agent = async (name: string, reads: Array<string>) => {
+        const agentId = randomUUID();
+        await mira.ask(
+          endpoints.createAgent,
+          { workspaceId, agentId },
+          {
+            name,
+            face: "📊",
+            instructions: "Look at costs.",
+            model: null,
+            skillIds: [],
+            access: { kind: "public", reads, edits: [] },
+          },
+        );
+        return agentId;
+      };
+      const [closed, open] = [await agent("Finance", [roleId]), await agent("Office", [])];
+      const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
+      const line = await device.dial();
+      await untilOffered(sam, workspaceId);
+      const target = { workspaceId, conversationId: randomUUID() };
+      await sam.ask(endpoints.ask, target, {
+        agentId: closed,
+        shared: false,
+        question: "Plan",
+        files: [],
+        skills: [],
+        model: { deviceId: device.requestId, harness: "scripted", model: "bare" },
+      });
+      const caller = await line.begin();
+      caller.say(2, stepOf("", handOver(["May"], open)));
+      await line.next("result");
+      caller.say(3, stepOf("I wait."));
+      await untilRun(sam, target, "complete");
+      const task = await line.begin();
+      const may = { workspaceId, conversationId: task.begin.conversationId };
+      await mayRead([mira.id]);
+      await expect(read(sam, target)).rejects.toThrow("404");
+      task.say(2, paid);
+      await untilPaused(sam, may);
+      expect(begunOn(line)).toEqual([]);
+      await say(sam, may, null);
+      await turnOf(line, may);
+    },
+  );
+
   it("lets Stop end everything while a task hears of it", { timeout: 60_000 }, async () => {
     const it = await desk();
     const { mira, workspaceId, line } = it;
@@ -657,7 +752,7 @@ describe("a plan that begins to cost extra while others work", () => {
     const may = { workspaceId, conversationId: task?.conversationId ?? "" };
     const turn = await turnOf(line, may);
     let stopped: Promise<unknown> = Promise.resolve();
-    await holdingUp("conversation", `NEW.id = '${target.conversationId}'`, async (tx) => {
+    await holdingUp("UPDATE ON conversation", `NEW.id = '${target.conversationId}'`, async (tx) => {
       stopped = stop(mira, target);
       await untilWants(tx, /"conversation"/u);
       turn.say(2, paid);

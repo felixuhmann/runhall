@@ -42,8 +42,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
    */
   const refusal = async ({ conversationId, runId }: RunKey): Promise<Refusal | null> => {
     const [paid] = await tx.$queryRaw<Array<{ refused: unknown }>>`
-      SELECT above."refused" FROM "conversation" c
-      JOIN "conversation" above ON above."workspace_id" = c."workspace_id" AND above."id" = ${top(conversationId)}
+      SELECT paid_refusal(c."id") AS "refused" FROM "conversation" c
       WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
         AND c."device_id" IS NOT NULL`;
     return (
@@ -57,7 +56,10 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     left,
     refusal,
 
-    /** Comes before a lock on a run, so that nothing pauses for a cost while its person tries again. */
+    /**
+     * Comes before a lock on a run, so that nothing begins or pauses while another task says that the
+     * plan costs extra, or while its person tries again.
+     */
     holdTree: (conversationId: string) =>
       tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${top(conversationId)}::text, 0))`,
 
@@ -78,12 +80,12 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     },
 
     mayCostExtra: (conversationId: string) =>
-      tx.$executeRaw`UPDATE "conversation" SET "refused" = NULL
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${top(conversationId)}`,
+      tx.$executeRaw`SELECT may_cost_extra(${conversationId}::uuid)`,
 
     /**
      * Takes the place of the turn that the run had. When the plan or key of the person has just failed
-     * there, it says so and begins none. Needs the lock on the run, so that no part comes in between.
+     * there, it says so and begins none. Needs `holdTree` and the lock on the run, so that no part of this
+     * or another task comes in between.
      */
     begin: async (
       { conversationId, runId, claim }: Claim,

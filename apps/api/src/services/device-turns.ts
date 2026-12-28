@@ -256,6 +256,7 @@ export function deviceTurns({
     const next = turnBegin.parse(JSON.parse(sent));
     const id = randomUUID();
     const begun = await enterAs(database, workspaceId, reader, async ({ records }) => {
+      await records.turns.holdTree(claim.conversationId);
       await records.runs.hold(claim.conversationId);
       if (personId === null || !(await isHeld(records))) {
         return { isBegun: false };
