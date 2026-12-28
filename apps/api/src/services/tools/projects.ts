@@ -247,7 +247,10 @@ async function partIn(
   if (part.property === "project") {
     const project = await projects.find(part.projectId);
     return [
-      { name: part.isServed ? "Project" : "No longer a project", value: project?.name ?? "" },
+      {
+        name: part.isServed ? "Adds the project" : "Removes the project",
+        value: project?.name ?? "",
+      },
     ];
   }
   const { links } = await projects.links(row.id);
@@ -371,6 +374,7 @@ async function planUpdate(
       fields: [
         { name: "Health", value: healthName[health] },
         { name: "Update", value: data.body },
+        { name: "Readers", value: "Everyone in the workspace. Nobody can change or delete it." },
       ],
     },
     run: async () => {
@@ -391,7 +395,7 @@ export const projectTools = {
       about: "Finds them by their names and summaries.",
     },
     description:
-      "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. issues and completed say how much is done, without what is canceled or a duplicate. latest is the newest update. lead is the owner of an objective.",
+      "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. issues and completed say how much is done, without what is canceled or a duplicate.",
     input: findProjectsTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
@@ -415,7 +419,7 @@ export const projectTools = {
   read_project: reads({
     setting: {
       title: "Read projects and objectives",
-      about: "Opens one with its newest update and what belongs to it.",
+      about: "Opens one with its latest update and what belongs to it.",
     },
     description:
       "Returns a project with its milestones by day, its links and the objectives it serves, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
@@ -474,7 +478,7 @@ export const projectTools = {
       about: "Creates them, each with a page as its home.",
     },
     description:
-      "Creates a project or an objective under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. start and target are days such as 2027-01-05.",
+      "Creates a project or an objective under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. An objective calls it owner. start and target are days such as 2027-01-05.",
     input: createInput,
     // Nobody leaves the workspace while they become the lead.
     exclusive: () => true,
@@ -486,7 +490,7 @@ export const projectTools = {
       about: "Changes one, its milestones and links, or the projects of an objective.",
     },
     description:
-      "Changes one thing about a project or an objective for everyone, under your name. Read it first. null clears a summary, lead, start or target. Only a project has these: milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Only an objective has project, which adds a project that serves it, or removes it.",
+      "Changes one thing about a project or an objective for everyone, under your name. Read it first. null clears a summary, lead, start or target. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Only an objective has project, which adds a project that serves it, or removes it.",
     input: changeInput,
     exclusive: () => true,
     ...prepared(planChange),

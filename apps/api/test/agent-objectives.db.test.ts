@@ -101,8 +101,8 @@ describe.concurrent("tools for objectives", () => {
     const serve = (projectId: string, isServed = true) =>
       change("objective", id, { property: "project", projectId, isServed });
     await expect(run(serve(app.id), serve(web.id), serve(web.id))).resolves.toEqual([
-      "Changed the objective “Ten teams”: project App.",
-      "Changed the objective “Ten teams”: project Web.",
+      "Changed the objective “Ten teams”: adds the project App.",
+      "Changed the objective “Ten teams”: adds the project Web.",
       "“Ten teams” is already so. Nothing was changed.",
     ]);
     const { home, ...shown } = await objective(id);
@@ -128,7 +128,7 @@ describe.concurrent("tools for objectives", () => {
     );
     expect(project).toContain("- Serves **Ten teams**");
     await expect(run(serve(web.id, false))).resolves.toEqual([
-      "Changed the objective “Ten teams”: no longer a project Web.",
+      "Changed the objective “Ten teams”: removes the project Web.",
     ]);
   });
 
@@ -223,6 +223,7 @@ describe.concurrent("tools for objectives", () => {
       fields: [
         { name: "Health", value: "At risk" },
         { name: "Update", value: "The store takes a week." },
+        { name: "Readers", value: "Everyone in the workspace. Nobody can change or delete it." },
       ],
     });
     await expect(updates(app.id)).resolves.toEqual([]);
