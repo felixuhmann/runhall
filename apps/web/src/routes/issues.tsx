@@ -1,10 +1,11 @@
-import { flat, issueKey, noFilter, TRASH_DAYS } from "@company/shared";
-import type { ArrangedGroup, IssueSummary, TrashedIssue } from "@company/shared";
+import { flat, issueKey, TRASH_DAYS, viewSettings } from "@company/shared";
+import type { ArrangedGroup, IssueSummary, TrashedIssue, ViewSettings } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CircleDot, ListFilter, Plus, Trash2, X } from "lucide-react";
+import { Bookmark, CircleDot, ListFilter, Plus, Trash2, X, Zap } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
+import { LinkButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
@@ -18,6 +19,7 @@ import { SelectionBar } from "@/components/issues/selection-bar";
 import { Toolbar } from "@/components/issues/toolbar";
 import { useDrag } from "@/components/issues/use-drag";
 import { useShown } from "@/components/issues/use-shown";
+import { SaveViewDialog, ViewActions } from "@/components/issues/view-actions";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,16 +35,24 @@ import { useFocusedIssue } from "@/hooks/use-focused-issue";
 import { useIssueList } from "@/hooks/use-issue-list";
 import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
-import { hasFilter, issuesPath, moveIssue, scopeOf, startIn, viewName, viewOf } from "@/lib/issues";
-import type { IssueStart } from "@/lib/issues";
+import {
+  hasFilter,
+  issuesPath,
+  moveIssue,
+  startIn,
+  titleOf,
+  viewName,
+  withoutFilters,
+} from "@/lib/issues";
+import type { Within } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { trashedIssuesQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
 
 export function IssuesScreen() {
   const list = useIssueList();
-  const { view } = list.address;
-  return view === "trash" ? <IssueTrash /> : <IssueView key={view} list={list} />;
+  const { view, saved } = list.address;
+  return view === "trash" ? <IssueTrash /> : <IssueView key={saved ?? view} list={list} />;
 }
 
 const nothing: Array<ArrangedGroup> = [];
@@ -58,7 +68,9 @@ export function IssueView({
   const { me, workspace } = useShell();
   const {
     address,
-    setAddress,
+    isThere,
+    savedView,
+    change: changeAddress,
     query,
     groups = nothing,
     members,
@@ -69,10 +81,10 @@ export function IssueView({
     ties,
     pathOf,
   } = list;
-  const view = viewOf(address);
   const { edit, running } = useEdits();
-  const [start, setStart] = useState<IssueStart | null>(null);
+  const [adding, setAdding] = useState<{ within: Within | undefined } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [saving, setSaving] = useState<ViewSettings | null>(null);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<IssueSummary> } | null>(null);
   const [trashing, setTrashing] = useState<Array<IssueSummary>>([]);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -186,14 +198,8 @@ export function IssueView({
     const issue = focused();
     return selection.length > 0 ? selection : issue ? [issue] : [];
   };
-  const add = (group?: string) => {
-    setStart(
-      startIn(
-        scopeOf(address),
-        me.user.id,
-        group === undefined ? undefined : { group: address.group, key: group },
-      ),
-    );
+  const add = (key?: string) => {
+    setAdding({ within: key === undefined ? undefined : { group: address.group, key } });
   };
   const clear = () => {
     setChosen(new Set());
@@ -225,7 +231,7 @@ export function IssueView({
       setIsFilterOpen(true);
     },
     v: () => {
-      void setAddress({ layout: isBoard ? "list" : "board" });
+      changeAddress({ layout: isBoard ? "list" : "board" });
     },
     Escape: clear,
   });
@@ -235,7 +241,7 @@ export function IssueView({
     <>
       <Screen
         isFilled
-        title={viewName[view]}
+        title={titleOf(address, savedView)}
         workspace={workspace.name}
         trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}
         {...frame}
@@ -256,16 +262,29 @@ export function IssueView({
         tools={
           <>
             {frame?.tabs}
-            <Toolbar
-              address={address}
-              onChange={(next) => void setAddress(next)}
-              isFilterOpen={isFilterOpen}
-              onFilterOpen={setIsFilterOpen}
-              members={members}
-              agents={agents}
-              labels={labels}
-              projects={projects}
-            />
+            {isThere ? (
+              <Toolbar
+                address={address}
+                onChange={changeAddress}
+                isFilterOpen={isFilterOpen}
+                onFilterOpen={setIsFilterOpen}
+                members={members}
+                agents={agents}
+                labels={labels}
+                projects={projects}
+              >
+                {address.fromProject ? null : (
+                  <ViewActions
+                    // An error goes with the changes it was about.
+                    key={String(address.edit === null)}
+                    list={list}
+                    onSave={() => {
+                      setSaving(viewSettings.parse(address));
+                    }}
+                  />
+                )}
+              </Toolbar>
+            ) : null}
           </>
         }
       >
@@ -273,7 +292,17 @@ export function IssueView({
           <div className="min-h-0 flex-1" {...main}>
             <Loaded query={query}>
               {() =>
-                all.length > 0 ? (
+                !isThere ? (
+                  <EmptyState
+                    icon={Bookmark}
+                    title="This view is unavailable"
+                    body="Someone may have deleted it. Its issues are still in the other views."
+                  >
+                    <LinkButton icon={Zap} to={issuesPath(workspace.id)}>
+                      Open Active
+                    </LinkButton>
+                  </EmptyState>
+                ) : all.length > 0 ? (
                   <Groups groups={groups} items={items} isClosed={isClosed} onAdd={add} />
                 ) : isFiltered ? (
                   <EmptyState
@@ -281,7 +310,12 @@ export function IssueView({
                     title="No issues match these filters"
                     body="Other issues in this list are hidden by them."
                   >
-                    <Button variant="outline" onClick={() => void setAddress(noFilter)}>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        changeAddress(withoutFilters(address));
+                      }}
+                    >
                       <X aria-hidden data-icon="inline-start" />
                       Clear filters
                     </Button>
@@ -291,7 +325,7 @@ export function IssueView({
                     icon={CircleDot}
                     title="No issues here"
                     body={
-                      view === "mine"
+                      address.view === "mine"
                         ? "Open issues assigned to you show up here."
                         : "An issue is one thing to get done. Everyone in this workspace sees it."
                     }
@@ -305,15 +339,23 @@ export function IssueView({
           ) : null}
         </div>
       </Screen>
-      {/* Without the list it would take the project and the labels for gone. */}
-      {start && query.data ? (
+      {/* Without the list it would take the project and the labels for gone, and not know the view. */}
+      {adding && query.data ? (
         <NewIssueDialog
-          start={start}
+          start={startIn(address, me.user.id, adding.within)}
           labels={labels}
           projects={projects}
           pathOf={pathOf}
           onClose={() => {
-            setStart(null);
+            setAdding(null);
+          }}
+        />
+      ) : null}
+      {saving ? (
+        <SaveViewDialog
+          settings={saving}
+          onClose={() => {
+            setSaving(null);
           }}
         />
       ) : null}

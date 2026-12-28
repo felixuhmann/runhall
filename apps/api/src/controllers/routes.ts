@@ -176,6 +176,7 @@ import {
   unarchiveSkill,
   zipSkill,
 } from "../services/skills.ts";
+import { createView, deleteView, renameView, updateView } from "../services/views.ts";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -493,6 +494,16 @@ export function registerRoutes(
     renameLabel(runtime, actor, params, input.name),
   );
   signedIn(endpoints.deleteLabel, (actor, { params }) => deleteLabel(runtime, actor, params));
+  signedIn(endpoints.createView, (actor, { input, params }) =>
+    createView(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.renameView, (actor, { input, params }) =>
+    renameView(runtime, actor, params, input.name),
+  );
+  signedIn(endpoints.updateView, (actor, { input, params }) =>
+    updateView(runtime, actor, params, input),
+  );
+  signedIn(endpoints.deleteView, (actor, { params }) => deleteView(runtime, actor, params));
   signedIn(endpoints.createComment, (actor, { input, params }) =>
     createComment(runtime, actor, issueIn(params), input),
   );
