@@ -224,31 +224,59 @@ describe.concurrent("work without its device", () => {
     expect(line.socket.readyState).toBe(line.socket.OPEN);
   });
 
-  it.each(["the report", "the wait"])(
-    "goes on when both happen at the same moment and %s comes first",
-    async (first) => {
-      const it = await lockable();
-      await it.line.hangUp();
-      const back = await it.device.dial([], null);
-      const target = await locked(it, async (tx) => {
-        if (first === "the report") {
-          back.offer(["bare"]);
-          await untilWants(tx, /"reported_by" =/u);
-        }
+  // Each time the first one has the device and waits for a run. The API notes every second
+  // that it heard from the device, which lets those that only queue for the device change places.
+  it("goes on when both happen at the same moment and the report comes first", async () => {
+    const it = await lockable();
+    await it.line.hangUp();
+    const earlier = await it.ask("Earlier");
+    await untilWaits(it.mira, earlier);
+    const back = await it.device.dial([], null);
+    const target = await unrestricted(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT 1 FROM "run" WHERE "conversation_id" = ${earlier.conversationId}::uuid FOR UPDATE`;
+        back.offer(["bare"]);
+        await untilWants(tx, /WITH waiting AS/u);
         const asked = await it.ask("Hello");
-        await untilWants(tx, /FOR NO KEY UPDATE/u);
-        if (first === "the wait") {
-          back.offer(["bare"]);
-          await untilWants(tx, /"reported_by" =/u);
-        }
+        await untilWants(tx, /FROM "device".*FOR NO KEY UPDATE/su);
         return asked;
-      });
-      (await back.begin()).say(2, stepOf("Here."));
-      await untilRun(it.mira, target, "complete");
-      expect(await waitsOf(target)).toHaveLength(first === "the wait" ? 1 : 0);
-      expect(begunOn(back)).toEqual([]);
-    },
-  );
+      },
+      { timeout: 20_000 },
+    );
+    (await back.begin()).say(2, stepOf("Here."));
+    (await back.begin()).say(2, stepOf("Here."));
+    await untilRun(it.mira, earlier, "complete");
+    await untilRun(it.mira, target, "complete");
+    expect(await waitsOf(target)).toEqual([]);
+    expect(begunOn(back)).toEqual([]);
+  });
+
+  it("goes on when both happen at the same moment and the wait comes first", async () => {
+    const it = await lockable();
+    await it.line.hangUp();
+    const back = await it.device.dial([], null);
+    const target = await unrestricted(
+      async (tx) => {
+        const asked = await locked(it, async (device) => {
+          const { conversationId } = await it.ask("Hello");
+          await untilWants(device, /FROM "device".*FOR NO KEY UPDATE/su);
+          await tx.$queryRaw`
+            SELECT 1 FROM "run" WHERE "conversation_id" = ${conversationId}::uuid FOR UPDATE`;
+          return { workspaceId: it.workspaceId, conversationId };
+        });
+        await untilWants(tx, /FROM "run".*FOR UPDATE/su);
+        back.offer(["bare"]);
+        await untilWants(tx, /"reported_by" =/u);
+        return asked;
+      },
+      { timeout: 20_000 },
+    );
+    (await back.begin()).say(2, stepOf("Here."));
+    await untilRun(it.mira, target, "complete");
+    expect(await waitsOf(target)).toHaveLength(1);
+    expect(begunOn(back)).toEqual([]);
+  });
 
   it("pauses when the connection breaks again and again after the start", async () => {
     const it = await desk();
