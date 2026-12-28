@@ -221,7 +221,8 @@ describe("looking back on a device that does not go on", () => {
     turn.say(3, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false });
     turn.say(4, stepOf("Costs fell."));
     await untilRun(it.mira, target, "complete");
-    expect(await jobsOf(target)).toEqual([]);
+    await settled(target);
+    expect(it.line.heard.filter(({ type }) => type === "begin")).toEqual([]);
   });
 
   it("ends without a word when its person disconnects the device", async () => {

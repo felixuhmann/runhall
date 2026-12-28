@@ -33,8 +33,6 @@ export const reports = z.object({
     }),
   ),
   waiting: z.array(task.extend({ reason: waitReason, questions: z.array(question) })),
-  /** Why the plan or key of the caller does not work now, as one of the tasks found out. */
-  refused: pauseReason.nullable(),
 });
 export type Reports = z.infer<typeof reports>;
 
@@ -66,7 +64,7 @@ const inWords = (reason: WaitReason) => {
 };
 
 /** Short reports leave the rest of their share to the longer ones. */
-export function resultsMessage({ done, waiting }: Omit<Reports, "refused">, names: Names) {
+export function resultsMessage({ done, waiting }: Reports, names: Names) {
   let left = RESULTS_LENGTH;
   const cut = new Map<string, number>();
   const byLength = done.toSorted((one, other) => one.text.length - other.text.length);

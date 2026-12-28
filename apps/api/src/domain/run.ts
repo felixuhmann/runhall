@@ -131,12 +131,8 @@ const runEvent = z.discriminatedUnion("kind", [
         /** The position of the newest event when it began. */
         seen: z.int(),
       },
-      {
-        /** The session of the harness that ended with it. Null for a step that was not the last one. */
-        session: z.string().nullable(),
-        /** Why the plan or key covers no other request after it. */
-        refused: pauseReason.nullable(),
-      },
+      /** The session of the harness that ended with it. Null for a step that was not the last one. */
+      { session: z.string().nullable() },
     ),
   }),
   /** Stands for everything up to and with the step at `upTo`, apart from what the person said. */
@@ -370,12 +366,6 @@ export function reasonToPause(
   { claim: current, handOffs }: { claim: number; handOffs: number },
   stepLimit: number,
 ): PauseReason | null {
-  const sinceContinue = own.slice(own.findLastIndex(({ event }) => event.kind === "continued") + 1);
-  for (const { event } of sinceContinue) {
-    if (event.kind === "results" && event.content.refused) {
-      return event.content.refused;
-    }
-  }
   if (handOffs > HAND_OFFS && hasNewsFromAgent(own)) {
     return "too_many_hand_offs";
   }

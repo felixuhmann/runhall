@@ -633,6 +633,9 @@ model Conversation {
   revision     Int       @default(1)
   /// The position up to which its agent looked back for something to learn.
   lookedBackTo Int       @default(0) @map("looked_back_to")
+  /// What a device said when its plan began to cost extra, here or in a task below. Only on the thread at
+  /// the top.
+  refused      Json?
   /// The issue that it is the work on. A unique index allows one for each agent, and for each person
   /// with a private agent.
   issueNumber  Int?      @map("issue_number")

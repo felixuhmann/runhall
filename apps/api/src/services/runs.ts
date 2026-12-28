@@ -87,15 +87,20 @@ const passOn = async ({ turns, passesOn }: Work) => {
 };
 
 /**
- * Pauses for this reason, or for the plan or key of the person when that does not work now. Returns true
- * when the run cannot pause yet, because an allowed call has to run first.
+ * Pauses for this reason, or for the plan or key of the person when that does not work now. Without a
+ * reason only for the latter. Returns true when the run goes on, because an allowed call has to run first
+ * or the person tried again meanwhile.
  */
-async function pause(work: Work, reason: Reason, isCutOff = false) {
+async function pause(work: Work, reason: Reason | null, isCutOff = false) {
   const { runtime, job, reader, claim } = work;
   return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
+    await records.turns.holdTree(job.conversationId);
     await records.runs.hold(job.conversationId);
     const refusal = await work.turns.readRefusal(records);
     const why = refusal ? await planFailed(records, job, refusal) : reason;
+    if (!why) {
+      return true;
+    }
     const outcome = await transition(
       records,
       job.conversationId,
@@ -222,9 +227,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (onMac.length > 0 && !(await settleMacCalls({ ...work, agentId, deviceId }, onMac))) {
     return false;
   }
-  // `pause` says that it was the plan.
   if (work.turns.refusal()) {
-    return pause(work, "model_failed");
+    return pause(work, null);
   }
   // A turn under way still has steps to read when its device no longer offers the model. The API
   // gives a device no other turn on that one. Its person can have picked another model since.
@@ -442,7 +446,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     await enterAs(runtime.database, workspaceId, reader, ({ records }) => addUsage(records, spent));
   }
   if (work.turns.refusal() && outcome.kind !== "done" && outcome.kind !== "cancelled") {
-    return pause(work, "model_failed");
+    return pause(work, null);
   }
   switch (outcome.kind) {
     case "cancelled":
@@ -465,7 +469,6 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   work.tries = 0;
   const { text, spent } = outcome;
-  const refusal = work.turns.refusal();
   // A step on a device can come before another one without calling anything.
   const isAnswer = outcome.isAnswer && !(onDevice && work.turns.openOn());
   if (toSummarize) {
@@ -481,22 +484,21 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   work.isTooLong = false;
   work.withoutPicture = false;
+  const step = {
+    ...("deviceId" in spent ? { ...spent, session: work.turns.session() } : spent),
+    messages: outcome.messages,
+    instructions: instructions.version,
+    note: newestShown(saved, note?.revision ?? null),
+    seen: saved.at(-1)?.position ?? 0,
+    claim: claim.claim,
+  };
   const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
     const key = { agentId, userId: agent.forId };
-    // Nothing comes after it once the plan failed. A task then ends, and its caller pauses instead.
+    // Nothing comes after it once the plan failed, so a task ends with it.
     const isResult =
-      refusal !== null &&
+      work.turns.refusal() !== null &&
       outcome.isAnswer &&
       (await records.tasks.of(job.conversationId))?.endedAt === null;
-    const refused = refusal && (await planFailed(records, job, refusal));
-    const step = {
-      ...("deviceId" in spent ? { ...spent, session: work.turns.session(), refused } : spent),
-      messages: outcome.messages,
-      instructions: instructions.version,
-      note: newestShown(saved, note?.revision ?? null),
-      seen: saved.at(-1)?.position ?? 0,
-      claim: claim.claim,
-    };
     const more = await transition(
       records,
       job.conversationId,
@@ -505,9 +507,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     );
     if (more === false) {
       await dropAllowed(records, claim);
-      if (!refusal) {
-        await records.runs.lookBackLater(job, runtime.limits);
-      }
+      await records.runs.lookBackLater(job, runtime.limits);
     }
     // Other threads of this person and agent share the usage row. Take it last.
     if (more !== null) {

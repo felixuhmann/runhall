@@ -70,7 +70,6 @@ it.each<[string, RunEvent, string]>([
       kind: "results",
       content: {
         waiting: [],
-        refused: null,
         done: [
           {
             taskId: JAY,

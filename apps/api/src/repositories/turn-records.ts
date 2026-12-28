@@ -3,7 +3,7 @@ import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { PATIENCE_SECONDS, readPart } from "../domain/turn.ts";
 import type { Begin, Part, Refusal, Result } from "../domain/turn.ts";
-import type { Claim } from "./run-records.ts";
+import type { Claim, RunKey } from "./run-records.ts";
 import { storable } from "./storable.ts";
 
 /** How long a turn waits for a computer that it does not hear from, and for its first part. */
@@ -13,6 +13,9 @@ export interface DownPart {
   number: number;
   result: Result;
 }
+
+/** Whether it says nothing about extra costs, which the thread at the top keeps. */
+const isFree = (part: Part) => part.kind !== "refused" || part.reason !== "extra_usage";
 
 const draft = z.object({ number: z.int(), text: z.string() });
 
@@ -30,23 +33,63 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     return rows.flatMap(({ content }): Part | Array<Part> => readPart(content) ?? []);
   };
 
-  /** Why the plan or key failed there. Needs the lock on the run, so that no part comes after it. */
-  const refusal = async (runId: string): Promise<Refusal | null> =>
-    (await left(runId)).findLast((part) => part.kind === "refused") ?? null;
+  const top = (conversationId: string) =>
+    Prisma.sql`top_thread(${workspaceId}::uuid, ${conversationId}::uuid)`;
+
+  /**
+   * Why no turn may begin now: the plan or key failed in the turn of this run, or it began to cost extra
+   * anywhere from the thread at the top down. Needs the lock on the run, so that no part comes after it.
+   */
+  const refusal = async ({ conversationId, runId }: RunKey): Promise<Refusal | null> => {
+    const [paid] = await tx.$queryRaw<Array<{ refused: unknown }>>`
+      SELECT above."refused" FROM "conversation" c
+      JOIN "conversation" above ON above."workspace_id" = c."workspace_id" AND above."id" = ${top(conversationId)}
+      WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
+        AND c."device_id" IS NOT NULL`;
+    return (
+      [...(await left(runId)).filter(isFree), readPart(paid?.refused ?? null)].findLast(
+        (part) => part?.kind === "refused",
+      ) ?? null
+    );
+  };
 
   return {
     left,
     refusal,
+
+    /** Comes before a lock on a run, so that nothing pauses for a cost while its person tries again. */
+    holdTree: (conversationId: string) =>
+      tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${top(conversationId)}::text, 0))`,
+
+    /** The threads that paused because the plan began to cost extra, from the one at the top down. */
+    paidPauses: async (conversationId: string) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        WITH RECURSIVE tree AS (
+          SELECT ${top(conversationId)} AS id
+          UNION ALL
+          SELECT t."conversation_id" FROM tree JOIN "task" t
+            ON t."workspace_id" = ${workspaceId}::uuid AND t."caller_conversation_id" = tree.id
+          WHERE t."conversation_id" IS NOT NULL
+        )
+        SELECT tree.id::text FROM tree JOIN "run" r
+          ON r."workspace_id" = ${workspaceId}::uuid AND r."conversation_id" = tree.id
+        WHERE r."status" = 'paused' AND r."reason"->>'because' = 'extra_usage' ORDER BY tree.id`;
+      return rows.map(({ id }) => id);
+    },
+
+    mayCostExtra: (conversationId: string) =>
+      tx.$executeRaw`UPDATE "conversation" SET "refused" = NULL
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${top(conversationId)}`,
 
     /**
      * Takes the place of the turn that the run had. When the plan or key of the person has just failed
      * there, it says so and begins none. Needs the lock on the run, so that no part comes in between.
      */
     begin: async (
-      { runId, claim }: Claim,
+      { conversationId, runId, claim }: Claim,
       { id, deviceId, begin }: { id: string; deviceId: string; begin: Begin },
     ): Promise<Refusal | null> => {
-      const refused = await refusal(runId);
+      const refused = await refusal({ conversationId, runId });
       if (refused) {
         return refused;
       }

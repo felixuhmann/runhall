@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
 import type { ToDevice, TurnPart } from "@company/shared";
-import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { addCheckpoint } from "./crash-desk.ts";
 import {
   bareDesk,
   goOnCompany,
@@ -11,7 +14,18 @@ import {
   untilOffered,
   untilWaits,
 } from "./devices.ts";
-import { pickModel, read, requestsAbout, say, stored, untilRun, work } from "./harness.ts";
+import {
+  pickModel,
+  read,
+  requestsAbout,
+  say,
+  stop,
+  stored,
+  unrestricted,
+  untilRun,
+  untilWants,
+  work,
+} from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
 const api = await listen({ limits: { report: 60_000 } });
@@ -107,6 +121,33 @@ const chosenIn = async ({ workspaceId, conversationId }: Target) => {
   return [thread?.deviceId, thread?.harness, thread?.model, thread?.connectionId];
 };
 const usedBy = async (workspaceId: string) => (await stored(workspaceId)).usage;
+
+const untilResults = (who: Person, target: Target) =>
+  vi.waitFor(async () => expect(await resultsIn(who, target)).toHaveLength(1));
+
+/** Holds up whatever does this to that thread, until `during` is over. */
+async function holdingUp(
+  table: "run" | "conversation",
+  when: string,
+  during: (tx: Transaction) => Promise<void>,
+) {
+  onTestFinished(async () => {
+    await unrestricted((tx) => tx.$executeRaw`DROP FUNCTION checkpoint() CASCADE`);
+  });
+  await unrestricted(async (tx) => {
+    await addCheckpoint(tx);
+    await tx.$executeRawUnsafe(
+      `CREATE TRIGGER checkpoint BEFORE UPDATE ON ${table} FOR EACH ROW WHEN (${when}) EXECUTE FUNCTION checkpoint()`,
+    );
+  });
+  await unrestricted(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(4720)`;
+      await during(tx);
+    },
+    { timeout: 60_000 },
+  );
+}
 
 /** The connection breaks, and Runhall has not heard from the computer for a minute. */
 async function loses({ deviceId, line }: Desk) {
@@ -432,6 +473,89 @@ describe.concurrent("an answer that the plan no longer covers", () => {
     expect(begunOn(line)).toEqual([]);
   });
 
+  it("asks before the caller hears the question of a task whose waiting answer was paid", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const task = await turnOf(line, threads[0]!);
+    task.say(2, stepOf("", { callId: "ask", tool: "ask_person", input: { questions } }));
+    await line.next("result");
+    task.say(3, paid);
+    task.say(4, { ...stepOf("I wait."), isLast: false });
+    task.say(5, { ...paid, isOver: true });
+    await untilPaused(mira, target);
+    expect(begunOn(line)).toEqual([]);
+  });
+
+  it("asks before a task goes on with its own task after a paid waiting answer", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const { threads } = await handedOver(it, ["May"]);
+    const middle = threads[0]!;
+    const task = await turnOf(line, middle);
+    task.say(2, stepOf("", handOver(["June"])));
+    await line.next("result");
+    const [below] = (await read(mira, middle)).tasks;
+    const june = await turnOf(line, { workspaceId, conversationId: below?.conversationId ?? "" });
+    task.say(3, paid);
+    task.say(4, { ...stepOf("I wait."), isLast: false });
+    task.say(5, { ...paid, isOver: true });
+    await untilRun(mira, middle, "complete");
+    june.say(2, stepOf("June was dear."));
+    await untilPaused(mira, middle);
+    expect(begunOn(line)).toEqual([]);
+  });
+
+  it("begins no other task that a caller at work hands over after a paid one", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Plan");
+    const caller = await line.begin();
+    caller.say(2, stepOf("", handOver(["May"])));
+    await line.next("result");
+    const [open] = (await read(mira, target)).tasks;
+    const may = await turnOf(line, { workspaceId, conversationId: open?.conversationId ?? "" });
+    may.say(2, paid);
+    may.say(3, stepOf("May was cheap."));
+    await untilResults(mira, target);
+    const [again] = handOver(["June"]).input.tasks;
+    caller.say(3, stepOf("", { callId: "again", tool: "delegate", input: { tasks: [again] } }));
+    await untilPaused(mira, target);
+    // June would begin a moment later.
+    expect((await read(mira, target)).tasks.map(({ title }) => title)).toEqual(["May"]);
+    expect(begunOn(line)).toEqual([]);
+  });
+
+  it("asks also when the caller had paused for another reason, and only once for all", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Plan");
+    const caller = await line.begin();
+    caller.say(2, stepOf("", handOver(["May", "June"])));
+    await line.next("result");
+    const { tasks } = await read(mira, target);
+    const turns = [await line.begin(), await line.begin()];
+    const of = (place: number) =>
+      turns.find(({ begin }) => begin.conversationId === tasks[place]?.conversationId);
+    caller.say(3, { kind: "failed", reason: "failed" });
+    await untilRun(mira, target, "paused");
+    of(0)?.say(2, { ...paid, isOver: true });
+    of(1)?.say(2, stepOf("June was dear."));
+    await untilResults(mira, target);
+    await say(mira, target, null);
+    await untilPaused(mira, target);
+    expect(begunOn(line)).toEqual([]);
+    await say(mira, target, null);
+    const next = [await line.begin(), await line.begin()];
+    expect(next.map(({ begin }) => begin.conversationId).toSorted()).toEqual(
+      [target.conversationId, tasks[0]?.conversationId ?? ""].toSorted(),
+    );
+    // The next paid turn asks again.
+    const again = next.find(({ begin }) => begin.conversationId === tasks[0]?.conversationId);
+    again?.say(2, { ...paid, isOver: true });
+    await untilPaused(mira, { workspaceId, conversationId: tasks[0]?.conversationId ?? "" });
+  });
+
   it("does not hold up a caller that the company pays for by then", async () => {
     const it = await desk();
     const { mira, line, device, company } = it;
@@ -469,4 +593,80 @@ it("does not try a failed plan again from the row of a task", async () => {
   await untilOffered(mira, target.workspaceId);
   await say(mira, threads[0]!, null);
   await turnOf(line, threads[0]!);
+});
+
+describe("a plan that begins to cost extra while others work", () => {
+  const paid = {
+    kind: "refused" as const,
+    reason: "extra_usage" as const,
+    resetsAt: null,
+    isOver: true,
+  };
+
+  it.each(["before", "after"])(
+    "goes on with every task, also one that pauses right %s its person tries again",
+    { timeout: 60_000 },
+    async (order) => {
+      const it = await desk();
+      const { mira, line } = it;
+      const { threads } = await handedOver(it, ["May", "June"]);
+      const [may, june] = [threads[0]!, threads[1]!];
+      const turns = [await line.begin(), await line.begin()];
+      const of = ({ conversationId }: Target) =>
+        turns.find(({ begin }) => begin.conversationId === conversationId);
+      of(may)?.say(2, paid);
+      await untilPaused(mira, may);
+      // June needs another turn, and may not have one.
+      const pauses = () => of(june)?.say(2, { kind: "failed", reason: "retry" });
+      let tried: Promise<unknown> = Promise.resolve();
+      const triesAgain = () => {
+        tried = say(mira, may, null);
+      };
+      const [first, second] = order === "before" ? [pauses, triesAgain] : [triesAgain, pauses];
+      const { conversationId } = order === "before" ? june : may;
+      const change =
+        order === "before"
+          ? "NEW.status = 'paused'"
+          : "OLD.status = 'paused' AND NEW.status <> 'paused'";
+      await holdingUp(
+        "run",
+        `NEW.conversation_id = '${conversationId}' AND ${change}`,
+        async (tx) => {
+          first();
+          await untilWants(tx, /"run"/u);
+          second();
+          await untilWants(tx, /top_thread/u);
+        },
+      );
+      await tried;
+      const next = [await line.begin(), await line.begin()];
+      expect(next.map(({ begin }) => begin.conversationId).toSorted()).toEqual(
+        [may.conversationId, june.conversationId].toSorted(),
+      );
+    },
+  );
+
+  it("lets Stop end everything while a task hears of it", { timeout: 60_000 }, async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Plan");
+    const caller = await line.begin();
+    caller.say(2, stepOf("", handOver(["May"])));
+    await line.next("result");
+    const [task] = (await read(mira, target)).tasks;
+    const may = { workspaceId, conversationId: task?.conversationId ?? "" };
+    const turn = await turnOf(line, may);
+    let stopped: Promise<unknown> = Promise.resolve();
+    await holdingUp("conversation", `NEW.id = '${target.conversationId}'`, async (tx) => {
+      stopped = stop(mira, target);
+      await untilWants(tx, /"conversation"/u);
+      turn.say(2, paid);
+      await untilWants(tx, /add_turn_part/u);
+      // Whoever waits looks for a deadlock once, after a second. Then only Stop can find one.
+      await sleep(1500);
+    });
+    await stopped;
+    expect((await read(mira, target)).run.status).toBe("stopped");
+    expect((await read(mira, may)).run.status).toBe("stopped");
+  });
 });

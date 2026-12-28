@@ -144,12 +144,11 @@ export function deviceTurns({
 
   /**
    * Why the plan or key failed, also when nobody has read that yet, because a message can have ended the
-   * turn before. Comes before anything that deletes a turn. Needs `hold`, so that no part comes after it.
+   * turn before, or null once its person tried again. Comes before anything that deletes a turn. Needs
+   * `hold`, so that no part comes after it.
    */
   const readRefusal = async ({ actingAs, turns }: WorkspaceRecords) => {
-    if (!refusal && personId !== null) {
-      refusal = await actingAs(personId, () => turns.refusal(claim.runId));
-    }
+    refusal = personId === null ? null : await actingAs(personId, () => turns.refusal(claim));
     return refusal;
   };
 

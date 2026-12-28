@@ -47,6 +47,36 @@ it.each([true, false])(
 );
 
 it(
+  "asks once for a caller and its task when the worker dies before either has paused",
+  { timeout: 90_000 },
+  async () => {
+    const { origin } = await listen();
+    const { mira, line, ask } = await bareDesk(origin);
+    const worker = await startWorkerProcess();
+    const target = await ask("Plan");
+    const caller = await line.begin();
+    const tasks = [{ title: "May", task: "Look at May" }];
+    caller.say(2, stepOf("", { callId: "a", tool: "delegate", input: { tasks } }));
+    await line.next("result");
+    const task = await line.begin();
+    worker.freeze();
+    task.say(2, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false });
+    await line.next("ack");
+    await worker.end("SIGKILL");
+    await startWorkerProcess();
+    const both = [caller, task].map(({ begin }) => begin.conversationId);
+    for (const conversationId of both) {
+      const { run } = await untilRun(mira, { ...target, conversationId }, "paused");
+      expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
+    }
+    expect(line.heard.filter(({ type }) => type === "begin")).toEqual([]);
+    await say(mira, target, null);
+    const next = [await line.begin(), await line.begin()];
+    expect(next.map(({ begin }) => begin.conversationId).toSorted()).toEqual(both.toSorted());
+  },
+);
+
+it(
   "lets only one worker park a run, also when a frozen one wakes up",
   { timeout: 90_000 },
   async () => {

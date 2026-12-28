@@ -47,7 +47,7 @@ const isPlanOut = async ({ records, reader, job }: Call) => {
   const personId = "userId" in reader ? reader.userId : reader.privateTo;
   return (
     personId !== null &&
-    (await records.actingAs(personId, () => records.turns.refusal(job.runId))) !== null
+    (await records.actingAs(personId, () => records.turns.refusal(job))) !== null
   );
 };
 

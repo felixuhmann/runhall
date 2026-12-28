@@ -631,6 +631,22 @@ export const untilBlocked = (tx: Transaction, requests = 1) =>
     { timeout: 3000 },
   );
 
+/** Waits until a statement like this waits for a lock that this transaction has. */
+export const untilWants = (tx: Transaction, statement: RegExp) =>
+  vi.waitFor(async () => {
+    await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
+    const waiting = await tx.$queryRaw<Array<{ query: string }>>`
+      WITH RECURSIVE behind AS (
+        SELECT pg_backend_pid() AS pid
+        UNION
+        SELECT l.pid FROM pg_locks l JOIN behind ON behind.pid = ANY(pg_blocking_pids(l.pid))
+        WHERE NOT l.granted
+      )
+      SELECT a."query" FROM pg_stat_activity a JOIN behind USING (pid)
+      WHERE a.pid <> pg_backend_pid()`;
+    expect(waiting.map(({ query }) => query).join("\n")).toMatch(statement);
+  }, 10_000);
+
 export const DAY = 24 * 60 * 60 * 1000;
 
 /** Moves the moment a page went to Trash into the past. The database keeps its own clock. */
