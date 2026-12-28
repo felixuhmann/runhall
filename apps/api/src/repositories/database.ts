@@ -57,9 +57,11 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
     /**
      * Deletes what has been in Trash for more than 30 days, and what was uploaded a day ago without
      * being sent or recorded a day ago, in every workspace. Also the words that no passage has, and
-     * old requests of computers.
+     * old requests of computers. Projects go first and alone, so that nothing else is held while they
+     * lock their workspaces.
      */
     purge: async () => {
+      await db.$executeRaw`SELECT purge_expired_projects()`;
       await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_unsent_files(), purge_recordings(), purge_device_requests(), purge_words()`;
     },
 

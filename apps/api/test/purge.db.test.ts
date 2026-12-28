@@ -77,6 +77,40 @@ it("deletes an issue 30 days after it went to Trash, with its history", async ()
   await stop();
 });
 
+it("deletes a project 30 days after it went to Trash, and keeps its issue", async () => {
+  const owner = await person("Owner");
+  const workspaceId = await found(owner);
+  const [projectId, id] = [randomUUID(), randomUUID()];
+  await owner.ask(
+    endpoints.createIssue,
+    { workspaceId },
+    {
+      id,
+      title: "Kept",
+      body: "",
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+      parent: null,
+      labelIds: [],
+    },
+  );
+  const trashedAt = new Date(Date.now() - 30.01 * DAY);
+  await unrestricted(async (tx) => {
+    await tx.project.createMany({
+      data: { workspaceId, id: projectId, name: "Old", status: "backlog", trashedAt },
+    });
+    await tx.issue.updateMany({ where: { id }, data: { projectId } });
+  });
+  const stop = start();
+  await vi.waitFor(async () =>
+    expect(await unrestricted((tx) => tx.project.count({ where: { id: projectId } }))).toBe(0),
+  );
+  expect((await stored(workspaceId)).issues).toMatchObject([{ id, projectId: null }]);
+  await stop();
+});
+
 it("deletes a file that nobody sent for a day", async () => {
   const owner = await person("Owner");
   const workspaceId = await found(owner);

@@ -117,6 +117,51 @@ async function relation(scope: { userId: string; workspaceId: string }, id: stri
   return other;
 }
 
+/** Adds a project with its home, as the API does, and a milestone and a web address. */
+async function project(scope: { userId: string; workspaceId: string }) {
+  const { workspaceId, userId } = scope;
+  const [id, milestoneId] = [randomUUID(), randomUUID()];
+  const pageId = await page(scope);
+  await inScope(db, scope, async (tx) => {
+    await tx.project.createMany({
+      data: { workspaceId, id, name: "Mobile launch", status: "backlog", leadId: userId },
+    });
+    await tx.projectLink.createMany({
+      data: [homeOf(workspaceId, id, pageId), webOf(workspaceId, id)],
+    });
+    await tx.milestone.createMany({ data: milestoneOf(workspaceId, id, milestoneId) });
+    await tx.workEvent.createMany({ data: projectEvent(workspaceId, id, userId) });
+  });
+  return { id, milestoneId, pageId };
+}
+const homeOf = (workspaceId: string, projectId: string, pageId: string) => ({
+  workspaceId,
+  projectId,
+  isHome: true,
+  pageId,
+});
+const webOf = (workspaceId: string, projectId: string) => ({
+  workspaceId,
+  projectId,
+  isHome: false,
+  url: "https://example.com/plan",
+  title: "Plan",
+});
+const milestoneOf = (workspaceId: string, projectId: string, id: string = randomUUID()) => ({
+  workspaceId,
+  projectId,
+  id,
+  name: "Beta",
+  dueOn: new Date("2027-01-05"),
+});
+const projectEvent = (workspaceId: string, projectId: string, actorId: string) => ({
+  workspaceId,
+  projectId,
+  actorId,
+  kind: "created",
+  detail: {},
+});
+
 const issueText = (
   { userId, workspaceId }: { userId: string; workspaceId: string },
   issueId: string,
@@ -436,6 +481,7 @@ let juniper: string;
 let studio: string;
 let secret: string;
 let secretIssue: string;
+let secretProject: string;
 
 beforeAll(async () => {
   mira = await person();
@@ -454,6 +500,7 @@ beforeAll(async () => {
   secretIssue = await issue({ userId: jay, workspaceId: juniper });
   await relation({ userId: jay, workspaceId: juniper }, secretIssue);
   await labelOf({ userId: jay, workspaceId: juniper }, secretIssue);
+  secretProject = (await project({ userId: jay, workspaceId: juniper })).id;
   await unrestricted((tx) =>
     tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
   );
@@ -596,6 +643,7 @@ describe("a function that reads past the policies", () => {
       { name: "index_event", callers: null },
       { name: "index_issue", callers: null },
       { name: "index_page", callers: null },
+      { name: "index_project", callers: null },
       { name: "index_title", callers: null },
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
@@ -606,6 +654,7 @@ describe("a function that reads past the policies", () => {
       { name: "purge_device_requests", callers: ["company_app"] },
       { name: "purge_expired_issues", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
+      { name: "purge_expired_projects", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
@@ -1429,6 +1478,196 @@ async function labelOf(scope: { userId: string; workspaceId: string }, issueId: 
   });
   return id;
 }
+
+const projectCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
+  inScope(db, scope, async (tx) => ({
+    projects: await tx.project.count({ where: { id } }),
+    milestones: await tx.milestone.count({ where: { projectId: id } }),
+    links: await tx.projectLink.count({ where: { projectId: id } }),
+    events: await tx.workEvent.count({ where: { projectId: id } }),
+    passages: await tx.passage.count({ where: { projectId: id } }),
+  }));
+
+const assign = (
+  issueId: string,
+  projectId: string | null,
+  milestoneId: string | null,
+  scope = inForma(mira),
+) =>
+  inScope(db, scope, (tx) =>
+    tx.issue.updateMany({ where: { id: issueId }, data: { projectId, milestoneId } }),
+  );
+const projectOf = (issueId: string) =>
+  unrestricted((tx) =>
+    tx.issue.findFirstOrThrow({
+      where: { id: issueId },
+      select: { projectId: true, milestoneId: true, changedXid: true },
+    }),
+  );
+const trashProject = (id: string, days: number) =>
+  unrestricted((tx) =>
+    tx.project.updateMany({ where: { id }, data: { trashedAt: daysAgo(days) } }),
+  );
+
+describe("a project", () => {
+  const all = { projects: 1, milestones: 1, links: 2, events: 1, passages: 1 };
+  const none = { projects: 0, milestones: 0, links: 0, events: 0, passages: 0 };
+  let ana: string;
+
+  beforeAll(async () => {
+    ana = await person();
+    await inScope(db, inForma(mira), (tx) =>
+      addMembers(tx, forma, [{ userId: ana, role: "member" }]),
+    );
+  });
+
+  it("shows itself to everyone in its workspace, and to nobody else", async () => {
+    const { id } = await project(inForma(mira));
+    const helpdesk = await publicAgent(inForma(mira));
+    await expect(projectCounts(inForma(ana), id)).resolves.toEqual(all);
+    await expect(
+      projectCounts({ workspaceId: forma, agentId: helpdesk, privateTo: null }, id),
+    ).resolves.toEqual(all);
+    await expect(projectCounts({ userId: jay, workspaceId: juniper }, id)).resolves.toEqual(none);
+    await expect(projectCounts(inForma(ana), secretProject)).resolves.toEqual(none);
+  });
+
+  it("does not say that it links a page to whoever cannot open that page", async () => {
+    const { id, pageId } = await project(inForma(mira));
+    const hidden = await page(inForma(mira), { readers: [mira] });
+    await inScope(db, inForma(mira), (tx) =>
+      tx.projectLink.createMany({
+        data: { workspaceId: forma, projectId: id, isHome: false, pageId: hidden },
+      }),
+    );
+    await expect(projectCounts(inForma(mira), id)).resolves.toMatchObject({ links: 3 });
+    await expect(projectCounts(inForma(ana), id)).resolves.toMatchObject({ links: 2 });
+    await expect(
+      inScope(db, inForma(ana), (tx) => tx.projectLink.deleteMany({ where: { projectId: id } })),
+    ).resolves.toEqual({ count: 2 });
+    await expect(projectCounts(inForma(mira), id)).resolves.toMatchObject({ links: 1 });
+
+    await unrestricted((tx) =>
+      tx.page.updateMany({
+        where: { id: { in: [pageId, hidden] } },
+        data: { trashedAt: daysAgo(1) },
+      }),
+    );
+    await expect(projectCounts(inForma(mira), id)).resolves.toMatchObject({ links: 0 });
+  });
+
+  it("cannot be written into another workspace, and names whoever changed it", async () => {
+    const { id } = await project(inForma(ana));
+    for (const work of [
+      (tx: Transaction) =>
+        tx.project.createMany({
+          data: { workspaceId: juniper, id: randomUUID(), name: "Taken", status: "backlog" },
+        }),
+      (tx: Transaction) => tx.milestone.createMany({ data: milestoneOf(juniper, secretProject) }),
+      (tx: Transaction) => tx.projectLink.createMany({ data: webOf(juniper, secretProject) }),
+      (tx: Transaction) =>
+        tx.workEvent.createMany({ data: projectEvent(juniper, secretProject, mira) }),
+      (tx: Transaction) => tx.workEvent.createMany({ data: projectEvent(forma, id, ana) }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/row-level security/u);
+    }
+    await expect(inScope(db, inForma(mira), (tx) => tx.project.deleteMany())).rejects.toThrow(
+      /permission denied/u,
+    );
+  });
+
+  it("has one home, and links a page or an address with a title", async () => {
+    const { id, pageId } = await project(inForma(mira));
+    const [other, spare] = [await project(inForma(mira)), await page(inForma(mira))];
+    const link = (data: object) =>
+      inScope(db, inForma(mira), (tx) =>
+        tx.projectLink.createMany({
+          data: { workspaceId: forma, projectId: id, isHome: false, ...data },
+        }),
+      );
+    await expect(link({ isHome: true, pageId: spare })).rejects.toThrow(/[Uu]nique/u);
+    await expect(link({ pageId })).rejects.toThrow(/[Uu]nique/u);
+    await expect(link(webOf(forma, id))).rejects.toThrow(/[Uu]nique/u);
+    await inScope(db, inForma(mira), (tx) =>
+      tx.projectLink.deleteMany({ where: { projectId: other.id, isHome: true } }),
+    );
+    await expect(link({ projectId: other.id, isHome: true, pageId })).rejects.toThrow(/[Uu]nique/u);
+    for (const wrong of [
+      {},
+      { title: "Nowhere" },
+      { url: "https://example.com" },
+      { pageId: spare, title: "Kept" },
+      { isHome: true, url: "https://example.com", title: "Home" },
+    ]) {
+      await expect(link({ projectId: other.id, ...wrong })).rejects.toThrow(/project_link_target/u);
+    }
+  });
+
+  it("gives an issue only its own milestones, and leaves it when one is deleted", async () => {
+    const [mobile, web] = [await project(inForma(mira)), await project(inForma(mira))];
+    const id = await issue(inForma(mira));
+    await expect(assign(id, mobile.id, web.milestoneId)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    await expect(assign(id, null, mobile.milestoneId)).rejects.toThrow(/issue_milestone/u);
+    await expect(assign(id, secretProject, null)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    await assign(id, mobile.id, mobile.milestoneId);
+    // Nobody sees the issue any more, and nobody could change it.
+    await trashIssue(id, 30.01);
+    const { changedXid: before } = await projectOf(id);
+    await inScope(db, inForma(ana), (tx) =>
+      tx.milestone.deleteMany({ where: { id: mobile.milestoneId } }),
+    );
+    const { changedXid, ...now } = await projectOf(id);
+    expect(now).toEqual({ projectId: mobile.id, milestoneId: null });
+    expect(changedXid).toBeGreaterThan(before);
+  });
+
+  it("disappears 30 days after it went to Trash, and leaves its issues and its page", async () => {
+    const [old, recent] = [await project(inForma(mira)), await project(inForma(mira))];
+    const [first, trashed, other] = [
+      await issue(inForma(mira)),
+      await issue(inForma(mira)),
+      await issue(inForma(mira)),
+    ];
+    await assign(first, old.id, old.milestoneId);
+    await assign(trashed, old.id, null);
+    await assign(other, recent.id, recent.milestoneId);
+    await trashIssue(trashed, 1);
+    await trashProject(old.id, 30.01);
+    await trashProject(recent.id, 29.99);
+    await expect(projectCounts(inForma(mira), old.id)).resolves.toEqual(none);
+    await expect(projectCounts(inForma(mira), recent.id)).resolves.toEqual(all);
+    const untouched = await projectOf(other);
+
+    // Someone who writes holds the workspace. The purge does not wait for them, or they for it.
+    await inScope(db, inForma(mira), async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${forma}::uuid FOR SHARE`;
+      await db.$queryRaw`SELECT purge_expired_projects()::text`;
+    });
+    await expect(projectOf(first)).resolves.toMatchObject({ projectId: old.id });
+
+    await db.$queryRaw`SELECT purge_expired_projects()::text`;
+    for (const id of [first, trashed]) {
+      await expect(projectOf(id)).resolves.toMatchObject({ projectId: null, milestoneId: null });
+    }
+    await expect(projectOf(other)).resolves.toEqual(untouched);
+    await expect(projectCounts(inForma(mira), recent.id)).resolves.toEqual(all);
+    await expect(unrestricted((tx) => tx.page.count({ where: { id: old.pageId } }))).resolves.toBe(
+      1,
+    );
+    await expect(unrestricted((tx) => tx.project.count({ where: { id: old.id } }))).resolves.toBe(
+      0,
+    );
+  });
+
+  it("goes with its workspace, in one statement", async () => {
+    const gone = await workspace(mira);
+    const scope = { userId: mira, workspaceId: gone };
+    const { id, milestoneId } = await project(scope);
+    await assign(await issue(scope), id, milestoneId, scope);
+    await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
+    await expect(unrestricted((tx) => tx.project.count({ where: { id } }))).resolves.toBe(0);
+  });
+});
 
 const labelCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
   inScope(db, scope, async (tx) => [
