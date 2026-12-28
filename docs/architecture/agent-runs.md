@@ -124,6 +124,7 @@ In an Only me thread, a [turn on a device](README.md#turns-on-a-device) can take
 | The worker crashes before the device hears a result | The result is saved, so the next turn has it from the start                                   |
 | The device is away for a minute                     | The run waits [without a worker](README.md#when-the-device-is-away) until the device reports  |
 | The plan refuses, and then the worker crashes       | The next worker reads the refusal and pauses. It asks for nothing more, also not for a task   |
+| The worker dies while it has the run locked         | What the device said waits, and is confirmed once the lock is gone                            |
 | Stop, or another worker takes the run               | The runner stops the coding tool. A step that comes later is refused                          |
 | A person writes during a turn                       | The next request begins another turn with the message                                         |
 | The worker crashes while an agent looks back        | The next worker begins it again, unless it had saved its lesson or something new came         |

@@ -7,9 +7,18 @@ import { beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeDesk } from "./claude.ts";
-import { calls, crashDesk, page, titlesOf } from "./crash-desk.ts";
+import { addCheckpoint, calls, crashDesk, page, titlesOf } from "./crash-desk.ts";
 import { bareDesk, heardSecondsAgo, listen, stepOf, untilWaits } from "./devices.ts";
-import { modelServer, person, read, say, stored, unrestricted, untilRun } from "./harness.ts";
+import {
+  modelServer,
+  person,
+  read,
+  say,
+  stored,
+  unrestricted,
+  untilRun,
+  untilWants,
+} from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
@@ -34,7 +43,7 @@ it.each([true, false])(
     const target = await it.ask("Hello");
     const { say: tell } = await it.line.begin();
     await vi.waitFor(async () => expect(await claimOf(target)).toBe(1));
-    worker.freeze();
+    await worker.freezeAtRest();
     tell(2, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver });
     await it.line.next("ack");
     await worker.end("SIGKILL");
@@ -43,6 +52,46 @@ it.each([true, false])(
     expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
     expect(await claimOf(target)).toBe(2);
     expect(it.line.heard.filter(({ type }) => type === "begin")).toEqual([]);
+  },
+);
+
+it(
+  "hears that the plan was used up also when the worker dies with the run locked",
+  { timeout: 90_000 },
+  async () => {
+    const { origin } = await listen();
+    const { mira, line, ask } = await bareDesk(origin);
+    const worker = await startWorkerProcess();
+    const target = await ask("Hello");
+    const { say: tell } = await line.begin();
+    onTestFinished(async () => {
+      await unrestricted((tx) => tx.$executeRaw`DROP FUNCTION checkpoint() CASCADE`);
+    });
+    await unrestricted(async (tx) => {
+      await addCheckpoint(tx);
+      await tx.$executeRawUnsafe(
+        `CREATE TRIGGER checkpoint BEFORE UPDATE OF draft ON run FOR EACH ROW
+          WHEN (NEW.conversation_id = '${target.conversationId}' AND NEW.claim = 1) EXECUTE FUNCTION checkpoint()`,
+      );
+    });
+    await unrestricted(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(4720)`;
+        await untilWants(tx, /UPDATE "public"\."run" SET "draft"/u);
+        worker.freeze();
+        tell(2, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: true });
+        await untilWants(tx, /add_turn_part/u);
+        // Nothing is confirmed before it is saved.
+        expect(line.heard.filter(({ type }) => type === "ack")).toEqual([]);
+        await worker.end("SIGKILL");
+      },
+      { timeout: 60_000 },
+    );
+    await line.next("ack");
+    await startWorkerProcess();
+    const { run } = await untilRun(mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
+    expect(line.heard.filter(({ type }) => type === "begin")).toEqual([]);
   },
 );
 
@@ -59,7 +108,7 @@ it(
     caller.say(2, stepOf("", { callId: "a", tool: "delegate", input: { tasks } }));
     await line.next("result");
     const task = await line.begin();
-    worker.freeze();
+    await worker.freezeAtRest();
     task.say(2, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false });
     await line.next("ack");
     await worker.end("SIGKILL");
@@ -85,7 +134,7 @@ it(
     const frozen = await startWorkerProcess();
     const target = await it.ask("Hello");
     await it.line.begin();
-    frozen.freeze();
+    await frozen.freezeAtRest();
     await it.line.hangUp();
     await heardSecondsAgo(it.deviceId, 61);
     await startWorkerProcess();
