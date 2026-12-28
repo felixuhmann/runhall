@@ -190,7 +190,7 @@ describe("a link to an issue", () => {
 
   it("comes from an address in this workspace, and from nothing else", () => {
     const here = { origin: "https://run.example", pathname: "/w/forma/brain/1" };
-    for (const text of ["12", "12?view=all", "12/#comment"]) {
+    for (const text of ["12", "12?view=all", "12/#comment", "12/"]) {
       expect(pastedIssue(` https://run.example/w/forma/issues/${text}\n`, here)).toBe(12);
     }
     for (const text of [

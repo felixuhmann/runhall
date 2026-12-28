@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { commentsIn, toTyped } from "@/lib/comments";
+import { commentsIn, toTyped, withAddresses } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { formatAgo, formatInstant } from "@/lib/messages";
 import { peopleQuery, useIssueChange } from "@/lib/queries";
@@ -84,13 +84,15 @@ export function Box({
     );
   }
   // Two people with one name are written differently, which only the list can tell.
-  return people.isPending ? (
-    <Loading />
-  ) : (
+  if (people.isPending) {
+    return <Loading />;
+  }
+  const { text, mentions } = toTyped(comment, people.data?.members ?? []);
+  return (
     <CommentBox
       {...shared}
       isFocused
-      start={{ id, ...toTyped(comment, people.data?.members ?? []) }}
+      start={{ id, text: withAddresses(text, workspace.id, location), mentions }}
       label="Your comment"
       icon={Save}
       action="Save"

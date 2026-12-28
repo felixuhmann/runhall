@@ -1,6 +1,9 @@
 import { replaceMentions } from "@company/shared";
 import type { Issue, IssueComment } from "@company/shared";
+import { issuePath, linkedIssue, pastedIssue } from "./issues.ts";
 import { formDraft } from "./leaving.ts";
+import { linkedPageId, pagePath, pastedPage } from "./pages.ts";
+import type { Here } from "./pages.ts";
 
 export interface Named {
   userId: string;
@@ -109,6 +112,27 @@ export function toTyped(
   const words = new Map(mentions.map((it) => [it.userId, it.words]));
   return { text: replaceMentions(body ?? "", (userId) => words.get(userId) ?? ""), mentions };
 }
+
+/**
+ * Each address of an issue or a page of this workspace as a link that says what it is called now.
+ * One in code stays as it is.
+ */
+export const withLinks = (text: string, here: Here): string =>
+  text.replaceAll(/(?<![`<])https?:\/\/[^\s()<>`]*[^\s!"'()*,.:;<>?_`]/gu, (address) => {
+    const [number, pageId] = [pastedIssue(address, here), pastedPage(address, here)];
+    return number ? `<issue:${number}>` : pageId ? `<page:${pageId}>` : address;
+  });
+
+/** The same links as addresses, for a box without them. */
+export const withAddresses = (text: string, workspaceId: string, { origin }: Here): string =>
+  text.replaceAll(/<((?:issue|page):[^\s<>]+)>/gu, (written, link: string) => {
+    const [number, pageId] = [linkedIssue(link), linkedPageId(link)];
+    return number
+      ? origin + issuePath(workspaceId, number)
+      : pageId
+        ? origin + pagePath(workspaceId, pageId)
+        : written;
+  });
 
 export const commentsIn = ({ activity }: Pick<Issue, "activity">): Array<IssueComment> =>
   activity.flatMap((line) => (line.kind === "comment" ? [line, ...line.replies] : []));

@@ -6,6 +6,8 @@ import type {
   IssueStatus,
   IssueSummary,
 } from "@company/shared";
+import { addressIn } from "./pages.ts";
+import type { Here } from "./pages.ts";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 
 export const NOBODY = "No assignee";
@@ -42,13 +44,8 @@ export const linkedIssue = (address: string) => {
 };
 
 /** The number when the whole text is the address of an issue in the workspace that is open. */
-export function pastedIssue(text: string, here: Pick<Location, "origin" | "pathname">) {
-  const [workspace = ""] = /^\/w\/[^/]+/u.exec(here.pathname) ?? [];
-  const [address, digits] = /^\S+\/issues\/([1-9]\d{0,8})\/?(?:[?#]\S*)?$/u.exec(text.trim()) ?? [];
-  return address?.startsWith(`${here.origin}${workspace}/issues/${digits}`)
-    ? Number(digits)
-    : undefined;
-}
+export const pastedIssue = (text: string, here: Here) =>
+  linkedIssue(`issue:${addressIn("issues", text, here)}`);
 
 const STATUSES: ReadonlyArray<IssueStatus> = [
   "in_review",
