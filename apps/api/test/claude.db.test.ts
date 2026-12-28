@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
-import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { claude } from "../../runner/src/claude.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
@@ -443,36 +443,40 @@ describe.concurrent("the session of a thread", { timeout: 120_000 }, () => {
   });
 });
 
-it("waits longer than a minute for one of Runhall’s tools", { timeout: 150_000 }, async () => {
-  const home = await mkdtemp(resolve(tmpdir(), "runhall-claude-"));
-  const script: Array<Answer> = [{ calls: [search("zebra")] }, text("Ready.")];
-  const api = await startAnthropic(() => script.shift() ?? {});
-  onTestFinished(async () => {
-    api.stop();
-    await rm(home, { recursive: true, force: true, maxRetries: 5 });
-  });
-  const steps: Array<string> = [];
-  await claude(await claudeHost(home, api.url), home).run(
-    {
-      conversationId: randomUUID(),
-      harness: "claude",
-      model: "sonnet",
-      instructions: "",
-      prompt: [{ role: "user", content: [{ type: "text", text: "Hello" }] }],
-      tools: [
-        { name: "search_pages", description: "Finds pages", inputSchema: { type: "object" } },
-      ],
-      resume: null,
-    },
-    {
-      signal: new AbortController().signal,
-      draft: () => undefined,
-      did: () => undefined,
-      ask: () => Promise.reject(new Error("It asks nothing")),
-      step: ({ text: said }) => steps.push(said),
-      result: () => sleep(65_000, { type: "text", value: "After a while" }),
-    },
-  );
-  expect(steps).toEqual(["", "Ready."]);
-  expect(JSON.stringify(api.asked[1]?.messages)).toContain("After a while");
-});
+it.concurrent(
+  "waits longer than a minute for one of Runhall’s tools",
+  { timeout: 150_000 },
+  async ({ onTestFinished }) => {
+    const home = await mkdtemp(resolve(tmpdir(), "runhall-claude-"));
+    const script: Array<Answer> = [{ calls: [search("zebra")] }, text("Ready.")];
+    const api = await startAnthropic(() => script.shift() ?? {});
+    onTestFinished(async () => {
+      api.stop();
+      await rm(home, { recursive: true, force: true, maxRetries: 5 });
+    });
+    const steps: Array<string> = [];
+    await claude(await claudeHost(home, api.url), home).run(
+      {
+        conversationId: randomUUID(),
+        harness: "claude",
+        model: "sonnet",
+        instructions: "",
+        prompt: [{ role: "user", content: [{ type: "text", text: "Hello" }] }],
+        tools: [
+          { name: "search_pages", description: "Finds pages", inputSchema: { type: "object" } },
+        ],
+        resume: null,
+      },
+      {
+        signal: new AbortController().signal,
+        draft: () => undefined,
+        did: () => undefined,
+        ask: () => Promise.reject(new Error("It asks nothing")),
+        step: ({ text: said }) => steps.push(said),
+        result: () => sleep(65_000, { type: "text", value: "After a while" }),
+      },
+    );
+    expect(steps).toEqual(["", "Ready."]);
+    expect(JSON.stringify(api.asked[1]?.messages)).toContain("After a while");
+  },
+);
