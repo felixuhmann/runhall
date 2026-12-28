@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { endpoints, modelKey } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -245,7 +245,9 @@ describe.concurrent("a thread whose model was removed", () => {
     expect(answers).toContainEqual(problem(409, "changed_elsewhere"));
     expect(answers.filter(([status]) => status === 200)).toHaveLength(1);
     const { model, events } = await untilRun(alex, target, "complete");
-    const winner = picks.findIndex(({ connectionId }) => connectionId === model?.connectionId);
+    const winner = picks.findIndex(
+      (picked) => model !== null && modelKey(picked) === modelKey(model),
+    );
     expect(events.flatMap((event) => ("text" in event ? [event.text] : []))).toContain(
       `Window ${winner}`,
     );

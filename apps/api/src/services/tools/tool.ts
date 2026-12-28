@@ -28,6 +28,8 @@ export interface RunContext {
   serverAccess: ServerAccess;
   signal: AbortSignal;
   readsPictures: boolean;
+  /** Whether the thread runs on a device of its person. */
+  onDevice: boolean;
 }
 
 export interface Call extends RunContext {
@@ -147,6 +149,8 @@ interface Definition<Input> {
 }
 
 const always: Offered = () => true;
+/** What another agent does for a thread on a device would cost the workspace. */
+export const startsOthers: Offered = ({ onDevice }) => !onDevice;
 
 export const unavailable = "This tool is unavailable. Nothing changed.";
 const refused: Write = {

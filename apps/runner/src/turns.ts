@@ -1,0 +1,218 @@
+import { DEVICE_MESSAGE_LIMIT, STEP_LIMIT, turnPart } from "@company/shared";
+import type { FromDevice, ToDevice, TurnBegin, TurnPart, TurnResult } from "@company/shared";
+import { isHarnessFailure } from "./harness.ts";
+import type { Harness, HarnessFailure } from "./harness.ts";
+
+/** How often Runhall hears what the model has written so far. */
+const DRAFT_MS = 400;
+/** The rest of the message around a part. */
+const ENVELOPE = 1000;
+
+type Send = (message: FromDevice) => void;
+type Output = TurnResult["output"];
+
+/** The result of a call, which can come before the harness asks for it. */
+function newAnswer() {
+  const answer = Promise.withResolvers<Output>();
+  // Nobody may ask for it before the turn is over.
+  answer.promise.catch(() => undefined);
+  return answer;
+}
+
+interface Turn {
+  id: string;
+  begin: TurnBegin;
+  /** The number of its last part, and those that Runhall has not confirmed. */
+  sent: number;
+  waiting: Map<number, TurnPart>;
+  /** The number of the last result. */
+  heard: number;
+  results: Map<string, ReturnType<typeof newAnswer>>;
+  draft: { text: string; timer: NodeJS.Timeout } | null;
+  /** Nothing more comes from the harness. The turn stays until Runhall has everything. */
+  isOver: boolean;
+  stop: AbortController;
+}
+
+/**
+ * The turns that this computer works on. They outlast a connection: whatever Runhall has not
+ * confirmed goes out again over the next one.
+ */
+export function openTurns(
+  harnesses: Array<Harness>,
+  { say, stayAwake }: { say: (line: string) => void; stayAwake: () => () => void },
+) {
+  const turns = new Map<string, Turn>();
+  let send: Send | null = null;
+  let sleep: (() => void) | null = null;
+
+  function lookAfterSleep() {
+    const isBusy = [...turns.values()].some(({ isOver }) => !isOver);
+    if (isBusy) {
+      sleep ??= stayAwake();
+    } else {
+      sleep?.();
+      sleep = null;
+    }
+  }
+
+  const resultOf = ({ results }: Turn, callId: string) => {
+    const answer = results.get(callId) ?? newAnswer();
+    results.set(callId, answer);
+    return answer;
+  };
+
+  /** Ends the work of the harness. */
+  function finish(turn: Turn) {
+    if (turn.isOver) {
+      return;
+    }
+    turn.isOver = true;
+    clearTimeout(turn.draft?.timer);
+    turn.stop.abort();
+    for (const { reject } of turn.results.values()) {
+      reject(new Error("The turn is over"));
+    }
+    lookAfterSleep();
+  }
+
+  function add(turn: Turn, part: TurnPart) {
+    clearTimeout(turn.draft?.timer);
+    turn.draft = null;
+    turn.sent += 1;
+    turn.waiting.set(turn.sent, part);
+    send?.({ type: "part", turnId: turn.id, number: turn.sent, part });
+  }
+
+  function fail(turn: Turn, reason: HarnessFailure["reason"]) {
+    if (!turn.isOver) {
+      add(turn, { kind: "failed", reason });
+      finish(turn);
+    }
+  }
+
+  async function start(turn: Turn) {
+    const { begin, id, stop } = turn;
+    const harness = harnesses.find(({ name }) => name === begin.harness);
+    try {
+      await harness?.run(begin, {
+        signal: stop.signal,
+        result: (callId) =>
+          turn.isOver
+            ? Promise.reject(new Error("The turn is over"))
+            : resultOf(turn, callId).promise,
+        draft: (text) => {
+          if (turn.isOver || text.length > STEP_LIMIT) {
+            return;
+          }
+          if (turn.draft) {
+            turn.draft.text = text;
+            return;
+          }
+          const draft = {
+            text,
+            timer: setTimeout(() => {
+              turn.draft = null;
+              send?.({ type: "draft", turnId: id, number: turn.sent + 1, text: draft.text });
+            }, DRAFT_MS),
+          };
+          turn.draft = draft;
+        },
+        step: (step) => {
+          if (turn.isOver) {
+            return;
+          }
+          const { data: part } = turnPart.safeParse({ kind: "step", ...step });
+          if (!part || Buffer.byteLength(JSON.stringify(part)) > DEVICE_MESSAGE_LIMIT - ENVELOPE) {
+            say("An answer was too large for Runhall.");
+            fail(turn, "failed");
+            return;
+          }
+          add(turn, part);
+          if (step.isLast) {
+            finish(turn);
+          }
+        },
+      });
+      // A harness that ended without its last step has lost something on the way.
+      fail(turn, "retry");
+    } catch (error) {
+      if (!turn.isOver) {
+        say("A turn failed. " + (error instanceof Error ? error.message : ""));
+        fail(turn, isHarnessFailure(error) ? error.reason : "retry");
+      }
+    }
+  }
+
+  return {
+    /** Runhall listens on a new connection. It first hears which turns are still here. */
+    connected: async (to: Send) => {
+      send = to;
+      to({
+        type: "resume",
+        turns: [...turns.values()].map(({ id, heard }) => ({ turnId: id, heard })),
+      });
+      for (const { id, waiting } of turns.values()) {
+        for (const [number, part] of waiting) {
+          to({ type: "part", turnId: id, number, part });
+        }
+      }
+      const offers = await Promise.all(
+        harnesses.map((harness) => harness.report().catch(() => null)),
+      );
+      // Another connection has begun meanwhile, and reports for itself.
+      if (send === to) {
+        to({ type: "report", harnesses: offers.filter((offer) => offer !== null) });
+      }
+    },
+
+    disconnected: () => {
+      send = null;
+    },
+
+    take: (message: Exclude<ToDevice, { type: "ping" }>) => {
+      const { turnId } = message;
+      const turn = turns.get(turnId);
+      if (message.type === "begin" && !turn) {
+        const begun: Turn = {
+          id: turnId,
+          begin: message.begin,
+          sent: 0,
+          waiting: new Map(),
+          heard: 0,
+          results: new Map(),
+          draft: null,
+          isOver: false,
+          stop: new AbortController(),
+        };
+        turns.set(turnId, begun);
+        add(begun, { kind: "begun" });
+        lookAfterSleep();
+      }
+      if (!turn) {
+        return;
+      }
+      if (message.type === "ack") {
+        // Only now, because a turn that Runhall sends again must not have cost anything.
+        if (turn.waiting.delete(message.number) && message.number === 1) {
+          void start(turn);
+        }
+      } else if (message.type === "result" && message.number > turn.heard) {
+        turn.heard = message.number;
+        resultOf(turn, message.result.callId).resolve(message.result.output);
+      } else if (message.type === "stop") {
+        finish(turn);
+        turns.delete(turnId);
+      }
+    },
+
+    /** The runner stops, and everything it runs with it. */
+    end: () => {
+      for (const turn of turns.values()) {
+        finish(turn);
+      }
+      turns.clear();
+    },
+  };
+}
+export type Turns = ReturnType<typeof openTurns>;

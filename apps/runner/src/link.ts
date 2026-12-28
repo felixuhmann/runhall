@@ -2,15 +2,16 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   DEVICE_CLOSED,
   DEVICE_HEADER,
+  DEVICE_MESSAGE_LIMIT,
   DEVICE_PING_SECONDS,
   endpoints,
   RUNNER_VERSION_HEADER,
-  SOCKET_MESSAGE_LIMIT,
   toDevice,
 } from "@company/shared";
 import type { FromDevice, ToDevice } from "@company/shared";
 import { WebSocket } from "ws";
 import type { StoredDevice } from "./folder.ts";
+import type { Turns } from "./turns.ts";
 
 /** Why the runner stops. After anything else it connects again. */
 export type End = { kind: "gone" | "replaced" } | { kind: "outdated"; version: string };
@@ -38,17 +39,18 @@ function read(data: string): ToDevice | undefined {
 function once(
   { origin, key }: StoredDevice,
   version: string,
-  signal: AbortSignal,
+  { signal, turns }: { signal: AbortSignal; turns: Turns },
   onOnline: () => void,
 ): Promise<End | null> {
   return new Promise((resolve) => {
     const socket = new WebSocket(origin.replace(/^http/u, "ws") + endpoints.deviceConnection.path, {
       headers: { authorization: "Bearer " + key, [RUNNER_VERSION_HEADER]: version },
       handshakeTimeout: 15_000,
-      maxPayload: SOCKET_MESSAGE_LIMIT,
+      maxPayload: DEVICE_MESSAGE_LIMIT,
       perMessageDeflate: false,
     });
     let end: End | null = null;
+    let isOnline = false;
     let silence: NodeJS.Timeout | undefined;
     const stop = () => {
       socket.terminate();
@@ -57,16 +59,31 @@ function once(
       clearTimeout(silence);
       silence = setTimeout(stop, 3 * DEVICE_PING_SECONDS * 1000);
     };
+    const send = (message: FromDevice) => {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(message));
+      }
+    };
     signal.addEventListener("abort", stop, { once: true });
     socket.on("open", listen);
     socket.on("message", (data: Buffer, isBinary) => {
-      if (isBinary || !read(data.toString())) {
+      const message = isBinary ? undefined : read(data.toString());
+      if (!message) {
         stop();
         return;
       }
       listen();
-      onOnline();
-      socket.send(JSON.stringify({ type: "pong" } satisfies FromDevice));
+      if (message.type !== "ping") {
+        turns.take(message);
+        return;
+      }
+      send({ type: "pong" });
+      // Runhall hears nothing before its first ping.
+      if (!isOnline) {
+        isOnline = true;
+        onOnline();
+        void turns.connected(send);
+      }
     });
     socket.on("unexpected-response", (_, { statusCode, headers }) => {
       end = endIn(statusCode, headers);
@@ -77,6 +94,7 @@ function once(
     socket.on("close", (code) => {
       clearTimeout(silence);
       signal.removeEventListener("abort", stop);
+      turns.disconnected();
       resolve(
         code === DEVICE_CLOSED.gone
           ? { kind: "gone" }
@@ -96,15 +114,13 @@ export const waitAfter = (failures: number, chance = Math.random()) =>
 export async function stayConnected(
   device: StoredDevice,
   version: string,
-  { say, signal }: { say: (line: string) => void; signal: AbortSignal },
+  { say, signal, turns }: { say: (line: string) => void; signal: AbortSignal; turns: Turns },
 ): Promise<End | null> {
   let failures = 0;
   while (!signal.aborted) {
     let isOnline = false;
-    const end = await once(device, version, signal, () => {
-      if (!isOnline) {
-        say("Online");
-      }
+    const end = await once(device, version, { signal, turns }, () => {
+      say("Online");
       isOnline = true;
     });
     if (end) {

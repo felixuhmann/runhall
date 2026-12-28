@@ -6,6 +6,7 @@ import { giveComputer } from "./control-server.ts";
 import {
   askNew,
   modelServer,
+  providerModel,
   requestsAbout,
   setBudget,
   setPersonBudget,
@@ -147,8 +148,7 @@ it("says why there is no draft when the model or the budget is gone", async () =
     problem: usedUpBy(owner),
   });
   await setPersonBudget(owner, workspaceId, owner, null);
-  const { connectionId, model: name } = (await owner.ask(endpoints.conversation, take, null))
-    .model ?? { connectionId: "", model: "" };
+  const { connectionId, model: name } = await providerModel(owner, take);
   await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
   await owner.ask(endpoints.retryDraft, take, null);
   await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({

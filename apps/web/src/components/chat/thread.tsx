@@ -1,12 +1,12 @@
 import { endpoints, isUnderWay, mayChangeModel } from "@company/shared";
-import type { Conversation, PickedModel, Task } from "@company/shared";
+import type { Conversation, Task, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ComputerPanel, ComputerSpace } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
-import { ModelName, ModelPicker } from "@/components/chat/model-picker";
+import { ModelName, ModelPicker, sourcesOf } from "@/components/chat/model-picker";
 import { WaitingRequests } from "@/components/chat/waiting-requests";
 import { SendFailed } from "@/components/chat/send-failed";
 import {
@@ -61,8 +61,9 @@ export function Thread({
       : undefined;
   const agentId = agent.id;
   const choices = useQuery(modelChoicesQuery(workspace.id));
-  const isNoneLeft = choices.data?.endpoints.length === 0;
-  const [picked, setPicked] = useState<PickedModel | null>(null);
+  const sources = choices.data && sourcesOf(choices.data, conversation.shared);
+  const isNoneLeft = sources?.length === 0;
+  const [picked, setPicked] = useState<ThreadModel | null>(null);
   const mayPick = !conversation.model || mayChangeModel(run.reason);
   const say = useSay(workspace.id, conversationId, mayPick ? picked : null, () => {
     setPicked(null);
@@ -161,11 +162,12 @@ export function Thread({
                     ? `Write to ${agent.name}, or use @ for an agent or teammate`
                     : `Write to ${agent.name}`,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
-              model: !choices.data ? null : conversation.model && !mayPick ? (
-                <ModelName choices={choices.data} value={conversation.model} />
+              model: !sources ? null : conversation.model && !mayPick ? (
+                <ModelName sources={sources} value={conversation.model} />
               ) : (
                 <ModelPicker
-                  choices={choices.data}
+                  sources={sources}
+                  preferred={choices.data.default}
                   value={picked ?? conversation.model}
                   onOpen={() => void choices.refetch()}
                   onChange={setPicked}

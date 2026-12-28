@@ -62,6 +62,7 @@ export const options = {
   privateModelOrigins: [modelServer.origin],
   gitHubMirror: gitHub.origin,
   testToolOrigins: [modelServer.origin],
+  harnesses: ["scripted" as const],
   answerDelay: 0,
   runner,
   // Nothing of it is there. Tests of computers bring their own.
@@ -377,13 +378,22 @@ export async function replaceModel(
   options: Parameters<typeof pickModel>[3] = {},
 ) {
   const { workspaceId } = target;
-  const old = (await read(asker, target)).model;
+  const { model: old } = await read(asker, target);
   const picked = await pickModel(owner, workspaceId, model, options);
-  if (old) {
+  if (old && "connectionId" in old) {
     const { connectionId, model: name } = old;
     await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
   }
   return picked;
+}
+
+/** The model of the workspace that a thread runs on. */
+export async function providerModel(asker: Person, target: Target): Promise<PickedModel> {
+  const { model } = await read(asker, target);
+  if (!model || "deviceId" in model) {
+    throw new Error("This thread has no model of the workspace");
+  }
+  return model;
 }
 
 const helpers = new Map<string, Promise<string>>();

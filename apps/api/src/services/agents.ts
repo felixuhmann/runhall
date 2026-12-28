@@ -91,6 +91,7 @@ async function toAgent({ records }: Records, row: AgentRow, actor: Actor): Promi
     learns: row.learns,
     newest: toVersion(row.newest),
     yours: yours ? toVersion(yours) : null,
+    lastPicked: yours ? await records.runs.lastPicked(row.id, actor.id) : null,
     shares: summary.canEdit
       ? row.shares
           .map(({ userId, member, taken }) => ({

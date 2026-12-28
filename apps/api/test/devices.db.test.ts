@@ -2,8 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   DEVICE_CODE_TRIES,
@@ -12,23 +11,15 @@ import {
   RUNNER_VERSION_HEADER,
   runnerFile,
 } from "@company/shared";
-import { serve } from "@hono/node-server";
-import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import { connect as connectComputer } from "../../runner/src/connect.ts";
-import type { Host } from "../../runner/src/host.ts";
-import { run } from "../../runner/src/run.ts";
-import { createApp } from "../src/controllers/app.ts";
-import type { AppOptions } from "../src/controllers/app.ts";
-import { screenServer } from "../src/controllers/screen-server.ts";
 import { hashToken } from "../src/domain/token.ts";
 import {
   browser,
   env,
   found,
   join,
-  options,
   outcome,
   person,
   problem,
@@ -37,115 +28,20 @@ import {
   untilBlocked,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
+import {
+  allow,
+  cleanups,
+  computer,
+  heardSecondsAgo,
+  keyOf,
+  listen,
+  listOf,
+  startDevice,
+  untilOnline,
+} from "./devices.ts";
 import { runner } from "./runner.ts";
 
-/** Tests run at once here, so what they started ends together. */
-const cleanups: Array<() => Promise<void> | void> = [];
-afterAll(async () => {
-  await Promise.all(cleanups.map((clean) => clean()));
-});
-
-/** An API with a port of its own. Any number of them share the database, as in a real installation. */
-async function listen(overrides: Partial<AppOptions> = {}, port = 0) {
-  const { app, endStreams, close } = createApp({ ...options, ...overrides });
-  const server = serve({
-    hostname: "127.0.0.1",
-    port,
-    fetch: app.fetch,
-    websocket: { server: screenServer() },
-  });
-  await once(server, "listening");
-  const address = z.object({ port: z.number() }).parse(server.address());
-  let stopped: Promise<void> | undefined;
-  const stop = () => {
-    stopped ??= (async () => {
-      endStreams();
-      server.close();
-      await close();
-    })();
-    return stopped;
-  };
-  cleanups.push(stop);
-  return { app, stop, port: address.port, origin: "http://127.0.0.1:" + address.port };
-}
 const api = await listen();
-
-/** A computer with a home folder of its own and a service manager that only writes down what it is told. */
-async function computer(origin = api.origin) {
-  const home = await mkdtemp(resolve(tmpdir(), "runhall-test-"));
-  const told: Array<string> = [];
-  const host: Host = {
-    platform: "macos",
-    home,
-    data: resolve(home, "data"),
-    uid: 501,
-    node: process.execPath,
-    path: "/usr/bin",
-    hasDesktop: false,
-    run: (command, args) => {
-      told.push([command, ...args].join(" "));
-      return Promise.resolve("");
-    },
-  };
-  const off = new AbortController();
-  cleanups.push(async () => {
-    off.abort();
-    await rm(home, { recursive: true, force: true });
-  });
-  const said: Array<string> = [];
-  const say = (line: string) => {
-    said.push(line);
-  };
-  const connected = connectComputer(host, {
-    origin,
-    name: "Sam’s MacBook",
-    program: runner.program,
-    opensBrowser: false,
-    say,
-    signal: off.signal,
-    pause: 20,
-  });
-  // Tests that care about the end wait for it themselves.
-  connected.catch(() => undefined);
-  const [requestId = "", code = ""] = await vi.waitFor(() => {
-    const found = /\/connect\/(\S+)\s+Code\s+(\S+)/u.exec(said.join("\n"));
-    if (!found) {
-      throw new Error("No code yet");
-    }
-    return found.slice(1);
-  });
-  return {
-    host,
-    told,
-    said,
-    requestId,
-    code,
-    connected,
-    folder: resolve(host.data, "devices", requestId),
-    /** What the service does. Resolves with the exit code. */
-    start: (version = runner.version, signal = off.signal) =>
-      run(host, resolve(host.data, "devices", requestId), version, { say, signal }),
-  };
-}
-type Computer = Awaited<ReturnType<typeof computer>>;
-
-const allow = (
-  who: Person,
-  workspaceId: string,
-  { requestId, code }: Pick<Computer, "requestId" | "code">,
-) => who.call(endpoints.allowDevice, { workspaceId }, { requestId, code, userId: who.id });
-
-const listOf = async (who: Person, workspaceId: string) =>
-  (await who.ask(endpoints.devices, { workspaceId }, null)).devices;
-
-const untilOnline = (who: Person, workspaceId: string, requestId: string, isOnline = true) =>
-  vi.waitFor(
-    async () => {
-      const devices = await listOf(who, workspaceId);
-      expect(devices.find(({ id }) => id === requestId)?.isOnline).toBe(isOnline);
-    },
-    { interval: 100 },
-  );
 
 async function team() {
   const [mira, ana, sam] = await Promise.all([person("Mira"), person("Ana"), person("Sam")]);
@@ -155,29 +51,12 @@ async function team() {
   return { mira, ana, sam, workspaceId };
 }
 
-/** A computer that Sam has allowed, with its runner at work. */
-async function device(sam: Person, workspaceId: string, origin?: string) {
-  const it = await computer(origin);
-  expect((await allow(sam, workspaceId, it)).status).toBe(200);
-  await it.connected;
-  const ended = it.start();
-  ended.catch(() => undefined);
-  await untilOnline(sam, workspaceId, it.requestId);
-  return { ...it, ended };
-}
+const device = (sam: Person, workspaceId: string, origin = api.origin) =>
+  startDevice(sam, workspaceId, { origin });
 
 const stored = (id: string) => unrestricted((tx) => tx.deviceRequest.findUnique({ where: { id } }));
 const noDevice = (id: string) =>
   unrestricted(async (tx) => expect(await tx.device.count({ where: { id } })).toBe(0));
-
-/** As if the database had last heard from it so long ago. */
-const heardSecondsAgo = (id: string, seconds: number) =>
-  unrestricted((tx) =>
-    tx.device.updateMany({
-      where: { id },
-      data: { seenAt: new Date(Date.now() - seconds * 1000) },
-    }),
-  );
 
 /** The connection of a device without its runner. */
 function dial(headers: Record<string, string>, path: string = endpoints.deviceConnection.path) {
@@ -198,10 +77,6 @@ async function refusal(socket: WebSocket) {
     .parse(await once(socket, "unexpected-response"));
   return response;
 }
-const keyOf = async ({ folder }: Computer) =>
-  z
-    .object({ key: z.string() })
-    .parse(JSON.parse(await readFile(resolve(folder, "device.json"), "utf8"))).key;
 const credentials = (key: string, version = runner.version) => ({
   authorization: "Bearer " + key,
   [RUNNER_VERSION_HEADER]: version,
@@ -235,7 +110,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("keeps the key in a file of this person and only its hash on the server", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     const key = await keyOf(it);
     expect((await stat(it.folder)).mode & 0o777).toBe(0o700);
     expect((await stat(resolve(it.folder, "device.json"))).mode & 0o777).toBe(0o600);
@@ -249,7 +124,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("refuses a link that is ten minutes old, and leaves nothing on the computer", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     const { requestId } = it;
     const { expiresAt } = (await stored(requestId))!;
     expect(expiresAt.getTime() - Date.now()).toBeGreaterThan(9 * 60_000);
@@ -266,7 +141,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("refuses a link that was used, also after its device is gone", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     const { requestId } = it;
     await allow(sam, workspaceId, it);
     expect((await sam.call(endpoints.deviceRequest, { requestId }, null)).status).toBe(404);
@@ -279,14 +154,14 @@ describe.concurrent("connecting a computer", () => {
 
   it("ends when its person does not allow it", async () => {
     const { sam } = await team();
-    const { requestId, connected } = await computer();
+    const { requestId, connected } = await computer(api.origin);
     await sam.ask(endpoints.refuseDevice, { requestId }, null);
     await expect(connected).rejects.toThrow("Not connected");
   });
 
   it("refuses the code of another computer, and the right one after five wrong ones", async () => {
     const { sam, workspaceId } = await team();
-    const [mine, other] = [await computer(), await computer()];
+    const [mine, other] = [await computer(api.origin), await computer(api.origin)];
     // A code of any other shape counts too.
     const wrong = [other.code, "", "K7PM", "0".repeat(1000), "ÄÖÜ"];
     for (const [tried, code] of wrong.entries()) {
@@ -305,7 +180,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("counts two wrong codes at once one after the other", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     const wrong = { ...it, code: "AAAA-AAAA" };
     for (let tried = 1; tried < DEVICE_CODE_TRIES; tried += 1) {
       await allow(sam, workspaceId, wrong);
@@ -328,7 +203,7 @@ describe.concurrent("connecting a computer", () => {
   it("spends no try for someone who is not in the workspace, or not who the page showed", async () => {
     const { mira, sam, workspaceId } = await team();
     const outsider = await person("Kim");
-    const it = await computer();
+    const it = await computer(api.origin);
     const wrong = { ...it, code: "AAAA-AAAA" };
     const foreign = await outcome(allow(outsider, workspaceId, wrong));
     expect(foreign).toEqual(problem(404, "not_found"));
@@ -348,7 +223,7 @@ describe.concurrent("connecting a computer", () => {
 
   it("looks at the time after it has waited for another try", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     const { requestId: id } = it;
     let late: Promise<unknown> | undefined;
     await unrestricted(async (tx) => {
@@ -368,7 +243,7 @@ describe.concurrent("connecting a computer", () => {
   it("makes one device when Allow is pressed twice at once", async () => {
     const { mira, sam, workspaceId } = await team();
     const elsewhere = await found(mira);
-    const it = await computer();
+    const it = await computer(api.origin);
     const answers = await Promise.all([
       allow(sam, workspaceId, it),
       allow(sam, workspaceId, it),
@@ -411,7 +286,7 @@ describe.concurrent("a connected computer", () => {
 
   it("removes itself at the next contact when it was off during Disconnect", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     await allow(sam, workspaceId, it);
     await it.connected;
     const { requestId: deviceId, folder, start } = it;
@@ -452,7 +327,7 @@ describe.concurrent("a connected computer", () => {
 
   it("stays online while it answers, and never comes back once its time ran out", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     await allow(sam, workspaceId, it);
     const { requestId: id } = it;
     const socket = dial(credentials(await keyOf(it)));
@@ -482,7 +357,7 @@ describe.concurrent("a connected computer", () => {
 
   it("is dropped after a message that nobody understands", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     await allow(sam, workspaceId, it);
     const socket = dial(credentials(await keyOf(it)));
     await once(socket, "message");
@@ -495,7 +370,7 @@ describe.concurrent("a connected computer", () => {
 
   it("gets the program of the API when it has another one, and only that one", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     await allow(sam, workspaceId, it);
     await it.connected;
     const program = resolve(it.folder, "runhall.mjs");
@@ -565,7 +440,7 @@ const asking = () => ({
 describe("what works without a session", () => {
   it("refuses a key that no device has, and takes one from nowhere else", async () => {
     const { sam, workspaceId } = await team();
-    const it = await computer();
+    const it = await computer(api.origin);
     await allow(sam, workspaceId, it);
     const key = await keyOf(it);
     const unknown = await refusal(dial(credentials("x".repeat(43))));

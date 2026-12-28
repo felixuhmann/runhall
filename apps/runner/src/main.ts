@@ -33,7 +33,7 @@ async function main(): Promise<number> {
   const host = thisHost();
   const program = await readFile(import.meta.filename);
   if (command === "run") {
-    return run(host, target, versionOf(program), { say, signal });
+    return run(host, target, versionOf(program), { say, signal, harnesses: [] });
   }
   const { foreground, name } = values;
   const origin = readOrigin(target);

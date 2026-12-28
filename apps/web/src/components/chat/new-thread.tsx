@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Agent, AskInput, PickedModel } from "@company/shared";
+import type { Agent, AskInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { AudiencePicker } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
-import { ModelPicker, offeredBy } from "@/components/chat/model-picker";
+import { ModelPicker, sourcesOf } from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useShell } from "@/hooks/use-shell";
@@ -35,11 +35,14 @@ export function NewThread({
   // The same for every try, so that sending again asks once.
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const choices = useQuery(modelChoicesQuery(workspace.id));
-  const [picked, setPicked] = useState<PickedModel | null>(null);
+  const [picked, setPicked] = useState<ThreadModel | null>(null);
   const isPublic = agent.access.kind === "public";
   const [isShared, setIsShared] = useState(true);
   const shared = isPublic && isShared;
-  const model = picked ?? agent.yours?.model ?? null;
+  const sources = choices.data && sourcesOf(choices.data, shared);
+  // One that was picked on a device stays behind when the thread becomes a shared one.
+  const kept = shared && picked && "deviceId" in picked ? null : picked;
+  const model = kept ?? (shared ? null : agent.lastPicked) ?? agent.yours?.model ?? null;
   const ask = useMutation({
     mutationFn: (input: AskInput) =>
       call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),
@@ -70,9 +73,10 @@ export function NewThread({
         agentId,
         shared,
         placeholder,
-        model: choices.data ? (
+        model: sources ? (
           <ModelPicker
-            choices={choices.data}
+            sources={sources}
+            preferred={choices.data.default}
             value={model}
             onOpen={() => void choices.refetch()}
             onChange={setPicked}
@@ -83,11 +87,11 @@ export function NewThread({
         ) : null,
       }}
       error={
-        !model && choices.data ? (
+        !model && sources ? (
           <Alert>
             <TriangleAlert />
             <AlertDescription className="wrap-anywhere">
-              {offeredBy(choices.data).length > 0 ? (
+              {sources.length > 0 ? (
                 `${agent.name} has no model of its own. Pick one for this thread.${agent.canEdit ? " Its settings hold the one for every new thread." : ""}`
               ) : (
                 <NoModels />

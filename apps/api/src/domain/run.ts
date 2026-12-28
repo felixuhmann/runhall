@@ -1,11 +1,19 @@
-import { awaitedCommand, lesson, pauseReason, threadFile, undoneLesson } from "@company/shared";
+import {
+  awaitedCommand,
+  harnessName,
+  lesson,
+  modelKey,
+  pauseReason,
+  threadFile,
+  undoneLesson,
+} from "@company/shared";
 import type {
   Change,
   ConversationEvent,
   PauseReason,
-  PickedModel,
   Reply,
   Run,
+  ThreadModel,
 } from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
@@ -54,8 +62,6 @@ const addressed = written.extend({
 const claim = z.int();
 /** What one finished model request reported. */
 const request = z.object({
-  /** Two endpoints can offer a model of the same name. */
-  connectionId: z.uuid(),
   model: z.string(),
   tokens: z.object({ input: z.number().nullable(), output: z.number().nullable() }),
   /** In US dollars. */
@@ -63,6 +69,12 @@ const request = z.object({
   milliseconds: z.number(),
   claim,
 });
+/** Two endpoints or devices can offer a model of the same name. */
+const requested = <Shape extends z.ZodRawShape>(rest: Shape) =>
+  z.union([
+    request.extend({ connectionId: z.uuid(), ...rest }),
+    request.extend({ deviceId: z.uuid(), harness: harnessName, ...rest }),
+  ]);
 
 const runEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("task"), content: assignment }),
@@ -102,7 +114,7 @@ const runEvent = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("step"),
-    content: request.extend({
+    content: requested({
       /** The whole reply with its reasoning and tool results, because some providers need it back. */
       messages: z.array(modelMessageSchema),
       instructions: z.int(),
@@ -115,7 +127,7 @@ const runEvent = z.discriminatedUnion("kind", [
   /** Stands for everything up to and with the step at `upTo`, apart from what the person said. */
   z.object({
     kind: z.literal("summary"),
-    content: request.extend({ text: z.string(), upTo: z.int() }),
+    content: requested({ text: z.string(), upTo: z.int() }),
   }),
   /** `command` is the one that it waited for. */
   z.object({
@@ -212,6 +224,19 @@ export function openCalls(messages: Array<ModelMessage>) {
     .filter((part) => !answered.has(part.toolCallId));
 }
 
+/** What the model hears about a call. */
+const outputOf = (result: ContentOf<"result">) => inResult(toldOf(forModel(result)));
+
+/** The calls of a step that have a result by now, and what the model hears about each. */
+export function answersIn(messages: Array<ModelMessage>, results: Array<ContentOf<"result">>) {
+  return new Map([
+    ...partsOf(messages).flatMap((part) =>
+      part.type === "tool-result" ? [[part.toolCallId, part.output] as const] : [],
+    ),
+    ...results.map((result) => [result.toolCallId, outputOf(result)] as const),
+  ]);
+}
+
 /** The model must always see the call and its reply together, even across a Stop or a summary. */
 export function paired(
   messages: Array<ModelMessage>,
@@ -230,7 +255,7 @@ export function paired(
       toolName,
       toolCallId,
       output: result
-        ? inResult(toldOf(forModel(result)))
+        ? outputOf(result)
         : {
             type: "text",
             value: matching.length ? UNKNOWN : STOPPED,
@@ -303,6 +328,15 @@ export function reasonToPause(
     "claim" in content ? [content.claim] : [],
   );
   return current - (before.at(-1) ?? 0) > CLAIM_LIMIT ? "worker_lost" : null;
+}
+
+/** Whether a call of the last step only opened a card, or waits with one. */
+export function isWaitingForPerson(own: Array<Saved>): boolean {
+  const last = own.findLast(isStep)?.position;
+  return own.some(
+    ({ event }) =>
+      event.kind === "result" && event.content.step === last && event.content.waitsFor !== null,
+  );
 }
 
 export const NOTE = "Note from Runhall, not from the person: ";
@@ -433,15 +467,13 @@ function messagesOf(
  */
 export function withoutOldReasoning<Row extends Saved & { runId: string }>(
   saved: Array<Row>,
-  current: { runId: string; model: PickedModel },
+  current: { runId: string; model: ThreadModel },
 ): Array<Row> {
   return saved.map((row) => {
     const { event, runId } = row;
     if (
       event.kind !== "step" ||
-      (runId === current.runId &&
-        event.content.connectionId === current.model.connectionId &&
-        event.content.model === current.model.model)
+      (runId === current.runId && modelKey(event.content) === modelKey(current.model))
     ) {
       return row;
     }

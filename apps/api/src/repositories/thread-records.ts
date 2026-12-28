@@ -19,6 +19,7 @@ export type ThreadRow = {
   question: string;
   agent: { id: string; name: string; face: string };
   model: string | null;
+  device: string | null;
   shared: boolean;
   starter: string;
   isYours: boolean;
@@ -87,7 +88,7 @@ const AT = Prisma.sql`greatest(last."created_at", ${quietSince(READ_AT)})`;
 
 /** The threads that match, each with its place. The run has a limit for the same reason as `LAST`. */
 export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
-  SELECT c."id", c."agent_id", c."title", c."model", c."private_to" IS NULL AS "shared", c."started_by",
+  SELECT c."id", c."agent_id", c."title", c."model", c."device_id", c."private_to" IS NULL AS "shared", c."started_by",
     c."put_aside_by", c."snoozed_until" AS "snoozedUntil", c."revision",
     coalesce(held."isWaiting", false) AS "isWaiting",
     CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
@@ -127,7 +128,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       FROM owners_of(ARRAY(SELECT "id" FROM t)) o JOIN "user" u ON u."id" = o."user_id"
       GROUP BY o."conversation_id"
     )
-    SELECT t."id", t."title", t."model", t."shared", t."status", t."at", t."place", t."snoozedUntil",
+    SELECT t."id", t."title", t."model", d."name" AS "device", t."shared", t."status", t."at", t."place", t."snoozedUntil",
       t."settlesAt", t."isWaiting", t."revision", (
         SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
@@ -138,6 +139,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       owned."owners"
     FROM t
     JOIN owned ON owned."conversation_id" = t."id"
+    LEFT JOIN "device" d ON d."workspace_id" = ${workspaceId}::uuid AND d."id" = t."device_id"
     JOIN "actor" a ON a."workspace_id" = ${workspaceId}::uuid AND a."id" = t."agent_id"
     JOIN "actor" s ON s."workspace_id" = ${workspaceId}::uuid AND s."id" = t."started_by"
     LEFT JOIN "user" starter ON starter."id" = s."user_id"

@@ -1,4 +1,5 @@
-import type { ModelChoices, PickedModel } from "@company/shared";
+import { modelKey } from "@company/shared";
+import type { DeviceModel, ModelChoices, PickedModel, ThreadModel } from "@company/shared";
 import { ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
@@ -14,28 +15,67 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-const keyOf = ({ connectionId, model }: PickedModel) => `${connectionId}/${model}`;
+/** An endpoint or a coding tool on a device, and what it offers. */
+export interface ModelSource<Picked extends ThreadModel = ThreadModel> {
+  id: string;
+  name: string;
+  /** Who pays, or why nothing can be picked. Null for an endpoint, which the workspace pays. */
+  note: string | null;
+  isOffline: boolean;
+  models: Array<Picked>;
+}
 
-export const offeredBy = (choices: ModelChoices | undefined): Array<PickedModel> =>
-  (choices?.endpoints ?? []).flatMap(({ id, models }) =>
-    models.map((model) => ({ connectionId: id, model })),
+export const endpointsOf = ({ endpoints }: ModelChoices): Array<ModelSource<PickedModel>> =>
+  endpoints.map(({ id, name, models }) => ({
+    id,
+    name,
+    note: null,
+    isOffline: false,
+    models: models.map((model) => ({ connectionId: id, model })),
+  }));
+
+const harnessNames = { scripted: "Scripted" };
+const payers = {
+  plan: "Uses your plan",
+  api_key: "Uses your API key",
+  cloud: "Uses your cloud account",
+};
+
+/** For a thread that only its person sees. */
+const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =>
+  devices.flatMap(({ id: deviceId, name, isOnline, harnesses }) =>
+    harnesses.map(({ harness, pays, models }) => ({
+      id: `${deviceId}/${harness}`,
+      name: `${name} · ${harnessNames[harness]}`,
+      note: isOnline ? payers[pays] : "Offline",
+      isOffline: !isOnline,
+      models: models.map((model) => ({ deviceId, harness, model: model.name })),
+    })),
   );
+
+export const sourcesOf = (choices: ModelChoices, isShared: boolean): Array<ModelSource> => [
+  ...endpointsOf(choices),
+  ...(isShared ? [] : devicesOf(choices)),
+];
 
 /** What a new agent starts with: the owner's default, or the only one there is. */
 export function startingModel(choices: ModelChoices | undefined): PickedModel | null {
-  const offered = offeredBy(choices);
+  const offered = choices ? endpointsOf(choices).flatMap(({ models }) => models) : [];
   return choices?.default ?? (offered.length === 1 ? offered[0] : undefined) ?? null;
 }
 
-/** The model, with its endpoint when there are several, because two can offer the same one. */
-function nameOf({ endpoints }: ModelChoices, { connectionId, model }: PickedModel) {
-  const endpoint = endpoints.length > 1 && endpoints.find(({ id }) => id === connectionId);
-  return endpoint ? `${model} · ${endpoint.name}` : model;
+const has = ({ models }: ModelSource, value: ThreadModel) =>
+  models.some((model) => modelKey(model) === modelKey(value));
+
+/** The model, with its source when there are several, because two can offer the same one. */
+function nameOf(sources: Array<ModelSource>, value: ThreadModel) {
+  const source = sources.length > 1 && sources.find((each) => has(each, value));
+  return source ? `${value.model} · ${source.name}` : value.model;
 }
 
 /** The model a thread runs on, without a way to change it. */
-export function ModelName({ choices, value }: { choices: ModelChoices; value: PickedModel }) {
-  const name = nameOf(choices, value);
+export function ModelName({ sources, value }: { sources: Array<ModelSource>; value: ThreadModel }) {
+  const name = nameOf(sources, value);
   return (
     <span
       title={name}
@@ -48,33 +88,37 @@ export function ModelName({ choices, value }: { choices: ModelChoices; value: Pi
 }
 
 /**
- * Endpoints on the left, or above on a phone, the models of the chosen one on the right, and one search over all. Left and
- * Right move between the two lists. With a single model there is nothing to pick.
+ * Endpoints and devices on the left, or above on a phone, the models of the chosen one on the right,
+ * and one search over all. Left and Right move between the two lists. With a single model there is
+ * nothing to pick.
  */
-export function ModelPicker({
-  choices,
+export function ModelPicker<Picked extends ThreadModel>({
+  sources,
+  preferred,
   value,
   isField = false,
   onOpen,
   onChange,
 }: {
-  choices: ModelChoices;
-  value: PickedModel | null;
+  sources: Array<ModelSource<Picked>>;
+  /** The default of the workspace. */
+  preferred: PickedModel | null;
+  value: Picked | null;
   /** Looks like the other controls of a form. */
   isField?: boolean;
   /** Reads the choices again. The owner may have changed them since. */
   onOpen: () => void;
-  onChange: (model: PickedModel) => void;
+  onChange: (model: Picked) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const all = offeredBy(choices);
+  const all = sources.flatMap(({ models }) => models);
   const [only] = all;
   if (!only) {
     return null;
   }
-  const name = value ? nameOf(choices, value) : "Pick a model";
-  if (all.length === 1 && value && keyOf(only) === keyOf(value)) {
-    return <ModelName choices={choices} value={only} />;
+  const name = value ? nameOf(sources, value) : "Pick a model";
+  if (all.length === 1 && value && modelKey(only) === modelKey(value)) {
+    return <ModelName sources={sources} value={only} />;
   }
   return (
     <Popover
@@ -110,7 +154,8 @@ export function ModelPicker({
         className="w-[34rem] max-w-(--available-width) gap-0 p-0"
       >
         <Lists
-          choices={choices}
+          sources={sources}
+          preferred={preferred}
           value={value}
           onPick={(model) => {
             onChange(model);
@@ -122,48 +167,52 @@ export function ModelPicker({
   );
 }
 
-function Lists({
-  choices,
+function Lists<Picked extends ThreadModel>({
+  sources,
+  preferred,
   value,
   onPick,
 }: {
-  choices: ModelChoices;
-  value: PickedModel | null;
-  onPick: (model: PickedModel) => void;
+  sources: Array<ModelSource<Picked>>;
+  preferred: PickedModel | null;
+  value: Picked | null;
+  onPick: (model: Picked) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [chosen, setChosen] = useState(value?.connectionId);
-  const [isOnEndpoints, setIsOnEndpoints] = useState(false);
-  const [highlighted, setHighlighted] = useState(value ? keyOf(value) : "");
+  const [chosen, setChosen] = useState(
+    value ? sources.find((source) => has(source, value))?.id : undefined,
+  );
+  const [isOnSources, setIsOnSources] = useState(false);
+  const [highlighted, setHighlighted] = useState(value ? modelKey(value) : "");
   const words = query.trim().toLowerCase();
-  const shown = choices.endpoints.flatMap(({ id, name, models }) => {
-    const matches = name.toLowerCase().includes(words)
-      ? models
-      : models.filter((model) => model.toLowerCase().includes(words));
-    return matches.length > 0 ? [{ id, name, models: matches }] : [];
+  const shown = sources.flatMap((source) => {
+    const matches = source.name.toLowerCase().includes(words)
+      ? source.models
+      : source.models.filter(({ model }) => model.toLowerCase().includes(words));
+    return matches.length > 0 ? [{ ...source, models: matches }] : [];
   });
-  const endpoint = shown.find(({ id }) => id === chosen) ?? shown[0];
-  const hasColumns = choices.endpoints.length > 1;
+  const source = shown.find(({ id }) => id === chosen) ?? shown[0];
+  const hasColumns = sources.length > 1;
 
   const choose = (id: string) => {
     const next = shown.find((each) => each.id === id);
     setChosen(id);
-    const current = value?.connectionId === id ? value.model : next?.models[0];
-    setHighlighted(current === undefined ? "" : keyOf({ connectionId: id, model: current }));
+    const current = value && next && has(next, value) ? value : next?.models[0];
+    setHighlighted(current && !next?.isOffline ? modelKey(current) : "");
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!hasColumns || !endpoint) {
+    if (!hasColumns || !source) {
       return;
     }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (isOnEndpoints && step) {
-      const index = shown.indexOf(endpoint) + step;
-      choose((shown[(index + shown.length) % shown.length] ?? endpoint).id);
-    } else if (isOnEndpoints && (event.key === "ArrowRight" || event.key === "Enter")) {
-      setIsOnEndpoints(false);
+    if (isOnSources && step) {
+      const index = shown.indexOf(source) + step;
+      choose((shown[(index + shown.length) % shown.length] ?? source).id);
+    } else if (isOnSources && (event.key === "ArrowRight" || event.key === "Enter")) {
+      setIsOnSources(false);
     } else if (event.key === "ArrowLeft" && input.current?.selectionStart === 0) {
-      setIsOnEndpoints(true);
+      setIsOnSources(true);
     } else {
       return;
     }
@@ -173,7 +222,7 @@ function Lists({
   return (
     <Command
       shouldFilter={false}
-      value={isOnEndpoints ? "" : highlighted}
+      value={isOnSources ? "" : highlighted}
       onValueChange={setHighlighted}
       onKeyDown={onKeyDown}
       label="Models"
@@ -190,9 +239,9 @@ function Lists({
         {hasColumns ? (
           // A list of its own, so that Up and Down stay within the models until Left.
           <Command
-            value={endpoint?.id ?? ""}
+            value={source?.id ?? ""}
             disablePointerSelection
-            label="Endpoints"
+            label="Endpoints and devices"
             className="h-auto shrink-0 rounded-none! border-b p-0 pb-1 sm:w-44 sm:border-r sm:border-b-0 sm:pr-1 sm:pb-0"
           >
             <CommandList className="max-h-none max-sm:**:[[cmdk-list-sizer]]:flex">
@@ -216,21 +265,24 @@ function Lists({
         ) : null}
         <CommandList className="max-h-none min-w-0 flex-1 max-sm:pt-1 sm:pl-1">
           <CommandEmpty>No model matches.</CommandEmpty>
-          {endpoint?.models.map((model) => {
-            const pick = { connectionId: endpoint.id, model };
-            const key = keyOf(pick);
+          {source?.note ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">{source.note}</p>
+          ) : null}
+          {source?.models.map((pick) => {
+            const key = modelKey(pick);
             return (
               <CommandItem
                 key={key}
                 value={key}
-                data-checked={value !== null && keyOf(value) === key}
+                disabled={source.isOffline}
+                data-checked={value !== null && modelKey(value) === key}
                 onSelect={() => {
                   onPick(pick);
                 }}
               >
-                <ModelIcon name={model} />
-                <span className="truncate">{model}</span>
-                {choices.default && keyOf(choices.default) === key ? (
+                <ModelIcon name={pick.model} />
+                <span className="truncate">{pick.model}</span>
+                {preferred && modelKey(preferred) === key ? (
                   <Badge variant="secondary">Default</Badge>
                 ) : null}
               </CommandItem>

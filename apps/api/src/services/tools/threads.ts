@@ -21,7 +21,7 @@ import { wantedBy } from "../passages.ts";
 import { transition } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
-import { prepared, reads, writes } from "./tool.ts";
+import { prepared, reads, startsOthers, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const LIST_LENGTH = 20;
@@ -232,6 +232,7 @@ async function prepareMessage(
 }
 
 const messageThread = writes({
+  offered: startsOthers,
   setting: {
     title: "Write into threads",
     about: "Gives the agent of another thread something to do, or leaves a note there.",
@@ -305,6 +306,7 @@ async function prepareThread(
 }
 
 const startThread = writes({
+  offered: startsOthers,
   setting: {
     title: "Start threads",
     about: "Starts a thread of its own with itself or another agent.",

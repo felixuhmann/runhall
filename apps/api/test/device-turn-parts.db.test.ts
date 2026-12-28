@@ -1,0 +1,385 @@
+import { randomUUID } from "node:crypto";
+import { DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
+import type { ThreadModel } from "@company/shared";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { bareDevice, heardSecondsAgo, listen, stepOf, untilOnline } from "./devices.ts";
+import {
+  found,
+  helperOf,
+  join,
+  outcome,
+  person,
+  pickModel,
+  problem,
+  read,
+  say,
+  stop,
+  stored,
+  unrestricted,
+  untilRun,
+  work,
+} from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
+
+const api = await listen();
+
+beforeAll(async () => {
+  await work({ limits: { retries: [100, 100], quiet: 0, lookBackSteps: 1 } });
+});
+
+/** Mira and a computer of theirs whose every message the test says. */
+async function desk() {
+  const mira = await person("Mira");
+  const workspaceId = await found(mira);
+  const agentId = await helperOf(mira, workspaceId);
+  const device = await bareDevice(mira, workspaceId, { origin: api.origin, model: "bare" });
+  const line = await device.dial();
+  const { requestId: deviceId } = device;
+  const picked = { deviceId, harness: "scripted", model: "bare" } satisfies ThreadModel;
+  await vi.waitFor(async () => {
+    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    expect(devices).toHaveLength(1);
+  });
+  const ask = async (question: string) => {
+    const target = { workspaceId, conversationId: randomUUID() };
+    await mira.ask(endpoints.ask, target, {
+      agentId,
+      shared: false,
+      question,
+      files: [],
+      skills: [],
+      model: picked,
+    });
+    return target;
+  };
+  return { mira, workspaceId, agentId, device, deviceId, picked, line, ask };
+}
+
+const search = (callId: string, query = "zebra") => ({
+  callId,
+  tool: "search_pages",
+  input: { query },
+});
+const page = (callId: string, title: string) => ({
+  callId,
+  tool: "write_page",
+  input: { title, body: "Costs fell.", readers: "everyone" },
+});
+
+const logOf = async ({ workspaceId, conversationId }: Target) =>
+  (await stored(workspaceId)).log.filter((event) => event.conversationId === conversationId);
+const stepsOf = async (target: Target) =>
+  (await logOf(target)).filter(({ kind }) => kind === "step");
+const turnsOf = (workspaceId: string) =>
+  unrestricted((tx) => tx.turn.findMany({ where: { workspaceId }, include: { parts: true } }));
+/** The titles of the pages, without the one that every workspace begins with. */
+const written = async (workspaceId: string) =>
+  (await stored(workspaceId)).revisions.flatMap(({ title }) => (title === "Home" ? [] : [title]));
+const answersIn = async (who: Person, target: Target) =>
+  (await read(who, target)).events.flatMap((event) => (event.kind === "step" ? [event.text] : []));
+
+describe.concurrent("the parts of a turn", () => {
+  it("brings results down once each, as soon as they are there, and saves a part once", async () => {
+    const { mira, workspaceId, line, ask } = await desk();
+    const target = await ask("Look twice");
+    const { turnId, begin, say: tell } = await line.begin();
+    expect(JSON.stringify(begin.prompt)).toContain("Look twice");
+    const names = begin.tools.map(({ name }) => name);
+    expect(names).toContain("search_pages");
+    // Work in other threads comes with a later step of the plan.
+    for (const other of ["delegate", "start_thread", "message_thread"]) {
+      expect(names).not.toContain(other);
+    }
+    const step = stepOf("I look.", search("a"), page("b", "Report"));
+    tell(2, step);
+    tell(2, step);
+    const results = [await line.next("result"), await line.next("result")];
+    expect(results.map(({ number, result }) => [number, result.callId])).toEqual([
+      [1, "a"],
+      [2, "b"],
+    ]);
+    tell(2, step);
+    tell(3, stepOf("Nothing there."));
+    await expect(line.next("stop")).resolves.toMatchObject({ turnId });
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["I look.", "Nothing there."]);
+    expect(await written(workspaceId)).toEqual(["Report"]);
+    expect(line.heard.filter(({ type }) => type === "result" || type === "begin")).toEqual([]);
+    const steps = await stepsOf(target);
+    expect(steps).toMatchObject(
+      steps.map(() => ({ content: { harness: "scripted", model: "bare" } })),
+    );
+    expect(await turnsOf(workspaceId)).toEqual([]);
+    expect((await stored(workspaceId)).usage).toEqual([]);
+  });
+
+  it("begins another turn for a message that came meanwhile, and for the next question", async () => {
+    const { mira, line, ask } = await desk();
+    const target = await ask("First");
+    const one = await line.begin();
+    await say(mira, target, "Hurry");
+    one.say(2, stepOf("", search("a")));
+    const two = await line.begin();
+    expect(two.turnId).not.toBe(one.turnId);
+    expect(JSON.stringify(two.begin.prompt)).toMatch(/First.*search_pages.*Hurry/u);
+    await expect(line.next("stop")).resolves.toMatchObject({ turnId: one.turnId });
+    two.say(2, stepOf("Done."));
+    await untilRun(mira, target, "complete");
+    await say(mira, target, "And now?");
+    const three = await line.begin();
+    expect(JSON.stringify(three.begin.prompt)).toMatch(/Done\..*And now\?/u);
+    three.say(2, stepOf("Nothing."));
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["", "Done.", "Nothing."]);
+  });
+
+  it.each(["the model finds it too long", "it does not fit into one message"])(
+    "sums up in a turn of its own when %s",
+    async (cause) => {
+      const { mira, line, ask } = await desk();
+      const target = await ask("First");
+      const one = await line.begin();
+      one.say(2, stepOf("The old step.", search("a")));
+      await line.next("result");
+      one.say(3, stepOf("The answer."));
+      await untilRun(mira, target, "complete");
+      const isTooLarge = cause.includes("fit");
+      if (isTooLarge) {
+        const output = JSON.stringify({
+          type: "text",
+          value: "語".repeat(DEVICE_MESSAGE_LIMIT / 3),
+        });
+        await unrestricted(
+          (tx) => tx.$executeRaw`
+            UPDATE event SET content = jsonb_set(content, '{messages,1,content,0,output}', ${output}::jsonb)
+            WHERE conversation_id = ${target.conversationId}::uuid AND content #> '{messages,1}' IS NOT NULL`,
+        );
+      }
+      await say(mira, target, "Second");
+      if (!isTooLarge) {
+        (await line.begin()).say(2, { kind: "failed", reason: "too_long" });
+      }
+      const summary = await line.begin();
+      expect(summary.begin.instructions).toContain("summarization");
+      expect(summary.begin.tools).toEqual([]);
+      summary.say(2, stepOf("The short version."));
+      const again = await line.begin();
+      const prompt = JSON.stringify(again.begin.prompt);
+      expect(prompt).toContain("The short version.");
+      expect(prompt).not.toContain("The old step.");
+      again.say(2, stepOf("Done."));
+      await untilRun(mira, target, "complete");
+    },
+  );
+
+  it("waits with a card when the model says nothing more", async () => {
+    const { mira, line, ask } = await desk();
+    const target = await ask("Ask me");
+    const { say: tell } = await line.begin();
+    const questions = [{ question: "Which month?", choices: ["May", "June"] }];
+    tell(2, stepOf("", { callId: "a", tool: "ask_person", input: { questions } }));
+    await line.next("result");
+    tell(3, stepOf(""));
+    const waiting = await untilRun(mira, target, "complete");
+    expect(waiting.requests).toMatchObject([{ kind: "question" }]);
+    await mira.ask(
+      endpoints.decide,
+      { workspaceId: target.workspaceId, requestId: waiting.requests[0]?.id ?? "" },
+      { decision: "answer", answers: ["May"] },
+    );
+    const next = await line.begin();
+    expect(JSON.stringify(next.begin.prompt)).toContain("May");
+    next.say(2, stepOf("May it is."));
+    await vi.waitFor(async () => expect((await read(mira, target)).run.status).toBe("complete"));
+    expect((await answersIn(mira, target)).at(-1)).toBe("May it is.");
+  });
+
+  it("fails a step that uses the ID of an earlier call again", async () => {
+    const { mira, line, ask } = await desk();
+    const target = await ask("Look");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("", search("a")));
+    await line.next("result");
+    tell(3, stepOf("", search("a", "horse")));
+    await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
+      run: { reason: "model_failed" },
+    });
+    expect(await stepsOf(target)).toHaveLength(1);
+  });
+
+  it("does not learn from work on a device yet", async () => {
+    const { mira, workspaceId, line, ask } = await desk();
+    const target = await ask("Correct me");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("", search("a")));
+    await line.next("result");
+    tell(3, stepOf("Done."));
+    await untilRun(mira, target, "complete");
+    const jobs = await unrestricted(
+      (tx) => tx.$queryRaw<Array<unknown>>`
+        SELECT 1 FROM pgboss.job WHERE name LIKE 'look%' AND data->>'workspaceId' = ${workspaceId}`,
+    );
+    expect(jobs).toEqual([]);
+  });
+});
+
+describe.concurrent("what ends a turn", () => {
+  it("takes nothing more after Stop", async () => {
+    const { mira, workspaceId, line, ask } = await desk();
+    const target = await ask("Write");
+    const { turnId, say: tell } = await line.begin();
+    tell(2, stepOf("", search("a")));
+    await line.next("result");
+    await stop(mira, target);
+    await expect(line.next("stop")).resolves.toMatchObject({ turnId });
+    tell(3, stepOf("", page("b", "Late")));
+    await expect(line.next("stop")).resolves.toMatchObject({ turnId });
+    const { run } = await read(mira, target);
+    expect(run.status).toBe("stopped");
+    expect(await stepsOf(target)).toHaveLength(1);
+    expect(await written(workspaceId)).toEqual([]);
+    await vi.waitFor(async () => expect(await turnsOf(workspaceId)).toEqual([]));
+  });
+
+  it("takes nothing over a connection that another one has replaced", async () => {
+    const { mira, workspaceId, device, line, ask } = await desk();
+    const target = await ask("Write");
+    const { turnId } = await line.begin();
+    const connectionOf = async () => (await stored(workspaceId)).devices[0]?.connection ?? "";
+    const old = await connectionOf();
+    const closed = new Promise((resolve) => {
+      line.socket.once("close", resolve);
+    });
+    const next = await device.dial([{ turnId, heard: 0 }]);
+    expect(await closed).toBe(DEVICE_CLOSED.replaced);
+    const add = (via: string, text: string) =>
+      unrestricted(
+        (tx) => tx.$queryRaw<[{ isOpen: boolean }]>`
+          SELECT add_turn_part(${via}::uuid, ${turnId}::uuid, 2, ${JSON.stringify(stepOf(text))}::jsonb) AS "isOpen"`,
+      );
+    expect(await add(old, "From before")).toEqual([{ isOpen: false }]);
+    next.send({ type: "part", turnId, number: 2, part: stepOf("From now") });
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["From now"]);
+  });
+
+  it("is over once another worker has the run", async () => {
+    const { workspaceId, line, ask } = await desk();
+    const target = await ask("Write");
+    const { turnId, say: tell } = await line.begin();
+    await unrestricted((tx) =>
+      tx.run.updateMany({ where: { workspaceId }, data: { claim: { increment: 1 } } }),
+    );
+    tell(2, stepOf("", page("a", "Late")));
+    await expect(line.next("stop")).resolves.toMatchObject({ turnId });
+    await vi.waitFor(async () => expect(await turnsOf(workspaceId)).toEqual([]));
+    expect(await stepsOf(target)).toEqual([]);
+    expect(await written(workspaceId)).toEqual([]);
+  });
+
+  it("begins again when the computer has forgotten it", async () => {
+    const { mira, device, line, ask } = await desk();
+    const target = await ask("Write");
+    const one = await line.begin();
+    line.socket.terminate();
+    // As after a restart of the runner.
+    const next = await device.dial();
+    const two = await next.begin();
+    expect(two.turnId).not.toBe(one.turnId);
+    two.say(2, stepOf("Here."));
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["Here."]);
+  });
+
+  it("pauses when the device is disconnected, and goes on with another model", async () => {
+    const { mira, workspaceId, agentId, deviceId, picked, line, ask } = await desk();
+    const target = await ask("Write");
+    const lastPicked = async () =>
+      (await mira.ask(endpoints.agent, { workspaceId, agentId }, null)).lastPicked;
+    expect(await lastPicked()).toEqual(picked);
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("I look.", search("a")));
+    await line.next("result");
+    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    const paused = await untilRun(mira, target, "paused");
+    expect([paused.run.reason, paused.model]).toEqual(["model_removed", null]);
+    expect((await stepsOf(target)).map(({ content }) => content)).toMatchObject([
+      { deviceId, harness: "scripted", model: "bare" },
+    ]);
+    expect(await lastPicked()).toBeNull();
+    expect(
+      await outcome(
+        mira.call(endpoints.say, target, {
+          id: randomUUID(),
+          text: "Go on",
+          files: [],
+          skills: [],
+          model: picked,
+        }),
+      ),
+    ).toEqual(problem(409, "model_removed"));
+    const model = await pickModel(mira, workspaceId, "works");
+    await say(mira, target, "Go on", undefined, model);
+    await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
+  });
+
+  it("tries again while the computer is away, and then pauses until it is back", async () => {
+    const { mira, workspaceId, deviceId, device, line, ask } = await desk();
+    line.socket.terminate();
+    await untilOnline(mira, workspaceId, deviceId, false);
+    await heardSecondsAgo(deviceId, 120);
+    const target = await ask("Write");
+    const paused = await untilRun(mira, target, "paused");
+    expect([paused.run.reason, paused.model]).toMatchObject(["model_failed", { deviceId }]);
+    const back = await device.dial();
+    await say(mira, target, null);
+    (await back.begin()).say(2, stepOf("Here."));
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["Here."]);
+  });
+
+  it("leaves no thread on a removed device, also one that its person cannot open any more", async () => {
+    const mira = await person("Mira");
+    const sam = await person("Sam");
+    const workspaceId = await found(mira);
+    await join(mira, workspaceId, sam);
+    const target = { workspaceId, conversationId: randomUUID() };
+    const agentId = randomUUID();
+    await mira.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name: "Support",
+        face: "🤖",
+        instructions: "Help.",
+        model: null,
+        skillIds: [],
+        access: { kind: "private" },
+      },
+    );
+    await mira.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [sam.id] });
+    const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
+    const line = await device.dial();
+    const { requestId: deviceId } = device;
+    await vi.waitFor(async () => {
+      const { devices } = await sam.ask(endpoints.modelChoices, { workspaceId }, null);
+      expect(devices).toHaveLength(1);
+    });
+    await sam.ask(endpoints.ask, target, {
+      agentId,
+      shared: false,
+      question: "Hello",
+      files: [],
+      skills: [],
+      model: { deviceId, harness: "scripted", model: "bare" },
+    });
+    (await line.begin()).say(2, stepOf("Hello."));
+    await untilRun(sam, target, "complete");
+    await mira.ask(endpoints.stopSharingAgent, { workspaceId, agentId, userId: sam.id }, null);
+    expect((await sam.call(endpoints.conversation, target, null)).status).toBe(404);
+    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    expect((await stored(workspaceId)).conversations).toMatchObject([
+      { deviceId: null, harness: null, model: null, connectionId: null },
+    ]);
+  });
+});

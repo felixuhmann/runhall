@@ -11,7 +11,7 @@ import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { questionsOf, resultOfTask, stopTree } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
-import { reads, works, writes } from "./tool.ts";
+import { reads, startsOthers, works, writes } from "./tool.ts";
 import type { Call, Outcome } from "./tool.ts";
 
 const listAgents = reads({
@@ -127,6 +127,7 @@ async function handOver(
 }
 
 const delegate = writes({
+  offered: startsOthers,
   setting: {
     title: "Hand work to agents",
     about: "Gives parts of its work to other agents or to copies of itself.",

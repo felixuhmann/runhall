@@ -429,11 +429,15 @@ async function settleOne(
   });
 }
 
-/** Finishes the calls of the last step, and then those that a person allowed since. */
+/**
+ * Finishes the calls of the last step, and then those that a person allowed since. `onSettled` runs
+ * after each.
+ */
 export async function settleCalls(
   context: Settling,
   { pending, due }: { pending: Array<Pending>; due: Array<Due> },
   connected: Array<Connected>,
+  onSettled: () => Promise<void>,
 ) {
   for (const original of [...pending, ...due]) {
     const approved = "id" in original;
@@ -452,6 +456,7 @@ export async function settleCalls(
     ) {
       return false;
     }
+    await onSettled();
   }
   return true;
 }

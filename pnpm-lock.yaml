@@ -239,6 +239,9 @@ importers:
       '@ai-sdk/openai-compatible':
         specifier: 3.0.112
         version: 3.0.112(zod@4.6.7)
+      '@ai-sdk/provider':
+        specifier: 4.0.43
+        version: 4.0.43
       '@company/computer':
         specifier: workspace:*
         version: link:../../packages/computer
@@ -321,6 +324,12 @@ importers:
 
   apps/runner:
     devDependencies:
+      '@ai-sdk/openai-compatible':
+        specifier: 3.0.112
+        version: 3.0.112(zod@4.6.7)
+      '@ai-sdk/provider':
+        specifier: 4.0.43
+        version: 4.0.43
       '@company/shared':
         specifier: workspace:*
         version: link:../../packages/shared

@@ -1,0 +1,18 @@
+import { deviceHarnesses, harnessName, toDevice, turnPart } from "@company/shared";
+import type { DeviceModel, FromDevice, turnBegin } from "@company/shared";
+import type { z } from "zod";
+
+/** What the database has about devices and their turns, in the words that both ends use. */
+export const readHarnesses = (stored: unknown) => deviceHarnesses.parse(stored);
+export const readPart = (stored: unknown) => turnPart.nullable().parse(stored);
+export const readNews = (stored: unknown) => toDevice.parse(stored);
+export const deviceModelOf = (stored: {
+  deviceId: string;
+  harness: string | null;
+  model: string;
+}): DeviceModel => ({ ...stored, harness: harnessName.parse(stored.harness) });
+
+export type Harnesses = ReturnType<typeof readHarnesses>;
+export type Begin = z.infer<typeof turnBegin>;
+export type SentPart = Extract<FromDevice, { type: "part" }>;
+export type SentDraft = Extract<FromDevice, { type: "draft" }>;

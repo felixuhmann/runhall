@@ -2,7 +2,7 @@ import type { AgentInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { ModelPicker, offeredBy } from "@/components/chat/model-picker";
+import { endpointsOf, ModelPicker } from "@/components/chat/model-picker";
 import { NoModels } from "@/components/chat/send-failed";
 import { FacePicker } from "@/components/face-picker";
 import { FormField } from "@/components/form-field";
@@ -44,6 +44,7 @@ export function AgentForm({
 }) {
   const { workspace } = useShell();
   const choices = useQuery(modelChoicesQuery(workspace.id));
+  const sources = choices.data && endpointsOf(choices.data);
   const [isTried, setIsTried] = useState(false);
   const problems = isTried ? problemsOf(values) : [];
   const problemOf = (field: keyof AgentInput) =>
@@ -117,11 +118,12 @@ export function AgentForm({
         </FormField>
         <Field>
           <FieldTitle>Default model</FieldTitle>
-          {choices.data && offeredBy(choices.data).length > 0 ? (
+          {choices.data && sources?.length ? (
             <fieldset disabled={isReadOnly}>
               <ModelPicker
                 isField
-                choices={choices.data}
+                sources={sources}
+                preferred={choices.data.default}
                 value={values.model}
                 onOpen={() => void choices.refetch()}
                 onChange={(model) => {
@@ -131,7 +133,7 @@ export function AgentForm({
             </fieldset>
           ) : null}
           <FieldDescription>
-            {choices.data && offeredBy(choices.data).length === 0 ? (
+            {sources?.length === 0 ? (
               <NoModels />
             ) : choices.data && !values.model ? (
               "It has none, so whoever starts a thread has to pick one."
