@@ -20,6 +20,7 @@ async function addIssue(page: Page, workspace: string, title: string, body = "")
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      labelIds: [],
     },
   );
   return number;

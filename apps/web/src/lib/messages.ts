@@ -43,6 +43,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   seats_full: "Every seat is taken. Remove a teammate or revoke an invitation first.",
   role_exists: "Another role already has this name.",
   role_held: "An agent still has this role. Take the role from the agent first.",
+  label_exists: "Another label already has this name.",
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   request_open: "A request is still open in this thread. Answer it first.",
   still_working: "Agents still work in this thread. Settle it when they are done.",

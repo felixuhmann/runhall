@@ -326,6 +326,7 @@ export const addIssue = (
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      labelIds: [],
       ...input,
     },
   );
@@ -633,6 +634,11 @@ export function stored(workspaceId: string) {
     workEvents: await tx.workEvent.findMany({
       where: { workspaceId },
       orderBy: { createdAt: "asc" },
+    }),
+    labels: await tx.label.findMany({
+      where: { workspaceId },
+      include: { issues: true },
+      orderBy: { id: "asc" },
     }),
     comments: await tx.issueComment.findMany({
       where: { workspaceId },

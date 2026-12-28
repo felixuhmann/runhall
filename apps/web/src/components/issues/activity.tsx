@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   Send,
+  Tag,
   Trash2,
   Undo2,
   UserMinus,
@@ -28,7 +29,7 @@ import type { CommentDrafts } from "@/lib/comments";
 import { describeActivity } from "@/lib/issues";
 import type { IssueEvent } from "@/lib/issues";
 import { explain, formatAgo, formatInstant } from "@/lib/messages";
-import { useIssueChange } from "@/lib/queries";
+import { useIssueSave } from "@/lib/queries";
 
 const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIcon> = {
   created: Plus,
@@ -36,6 +37,7 @@ const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIc
   text: Pencil,
   assignee: UserRound,
   due: Calendar,
+  label: Tag,
   assignee_left: UserMinus,
   trashed: Trash2,
   restored: Undo2,
@@ -153,7 +155,7 @@ export function Activity({ issue, drafts }: { issue: Issue; drafts: CommentDraft
 function Follow({ issue: { number, following } }: { issue: Issue }) {
   const { workspace } = useShell();
   const target = { workspaceId: workspace.id, number: String(number) };
-  const follow = useIssueChange(workspace.id, number, (next: boolean) =>
+  const follow = useIssueSave(workspace.id, number, (next: boolean) =>
     call(endpoints.followIssue, target, { following: next }),
   );
   return (

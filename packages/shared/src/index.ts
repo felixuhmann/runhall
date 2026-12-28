@@ -4,6 +4,7 @@ export * from "./contracts.ts";
 export * from "./endpoints.ts";
 export * from "./inbox-contracts.ts";
 export * from "./issue-contracts.ts";
+export * from "./issue-filter.ts";
 export * from "./learning-contracts.ts";
 export * from "./mentions.ts";
 export * from "./pages.ts";

@@ -1,4 +1,4 @@
-import { SEARCH_LIMIT, isOpen, readIssueKey } from "@company/shared";
+import { SEARCH_LIMIT, isOpen, partOf, readIssueKey } from "@company/shared";
 import type {
   ChangeIssueInput,
   CreateIssueInput,
@@ -40,7 +40,19 @@ const toSummary = ({
   priority,
   assignee,
   dueOn,
-}: SummaryRow): IssueSummary => ({ id, number, title, status, priority, assignee, dueOn });
+  labelIds,
+  position,
+}: SummaryRow): IssueSummary => ({
+  id,
+  number,
+  title,
+  status,
+  priority,
+  assignee,
+  dueOn,
+  labelIds,
+  position,
+});
 
 const describeIssue = async (
   { records }: Pick<Entry, "records">,
@@ -53,6 +65,7 @@ const describeIssue = async (
     by: { name: row.savedBy, face: row.savedByFace },
     at: row.savedAt.toISOString(),
   },
+  labels: await records.labels.all(),
   activity: await records.issues.activity(row.id),
   news: row.news,
   following: row.follower?.following ?? false,
@@ -110,6 +123,14 @@ async function checkAssignee(records: WorkspaceRecords, userId: string) {
   }
 }
 
+/** Needs either workspace lock, so that no label chosen here can be deleted in between. */
+async function checkLabels(records: WorkspaceRecords, ids: Array<string>) {
+  const known = new Set((await records.labels.all()).map(({ id }) => id));
+  if (!ids.every((id) => known.has(id))) {
+    throw new Problem("invalid");
+  }
+}
+
 export function listIssues(
   { database }: Runtime,
   actor: Actor,
@@ -127,6 +148,7 @@ export function listIssues(
         issuePrefix,
         issues: rows.filter(({ trashedAt }) => !trashedAt).map(toSummary),
         gone: rows.filter(({ trashedAt }) => trashedAt).map(({ id }) => id),
+        labels: await records.labels.all(),
       };
     },
   );
@@ -173,7 +195,10 @@ export function createIssue(
     if (input.assigneeId !== null) {
       await checkAssignee(entry.records, input.assigneeId);
     }
-    return describeNow(entry, await openIssue(entry.records, byPerson(actor), input));
+    const labelIds = [...new Set(input.labelIds)];
+    await checkLabels(entry.records, labelIds);
+    const number = await openIssue(entry.records, byPerson(actor), { ...input, labelIds });
+    return describeNow(entry, number);
   });
 }
 
@@ -196,17 +221,22 @@ const COLUMNS = {
 const PROPERTIES = ["status", "priority", "assignee", "due"] as const;
 
 type Wished = Partial<
-  PageTextInput & Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn">
+  PageTextInput &
+    Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn" | "labelIds"> &
+    Pick<IssueRow, "position">
 >;
 
 /**
  * What it takes to give an issue these values. It writes nothing, and what is so already is no
  * change. Needs the lock of the issue and its row as it is under that lock, so of two changes the
- * second sees the first. A new assignee has to be a member.
+ * second sees the first. A new assignee has to be a member, and a new label has to exist.
  */
 export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wished: Wished) {
-  const { title, body, status, priority, assigneeId, dueOn } = { ...row, ...wished };
-  const values = { status, priority, assigneeId, dueOn };
+  const { title, body, status, priority, assigneeId, dueOn, labelIds, position } = {
+    ...row,
+    ...wished,
+  };
+  const values = { status, priority, assigneeId, dueOn, position };
   const events: Array<WorkEvent> = PROPERTIES.flatMap((kind) => {
     const [from, to] = [row[COLUMNS[kind]], values[COLUMNS[kind]]];
     return from === to ? [] : [workEvent.parse({ kind, detail: { from, to } })];
@@ -217,8 +247,22 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
     values.assigneeId = null;
     events.push({ kind: "assignee_left", detail: { userId: assigneeId } });
   }
+  if (wished.labelIds) {
+    const labels = await records.labels.all();
+    const without = (ids: Array<string>, others: Array<string>) =>
+      labels.filter(({ id }) => ids.includes(id) && !others.includes(id));
+    for (const [changed, added] of [
+      [without(row.labelIds, labelIds), false],
+      [without(labelIds, row.labelIds), true],
+    ] as const) {
+      events.push(
+        ...changed.map((label) => ({ kind: "label" as const, detail: { label, added } })),
+      );
+    }
+  }
   const text = title === row.title && body === row.body ? null : { title, body };
-  return { row, values, events, text, isChange: events.length > 0 || text !== null };
+  const isMoved = events.length > 0 || position !== row.position;
+  return { row, values, events, text, isMoved, isChange: isMoved || text !== null };
 }
 type PlannedChange = Awaited<ReturnType<typeof plannedChange>>;
 
@@ -249,13 +293,18 @@ async function recordChange(
 export async function savePlannedChange(
   records: WorkspaceRecords,
   by: Signer,
-  { row, values, events, text }: PlannedChange,
+  { row, values, events, text, isMoved }: PlannedChange,
 ) {
-  const { issues } = records;
-  if (events.length > 0) {
+  const { issues, labels } = records;
+  if (isMoved) {
+    // Also when only a label changes, so that every list hears of it.
     await issues.change(row.id, values);
   }
   for (const event of events) {
+    if (event.kind === "label") {
+      const { label, added } = event.detail;
+      await (added ? labels.putOn(row.id, label.id) : labels.takeOff(row.id, label.id));
+    }
     await recordChange(records, by, row.id, event);
   }
   if (text) {
@@ -267,26 +316,29 @@ export async function savePlannedChange(
   }
 }
 
-/** For a person, who changes what they saw. `isStale` says that it is not so any more. */
+/**
+ * For a person, who changes what they saw. `wishedOf` gets the issue as it is now and throws when
+ * someone else was faster.
+ */
 function changeAsSeen(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, number }: Target,
-  wished: Wished,
-  isStale: (row: IssueRow) => boolean,
+  wishedOf: (row: IssueRow) => Wished,
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const { records } = entry;
     await records.issues.lock(number);
     const row = await liveIssue(entry, number);
+    const wished = wishedOf(row);
+    if (wished.labelIds) {
+      await checkLabels(records, wished.labelIds);
+    }
     const plan = await plannedChange(records, row, wished);
     if (!plan.isChange) {
       return describeIssue(entry, row);
     }
-    if (isStale(row)) {
-      throw new Problem("changed_elsewhere");
-    }
-    if (wished.assigneeId) {
+    if (plan.events.some(({ kind }) => kind === "assignee") && wished.assigneeId) {
       await checkAssignee(records, wished.assigneeId);
     }
     await savePlannedChange(records, byPerson(actor), plan);
@@ -300,23 +352,48 @@ export const saveIssueText = (
   target: Target,
   { title, body, baseRevision }: SavePageInput,
 ) =>
-  changeAsSeen(
-    runtime,
-    actor,
-    target,
-    { title, body },
-    ({ revision }) => revision !== baseRevision,
-  );
+  changeAsSeen(runtime, actor, target, (row) => {
+    const isSaved = row.title === title && row.body === body;
+    if (!isSaved && row.revision !== baseRevision) {
+      throw new Problem("changed_elsewhere");
+    }
+    return { title, body };
+  });
 
-export function changeIssue(
+/** What a person wants, unless the property has neither the value they saw nor the new one. */
+function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
+  if (!change) {
+    return {};
+  }
+  if (change.property === "label") {
+    const { from, to } = change;
+    const { labelIds } = row;
+    const isOn = to === null || labelIds.includes(to);
+    if (from !== null && !labelIds.includes(from) && !isOn) {
+      throw new Problem("changed_elsewhere");
+    }
+    // Puts one in the place of the other and leaves all others alone.
+    return { labelIds: [...labelIds.filter((id) => id !== from), ...(isOn ? [] : [to])] };
+  }
+  const { property, from, to } = change;
+  const column = COLUMNS[property];
+  if (row[column] !== to && row[column] !== from) {
+    throw new Problem("changed_elsewhere");
+  }
+  return { [column]: to };
+}
+
+export const changeIssue = (
   runtime: Runtime,
   actor: Actor,
   target: Target,
-  { property, from, to }: ChangeIssueInput,
-) {
-  const column = COLUMNS[property];
-  return changeAsSeen(runtime, actor, target, { [column]: to }, (row) => row[column] !== from);
-}
+  input: ChangeIssueInput,
+) =>
+  changeAsSeen(runtime, actor, target, (row) => ({
+    ...wishedBy(partOf(input), row),
+    // The last one to choose a place wins.
+    ...(input.property === "position" && { position: input.to }),
+  }));
 
 /** Doing either twice changes nothing the second time. */
 async function setTrashed({ records }: Entry, actor: Actor, number: number, isTrashed: boolean) {

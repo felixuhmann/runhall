@@ -70,6 +70,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       priority: "urgent",
       assigneeId: null,
       dueOn: "2031-03-05",
+      labelIds: [],
     },
   );
   const screens = {

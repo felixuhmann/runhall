@@ -220,7 +220,7 @@ export function LinkCard({
     ? pagePath(workspace.id, pageId)
     : number === undefined
       ? null
-      : issuePath(workspace.id, number, "all");
+      : issuePath(workspace.id, number, { view: "all" });
   const name = pageId
     ? (pages.find(({ id }) => id === pageId)?.title ?? "A page you cannot open")
     : href.replace(/^(?:https?:\/\/|mailto:)/iu, "");

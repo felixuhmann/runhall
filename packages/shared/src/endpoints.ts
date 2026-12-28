@@ -88,12 +88,15 @@ import {
   changeIssueInput,
   createCommentInput,
   createIssueInput,
+  createLabelInput,
   editCommentInput,
   followInput,
   issue,
   issueList,
   issuesInput,
+  label,
   readIssueInput,
+  renameLabelInput,
   saveIssueTextInput,
   trashedIssue,
 } from "./issue-contracts.ts";
@@ -150,6 +153,7 @@ const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
 const issuePath = `${workspacePath}/issues/:number` as const;
+const labelPath = `${workspacePath}/labels/:labelId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
@@ -377,7 +381,7 @@ export const endpoints = {
   },
   /**
    * A repeated request gives the issue as it is now. Answers `already_created` when it is in Trash,
-   * and `invalid` when the assignee is no member.
+   * and `invalid` when the assignee is no member or a label does not exist.
    */
   createIssue: {
     method: "POST",
@@ -401,7 +405,8 @@ export const endpoints = {
   },
   /**
    * Answers `changed_elsewhere` when the property is no longer `from`. Choosing what already applies
-   * changes nothing. Other properties do not matter.
+   * changes nothing. Other properties do not matter. Answers `invalid` when the new assignee is no
+   * member or the new label does not exist.
    */
   changeIssue: { method: "PATCH", path: issuePath, input: changeIssueInput, output: issue },
   /** Moves the issue to Trash. */
@@ -430,6 +435,18 @@ export const endpoints = {
     input: readIssueInput,
     output: nothing,
   },
+
+  /** Gives the label that exists when the ID or the name is there already. */
+  createLabel: {
+    method: "POST",
+    path: `${workspacePath}/labels`,
+    input: createLabelInput,
+    output: label,
+  },
+  /** Answers `label_exists` when another one has the name. */
+  renameLabel: { method: "PATCH", path: labelPath, input: renameLabelInput, output: label },
+  /** Takes it off every issue. Nobody can undo that. */
+  deleteLabel: { method: "DELETE", path: labelPath, input: nothing, output: nothing },
 
   /** Every page the caller can read, without those in Trash. */
   pages: {

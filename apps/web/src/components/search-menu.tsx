@@ -179,7 +179,7 @@ function SearchPanel({
       prefix={issuePrefix}
       onOpen={(number) => {
         onDone();
-        void navigate(issuePath(workspaceId, number, "all"));
+        void navigate(issuePath(workspaceId, number, { view: "all" }));
       }}
     />
   );

@@ -177,6 +177,7 @@ async function planNew(
         id: randomUUID(),
         ...text,
         ...values,
+        labelIds: [],
       });
       const key = issueKey(await issues.prefix(), number);
       return saved(`Created ${key} “${text.title}”.`, { number, key, title: text.title });

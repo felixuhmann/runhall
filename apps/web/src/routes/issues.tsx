@@ -1,14 +1,22 @@
-import { issueKey, priorityName, statusName, TRASH_DAYS } from "@company/shared";
-import type { IssueStatus, IssueSummary, Member, TrashedIssue } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
-import { CircleDot, Plus, Trash2 } from "lucide-react";
+import { VIEW_FILTER, flat, issueKey, noFilter, TRASH_DAYS } from "@company/shared";
+import type { ArrangedGroup, IssueSummary, TrashedIssue } from "@company/shared";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { CircleDot, ListFilter, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { toast } from "sonner";
+import { Confirm } from "@/components/confirm";
 import { EmptyState, Loaded } from "@/components/feedback";
-import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
+import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
+import type { Changed } from "@/components/issues/change-dialog";
+import { Hint } from "@/components/issues/hint";
+import { IssueBoard, IssueList, LIST } from "@/components/issues/issue-groups";
+import type { Items } from "@/components/issues/issue-item";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
-import type { IssueStart } from "@/components/issues/new-issue-dialog";
 import { RestoreIssue } from "@/components/issues/restore-issue";
+import { SelectionBar } from "@/components/issues/selection-bar";
+import { Toolbar } from "@/components/issues/toolbar";
+import { useDrag } from "@/components/issues/use-drag";
+import { useShown } from "@/components/issues/use-shown";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,43 +27,183 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  NOBODY,
-  formatDay,
-  groupsIn,
-  issuePath,
-  issuesPath,
-  useIssueView,
-  viewName,
-} from "@/lib/issues";
-import type { View } from "@/lib/issues";
-import { issuesQuery, peopleQuery, trashedIssuesQuery } from "@/lib/queries";
+import { useEdits } from "@/hooks/use-edits";
+import { useFocusedIssue } from "@/hooks/use-focused-issue";
+import { useIssueList } from "@/hooks/use-issue-list";
+import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
+import { hasFilter, issuesPath, moveIssue, startIn, viewName, viewOf } from "@/lib/issues";
+import type { IssueStart } from "@/lib/issues";
+import { useKeys } from "@/lib/keys";
+import { trashedIssuesQuery } from "@/lib/queries";
+import type { IssueEdit } from "@/lib/queries";
 
 export function IssuesScreen() {
-  const view = useIssueView();
-  return view === "trash" ? <IssueTrash /> : <IssueView view={view} />;
+  const list = useIssueList();
+  const { view } = list.address;
+  return view === "trash" ? <IssueTrash /> : <IssueView key={view} list={list} />;
 }
 
-function IssueView({ view }: { view: View }) {
+const nothing: Array<ArrangedGroup> = [];
+
+function IssueView({ list }: { list: ShownIssues }) {
   const { me, workspace } = useShell();
-  const query = useQuery(issuesQuery(workspace.id));
-  const people = useQuery(peopleQuery(workspace.id));
+  const { address, setAddress, query, groups = nothing, members, labels, names, pathOf } = list;
+  const view = viewOf(address);
+  const { edit, running } = useEdits();
   const [start, setStart] = useState<IssueStart | null>(null);
-  const add = (status: IssueStatus) => {
-    setStart({ status, assigneeId: view === "mine" ? me.user.id : null });
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [asking, setAsking] = useState<{ what: Changed; issues: Array<IssueSummary> } | null>(null);
+  const [trashing, setTrashing] = useState<Array<IssueSummary>>([]);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const all = flat(groups);
+  const selection = all.filter(({ id }) => chosen.has(id));
+  const isLabelling = asking?.what === "label";
+  // Whatever leaves the list is let go of. While someone puts on labels, one can come right back.
+  if (selection.length < chosen.size && !isLabelling) {
+    setChosen(new Set(selection.map(({ id }) => id)));
+  }
+
+  const isBoard = address.layout === "board";
+  const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100);
+  const { main, focused, move } = useFocusedIssue(groups, (group, index, above) => {
+    if (isBoard) {
+      shown.reveal(group.key, index);
+    } else {
+      shown.reveal(LIST, above + index);
+    }
+  });
+
+  const hasLeft = ({ key }: ArrangedGroup) =>
+    address.group === "assignee" && key !== "none" && !members.some(({ userId }) => userId === key);
+  const place = (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => {
+    const input = moveIssue(address, issue, from, to, index);
+    if (input) {
+      void edit([{ issue, input }]);
+    }
   };
-  const newIssue = (
-    <Button
-      size="sm"
-      onClick={() => {
-        add(view === "backlog" ? "backlog" : "todo");
-      }}
-    >
-      <Plus aria-hidden data-icon="inline-start" />
-      New issue
-    </Button>
-  );
+  const drag = useDrag({
+    hasPlaces: address.order === "manual",
+    canDrop: (issue, from, to) =>
+      !running.has(issue.id) &&
+      (from === to.key
+        ? address.order === "manual"
+        : !hasLeft(to) &&
+          // Which of its labels it should lose is not clear.
+          !(address.group === "label" && to.key === "none" && issue.labelIds.length > 1)),
+    onDrop: place,
+  });
+
+  /** Afterwards only those of `issues` that were refused stay chosen. Some may need no edit. */
+  const change = async (issues: Array<IssueSummary>, edits: Array<IssueEdit>) => {
+    const refused = await edit(edits);
+    const kept = new Set(refused.map(({ issue }) => issue.id));
+    const done = new Set(issues.flatMap(({ id }) => (kept.has(id) ? [] : [id])));
+    setChosen((known) => new Set([...known].filter((id) => !done.has(id))));
+    return refused;
+  };
+  const toggle = ({ id }: IssueSummary) => {
+    setChosen(
+      new Set(chosen.has(id) ? [...chosen].filter((each) => each !== id) : [...chosen, id]),
+    );
+  };
+  const assignToMe = (issues: Array<IssueSummary>) => {
+    void change(
+      issues,
+      issues.flatMap((issue): Array<IssueEdit> => {
+        const from = issue.assignee?.userId ?? null;
+        const to = me.user.id;
+        return from === to ? [] : [{ issue, input: { property: "assignee", from, to } }];
+      }),
+    );
+  };
+  const ask = (what: Changed, issues: Array<IssueSummary>) => {
+    if (issues.length > 0) {
+      setAsking({ what, issues });
+    }
+  };
+  const items: Items = {
+    address,
+    names,
+    selected: chosen,
+    running,
+    drag,
+    shown,
+    toggle,
+    ask,
+    assignToMe,
+    trash: setTrashing,
+    place: (issue, group, index) => {
+      place(issue, group.key, group, index);
+    },
+  };
+  const [first] = trashing;
+  const [trashed, leave, are, them] =
+    first && trashing.length === 1
+      ? [issueKey(workspace.issuePrefix, first.number), "It leaves", "is", "it"]
+      : [`${trashing.length} issues`, "They leave", "are", "them"];
+  const trash = useMutation({
+    mutationFn: () =>
+      change(
+        trashing,
+        trashing.map((issue) => ({ issue, input: "trash" })),
+      ),
+    onSuccess: (refused) => {
+      if (refused.length === 0) {
+        toast.success(`${trashed} ${are} in Trash.`);
+      }
+    },
+  });
+
+  const targets = () => {
+    const issue = focused();
+    return selection.length > 0 ? selection : issue ? [issue] : [];
+  };
+  const add = (group?: string) => {
+    setStart(
+      startIn(
+        VIEW_FILTER[view],
+        me.user.id,
+        group === undefined ? undefined : { group: address.group, key: group },
+      ),
+    );
+  };
+  const clear = () => {
+    setChosen(new Set());
+  };
+  const isFiltered = hasFilter(address);
+  useKeys({
+    c: () => {
+      add();
+    },
+    j: () => {
+      move(1);
+    },
+    k: () => {
+      move(-1);
+    },
+    x: () => {
+      const issue = focused();
+      if (issue) {
+        toggle(issue);
+      }
+    },
+    ...changeKeys((what) => {
+      ask(what, targets());
+    }),
+    i: () => {
+      assignToMe(targets());
+    },
+    f: () => {
+      setIsFilterOpen(true);
+    },
+    v: () => {
+      void setAddress({ layout: isBoard ? "list" : "board" });
+    },
+    Escape: clear,
+  });
+
+  const Groups = isBoard ? IssueBoard : IssueList;
   return (
     <>
       <Screen
@@ -63,135 +211,108 @@ function IssueView({ view }: { view: View }) {
         title={viewName[view]}
         workspace={workspace.name}
         trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}
-        actions={newIssue}
+        actions={
+          <Hint label="New issue" shortcut="C">
+            <Button
+              size="sm"
+              aria-keyshortcuts="c"
+              onClick={() => {
+                add();
+              }}
+            >
+              <Plus aria-hidden data-icon="inline-start" />
+              New issue
+            </Button>
+          </Hint>
+        }
+        tools={
+          <Toolbar
+            address={address}
+            onChange={(next) => void setAddress(next)}
+            isFilterOpen={isFilterOpen}
+            onFilterOpen={setIsFilterOpen}
+            members={members}
+            labels={labels}
+          />
+        }
       >
-        <div className="h-full overflow-y-auto">
-          <Loaded query={query}>
-            {({ issues }) => {
-              const groups = groupsIn(view, issues, me.user.id);
-              return groups.length > 0 ? (
-                groups.map((group) => (
-                  <Group
-                    key={group.status}
-                    {...group}
-                    view={view}
-                    members={people.data?.members ?? []}
-                    onAdd={add}
+        <div className="flex h-full flex-col">
+          <div className="min-h-0 flex-1" {...main}>
+            <Loaded query={query}>
+              {() =>
+                all.length > 0 ? (
+                  <Groups groups={groups} items={items} hasLeft={hasLeft} onAdd={add} />
+                ) : isFiltered ? (
+                  <EmptyState
+                    icon={ListFilter}
+                    title="No issues match these filters"
+                    body="Other issues in this list are hidden by them."
+                  >
+                    <Button variant="outline" onClick={() => void setAddress(noFilter)}>
+                      <X aria-hidden data-icon="inline-start" />
+                      Clear filters
+                    </Button>
+                  </EmptyState>
+                ) : (
+                  <EmptyState
+                    icon={CircleDot}
+                    title="No issues here"
+                    body={
+                      view === "mine"
+                        ? "Open issues assigned to you show up here."
+                        : "An issue is one thing to get done. Everyone in this workspace sees it."
+                    }
                   />
-                ))
-              ) : (
-                <EmptyState
-                  icon={CircleDot}
-                  title="No issues here"
-                  body={
-                    view === "mine"
-                      ? "Open issues assigned to you show up here."
-                      : "An issue is one thing to get done. Everyone in this workspace sees it."
-                  }
-                />
-              );
-            }}
-          </Loaded>
+                )
+              }
+            </Loaded>
+          </div>
+          {selection.length > 0 ? (
+            <SelectionBar issues={selection} items={items} onClear={clear} />
+          ) : null}
         </div>
       </Screen>
       {start ? (
         <NewIssueDialog
           start={start}
-          view={view}
+          labels={labels}
+          pathOf={pathOf}
           onClose={() => {
             setStart(null);
           }}
         />
       ) : null}
-    </>
-  );
-}
-
-function Group({
-  status,
-  issues,
-  view,
-  members,
-  onAdd,
-}: {
-  status: IssueStatus;
-  issues: Array<IssueSummary>;
-  view: View;
-  members: Array<Member>;
-  onAdd: (status: IssueStatus) => void;
-}) {
-  const name = statusName[status];
-  return (
-    <section aria-label={name}>
-      <div className="flex h-10 items-center gap-3 bg-muted/60 pr-2 pl-4 text-sm">
-        <StatusIcon status={status} />
-        <h2 className="font-medium">{name}</h2>
-        <span className="text-muted-foreground tabular-nums">{issues.length}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto"
-          aria-label={`New issue in ${name}`}
-          title={`New issue in ${name}`}
-          onClick={() => {
-            onAdd(status);
+      {asking ? (
+        <ChangeDialog
+          {...asking}
+          current={asking.issues.map(
+            (seen) => query.data?.issues.find(({ id }) => id === seen.id) ?? seen,
+          )}
+          members={members}
+          labels={labels}
+          onClose={() => {
+            setAsking(null);
           }}
-        >
-          <Plus aria-hidden />
-        </Button>
-      </div>
-      <ul className="divide-y">
-        {issues.map((issue) => (
-          <Row key={issue.id} issue={issue} view={view} members={members} />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** The words for the icons are for a screen reader. */
-function Row({
-  issue,
-  view,
-  members,
-}: {
-  issue: IssueSummary;
-  view: View;
-  members: Array<Member>;
-}) {
-  const { workspace } = useShell();
-  const { number, title, status, priority, dueOn } = issue;
-  // The list does not hear of a new name. Whoever left has only the one it knows.
-  const assignee =
-    members.find(({ userId }) => userId === issue.assignee?.userId) ?? issue.assignee;
-  return (
-    <li>
-      <Link
-        to={issuePath(workspace.id, number, view)}
-        className="flex h-11 items-center gap-3 px-4 text-sm outline-none hover:bg-muted/40 focus-visible:bg-muted"
-      >
-        <span className="max-sm:hidden" title={priorityName[priority]}>
-          <PriorityIcon priority={priority} />
-        </span>
-        <span className="sr-only">{priorityName[priority]}</span>
-        <span className="min-w-16 shrink-0 text-muted-foreground tabular-nums">
-          {issueKey(workspace.issuePrefix, number)}
-        </span>
-        <StatusIcon status={status} />
-        <span className="sr-only">{statusName[status]}</span>
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        {dueOn ? (
-          <span className="shrink-0 text-muted-foreground max-sm:hidden">
-            <span className="sr-only">Due </span>
-            {formatDay(dueOn)}
-          </span>
-        ) : null}
-        <span title={assignee?.name ?? NOBODY}>
-          <AssigneeIcon name={assignee?.name} />
-        </span>
-        <span className="sr-only">{assignee?.name ?? NOBODY}</span>
-      </Link>
-    </li>
+          onEdit={(edits) => void (isLabelling ? edit(edits) : change(asking.issues, edits))}
+        />
+      ) : null}
+      {first ? (
+        <Confirm
+          isOpen
+          onOpenChange={() => {
+            setTrashing([]);
+          }}
+          icon={Trash2}
+          title={`Move ${trashed} to Trash?`}
+          body={`${leave} every list right away. You can restore ${them} for ${TRASH_DAYS} days.`}
+          action="Move to Trash"
+          mutation={trash}
+          onDone={() => {
+            setTrashing([]);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

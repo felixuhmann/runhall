@@ -83,7 +83,7 @@ export function useTextEditor({
     if (target) {
       void navigate(pagePath(workspace.id, target));
     } else if (number !== undefined) {
-      void navigate(issuePath(workspace.id, number, "all"));
+      void navigate(issuePath(workspace.id, number, { view: "all" }));
     } else if (isOutside(href)) {
       window.open(href, "_blank", "noopener,noreferrer");
     }

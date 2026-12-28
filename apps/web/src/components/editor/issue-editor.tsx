@@ -5,7 +5,7 @@ import { RestoreIssue } from "@/components/issues/restore-issue";
 import { call } from "@/lib/api";
 import type { Autosave, SaveState } from "@/lib/autosave";
 import { issuePath } from "@/lib/issues";
-import { useIssueChange } from "@/lib/queries";
+import { useIssueSave } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 import { DraftNotice, useDraft } from "./draft.tsx";
 import { IssueText } from "./issue-text.tsx";
@@ -64,9 +64,7 @@ function useSave(number: number) {
   const target = { workspaceId: workspace.id, number: String(number) };
   const save = (input: SavePageInput, isLast = false) =>
     call(endpoints.saveIssueText, target, input, undefined, isLast);
-  const { mutateAsync } = useIssueChange(workspace.id, number, (input: SavePageInput) =>
-    save(input),
-  );
+  const { mutateAsync } = useIssueSave(workspace.id, number, save);
   return (input: SavePageInput, isLast: boolean) =>
     // A window that closes cannot wait for the changes before this one.
     isLast ? save(input, true) : mutateAsync(input);

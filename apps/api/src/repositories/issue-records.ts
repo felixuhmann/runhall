@@ -30,6 +30,8 @@ interface Text {
 }
 
 interface SummaryRow extends Omit<Properties, "assigneeId"> {
+  labelIds: Array<string>;
+  position: string | null;
   id: string;
   number: number;
   title: string;
@@ -61,7 +63,11 @@ const summary = Prisma.sql`
   CASE WHEN i."assignee_id" IS NOT NULL THEN json_build_object(
     'userId', i."assignee_id", 'name', person."name"
   ) END AS "assignee",
-  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt"`;
+  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt", i."position",
+  ARRAY(
+    SELECT il."label_id"::text FROM "issue_label" il
+    WHERE il."workspace_id" = i."workspace_id" AND il."issue_id" = i."id" ORDER BY 1
+  ) AS "labelIds"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
@@ -197,7 +203,16 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     /** Needs the lock on the counter. Gives the issue the next number. */
     create: async (
       { id: authorId, runId }: Signer,
-      { id, title, body, status, priority, assigneeId, dueOn }: { id: string } & Text & Properties,
+      {
+        id,
+        title,
+        body,
+        status,
+        priority,
+        assigneeId,
+        dueOn,
+        labelIds,
+      }: { id: string; labelIds: Array<string> } & Text & Properties,
     ) => {
       const { last: number } = await tx.issueCounter.update({
         where: { workspaceId },
@@ -217,6 +232,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       });
       await tx.issueRevision.createMany({
         data: { workspaceId, issueId: id, number: 1, title, body, authorId, runId },
+      });
+      await tx.issueLabel.createMany({
+        data: labelIds.map((labelId) => ({ workspaceId, issueId: id, labelId })),
       });
       return number;
     },
@@ -246,11 +264,21 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.issueRevision.deleteMany({ where: { workspaceId, issueId, number } });
     },
 
-    change: async (id: string, { dueOn, ...values }: Partial<Properties>) => {
+    change: async (id: string, { dueOn, ...values }: Properties & Pick<SummaryRow, "position">) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
-        data: { ...values, ...(dueOn !== undefined && { dueOn: dueOn && new Date(dueOn) }) },
+        data: { ...values, dueOn: dueOn && new Date(dueOn) },
       });
+    },
+
+    /**
+     * Marks issues as changed, so that every list hears of it. For whatever the short form of an issue
+     * shows and its row does not hold. Needs the lock of each issue, or the workspace alone.
+     */
+    touch: async (ids: Array<string>) => {
+      await tx.$executeRaw`
+        UPDATE "issue" SET "revision" = "revision"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])`;
     },
 
     setTrashedAt: async (id: string, trashedAt: Date | null) => {

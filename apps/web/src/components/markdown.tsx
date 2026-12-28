@@ -42,7 +42,7 @@ const componentsFor = (workspaceId: string, people: Array<Named>): Components =>
     const number = linkedIssue(href);
     if (number !== undefined) {
       return (
-        <Link to={issuePath(workspaceId, number, "all")}>
+        <Link to={issuePath(workspaceId, number, { view: "all" })}>
           {children === href ? <IssueName number={number} /> : children}
         </Link>
       );
