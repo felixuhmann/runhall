@@ -4,10 +4,13 @@ import { StatusIcon } from "@/components/issues/icons";
 import { useShell } from "@/hooks/use-shell";
 import { issuesQuery } from "@/lib/queries";
 
-/** What an issue is called now and how it stands. A link shows this without words of its own. */
+/**
+ * What an issue is called now and how it stands. A link shows this without words of its own. All links
+ * ask together, because each answer starts the time to the next question again for every one of them.
+ */
 export function IssueName({ number }: { number: number }) {
   const { workspace } = useShell();
-  const { data } = useQuery(issuesQuery(workspace.id));
+  const { data } = useQuery({ ...issuesQuery(workspace.id), staleTime: 5000 });
   const issue = data?.issues.find((it) => it.number === number);
   if (!data || !issue) {
     return data ? "An issue that is gone" : "…";

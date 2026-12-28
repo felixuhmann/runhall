@@ -137,6 +137,27 @@ test("a pasted address of an issue becomes a link that says how it stands now", 
   await expect(linkIn(mira, "An issue that is gone")).toBeVisible();
 });
 
+test("a pasted address of a page becomes a link with its title, on a page and in an issue", async ({
+  solo: { page, workspace },
+}) => {
+  const plan = await addPage(page, workspace, "Plan", "First:");
+  const number = await addIssue(page, workspace, "The checkout is late");
+  for (const place of [
+    await addPage(page, workspace, "Notes", "See"),
+    `${workspace}/issues/${number}`,
+  ]) {
+    await page.goto(place);
+    await textOf(page).click();
+    await paste(page, `${new URL(page.url()).origin}${plan}`);
+    await expect(linkIn(page, "Plan")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
+    await page.reload();
+    await linkIn(page, "Plan").click();
+    await expect(heading(page, "Plan")).toBeVisible();
+  }
+});
+
 test("a selected link to an issue opens with the keyboard, and an address pasted over words keeps them", async ({
   solo: { page, workspace },
 }) => {
@@ -182,4 +203,13 @@ test("many links to issues on one screen ask one question", async ({
   await page.clock.runFor(5000);
   await expect.poll(() => asked).toBeGreaterThan(before);
   expect(asked).toBeLessThanOrEqual(before + 2);
+
+  // Links that come later ask nothing of their own.
+  const known = asked;
+  await textOf(page).click();
+  for (let count = 31; count <= 36; count += 1) {
+    await paste(page, `${new URL(page.url()).origin}${workspace}/issues/${number}`);
+    await expect(linkIn(page, "To do FOR-1 The checkout is late")).toHaveCount(count);
+  }
+  expect(asked).toBeLessThanOrEqual(known + 2);
 });

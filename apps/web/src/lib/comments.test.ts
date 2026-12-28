@@ -43,6 +43,13 @@ describe("an address in a comment", () => {
     );
   });
 
+  it("stays behind the words that someone gave it", () => {
+    const written = `[the bug](${start}/issues/12), [plan](${start}/brain/${ID}1) and ![x](${start}/issues/9)`;
+    const saved = `[the bug](<issue:12>), [plan](<page:${ID}1>) and ![x](<issue:9>)`;
+    expect(withLinks(written, here)).toBe(saved);
+    expect(withAddresses(saved, "forma", here)).toBe(written);
+  });
+
   it("stays as it is when it leads elsewhere or stands in code", () => {
     for (const text of [
       `\`${start}/issues/12\``,
