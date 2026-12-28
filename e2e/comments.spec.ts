@@ -27,7 +27,7 @@ const comment = (page: Page, text: string) =>
     .getByRole("article")
     .filter({ has: page.getByText(text) })
     .last();
-const teammates = (page: Page) => page.getByRole("listbox", { name: "Teammates" });
+const teammates = (page: Page) => page.getByRole("listbox", { name: /^Teammates/u });
 const list = (page: Page, name: string) => page.getByRole("list", { name, exact: true });
 const inbox = (page: Page) =>
   page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Inbox", exact: true });
@@ -122,7 +122,7 @@ test("someone mentions a teammate with only the keyboard, who hears of it once",
   await expect(teammates(mira)).toHaveCount(0);
   await expect(box(mira)).toHaveValue("Write to ana@forma.example. @an");
   await mira.keyboard.type(" and @zz");
-  await expect(mira.getByText("No matching teammate.")).toBeVisible();
+  await expect(mira.getByText("No matching teammate or agent.")).toBeVisible();
   await mira.keyboard.press("Backspace");
   await mira.keyboard.press("Backspace");
   await mira.keyboard.type("riv");

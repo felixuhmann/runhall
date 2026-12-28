@@ -1,0 +1,217 @@
+import { randomUUID } from "node:crypto";
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { addIssue, callApi, heading, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
+
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+const box = (page: Page) => page.getByRole("textbox", { name: "Comment", exact: true });
+const threads = (page: Page) => page.getByRole("region", { name: "Threads" });
+const numberOf = (path: string) => path.split("/").at(-1) ?? "";
+
+/** An agent for everyone, or only for whoever has this window. */
+async function agent(
+  page: Page,
+  workspace: string,
+  name: string,
+  kind: "public" | "private" = "public",
+  model = "issue-worker",
+) {
+  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
+  await callApi(page, endpoints.createAgent, target, {
+    name,
+    face: kind === "public" ? "🦊" : "🔭",
+    instructions: "Help.",
+    model: model === "" ? null : await pickModel(page, workspace, model),
+    skillIds: [],
+    access: kind === "public" ? { kind, reads: [], edits: [] } : { kind },
+  });
+  return target.agentId;
+}
+
+/** Opens the menu of agents and chooses one, with only the keyboard. */
+async function give(page: Page, name: string) {
+  await button(page, /^Agent: /u).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByPlaceholder("Find an agent")).toBeFocused();
+  await page.keyboard.type(name);
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+}
+
+test("someone gives an issue to an agent, which reads what they just wrote and answers there", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await agent(mira, workspace, "Cleo");
+  const path = await addIssue(mira, workspace, { title: "Figures for May" });
+  await mira.goto(path);
+  await ana.goto(path);
+  await button(mira, /^Assignee: /u).click();
+  await mira.getByRole("menuitemradio", { name: "Ana Rivera" }).click();
+  await expect(button(mira, "Assignee: Ana Rivera")).toBeVisible();
+
+  const { release } = await holdAnswer("Work on FOR-1.", {});
+  const words = `Take the numbers from ${randomUUID()}`;
+  await mira.getByRole("textbox", { name: "Text", exact: true }).fill(words);
+  await button(mira, "Agent: No agent").click();
+  await expect(mira.getByText("It starts right away and answers here.")).toContainText(
+    "Ana Rivera stays responsible.",
+  );
+  await mira.keyboard.press("Escape");
+  await expect(button(mira, "Agent: No agent")).toBeFocused();
+  await give(mira, "cle");
+  await expect(button(mira, "Status: In progress")).toBeVisible();
+  await expect(threads(mira).getByRole("link", { name: /^Cleo Working/u })).toBeVisible();
+  // It was saved before the agent heard of it.
+  const target = { workspaceId: workspaceIn(workspace), number: numberOf(path) };
+  expect((await callApi(ana, endpoints.issue, target, null)).body).toBe(words);
+  await release();
+
+  await expect(ana.getByText("The figures are ready.")).toBeVisible();
+  await expect(button(ana, "Status: In review")).toBeVisible();
+  await expect(button(ana, "Agent: Cleo")).toBeVisible();
+  await expect(button(ana, "Assignee: Ana Rivera")).toBeVisible();
+  await expect(ana.getByText("Mira Klein gave it to Cleo")).toBeVisible();
+  const thread = threads(ana).getByRole("link", { name: /^Cleo Finished/u });
+  await thread.focus();
+  await ana.keyboard.press("Enter");
+  await expect(ana).toHaveURL(new RegExp(`/agents/${cleo}/threads/`, "u"));
+  await expect(ana.getByText("I reported on the issue.")).toBeVisible();
+  await ana.getByRole("link", { name: "FOR-1", exact: true }).click();
+  await expect(heading(ana, "FOR-1")).toBeVisible();
+
+  // The menu offers a way back to nobody.
+  await give(mira, "remove");
+  await expect(button(ana, "Agent: No agent")).toBeVisible();
+  await expect(threads(ana).getByRole("link")).toHaveCount(1);
+});
+
+test("the thread with an agent of one person stays theirs, and everyone reads its comment", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await agent(mira, workspace, "Scout", "private");
+  const path = await addIssue(mira, workspace, { title: "Offer" });
+  await mira.goto(path);
+  await ana.goto(path);
+  await button(ana, "Agent: No agent").click();
+  await expect(ana.getByText("No agents found.")).toBeVisible();
+  await ana.keyboard.press("Escape");
+  await give(mira, "Scout");
+  await expect(ana.getByText("The figures are ready.")).toBeVisible();
+  await expect(button(ana, "Agent: Scout")).toBeVisible();
+  await expect(threads(ana)).toHaveCount(0);
+  await expect(threads(mira).getByRole("link", { name: /^Scout/u })).toBeVisible();
+});
+
+test("someone names an agent in a comment, and keeps their words when it cannot start", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await agent(mira, workspace, "Ana Rivera", "public", "works");
+  const lost = await agent(mira, workspace, "Lost", "public", "");
+  const path = await addIssue(mira, workspace, { title: "Offer" });
+  await mira.goto(path);
+  await box(mira).fill("@ana");
+  const menu = mira.getByRole("listbox", { name: "Teammates and agents" });
+  await expect(menu.getByRole("option")).toHaveCount(2);
+  await expect(menu.getByRole("option", { name: /Agent · For everyone/u })).toBeVisible();
+  await mira.keyboard.press("ArrowDown");
+  await mira.keyboard.press("Enter");
+  await expect(box(mira)).toHaveValue("@Ana Rivera (For everyone) ");
+  await mira.keyboard.type(`see ${new URL(mira.url()).origin}${path}`);
+  await mira.keyboard.press("ControlOrMeta+Enter");
+  await expect(mira.getByRole("article").getByText("@Ana Rivera")).toBeVisible();
+  await expect(button(mira, "Status: To do")).toBeVisible();
+  await threads(mira).getByRole("link").click();
+  await expect(mira).toHaveURL(new RegExp(`/agents/${cleo}/threads/`, "u"));
+  // The link in the comment is one here too.
+  await expect(mira.getByText("Comment on FOR-1:")).toContainText("@Ana Rivera see FOR-1 Offer");
+
+  await mira.goto(path);
+  await box(mira).fill("@lost");
+  await expect(menu.getByRole("option")).toHaveCount(1);
+  await mira.keyboard.press("Enter");
+  await mira.keyboard.type("please look");
+  await button(mira, /^Comment$/u).click();
+  await expect(mira.getByText(/^This agent has no model to work with/u)).toBeVisible();
+  await expect(box(mira)).toHaveValue("@Lost please look");
+  await ana.goto(path);
+  await expect(ana.getByRole("article")).toHaveCount(1);
+  // The menu says it too, and the issue has no agent.
+  await give(mira, "Lost");
+  await expect(mira.getByText(/^This agent has no model to work with/u)).toHaveCount(2);
+  await expect(button(mira, "Agent: No agent")).toBeVisible();
+
+  // Someone deletes it while its name stands in the box.
+  await mira.goto(path);
+  await box(mira).fill("@lost");
+  await expect(menu.getByRole("option")).toHaveCount(1);
+  await mira.keyboard.press("Enter");
+  await callApi(
+    mira,
+    endpoints.deleteAgent,
+    { workspaceId: workspaceIn(workspace), agentId: lost },
+    null,
+  );
+  await button(mira, /^Comment$/u).click();
+  await expect(mira.getByText(/is an agent you can’t use/u)).toBeVisible();
+  await expect(box(mira)).toHaveValue("@Lost ");
+});
+
+test("an agent does not start on a text that is not saved", async ({
+  solo: { page, workspace },
+}) => {
+  await agent(page, workspace, "Cleo");
+  const path = await addIssue(page, workspace, { title: "Offer" });
+  await page.goto(path);
+  await page.route("**/text", (route) => route.abort());
+  await page.getByRole("textbox", { name: "Text", exact: true }).fill("Only here");
+  await give(page, "Cleo");
+  await expect(page.getByText(/is not saved, so the agent did not start/u)).toBeVisible();
+  await expect(button(page, "Agent: No agent")).toBeVisible();
+  await box(page).fill("@cleo");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByText(/^The text of the issue is not saved/u)).toBeVisible();
+  await page.unroute("**/text");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(threads(page).getByRole("link", { name: /^Cleo/u })).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+});
+
+test("a list shows, filters and groups by agent, and nobody starts one there by accident", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const scout = await agent(mira, workspace, "Scout", "private", "works");
+  const first = await addIssue(mira, workspace, { title: "With Scout" });
+  await addIssue(mira, workspace, { title: "Alone" });
+  await callApi(
+    mira,
+    endpoints.changeIssue,
+    { workspaceId: workspaceIn(workspace), number: numberOf(first) },
+    { property: "agent", from: null, to: scout },
+  );
+  await ana.goto(`${workspace}/issues?view=all&group=agent&layout=board`);
+  const group = (name: string) => ana.getByRole("region", { name, exact: true });
+  await expect(group("Scout").getByRole("link")).toContainText("With Scout");
+  await expect(group("Scout").getByRole("link")).toContainText("Agent Scout");
+  await expect(group("No agent").getByRole("link")).toContainText("Alone");
+  await expect(button(ana, /^New issue in/u)).toHaveCount(0);
+  await group("No agent").getByRole("listitem").dragTo(group("Scout"));
+  await expect(group("No agent").getByRole("link")).toContainText("Alone");
+  await button(ana, "Filter").click();
+  await ana.getByRole("menuitem", { name: "Agent" }).click();
+  await ana.getByRole("menuitemcheckbox", { name: "Scout" }).click();
+  await ana.keyboard.press("Escape");
+  await ana.keyboard.press("Escape");
+  await expect(ana.getByText("Agent: Scout")).toBeVisible();
+  await expect(ana.getByText("Alone")).toHaveCount(0);
+  await ana.reload();
+  await expect(ana.getByText("Agent: Scout")).toBeVisible();
+  await expect(ana.getByRole("link", { name: /With Scout/u })).toBeVisible();
+
+  // Its name leaves the issues with it.
+  const target = { workspaceId: workspaceIn(workspace), agentId: scout };
+  await callApi(mira, endpoints.deleteAgent, target, null);
+  await expect(ana.getByText("Agent: Deleted agent")).toBeVisible();
+  await expect(ana.getByText("No issues match these filters")).toBeVisible();
+});
