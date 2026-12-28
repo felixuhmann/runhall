@@ -6,14 +6,21 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { z } from "zod";
-import { changeLogin, granted, post, RESOURCE, signOut, tokensOf } from "./chatgpt.ts";
+import {
+  changeLogin,
+  granted,
+  hasPlan,
+  PLAN_SCOPE,
+  post,
+  RESOURCE,
+  signOut,
+  tokensOf,
+} from "./chatgpt.ts";
 import type { ChatGptLogin } from "./chatgpt.ts";
 import { DEVICES, isDeviceFolder, readDevice } from "./folder.ts";
 import { openInBrowser } from "./host.ts";
 import type { Host } from "./host.ts";
 
-/** What lets Runhall use the plan. A person can sign in and still leave it out. */
-const PLAN_SCOPE = "chatgpt.tokens.use.direct";
 /** The one that OpenAI recommends. Any other works too when something else has it. */
 const PORT = 1455;
 const CALLBACK = "/auth/callback";
@@ -98,34 +105,60 @@ const page = (title: string, body: string) => `<!doctype html>
 <h1>${title}</h1>
 ${body}`;
 
-const signInPage = (origin: string, problem: string) =>
+const date = new Intl.DateTimeFormat("en", { dateStyle: "long" });
+/** Codex cannot do without it, because its work goes on after the person has left. */
+const consentPart = (consentedAt: string) => `
+<form method="post" action="/PATH/switch-off">
+  <p>Runhall may also use your plan while you are away. You agreed to that on ${date.format(new Date(consentedAt))}. Codex needs it here, so without it you are signed out too.</p>
+  <button class="quiet">Switch it off</button>
+</form>`;
+
+/** `consentedAt` is of the account that was here last. */
+const signInPage = (origin: string, problem: string, consentedAt: string | null) =>
   page(
     "Use Codex in Runhall with your ChatGPT plan",
     `${problem && `<p role="alert"><strong>${escaped(problem)}</strong></p>`}
 <p>Agents in your Only me threads can then think with Codex on this computer. Only your own threads use your plan.</p>
 <p><small>What you and the agent write, and what Codex reads and changes here, goes to OpenAI under your ChatGPT account, and is kept in the thread on ${escaped(origin)}. Your sign-in stays on this computer. Runhall learns your name and email address from ChatGPT and keeps them only here.</small></p>
-<form method="post" action="/PATH/start">
-  <label><input type="checkbox" name="background" value="yes" required> <span>Runhall may also use my plan while I am away: after I allow something, when this computer is online again, and when an agent goes on with work in my thread.</span></label>
+<form method="post" action="/PATH/start">${
+      consentedAt
+        ? ""
+        : `
+  <label><input type="checkbox" name="background" value="yes" required> <span>Runhall may also use my plan while I am away: after I allow something, when this computer is online again, and when an agent goes on with work in my thread.</span></label>`
+    }
   <button>${MARK} Continue with ChatGPT</button>
-</form>`,
+</form>${consentedAt ? consentPart(consentedAt) : ""}`,
   );
 
-const signedInPage = (email: string | undefined) =>
+const signedInPage = (email: string | undefined, consentedAt: string | null) =>
   page(
     "Using ChatGPT plan",
     `<p>Codex on this computer is signed in${email ? ` as ${escaped(email)}` : ""}. <a href="${USAGE}" target="_blank" rel="noreferrer">Manage usage</a></p>
-<form method="post" action="/PATH/sign-out"><button class="quiet">Sign out</button></form>`,
+<form method="post" action="/PATH/sign-out"><button class="quiet">Sign out</button></form>${consentedAt ? consentPart(consentedAt) : ""}`,
   );
 
+/** OpenAI wants this once for each account, and not at a later sign-in. */
 const welcomePage = page(
   "You’re using your ChatGPT plan",
   `<p>Eligible usage in this app uses your ChatGPT plan. Manage usage in your <a href="${USAGE}" target="_blank" rel="noreferrer">ChatGPT settings</a>.</p>
 <p>You can close this window.</p>`,
 );
+const againPage = page(
+  "You’re signed in again",
+  `<p>Codex on this computer uses your ChatGPT plan. <a href="${USAGE}" target="_blank" rel="noreferrer">Manage usage</a></p>
+<p>You can close this window.</p>`,
+);
 const goodbyePage = page("You’re signed out", "<p>You can close this window.</p>");
+const switchedOffPage = page(
+  "Work while you are away is switched off",
+  "<p>You are signed out too. When you sign in again, Runhall asks you again. You can close this window.</p>",
+);
 
 const emailIn = (login: ChatGptLogin | null) =>
   login?.idToken ? claims.parse(partOf(login.idToken, 1)).email : undefined;
+/** When the account that was here last agreed to work in the background. */
+const consentIn = (login: ChatGptLogin | null) =>
+  (login?.client && login.accounts[login.client.subject]?.consentedAt) ?? null;
 
 /**
  * Lets the person at this computer sign in to ChatGPT for one device, or sign out. It opens a page
@@ -149,32 +182,42 @@ export async function signInTo(
   const over = Promise.withResolvers<string>();
   let port = 0;
   /** The sign-in under way. */
-  let begun: { state: string; nonce: string; verifier: string; login: ChatGptLogin } | null = null;
+  let begun: {
+    state: string;
+    nonce: string;
+    verifier: string;
+    login: ChatGptLogin;
+    consentedAt: string;
+  } | null = null;
 
   const redirectUri = () => `http://127.0.0.1:${port}${CALLBACK}`;
 
   /** The address where the person signs in. */
-  async function start() {
+  async function start(hasAgreed: boolean) {
     const now = await look();
+    const consentedAt = hasAgreed ? new Date().toISOString() : consentIn(now);
+    if (!consentedAt) {
+      throw new Error("Runhall needs the box, because its work goes on while you are away.");
+    }
     const login: ChatGptLogin = {
       hostId: now?.hostId ?? "urn:uuid:" + randomUUID(),
       auth,
       client: now?.client ?? null,
       idToken: now?.idToken ?? null,
-      consentedAt: new Date().toISOString(),
+      accounts: now?.accounts ?? {},
+      isPlanOff: now?.isPlanOff ?? false,
       tokens: null,
     };
     // OpenAI has to see the same one after a sign-in that broke off.
-    await changeLogin(folder, (last) =>
-      Promise.resolve({ next: last ?? { ...login, consentedAt: null }, result: null }),
-    );
-    begun = { state: fresh(), nonce: fresh(), verifier: fresh(), login };
+    await changeLogin(folder, (last) => Promise.resolve({ next: last ?? login, result: null }));
+    begun = { state: fresh(), nonce: fresh(), verifier: fresh(), login, consentedAt };
     const { client, hostId, idToken } = login;
     const to = new URL(auth + "/api/accounts/authorize");
     to.search = new URLSearchParams({
       client_id: client?.id ?? NEW_CLIENT,
-      // The second time someone may have left out the plan before.
-      ...(client ? { prompt: "consent" } : { agent_name_hint: "Runhall" }),
+      ...(!client && { agent_name_hint: "Runhall" }),
+      // Otherwise it would sign in without the plan again, and not ask.
+      ...(client && login.isPlanOff && { prompt: "consent" }),
       ...(idToken && { id_token_hint: idToken }),
       ext_agent_host_id: hostId,
       response_type: "code",
@@ -189,7 +232,7 @@ export async function signInTo(
     return to.href;
   }
 
-  /** Takes what ChatGPT sent back. */
+  /** Takes what ChatGPT sent back. Returns whether this account is new here. */
   async function finish(given: URLSearchParams) {
     const sent = begun;
     begun = null;
@@ -204,7 +247,7 @@ export async function signInTo(
           : "ChatGPT did not sign you in. Try again.",
       );
     }
-    const { client: known } = sent.login;
+    const { client: known, accounts } = sent.login;
     const clientId = given.get("client_id") ?? known?.id;
     if (!clientId || (known && clientId !== known.id)) {
       throw new Error("The answer of ChatGPT was not for this sign-in.");
@@ -231,13 +274,16 @@ export async function signInTo(
         "That is another ChatGPT account than before. To change to it, continue again.",
       );
     }
-    const mayUsePlan = tokens.scope?.split(" ").includes(PLAN_SCOPE) ?? false;
+    const mayUsePlan = hasPlan(tokens.scope ?? "");
+    const { consentedAt } = sent;
     await changeLogin(folder, () =>
       Promise.resolve({
         next: {
           ...sent.login,
           client: { id: clientId, subject },
           idToken,
+          accounts: mayUsePlan ? { ...accounts, [subject]: { consentedAt } } : accounts,
+          isPlanOff: !mayUsePlan,
           tokens: mayUsePlan ? tokensOf(tokens) : null,
         },
         result: null,
@@ -249,6 +295,30 @@ export async function signInTo(
       );
     }
     await writeFile(resolve(folder, SIGNED), "");
+    return !accounts[subject];
+  }
+
+  /** Takes back the consent of the account that was here last, and signs it out. */
+  async function switchOff() {
+    await changeLogin(folder, (now) => {
+      const { client, accounts } = now ?? {};
+      const next = now &&
+        client && {
+          ...now,
+          accounts: { ...accounts, [client.subject]: { consentedAt: null } },
+        };
+      return Promise.resolve({ next: next ?? now, result: null });
+    });
+    return leave();
+  }
+
+  /** Signs out. Returns what the terminal says. */
+  async function leave() {
+    const isConfirmed = await signOut(folder);
+    await writeFile(resolve(folder, SIGNED), "");
+    return isConfirmed
+      ? "Signed out."
+      : "Signed out here. ChatGPT did not confirm it, so also disconnect Runhall in your ChatGPT settings.";
   }
 
   const server = createServer((req, res) => {
@@ -267,7 +337,8 @@ export async function signInTo(
     void handle(`${req.method} ${pathname}`, searchParams, { req, res, show }).catch(
       async (error: unknown) => {
         const words = error instanceof Error ? error.message : "Something failed. Try again.";
-        await show(signInPage(origin, words), 400);
+        const now = await look().catch(() => null);
+        await show(signInPage(origin, words, consentIn(now)), 400);
       },
     );
   });
@@ -288,32 +359,36 @@ export async function signInTo(
     switch (asked) {
       case `GET /${secret}/`: {
         const now = await look();
-        await show(now?.tokens ? signedInPage(emailIn(now)) : signInPage(origin, ""));
+        const consentedAt = consentIn(now);
+        await show(
+          now?.tokens
+            ? signedInPage(emailIn(now), consentedAt)
+            : signInPage(origin, "", consentedAt),
+        );
         break;
       }
       case `POST /${secret}/start`: {
         const form = new URLSearchParams(await text(req));
-        if (form.get("background") !== "yes") {
-          throw new Error("Runhall needs the box, because its work goes on while you are away.");
-        }
-        res.writeHead(303, { location: await start(), "referrer-policy": "no-referrer" }).end();
+        const location = await start(form.get("background") === "yes");
+        res.writeHead(303, { location, "referrer-policy": "no-referrer" }).end();
         break;
       }
       case `GET ${CALLBACK}`: {
-        await finish(given);
-        await show(welcomePage);
+        const isNew = await finish(given);
+        await show(isNew ? welcomePage : againPage);
         over.resolve("You're using your ChatGPT plan. Manage usage: " + USAGE);
         break;
       }
       case `POST /${secret}/sign-out`: {
-        const isConfirmed = await signOut(folder);
-        await writeFile(resolve(folder, SIGNED), "");
+        const words = await leave();
         await show(goodbyePage);
-        over.resolve(
-          isConfirmed
-            ? "Signed out."
-            : "Signed out here. ChatGPT did not confirm it, so also disconnect Runhall in your ChatGPT settings.",
-        );
+        over.resolve(words);
+        break;
+      }
+      case `POST /${secret}/switch-off`: {
+        const words = await switchOff();
+        await show(switchedOffPage);
+        over.resolve("Work while you are away is switched off. " + words);
         break;
       }
       default:

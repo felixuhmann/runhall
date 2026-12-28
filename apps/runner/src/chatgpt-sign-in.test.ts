@@ -51,9 +51,9 @@ async function computer() {
   const login = () =>
     changeLogin<ChatGptLogin | null>(folder, (now) => Promise.resolve({ next: now, result: now }));
   /** Signs in, and returns what the page says. */
-  async function signIn() {
+  async function signIn(form: Record<string, string> = agree) {
     const { at, over, stop } = await open();
-    const page = await press(at, "start", agree);
+    const page = await press(at, "start", form);
     const words = await page.text();
     if (page.ok) {
       await over;
@@ -90,7 +90,7 @@ describe("signing in to ChatGPT", () => {
       code_challenge_method: "S256",
     });
     const saved = await login();
-    expect(saved?.consentedAt).toEqual(expect.any(String));
+    expect(saved?.accounts["user-1"]?.consentedAt).toEqual(expect.any(String));
     expect(await tokenFor(folder, "a turn")).toBe(saved?.tokens?.access);
     const { mode } = await stat(loginFilesIn(folder)[0] ?? "");
     expect(mode & 0o077).toBe(0);
@@ -117,8 +117,40 @@ describe("signing in to ChatGPT", () => {
     api.signIn.subject = "user-2";
     expect(await signIn()).toContain("another ChatGPT account");
     expect(await tokenFor(folder, "a turn")).toBeNull();
+    // The box was for the other account.
+    expect(await signIn({})).toContain("Runhall needs the box");
     expect(await signIn()).toContain("You’re using your ChatGPT plan");
     expect((await login())?.client?.subject).toBe("user-2");
+  });
+
+  it("welcomes an account once, and keeps its consent until someone switches it off", async () => {
+    const { api, folder, open, login, signIn } = await computer();
+    expect(await signIn()).toContain("You’re using your ChatGPT plan");
+    const before = await login();
+    await signOut(folder);
+
+    const { at, stop, over } = await open();
+    const page = await (await fetch(at)).text();
+    expect(page).toContain("Runhall may also use your plan while you are away");
+    expect(page).toContain("Switch it off");
+    expect(page).not.toContain("checkbox");
+    stop.abort();
+    await over;
+    const again = await signIn({});
+    expect(again).toContain("You’re signed in again");
+    expect(again).not.toContain("You’re using your ChatGPT plan");
+    // ChatGPT does not ask again either.
+    expect(api.signIn.authorized.at(-1)?.has("prompt")).toBe(false);
+    expect((await login())?.accounts).toEqual(before?.accounts);
+
+    const other = await open();
+    expect(await (await fetch(other.at)).text()).toContain("Switch it off");
+    expect(await (await press(other.at, "switch-off")).text()).toContain("switched off");
+    await other.over;
+    expect(api.signIn.revoked).toHaveLength(2);
+    expect(await tokenFor(folder, "a turn")).toBeNull();
+    expect(await signIn({})).toContain("Runhall needs the box");
+    expect(await signIn()).toContain("You’re signed in again");
   });
 
   it.for<[string, (api: Awaited<ReturnType<typeof startOpenAi>>) => void, string]>([
@@ -136,6 +168,16 @@ describe("signing in to ChatGPT", () => {
     expect(await tokenFor(folder, "a turn")).toBeNull();
   });
 
+  it("asks ChatGPT for the plan again after someone left it out, and then says welcome", async () => {
+    const { api, signIn } = await computer();
+    const { scope } = api.signIn;
+    api.signIn.scope = "openid profile";
+    await signIn();
+    api.signIn.scope = scope;
+    expect(await signIn()).toContain("You’re using your ChatGPT plan");
+    expect(api.signIn.authorized.at(-1)?.get("prompt")).toBe("consent");
+  });
+
   it("takes no answer that it did not ask for, and shows its page to nobody else", async () => {
     const { folder, open } = await computer();
     const { at } = await open();
@@ -147,6 +189,20 @@ describe("signing in to ChatGPT", () => {
 });
 
 describe("the token", () => {
+  it("is gone when a renewal comes back without the plan", async () => {
+    const { api, folder, signIn } = await computer();
+    await signIn();
+    await tokenFor(folder, "a");
+    const { scope } = api.signIn;
+    api.signIn.scope = "openid profile offline_access";
+    expect(await tokenFor(folder, "a")).toBeNull();
+    expect(await tokenFor(folder, "b")).toBeNull();
+    api.signIn.scope = scope;
+    await signIn();
+    expect(api.signIn.authorized.at(-1)?.get("prompt")).toBe("consent");
+    expect(await tokenFor(folder, "c")).toEqual(expect.any(String));
+  });
+
   it("is renewed once for several turns, near its end or when OpenAI refused it", async () => {
     const { api, folder, signIn } = await computer();
     api.signIn.lasts = 60;

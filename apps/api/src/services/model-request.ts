@@ -49,7 +49,7 @@ const codingTools: Record<HarnessName, typeof CLAUDE> = {
   codex: {
     ours: "under their own names",
     own: "exec_command, apply_patch and view_image",
-    more: " A command there can read the folder of this thread. For anything more it needs a person, so ask with its first attempt: set sandbox_permissions to with_additional_permissions, name exactly the files that it reads and writes and whether it needs the network in additional_permissions, and say why in justification. A command that did not ask fails, and a part of it may have been done. Wait for the end of every command, because it is stopped when you end your answer. A note from Runhall says when a call waits for a person, even if the tool says that the person rejected it.",
+    more: " A command there can read the folder of this thread. For anything more it needs a person, so ask with its first attempt: set sandbox_permissions to with_additional_permissions, name exactly the files that it reads and writes and whether it needs the network in additional_permissions, and say why in justification. A command that did not ask fails, and a part of it may have been done. Wait for the end of every command, because it is stopped when you end your answer: as long as exec_command or write_stdin says that it still runs, call write_stdin without any characters again. A note from Runhall says when a call waits for a person, even if the tool says that the person rejected it.",
   },
 };
 /** A thread on the own device of `person`. Null for one on the server. */

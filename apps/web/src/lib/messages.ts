@@ -14,6 +14,7 @@ import type {
   PlanFailure,
   DeviceHarness,
   ProblemCode,
+  ReadyHarness,
   Role,
   WakeProblem,
   Workspace,
@@ -326,6 +327,12 @@ const payers: Record<Payer, string> = {
 };
 export const payerText = (harness: HarnessName, pays: Payer) =>
   harness === "codex" ? "Using ChatGPT plan" : `Uses ${payers[pays]}`;
+/** Why a coding tool that is ready has no models. Its computer asks again with each report. */
+const noModels = (harness: HarnessName) =>
+  `${harness === "codex" ? "OpenAI did not say which models your plan has. It may be busy, or not take your plan here." : "It did not say which models it has."} Runhall asks again within 10 minutes.`;
+/** Stands above the models of a coding tool: who pays, or why there are none. */
+export const offerText = ({ harness, pays, models }: ReadyHarness) =>
+  models.length > 0 ? payerText(harness, pays) : noModels(harness);
 /** How to get its newest version. */
 const updates: Record<HarnessName, string> = {
   claude: "Run claude update there.",
@@ -338,6 +345,9 @@ export function harnessText(it: DeviceHarness): string {
   const name = harnessNames[it.harness];
   switch (it.state) {
     case "ready":
+      if (it.models.length === 0) {
+        return `${name} · ${noModels(it.harness)}`;
+      }
       return it.harness === "codex"
         ? `${name} · ${payerText(it.harness, it.pays)}`
         : `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;

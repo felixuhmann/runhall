@@ -13,14 +13,14 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { harnessNames, payerText } from "@/lib/messages";
+import { harnessNames, offerText } from "@/lib/messages";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** An endpoint or a coding tool on a device, and what it offers. */
 export interface ModelSource<Picked extends ThreadModel = ThreadModel> {
   id: string;
   name: string;
-  /** Who pays, or why nothing can be picked. Null for an endpoint, which the workspace pays. */
+  /** Who pays, or why nothing can be picked. Null for an endpoint, which always has models. */
   note: string | null;
   isOffline: boolean;
   models: Array<Picked>;
@@ -41,13 +41,13 @@ export const endpointsOf = ({ endpoints }: ModelChoices): Array<ModelSource<Pick
 /** For a thread that only its person sees. */
 const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =>
   devices.flatMap(({ id: deviceId, name, isOnline, harnesses }) =>
-    harnesses.map(({ harness, pays, models }) => ({
-      id: `${deviceId}/${harness}`,
-      name: `${name} · ${harnessNames[harness]}`,
-      note: isOnline ? payerText(harness, pays) : "Offline",
+    harnesses.map((it) => ({
+      id: `${deviceId}/${it.harness}`,
+      name: `${name} · ${harnessNames[it.harness]}`,
+      note: isOnline ? offerText(it) : "Offline",
       isOffline: !isOnline,
-      models: models.map((model) => ({ deviceId, harness, model: model.name })),
-      titles: new Map(models.map((model) => [model.name, model.title])),
+      models: it.models.map((model) => ({ deviceId, harness: it.harness, model: model.name })),
+      titles: new Map(it.models.map((model) => [model.name, model.title])),
     })),
   );
 
@@ -127,11 +127,12 @@ export function ModelPicker<Picked extends ThreadModel>({
   const [isOpen, setIsOpen] = useState(false);
   const all = sources.flatMap(({ models }) => models);
   const [only] = all;
-  if (!only) {
+  if (sources.length === 0) {
     return null;
   }
   const name = value ? nameOf(sources, value) : "Pick a model";
   if (
+    only &&
     all.length === 1 &&
     value &&
     modelKey(only) === modelKey(value) &&
@@ -211,7 +212,10 @@ function Lists<Picked extends ThreadModel>({
       : source.models.filter((it) =>
           `${it.model} ${titleIn(source, it)}`.toLowerCase().includes(words),
         );
-    return matches.length > 0 ? [{ ...source, models: matches }] : [];
+    // One without models stays, because its note says why.
+    return matches.length > 0 || (!words && source.models.length === 0)
+      ? [{ ...source, models: matches }]
+      : [];
   });
   const source = shown.find(({ id }) => id === chosen) ?? shown[0];
   const hasColumns = sources.length > 1;
@@ -285,7 +289,7 @@ function Lists<Picked extends ThreadModel>({
           </Command>
         ) : null}
         <CommandList className="max-h-none min-w-0 flex-1 max-sm:pt-1 sm:pl-1">
-          <CommandEmpty>No model matches.</CommandEmpty>
+          {source ? null : <CommandEmpty>No model matches.</CommandEmpty>}
           {source?.note ? (
             <p className="px-2 py-1.5 text-xs text-muted-foreground">{source.note}</p>
           ) : null}

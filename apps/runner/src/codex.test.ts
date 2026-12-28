@@ -4,11 +4,11 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { CLOCK, macCall } from "@company/shared";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn, codexDesk, command, heard, patch, script } from "../test/desk.ts";
 import type { Verdict } from "../test/desk.ts";
 import type { OpenAiAnswer } from "../test/openai.ts";
-import { loginFilesIn } from "./chatgpt.ts";
+import { loginFilesIn, signOut } from "./chatgpt.ts";
 import { programIn } from "./folder.ts";
 
 // The real Codex against a stand-in for OpenAI. What is the same as with Claude Code is in
@@ -33,6 +33,16 @@ describe("what Codex is here", { timeout: 30_000 }, () => {
     api.refresh.clear();
     expect(await harness.report()).toEqual({ state: "signed_out", harness: "codex" });
     expect(api.asked).toEqual([]);
+  });
+
+  it("is ready without models while OpenAI does not list them, and asks again", async () => {
+    const { harness, api } = await codexDesk([]);
+    for (const status of [403, 429, 503]) {
+      api.list.status = status;
+      expect(await harness.report()).toMatchObject({ state: "ready", models: [] });
+    }
+    api.list.status = 200;
+    expect(await harness.report()).toMatchObject({ models: [{ name: "gpt-6.2-sol" }] });
   });
 
   it("says when it is not there or too old", async () => {
@@ -77,6 +87,23 @@ describe("what Codex is here", { timeout: 30_000 }, () => {
 });
 
 describe("the calls of Codex", { timeout: 30_000 }, () => {
+  it("are waited for, also when one takes long", async () => {
+    const { turn, api } = await codexDesk([
+      {
+        code: [
+          `const { session_id } = await ${command("sleep 2; echo end", { yield_time_ms: 300 })};`,
+          'text(await tools.write_stdin({ session_id, chars: "", yield_time_ms: 5000 }));',
+        ].join("\n"),
+      },
+      { text: "Done" },
+    ]);
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual(["calls mac", "done", "Done"]);
+    // Otherwise the model could answer after ten seconds, while its calls still run.
+    expect(JSON.stringify(api.asked[0])).toContain("still running. Defaults to 600000 ms");
+  });
+
   it("come one after the other, also those that it makes at the same time", async () => {
     const all = [
       command("echo one >> log.txt", { writes: ["."] }),
@@ -382,6 +409,12 @@ describe("the end of a turn", { timeout: 30_000 }, () => {
     ["a request that is wrong", failing(400, "invalid"), { kind: "failed", reason: "failed" }],
     ["trouble at OpenAI", failing(503, "overloaded"), { kind: "failed", reason: "retry" }],
     [
+      "a used up plan that OpenAI names in its answer",
+      { gaveUp: { code: "usage_limit_reached", message: "You have hit your limit." } },
+      { kind: "failed", reason: "failed" },
+    ],
+    ["a lost connection", { text: "Half", isLost: true }, { kind: "failed", reason: "retry" }],
+    [
       "a stream that breaks off",
       { text: "Half", isCut: true },
       { kind: "failed", reason: "retry" },
@@ -394,6 +427,20 @@ describe("the end of a turn", { timeout: 30_000 }, () => {
       expect(api.asked).toHaveLength(1);
     },
   );
+
+  it("tells Codex nothing more once someone signed out", async () => {
+    const answer = Promise.withResolvers<{ type: "text"; value: string }>();
+    const { turn, api, harness, home } = await codexDesk([{ code: script(search("a")) }], {
+      found: () => answer.promise,
+    });
+    const { steps, outcome } = turn();
+    await vi.waitFor(() => expect(steps()).toHaveLength(1), { timeout: 15_000 });
+    await signOut(home);
+    await harness.report();
+    answer.resolve({ type: "text", value: "Found" });
+    expect(await outcome).toMatchObject({ kind: "refused", reason: "signed_out" });
+    expect(api.asked).toHaveLength(1);
+  });
 
   it("asks for a new sign-in when OpenAI refuses the old one", async () => {
     const { turn, api, harness } = await codexDesk([]);

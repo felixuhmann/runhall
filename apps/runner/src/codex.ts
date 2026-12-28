@@ -12,7 +12,14 @@ import { isSignedIn, loginFilesIn, tokenFor } from "./chatgpt.ts";
 import { changedBy, commandAsks, exactly, itemIn, outcomeOf, toolOf } from "./codex-items.ts";
 import type { Item, OwnItem } from "./codex-items.ts";
 import { keyIn, logIn, programIn, stateOf, threadIn } from "./folder.ts";
-import { failed, installed, isHarnessFailure, oneByOne, refused as refusedBy } from "./harness.ts";
+import {
+  endingOf,
+  failed,
+  installed,
+  isHarnessFailure,
+  oneByOne,
+  refused as refusedBy,
+} from "./harness.ts";
 import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
@@ -118,6 +125,8 @@ const settingsFor = (
   "features.sleep_tool": false,
   // A command ends with its turn, and nobody can type into it.
   "features.unified_exec_tty": false,
+  // Its model waits for its calls as that of Claude Code does, and not only for ten seconds.
+  "features.code_mode.default_exec_yield_time_ms": COMMAND_MS,
   // OpenAI does not have it with this sign-in.
   "features.image_generation": false,
 });
@@ -153,6 +162,10 @@ const completed = z.object({
 });
 type Problem = NonNullable<z.infer<typeof completed>["turn"]["error"]>;
 
+/** How Codex says that the connection broke. Any other words in their place are from OpenAI. */
+const BROKEN =
+  /^(?:stream disconnected before completion: )?(?:stream closed before response\.completed|idle timeout waiting for SSE|(?:transport|network) error|error sending request|error decoding response body)/iu;
+
 /** Why Codex gave up. It says no more than the status of the answer that it got. */
 function failureOf({ message, codexErrorInfo: info }: Problem): HarnessFailure {
   const [kind = "", more] =
@@ -173,8 +186,9 @@ function failureOf({ message, codexErrorInfo: info }: Problem): HarnessFailure {
   const isLost =
     status >= 500 ||
     ["serverOverloaded", "internalServerError"].includes(kind) ||
-    (more !== undefined && status === 0) ||
-    /^stream (?:disconnected|closed)|provider auth command/iu.test(message);
+    /ConnectionFailed$/u.test(kind) ||
+    BROKEN.test(message) ||
+    /provider auth command/iu.test(message);
   return failed(isLost ? "retry" : "failed", "Codex gave up: " + (kind || "unknown"));
 }
 
@@ -355,10 +369,7 @@ export function codex(host: Host, device: string): Harness {
       send(call, callId, MAC, JSON.stringify(macCallOf(tool, input, host.platform)));
       if (heard) {
         const isAllowed = await mayRun(its, asks, tool, input);
-        if (io.signal.aborted) {
-          return;
-        }
-        if (isAllowed && isOver) {
+        if (isAllowed && (isOver || ending.isOver())) {
           io.did({
             callId,
             status: "not_run",
@@ -374,7 +385,7 @@ export function codex(host: Host, device: string): Harness {
       if (its.type === "commandExecution") {
         let isDone = false;
         void call.end.promise.then(() => (isDone = true));
-        void processes.follow(() => isDone || io.signal.aborted);
+        void processes.follow(() => isDone || ending.isOver());
       }
       const end = await Promise.race([
         call.end.promise,
@@ -510,10 +521,12 @@ export function codex(host: Host, device: string): Harness {
 
     /** Its commands have process groups of their own and would outlive it. */
     async function end() {
+      server.shut();
+      over.reject(failed("retry", "The turn is over"));
       await processes.note();
       const limit = sleep(STOP_MS, undefined, { ref: false });
       if (turnId) {
-        const interrupted = server.request("turn/interrupt", { threadId, turnId });
+        const interrupted = server.interrupt({ threadId, turnId });
         await Promise.race([interrupted.catch(() => undefined), limit]);
       }
       server.child.stdin.end();
@@ -521,13 +534,11 @@ export function codex(host: Host, device: string): Harness {
       await processes.note();
       await processes.end();
     }
+    const ending = endingOf(io.signal, end);
     const stop = (problem: HarnessFailure) => {
       over.reject(problem);
+      void ending.stop();
     };
-    const aborted = () => {
-      stop(failed("retry", "The turn is over"));
-    };
-    io.signal.addEventListener("abort", aborted, { once: true });
     running.add(stop);
 
     try {
@@ -547,6 +558,7 @@ export function codex(host: Host, device: string): Harness {
         session: begin.tools.length > 0 ? `${threadId}:${turnId}:${termsOf(begin)}` : null,
       });
     } catch (error) {
+      void ending.stop();
       if (!io.signal.aborted) {
         // An answer that came before a failure may have cost something.
         if (text) {
@@ -559,8 +571,8 @@ export function codex(host: Host, device: string): Harness {
       throw isHarnessFailure(error) ? error : failed("retry", "Codex broke off");
     } finally {
       running.delete(stop);
-      io.signal.removeEventListener("abort", aborted);
-      await end();
+      void ending.stop();
+      await ending.settled();
     }
 
     /** Begins the thread or goes on with it, and returns once the turn is over. */

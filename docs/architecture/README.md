@@ -872,7 +872,7 @@ flowchart LR
 - The worker marks the card as used before the computer hears of it. If the computer or the worker is lost after that, the result is unknown and the call is not made again.
 - For a command, the card promises the text of the command and its folder. It says nothing about what the programs in it do.
 - **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. So a program that a very short command left in the background can go on after **Stop**, and so can one that leaves its group on purpose. A command whose runner was killed can go on too, and the thread says that nobody knows what came of it.
-- What is still waiting for an answer at **Stop** gets none, because every answer would cost another request.
+- What is still waiting for an answer when a turn ends, by **Stop** or by a failure, gets none, because every answer would cost another request.
 
 **Little leaves the computer.** `mask.ts` replaces what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
 
@@ -896,7 +896,7 @@ flowchart LR
     C -->|a token for this turn| H[runhall token] --> L[(Login in the folder of the device)]
 ```
 
-**One signs in for Runhall, and not with the login of Codex.** OpenAI [asks for that](https://developers.openai.com/codex/app-server/#auth-endpoints). The command on **Your devices** opens a page on the computer itself, with **Continue with ChatGPT** and a box for work in the background. The same command changes the account and signs out. Each device has its own login, in `chatgpt.sqlite` in its folder, which only the person can read. The runner, Codex and the sign-in take turns with it, because each refresh token works once. The server never gets it.
+**One signs in for Runhall, and not with the login of Codex.** OpenAI [asks for that](https://developers.openai.com/codex/app-server/#auth-endpoints). The command on **Your devices** opens a page on the computer itself, with **Continue with ChatGPT** and a box for work in the background. The same command changes the account and signs out. It keeps the consent of an account until someone switches it off there, which also signs out, and says welcome once for each account. A renewal that comes back without the plan counts as signed out. Each device has its own login, in `chatgpt.sqlite` in its folder, which only the person can read. The runner, Codex and the sign-in take turns with it, because each refresh token works once. The server never gets it.
 
 **Codex fetches its token with a command.** `runhall token` gives out the token that is there. When Codex asks a second time in a turn, OpenAI refused that one, and the command renews it. The token is in no argument, setting or variable. The sandbox denies Codex the login, the key of the device and the program itself, also for a command that someone allowed.
 
@@ -906,7 +906,7 @@ flowchart LR
 
 - What the person set up for themselves: `AGENTS.md`, settings, skills, hooks, plugins, apps, memories and login shells. Claude Code does not load them here either. Codex gets a home of its own in the folder of the device.
 - Sub-agents, goals, sleeping and its own questions, because Runhall has its own way to hand on work, to ask and to go on later.
-- Terminals that one can type into, because a command ends with its turn.
+- Terminals that one can type into, because a command ends with its turn. Its model waits up to ten minutes for a call, and not ten seconds.
 - Making pictures, because OpenAI does not have it with a ChatGPT plan.
 - Its own repeated requests, because they could run a call twice. Runhall tries again from the history.
 
@@ -915,7 +915,8 @@ flowchart LR
 - One signs in with ChatGPT, agrees to work in the background, and finds **Using ChatGPT plan** and **Manage usage** beside the picker. OpenAI asks for all of it.
 - A card says **Run** and **Change** as for Claude Code, but reading a file is a command such as `cat`. A card for several files lists each one.
 - A command can fail once before Codex asks for what it needs.
-- Codex can answer while a long command still runs. The command then ends with the answer, and its card says that a part of it may have been done. Claude Code waits for each command.
+- Codex shows a command that still runs to its model after at most 30 seconds, and the model has to wait on. Runhall tells it to. If it answers instead, the command ends with the answer, and its card says that a part of it may have been done. Claude Code waits by itself.
+- Codex has no list of models while OpenAI does not give one. **Your devices** and the picker say so, and the runner asks again with its next report.
 - A pause for the limit names no time and can come from too many requests at once, because OpenAI does not say which it was. **Manage usage** comes before **Continue**.
 - Runhall cannot see whether credits that someone bought pay for a request. ChatGPT shows it.
 - Codex searches the web without asking, at OpenAI. Some models have no such search.

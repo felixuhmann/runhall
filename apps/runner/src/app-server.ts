@@ -42,6 +42,12 @@ export function startAppServer(
   // It says that by ending.
   child.stdin.on("error", () => undefined);
   const say = (message: object) => child.stdin.write(JSON.stringify(message) + "\n");
+  let isShut = false;
+  const sayIfOpen = (message: object) => {
+    if (!isShut) {
+      say(message);
+    }
+  };
 
   const take = (message: z.infer<typeof line>) => {
     if ("method" in message) {
@@ -66,27 +72,38 @@ export function startAppServer(
   });
 
   let last = 0;
+  const ask = async (method: string, params: object): Promise<Json> => {
+    const answer = Promise.withResolvers<Json>();
+    if (child.exitCode !== null) {
+      throw new Error("Codex ended");
+    }
+    last += 1;
+    asked.set(last, answer);
+    say({ id: last, method, params });
+    return answer.promise;
+  };
   return {
     child,
     ended,
+    /** From now on it hears nothing any more, except that its turn is interrupted. */
+    shut: () => {
+      isShut = true;
+    },
+    interrupt: (turn: { threadId: string; turnId: string }) => ask("turn/interrupt", turn),
     request: async (method: string, params: object): Promise<Json> => {
-      const answer = Promise.withResolvers<Json>();
-      if (child.exitCode !== null) {
-        throw new Error("Codex ended");
+      if (isShut) {
+        throw new Error("The turn is over");
       }
-      last += 1;
-      asked.set(last, answer);
-      say({ id: last, method, params });
-      return answer.promise;
+      return ask(method, params);
     },
     notify: (method: string) => {
-      say({ method });
+      sayIfOpen({ method });
     },
     reply: (id: RequestId, result: object) => {
-      say({ id, result });
+      sayIfOpen({ id, result });
     },
     refuse: (id: RequestId) => {
-      say({ id, error: { code: -32_601, message: "This is not available here." } });
+      sayIfOpen({ id, error: { code: -32_601, message: "This is not available here." } });
     },
   };
 }

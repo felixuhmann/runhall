@@ -300,7 +300,7 @@ test("a thread of one's own thinks on one's own computer", async ({
 
   // As if this model were the only one, while the computer is away.
   const choices = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
-  const offer = (name: string) =>
+  const offer = (name: string | null, as?: "codex") =>
     page.route("**/model-choices", (route) =>
       route.fulfill({
         json: {
@@ -308,10 +308,11 @@ test("a thread of one's own thinks on one's own computer", async ({
           endpoints: [],
           devices: choices.devices.map((device) => ({
             ...device,
-            isOnline: false,
+            isOnline: as !== undefined,
             harnesses: device.harnesses.map((harness) => ({
               ...harness,
-              models: [{ name, title: name, contextWindow: null }],
+              harness: as ?? harness.harness,
+              models: name === null ? [] : [{ name, title: name, contextWindow: null }],
             })),
           })),
         },
@@ -333,6 +334,15 @@ test("a thread of one's own thinks on one's own computer", async ({
   await threads.getByRole("link", { name: /Look it up/u }).click();
   await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+
+  // As if OpenAI had not listed its models yet.
+  await offer(null, "codex");
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await expect(page.getByText(/^OpenAI did not say which models your plan has\./u)).toBeVisible();
+  await expect(page.getByText("No model matches.")).toHaveCount(0);
 });
 
 test("Claude on one's own computer changes a file only once someone allows it", async ({

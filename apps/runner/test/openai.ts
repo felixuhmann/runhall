@@ -24,6 +24,10 @@ export interface OpenAiAnswer {
   error?: { code: string; message: string };
   /** Breaks off after its text and calls. */
   isCut?: boolean;
+  /** Its connection breaks there instead. */
+  isLost?: boolean;
+  /** Says after its text and calls that it cannot go on. */
+  gaveUp?: { code: string; message: string };
   until?: Promise<unknown>;
 }
 
@@ -62,6 +66,8 @@ export async function startOpenAi(
     granted: [] as Array<URLSearchParams>,
     revoked: [] as Array<URLSearchParams>,
   };
+  /** What the list of models answers. A test changes it. */
+  const list = { status: 200 };
   /** The tokens that work now. */
   const access = new Set<string>();
   const refresh = new Set<string>();
@@ -171,6 +177,8 @@ export async function startOpenAi(
       status = 200,
       error,
       isCut = false,
+      isLost = false,
+      gaveUp,
       until,
     } = await next(question);
     if (error) {
@@ -219,7 +227,13 @@ export async function startOpenAi(
       });
     }
     await until;
-    if (!isCut) {
+    if (isLost) {
+      res.destroy();
+      return;
+    }
+    if (gaveUp) {
+      send("response.failed", { response: { id, status: "failed", error: gaveUp } });
+    } else if (!isCut) {
       send("response.completed", {
         response: {
           id,
@@ -243,6 +257,8 @@ export async function startOpenAi(
         await page(req, res, at);
       } else if (!access.has(token)) {
         json(res, 401, { error: { code: "subscription_sharing_invalid_user", message: "No" } });
+      } else if (at.pathname === "/v1/models" && list.status !== 200) {
+        json(res, list.status, { error: { code: "no", message: "No" } });
       } else if (at.pathname === "/v1/models") {
         // Codex takes its own list, because this one says too little for it.
         json(res, 200, { models: at.searchParams.has("client_version") ? [] : MODELS });
@@ -266,6 +282,7 @@ export async function startOpenAi(
     endpoints,
     asked,
     signIn,
+    list,
     access,
     refresh,
     grant,

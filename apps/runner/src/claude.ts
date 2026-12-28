@@ -17,7 +17,14 @@ import { MAC, macCall } from "@company/shared";
 import type { DeviceHarness, PlanFailure, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { stateOf, threadIn } from "./folder.ts";
-import { failed, installed, isHarnessFailure, oneByOne, refused as refusedBy } from "./harness.ts";
+import {
+  endingOf,
+  failed,
+  installed,
+  isHarnessFailure,
+  oneByOne,
+  refused as refusedBy,
+} from "./harness.ts";
 import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
@@ -405,15 +412,6 @@ export function claude(host: Host, device: string): Harness {
     const folders = new Map<string, string>();
     const processes = startedBy(host, () => child?.pid);
 
-    /** Once the turn is over, any answer would have Claude ask its model once more before it ends. */
-    const unlessOver = <T>(answer: Promise<T>): Promise<T> =>
-      answer.catch((error: unknown) => {
-        if (io.signal.aborted) {
-          return Promise.withResolvers<never>().promise;
-        }
-        throw error;
-      });
-
     const canUseTool: CanUseTool = async (tool, input, { toolUseID: callId, agentID }) => {
       // Runhall asks about these itself.
       if (tool.startsWith(TOOL_PREFIX)) {
@@ -429,7 +427,7 @@ export function claude(host: Host, device: string): Harness {
       }
       const stamp = () => (CHANGES.has(tool) ? stampOf(input, place) : Promise.resolve(null));
       const before = await stamp();
-      const { isAllowed, message } = await unlessOver(
+      const { isAllowed, message } = await ending.unlessOver(
         io.ask({
           callId,
           sha: shaOf(input, place),
@@ -445,10 +443,10 @@ export function claude(host: Host, device: string): Harness {
         io.did({ callId, status: "not_run", text });
         return no(text);
       }
-      if (io.signal.aborted) {
+      if (ending.isOver()) {
         return Promise.withResolvers<never>().promise;
       }
-      void processes.follow(() => turn.isDone(callId) || io.signal.aborted);
+      void processes.follow(() => turn.isDone(callId) || ending.isOver());
       return { behavior: "allow" };
     };
     const place: HookCallback = (input) => {
@@ -461,7 +459,7 @@ export function claude(host: Host, device: string): Harness {
     const goOn: HookCallback = async () => {
       // What came before this is read by then.
       await nextTurn();
-      return problem || io.signal.aborted ? { continue: false } : {};
+      return problem || ending.isOver() ? { continue: false } : {};
     };
 
     const { resume } = begin;
@@ -489,7 +487,7 @@ export function claude(host: Host, device: string): Harness {
         ? {
             mcpServers: {
               runhall: runhallTools(begin.tools, turn.known, (callId) =>
-                unlessOver(io.result(callId)),
+                ending.unlessOver(io.result(callId)),
               ),
             },
             canUseTool,
@@ -546,11 +544,7 @@ export function claude(host: Host, device: string): Harness {
       }
       await processes.end();
     }
-    let ending: Promise<void> | undefined;
-    const stop = () => {
-      ending ??= end();
-    };
-    io.signal.addEventListener("abort", stop, { once: true });
+    const ending = endingOf(io.signal, end);
 
     try {
       for await (const message of asking) {
@@ -581,14 +575,13 @@ export function claude(host: Host, device: string): Harness {
       }
       throw failed("retry", "Claude Code ended early");
     } catch (error) {
-      stop();
+      void ending.stop();
       turn.keep();
       throw isHarnessFailure(error) ? error : failed("retry", "Claude Code broke off");
     } finally {
-      io.signal.removeEventListener("abort", stop);
       over.resolve();
       asking.close();
-      await ending;
+      await ending.settled();
     }
   }
 

@@ -27,8 +27,13 @@ const login = z.object({
   client: z.object({ id: z.string(), subject: z.string() }).nullable(),
   /** The ID token of the last sign-in, which names the account. */
   idToken: z.string().nullable(),
-  /** When the person agreed to work in the background. */
-  consentedAt: z.string().nullable(),
+  /**
+   * The accounts that used their plan here before, by their subject, and when each one agreed to work
+   * in the background. Null once that was switched off.
+   */
+  accounts: z.record(z.string(), z.object({ consentedAt: z.string().nullable() })),
+  /** Whether the last sign-in or renewal came without the plan. ChatGPT asks again only then. */
+  isPlanOff: z.boolean(),
   tokens: tokens.nullable(),
 });
 export type ChatGptLogin = z.infer<typeof login>;
@@ -47,6 +52,9 @@ export const tokensOf = (given: z.infer<typeof granted>): z.infer<typeof tokens>
   expiresAt: Date.now() + given.expires_in * 1000,
   givenTo: [],
 });
+/** What lets Runhall use the plan. A person can sign in and still leave it out. */
+export const PLAN_SCOPE = "chatgpt.tokens.use.direct";
+export const hasPlan = (scope: string) => scope.split(" ").includes(PLAN_SCOPE);
 export const RESOURCE = "https://api.openai.com/v1";
 
 const FILE = "chatgpt.sqlite";
@@ -157,7 +165,12 @@ export async function tokenFor(folder: string, turn: string): Promise<string | n
     if (!answer.ok) {
       throw new Error("OpenAI did not renew the sign-in: " + String(answer.status));
     }
-    const next = tokensOf(granted.parse(await answer.json()));
+    const given = granted.parse(await answer.json());
+    // An answer that names no scopes means that they are the same as before (RFC 6749, 5.1).
+    if (given.scope !== undefined && !hasPlan(given.scope)) {
+      return { next: { ...now, isPlanOff: true, tokens: null }, result: null };
+    }
+    const next = tokensOf(given);
     return { next: { ...now, tokens: { ...next, givenTo: [turn] } }, result: next.access };
   });
 }

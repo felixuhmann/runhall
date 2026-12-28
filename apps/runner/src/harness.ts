@@ -84,6 +84,48 @@ export async function installed(
     : program;
 }
 
+/**
+ * The one way in which a turn ends, whatever the reason. It shuts before `end` begins: from then on no
+ * answer goes to the harness any more, because it would ask its model once more about it.
+ */
+export function endingOf(signal: AbortSignal, end: () => Promise<void>) {
+  let isOver = false;
+  let ending: Promise<void> | undefined;
+  const stop = () => {
+    isOver = true;
+    ending ??= end();
+    return ending;
+  };
+  const onAbort = () => void stop();
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) {
+    onAbort();
+  }
+  return {
+    stop,
+    isOver: () => isOver,
+    /** What `answer` brings, and nothing once the turn is over. */
+    unlessOver: async <T>(answer: Promise<T>): Promise<T> => {
+      try {
+        const brought = await answer;
+        if (!isOver) {
+          return brought;
+        }
+      } catch (error) {
+        if (!isOver) {
+          throw error;
+        }
+      }
+      return Promise.withResolvers<never>().promise;
+    },
+    /** The turn is through. Waits for the end, if it had to be ended. */
+    settled: async () => {
+      signal.removeEventListener("abort", onAbort);
+      await ending;
+    },
+  };
+}
+
 /** The turns of a thread one after the other, because they work in the same folder. */
 export function oneByOne(run: Harness["run"]): Harness["run"] {
   const turns = new Map<string, Promise<void>>();

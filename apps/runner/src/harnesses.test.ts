@@ -331,4 +331,28 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
       expect(api.asked).toHaveLength(1);
     },
   );
+
+  it.concurrent.for<[Act, string]>([
+    [{ search: "zebra" }, "step"],
+    [{ write: "a.txt", content: "x" }, "asks"],
+  ])(
+    "asks the model nothing more when Stop comes together with the answer to a call: %o",
+    async ([act, last], { onTestFinished: finished }) => {
+      const answer = Promise.withResolvers<void>();
+      const { turn, api } = await desk([{ acts: [act] }], {
+        verdict: () => answer.promise.then(() => "deny"),
+        found: () => answer.promise.then(() => ({ type: "text", value: "Found" })),
+        finished,
+      });
+      const { said, stop, outcome } = turn();
+      await vi.waitFor(() => expect(said.at(-1)?.kind).toBe(last), { timeout: 15_000 });
+      answer.resolve();
+      // What waits for the answer has it now, and goes on after this line.
+      await answer.promise;
+      stop.abort();
+      await outcome;
+      await sleep(500);
+      expect(api.asked).toHaveLength(1);
+    },
+  );
 });
