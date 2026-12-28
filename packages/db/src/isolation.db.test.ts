@@ -581,7 +581,9 @@ describe("a function that reads past the policies", () => {
       { name: "clear_own_note_events", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
+      { name: "index_comment", callers: null },
       { name: "index_event", callers: null },
+      { name: "index_issue", callers: null },
       { name: "index_page", callers: null },
       { name: "index_title", callers: null },
       { name: "is_creating_agent", callers: ["company_app"] },
@@ -1172,6 +1174,7 @@ const issueCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
     issues: await tx.issue.count({ where: { id } }),
     texts: await tx.issueRevision.count({ where: { issueId: id } }),
     events: await tx.workEvent.count({ where: { issueId: id } }),
+    passages: await tx.passage.count({ where: { issueId: id } }),
     comments: await tx.issueComment.count({ where: { issueId: id } }),
     followers: await tx.issueFollower.count({ where: { issueId: id } }),
   }));
@@ -1188,11 +1191,12 @@ const storedOfIssue = (issueId: string) =>
     await tx.workEvent.count({ where: { issueId } }),
     await tx.issueComment.count({ where: { issueId } }),
     await tx.issueFollower.count({ where: { issueId } }),
+    await tx.passage.count({ where: { issueId } }),
   ]);
 
 describe("an issue", () => {
-  const all = { issues: 1, texts: 1, events: 1, comments: 1, followers: 1 };
-  const none = { issues: 0, texts: 0, events: 0, comments: 0, followers: 0 };
+  const all = { issues: 1, texts: 1, events: 1, comments: 1, followers: 1, passages: 2 };
+  const none = { issues: 0, texts: 0, events: 0, comments: 0, followers: 0, passages: 0 };
   let ana: string;
 
   beforeAll(async () => {
@@ -1387,8 +1391,8 @@ describe("an issue", () => {
     await expect(issueCounts(inForma(mira), recent)).resolves.toEqual(all);
     await expect(issueCounts(inForma(mira), id)).resolves.toEqual(none);
     await db.$queryRaw`SELECT purge_expired_issues()::text`;
-    await expect(storedOfIssue(id)).resolves.toEqual([0, 0, 0, 0, 0]);
-    await expect(storedOfIssue(recent)).resolves.toEqual([1, 1, 1, 1, 1]);
+    await expect(storedOfIssue(id)).resolves.toEqual([0, 0, 0, 0, 0, 0]);
+    await expect(storedOfIssue(recent)).resolves.toEqual([1, 1, 1, 1, 1, 2]);
   });
 
   it("goes with its workspace, in one statement", async () => {
@@ -1826,11 +1830,11 @@ describe("an agent", () => {
   });
 });
 
-type Of = { threadId: string } | { pageId: string };
+type Of = { threadId: string } | { pageId: string } | { issueId: string };
 const passagesOf = (scope: Parameters<typeof inScope>[1], of: Of) =>
   inScope(db, scope, (tx) =>
     tx.passage.findMany({
-      where: "pageId" in of ? of : { conversationId: of.threadId },
+      where: "threadId" in of ? { conversationId: of.threadId } : of,
       select: { id: true, heading: true, text: true },
       orderBy: { text: "asc" },
     }),
@@ -1903,6 +1907,31 @@ describe("a passage", () => {
     } finally {
       await unrestricted((tx) =>
         tx.membership.deleteMany({ where: { workspaceId: juniper, userId: mira } }),
+      );
+    }
+  });
+
+  it("of an issue is there for everyone in its workspace, and for nobody else", async () => {
+    const id = await issue(inForma(mira));
+    const helpdesk = await publicAgent(inForma(mira));
+    const asAgent = { workspaceId: forma, agentId: helpdesk, privateTo: null };
+    for (const scope of [inForma(mira), asAgent]) {
+      await expect(passagesOf(scope, { issueId: id })).resolves.toMatchObject([
+        { heading: "", text: "Paid?" },
+        { heading: "Pay", text: "Salaries" },
+      ]);
+    }
+    for (const scope of [inJuniper(), {}]) {
+      await expect(passagesOf(scope, { issueId: id })).resolves.toEqual([]);
+    }
+  });
+
+  it("belongs to one page, message or issue", async () => {
+    const [pageId, issueId] = [await page(inForma(mira)), await issue(inForma(mira))];
+    for (const of of [{}, { pageId, issueId }, { pageId, commentId: issueId }]) {
+      const data = { workspaceId: forma, heading: "x", text: "x", ...of };
+      await expect(unrestricted((tx) => tx.passage.createMany({ data }))).rejects.toThrow(
+        /passage_of_(?:one|comment)/u,
       );
     }
   });

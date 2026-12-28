@@ -7,6 +7,8 @@ import {
   rewrite,
   toStored,
   toTyped,
+  withAddresses,
+  withLinks,
   wordsFor,
 } from "./comments.ts";
 import type { CommentDraft } from "./comments.ts";
@@ -26,6 +28,49 @@ const pick = (draft: CommentDraft, who: typeof ana) => {
   return rewrite(draft, `${draft.text.slice(0, start)}${words} `, mention(who));
 };
 const type = (draft: CommentDraft, text: string) => rewrite(draft, draft.text + text);
+
+describe("an address in a comment", () => {
+  const here = { origin: "https://run.example", pathname: "/w/forma/issues/3" };
+  const start = "https://run.example/w/forma";
+
+  it("becomes a link that follows the title, and an address again for its author", () => {
+    const written = `See ${start}/issues/12, (${start}/brain/${ID}1). [Plan](${start}/issues/7)!`;
+    const saved = `See <issue:12>, (<page:${ID}1>). [Plan](<issue:7>)!`;
+    expect(withLinks(written, here)).toBe(saved);
+    expect(withAddresses(saved, "forma", here)).toBe(written);
+    expect(withLinks(`${start}/issues/12?view=all\n${start}/issues/9/`, here)).toBe(
+      "<issue:12>\n<issue:9>",
+    );
+  });
+
+  it("stays behind the words that someone gave it", () => {
+    const written = `[the bug](${start}/issues/12), [plan](${start}/brain/${ID}1) and ![x](${start}/issues/9)`;
+    const saved = `[the bug](<issue:12>), [plan](<page:${ID}1>) and ![x](<issue:9>)`;
+    expect(withLinks(written, here)).toBe(saved);
+    expect(withAddresses(saved, "forma", here)).toBe(written);
+  });
+
+  it("stays as it is when it leads elsewhere or stands in code", () => {
+    for (const text of [
+      `\`${start}/issues/12\``,
+      `Run \`curl ${start}/issues/12 -o a\` now`,
+      `\`\`\`sh\ncurl ${start}/issues/12\n\`\`\``,
+      `<${start}/issues/12>`,
+      `${start}/issues`,
+      `${start}/issues/12x`,
+      "https://run.example/w/other/issues/12",
+      "https://other.example/w/forma/issues/12",
+      "issue 12 <issue:x>",
+    ]) {
+      expect(withLinks(text, here)).toBe(text);
+    }
+    expect(withAddresses("<issue:x> <person:1>", "forma", here)).toBe("<issue:x> <person:1>");
+    const saved = "Type `<issue:12>` for <issue:12>.\n\n```\n<issue:7>\n```";
+    const typed = `Type \`<issue:12>\` for ${start}/issues/12.\n\n\`\`\`\n<issue:7>\n\`\`\``;
+    expect(withAddresses(saved, "forma", here)).toBe(typed);
+    expect(withLinks(typed, here)).toBe(saved);
+  });
+});
 
 describe("a name after @", () => {
   it.each([

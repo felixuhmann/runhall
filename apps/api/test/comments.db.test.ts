@@ -263,6 +263,20 @@ describe("news", () => {
     await expect(newsFor(phone, at)).resolves.toEqual([]);
   });
 
+  it("shows how a long comment begins, without half a link", async () => {
+    const at = await start();
+    await write(
+      ana,
+      at,
+      `<person:${sam.id}> ${"word ".repeat(52)}<issue:1> <page:${at.workspaceId}>`,
+    );
+    expect((await inboxOf(sam, at)).issues).toMatchObject([
+      { items: [{ text: `@Sam ${"word ".repeat(52)}<issue:1>…` }] },
+    ]);
+    await write(ana, at, `**${"word ".repeat(60)}end**`);
+    expect((await newsFor(sam, at)).at(-1)).toBe(`Ana commented: **${"word ".repeat(55)}wor…**`);
+  });
+
   it("is an assignment for whoever got it, also in a new issue, and closing for whoever follows", async () => {
     const workspaceId = await team();
     const at = await add(ana, workspaceId, { assigneeId: sam.id });

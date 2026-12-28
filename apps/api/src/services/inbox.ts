@@ -1,5 +1,6 @@
-import { inboxNews, issueNews, NEWS_LIMIT, replaceMentions } from "@company/shared";
+import { inboxNews, issueNews, NEWS_LIMIT, withNames } from "@company/shared";
 import type { Inbox, InboxNews, InboxRequest, IssueNews, ReadInput } from "@company/shared";
+import { excerptOf } from "../domain/excerpt.ts";
 import type { IssueNewsRow } from "../repositories/comment-records.ts";
 import type { NewsRow } from "../repositories/inbox-records.ts";
 import { enter } from "./gate.ts";
@@ -17,15 +18,6 @@ function toNews(rows: Array<NewsRow>): Array<InboxNews> {
   );
 }
 
-const EXCERPT_LENGTH = 280;
-/** How a comment begins. */
-const excerpt = (body: string, nameOf: (id: string) => string) => {
-  const text = replaceMentions(body, (id) => `@${nameOf(id)}`);
-  return text.length > EXCERPT_LENGTH
-    ? `${text.slice(0, EXCERPT_LENGTH).toWellFormed().trimEnd()}…`
-    : text;
-};
-
 function toIssueNews(rows: Array<IssueNewsRow>, nameOf: (id: string) => string): Array<IssueNews> {
   const byIssue = Map.groupBy(rows, ({ issue }) => issue.id);
   return [...byIssue.values()].map((items) =>
@@ -34,7 +26,7 @@ function toIssueNews(rows: Array<IssueNewsRow>, nameOf: (id: string) => string):
       items: items.map(({ body, at, ...item }) => ({
         ...item,
         at: at.toISOString(),
-        text: excerpt(body ?? "", nameOf),
+        text: excerptOf(withNames(body ?? "", nameOf)),
       })),
     }),
   );

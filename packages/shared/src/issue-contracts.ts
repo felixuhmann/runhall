@@ -19,17 +19,46 @@ export const issueStatus = z.enum([
   "duplicate",
 ]);
 export type IssueStatus = z.infer<typeof issueStatus>;
+export const statusName: Record<IssueStatus, string> = {
+  backlog: "Backlog",
+  todo: "To do",
+  in_progress: "In progress",
+  in_review: "In review",
+  done: "Done",
+  canceled: "Canceled",
+  duplicate: "Duplicate",
+};
 export const issuePriority = z.enum(["none", "urgent", "high", "medium", "low"]);
 export type IssuePriority = z.infer<typeof issuePriority>;
+export const priorityName: Record<IssuePriority, string> = {
+  none: "No priority",
+  urgent: "Urgent",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+export const NOBODY = "No assignee";
+export const NO_LABEL = "No label";
+export const NO_PARENT = "No parent";
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
 export const isOpen = (status: IssueStatus) => OPEN.has(status);
+/** How much of some work is done. What is canceled or a duplicate does not count. */
+export function progressOf(issues: Array<{ status: IssueStatus }>) {
+  const counted = issues.filter(({ status }) => status !== "canceled" && status !== "duplicate");
+  return { done: counted.filter(({ status }) => status === "done").length, of: counted.length };
+}
 
 /** A day and never a moment, such as 2027-01-05. PostgreSQL has no year 0. */
 export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Choose a day.");
 
 /** What people call an issue. Its prefix can change and its number cannot. */
 export const issueKey = (prefix: string, number: number) => `${prefix}-${number}`;
+/** The number in FOR-12, for-12 or #12. A key with another prefix names no issue here. */
+export function readIssueKey(text: string, prefix: string): number | null {
+  const [, before, digits] = /^(.*\D)(\d{1,9})$/u.exec(text.trim()) ?? [];
+  return before === "#" || before?.toUpperCase() === `${prefix}-` ? Number(digits) : null;
+}
 
 /** Numbers never change and are never given twice, so issues name each other by them. */
 const issueNumber = z.int().min(1).max(999_999_999);
@@ -44,6 +73,15 @@ export const issueSide = z.enum([
   "duplicated_by",
 ]);
 export type IssueSide = z.infer<typeof issueSide>;
+export const sideName: Record<IssueSide, string> = {
+  parent: "Parent",
+  child: "Sub-issues",
+  blocks: "Blocks",
+  blocked_by: "Blocked by",
+  related: "Related",
+  duplicate_of: "Duplicate of",
+  duplicated_by: "Duplicates",
+};
 /** What a person adds and removes. A parent is a property, and a duplicate names its original. */
 export const relationSide = issueSide.extract(["blocks", "blocked_by", "related", "duplicate_of"]);
 export type RelationSide = z.infer<typeof relationSide>;
@@ -84,7 +122,12 @@ export const issueSummary = z.object({
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
 
-const line = z.object({ by: author, at: instant });
+/** `thread` is where an agent did it. Null for a person, and unless the caller can open it. */
+const line = z.object({
+  by: author,
+  at: instant,
+  thread: z.object({ agentId: id, conversationId: id }).nullable(),
+});
 const comment = line.extend({
   id,
   authorId: id,
@@ -198,6 +241,9 @@ export const changeIssueInput = z.discriminatedUnion("property", [
   }),
 ]);
 export type ChangeIssueInput = z.infer<typeof changeIssueInput>;
+/** What a change is about, beside its place. */
+export const partOf = (input: ChangeIssueInput) =>
+  input.property === "position" ? input.change : input;
 
 /** Where a list ends, for asking what changed after it. Digits that always fit the database. */
 const cursor = z.string().regex(/^\d{1,18}$/u);
@@ -206,6 +252,7 @@ export const issueList = z.object({
   cursor,
   /** Whether these are all there are, or only what changed. */
   all: z.boolean(),
+  issuePrefix: z.string(),
   issues: z.array(issueSummary),
   gone: z.array(id),
   /** Always all of the workspace, by name. */

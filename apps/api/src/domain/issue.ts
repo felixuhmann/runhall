@@ -8,7 +8,7 @@ import {
   mentionedIn,
   uuid,
 } from "@company/shared";
-import type { IssueActivity, IssueComment, IssueSide, RelationSide } from "@company/shared";
+import type { IssueActivity, IssueComment, IssueSide } from "@company/shared";
 import { z } from "zod";
 
 /** What stands before the numbers of a new workspace: the first letters of its name. */
@@ -35,16 +35,22 @@ export interface Relation {
   target: number;
 }
 
-export function relationAt(number: number, side: RelationSide, other: number): Relation {
+export function relationAt(number: number, side: IssueSide, other: number): Relation {
   switch (side) {
+    case "parent":
+      return { source: number, kind: "parent", target: other };
+    case "child":
+      return relationAt(other, "parent", number);
     case "blocks":
       return { source: number, kind: "blocks", target: other };
     case "blocked_by":
-      return { source: other, kind: "blocks", target: number };
+      return relationAt(other, "blocks", number);
     case "related":
       return { source: Math.min(number, other), kind: "related", target: Math.max(number, other) };
     case "duplicate_of":
       return { source: number, kind: "duplicate", target: other };
+    case "duplicated_by":
+      return relationAt(other, "duplicate_of", number);
   }
 }
 
@@ -77,7 +83,7 @@ export function peopleIn({ kind, detail }: WorkEvent): Array<string> {
   return kind === "assignee_left" ? [detail.userId] : [];
 }
 
-type Signed = Pick<IssueActivity, "by" | "at">;
+type Signed = Pick<IssueActivity, "by" | "at" | "thread">;
 /** One version, and how it differs from the one before. The first has none. */
 export type TextLine = Signed & {
   number: number;
@@ -86,41 +92,51 @@ export type TextLine = Signed & {
   isNewText: boolean;
 };
 
-function ofText({ by, at, number, title, before, isNewText }: TextLine): Array<IssueActivity> {
+function ofText({
+  by,
+  at,
+  thread,
+  number,
+  title,
+  before,
+  isNewText,
+}: TextLine): Array<IssueActivity> {
+  const signed = { by, at, thread };
   if (number === 1) {
-    return [{ kind: "created", by, at }];
+    return [{ kind: "created", ...signed }];
   }
   return [
     ...(before !== null && before !== title
-      ? [{ kind: "title" as const, by, at, from: before, to: title }]
+      ? [{ kind: "title" as const, ...signed, from: before, to: title }]
       : []),
-    ...(isNewText ? [{ kind: "text" as const, by, at }] : []),
+    ...(isNewText ? [{ kind: "text" as const, ...signed }] : []),
   ];
 }
 
 function ofEvent(
-  { by, at, kind, detail }: Signed & WorkEvent,
+  { by, at, thread, kind, detail }: Signed & WorkEvent,
   nameOf: (userId: string) => string,
 ): IssueActivity {
+  const signed = { by, at, thread };
   const person = (userId: string) => ({ userId, name: nameOf(userId) });
   const anyone = (userId: string | null) => (userId === null ? null : person(userId));
   switch (kind) {
     case "assignee":
-      return { kind, by, at, from: anyone(detail.from), to: anyone(detail.to) };
+      return { kind, ...signed, from: anyone(detail.from), to: anyone(detail.to) };
     case "assignee_left":
-      return { kind, by, at, who: person(detail.userId) };
+      return { kind, ...signed, who: person(detail.userId) };
     case "status":
-      return { kind, by, at, ...detail };
+      return { kind, ...signed, ...detail };
     case "priority":
-      return { kind, by, at, ...detail };
+      return { kind, ...signed, ...detail };
     case "due":
-      return { kind, by, at, ...detail };
+      return { kind, ...signed, ...detail };
     case "label":
-      return { kind, by, at, ...detail };
+      return { kind, ...signed, ...detail };
     case "relation":
-      return { kind, by, at, ...detail };
+      return { kind, ...signed, ...detail };
     default:
-      return { kind, by, at };
+      return { kind, ...signed };
   }
 }
 

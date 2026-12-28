@@ -1,12 +1,6 @@
 import { isOpen } from "@company/shared";
 import type { IssueSummary } from "@company/shared";
 
-/** How much of some work is done. What is canceled or a duplicate does not count. */
-export function progressOf(issues: Array<Pick<IssueSummary, "status">>) {
-  const counted = issues.filter(({ status }) => status !== "canceled" && status !== "duplicate");
-  return { done: counted.filter(({ status }) => status === "done").length, of: counted.length };
-}
-
 /** For each number the issues that point there. */
 function pointing(all: Array<IssueSummary>, targetsOf: (issue: IssueSummary) => Array<number>) {
   const sources = new Map<number, Array<IssueSummary>>();

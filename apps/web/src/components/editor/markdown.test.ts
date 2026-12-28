@@ -35,6 +35,8 @@ const modelled = {
   "code in marks": "**`bold code`** [`linked`](https://a.example)",
   links: `See [Launch plan](${PAGE}) and <https://a.example/x?y=1&z=2>.\n\n[t](https://e.example "Title")`,
   "a link that follows its page": `Read <${PAGE}> and **<${PAGE}>**.\n\n- <${PAGE}>`,
+  "a link that follows its issue":
+    "Read <issue:12> and **<issue:7>**.\n\n- <issue:12>\n- [FOR-12 Checkout](issue:12)",
   "unsafe links": "[a](javascript:alert) [b](/api/me)",
   bullets: "- a\n  - b\n    - c\n- d",
   numbers: "1. one\n2. two\n   1. deep\n3. three",

@@ -1,4 +1,4 @@
-import { issueKey } from "@company/shared";
+import { NO_PARENT, issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, CircleSlash, GitBranch, RotateCcw } from "lucide-react";
@@ -98,8 +98,6 @@ export function IssuePicker({
     </CommandDialog>
   );
 }
-
-const NO_PARENT = "No parent";
 
 /** A parent in Trash shows as none, and choosing another one still replaces it. */
 export function ParentPicker({

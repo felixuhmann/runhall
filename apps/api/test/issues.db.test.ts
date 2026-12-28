@@ -68,7 +68,7 @@ const priority = (from: "none" | "high", to: "high" | "low"): ChangeIssueInput =
   to,
 });
 const said = (activity: Array<IssueActivity>) =>
-  activity.map(({ at: _, by, ...line }) => ({ ...line, by: by.name }));
+  activity.map(({ at: _, thread: _thread, by, ...line }) => ({ ...line, by: by.name }));
 
 const holdIssue = <T>(workspaceId: string, number: number, during: () => Promise<T>) =>
   inScope(db, { userId: ana.id, workspaceId }, async (tx) => {

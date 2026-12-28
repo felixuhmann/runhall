@@ -1,6 +1,7 @@
+import { progressOf } from "@company/shared";
 import type { IssueSummary } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { progressOf, tiesIn, withinIssue } from "./relations.ts";
+import { tiesIn, withinIssue } from "./relations.ts";
 
 const issue = (number: number, more: Partial<IssueSummary> = {}): IssueSummary => ({
   id: String(number),

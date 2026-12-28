@@ -1,9 +1,19 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { OPEN_STATUSES, peopleIn, sideAt, toActivity, workEvent } from "../domain/issue.ts";
+import {
+  OPEN_STATUSES,
+  namedIn,
+  peopleIn,
+  sideAt,
+  toActivity,
+  workEvent,
+} from "../domain/issue.ts";
 import type { Relation, TextLine, WorkEvent } from "../domain/issue.ts";
-import { actorFields, authorOf, namesOf } from "./actor-records.ts";
+import { actorFields, authorOf, nameOf, namesOf, runFields, threadOf } from "./actor-records.ts";
+import type { Signer } from "./actor-records.ts";
 import { commentRecords } from "./comment-records.ts";
+import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
+import type { Wanted } from "./passages.ts";
 
 /** What someone chooses for an issue, beside its text. */
 interface Properties {
@@ -31,6 +41,12 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   trashedAt: Date | null;
 }
 
+/** The issues that a search is about. With `isOrdered` they keep their order, whichever fits best. */
+export interface Among {
+  ids: Array<string>;
+  isOrdered: boolean;
+}
+
 interface IssueRow extends SummaryRow {
   assigneeId: string | null;
   body: string;
@@ -39,6 +55,8 @@ interface IssueRow extends SummaryRow {
   /** Null when a person saved it. */
   savedByFace: string | null;
   savedById: string;
+  /** The run in which an agent saved it. */
+  runId: string | null;
   savedAt: Date;
   /** When its author began the current version. */
   startedAt: Date;
@@ -75,13 +93,15 @@ const current = Prisma.sql`
 /** The issues of one workspace, inside one transaction. Everyone in it sees all of them. */
 export function issueRecords(tx: Transaction, workspaceId: string) {
   const record = async (
-    actorId: string,
+    { id: actorId, runId }: Signer,
     issueId: string,
-    event: Pick<WorkEvent, "kind" | "detail">,
+    event: WorkEvent,
     /** Its number among the news of the issue, for what can be news. */
     position: number | null = null,
   ) => {
-    await tx.workEvent.createMany({ data: { workspaceId, issueId, actorId, position, ...event } });
+    await tx.workEvent.createMany({
+      data: { workspaceId, issueId, actorId, runId, position, ...event },
+    });
   };
   return {
     /** Holds until the transaction ends, so that new issues take turns. The first one makes it. */
@@ -110,7 +130,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     find: async (key: { id: string } | { number: number }) => {
       const [row] = await tx.$queryRaw<Array<IssueRow>>`
         SELECT ${summary}, i."assignee_id" AS "assigneeId", r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
-          author."face" AS "savedByFace", r."author_id" AS "savedById",
+          author."face" AS "savedByFace", r."author_id" AS "savedById", r."run_id" AS "runId",
           r."created_at" AS "savedAt", r."started_at" AS "startedAt", i."news", (
             SELECT json_build_object('following', f."following", 'seen', f."seen") FROM "issue_follower" f
             WHERE f."workspace_id" = i."workspace_id" AND f."issue_id" = i."id" AND f."user_id" = scope_user()
@@ -144,6 +164,69 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       return { cursor, rows };
     },
 
+    prefix: async () => {
+      const { issuePrefix } = await tx.workspace.findUniqueOrThrow({
+        where: { id: workspaceId },
+        select: { issuePrefix: true },
+      });
+      return issuePrefix;
+    },
+
+    /** Whoever wrote the first version, which is never replaced. */
+    createdBy: async (issueId: string) => {
+      const { author } = await tx.issueRevision.findFirstOrThrow({
+        where: { workspaceId, issueId, number: 1 },
+        select: { author: { select: actorFields } },
+      });
+      return nameOf(author);
+    },
+
+    /**
+     * The best match first, with its best passage and the words found in it, and how many match. The
+     * passage can be of a comment, where the people it names have the names of now. `first` is the ID
+     * of an issue that comes before all others if it matches. With `among`, only these can match.
+     */
+    search: async (
+      wanted: Wanted,
+      limit: number,
+      { first, among }: { first: string | null; among: Among | null },
+    ) => {
+      const order = Prisma.sql`"owner" IS NOT DISTINCT FROM ${first}::uuid DESC, ${
+        among?.isOrdered
+          ? Prisma.sql`array_position(${among.ids}::uuid[], "owner")`
+          : Prisma.sql`"fit" DESC`
+      }, "owner"`;
+      const rows = await rankedBy(
+        tx,
+        () => tx.$queryRaw<
+          Array<SummaryRow & { text: string; found: Array<string>; total: number }>
+        >`
+        WITH ${ranked(wanted, {
+          seen: Prisma.sql`SELECT "id" FROM "issue"
+            WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL
+              ${among ? Prisma.sql`AND "id" = ANY(${among.ids}::uuid[])` : Prisma.empty}`,
+          of: "issue_id",
+        })}
+        SELECT ${summary}, p."text", ${foundIn} AS "found", best."total"
+        FROM (
+          SELECT *, count(*) OVER ()::int AS "total", row_number() OVER (ORDER BY ${order}) AS "place"
+          FROM best WHERE ${closeToBest(Prisma.sql`best`)}
+          ORDER BY "place" LIMIT ${limit}
+        ) best
+        JOIN (${current}) ON i."workspace_id" = ${workspaceId}::uuid AND i."id" = best."owner"
+        CROSS JOIN LATERAL (
+          SELECT * FROM "passage" p WHERE p."workspace_id" = i."workspace_id" AND p."id" = best."passage" LIMIT 1
+        ) p
+        ORDER BY best."place"`,
+      );
+      const nameOf = await namesOf(
+        tx,
+        workspaceId,
+        rows.flatMap(({ text }) => namedIn({ body: text })),
+      );
+      return { total: rows[0]?.total ?? 0, rows, nameOf };
+    },
+
     trashed: () =>
       tx.$queryRaw<Array<{ id: string; number: number; title: string; trashedAt: Date }>>`
         SELECT i."id", i."number", r."title", i."trashed_at" AS "trashedAt" FROM ${current}
@@ -152,7 +235,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
 
     /** Needs the lock on the counter. Gives the issue the next number. */
     create: async (
-      authorId: string,
+      { id: authorId, runId }: Signer,
       {
         id,
         title,
@@ -181,7 +264,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         },
       });
       await tx.issueRevision.createMany({
-        data: { workspaceId, issueId: id, number: 1, title, body, authorId },
+        data: { workspaceId, issueId: id, number: 1, title, body, authorId, runId },
       });
       await tx.issueLabel.createMany({
         data: labelIds.map((labelId) => ({ workspaceId, issueId: id, labelId })),
@@ -190,7 +273,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     },
 
     addRevision: async (
-      authorId: string,
+      { id: authorId, runId }: Signer,
       {
         issueId,
         ...revision
@@ -200,7 +283,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         startedAt?: Date;
       },
     ) => {
-      await tx.issueRevision.createMany({ data: { workspaceId, issueId, authorId, ...revision } });
+      await tx.issueRevision.createMany({
+        data: { workspaceId, issueId, authorId, runId, ...revision },
+      });
       await tx.issue.updateMany({
         where: { workspaceId, id: issueId },
         data: { revision: revision.number },
@@ -212,13 +297,10 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.issueRevision.deleteMany({ where: { workspaceId, issueId, number } });
     },
 
-    change: async (
-      id: string,
-      { dueOn, ...values }: Partial<Properties & { position: string }>,
-    ) => {
+    change: async (id: string, { dueOn, ...values }: Properties & Pick<SummaryRow, "position">) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
-        data: { ...values, ...(dueOn !== undefined && { dueOn: dueOn && new Date(dueOn) }) },
+        data: { ...values, dueOn: dueOn && new Date(dueOn) },
       });
     },
 
@@ -308,22 +390,35 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       >`
         SELECT r."number", r."title", lag(r."title") OVER versions AS "before",
           r."body" IS DISTINCT FROM lag(r."body") OVER versions AS "isNewText",
-          coalesce(account."name", author."name") AS "name", author."face", r."created_at" AS "at"
+          coalesce(account."name", author."name") AS "name", author."face", r."created_at" AS "at",
+          CASE WHEN thread."id" IS NOT NULL THEN json_build_object(
+            'agentId', thread."agent_id", 'conversationId', thread."id"
+          ) END AS "thread"
         FROM "issue_revision" r
         JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
         LEFT JOIN "user" account ON account."id" = author."user_id"
+        LEFT JOIN "run" ON "run"."workspace_id" = r."workspace_id" AND "run"."id" = r."run_id"
+        LEFT JOIN "conversation" thread
+          ON thread."workspace_id" = "run"."workspace_id" AND thread."id" = "run"."conversation_id"
         WHERE r."workspace_id" = ${workspaceId}::uuid AND r."issue_id" = ${issueId}::uuid
         WINDOW versions AS (ORDER BY r."number")
         ORDER BY r."number"`;
       const rows = await tx.workEvent.findMany({
         where: { workspaceId, issueId },
-        select: { kind: true, detail: true, createdAt: true, actor: { select: actorFields } },
+        select: {
+          kind: true,
+          detail: true,
+          createdAt: true,
+          actor: { select: actorFields },
+          run: { select: runFields },
+        },
         orderBy: { createdAt: "asc" },
       });
-      const events = rows.map(({ kind, detail, createdAt, actor }) => ({
+      const events = rows.map(({ kind, detail, createdAt, actor, run }) => ({
         ...workEvent.parse({ kind, detail }),
         by: authorOf(actor),
         at: createdAt.toISOString(),
+        thread: threadOf(run),
       }));
       return toActivity(
         texts.map(({ name, face, at, ...text }) => ({
@@ -332,7 +427,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           at: at.toISOString(),
         })),
         events,
-        await commentRecords(tx, workspaceId).list(issueId),
+        (await commentRecords(tx, workspaceId).list(issueId)).comments,
         await namesOf(tx, workspaceId, events.flatMap(peopleIn)),
       );
     },

@@ -1,4 +1,4 @@
-import { issueKey } from "@company/shared";
+import { NOBODY, issueKey, progressOf } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
@@ -11,8 +11,7 @@ import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { RestoreIssue } from "@/components/issues/restore-issue";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
-import { NOBODY, issuePath, useIssueAddress } from "@/lib/issues";
-import { progressOf } from "@/lib/relations";
+import { issuePath, useIssueAddress } from "@/lib/issues";
 
 const ADD = "Add sub-issue";
 

@@ -1,4 +1,4 @@
-import { issueKey } from "@company/shared";
+import { issueKey, sideName } from "@company/shared";
 import type { Issue, IssueStatus, RelationSide } from "@company/shared";
 import { Ban, CircleEqual, Hand, Link2, Plus, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -19,15 +19,15 @@ import { useShell } from "@/hooks/use-shell";
 import { issuePath, useIssueAddress } from "@/lib/issues";
 
 type Side =
-  | { side: RelationSide; name: string; icon: LucideIcon }
+  | { side: RelationSide; icon: LucideIcon }
   /** Only the duplicate itself can change this, so here nobody adds or removes it. */
-  | { side: "duplicated_by"; name: string; icon: null };
+  | { side: "duplicated_by"; icon: null };
 const SIDES: Array<Side> = [
-  { side: "blocked_by", name: "Blocked by", icon: Ban },
-  { side: "blocks", name: "Blocks", icon: Hand },
-  { side: "related", name: "Related", icon: Link2 },
-  { side: "duplicate_of", name: "Duplicate of", icon: CircleEqual },
-  { side: "duplicated_by", name: "Duplicates", icon: null },
+  { side: "blocked_by", icon: Ban },
+  { side: "blocks", icon: Hand },
+  { side: "related", icon: Link2 },
+  { side: "duplicate_of", icon: CircleEqual },
+  { side: "duplicated_by", icon: null },
 ];
 
 /** What other issues are to this one, beside its parent and its sub-issues. */
@@ -37,7 +37,6 @@ export function Relations({ issue }: { issue: Issue }) {
   /** What the person is choosing an issue for, and the status they saw when they began. */
   const [picking, setPicking] = useState<{
     side: RelationSide;
-    name: string;
     status: IssueStatus;
   } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -53,7 +52,8 @@ export function Relations({ issue }: { issue: Issue }) {
   const isDuplicate = issue.pointsTo.some(({ kind }) => kind === "duplicate");
   return (
     <section aria-label="Relations" className="mt-6 grid content-start gap-4 text-sm">
-      {SIDES.map(({ side, name, icon }) => {
+      {SIDES.map(({ side, icon }) => {
+        const name = sideName[side];
         const others = othersAt(side);
         return others.length > 0 ? (
           <div key={side} className="grid grid-cols-1 gap-1">
@@ -114,16 +114,16 @@ export function Relations({ issue }: { issue: Issue }) {
             Add relation
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-48">
-            {SIDES.map(({ side, name, icon: Icon }) =>
+            {SIDES.map(({ side, icon: Icon }) =>
               Icon && !(side === "duplicate_of" && isDuplicate) ? (
                 <DropdownMenuItem
                   key={side}
                   onClick={() => {
-                    setPicking({ side, name, status: issue.status });
+                    setPicking({ side, status: issue.status });
                   }}
                 >
                   <Icon />
-                  {name}…
+                  {sideName[side]}…
                 </DropdownMenuItem>
               ) : null,
             )}
@@ -137,7 +137,7 @@ export function Relations({ issue }: { issue: Issue }) {
       </div>
       {picking ? (
         <IssuePicker
-          title={`${issueKey(workspace.issuePrefix, issue.number)}: ${picking.name}`}
+          title={`${issueKey(workspace.issuePrefix, issue.number)}: ${sideName[picking.side]}`}
           without={new Set([issue.number, ...othersAt(picking.side).map(({ number }) => number)])}
           onPick={(other) => {
             if (other !== null) {

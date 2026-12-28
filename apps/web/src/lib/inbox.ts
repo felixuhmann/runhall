@@ -1,5 +1,5 @@
+import { statusName } from "@company/shared";
 import type { Inbox, InboxItem, IssueNewsItem, RequestCard } from "@company/shared";
-import { statusName } from "./issues.ts";
 import { pauseText } from "./messages.ts";
 
 export const inboxPath = (workspaceId: string) => `/w/${workspaceId}/inbox`;

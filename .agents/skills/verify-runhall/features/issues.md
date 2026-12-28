@@ -21,6 +21,9 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `marks` on a row and a card are `2/3` for sub-issues and `Blocked` while an open issue blocks it.
 - `neighbours` go to the previous and next issue of the list someone came from.
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
+- `links` to an issue show its status, number and title as they are now, on pages, in issues and in answers.
+- `search` puts `FOR-1` first and finds issues by their words and by what they and their comments say.
+- `agents` find, read, create and change issues and comment on them, and sign with their own name.
 - `prefix` changes the letters before all numbers. Links stay the same.
 - `leaving` counts the open issues of whoever goes, then clears them there.
 
@@ -60,8 +63,15 @@ set_property() { # person, property, choice
 - **Move.** Run `choose ana "Actions for FOR-1" "Status…"`, `app as ana fill "getByRole('combobox')" "In review"` and `app as ana press Enter`. `app see mira "Ana Rivera moved it from In progress to In review"` finds it. Drag the card back with `app as ana drag "getByRole('main').getByRole('listitem').filter({ hasText: 'FOR-1' })" "getByRole('region', { name: 'In progress' })"`.
 - **Keys.** Run `app as ana press j`, `app as ana press x` and `app see ana "1 selected"`. Run `app as ana press Escape`, `app as ana press v` for the list and `app as ana press v` for the board.
 - **Write.** Run `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "The total is wrong."` and `app as mira press ControlOrMeta+s`. `app see ana "The total is wrong."` finds it.
+- **Search.** Run `app as mira press ControlOrMeta+k` and `app as mira type "for-1"`. `app see mira "Fix the invoice"` finds the issue under `Issues`, above the pages. `total wrong` finds it by its text.
+- **Link.** Create a page and paste the address of the issue into its text. `app see mira "FOR-1 Fix the invoice"` finds the link with the status before it. Change the status as Ana: the link follows within 5 seconds. The address of a page becomes a link with its title, in a page and in the text of an issue.
+- **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"change_issue","input":{"issue":"FOR-1","status":"in_review"}}]]'`. Open `Changed 1 issue` and the line below it, then `Open Fix the invoice`. The activity names the agent and has `Open thread`. When the thread is Only me, Ana sees the name alone. Set `Change issues` to `Ask` in the `Tools` tab and send another change: the card has the value before and after. Change the same property as Ana, then allow it: nothing is saved, and the card says `Nothing was changed.` So does a card that adds a label when someone renames the label meanwhile and gives its old name to a new one.
+- **Filter and labels of an agent.** With a label `Bug` in the workspace, `tell mira 'Calls: [[{"name":"change_issue","input":{"issue":"FOR-1","addLabels":["bug"]}}],[{"name":"find_issues","input":{"label":["Bug"],"assignee":["none"]}}]]'`. The steps say `labels No label → Bug` and `Looked through issues · No assignee, Bug`, with the number that the list shows for the same filter. The activity says that the agent added the label. A label that is not there is refused, and the answer names those there are.
 - **Mention.** Run `app as mira click "getByRole('textbox', { name: 'Comment', exact: true })"`, `app as mira type "Can you look, @an"` and `app see mira "$ANA"`. Then `app as mira press Enter`, `app as mira type "today?"` and `app as mira press ControlOrMeta+Enter`. `app see ana "today?"` finds it in the issue. The [inbox](inbox.md) of Ana has it only while she looks at something else.
 - **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
+- **Address in a comment.** Paste the address of an issue and of a page into the box. They stay as they are. After `Comment` both are links with their title. `Edit` shows the addresses again. Write `<issue:1>` in a comment twice, once as code, then choose `Edit`: only the other one becomes an address, and after `Save` the code still says `<issue:1>`.
+- **Comment of an agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"comment_on_issue","input":{"issue":"FOR-1","text":"@Ana the total is right now."}}]]'`. The thread says `Commented on 1 issue`, and the line below it leads to the issue. The comment has the name of the agent and `Open thread`. Ana has it in her inbox. When the thread is Only me, she sees the comment without `Open thread`. With `Comment on issues` set to `Ask`, the card shows the issue and the words with the name.
+- **Search by a comment.** `total right` in Search finds the issue once, with the words of the comment below its title. After the comment is deleted it finds nothing.
 - **Unsent words.** `pnpm run test:e2e comments.spec.ts` proves that they survive a lost answer, a deleted comment, Trash and leaving.
 - **Sub-issue.** Run `app as mira goto "$WORK/issues/1"`, `app as mira click "getByRole('button', { name: 'Add sub-issue' })"`, `app as mira fill "getByRole('dialog').getByLabel('Title')" "Send the invoice again"` and `app as mira click "getByRole('button', { name: 'Create issue' })"`. `app see ana "0 of 1 done"` finds it in FOR-1.
 - **Blocked.** Run `choose mira "Add relation" "Blocks…"`, `app as mira type "FOR-2"`, `app see mira "Send the invoice again"` and `app as mira press Enter`. After `app as ana goto "$WORK/issues"`, `app see ana "Blocked by FOR-1"` finds the mark. After `set_property mira Status Done` the mark is gone within 5 seconds, and FOR-2 still stands under `To do`. Run `set_property mira Status "In progress"` to bring it back.
@@ -81,6 +91,7 @@ set_property() { # person, property, choice
 - A long list draws 100 issues and a column 50. Scroll or press `Show more` for the rest.
 - Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
 - After a lost answer, the same words make one comment and changed words make another one.
+- An agent that writes `@Ana` when two members are called that gets a refusal, and nothing is saved.
 - Of two teammates with one name, the box writes both with their email, and the comment shows only the name.
 - A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
@@ -96,4 +107,5 @@ set_property() { # person, property, choice
 - An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
 - The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.
 - Closing `New issue` with unsaved words asks first. Leaving asks once for the text, the comments and the dialog together.
+- A link holds only the number, so in another workspace it names another issue.
 - The text has no toolbar, Ask AI or `/page`. Select words or type `/` to format it.

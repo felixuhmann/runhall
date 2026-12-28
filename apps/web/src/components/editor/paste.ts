@@ -2,6 +2,8 @@ import { Extension } from "@tiptap/core";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import type { Mark, Node as DocNode, Schema } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
+import { pastedIssue } from "@/lib/issues";
+import { pastedPage } from "@/lib/pages";
 import { readMarkdown } from "./markdown.ts";
 import { tableAround } from "./tables.ts";
 
@@ -137,6 +139,15 @@ export const Paste = Extension.create({
             if (selection.$from.parent.type.spec.code) {
               return false;
             }
+            const text = clipboardData?.getData("text/plain") ?? "";
+            const [number, pageId] = [pastedIssue(text, location), pastedPage(text, location)];
+            const node = number
+              ? schema.node("issueLink", { issueNumber: number })
+              : pageId && schema.node("pageLink", { pageId });
+            if (node && selection.empty) {
+              view.dispatch(tr.replaceSelectionWith(node).scrollIntoView());
+              return true;
+            }
             if (tableAround(selection)) {
               if (hasRows(slice)) {
                 return false;
@@ -145,7 +156,6 @@ export const Paste = Extension.create({
               view.dispatch(tr.replaceSelection(new Slice(words, 0, 0)).scrollIntoView());
               return true;
             }
-            const text = clipboardData?.getData("text/plain") ?? "";
             const rows = clipboardData?.getData("text/html") ? null : rowsOf(text);
             if (rows) {
               view.dispatch(tr.replaceSelectionWith(tableOf(schema, rows)).scrollIntoView());

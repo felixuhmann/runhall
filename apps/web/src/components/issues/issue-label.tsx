@@ -1,8 +1,7 @@
-import { issueKey } from "@company/shared";
+import { issueKey, statusName } from "@company/shared";
 import type { IssueSummary } from "@company/shared";
 import { StatusIcon } from "@/components/issues/icons";
 import { useShell } from "@/hooks/use-shell";
-import { statusName } from "@/lib/issues";
 
 /** What an issue is called and how it stands, for a row that is as wide as it can get. */
 export function IssueLabel({

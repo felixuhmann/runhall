@@ -1,3 +1,4 @@
+import { withNames } from "@company/shared";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -5,9 +6,11 @@ import type { Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/boundary";
+import { IssueName } from "@/components/issues/issue-name";
 import { PageTitle } from "@/components/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { remarkCallouts } from "@/lib/callouts";
+import { issuePath, linkedIssue } from "@/lib/issues";
 import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
 import type { Named } from "@/lib/comments";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
@@ -20,12 +23,8 @@ function OutsideLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
-/** For text that is shown as it was written, such as code. */
-const withNames = (text: string, people: Array<Named>) =>
-  people.reduce(
-    (named, { userId, name }) => named.replaceAll(`<person:${userId}>`, () => `@${name}`),
-    text,
-  );
+const nameIn = (people: Array<Named>) => (id: string) =>
+  people.find(({ userId }) => userId === id)?.name;
 
 const componentsFor = (workspaceId: string, people: Array<Named>): Components => ({
   a: ({ href = "", children }) => {
@@ -37,6 +36,14 @@ const componentsFor = (workspaceId: string, people: Array<Named>): Components =>
         </Link>
       );
     }
+    const number = linkedIssue(href);
+    if (number !== undefined) {
+      return (
+        <Link to={issuePath(workspaceId, number, { view: "all" })}>
+          {children === href ? <IssueName number={number} /> : children}
+        </Link>
+      );
+    }
     const person = people.find(({ userId }) => href === `person:${userId}`);
     if (person) {
       return <span className="font-medium">@{person.name}</span>;
@@ -45,7 +52,7 @@ const componentsFor = (workspaceId: string, people: Array<Named>): Components =>
   },
   code: ({ className, children }) => (
     <code className={className}>
-      {typeof children === "string" ? withNames(children, people) : children}
+      {typeof children === "string" ? withNames(children, nameIn(people)) : children}
     </code>
   ),
   img: ({ src, alt }) =>
@@ -84,7 +91,7 @@ export function Markdown({
 }) {
   const components = useMemo(() => componentsFor(workspaceId, people), [workspaceId, people]);
   const isQuick = useMemo(() => isQuickToRender(text), [text]);
-  const asWritten = () => <AsWritten text={withNames(text, people)} />;
+  const asWritten = () => <AsWritten text={withNames(text, nameIn(people))} />;
   if (!isQuick) {
     return asWritten();
   }

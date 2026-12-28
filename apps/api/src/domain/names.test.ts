@@ -1,0 +1,69 @@
+import { expect, it } from "vite-plus/test";
+import { filterCalled, labelsCalled, namingIn, peopleCalled } from "./names.ts";
+
+it("finds people by their name or their first name, and nobody by an empty one", () => {
+  const people = ["Sam", "Sam Fox", "Jay Park", "Jay Fox", "Ana  Rivera"].map((name) => ({ name }));
+  const called = (name: string) => peopleCalled(people, name).map((person) => person.name);
+  expect(called(" sam ")).toEqual(["Sam"]);
+  expect(called("SAM FOX")).toEqual(["Sam Fox"]);
+  expect(called("ana")).toEqual(["Ana  Rivera"]);
+  expect(called("jay")).toEqual(["Jay Park", "Jay Fox"]);
+  for (const nobody of ["Fox", "Ja", "Kim", "", "  "]) {
+    expect(called(nobody)).toEqual([]);
+  }
+});
+
+it("names people after an @, and says which name is not clear", () => {
+  const people = ["Ana Rivera", "Ana", "Jay Park", "Jay Fox", "Zoé (Ext.)"].map((name) => ({
+    userId: name,
+    name,
+  }));
+  const read = (text: string) => namingIn(text, people);
+  expect(read("@Ana, @ana rivera's and (@Zoé (Ext.)): done")).toEqual({
+    body: "<person:Ana>, <person:Ana Rivera>'s and (<person:Zoé (Ext.)>): done",
+    unclear: [],
+  });
+  expect(read("@zoé and @Jay Fox")).toEqual({
+    body: "<person:Zoé (Ext.)> and <person:Jay Fox>",
+    unclear: [],
+  });
+  expect(read("Ask @jay.").unclear).toEqual(["jay"]);
+  for (const words of ["Ana", "me@ana.example", "@Anabel", "@types/node", "@ Ana", "@"]) {
+    expect(read(words)).toEqual({ body: words, unclear: [] });
+  }
+});
+
+const labels = ["Bug", "Überfällig"].map((name) => ({ id: name, name }));
+
+it("finds labels by their name once, or says which there are", () => {
+  expect(labelsCalled(labels, [" bug ", "BUG", "überfällig"])).toEqual(labels);
+  expect(labelsCalled(labels, [])).toEqual([]);
+  expect(labelsCalled(labels, ["Bug", ""])).toBe(
+    "There is no label called “”. The labels are Bug and Überfällig. Only a person can create one.",
+  );
+  const many = Array.from({ length: 60 }, (_, index) => ({ id: "", name: `L${index}` }));
+  const why = labelsCalled(many, ["Bug"]);
+  expect(why).toContain("The first 50 labels are L0, ");
+  expect(why).not.toContain("L50");
+});
+
+it("reads the names in a filter, where one name can stand for several people", () => {
+  const people = ["Jay Park", "Jay Fox", "Ana"].map((name) => ({ userId: name, name }));
+  const read = (named: object, me: string | null = "Ana") =>
+    filterCalled(named, { people, labels, me });
+  const nothing = { status: [], priority: [], assignee: [], label: [], due: [] };
+  expect(read({})).toEqual(nothing);
+  expect(read({ assignee: ["jay", " Me", "NONE"], label: ["bug", "None"] })).toEqual({
+    ...nothing,
+    assignee: ["Jay Park", "Jay Fox", "me", "none"],
+    label: ["none", "Bug"],
+  });
+  expect(
+    filterCalled({ label: ["none"] }, { people, labels: [{ id: "N", name: "None" }], me: null }),
+  ).toEqual({ ...nothing, label: ["N"] });
+  expect(read({ assignee: ["Kim"] })).toBe(
+    "There is no person called “Kim”. The people are Jay Park, Jay Fox, and Ana.",
+  );
+  expect(read({ label: ["Kim"] })).toContain("There is no label called “Kim”.");
+  expect(read({ assignee: ["me"] }, null)).toContain("so “me” is nobody");
+});

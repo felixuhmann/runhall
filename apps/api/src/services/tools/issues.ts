@@ -1,0 +1,505 @@
+import { randomUUID } from "node:crypto";
+import {
+  NOBODY,
+  NO_LABEL,
+  createCommentInput,
+  day,
+  inOrder,
+  issueKey,
+  issuePriority,
+  issueStatus,
+  mentionedIn,
+  pageTextInput,
+  priorityName,
+  readIssueKey,
+  SEARCH_LIMIT,
+  searchInput,
+  statusName,
+  todayIn,
+  withNames,
+} from "@company/shared";
+import type { IssuePriority, IssueStatus, IssueSummary, Label } from "@company/shared";
+import { z } from "zod";
+import { applyEdits, explainRefusal } from "../../domain/edits.ts";
+import type { WorkEvent } from "../../domain/issue.ts";
+import { findIssuesTool, readIssueTool } from "../../domain/issue-tools.ts";
+import type { ChangedIssue } from "../../domain/issue-tools.ts";
+import {
+  filterCalled,
+  labelsCalled,
+  listOf,
+  namingIn,
+  noneCalled,
+  peopleCalled,
+} from "../../domain/names.ts";
+import { partOf } from "../../domain/part.ts";
+import type { Signer } from "../../repositories/actor-records.ts";
+import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
+import { problemsIn } from "../agent-pages.ts";
+import { addComment } from "../comments.ts";
+import { enterAs } from "../gate.ts";
+import { openIssue, plannedChange, savePlannedChange, searchIssues, toSummary } from "../issues.ts";
+import { wantedBy } from "../passages.ts";
+import { PASSAGE_LENGTH } from "./pages.ts";
+import { prepared, reads, writes } from "./tool.ts";
+import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
+
+const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
+
+const refused = (why: string) => `${why} Nothing was saved.`;
+const saved = (text: string, issue: ChangedIssue["issue"]): Outcome => ({
+  output: { text, issue },
+  isDone: true,
+});
+
+const namesOf = (labels: Array<Label>, ids: Array<string>) =>
+  labels.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []));
+const forModel = (
+  {
+    key,
+    number,
+    title,
+    status,
+    priority,
+    assignee,
+    dueOn,
+    labelIds,
+  }: IssueSummary & { key: string },
+  labels: Array<Label>,
+) => ({
+  key,
+  number,
+  title,
+  status,
+  priority,
+  assignee: assignee?.name ?? null,
+  due: dueOn,
+  labels: namesOf(labels, labelIds),
+});
+
+/** The issue with this key, or why there is none. */
+async function issueCalled({ issues }: WorkspaceRecords, name: string, lock = false) {
+  const prefix = await issues.prefix();
+  const key = name.trim();
+  // Only an issue can be meant here, so a number is enough.
+  const number = readIssueKey(/^\d+$/u.test(key) ? `#${key}` : key, prefix);
+  if (number === null) {
+    return `“${name}” is not a key. Name the issue like ${issueKey(prefix, 12)}, or look with find_issues.`;
+  }
+  if (lock) {
+    await issues.lock(number);
+  }
+  const row = await issues.find({ number });
+  return row && !row.trashedAt
+    ? { ...row, key: issueKey(prefix, number) }
+    : `There is no issue ${issueKey(prefix, number)}. It may be in Trash.`;
+}
+
+const membersOf = async ({ records }: Call) =>
+  (await records.members()).map(({ userId, user }) => ({ userId, name: user.name }));
+
+/** The member who is meant by a name, or why nobody is. */
+async function memberCalled(call: Call, name: string) {
+  const members = await membersOf(call);
+  const [member, another] = peopleCalled(members, name);
+  if (!member) {
+    return noneCalled(
+      name,
+      ["member", "members"],
+      members.map((it) => it.name),
+    );
+  }
+  return another
+    ? `Several members are called “${name}”. Only a person can choose one, on the page of the issue.`
+    : member;
+}
+const isDay = (due: string | null) => day.nullable().safeParse(due).success;
+const NO_DAY = "due must be a day such as 2027-01-05.";
+
+const person = z.string().nullable().optional();
+const labelNames = z.array(z.string()).optional();
+const createInput = z.object({
+  title: z.string(),
+  description: z.string().optional(),
+  status: issueStatus.optional(),
+  priority: issuePriority.optional(),
+  assignee: person,
+  due: z.string().nullable().optional(),
+  labels: labelNames,
+});
+const changeInput = z.object({
+  issue: z.string(),
+  title: z.string().optional(),
+  edits: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
+  status: issueStatus.optional(),
+  priority: issuePriority.optional(),
+  assignee: person,
+  due: z.string().nullable().optional(),
+  addLabels: labelNames,
+  removeLabels: labelNames,
+});
+
+interface Stands {
+  status: IssueStatus;
+  priority: IssuePriority;
+  assigneeId: string | null;
+  assignee: { name: string } | null;
+  dueOn: string | null;
+  labels: Array<string>;
+}
+/** What people and models read about each property, and which changes are about it. */
+const properties: Array<{
+  name: string;
+  kinds: Array<WorkEvent["kind"]>;
+  say: (issue: Stands) => string;
+}> = [
+  { name: "Status", kinds: ["status"], say: ({ status }) => statusName[status] },
+  { name: "Priority", kinds: ["priority"], say: ({ priority }) => priorityName[priority] },
+  {
+    name: "Assignee",
+    kinds: ["assignee", "assignee_left"],
+    say: ({ assignee }) => assignee?.name ?? NOBODY,
+  },
+  { name: "Due", kinds: ["due"], say: ({ dueOn }) => dueOn ?? "No day" },
+  { name: "Labels", kinds: ["label"], say: ({ labels }) => labels.join(", ") || NO_LABEL },
+];
+
+async function planNew(
+  call: Call,
+  {
+    title,
+    description = "",
+    status = "todo",
+    priority = "none",
+    assignee = null,
+    due = null,
+    labels: given = [],
+  }: z.output<typeof createInput>,
+): Promise<Approvable | string> {
+  const { data: text, error } = pageTextInput.safeParse({ title, body: description });
+  if (error) {
+    return refused(problemsIn(error));
+  }
+  if (!isDay(due)) {
+    return refused(NO_DAY);
+  }
+  const member = assignee === null ? null : await memberCalled(call, assignee);
+  if (typeof member === "string") {
+    return refused(member);
+  }
+  const labels = labelsCalled(await call.records.labels.all(), given);
+  if (typeof labels === "string") {
+    return refused(labels);
+  }
+  const values = { status, priority, assigneeId: member?.userId ?? null, dueOn: due };
+  return {
+    title: `Create the issue “${text.title}”`,
+    content: {
+      kind: "fields",
+      fields: [
+        ...(text.body ? [{ name: "Description", value: text.body }] : []),
+        ...properties.map(({ name, say }) => ({
+          name,
+          value: say({ ...values, assignee: member, labels: labels.map((it) => it.name) }),
+        })),
+      ],
+    },
+    plan: { ids: [...(member ? [member.userId] : []), ...labels.map(({ id }) => id)] },
+    run: async () => {
+      const { issues } = call.records;
+      await issues.lockCounter();
+      const number = await openIssue(call.records, signerOf(call), {
+        id: randomUUID(),
+        ...text,
+        ...values,
+        parent: null,
+        labelIds: labels.map((label) => label.id),
+      });
+      const key = issueKey(await issues.prefix(), number);
+      return saved(`Created ${key} “${text.title}”.`, { number, key, title: text.title });
+    },
+  };
+}
+
+/** Checks everything before it changes anything. */
+async function planChange(
+  call: Call,
+  { issue: name, ...given }: z.output<typeof changeInput>,
+): Promise<Approvable | string> {
+  const { records } = call;
+  const row = await issueCalled(records, name, true);
+  if (typeof row === "string") {
+    return refused(row);
+  }
+  const { title = row.title, edits = [], status, priority, assignee, due } = given;
+  const { addLabels = [], removeLabels = [] } = given;
+  const edited = applyEdits(row.body, edits);
+  if ("refusal" in edited) {
+    const why = explainRefusal(edited.refusal, "issue");
+    return refused(edited.refusal.reason === "missing" ? `${why} Read the issue again.` : why);
+  }
+  const { data: text, error } = pageTextInput.safeParse({ title, body: edited.text });
+  if (error) {
+    return refused(problemsIn(error));
+  }
+  if (due !== undefined && !isDay(due)) {
+    return refused(NO_DAY);
+  }
+  const member = typeof assignee === "string" ? await memberCalled(call, assignee) : null;
+  if (typeof member === "string") {
+    return refused(member);
+  }
+  const labels = await records.labels.all();
+  const added = labelsCalled(labels, addLabels);
+  const removed = labelsCalled(labels, removeLabels);
+  if (typeof added === "string") {
+    return refused(added);
+  }
+  if (typeof removed === "string") {
+    return refused(removed);
+  }
+  // Those that this call does not name stay, also when someone else has just put them on.
+  const kept = row.labelIds.filter((id) => !removed.some((label) => label.id === id));
+  const labelIds = [...new Set([...kept, ...added.map(({ id }) => id)])];
+  const plan = await plannedChange(records, row, {
+    ...text,
+    ...(status && { status }),
+    ...(priority && { priority }),
+    ...(assignee !== undefined && { assigneeId: member?.userId ?? null }),
+    ...(due !== undefined && { dueOn: due }),
+    labelIds,
+  });
+  const { number, key } = row;
+  if (!plan.isChange) {
+    return `${key} is already so. Nothing was changed.`;
+  }
+  const before = { ...row, labels: namesOf(labels, row.labelIds) };
+  const next = { ...plan.values, assignee: member, labels: namesOf(labels, labelIds) };
+  const fields = [
+    ...(text.title === row.title ? [] : [{ name: "Title", value: `${row.title} → ${text.title}` }]),
+    ...properties.flatMap(({ name: field, kinds, say }) =>
+      plan.events.some(({ kind }) => kinds.includes(kind))
+        ? [{ name: field, value: `${say(before)} → ${say(next)}` }]
+        : [],
+    ),
+  ];
+  const what = [
+    ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
+    ...(text.body === row.body ? [] : ["description"]),
+  ];
+  return {
+    title: `Change ${key} “${row.title}”`,
+    content:
+      edits.length > 0
+        ? { kind: "changes", fields, text: "Description", edits, skillIds: [] }
+        : { kind: "fields", fields },
+    plan: {
+      ids: [...(member ? [member.userId] : []), ...[...added, ...removed].map(({ id }) => id)],
+    },
+    run: async () => {
+      await savePlannedChange(records, signerOf(call), plan);
+      return saved(`Changed ${key}: ${what.join(", ")}.`, { number, key, title: text.title });
+    },
+  };
+}
+
+type Comments = Awaited<ReturnType<WorkspaceRecords["comments"]["list"]>>;
+
+const COMMENTS = 30;
+/** The newest of the first `until` comments, and how to get those before them. */
+function commentsIn({ comments, nameOf }: Comments, until?: number) {
+  const written = comments
+    .flatMap(({ body, ...comment }) => (body === null ? [] : [{ ...comment, body }]))
+    .slice(0, until);
+  const older = Math.max(0, written.length - COMMENTS);
+  return {
+    comments: written.slice(older).map((comment) => ({
+      id: comment.id,
+      by: comment.by.name,
+      at: comment.at,
+      text: withNames(comment.body, nameOf),
+      ...(comment.parentId && { replyTo: comment.parentId }),
+    })),
+    ...(older > 0 && {
+      moreComments: `Older comments that are not here: ${older}. Read them with olderComments: ${older}.`,
+    }),
+  };
+}
+
+const commentInput = z.object({
+  issue: z.string(),
+  text: z.string(),
+  replyTo: z.string().optional(),
+});
+
+async function planComment(
+  call: Call,
+  { issue: name, text, replyTo }: z.output<typeof commentInput>,
+): Promise<Approvable | string> {
+  const { records } = call;
+  const row = await issueCalled(records, name, true);
+  if (typeof row === "string") {
+    return refused(row);
+  }
+  const members = await membersOf(call);
+  const { body: written, unclear } = namingIn(text, members);
+  if (unclear.length > 0) {
+    return refused(
+      `Several members are called “${unclear[0]}”. Write the full name, or leave out the @.`,
+    );
+  }
+  const { data: body, error } = createCommentInput.shape.body.safeParse(written);
+  if (error) {
+    return refused(problemsIn(error));
+  }
+  const { comments, nameOf } = await records.comments.list(row.id);
+  const answered = comments.find(({ id }) => id === replyTo);
+  // Replies are one level deep, so an answer to one stands below the same comment.
+  const first = comments.find(({ id }) => id === (answered?.parentId ?? replyTo));
+  if (replyTo !== undefined && !(answered?.body && first?.body)) {
+    return refused("The comment in replyTo is not there. Read the issue again.");
+  }
+  const people = mentionedIn(body);
+  const memberName = (id: string) => members.find(({ userId }) => userId === id)?.name;
+  const names = people.flatMap((id) => memberName(id) ?? []);
+  // The ID of nobody.
+  if (names.length < people.length) {
+    return refused("Name people with @ and their name, not with an ID.");
+  }
+  const { number, key, title } = row;
+  return {
+    title: `Comment on ${key} “${title}”`,
+    content: {
+      kind: "fields",
+      fields: [
+        ...(answered?.body
+          ? [{ name: `Answers ${answered.by.name}`, value: withNames(answered.body, nameOf) }]
+          : []),
+        { name: "Comment", value: withNames(body, memberName) },
+      ],
+    },
+    plan: { ids: people },
+    run: async () => {
+      await addComment(records, signerOf(call), row.id, {
+        id: randomUUID(),
+        parentId: first?.id ?? null,
+        body,
+      });
+      const told = names.length > 0 ? ` and mentioned ${listOf(names)}` : "";
+      return saved(`Commented on ${key}${told}.`, { number, key, title });
+    },
+  };
+}
+
+/** The same filter and order as in the lists of people. It comes before the limit. */
+async function findIssues(
+  { runtime, reader, job: { workspaceId } }: RunContext,
+  { words = "", order, ...named }: z.output<typeof findIssuesTool.input>,
+): Promise<z.output<typeof findIssuesTool.output> | string> {
+  // A model may ask with a whole paragraph.
+  const query = words.trim().slice(0, 200);
+  const { error } = query ? searchInput.safeParse({ query }) : {};
+  if (error) {
+    return problemsIn(error);
+  }
+  const wanted = query ? await wantedBy(runtime, query) : null;
+  return enterAs(runtime.database, workspaceId, reader, async (entry) => {
+    const { issuePrefix, timeZone } = entry.workspace;
+    const { issues, labels, members } = entry.records;
+    const all = (await issues.changed(null)).rows.map(toSummary);
+    const known = await labels.all();
+    const me = "userId" in reader ? reader.userId : reader.privateTo;
+    // Someone who left still stands on closed issues.
+    const people = new Map([
+      ...all.flatMap(({ assignee }) => (assignee ? [[assignee.userId, assignee] as const] : [])),
+      ...(await members()).map(
+        ({ userId, user }) => [userId, { userId, name: user.name }] as const,
+      ),
+    ]);
+    const filter = filterCalled(named, { people: [...people.values()], labels: known, me });
+    if (typeof filter === "string") {
+      return filter;
+    }
+    const fitting = inOrder(
+      all,
+      { filters: [filter], order: order ?? "newest" },
+      { me, today: todayIn(timeZone, new Date()) },
+    );
+    const describe = (issue: IssueSummary) =>
+      forModel({ ...issue, key: issueKey(issuePrefix, issue.number) }, known);
+    if (!wanted) {
+      return { total: fitting.length, issues: fitting.slice(0, SEARCH_LIMIT).map(describe) };
+    }
+    const { total, issues: found } = await searchIssues(entry, query, wanted, PASSAGE_LENGTH, {
+      ids: fitting.map(({ id }) => id),
+      isOrdered: order !== undefined,
+    });
+    return {
+      total,
+      issues: found.map((match) => ({
+        ...describe(match),
+        found: match.snippet.map(({ text }) => text).join(""),
+      })),
+    };
+  });
+}
+
+/** Everyone in a workspace can see and change its issues, and so can every agent. */
+export const issueTools = {
+  find_issues: reads({
+    setting: { title: "Find issues", about: "Finds issues by their words and by what they say." },
+    description:
+      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. label has names of labels, or none. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
+    input: findIssuesTool.input,
+    run: findIssues,
+  }),
+  read_issue: reads({
+    setting: {
+      title: "Read issues",
+      about: "Opens an issue with its description and its comments.",
+    },
+    description:
+      "Returns an issue as it is now: its title, status, priority, assignee, due day, labels, who created it, its description as text and its comments, the oldest first. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
+    input: readIssueTool.input,
+    run: ({ runtime, reader, job: { workspaceId } }, { issue: name, from, olderComments }) =>
+      enterAs(
+        runtime.database,
+        workspaceId,
+        reader,
+        async ({ records }): Promise<z.output<typeof readIssueTool.output> | string> => {
+          const row = await issueCalled(records, name);
+          if (typeof row === "string") {
+            return row;
+          }
+          return {
+            ...forModel(row, await records.labels.all()),
+            createdBy: await records.issues.createdBy(row.id),
+            lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
+            ...partOf(row.body, from),
+            ...commentsIn(await records.comments.list(row.id), olderComments),
+          };
+        },
+      ),
+  }),
+  create_issue: writes({
+    setting: { title: "Create issues", about: "Creates issues under its own name." },
+    description:
+      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label.",
+    input: createInput,
+    ...prepared(planNew),
+  }),
+  change_issue: writes({
+    setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
+    description:
+      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+    input: changeInput,
+    ...prepared(planChange),
+  }),
+  comment_on_issue: writes({
+    setting: { title: "Comment on issues", about: "Writes comments under its own name." },
+    description:
+      "Writes a comment on an issue under your name. issue is its key, such as FOR-12. text is Markdown. @ before the name of a member, such as @Ana, puts the comment in that person's inbox. To answer a comment, give its id from read_issue as replyTo. Everyone in the workspace and every agent can read the comment, also when you work in an Only me thread, so leave out what only the person you work for should know.",
+    input: commentInput,
+    ...prepared(planComment),
+  }),
+};

@@ -50,6 +50,32 @@ async function seed(page: Page, workspace: string, title = "Fix the invoice") {
   };
 }
 
+test("an address of an issue or a page becomes a link in a comment, and an address again for its author", async ({
+  solo: { page, workspace },
+}) => {
+  const { path, target } = await seed(page, workspace);
+  const { id } = await callApi(page, endpoints.createPage, target, {
+    title: "Plan",
+    body: "",
+    parentId: null,
+    access: { kind: "everyone" },
+  });
+  await page.goto(path);
+  const start = new URL(page.url()).origin + workspace;
+  const written = `See ${start}/issues/1 and ${start}/brain/${id}.`;
+  await box(page).fill(written);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const said = comment(page, "See");
+  await expect(said.getByRole("link", { name: "To do FOR-1 Fix the invoice" })).toBeVisible();
+  await expect(said.getByRole("link", { name: "Plan" })).toBeVisible();
+  await choose(page, "Actions for your comment", "Edit");
+  await expect(box(page, "Your comment")).toHaveValue(written);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(box(page, "Your comment")).toHaveCount(0);
+  await said.getByRole("link", { name: "Plan" }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Plan");
+});
+
 test("someone mentions a teammate with only the keyboard, who hears of it once", async ({
   team: { mira, ana, workspace },
 }) => {

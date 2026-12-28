@@ -251,6 +251,7 @@ describe("labels on an issue", () => {
     // The same again, and one that is there already.
     expect((await move(swap(bug.id, design.id))).status).toBe(200);
     expect((await move(swap(legal.id, design.id))).status).toBe(200);
+    expect((await move(swap(design.id, design.id))).status).toBe(200);
     await expect(labelIds()).resolves.toEqual(new Set([design.id]));
     await expect(outcome(move(swap(bug.id, legal.id)))).resolves.toEqual(
       problem(409, "changed_elsewhere"),

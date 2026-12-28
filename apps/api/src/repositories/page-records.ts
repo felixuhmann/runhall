@@ -1,6 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { actorFields } from "./actor-records.ts";
+import type { Signer } from "./actor-records.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
 import type { Wanted } from "./passages.ts";
 
@@ -42,12 +43,6 @@ const revisionFields = {
   // Row-level security leaves out the run of a thread that the acting person cannot open.
   run: { select: { conversation: { select: { id: true, agentId: true } } } },
 } satisfies Prisma.PageRevisionSelect;
-
-/** Who saves a page. An agent does it in a run. */
-export interface PageAuthor {
-  id: string;
-  runId: string | null;
-}
 
 /**
  * The pages of one workspace that the acting person can read, inside one transaction. Row-level
@@ -156,7 +151,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
 
     /** Open to everyone at first. */
     create: async (
-      { id: authorId, runId }: PageAuthor,
+      { id: authorId, runId }: Signer,
       {
         id,
         parentId,
@@ -180,7 +175,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
 
     /** Stamped here because the transaction may have started long before it got the lock. */
     addRevision: async (
-      { id: authorId, runId }: PageAuthor,
+      { id: authorId, runId }: Signer,
       {
         pageId,
         startedAt,
