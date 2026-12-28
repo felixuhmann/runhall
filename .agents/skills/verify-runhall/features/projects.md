@@ -50,7 +50,7 @@ Preconditions:
 - **Search.** Run `app as ana press ControlOrMeta+k` and `app as ana type "both stores"`. `app see ana "The app is in both stores"` finds the project under `Projects`.
 - **Health.** Run `app as mira goto "$PROJECT"`, `app see mira "No update yet"` and `app as mira click "getByRole('button', { name: 'Write update' })"`. Choose `At risk` in `Health`, fill `Update` and choose `Post update`. `app as ana goto "$WORK/projects?view=at-risk"` has the project with `At risk`, `Mira Klein` and today. Set the project to `Completed`: it leaves `At risk`, and its own page keeps the update.
 - **Objective.** Run `app as mira goto "$WORK/projects/objectives"`, choose `New objective`, fill `Name` with `Ten paying teams` and create it. `Status` is `Active`, and `Progress` says `No projects to count`. Add two projects with `Add project`. The one at risk has its health, author and day there too. Complete both as Ana: Mira sees `2 of 2 projects`, and `Status` stays `Active`. Cancel one: it says `1 of 1 project` and still lists both.
-- **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"create_project","input":{"kind":"project","name":"Billing v2","lead":"Ana"}}],[{"name":"find_projects","input":{"kind":"project","words":"billing"}}]]'`. Open `Created 1 project` and the line below it, then `Open Billing v2`. The activity names the agent. Set `Change projects` to `Ask` in the `Tools` tab and send a `change_project` with the ID from the address: the card has the value before and after. Change the same thing as Ana, then allow it: nothing is saved. Send `post_update` with `kind`, the ID as `id`, `health` and `text`: `Latest update` names the agent and has `Open thread`.
+- **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"create_project","input":{"kind":"project","name":"Billing v2","lead":"Ana"}}],[{"name":"find_projects","input":{"kind":"project","words":"billing"}}]]'`. Open `Created 1 project` and the line below it, then `Open Billing v2`. The activity names the agent. Set `Change projects` to `Ask` in the `Tools` tab and send a `change_project` with the ID from the address: the card has the value before and after. Change the same thing as Ana, then allow it: nothing is saved. Send `post_update` with `kind`, the ID as `id`, `health` and `text`: `Latest update` names the agent and has `Open thread`. Under `Ask` its card has `Readers`.
 - **Trash.** Run `choose mira "More actions" "Move to Trash"` and `confirm mira "Move to Trash"`. The issue says `No project`, and the page is still in `Company brain`. `Restore` in the Trash of `Projects` brings back the project with its issue and the milestone.
 - **Proof.** Run `app proof mira projects/overview` and `app proof ana projects/hidden`.
 
@@ -60,6 +60,8 @@ Preconditions:
 - Two projects can have one name. Nothing marks them.
 - Another project clears the milestone of an issue.
 - `Filter` has no `Project` inside a project.
+- A dialog that saves has no `Close`, and Escape does nothing until the answer is there.
+- `Updates` loads again when the project brings a newer update, so up to 5 seconds later.
 - An update has no `Edit` and no `Delete`. Post another one to correct it.
 - `In progress` of an objective reads `Active`.
 - A project that is completed or canceled is never under `At risk`.
