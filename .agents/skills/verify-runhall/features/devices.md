@@ -1,0 +1,61 @@
+# Your devices
+
+A person connects their own computer to a workspace with a command, a link and a code. They see whether it is online and can disconnect it. Nobody else sees it.
+
+## Sub-features
+
+- `command` shows what to run on the computer and copies it.
+- `connect` names the computer and the account, takes the code and allows it for one workspace. Someone in several workspaces chooses one.
+- `sign-in` asks a signed-out person to sign in first and returns to the link.
+- `wrong-code` says how many tries are left. After five the request is over, also for the right code.
+- `over` says that a link was used, refused or is too old.
+- `refuse` ends the request with `Do not allow`, and the command ends too.
+- `other-account` notices that someone else has signed in since the page opened.
+- `state` says online or offline, and since when, without a reload.
+- `disconnect` stops the runner and removes it from the computer. One that is off does that when it is on again.
+- `leave` does the same when the person leaves the workspace or is removed.
+- `autostart` starts the runner at login and again after a crash.
+
+## How to get to it (user POV)
+
+- Choose your picture at the bottom of the sidebar, then `Your devices`.
+- The command prints the link. Outside of this skill it opens the browser by itself.
+
+## Driving it with verify-app
+
+Preconditions:
+
+- Mira owns the workspace at `$W`. Ana and Sam have joined it, as in [Members](members.md).
+
+`app runner <name> "<command>"` runs the command as a computer of its own, below `.local/verify/runners/<name>`. It uses `--foreground`, so it touches neither the services nor the npm cache of your computer. `app runner <name>` prints what it said since. `app down` ends and removes them all.
+
+```sh
+command_of() { # person on Your devices, prints the command
+  app as "$1" --raw eval "[...document.querySelectorAll('code')].at(-1).textContent" | tr -d '"'
+}
+said() { # computer, Open or Code, prints the link or the code
+  app runner "$1" | sed -nE "s/^ *$2 +//p"
+}
+allow() { # person on the page of the link, code
+  app as "$1" fill "getByLabel('Code')" "$2"
+  app as "$1" click "getByRole('button', { name: 'Allow', exact: true })"
+}
+```
+
+- **Command.** Run `choose sam "Sam Ortiz" "Your devices"` and `app see sam "Add a device"`. Then run `COMMAND=$(command_of sam)` and `app runner studio "$COMMAND"`. It prints a link and a code.
+- **Wrong code.** Run `app as sam goto "$(said studio Open)"`, `app see sam "Connect a computer"` and `allow sam AAAA-AAAA`. `app see sam "You have 4 tries left"` finds the refusal.
+- **Connect.** Run `allow sam "$(said studio Code)"`. `app see sam "Online"` finds the device.
+- **Second view.** Run `app as ana goto "$W/settings/devices"`. `app see ana "Add a device"` finds the screen without a device. Mira sees none either.
+- **Server restarts.** Save a file of the API. `app runner studio` prints `Offline` and `Online`, and Sam’s screen follows.
+- **Used link.** Run `app as sam goto "$(said studio Open)"`. `app see sam "This request is over"` finds the notice.
+- **Refuse.** Run `app runner laptop "$COMMAND"`, open its link as Sam and choose `Do not allow`. `app runner laptop` prints `Not connected`.
+- **Disconnect.** Connect `laptop` too. Run `app as sam goto "$W/settings/devices"`, `app as sam click "getByRole('button', { name: 'Disconnect studio' })"` and `confirm sam Disconnect`. `app runner studio` ends with `Disconnected`, and `ls .local/verify/runners/studio/runhall/devices` is empty. `laptop` stays online.
+- **Removed.** Remove Sam as in [Members](members.md). `app runner laptop` ends with `Disconnected`.
+- **Proof.** Run `app proof` after each of them, such as `app proof sam devices/online`, and look at both screens at 1024 and 390 pixels.
+
+## Gotchas
+
+- Real autostart is not part of a normal run, because it changes the computer you work on. When `apps/runner/src/service.ts` changes, run the command once without `--foreground`, with a `RUNHALL_HOME` of its own. Look at `launchctl print gui/$UID/com.runhall.device.<id>`, kill the process, see it come back, and disconnect it. The job, its file and the folder are gone then.
+- In production one address can ask ten times in ten minutes. The throwaway copy has no such limit. `Too many computers asked` means wait. It counts from the start of the API, so a restart clears it.
+- A change in `apps/runner` needs `app down` and `app up`, because the API reads the build when it starts.
+- A computer that loses its power shows as offline after 30 seconds, not at once.

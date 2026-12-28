@@ -2,6 +2,14 @@ import { z } from "zod";
 import { computer, desktop, threadFile } from "./computer-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
 import {
+  allowDeviceInput,
+  deviceRequestInput,
+  deviceRequestMade,
+  deviceRequestPreview,
+  devices,
+  deviceState,
+} from "./device-contracts.ts";
+import {
   answerDraftInput,
   recording,
   recordingSummary,
@@ -165,6 +173,7 @@ const agentPath = `${workspacePath}/agents/:agentId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
 const serverPath = `${workspacePath}/mcp-servers/:serverId` as const;
 const computerPath = `${agentPath}/computer` as const;
+const deviceRequestPath = "/api/device-requests/:requestId";
 const filePath = `${workspacePath}/files/:fileId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
@@ -1100,6 +1109,55 @@ export const endpoints = {
   uploadFile: { method: "PUT", path: filePath, input: nothing, output: threadFile },
   /** Always a download with the bytes of the file, never a page of this origin. */
   downloadFile: { method: "GET", path: filePath, input: nothing, output: z.unknown() },
+
+  /** A computer asks to be connected. Works signed out. The code is only in this answer. */
+  requestDevice: {
+    method: "POST",
+    path: "/api/device-requests",
+    input: deviceRequestInput,
+    output: deviceRequestMade,
+  },
+  /** For whoever opened the link. `not_found` once it was used, refused, guessed at or too old. */
+  deviceRequest: {
+    method: "GET",
+    path: deviceRequestPath,
+    input: nothing,
+    output: deviceRequestPreview,
+  },
+  refuseDevice: { method: "DELETE", path: deviceRequestPath, input: nothing, output: nothing },
+  /**
+   * Makes the computer a device of the caller, once. `wrong_code` says how many tries are left, and
+   * `wrong_account` that someone else is signed in than the page showed.
+   */
+  allowDevice: {
+    method: "POST",
+    path: `${workspacePath}/devices`,
+    input: allowDeviceInput,
+    output: nothing,
+  },
+  /** Only the caller’s own. Nobody else learns that they are there. */
+  devices: { method: "GET", path: `${workspacePath}/devices`, input: nothing, output: devices },
+  /** Ends its connection, and the runner removes itself from the computer. */
+  disconnectDevice: {
+    method: "DELETE",
+    path: `${workspacePath}/devices/:deviceId`,
+    input: nothing,
+    output: nothing,
+  },
+  /** The computer asks this and the next one with its key instead of a session. */
+  deviceState: {
+    method: "GET",
+    path: "/api/device/state",
+    input: nothing,
+    output: deviceState,
+  },
+  /** The WebSocket of a device. Its messages are `toDevice` and `fromDevice`. */
+  deviceConnection: {
+    method: "GET",
+    path: "/api/device/connection",
+    input: nothing,
+    output: z.unknown(),
+  },
 
   /** Works signed out. The token travels in the body to stay out of server logs. */
   previewInvitation: {

@@ -1,0 +1,77 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { rename, writeFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import { runnerFile } from "@company/shared";
+import { isDeviceFolder, programIn, readDevice } from "./folder.ts";
+import type { Host } from "./host.ts";
+import { stayConnected } from "./link.ts";
+import { uninstall } from "./service.ts";
+
+/** Anything but 0 has the service start the runner again, then with the new program. */
+const UPDATED = 75;
+
+export const versionOf = (program: Uint8Array) =>
+  createHash("sha256").update(program).digest("hex");
+
+/** Gets the program that the installation has now. */
+async function update(origin: string, folder: string, version: string) {
+  const response = await fetch(origin + runnerFile(version, "mjs"), {
+    redirect: "error",
+    signal: AbortSignal.timeout(60_000),
+  });
+  const program = new Uint8Array(await response.arrayBuffer());
+  if (versionOf(program) !== version) {
+    throw new Error("The download of the new version was not complete.");
+  }
+  const next = programIn(folder) + ".new";
+  await writeFile(next, program, { mode: 0o700 });
+  await rename(next, programIn(folder));
+}
+
+/** What the service runs for one device. Returns the exit code. */
+export async function run(
+  host: Host,
+  folder: string,
+  version: string,
+  output: { say: (line: string) => void; signal: AbortSignal },
+): Promise<number> {
+  if (!isDeviceFolder(folder)) {
+    throw new Error("This is not a folder of Runhall.");
+  }
+  const device = await readDevice(folder);
+  const end = device ? await stayConnected(device, version, output) : { kind: "gone" as const };
+  if (device && end?.kind === "outdated") {
+    await update(device.origin, folder, end.version);
+    output.say("Updated");
+    return UPDATED;
+  }
+  if (end?.kind === "gone") {
+    await uninstall(host, folder);
+    output.say("Disconnected");
+  }
+  return 0;
+}
+
+/** Does the work of the service in this terminal, until the device is disconnected. */
+export async function keepRunning(
+  { node }: Host,
+  folder: string,
+  signal: AbortSignal,
+): Promise<void> {
+  while (!signal.aborted) {
+    const code = await new Promise<number | null>((resolve) => {
+      const runner = spawn(node, [programIn(folder), "run", folder], { stdio: "inherit" });
+      const stop = () => runner.kill();
+      signal.addEventListener("abort", stop, { once: true });
+      runner.once("exit", (exit) => {
+        signal.removeEventListener("abort", stop);
+        resolve(exit);
+      });
+    });
+    if (code === 0) {
+      return;
+    }
+    await sleep(1000, undefined, { signal }).catch(() => undefined);
+  }
+}

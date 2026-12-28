@@ -1180,6 +1180,8 @@ export const problemCode = z.enum([
   "already_recording",
   "recording_gone",
   "nothing_recorded",
+  "wrong_code",
+  "too_many_requests",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**
@@ -1191,6 +1193,7 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
+ * `triesLeft` comes with `wrong_code`.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1200,5 +1203,6 @@ export const problem = z.object({
   detail: z.string().optional(),
   provider: z.string().optional(),
   blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
+  triesLeft: z.int().optional(),
 });
 export type Blocked = NonNullable<z.infer<typeof problem>["blocked"]>;
