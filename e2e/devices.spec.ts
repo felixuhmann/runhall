@@ -56,9 +56,9 @@ const test = base.extend<{
     await provide(async (command, name, script = []) => {
       const data = resolve(home, name);
       const standIn = spawn(
-        "node",
-        // It runs as a program of its own, like the other stand-ins.
+        // A program of its own, like the other stand-ins.
         // fallow-ignore-next-line boundary-violation
+        "node",
         ["apps/runner/test/claude-home.ts", home, JSON.stringify(script)],
         { stdio: ["ignore", "pipe", "inherit"] },
       );
