@@ -339,6 +339,28 @@ test("an issue added in a view belongs there, and what is gone can be removed", 
   await expect(numbers(ana)).toHaveCount(1);
 });
 
+test("a new issue keeps its words when someone changes or deletes the view behind it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await addFive(mira, workspace);
+  const { id } = await addView(mira, workspace, "Bugs");
+  for (const page of [mira, ana]) {
+    await page.goto(`${workspace}/issues?saved=${id}`);
+  }
+  await button(mira, "New issue in To do").click();
+  await dialog(mira).getByLabel("Title").fill("Six");
+  await pick(ana, /^Group/u, "Priority");
+  await button(ana, "Update view").click();
+  await expect(mira.getByText("Group: Priority")).toBeVisible();
+  await expect(dialog(mira).getByLabel("Title")).toHaveValue("Six");
+  await button(ana, "View actions").click();
+  await ana.getByRole("menuitem", { name: "Delete view" }).click();
+  await confirm(ana, "Delete view");
+  await expect(mira.getByText("This view is unavailable")).toBeVisible();
+  await button(mira, "Create issue").click();
+  await expect(mira.getByText("FOR-6 created")).toBeVisible();
+});
+
 test("a new issue is for nobody who has left", async ({ team: { mira, ana, workspace } }) => {
   const workspaceId = workspaceIn(workspace);
   const { user } = await callApi(ana, endpoints.me, {}, null);

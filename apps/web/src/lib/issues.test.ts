@@ -65,7 +65,7 @@ const usual = readAddress("");
 const start = (view: IssueView, filter: Partial<IssueFilter> = {}) =>
   startIn({ ...usual, ...filter, view }, "mira");
 const within = (group: IssueGroup, key: string, filter?: Partial<IssueFilter>) =>
-  startIn({ ...usual, ...filter, view: filter ? "all" : "mine", group }, "mira", key);
+  startIn({ ...usual, ...filter, view: filter ? "all" : "mine", group }, "mira", { group, key });
 const to = (key: string, issues: Array<IssueSummary> = []): ArrangedGroup => ({
   key,
   name: null,

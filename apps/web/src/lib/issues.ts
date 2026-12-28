@@ -283,12 +283,18 @@ function allowedBy<Value>(lists: Array<Array<Value>>): Array<Value> {
 }
 const only = <Value>(values: Array<Value>) => (values.length === 1 ? values[0] : undefined);
 
+/** A group as someone saw it. Another person can group the view in another way at any time. */
+export interface Within {
+  group: IssueGroup;
+  key: string;
+}
+
 /**
- * An issue that is added in a list, or in the group with this key, belongs there. It starts with
- * what the filters leave no choice about.
+ * An issue that is added in a list, or in one of its groups, belongs there. It starts with what the
+ * filters leave no choice about.
  */
-export function startIn(shown: Shown, userId: string, key?: string): IssueStart {
-  const { filters, group } = arrangementOf(shown);
+export function startIn(shown: Shown, userId: string, within?: Within): IssueStart {
+  const { filters } = arrangementOf(shown);
   const assignees = filters.map(({ assignee }) =>
     assignee.map((value) => (value === "me" ? userId : value)),
   );
@@ -303,9 +309,10 @@ export function startIn(shown: Shown, userId: string, key?: string): IssueStart 
     assignment: assignmentTo(idOf(project)),
     parent: null,
   };
-  if (key === undefined) {
+  if (!within) {
     return start;
   }
+  const { group, key } = within;
   switch (group) {
     case "status":
       return { ...start, status: issueStatus.parse(key) };

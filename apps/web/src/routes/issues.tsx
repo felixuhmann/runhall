@@ -44,6 +44,7 @@ import {
   viewName,
   withoutFilters,
 } from "@/lib/issues";
+import type { Within } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { trashedIssuesQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
@@ -81,7 +82,7 @@ export function IssueView({
     pathOf,
   } = list;
   const { edit, running } = useEdits();
-  const [adding, setAdding] = useState<{ group: string | undefined } | null>(null);
+  const [adding, setAdding] = useState<{ within: Within | undefined } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [saving, setSaving] = useState<ViewSettings | null>(null);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<IssueSummary> } | null>(null);
@@ -197,8 +198,8 @@ export function IssueView({
     const issue = focused();
     return selection.length > 0 ? selection : issue ? [issue] : [];
   };
-  const add = (group?: string) => {
-    setAdding({ group });
+  const add = (key?: string) => {
+    setAdding({ within: key === undefined ? undefined : { group: address.group, key } });
   };
   const clear = () => {
     setChosen(new Set());
@@ -341,7 +342,7 @@ export function IssueView({
       {/* Without the list it would take the project and the labels for gone, and not know the view. */}
       {adding && query.data ? (
         <NewIssueDialog
-          start={startIn(address, me.user.id, adding.group)}
+          start={startIn(address, me.user.id, adding.within)}
           labels={labels}
           projects={projects}
           pathOf={pathOf}
