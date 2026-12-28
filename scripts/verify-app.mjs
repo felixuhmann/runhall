@@ -18,7 +18,7 @@ const log = resolve(folder, "app.log");
 const browserConfig = resolve(folder, "browser.json");
 
 /** What a computer with the scripted coding tool offers. */
-const SCRIPTED = "follows,scribe,slow-researcher,steps-4";
+const SCRIPTED = "follows,learner,scribe,slow-researcher,steps-4,teammate";
 
 const say = (text) => process.stdout.write(text + "\n");
 const quiet = (command, args) => {
