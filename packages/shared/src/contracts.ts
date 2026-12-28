@@ -547,6 +547,12 @@ export const lookup = z.discriminatedUnion("kind", [
     found: z.int().nullable(),
   }),
   z.object({ kind: z.literal("issue"), issue: issueName.nullable(), isDone: z.boolean() }),
+  z.object({
+    kind: z.literal("projects"),
+    query: z.string().nullable(),
+    found: z.int().nullable(),
+  }),
+  z.object({ kind: z.literal("project"), project: projectName.nullable(), isDone: z.boolean() }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
   z.object({
     kind: z.literal("skill"),
@@ -614,6 +620,12 @@ export const change = z.discriminatedUnion("kind", [
     did: z.enum(["created", "changed", "commented"]),
     text: z.string(),
     issue: issueName.nullable(),
+  }),
+  z.object({
+    kind: z.literal("project"),
+    isNew: z.boolean(),
+    text: z.string(),
+    project: projectName.nullable(),
   }),
   /** Null when nothing was sent. `isNew` for one that it started. */
   z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),

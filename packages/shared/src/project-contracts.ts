@@ -2,6 +2,8 @@ import { z } from "zod";
 import { oneLine, projectName, uuid as id } from "./contracts.ts";
 import { activityLine as line, day, issuePerson, projectStatus } from "./issue-contracts.ts";
 
+export const NO_LEAD = "No lead";
+
 const name = oneLine("Enter a name.");
 const summary = oneLine("Enter a summary.").nullable();
 /** The client picks the ID, so that repeating the request makes no second project. */

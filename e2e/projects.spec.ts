@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
+import { say, withDesk } from "./desk.ts";
 import {
   addIssue,
   addProject,
@@ -305,4 +306,39 @@ test("work inside a project stays in it", async ({ team: { mira, workspace } }) 
   await mira.getByRole("link", { name: "Open Web" }).click();
   await expect(heading(mira, "Web")).toBeVisible();
   await expect(progress(mira)).toContainText("0 of 1 issue");
+});
+
+test("an agent creates a project for everyone, and the thread and the search lead to it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { path } = await withDesk(mira, workspace);
+  await mira.goto(path);
+  await button(mira, "Who sees this thread: Shared").click();
+  await mira.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await say(
+    mira,
+    [{ name: "find_projects", input: { words: "billing" } }],
+    [
+      {
+        name: "create_project",
+        input: { name: "Billing v2", summary: "Customers pay by invoice", lead: "ana" },
+      },
+    ],
+    [{ name: "create_project", input: { name: "Web", lead: "Nobody Known" } }],
+  );
+  await mira.getByRole("button", { name: /^Searched once and created 1 project/u }).press("Enter");
+  const lines = mira.getByRole("list", { name: "Steps" });
+  await expect(lines).toContainText("Searched projects for “billing” · no projects");
+  await expect(lines).toContainText("There is no member called “Nobody Known”");
+  await mira.getByRole("button", { name: "Created the project “Billing v2”." }).press("Enter");
+  await lines.getByRole("link", { name: "Open Billing v2" }).click();
+  await expect(heading(mira, "Billing v2")).toBeVisible();
+
+  await ana.goto(`${workspace}/projects`);
+  await expect(row(ana, "Billing v2")).toBeVisible();
+  await ana.keyboard.press("ControlOrMeta+k");
+  await ana.getByPlaceholder("Search pages, issues, projects and threads, or go to…").fill("pay");
+  await ana.getByRole("option", { name: "Billing v2 Customers pay by invoice" }).click();
+  await expect(heading(ana, "Billing v2")).toBeVisible();
+  await expect(ana.getByText("Desk created this project")).toBeVisible();
 });

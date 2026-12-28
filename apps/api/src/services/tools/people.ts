@@ -1,9 +1,27 @@
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
+import { noneCalled, peopleCalled } from "../../domain/names.ts";
 import { asks } from "./tool.ts";
 import type { Call } from "./tool.ts";
 
 const text = (length: number) => z.string().trim().min(1).max(length);
+
+export const membersOf = async ({ records }: Call) =>
+  (await records.members()).map(({ userId, user }) => ({ userId, name: user.name }));
+
+/** The member who is meant by a name, or why nobody is. */
+export async function memberCalled(call: Call, name: string) {
+  const members = await membersOf(call);
+  const [member, another] = peopleCalled(members, name);
+  if (!member) {
+    return noneCalled(
+      name,
+      ["member", "members"],
+      members.map((it) => it.name),
+    );
+  }
+  return another ? `Several members are called “${name}”. Only a person can choose one.` : member;
+}
 
 /** Someone who can open the thread, by the name the model knows them by. */
 async function readerNamed(

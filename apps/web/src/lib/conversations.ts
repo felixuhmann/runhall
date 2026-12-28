@@ -329,7 +329,8 @@ export const attachedIn = (work: Array<Work>): Array<ThreadFile> =>
 export function summaryOf(work: Array<Work>): string {
   const lookups = work.flatMap((entry) => (entry.kind === "step" ? entry.lookups : []));
   const searches = lookups.filter(
-    ({ kind }) => kind === "search" || kind === "threads" || kind === "issues",
+    ({ kind }) =>
+      kind === "search" || kind === "threads" || kind === "issues" || kind === "projects",
   ).length;
   const pages = new Set(
     lookups.flatMap((lookup) => (lookup.kind === "read" && lookup.page ? [lookup.page.id] : [])),
@@ -339,6 +340,9 @@ export function summaryOf(work: Array<Work>): string {
   ).size;
   const issues = new Set(
     lookups.flatMap((it) => (it.kind === "issue" && it.issue ? [it.issue.number] : [])),
+  ).size;
+  const projects = new Set(
+    lookups.flatMap((it) => (it.kind === "project" && it.project ? [it.project.id] : [])),
   ).size;
   const changes = work.flatMap((entry) =>
     entry.kind === "result" && entry.change ? [entry.change] : [],
@@ -353,6 +357,15 @@ export function summaryOf(work: Array<Work>): string {
       ),
     ).size;
   const [created, changed, commented] = [saved("created"), saved("changed"), saved("commented")];
+  const savedProjects = (isNew: boolean) =>
+    new Set(
+      changes.flatMap((change) =>
+        change.kind === "project" && change.isNew === isNew && change.project
+          ? [change.project.id]
+          : [],
+      ),
+    ).size;
+  const [planned, replanned] = [savedProjects(true), savedProjects(false)];
   const threads = (isNew: boolean) =>
     new Set(
       changes.flatMap((change) =>
@@ -378,12 +391,15 @@ export function summaryOf(work: Array<Work>): string {
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
     read > 0 && `read ${read === 1 ? "1 thread" : `${read} threads`}`,
     issues > 0 && `read ${issues === 1 ? "1 issue" : `${issues} issues`}`,
+    projects > 0 && `read ${projects === 1 ? "1 project" : `${projects} projects`}`,
     changes.some((it) => it.kind === "browser" || it.kind === "picture") && "used its computer",
     changes.some((it) => it.kind === "connected") && "used connected tools",
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
     created > 0 && `created ${created === 1 ? "1 issue" : `${created} issues`}`,
     changed > 0 && `changed ${changed === 1 ? "1 issue" : `${changed} issues`}`,
     commented > 0 && `commented on ${commented === 1 ? "1 issue" : `${commented} issues`}`,
+    planned > 0 && `created ${planned === 1 ? "1 project" : `${planned} projects`}`,
+    replanned > 0 && `changed ${replanned === 1 ? "1 project" : `${replanned} projects`}`,
     wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
     started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
@@ -460,7 +476,7 @@ export function changeName(change: Change, person: string | null, workspace: str
     const about = `its note about ${person ?? "you"}`;
     return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
   }
-  if (change.kind === "organized" || change.kind === "issue") {
+  if (change.kind === "organized" || change.kind === "issue" || change.kind === "project") {
     return change.text;
   }
   if (change.kind === "thread") {
@@ -520,6 +536,12 @@ export function nameOf(lookup: Lookup): string {
       );
     case "issue":
       return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
+    case "projects":
+      return lookup.query === null
+        ? "Looking through projects"
+        : `Searching projects for “${lookup.query}”`;
+    case "project":
+      return lookup.project ? `Opening “${lookup.project.name}”` : "Opening a project";
     case "skill":
       return lookup.file
         ? `Reading ${lookup.file} of the skill “${lookup.name}”`

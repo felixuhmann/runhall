@@ -1,3 +1,4 @@
+import { NO_LEAD } from "@company/shared";
 import type { ProjectStatus } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Picker, assigneeOptions } from "@/components/issues/pickers";
@@ -5,8 +6,6 @@ import type { PickerProps } from "@/components/issues/pickers";
 import { projectStatusOptions } from "@/components/projects/project-status";
 import { useShell } from "@/hooks/use-shell";
 import { peopleQuery } from "@/lib/queries";
-
-export const NO_LEAD = "No lead";
 
 export const ProjectStatusPicker = (props: PickerProps<ProjectStatus>) => (
   <Picker label="Status" options={projectStatusOptions} {...props} />

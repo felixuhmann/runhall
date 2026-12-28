@@ -197,7 +197,6 @@ export function ProjectPicker(props: PlaceProps) {
   );
 }
 
-/** For an issue that is in a project. */
 export function MilestonePicker(props: PlaceProps) {
   const { value, projects } = props;
   const { seen, choose, menu } = usePlace(props);

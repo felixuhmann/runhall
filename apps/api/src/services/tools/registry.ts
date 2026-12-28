@@ -16,6 +16,7 @@ import type { Connected } from "./connected.ts";
 import { learningTools } from "./learning.ts";
 import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
+import { projectTools } from "./projects.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
 import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
@@ -46,6 +47,7 @@ registerFamily({
   tools: {
     ...pageTools,
     ...issueTools,
+    ...projectTools,
     ...agentTools,
     ...writingTools,
     ...peopleTools,

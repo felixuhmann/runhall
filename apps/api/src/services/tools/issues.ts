@@ -46,8 +46,6 @@ import {
   listOf,
   noProjectCalled,
   namingIn,
-  noneCalled,
-  peopleCalled,
   projectCalled,
 } from "../../domain/names.ts";
 import { partOf } from "../../domain/part.ts";
@@ -69,6 +67,7 @@ import {
 import type { IssueRow } from "../issues.ts";
 import { wantedBy } from "../passages.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
+import { memberCalled, membersOf } from "./people.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
 
@@ -128,25 +127,6 @@ async function issueCalled({ issues }: WorkspaceRecords, name: string, lock = fa
   return row && !row.trashedAt
     ? { ...row, key: issueKey(prefix, number) }
     : `There is no issue ${issueKey(prefix, number)}. It may be in Trash.`;
-}
-
-const membersOf = async ({ records }: Call) =>
-  (await records.members()).map(({ userId, user }) => ({ userId, name: user.name }));
-
-/** The member who is meant by a name, or why nobody is. */
-async function memberCalled(call: Call, name: string) {
-  const members = await membersOf(call);
-  const [member, another] = peopleCalled(members, name);
-  if (!member) {
-    return noneCalled(
-      name,
-      ["member", "members"],
-      members.map((it) => it.name),
-    );
-  }
-  return another
-    ? `Several members are called “${name}”. Only a person can choose one, on the page of the issue.`
-    : member;
 }
 
 /** The project and the milestone that a call names by their IDs, or why one is not there. */
@@ -667,7 +647,7 @@ export const issueTools = {
   find_issues: reads({
     setting: { title: "Find issues", about: "Finds issues by their words and by what they say." },
     description:
-      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. label has names of labels, or none. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
+      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. label has names of labels, or none. project has IDs from find_projects, or none. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
     input: findIssuesTool.input,
     run: findIssues,
   }),
@@ -677,7 +657,7 @@ export const issueTools = {
       about: "Opens an issue with its description and its comments.",
     },
     description:
-      "Returns an issue as it is now: its title, status, priority, assignee, due day, labels, parent, sub-issues with how many of them are done, relations to other issues, who created it, its description as text and its comments, the oldest first. The side of a relation says what this issue is to the other one: it blocks it, is blocked_by it, is related to it, is a duplicate_of it, or is duplicated_by it. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
+      "Returns an issue as it is now: its title, status, priority, assignee, due day, labels, project, milestone, parent, sub-issues with how many of them are done, relations to other issues, who created it, its description as text and its comments, the oldest first. The side of a relation says what this issue is to the other one: it blocks it, is blocked_by it, is related to it, is a duplicate_of it, or is duplicated_by it. Name it by its key, such as FOR-12. A long description comes in parts, and only the newest 30 comments come at first.",
     input: readIssueTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { issue: name, from, olderComments }) =>
       enterAs(
@@ -715,14 +695,14 @@ export const issueTools = {
   create_issue: writes({
     setting: { title: "Create issues", about: "Creates issues under its own name." },
     description:
-      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label. parent is the key of the issue that this one is a part of, such as FOR-12.",
+      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. Without project, it gets that of its parent.",
     input: createInput,
     ...prepared(planNew),
   }),
   change_issue: writes({
     setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
     description:
-      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. parent is the key of the issue that this one is a part of, and null takes it out. relation adds one relation with on: true and takes it away with on: false. side says what this issue is to the other one: it blocks it, is blocked_by it, is related to it, or is a duplicate_of it, which also closes this one as duplicate. Another status takes that away again. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. relation adds one relation with on: true and takes it away with on: false. side says what this issue is to the other one: it blocks it, is blocked_by it, is related to it, or is a duplicate_of it, which also closes this one as duplicate. Another status takes that away again. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
     input: changeInput,
     // Two changes that look fine alone can lead issues back to themselves together.
     exclusive: ({ parent, relation }) => parent !== undefined || relation !== undefined,

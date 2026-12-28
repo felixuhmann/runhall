@@ -9,6 +9,8 @@ import {
 import type { CountedProject, ProjectEvent, ProjectValues } from "../domain/project.ts";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
+import { closeToBest, ranked, rankedBy } from "./passages.ts";
+import type { Wanted } from "./passages.ts";
 
 interface Named {
   id: string;
@@ -47,7 +49,6 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
     WHERE p."workspace_id" = ${workspaceId}::uuid AND ${which}
     ORDER BY lower(p."name"), p."id"`;
   return {
-    /** By name, without those in Trash. */
     live: () => rows(Prisma.sql`p."trashed_at" IS NULL`),
 
     /** What an issue can be put into, by name. Milestones come in the order of their days. */
@@ -64,6 +65,22 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       ) AS "milestones"
       FROM "project" p WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
       ORDER BY lower(p."name"), p."id"`,
+
+    /** Those that fit best by name and summary, without those in Trash. */
+    search: (wanted: Wanted, limit: number) =>
+      rankedBy(
+        tx,
+        () => tx.$queryRaw<Array<Named & { summary: string | null }>>`
+        WITH ${ranked(wanted, {
+          seen: Prisma.sql`SELECT "id" FROM "project"
+            WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL`,
+          of: "project_id",
+        })}
+        SELECT p."id", p."name", p."summary" FROM best
+        JOIN "project" p ON p."workspace_id" = ${workspaceId}::uuid AND p."id" = best."owner"
+        WHERE ${closeToBest(Prisma.sql`best`)}
+        ORDER BY best."fit" DESC, p."id" LIMIT ${limit}`,
+      ),
 
     /** Also returns a project in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`p."id" = ${id}::uuid`))[0],
@@ -113,7 +130,6 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
           AND p."trashed_at" IS NULL
         ORDER BY lower(p."name"), p."id"`,
 
-    /** What happened to it, the oldest first. */
     activity: async (projectId: string) => {
       const events = (
         await tx.workEvent.findMany({
@@ -167,7 +183,6 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       });
     },
 
-    /** Its issues that are not in Trash. */
     issueIds: async (projectId: string) =>
       (
         await tx.issue.findMany({
@@ -208,7 +223,6 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       await tx.milestone.deleteMany({ where: { workspaceId, projectId, id: milestone.id } });
     },
 
-    /** The page that it starts with. */
     addHome: async (projectId: string, pageId: string) => {
       await tx.projectLink.createMany({ data: { workspaceId, projectId, pageId, isHome: true } });
     },

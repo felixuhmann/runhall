@@ -1,4 +1,4 @@
-import { TRASH_DAYS, projectStatusName } from "@company/shared";
+import { NO_LEAD, TRASH_DAYS, projectStatusName } from "@company/shared";
 import type { ProjectSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Box, Layers, ListFilter, Plus, Trash2, X } from "lucide-react";
@@ -8,7 +8,6 @@ import { LinkButton } from "@/components/buttons";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { AssigneeIcon } from "@/components/issues/icons";
 import { NewProjectDialog } from "@/components/projects/new-project-dialog";
-import { NO_LEAD } from "@/components/projects/pickers";
 import { ProjectProgress } from "@/components/projects/project-progress";
 import { ProjectStatusIcon, projectStatusOptions } from "@/components/projects/project-status";
 import { RestoreProject } from "@/components/projects/restore-project";

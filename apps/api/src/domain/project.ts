@@ -52,7 +52,6 @@ export function toProjectActivity(
   }
 }
 
-/** What someone chooses for a project. */
 export type ProjectValues = Omit<CreateProjectInput, "id">;
 
 export interface CountedProject {
