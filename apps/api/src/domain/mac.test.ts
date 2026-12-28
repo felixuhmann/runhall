@@ -9,7 +9,6 @@ import type { Saved } from "./run.ts";
 const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}): MacCall => ({
   tool,
   input,
-  sha: "0".repeat(64),
   platform: "macos",
   isMasked: false,
   isCut: false,

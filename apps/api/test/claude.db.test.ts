@@ -209,6 +209,30 @@ describe.concurrent("a change on the Mac", { timeout: 120_000 }, () => {
     expect([folder, dir].map((it) => existsSync(resolve(it, "made")))).toEqual([false, true]);
   });
 
+  it("asks again in a folder that only looks the same because a part of it is masked", async () => {
+    const touch = bash("touch made");
+    const names = ["token=alpha", "token=bravo"];
+    const it = await desk([
+      bash("cd token=alpha"),
+      touch,
+      text("It waits."),
+      bash("cd token=bravo"),
+      touch,
+      text("It waits too."),
+    ]);
+    const { target, folder } = await it.newThread();
+    await Promise.all(names.map((name) => mkdir(resolve(folder, name))));
+    await it.ask(target);
+    await untilAnswer(it, target, "It waits.");
+    await it.decide(target, "allow");
+    await untilAnswer(it, target, "It waits too.");
+    expect(names.map((name) => existsSync(resolve(folder, name, "made")))).toEqual([false, false]);
+    expect(await it.cards(target)).toHaveLength(2);
+    expect(JSON.stringify(await stored(target.workspaceId))).not.toContain(
+      resolve(folder, "token=alpha"),
+    );
+  });
+
   it("uses what someone allowed once when Claude makes two such calls at the same time", async () => {
     // Claude Code reads side by side, and asks for what is outside of the folder.
     const outside: [string, object] = ["Read", { file_path: "/etc/hosts" }];

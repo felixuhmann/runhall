@@ -90,9 +90,10 @@ it("gives a result to a call that asks before or after it, each only once", asyn
 
 it("asks again about the next call with the same ID", async () => {
   const heard: Array<unknown> = [];
+  const sha = "0".repeat(64);
   const { turns, turnId, sent, ack } = await desk(async (io) => {
     for (const stamp of ["one", "two"]) {
-      heard.push((await io.ask({ callId: "a", stamp, folder: null })).isAllowed);
+      heard.push((await io.ask({ callId: "a", sha, stamp, folder: null })).isAllowed);
     }
     io.step(step("Done."));
   });

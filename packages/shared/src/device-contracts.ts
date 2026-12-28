@@ -129,8 +129,6 @@ export const MAC_TEXT_LIMIT = 9000;
 export const macCall = z.object({
   tool: z.string().max(200),
   input: z.record(z.string(), z.json()),
-  /** The SHA-256 of the input as the model wrote it. Only an equal call uses what someone allowed. */
-  sha: z.string().regex(/^[0-9a-f]{64}$/u),
   /** What it would run on. */
   platform: devicePlatform,
   /** Whether something in `input` is masked, and whether only its beginning is here. */
@@ -171,13 +169,15 @@ export const turnPart = z.discriminatedUnion("kind", [
     session: z.string().max(200).nullable(),
   }),
   /**
-   * The harness asks whether a call of its own may run. `stamp` is the state of the file that it
-   * changes, and null when it changes no file. `folder` is where it would run, and null in the folder
-   * of the thread.
+   * The harness asks whether a call of its own may run. `sha` is the SHA-256 of its whole input and
+   * its folder, before anything is masked. Only an equal call uses what someone allowed. `stamp` is
+   * the state of the file that it changes, and null when it changes no file. `folder` shows where it
+   * would run, masked, and is null in the folder of the thread.
    */
   z.object({
     kind: z.literal("asks"),
     callId,
+    sha: z.string().regex(/^[0-9a-f]{64}$/u),
     stamp: z.string().max(100).nullable(),
     folder: z.string().max(10_000).nullable(),
   }),

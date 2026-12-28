@@ -5,6 +5,7 @@ import {
   maskedDraft,
   maskedHere,
   maskedInput,
+  shaOf,
   SHOWN_BYTES,
   shownText,
 } from "./mask.ts";
@@ -39,6 +40,17 @@ describe("what signs someone in", () => {
     ["AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG", "AWS_SECRET_ACCESS_KEY=[masked]"],
     ['password="abc secret phrase" next', 'password="[masked]" next'],
     ["password: 'it is \"mine\" now'", "password: '[masked]'"],
+    // With the type of the name between it and the value, in Python and in TypeScript.
+    ['api_key: str = "plainkey9912"', 'api_key: str = "[masked]"'],
+    ["password: str | None = 'plain key'", "password: str | None = '[masked]'"],
+    ['api_key:str="plainkey9912"', 'api_key:[masked]"[masked]"'],
+    ['const token: string = "plainkey9912";', 'const token: string = "[masked]";'],
+    ["token?: string | undefined = `plainkey`", "token?: string | undefined = `[masked]`"],
+    ['token := "plainkey9912"', 'token := "[masked]"'],
+    ['api_key = b"plainkey9912"', 'api_key = b"[masked]"'],
+    // What only looks like a type.
+    ['echo "secret: YWJjZGVm=" && echo "x"', 'echo "secret: [masked]"[masked]"x"'],
+    ['password: hunter2 and token = "abc"', 'password: [masked] and token = "[masked]"'],
     // The rest of a key that is read without its first line, also as Claude Code numbers lines.
     [`${LINE}\n${LINE}\nQmFz==\n-----END`, "[masked]\n-----END"],
     [`    7→${LINE}\n    8→${LINE}\n`, "    7→[masked]\n"],
@@ -61,14 +73,21 @@ describe("what signs someone in", () => {
       command: [
         'token = os.environ["MY_TOKEN"]',
         "const token = await getToken();",
+        'api_key: str = "plainkey9912"',
+        'const token: string = "plainkey9912";',
         'API_KEY="$(cat key)" password=hunter2000 ./run',
         'fetch(url, { headers: { Authorization: "Bearer abcdefghijklmnopqrst" } })',
         "postgres://app:${DB_PASSWORD}@db/x postgres://app:$DB_PASSWORD@db/x",
+        "postgres://app:${DB2_PASSWORD}@db/x postgres://app:$DB2_PASSWORD@db/x",
+        "postgres://app:{{db2_password}}@db/x postgres://app:<password2>@db/x",
         `${LINE}\n${LINE}`,
       ].join("\n"),
     };
     expect(maskedInput(input)).toBe(JSON.stringify(input));
     expect(maskedInput({ text: [{ body: PEM }] })).toBe('{"text":[{"body":"[masked]"}]}');
+    expect(maskedInput({ users: [{ ghp_abcdefghijklmnopqrst: true }] })).toBe(
+      '{"users":[{"[masked]":true}]}',
+    );
   });
 
   it("waits with the end of a draft until it is clear", () => {
@@ -79,13 +98,14 @@ describe("what signs someone in", () => {
   });
 });
 
-const sha = (input: Parameters<typeof macCallOf>[1]) => macCallOf("Bash", input, "macos").sha;
+const sha = (input: Parameters<typeof shaOf>[0]) => shaOf(input, "/tmp");
 
 describe("a call as Runhall may see it", () => {
   it("is the same for equal inputs in another order, and not for others", () => {
     expect(sha({ a: 1, b: { c: 2, d: 3 } })).toBe(sha({ b: { d: 3, c: 2 }, a: 1 }));
     expect(sha({ a: "password=one1" })).not.toBe(sha({ a: "password=two2" }));
     expect(sha({ a: [1, 2] })).not.toBe(sha({ a: [2, 1] }));
+    expect(shaOf({}, "/tmp/token=alpha")).not.toBe(shaOf({}, "/tmp/token=bravo"));
   });
 
   it("says what is hidden, and stays below its limit over all fields", () => {

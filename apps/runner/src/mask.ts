@@ -6,12 +6,16 @@ import type { MacCall } from "@company/shared";
 export const SHOWN_BYTES = 8 * 1024;
 const MASKED = "[masked]";
 
-/** What people call something that signs in, with the sign after it. Code says it too. */
-const NAMED = String.raw`(?:password|passwd|secret|token|(?:api|access|private|secret)[_-]?key)(?:\\?["'])?\s*[=:]\s*`;
+/** What people call something that signs in. Code says it too. */
+const NAME = String.raw`(?:password|passwd|secret|token|(?:api|access|private|secret)[_-]?key)(?:\\?["'])?\s*`;
+/** The type that code can have between a name and its value, such as `: str | None`. */
+const TYPE = String.raw`[?!]?:[ \t]*&?[\w.<>[\]]+(?:[ \t]*\|[ \t]*[\w.<>[\]]+)*`;
+/** Quotes can be escaped, because this also reads JSON. Python can have a letter before them. */
+const QUOTE = "[bfru]{0,2}(\\\\?[\"'`])";
 const KEY = "(?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?";
 /**
  * What signs someone in and shows it by its form. Each keeps what is in its first group. An address
- * can have a variable where its password would be.
+ * can have a placeholder where its password would be, such as $NAME, ${NAME}, {{name}} or <name>.
  */
 const forms = [
   new RegExp(`()-----BEGIN ${KEY}-----[\\s\\S]*?(?:-----END ${KEY}-----|$)`, "gu"),
@@ -21,16 +25,22 @@ const forms = [
   /()\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/gu,
   /()\bAIza[\w-]{30,}/gu,
   /()\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/gu,
-  /(:\/\/[^\s/:@]*:)(?!\$?\{[^\s/@]*\}@|\$[A-Z_]+@)[^\s/@]+(?=@)/gu,
+  /(:\/\/[^\s/:@]*:)(?!\$?\{[^\s/@]*\}@|\$[A-Za-z_]\w*@|<[^\s/@<>]+>@)[^\s/@]+(?=@)/gu,
 ];
 /** What only looks like it, from its name or its place. */
 const guesses = [
   /(\bBearer\s+)[\w.~+/=-]{16,}/giu,
   // The middle of a private key, which can come without its first line, and with numbers before each.
   /()(?<![\w+/])[\w+/]{64}(?:(?:\\r)?(?:\\n|\s)+(?:\d+(?:→|\t|\\t))?[\w+/]{64})+(?:(?:\\r)?(?:\\n|\s)+(?:\d+(?:→|\t|\\t))?[\w+/]+={0,2})?(?![\w+/])/gu,
-  // Quotes can be escaped, because this also reads JSON.
-  new RegExp(`(${NAMED}(\\\\?["']))(?!\\[masked\\])(?:(?!\\2)(?:\\\\.|[^\\\\\\n]))+`, "giu"),
-  new RegExp(`(${NAMED})(?!\\s|\\[masked\\])[^\\s"'\\\\,;&]{4,}`, "giu"),
+  new RegExp(
+    `(${NAME}(?:${TYPE}[ \\t]*=|:=|[=:])\\s*${QUOTE})(?!\\[masked\\])(?:(?!\\2)(?:\\\\.|[^\\\\\\n]))+`,
+    "giu",
+  ),
+  // A type stays. Without a space after it, it can be a key that ends with this sign.
+  new RegExp(
+    `(${NAME}(?!${TYPE}[ \\t]+=[ \\t]*${QUOTE})[=:]\\s*)(?!\\s|\\[masked\\])[^\\s"'\\\\,;&]{4,}`,
+    "giu",
+  ),
 ];
 
 const without = (patterns: Array<RegExp>, text: string) =>
@@ -80,7 +90,7 @@ const isRecord = (value: Json): value is Input =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The same for equal inputs, in whatever order their fields are. */
-const inOrder = (input: Input) =>
+const inOrder = (input: object) =>
   JSON.stringify(input, (_, value: Json) =>
     isRecord(value)
       ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
@@ -129,16 +139,25 @@ function shownInput(input: Input, bytes: number) {
   return { input: record(input), isMasked, isCut };
 }
 
+const cleaned = (text: string) => masked(text).replaceAll("\0", "").toWellFormed();
 /** The input of a call of Runhall's, as JSON. The model can copy a key into a page. */
 export const maskedInput = (input: Input): string =>
-  JSON.stringify(input, (_, value: Json) =>
-    typeof value === "string" ? masked(value).replaceAll("\0", "").toWellFormed() : value,
-  );
+  JSON.stringify(input, (_, value: Json) => {
+    if (typeof value === "string") {
+      return cleaned(value);
+    }
+    return isRecord(value)
+      ? Object.fromEntries(Object.entries(value).map(([name, it]) => [cleaned(name), it]))
+      : value;
+  });
+
+/** The same for the same call in the same folder. Nothing of it is masked before. */
+export const shaOf = (input: object, folder: string): string =>
+  createHash("sha256").update(inOrder({ input, folder })).digest("hex");
 
 /** A call of a tool of the harness, as Runhall may see it. */
 export const macCallOf = (tool: string, input: Input, platform: MacCall["platform"]): MacCall => ({
   tool: maskedHere(tool).slice(0, 200),
   platform,
-  sha: createHash("sha256").update(inOrder(input)).digest("hex"),
   ...shownInput(input, SHOWN_BYTES),
 });

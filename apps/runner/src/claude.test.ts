@@ -1,6 +1,8 @@
+import childProcess from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -170,7 +172,9 @@ describe("what Claude Code is here", { timeout: 30_000 }, () => {
     await writeFile(resolve(home, ".claude/CLAUDE.md"), "Remember the zebra.");
     const { said, outcome } = turn();
     expect(await outcome).toBeNull();
-    expect(said).toContainEqual({ kind: "asks", callId: "toolu_1", stamp: null, folder: null });
+    expect(said).toContainEqual(
+      expect.objectContaining({ kind: "asks", callId: "toolu_1", stamp: null, folder: null }),
+    );
     expect(said).toContainEqual(expect.objectContaining({ kind: "did", text: "x-mine: 1" }));
     expect(existsSync(resolve(home, "hooked"))).toBe(false);
     expect(JSON.stringify(api.asked)).not.toContain("zebra");
@@ -267,12 +271,9 @@ describe("a turn", { timeout: 30_000 }, () => {
     ]);
     const call = macCall.parse(JSON.parse(steps()[1]?.calls[1]?.input ?? ""));
     expect(call).toMatchObject({ tool: "Write", input: { content: "Mine" }, isMasked: false });
-    expect(said).toContainEqual({
-      kind: "asks",
-      callId: "toolu_3",
-      stamp: "absent",
-      folder: null,
-    });
+    expect(said).toContainEqual(
+      expect.objectContaining({ kind: "asks", callId: "toolu_3", stamp: "absent", folder: null }),
+    );
     expect(existsSync(resolve(folder, "notes.md"))).toBe(false);
     expect(JSON.stringify(api.asked.at(-1)?.messages)).toContain("It waits.");
   });
@@ -479,7 +480,8 @@ describe("what leaves the computer", { timeout: 30_000 }, () => {
       .slice(0, 3)
       .map(({ calls: [call] }) => macCall.parse(JSON.parse(call?.input ?? "")));
     expect(calls.map(({ isCut }) => isCut)).toEqual([true, true, true]);
-    expect(new Set(calls.map(({ sha }) => sha)).size).toBe(2);
+    const shas = said.flatMap((it) => (it.kind === "asks" ? [it.sha] : []));
+    expect([shas.length, new Set(shas).size]).toEqual([3, 2]);
     expect(Buffer.byteLength(JSON.stringify(calls[0]))).toBeLessThan(8 * 1024 + 500);
     const result = said.find((it) => it.kind === "did");
     expect(result?.text).toMatch(/^ä+\n\[Cut here\. It has 20,000 bytes in all\.\]$/u);
@@ -547,6 +549,34 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
       expect(api.asked.length).toBeLessThanOrEqual(before + 1);
     },
   );
+
+  it("asks the model nothing after Stop at the first word of Claude Code", async () => {
+    const { turn, api } = await desk(() => ({ text: "Done" }));
+    const { spawn } = childProcess;
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    });
+    let stop = new AbortController();
+    vi.spyOn(childProcess, "spawn").mockImplementation((...given: Parameters<typeof spawn>) => {
+      const child = spawn(...given);
+      if (given[0].endsWith("/claude")) {
+        child.stdout?.once("data", () => {
+          stop.abort();
+        });
+      }
+      return child;
+    });
+    syncBuiltinESMExports();
+    // It would not get as far every time.
+    for (let at = 0; at < 5; at += 1) {
+      const now = turn();
+      ({ stop } = now);
+      await now.outcome;
+      expect(stop.signal.aborted).toBe(true);
+    }
+    expect(api.asked).toEqual([]);
+  });
 
   it("asks the model nothing more when someone presses Stop while a call waits", async () => {
     for (const [call, last] of [

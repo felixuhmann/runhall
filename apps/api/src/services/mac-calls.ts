@@ -126,7 +126,7 @@ async function answer(
   records: WorkspaceRecords,
   { claim, job, agentId, deviceId, turns }: Settling,
   pending: Pending,
-  { stamp, folder }: Asks,
+  { sha, stamp, folder }: Asks,
 ): Promise<boolean> {
   const { runs, requests, threads } = records;
   const { conversationId } = claim;
@@ -140,10 +140,7 @@ async function answer(
     turns.decide(records, toolCallId, { isAllowed: false, message });
 
   const isSame = (card: MacCard) =>
-    card.input.tool === asked.tool &&
-    card.input.sha === asked.sha &&
-    card.input.folder === folder &&
-    card.input.deviceId === deviceId;
+    card.input.tool === asked.tool && card.input.sha === sha && card.input.deviceId === deviceId;
 
   const allowed = (await allowedCards(records, conversationId)).find(
     (card) => !card.used && isSame(card),
@@ -181,7 +178,7 @@ async function answer(
       toolCallId,
       tool: MAC,
       kind: "approval",
-      input: { ...asked, deviceId, stamp, folder } satisfies MacAsk,
+      input: { ...asked, deviceId, sha, stamp, folder } satisfies MacAsk,
       ...macCard({ ...asked, folder }),
     });
     await threads.wake(conversationId);

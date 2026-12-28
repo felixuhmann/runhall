@@ -9,9 +9,11 @@ export const MAC_TOOL = MAC;
 /** A card for such a call. Only the same call on the same computer can use what someone allows. */
 export const macAsk = macCall.extend({
   deviceId: z.uuid(),
+  /** Tells two calls apart that look the same because of what is masked or cut. */
+  sha: z.string(),
   /** The state of the file that it changes, when it asked. Null when it changes no file. */
   stamp: z.string().nullable(),
-  /** Where it would run. Null in the folder of the thread. */
+  /** Shows where it would run. Null in the folder of the thread. */
   folder: z.string().nullable(),
 });
 export type MacAsk = z.infer<typeof macAsk>;
@@ -73,7 +75,7 @@ const names = new Map([
 ]);
 
 /** The card of the call. It has every field, also those of a tool that nobody thought of here. */
-export function macCard(call: Omit<MacAsk, "deviceId" | "stamp">): {
+export function macCard(call: MacCall & Pick<MacAsk, "folder">): {
   title: string;
   content: RequestContent;
 } {

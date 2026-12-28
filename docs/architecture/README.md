@@ -860,7 +860,7 @@ flowchart LR
 
 **Its own tools act on the Mac, and Claude Code decides what needs a question.** A question becomes a card under **On your Mac**, or **On your Linux computer**. `mac-calls.ts` keeps the rules:
 
-- **Allow** counts once, for exactly this call in the same folder. A hash of the whole input decides, because the card can be masked and cut. If the call changes a file, that file must also be as it was when the card was made. The card names the folder when an earlier command moved out of that of the thread.
+- **Allow** counts once, for exactly this call in the same folder. A hash of the whole input and the folder decides, because the card can be masked and cut. If the call changes a file, that file must also be as it was when the card was made. The card names the folder when an earlier command moved out of that of the thread.
 - The worker marks the card as used before the computer hears of it. If the computer or the worker is lost after that, the result is unknown and the call is not made again.
 - For a command, the card promises the text of the command and its folder. It says nothing about what the programs in it do.
 - **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. So a program that a very short command left in the background can go on after **Stop**, and so can one that leaves its group on purpose. A command whose runner was killed can go on too, and the thread says that nobody knows what came of it.

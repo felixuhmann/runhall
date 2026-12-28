@@ -22,7 +22,15 @@ import { threadIn } from "./folder.ts";
 import { failed, HarnessFailure, isHarnessFailure } from "./harness.ts";
 import type { Harness, TurnIO } from "./harness.ts";
 import type { Host } from "./host.ts";
-import { macCallOf, masked, maskedDraft, maskedHere, maskedInput, shownText } from "./mask.ts";
+import {
+  macCallOf,
+  masked,
+  maskedDraft,
+  maskedHere,
+  maskedInput,
+  shaOf,
+  shownText,
+} from "./mask.ts";
 import { endAll, treeOf } from "./processes.ts";
 import type { Process } from "./processes.ts";
 import { asText } from "./render.ts";
@@ -481,7 +489,12 @@ export function claude(host: Host, device: string): Harness {
       const stamp = () => (CHANGES.has(tool) ? stampOf(input, place) : Promise.resolve(null));
       const before = await stamp();
       const { isAllowed, message } = await unlessOver(
-        io.ask({ callId, stamp: before, folder: place === folder ? null : maskedHere(place) }),
+        io.ask({
+          callId,
+          sha: shaOf(input, place),
+          stamp: before,
+          folder: place === folder ? null : maskedHere(place),
+        }),
       );
       if (!isAllowed) {
         return no(message);
@@ -512,6 +525,7 @@ export function claude(host: Host, device: string): Harness {
 
     const { resume } = begin;
     const text = asText(begin.prompt.slice(resume?.from ?? 0));
+    const ready = Promise.withResolvers<void>();
     const over = Promise.withResolvers<void>();
     const own = await optionsFor(program);
     if (io.signal.aborted) {
@@ -552,6 +566,11 @@ export function claude(host: Host, device: string): Harness {
     };
     const asking = query({
       prompt: (async function* () {
+        // The SDK keeps what it gets sooner, and would hand it over after Stop.
+        await Promise.race([ready.promise, over.promise]);
+        if (io.signal.aborted) {
+          return;
+        }
         yield {
           type: "user" as const,
           message: { role: "user" as const, content: text },
@@ -561,6 +580,13 @@ export function claude(host: Host, device: string): Harness {
       })(),
       options,
     });
+    // `asking` itself says why it did not start.
+    void asking
+      .initializationResult()
+      .catch(() => undefined)
+      .then(() => {
+        ready.resolve();
+      });
 
     /** Its commands have process groups of their own and would outlive it. */
     async function end() {
