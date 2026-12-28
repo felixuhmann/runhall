@@ -11,18 +11,28 @@ import {
   withLinks,
   wordsFor,
 } from "./comments.ts";
-import type { CommentDraft } from "./comments.ts";
+import type { CommentDraft, Mentionable } from "./comments.ts";
 
 const ID = "0198f0aa-0000-7000-8000-00000000000";
-const ana = { userId: ID + "1", name: "Ana", email: "ana@forma.example" };
-const anaLee = { userId: ID + "2", name: "Ana Lee", email: "ana.lee@forma.example" };
-const sam = { userId: ID + "3", name: "Sam Lee", email: "sam@forma.example" };
-const otherSam = { userId: ID + "4", name: "Sam Lee", email: "sam.lee@forma.example" };
+const person = (digit: string, name: string, note: string): Mentionable => ({
+  kind: "person",
+  id: ID + digit,
+  name,
+  note,
+});
+const ana = person("1", "Ana", "ana@forma.example");
+const anaLee = person("2", "Ana Lee", "ana.lee@forma.example");
+const sam = person("3", "Sam Lee", "sam@forma.example");
+const otherSam = person("4", "Sam Lee", "sam.lee@forma.example");
 const people = [ana, anaLee, sam, otherSam];
 
-const mention = (who: typeof ana) => ({ userId: who.userId, words: wordsFor(who, people) });
+const mention = ({ kind, id, ...who }: Mentionable) => ({
+  kind,
+  id,
+  words: wordsFor({ kind, id, ...who }, people),
+});
 /** What the menu does: the words of `who` in place of what was typed at the end. */
-const pick = (draft: CommentDraft, who: typeof ana) => {
+const pick = (draft: CommentDraft, who: Mentionable) => {
   const { start } = mentionAt(draft.text, draft.text.length) ?? { start: draft.text.length };
   const { words } = mention(who);
   return rewrite(draft, `${draft.text.slice(0, start)}${words} `, mention(who));
@@ -99,10 +109,10 @@ describe("a comment", () => {
     let draft = pick(type(newDraft(), "Hi @a"), anaLee);
     draft = pick(type(draft, "and (@"), ana);
     expect(draft.text).toBe("Hi @Ana Lee and (@Ana ");
-    expect(toStored(draft)).toBe(`Hi <person:${anaLee.userId}> and (<person:${ana.userId}> `);
+    expect(toStored(draft)).toBe(`Hi <person:${anaLee.id}> and (<person:${ana.id}> `);
     // Its author moves the names around.
     expect(toStored(rewrite(draft, "@Ana, then @Ana Lee."))).toBe(
-      `<person:${ana.userId}>, then <person:${anaLee.userId}>.`,
+      `<person:${ana.id}>, then <person:${anaLee.id}>.`,
     );
   });
 
@@ -110,18 +120,16 @@ describe("a comment", () => {
     const both = pick(pick(newDraft(), sam), otherSam);
     const [first, second] = ["@Sam Lee (sam@forma.example) ", "@Sam Lee (sam.lee@forma.example) "];
     expect(both.text).toBe(first + second);
-    expect(toStored(both)).toBe(`<person:${sam.userId}> <person:${otherSam.userId}> `);
-    expect(toStored(rewrite(both, second))).toBe(`<person:${otherSam.userId}> `);
+    expect(toStored(both)).toBe(`<person:${sam.id}> <person:${otherSam.id}> `);
+    expect(toStored(rewrite(both, second))).toBe(`<person:${otherSam.id}> `);
     expect(toStored(rewrite(both, "Ask @Sam Lee"))).toBe("Ask @Sam Lee");
     // Nothing of a name can go on after the bracket.
-    expect(toStored(rewrite(both, second.trim() + "today."))).toBe(
-      `<person:${otherSam.userId}>today.`,
-    );
+    expect(toStored(rewrite(both, second.trim() + "today."))).toBe(`<person:${otherSam.id}>today.`);
   });
 
   it("names nobody who was not picked or whose name was gone in between", () => {
     const draft = pick(newDraft(), ana);
-    expect(toStored(type(draft, "@Sam Lee"))).toBe(`<person:${ana.userId}> @Sam Lee`);
+    expect(toStored(type(draft, "@Sam Lee"))).toBe(`<person:${ana.id}> @Sam Lee`);
     const changed = rewrite(draft, "@Anabel");
     expect(toStored(changed)).toBe("@Anabel");
     expect(toStored(rewrite(changed, "@Ana"))).toBe("@Ana");
@@ -136,13 +144,27 @@ describe("a comment", () => {
   });
 
   it("comes back as it was written, with the names people have now", () => {
-    const body = `<person:${sam.userId}>, ask <person:${ana.userId}> or <person:${ID}5>.`;
-    const mentions = [sam, { ...ana, name: "Anna" }, { userId: ID + "5", name: "Sam Lee" }];
+    const body = `<person:${sam.id}>, ask <person:${ana.id}> or <person:${ID}5>.`;
+    const mentions = [sam, { ...ana, name: "Anna" }, person("5", "Sam Lee", "")];
     // Someone who left stands in no list with an email.
     const typed = toTyped({ body, mentions }, [{ ...ana, name: "Anna" }, sam]);
     expect(typed.text).toBe("@Sam Lee (sam@forma.example), ask @Anna or @Sam Lee.");
     expect(toStored(typed)).toBe(body);
   });
+});
+
+it("names agents beside people, and tells one from a person with the same name", () => {
+  const cleo = { kind: "agent" as const, id: ID + "6", name: "Cleo", note: "For everyone" };
+  const namesake = person("7", "Cleo", "cleo@forma.example");
+  const words = wordsFor(cleo, [cleo, namesake]);
+  expect(words).toBe("@Cleo (For everyone)");
+  const written = rewrite(newDraft(), `${words}, ask @Cleo`, {
+    kind: "agent",
+    id: cleo.id,
+    words,
+  });
+  expect(toStored(written)).toBe(`<agent:${cleo.id}>, ask @Cleo`);
+  expect(toTyped({ body: toStored(written), mentions: [cleo] }, []).text).toBe("@Cleo, ask @Cleo");
 });
 
 const draft = (text: string) => ({ ...newDraft(), text });

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { CommentBox } from "@/components/issues/comment-box";
+import type { SaveText } from "@/components/issues/comment-box";
 import { ErrorText, Loading } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
 import { AuthorFace, ThreadLink } from "@/components/author";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { toTyped, withAddresses } from "@/lib/comments";
+import { asMentionable, toTyped, withAddresses } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { explain, formatAgo, formatInstant } from "@/lib/messages";
 import { peopleQuery, useIssueSave } from "@/lib/queries";
@@ -31,6 +32,7 @@ export interface OpenBox {
 export interface Boxes {
   number: number;
   drafts: CommentDrafts;
+  saveText: SaveText;
   open: Array<OpenBox>;
   setOpen: (change: (open: Array<OpenBox>) => Array<OpenBox>) => void;
   /** Takes the focus of a comment that is gone. */
@@ -43,6 +45,7 @@ const isSame = (one: OpenBox, other: OpenBox) =>
 export function Box({
   number,
   drafts,
+  saveText,
   setOpen,
   box,
   onClosed,
@@ -61,6 +64,7 @@ export function Box({
     return (
       <CommentBox
         {...shared}
+        saveText={saveText}
         isFocused
         label={`Reply to ${by.name}`}
         icon={Reply}
@@ -95,7 +99,7 @@ export function Box({
       </div>
     );
   }
-  const { text, mentions } = toTyped(comment, people.data.members);
+  const { text, mentions } = toTyped(comment, people.data.members.map(asMentionable));
   return (
     <CommentBox
       {...shared}

@@ -60,6 +60,7 @@ export const groupByName: Record<IssueGroup, string> = {
   status: "Status",
   priority: "Priority",
   assignee: "Assignee",
+  agent: "Agent",
   label: "Label",
 };
 
@@ -89,6 +90,7 @@ const address = {
   status: listOf(issueFilter.shape.status.element),
   priority: listOf(issueFilter.shape.priority.element),
   assignee: listOf(issueFilter.shape.assignee.element),
+  agent: listOf(issueFilter.shape.agent.element),
   label: listOf(issueFilter.shape.label.element),
   due: listOf(issueFilter.shape.due.element),
   group: parseAsStringLiteral(issueGroup.options).withDefault("status"),
@@ -122,9 +124,9 @@ export const pastedIssue = (text: string, here: Here) =>
 export const viewOf = ({ view }: IssueAddress): IssueView => (view === "trash" ? "active" : view);
 
 export function arrangementOf(shown: IssueAddress): IssueArrangement {
-  const { status, priority, assignee, label, due, group, order, layout } = shown;
+  const { status, priority, assignee, agent, label, due, group, order, layout } = shown;
   return {
-    filters: [VIEW_FILTER[viewOf(shown)], { status, priority, assignee, label, due }],
+    filters: [VIEW_FILTER[viewOf(shown)], { status, priority, assignee, agent, label, due }],
     group,
     order,
     layout,
@@ -167,6 +169,8 @@ export function startIn(
       return { ...start, assigneeId: idOf(within.key) };
     case "label":
       return { ...start, labelIds: within.key === "none" ? [] : [within.key] };
+    // An agent starts to work as soon as it gets an issue, so nobody adds one there in passing.
+    case "agent":
     case undefined:
       return start;
   }
@@ -174,7 +178,10 @@ export function startIn(
 
 const idOf = (key: string) => (key === "none" ? null : key);
 
-/** How an issue has to change to stand in another group, or null when it stands there already. */
+/**
+ * How an issue has to change to stand in another group. Null when it stands there already, and for
+ * another agent, which would start to work.
+ */
 function groupChange(
   group: IssueGroup,
   issue: IssueSummary,
@@ -193,6 +200,8 @@ function groupChange(
       return { property: "assignee", from: issue.assignee?.userId ?? null, to: idOf(to) };
     case "label":
       return { property: "label", from: idOf(from), to: idOf(to) };
+    case "agent":
+      return null;
   }
 }
 
@@ -263,6 +272,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
     issues: [...issues.values()].toSorted((one, other) => other.number - one.number),
     gone: [],
     labels: answer.labels,
+    agents: answer.agents,
   };
 }
 
@@ -322,6 +332,13 @@ export function describeActivity(line: IssueEvent, isShort = false): string {
       return isShort || !line.from
         ? `${who} assigned it to ${line.to.name}`
         : `${who} changed the assignee from ${line.from.name} to ${line.to.name}`;
+    case "agent":
+      if (!line.to) {
+        return `${who} took it from ${line.from?.name ?? ""}`;
+      }
+      return isShort || !line.from
+        ? `${who} gave it to ${line.to.name}`
+        : `${who} changed the agent from ${line.from.name} to ${line.to.name}`;
     case "due":
       if (!line.to) {
         return isShort || !line.from
@@ -342,6 +359,10 @@ export function describeActivity(line: IssueEvent, isShort = false): string {
   }
 }
 
+/** Why an agent cannot start. */
+export const NO_MODEL =
+  "This agent has no model to work with. Pick one in its settings, or in its thread for this issue. Nothing was saved.";
+
 /** Why a change was not saved. What someone else did instead comes from the newest line about it. */
 export function describeRefusal(
   error: Error,
@@ -355,6 +376,12 @@ export function describeRefusal(
   }
   if (code === "invalid" && change?.property === "label") {
     return "Someone deleted this label. Your change was not saved.";
+  }
+  if (code === "invalid" && change?.property === "agent") {
+    return "You can’t use this agent any more. Your change was not saved.";
+  }
+  if (code === "model_removed") {
+    return NO_MODEL;
   }
   if (code !== "changed_elsewhere" || !change) {
     return explain(error);

@@ -1,18 +1,26 @@
-const MENTION = /<(person):([\dA-Fa-f]{8}(?:-[\dA-Fa-f]{4}){3}-[\dA-Fa-f]{12})>/gu;
+import type { Mention } from "./contracts.ts";
+
+const MENTION = /<(person|agent):([\dA-Fa-f]{8}(?:-[\dA-Fa-f]{4}){3}-[\dA-Fa-f]{12})>/gu;
+
+type Kind = Mention["kind"];
 
 /** Whom a comment names, each once. */
-export const mentionedIn = (body: string): Array<string> => [
-  ...new Set([...body.matchAll(MENTION)].map(([, , id = ""]) => id.toLowerCase())),
-];
+export function mentionedIn(body: string): Array<Mention> {
+  const found = [...body.matchAll(MENTION)].map(([, kind, id = ""]) => ({
+    kind: kind === "agent" ? ("agent" as const) : ("person" as const),
+    id: id.toLowerCase(),
+  }));
+  return [...new Map(found.map((it) => [it.id, it])).values()];
+}
 
-/** A comment with something else in place of each `<person:ID>`, or as it is where `by` has nothing. */
+/** A comment with something else in place of each mention, or as it is where `by` has nothing. */
 export const replaceMentions = (
   body: string,
-  by: (kind: "person", id: string) => string | undefined,
+  by: (kind: Kind, id: string) => string | undefined,
 ): string =>
   body.replaceAll(
     MENTION,
-    (written, kind: "person", id: string) => by(kind, id.toLowerCase()) ?? written,
+    (written, kind: Kind, id: string) => by(kind, id.toLowerCase()) ?? written,
   );
 
 /** What a comment says with `@Ana` in place of `<person:ID>`. An ID without a name stays. */

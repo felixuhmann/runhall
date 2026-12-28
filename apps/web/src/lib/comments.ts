@@ -1,20 +1,17 @@
 import { replaceMentions } from "@company/shared";
-import type { Issue, IssueComment } from "@company/shared";
+import type { AgentSummary, Issue, IssueComment, Member } from "@company/shared";
 import { issuePath, linkedIssue, pastedIssue } from "./issues.ts";
 import { formDraft } from "./leaving.ts";
 import { linkedPageId, pagePath, pastedPage } from "./pages.ts";
 import type { Here } from "./pages.ts";
 
-export interface Named {
-  userId: string;
-  name: string;
+export type Named = IssueComment["mentions"][number];
+/** A teammate or an agent. `note` tells two with one name apart. */
+export interface Mentionable extends Named {
+  note: string;
 }
-interface Member extends Named {
-  email: string;
-}
-/** Someone who is mentioned, and the words that stand for them while someone writes. */
-interface Mention {
-  userId: string;
+/** Who is mentioned, and the words that stand for them while someone writes. */
+interface Mention extends Pick<Named, "kind" | "id"> {
   words: string;
 }
 export interface CommentText {
@@ -52,13 +49,29 @@ export function offered<Person extends { name: string }>(
   return matching.length === 0 && /\s/u.test(letters) ? null : matching;
 }
 
-/** The words for a member. Of two people with one name, the email says which one it is. */
-export const wordsFor = ({ userId, name, email }: Member, people: Array<Named>) =>
-  people.some((other) => other.name === name && other.userId !== userId)
-    ? `@${name} (${email})`
+export const asMentionable = ({ userId, name, email }: Member) => ({
+  kind: "person" as const,
+  id: userId,
+  name,
+  note: email,
+});
+
+/** An agent with its face, for the menu. */
+export const agentToMention = ({ id, name, face, access }: AgentSummary) => ({
+  kind: "agent" as const,
+  id,
+  name,
+  face,
+  note: access.kind === "private" ? "Only me" : "For everyone",
+});
+
+/** The words for someone. Of two with one name, the note says which one it is. */
+export const wordsFor = ({ id, name, note }: Mentionable, others: Array<Named>) =>
+  others.some((other) => other.name === name && other.id !== id)
+    ? `@${name} (${note})`
     : `@${name}`;
 
-/** Whether these words end before `next`. A letter goes on with a name, and not with an email. */
+/** Whether these words end before `next`. A letter goes on with a name, and not with a note. */
 const isWhole = (words: string, next = "") => !inWord.test(words.slice(-1)) || !inWord.test(next);
 
 /** Where someone is mentioned. The longest words come first, because others can begin them. */
@@ -90,12 +103,12 @@ export function rewrite(draft: CommentText, text: string, picked?: Mention): Com
   return { ...newDraft(), text, mentions: [...standing] };
 }
 
-/** What is saved, with `<person:ID>` for whoever is mentioned. */
+/** What is saved, with `<person:ID>` or `<agent:ID>` for whoever is mentioned. */
 export function toStored(draft: CommentText): string {
   let body = "";
   let from = 0;
   for (const { mention, start, end } of placesOf(draft)) {
-    body += `${draft.text.slice(from, start)}<person:${mention.userId}>`;
+    body += `${draft.text.slice(from, start)}<${mention.kind}:${mention.id}>`;
     from = end;
   }
   return body + draft.text.slice(from);
@@ -104,15 +117,15 @@ export function toStored(draft: CommentText): string {
 /** A saved comment as its author can change it. */
 export function toTyped(
   { body, mentions: named }: Pick<IssueComment, "body" | "mentions">,
-  members: Array<Member>,
+  members: Array<Mentionable>,
 ): CommentText {
   const people = [...members, ...named];
-  const mentions = named.map(({ userId, name }) => {
-    const member = members.find((it) => it.userId === userId);
-    return { userId, words: member ? wordsFor(member, people) : `@${name}` };
+  const mentions = named.map(({ kind, id, name }) => {
+    const member = members.find((it) => it.id === id);
+    return { kind, id, words: member ? wordsFor(member, people) : `@${name}` };
   });
-  const words = new Map(mentions.map((it) => [it.userId, it.words]));
-  return { text: replaceMentions(body ?? "", (_, userId) => words.get(userId)), mentions };
+  const words = new Map(mentions.map((it) => [it.id, it.words]));
+  return { text: replaceMentions(body ?? "", (_, id) => words.get(id)), mentions };
 }
 
 /**

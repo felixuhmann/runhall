@@ -530,6 +530,7 @@ export function deleteAgent(
     for (const { id } of await entry.records.tasks.openThreadsOf(agentId)) {
       await stopTree(entry.records, id);
     }
+    await entry.records.issues.releaseAgent(agentId);
     await entry.records.agents.remove(agentId);
     await entry.records.record(actor.id, {
       kind: "agent.deleted",

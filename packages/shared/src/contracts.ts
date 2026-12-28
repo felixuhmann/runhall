@@ -2,7 +2,7 @@ import { z } from "zod";
 import { chosenTools } from "./tool-contracts.ts";
 import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
-import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
+import { agentSkillIds, namedAgent, startedSkillIds } from "./skill-contracts.ts";
 import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
 import { budgetUsedUp } from "./recording-contracts.ts";
 
@@ -416,8 +416,6 @@ export const personNote = z.object({
   lastEdit: lastEdit.nullable(),
 });
 
-/** What names an agent on a thread. */
-const namedAgent = z.object({ id, name: z.string(), face: z.string() });
 export const agentSummary = namedAgent.extend({
   access: agentAccess,
   canEdit: z.boolean(),
@@ -971,6 +969,8 @@ export const thread = z.object({
   status: runStatus,
   /** Whether a card in it or in a task below waits for a person. It is why a snoozed one came back. */
   isWaiting: z.boolean(),
+  /** The issue that it is the work on. Null for any other thread, and while the issue is in Trash. */
+  issueNumber: z.int().nullable(),
   /** When something last happened in it, or a snooze ended. */
   at: instant,
   /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */

@@ -1,10 +1,10 @@
 import { arrange, matchesAll, namesIn } from "@company/shared";
-import type { IssueSummary, Label, Looker, Member } from "@company/shared";
+import type { IssueSummary, Label, Looker, Member, NamedAgent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useShell } from "@/hooks/use-shell";
 import { arrangementOf, issuePath, lookerAt, useIssueAddress } from "@/lib/issues";
-import { issuesQuery, peopleQuery } from "@/lib/queries";
+import { agentsQuery, issuesQuery, peopleQuery } from "@/lib/queries";
 
 const noMembers: Array<Member> = [];
 const noLabels: Array<Label> = [];
@@ -16,12 +16,24 @@ export function useIssueList() {
   const query = useQuery(issuesQuery(workspace.id));
   const members = useQuery(peopleQuery(workspace.id)).data?.members ?? noMembers;
   const labels = query.data?.labels ?? noLabels;
+  const usable = useQuery(agentsQuery(workspace.id)).data;
   const { data, dataUpdatedAt } = query;
+  /** Those that work on an issue and those that could, by their ID. */
+  const agents = useMemo<ReadonlyMap<string, NamedAgent>>(
+    () =>
+      new Map(
+        [...(data?.agents ?? []), ...(usable ?? []).filter(({ canUse }) => canUse)].map((agent) => [
+          agent.id,
+          agent,
+        ]),
+      ),
+    [data, usable],
+  );
   const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
   const looker = useMemo<Looker>(() => ({ me: userId, today }), [userId, today]);
   const names = useMemo(
-    () => namesIn(data?.issues ?? [], members, labels),
-    [data, members, labels],
+    () => namesIn(data?.issues ?? [], members, [...agents.values()], labels),
+    [data, members, agents, labels],
   );
   const groups = useMemo(
     () => data && arrange(data.issues, arrangementOf(address), looker, names),
@@ -34,6 +46,6 @@ export function useIssueList() {
       issue.number,
       matchesAll(issue, arrangementOf(address).filters, looker) ? address : undefined,
     );
-  return { address, setAddress, query, groups, members, labels, names, pathOf };
+  return { address, setAddress, query, groups, members, agents, labels, names, pathOf };
 }
 export type ShownIssues = ReturnType<typeof useIssueList>;

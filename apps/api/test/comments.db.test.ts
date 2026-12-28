@@ -133,7 +133,7 @@ describe("a comment", () => {
       authorId: ana.id,
       by: { name: "Ana", face: null },
       body: `Is it paid, ${named(sam)}?`,
-      mentions: [{ userId: sam.id, name: "Sam" }],
+      mentions: [{ kind: "person", id: sam.id, name: "Sam" }],
       editedAt: null,
       replies: [{ by: { name: "Sam" }, body: "Not yet.", mentions: [] }],
     });
@@ -514,7 +514,7 @@ describe("someone who leaves", () => {
     expect((await remove(at.workspaceId, sam)).status).toBe(200);
     expect(commentsOf(await read(ana, at))).toMatchObject([
       { by: { name: "Sam" }, body: "Here." },
-      { mentions: [{ userId: sam.id, name: "Sam" }] },
+      { mentions: [{ kind: "person", id: sam.id, name: "Sam" }] },
     ]);
     await expect(
       unrestricted((tx) =>

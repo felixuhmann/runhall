@@ -315,7 +315,7 @@ describe.concurrent("a run", () => {
     expect(told[0]).toContain("Version one.");
 
     const steps = (await stored(workspaceId)).log.filter(({ kind }) => kind === "step");
-    expect(steps[0]?.content).toMatchObject({ instructions: 25 });
+    expect(steps[0]?.content).toMatchObject({ instructions: 27 });
   });
 });
 

@@ -299,6 +299,21 @@ function teammate({ messages, tools }: ChatRequest): Reply {
   });
 }
 
+/** Does an issue as its thread tells it: reads it, reports there once and leaves it to a person. */
+function workOnIssue({ messages }: ChatRequest): Reply {
+  const asked = messages.findLastIndex(
+    ({ role, content }) => role === "user" && typeof content === "string",
+  );
+  const [, issue = ""] = / on ([A-Z]+-\d+)/u.exec(String(messages[asked]?.content)) ?? [];
+  const done = messages.slice(asked + 1).filter(({ role }) => role === "assistant").length;
+  const steps = [
+    callTool("read_issue", { issue }),
+    callTool("comment_on_issue", { issue, text: "The figures are ready." }),
+    callTool("change_issue", { issue, status: "in_review" }),
+  ];
+  return steps[done] ?? say("I reported on the issue.");
+}
+
 const toolCalls = z.array(z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) }));
 
 /**
@@ -633,6 +648,8 @@ function work(request: ChatRequest, authorization: string): Reply | null {
   switch (model) {
     case "teammate":
       return isSummarizing(request) ? say("Kept the earlier work.") : teammate(request);
+    case "issue-worker":
+      return workOnIssue(request);
     case "scribe":
       return scribe(request);
     case "follows":

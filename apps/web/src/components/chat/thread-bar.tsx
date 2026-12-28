@@ -1,13 +1,15 @@
+import { issueKey } from "@company/shared";
 import type { OrganizeInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { AlarmClockOff, RotateCcw, Users } from "lucide-react";
+import { AlarmClockOff, CircleDot, RotateCcw, Users } from "lucide-react";
 import { useRef, useState } from "react";
-import { PendingButton } from "@/components/buttons";
+import { LinkButton, PendingButton } from "@/components/buttons";
 import { RowMenu } from "@/components/row-menu";
 import { ThreadDialog } from "@/components/thread-forms";
 import type { ThreadForm } from "@/components/thread-forms";
 import { ThreadMenuItems, describeOwners, describePlace } from "@/components/thread-menu";
 import { useShell } from "@/hooks/use-shell";
+import { issuePath } from "@/lib/issues";
 import { threadQuery } from "@/lib/queries";
 import { nameOf, useOrganize } from "@/lib/threads";
 
@@ -29,7 +31,7 @@ export function ThreadBar({ conversationId }: { conversationId: string }) {
     organize.mutate({ thread, change: next });
   };
   const state = describePlace(thread);
-  const { place, revision: base } = thread;
+  const { place, revision: base, issueNumber } = thread;
   return (
     <div ref={bar} className="shrink-0 px-4 md:px-8">
       <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
@@ -52,6 +54,16 @@ export function ThreadBar({ conversationId }: { conversationId: string }) {
             </span>
           ) : null}
         </div>
+        {issueNumber === null ? null : (
+          <LinkButton
+            icon={CircleDot}
+            variant="outline"
+            size="sm"
+            to={issuePath(workspace.id, issueNumber, { view: "all" })}
+          >
+            {issueKey(workspace.issuePrefix, issueNumber)}
+          </LinkButton>
+        )}
         {state ? (
           <PendingButton
             icon={place.kind === "snoozed" ? AlarmClockOff : RotateCcw}

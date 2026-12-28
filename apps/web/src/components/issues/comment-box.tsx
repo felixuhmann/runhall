@@ -8,12 +8,14 @@ import type { RefObject } from "react";
 import { PendingButton } from "@/components/buttons";
 import { useTypedMenu } from "@/components/chat/typed-menu";
 import { ErrorText } from "@/components/feedback";
-import { PersonAvatar } from "@/components/names";
+import { AgentFace, PersonAvatar } from "@/components/names";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import {
+  agentToMention,
+  asMentionable,
   mentionAt,
   newDraft,
   offered,
@@ -23,19 +25,25 @@ import {
   wordsFor,
 } from "@/lib/comments";
 import type { CommentDraft, CommentDrafts } from "@/lib/comments";
+import { NO_MODEL } from "@/lib/issues";
 import { explain } from "@/lib/messages";
-import { peopleQuery, useIssueSave } from "@/lib/queries";
+import { agentsQuery, peopleQuery, useIssueSave } from "@/lib/queries";
 
 function explainComment(error: unknown) {
   switch (codeOf(error)) {
     case "not_found":
       return "The issue is in Trash or the comment was deleted, so this was not saved. You can still copy your words.";
     case "invalid":
-      return "Someone you mention is no longer in the workspace, so this was not saved. Take out the name and try again.";
+      return "Someone you mention is no longer here, or is an agent you can’t use, so this was not saved. Take out the name and try again.";
+    case "model_removed":
+      return NO_MODEL;
     default:
       return explain(error);
   }
 }
+
+/** Saves the text of the issue at once and tells whether that worked. Absent while nobody can write. */
+export type SaveText = (() => Promise<boolean>) | undefined;
 
 /**
  * Where someone writes a comment, a reply or a change to one. Command or Control with Enter sends it.
@@ -50,6 +58,7 @@ export function CommentBox({
   icon,
   action,
   send,
+  saveText,
   onSent,
   onCancel,
   isFocused = false,
@@ -65,6 +74,11 @@ export function CommentBox({
   icon: LucideIcon;
   action: string;
   send: (id: string, body: string) => Promise<Issue>;
+  /**
+   * Comes before a comment that names an agent, because the agent reads the issue at once. Left out
+   * for a change to a comment, which no agent hears about and which offers none.
+   */
+  saveText?: SaveText;
   onSent?: () => void;
   onCancel?: () => void;
   /** Whether it takes the focus when it appears. */
@@ -80,7 +94,8 @@ export function CommentBox({
     setProblem(null);
     drafts.set(name, next.text.trim() && next.text !== first.text ? next : null);
   };
-  const { inputProps, menu } = useMentionMenu(draft, write, input);
+  const isChange = start !== undefined;
+  const { inputProps, menu } = useMentionMenu(draft, write, input, !isChange);
   const save = useIssueSave(workspace.id, number, ({ id, body }: { id: string; body: string }) =>
     send(id, body),
   );
@@ -90,8 +105,10 @@ export function CommentBox({
       input.current?.setSelectionRange(input.current.value.length, input.current.value.length);
     }
   }, [isFocused]);
-  const submit = () => {
-    if (save.isPending) {
+  const [isSavingText, setIsSavingText] = useState(false);
+  const isPending = isSavingText || save.isPending;
+  const submit = async () => {
+    if (isPending) {
       return;
     }
     const body = createCommentInput.shape.body.safeParse(withLinks(toStored(draft), location));
@@ -100,6 +117,17 @@ export function CommentBox({
       return;
     }
     setProblem(null);
+    if (!isChange && saveText && draft.mentions.some(({ kind }) => kind === "agent")) {
+      setIsSavingText(true);
+      const isSaved = await saveText();
+      setIsSavingText(false);
+      if (!isSaved) {
+        setProblem(
+          "The text of the issue is not saved, and the agent would not see it. Save that first.",
+        );
+        return;
+      }
+    }
     save.mutate(
       { id: draft.id, body: body.data },
       {
@@ -116,7 +144,7 @@ export function CommentBox({
       className="relative grid gap-2 text-foreground"
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        void submit();
       }}
     >
       {menu}
@@ -125,9 +153,13 @@ export function CommentBox({
           {...inputProps}
           ref={input}
           aria-label={label}
-          placeholder="Write a comment, or @ to mention a teammate"
+          placeholder={
+            isChange
+              ? "Write a comment, or @ to mention a teammate"
+              : "Write a comment, or @ to ask a teammate or an agent"
+          }
           value={draft.text}
-          readOnly={save.isPending}
+          readOnly={isPending}
           onChange={(event) => {
             inputProps.onChange(event);
             write(rewrite(draft, event.target.value));
@@ -135,7 +167,7 @@ export function CommentBox({
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
-              submit();
+              void submit();
             } else {
               inputProps.onKeyDown(event);
             }
@@ -147,7 +179,7 @@ export function CommentBox({
               type="button"
               variant="ghost"
               size="sm"
-              disabled={save.isPending}
+              disabled={isPending}
               onClick={() => {
                 drafts.set(name, null);
                 onCancel();
@@ -157,7 +189,7 @@ export function CommentBox({
               Cancel
             </Button>
           ) : null}
-          <PendingButton type="submit" size="sm" icon={icon} pending={save.isPending}>
+          <PendingButton type="submit" size="sm" icon={icon} pending={isPending}>
             {action}
           </PendingButton>
         </InputGroupAddon>
@@ -167,43 +199,51 @@ export function CommentBox({
   );
 }
 
-/** Offers teammates while someone types `@` and a name. */
+/** Offers teammates, and agents if they would hear about it, while someone types `@` and a name. */
 function useMentionMenu(
   draft: CommentDraft,
   write: (draft: CommentDraft) => void,
   input: RefObject<HTMLTextAreaElement | null>,
+  hasAgents: boolean,
 ) {
   const { me, workspace } = useShell();
-  const { data, isPending, error } = useQuery(peopleQuery(workspace.id));
-  const members = data?.members ?? [];
+  const people = useQuery(peopleQuery(workspace.id));
+  const agents = useQuery({ ...agentsQuery(workspace.id), enabled: hasAgents });
+  const error = people.error ?? agents.error;
+  const members = (people.data?.members ?? []).map(asMentionable);
+  const usable = (hasAgents ? (agents.data ?? []) : [])
+    .filter(({ canUse }) => canUse)
+    .map(agentToMention);
+  const all = [...members, ...usable];
   return useTypedMenu({
     input,
     text: draft.text,
     typedAt: mentionAt,
-    label: "Teammates",
-    isPending,
+    label: hasAgents ? "Teammates and agents" : "Teammates",
+    isPending: people.isPending || agents.isLoading,
     find: (letters) => {
-      const others = members.filter(({ userId }) => userId !== me.user.id);
-      const people = offered(letters, others)?.map((person) => ({ ...person, id: person.userId }));
-      if (people?.length === 0) {
-        return error ? explain(error) : "No matching teammate.";
+      const found = offered(letters, [...members.filter(({ id }) => id !== me.user.id), ...usable]);
+      if (found?.length === 0) {
+        return error ? explain(error) : `No matching teammate${hasAgents ? " or agent" : ""}.`;
       }
-      return people ?? [];
+      return found ?? [];
     },
-    wordsFor: (person) => wordsFor(person, members),
-    draw: ({ name, email }) => (
+    wordsFor: (one) => wordsFor(one, all),
+    draw: (one) => (
       <span className="flex min-w-0 items-center gap-3">
-        <PersonAvatar name={name} />
+        <span className="flex w-6 shrink-0 justify-center">
+          {one.kind === "agent" ? <AgentFace face={one.face} /> : <PersonAvatar name={one.name} />}
+        </span>
         <span className="grid min-w-0">
-          <span className="truncate font-medium">{name}</span>
-          <span className="truncate text-xs text-muted-foreground">{email}</span>
+          <span className="truncate font-medium">{one.name}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {one.kind === "agent" ? `Agent · ${one.note}` : one.note}
+          </span>
         </span>
       </span>
     ),
-    onWrite: (text, person) => {
-      write(
-        rewrite(draft, text, person && { userId: person.userId, words: wordsFor(person, members) }),
-      );
+    onWrite: (text, one) => {
+      write(rewrite(draft, text, one && { kind: one.kind, id: one.id, words: wordsFor(one, all) }));
     },
   });
 }

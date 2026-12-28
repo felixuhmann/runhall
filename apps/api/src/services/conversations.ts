@@ -452,6 +452,48 @@ export async function say(
   });
 }
 
+/**
+ * Gives an agent a message in its thread for an issue. `held` is that thread, or undefined before
+ * there is one. Whoever calls this saves what the message is about in the same transaction, so a
+ * refusal here takes that back too.
+ */
+export async function sendOnIssue(
+  runtime: Runtime,
+  entry: Entry,
+  actor: Actor,
+  {
+    agentId,
+    text,
+    ...issue
+  }: { agentId: string; text: string; issueNumber: number; title: string },
+  held: { conversationId: string; run: HeldRun } | undefined,
+) {
+  const plain = { delegateTo: null, skillIds: [], files: [] };
+  if (held) {
+    const words = { id: randomUUID(), text, by: actor.id, ...plain };
+    await deliver(runtime, entry, held.conversationId, held.run, agentId, words);
+    return;
+  }
+  const { number, kind, model } = await agentFor(entry, agentId);
+  const picked = await allowedModel(runtime, entry, model, actor.id);
+  const isAsked = await entry.records.runs.ask(
+    { userId: actor.id, version: number },
+    { conversationId: randomUUID(), runId: randomUUID() },
+    {
+      agent: { id: agentId, kind },
+      isShared: kind === "public",
+      question: text,
+      note: null,
+      picked,
+      issue,
+      ...plain,
+    },
+  );
+  if (!isAsked) {
+    throw new Problem("model_removed");
+  }
+}
+
 export function readConversation(
   { database }: Runtime,
   actor: Actor,
