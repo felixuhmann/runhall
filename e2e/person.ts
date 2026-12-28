@@ -251,8 +251,10 @@ export const loseAnswer = (page: Page, url: string) =>
 export async function delayAnswer(page: Page, method: string, url: string) {
   const signals = new EventEmitter();
   const [arrived, released] = [once(signals, "arrived"), once(signals, "released")];
+  let isReleased = false;
   await page.route(url, async (route) => {
-    if (route.request().method() !== method) {
+    // Whatever comes later may still be on its way when the test ends.
+    if (isReleased || route.request().method() !== method) {
       await route.fallback();
       return;
     }
@@ -261,7 +263,11 @@ export async function delayAnswer(page: Page, method: string, url: string) {
     await released;
     await route.fulfill({ response });
   });
-  return { arrived, release: () => signals.emit("released") };
+  const release = () => {
+    isReleased = true;
+    signals.emit("released");
+  };
+  return { arrived, release };
 }
 
 /** Adds a page at the top level, or below another one, and returns its address. */
