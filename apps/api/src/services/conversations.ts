@@ -1,26 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { conversation as conversationContract, isUnderWay, mayChangeModel } from "@company/shared";
+import {
+  conversation as conversationContract,
+  isUnderWay,
+  mayChangeModel,
+  modelKey,
+} from "@company/shared";
 import type {
   AskInput,
   Conversation,
-  PickedModel,
   SayInput,
   Mention,
   MentionChoice,
   PauseReason,
   StepResults,
   StopInput,
+  ThreadModel,
 } from "@company/shared";
 import { jobOf } from "../domain/agent.ts";
 import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
+import { isOnDevice } from "../domain/turn.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { filesToSend, isSameFiles } from "./files.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { closeQuestions, visibleRequests } from "./requests.ts";
-import { findModel, isSame, openModel, refuse } from "./models.ts";
+import { findPlace, openPlace, refuse } from "./models.ts";
 import { isProblem, Problem } from "./problem.ts";
 import { stopTree, transition, visibleTasks } from "./tasks.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -194,14 +200,11 @@ export async function ask(
     agentFor(entry, agentId),
   );
   // An agent without a model says so. It never works on the default model instead.
-  const found = await findModel(
-    runtime,
-    { userId: actor.id },
-    workspaceId,
-    model ?? agent.model,
+  const found = await findPlace(runtime, { userId: actor.id }, workspaceId, model ?? agent.model, {
     // A thread that opens with words for a teammate keeps this model and asks it nothing.
-    mention?.kind === "person" ? null : actor.id,
-  );
+    personId: mention?.kind === "person" ? null : actor.id,
+    privateTo: shared ? null : actor.id,
+  });
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
@@ -266,25 +269,25 @@ const isForPerson = (reason: PauseReason) =>
 /**
  * Under the thread lock, check the model and both budgets without leaving this transaction, for work
  * that counts for `personId`. A thread without a model takes the one that comes along, and so does
- * one that paused for a `reason` that allows it.
+ * one that paused for a `reason` that allows it or whose device no longer offers its model.
  */
 async function checkAllowed(
   runtime: Runtime,
   { records, workspace }: Entry,
   conversationId: string,
   personId: string,
-  model?: PickedModel,
+  model?: ThreadModel,
   reason: PauseReason | null = null,
 ) {
   const { runs } = records;
-  const current = (await runs.thread(conversationId))?.model;
+  const thread = await runs.thread(conversationId);
+  const current = thread?.model;
   const picked = model ?? current;
   if (!picked) {
     throw new Problem("model_removed");
   }
-  const found = await records.actingAs(workspace.ownerId, () =>
-    openModel(runtime, records.models, workspace.id, picked, personId),
-  );
+  const privateTo = thread?.privateTo ?? null;
+  const found = await openPlace(runtime, { records, workspace }, picked, { personId, privateTo });
   if ("refusal" in found) {
     const { refusal } = found;
     // A paused thread goes on once when the budget of its person is what stops it now, or no longer.
@@ -297,10 +300,14 @@ async function checkAllowed(
       throw refuse(refusal);
     }
   }
-  if (current && isSame(current, picked)) {
+  if (current && modelKey(current) === modelKey(picked)) {
     return;
   }
-  if (current && !mayChangeModel(reason)) {
+  const isWithdrawn =
+    isOnDevice(current) &&
+    "refusal" in
+      (await openPlace(runtime, { records, workspace }, current, { personId, privateTo }));
+  if (current && !isWithdrawn && !mayChangeModel(reason)) {
     throw new Problem("changed_elsewhere");
   }
   if (!(await runs.pickModel(conversationId, picked))) {
@@ -314,7 +321,7 @@ async function continuePaused(
   conversationId: string,
   run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>,
   words: Parameters<WorkspaceRecords["runs"]["continue"]>[1],
-  model?: PickedModel,
+  model?: ThreadModel,
 ) {
   await checkAllowed(runtime, entry, conversationId, run.forId, model, run.reason);
   const { records } = entry;
@@ -540,7 +547,8 @@ export async function continueTask(
         } catch (error) {
           const thread = isProblem(error) && (await runs.thread(id));
           // A thread that paused for another reason keeps its model, so nobody can pick one there.
-          if (!thread || (thread.model && !mayChangeModel(run.reason))) {
+          const { model = null } = thread || {};
+          if (!thread || (model && !isOnDevice(model) && !mayChangeModel(run.reason))) {
             throw error;
           }
           const blocked = { conversationId: id, agent: thread.agent.name };

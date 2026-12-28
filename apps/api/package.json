@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.112",
+    "@ai-sdk/provider": "4.0.43",
     "@company/computer": "workspace:*",
     "@company/db": "workspace:*",
     "@company/shared": "workspace:*",

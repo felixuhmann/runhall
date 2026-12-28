@@ -1,4 +1,7 @@
 import type { Database, Transaction } from "@company/db";
+import { readHarnesses, readNews } from "../domain/turn.ts";
+import type { Harnesses, SentDraft, SentPart } from "../domain/turn.ts";
+import { storable, storableText } from "./storable.ts";
 
 export interface DeviceRequest {
   id: string;
@@ -10,25 +13,50 @@ export interface DeviceRequest {
 export type DeviceOfKey = NonNullable<
   Awaited<ReturnType<ReturnType<typeof deviceLookups>["ofKey"]>>
 >;
+/** What each connection still has of its turns, and the number of the last result that went down. */
+export type HeldTurns = Array<{
+  workspaceId: string;
+  deviceId: string;
+  connection: string;
+  turns: Array<{ turnId: string; heard: number }>;
+}>;
+
 /** `expired` has not answered for too long. */
 export type ConnectionState = "held" | "replaced" | "expired";
 
 /** Only whoever connected a device sees it, and none of their agents does. */
 export function deviceRecords(tx: Transaction, workspaceId: string) {
-  return {
-    /** Whether one is online depends on the clock of the database. */
-    all: () => tx.$queryRaw<
+  /** Whether one is online depends on the clock of the database. */
+  const all = async () => {
+    const rows = await tx.$queryRaw<
       Array<{
         id: string;
         name: string;
         platform: DeviceRequest["platform"];
         isOnline: boolean;
         seenAt: Date | null;
+        harnesses: unknown;
       }>
     >`
-      SELECT "id"::text, "name", "platform"::text, "seen_at" AS "seenAt",
+      SELECT "id"::text, "name", "platform"::text, "seen_at" AS "seenAt", "harnesses",
         "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline"
-      FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`,
+      FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`;
+    return rows.map((row) => ({ ...row, harnesses: readHarnesses(row.harnesses) }));
+  };
+
+  return {
+    all,
+    find: async (id: string) => (await all()).find((it) => it.id === id),
+
+    /** What the computer offers from now on. Changes nothing when a newer connection counts. */
+    report: async (id: string, connection: string, harnesses: Harnesses) => {
+      const offered = storable({ harnesses });
+      await tx.$executeRaw`
+        UPDATE "device" SET "harnesses" = ${JSON.stringify(offered)}::jsonb->'harnesses',
+          "reported_by" = "connection"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
+          AND "connection" = ${connection}::uuid`;
+    },
 
     /** Two tries at once wait for each other here. Null when the request is over by then. */
     lockRequest: async (id: string, tries: number) => {
@@ -124,6 +152,39 @@ export function deviceLookups(db: Database) {
           ${connections.map(({ connection }) => connection)}::uuid[],
           ${connections.map(({ hasAnswered }) => hasAnswered)}::boolean[])`;
       return new Map(rows.map(({ connection, state }) => [connection, state]));
+    },
+
+    /** What to tell the computers behind these connections. */
+    turnNews: async (held: HeldTurns) => {
+      const rows = await db.$queryRaw<
+        Array<{
+          connection: string;
+          turnId: string;
+          kind: "begin" | "result" | "stop";
+          number: number | null;
+          content: unknown;
+        }>
+      >`
+        SELECT "connection"::text, "turn_id"::text AS "turnId", "kind", "number", "content"
+        FROM turn_news(${JSON.stringify(held)}::jsonb)`;
+      return rows.map(({ connection, turnId, kind, number, content }) => ({
+        connection,
+        message: readNews({ type: kind, turnId, number, [kind]: content }),
+      }));
+    },
+
+    /** Returns false when nobody waits for the turn any more. Sending a part again changes nothing. */
+    addTurnPart: async (connection: string, { turnId, number, part }: SentPart) => {
+      const [added] = await db.$queryRaw<[{ isOpen: boolean }]>`
+        SELECT add_turn_part(${connection}::uuid, ${turnId}::uuid, ${number}::int,
+          ${JSON.stringify(storable(part))}::jsonb) AS "isOpen"`;
+      return added.isOpen;
+    },
+
+    draftTurn: async (connection: string, { turnId, number, text }: SentDraft) => {
+      await db.$executeRaw`
+        SELECT draft_turn(${connection}::uuid, ${turnId}::uuid,
+          ${JSON.stringify({ number, text: storableText(text) })}::jsonb)`;
     },
   };
 }

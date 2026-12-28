@@ -17,6 +17,9 @@ const stateFile = resolve(folder, "instance.json");
 const log = resolve(folder, "app.log");
 const browserConfig = resolve(folder, "browser.json");
 
+/** What a computer with the scripted coding tool offers. */
+const SCRIPTED = "follows,scribe,slow-researcher,steps-4";
+
 const say = (text) => process.stdout.write(text + "\n");
 const quiet = (command, args) => {
   try {
@@ -269,7 +272,8 @@ const hasCode = (output) => readFileSync(output, "utf8").includes("Code ");
 
 /**
  * Runs the command from Your devices as a computer of its own, which touches nothing else on this one.
- * Without a command it prints what that computer said since.
+ * With `--scripted` it is a computer whose coding tool follows a script. Without a command it prints
+ * what that computer said since.
  */
 async function runner(name, command) {
   const instance = requireInstance();
@@ -278,7 +282,11 @@ async function runner(name, command) {
   if (command) {
     mkdirSync(home, { recursive: true });
     const file = openSync(output, "w");
-    const [program, ...rest] = command.split(" ");
+    const [program, ...rest] = (
+      command === "--scripted"
+        ? `node apps/runner/test/main.ts ${instance.baseUrl} --url ${instance.modelUrl} --models ${SCRIPTED}`
+        : command
+    ).split(" ");
     const child = spawn(program, [...rest, "--foreground", "--name", name], {
       detached: true,
       env: {

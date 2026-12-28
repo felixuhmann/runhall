@@ -1,0 +1,105 @@
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { APICallError } from "@ai-sdk/provider";
+import type {
+  LanguageModelV4FunctionTool,
+  LanguageModelV4Prompt,
+  LanguageModelV4ToolCall,
+  LanguageModelV4ToolResultPart,
+} from "@ai-sdk/provider";
+import type { DeviceHarness } from "@company/shared";
+import { z } from "zod";
+import { HarnessFailure } from "../src/harness.ts";
+import type { Harness, TurnIO } from "../src/harness.ts";
+
+/** Runhall made these with the same package, so they are taken as they are. */
+const asked = z.custom<LanguageModelV4Prompt>();
+const usable = z.custom<LanguageModelV4FunctionTool>();
+const answered = z.custom<LanguageModelV4ToolResultPart["output"]>();
+
+function failureOf(error: unknown) {
+  if (!APICallError.isInstance(error)) {
+    return new HarnessFailure("retry", "The scripted model broke off");
+  }
+  const { isRetryable, message, responseBody = "" } = error;
+  const isTooLong = /too long|maximum context/u.test(message + responseBody);
+  return new HarnessFailure(isTooLong ? "too_long" : isRetryable ? "retry" : "failed", message);
+}
+
+/**
+ * Stands in for a coding tool in tests. It works through a turn by itself as those do, and asks one
+ * of the scripted models that the other tests give to the server. `inOrder` says which of the calls
+ * of a step it runs first.
+ */
+export function scripted(
+  { url, key, models }: { url: string; key: string; models: DeviceHarness["models"] },
+  inOrder = (calls: Array<LanguageModelV4ToolCall>) => calls,
+): Harness {
+  const provider = createOpenAICompatible({ name: "scripted", baseURL: url, apiKey: key });
+
+  async function answer(
+    name: string,
+    prompt: LanguageModelV4Prompt,
+    tools: Array<LanguageModelV4FunctionTool>,
+    { signal, draft, step }: TurnIO,
+  ) {
+    const { stream } = await provider(name).doStream({ prompt, tools, abortSignal: signal });
+    let text = "";
+    const calls: Array<LanguageModelV4ToolCall> = [];
+    let tokens: { input: number | null; output: number | null } = { input: null, output: null };
+    for await (const part of stream) {
+      if (part.type === "text-delta") {
+        text += part.delta;
+        draft(text);
+      } else if (part.type === "tool-call") {
+        calls.push(part);
+      } else if (part.type === "finish") {
+        const { inputTokens, outputTokens } = part.usage;
+        tokens = { input: inputTokens.total ?? null, output: outputTokens.total ?? null };
+      } else if (part.type === "error") {
+        throw part.error;
+      }
+    }
+    step({
+      text,
+      calls: calls.map(({ toolCallId, toolName, input }) => ({
+        callId: toolCallId,
+        tool: toolName,
+        input,
+      })),
+      tokens,
+      isLast: calls.length === 0,
+    });
+    return { text, calls };
+  }
+
+  return {
+    name: "scripted",
+    report: () => Promise.resolve({ harness: "scripted", pays: "plan", models }),
+    run: async ({ model, instructions, prompt: given, tools: offered }, io) => {
+      const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
+      const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
+      for (;;) {
+        const { text, calls } = await answer(model, prompt, tools, io).catch((error: unknown) => {
+          throw failureOf(error);
+        });
+        if (calls.length === 0) {
+          return;
+        }
+        prompt.push({
+          role: "assistant",
+          content: [
+            { type: "text", text },
+            ...calls.map((call) => ({ ...call, input: JSON.parse(call.input) as unknown })),
+          ],
+        });
+        const results: Array<LanguageModelV4ToolResultPart> = [];
+        // One after the other, as Claude Code does.
+        for (const { toolCallId, toolName } of inOrder(calls)) {
+          const output = answered.parse(await io.result(toolCallId));
+          results.push({ type: "tool-result", toolCallId, toolName, output });
+        }
+        prompt.push({ role: "tool", content: results });
+      }
+    },
+  };
+}

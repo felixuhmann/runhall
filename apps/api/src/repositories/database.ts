@@ -56,11 +56,11 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
 
     /**
      * Deletes what has been in Trash for more than 30 days, and what was uploaded a day ago without
-     * being sent or recorded a day ago, in every workspace. Also the words that no passage has, and
-     * old requests of computers.
+     * being sent or recorded a day ago, in every workspace. Also the words that no passage has,
+     * old requests of computers and turns that no worker waits for.
      */
     purge: async () => {
-      await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_unsent_files(), purge_recordings(), purge_device_requests(), purge_words()`;
+      await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_unsent_files(), purge_recordings(), purge_device_requests(), purge_turns(), purge_words()`;
     },
 
     /**

@@ -21,6 +21,7 @@ import {
   outcome,
   person,
   problem,
+  providerModel,
   setBudget,
   pickModel,
   read,
@@ -305,12 +306,8 @@ it.each(["budget_used_up", "model_removed"] as const)(
     if (reason === "budget_used_up") {
       await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
     } else {
-      const { model } = await read(owner, leaf);
-      await owner.ask(
-        endpoints.removeConnection,
-        { workspaceId, connectionId: model?.connectionId ?? "" },
-        null,
-      );
+      const { connectionId } = await providerModel(owner, leaf);
+      await owner.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
     }
     const before = await jobsOf(leaf);
     const inThread = await outcome(

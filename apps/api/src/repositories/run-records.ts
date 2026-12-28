@@ -8,8 +8,8 @@ import { isLeftOut, withoutNote } from "../domain/remember.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { noteRecords } from "./note-records.ts";
 import type { NoteKey } from "./note-records.ts";
-import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
-import type { PickedModel } from "./picked-model.ts";
+import { modelColumns, threadModel, unlessModelRemoved } from "./picked-model.ts";
+import type { ThreadModel } from "./picked-model.ts";
 import type { LookBack, Queue } from "./queue.ts";
 import type { skillRecords } from "./skill-records.ts";
 import { storable, storableText } from "./storable.ts";
@@ -189,6 +189,27 @@ export function runRecords(
     }
   };
 
+  /**
+   * The next Only me thread of this person with the agent starts with this model. Not while they only
+   * ever took that of the agent, so that they still get another one when the agent does.
+   */
+  const rememberChoice = (conversationId: string) =>
+    tx.$executeRaw`
+      UPDATE "conversation" c SET "picked_at" = clock_timestamp()
+      FROM "agent" a
+      LEFT JOIN "agent_share" s
+        ON s."workspace_id" = a."workspace_id" AND s."agent_id" = a."id" AND s."user_id" = scope_user()
+      JOIN "agent_version" v ON v."workspace_id" = a."workspace_id" AND v."agent_id" = a."id"
+        AND v."number" = coalesce(s."version", a."version")
+      WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
+        AND a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        AND c."private_to" IS NOT NULL AND (
+          (c."connection_id", c."model") IS DISTINCT FROM (v."connection_id", v."model")
+          OR EXISTS (SELECT 1 FROM "conversation" earlier WHERE earlier."workspace_id" = c."workspace_id"
+            AND earlier."private_to" = c."private_to" AND earlier."agent_id" = c."agent_id"
+            AND earlier."picked_at" IS NOT NULL)
+        )`;
+
   const lockRun = async (conversationId: string, which: "first" | "latest") => {
     const [run] = await tx.$queryRaw<
       Array<{
@@ -216,6 +237,25 @@ export function runRecords(
     return lockRun(conversationId, "latest");
   };
 
+  /** The last step of a run, and the results of its calls so far. */
+  const stepOf = async (runId: string) => {
+    const row = await tx.event.findFirst({
+      where: { workspaceId, runId, kind: "step" },
+      orderBy: { position: "desc" },
+    });
+    const event = row && readEvent(row);
+    return row && event?.kind === "step" ? { position: row.position, step: event.content } : null;
+  };
+  const resultsAfter = async (runId: string, position: number) => {
+    const saved = await tx.event.findMany({
+      where: { workspaceId, runId, kind: "result", position: { gt: position } },
+    });
+    return saved.flatMap((it) => {
+      const result = readEvent(it);
+      return result.kind === "result" ? [result.content] : [];
+    });
+  };
+
   const hasAfter = async (kinds: Array<string>, { conversationId }: RunKey, position: number) =>
     (await tx.event.count({
       where: { workspaceId, conversationId, kind: { in: kinds }, position: { gt: position } },
@@ -230,6 +270,7 @@ export function runRecords(
   /**
    * Whether this run was longer work that nobody has looked back at, and the last word in its thread.
    * Not while a card waits, because the work goes on after it.
+   * Not on a device, because the workspace would pay for it.
    * Not in a task, where the caller has the result, and not in an Only me thread of a public agent,
    * because everyone who can use the agent can read what it learns.
    */
@@ -240,6 +281,7 @@ export function runRecords(
       JOIN "run" r ON r."workspace_id" = c."workspace_id" AND r."conversation_id" = c."id" AND r."id" = ${runId}::uuid
       WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
         AND r."status" = 'complete' AND (c."agent_kind" = 'private' OR c."private_to" IS NULL)
+        AND c."device_id" IS NULL
         AND NOT EXISTS (SELECT 1 FROM "run" later WHERE later."workspace_id" = c."workspace_id"
           AND later."conversation_id" = c."id" AND later."created_at" > r."created_at")
         AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id"
@@ -358,32 +400,23 @@ export function runRecords(
     setHandOffs: (id: string, handOffs: number) =>
       tx.run.updateMany({ where: { workspaceId, id }, data: { handOffs } }),
 
+    lastStep: async (runId: string) => {
+      const last = await stepOf(runId);
+      return last && { ...last, results: await resultsAfter(runId, last.position) };
+    },
+
     /** A later step never starts until all calls of the previous one have a result. */
     pending: async (runId: string) => {
-      const row = await tx.event.findFirst({
-        where: { workspaceId, runId, kind: "step" },
-        orderBy: { position: "desc" },
-      });
-      const step = row && readEvent(row);
-      if (!row || step?.kind !== "step") {
+      const last = await stepOf(runId);
+      const calls = last ? openCalls(last.step.messages) : [];
+      if (!last || calls.length === 0) {
         return [];
       }
-      const calls = openCalls(step.content.messages);
-      if (!calls.length) {
-        return [];
-      }
-      const saved = await tx.event.findMany({
-        where: { workspaceId, runId, kind: "result", position: { gt: row.position } },
-      });
-      const done = new Set(
-        saved.flatMap((it) => {
-          const event = readEvent(it);
-          return event.kind === "result" ? [event.content.toolCallId] : [];
-        }),
-      );
+      const results = await resultsAfter(runId, last.position);
+      const done = new Set(results.map(({ toolCallId }) => toolCallId));
       return calls
         .filter((it) => !done.has(it.toolCallId))
-        .map((it) => ({ ...it, step: row.position, seen: step.content.seen }));
+        .map((it) => ({ ...it, step: last.position, seen: last.step.seen }));
     },
 
     /** Under hold: a waiting result belongs to the original call, made to its approval. */
@@ -539,7 +572,7 @@ export function runRecords(
         files: Array<SentFile>;
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
-        picked: PickedModel;
+        picked: ThreadModel;
       },
     ) => {
       const created = await unlessModelRemoved(
@@ -551,12 +584,13 @@ export function runRecords(
             startedBy: work.userId,
             agentId: agent.id,
             agentKind: agent.kind,
-            ...picked,
+            ...modelColumns(picked),
           },
           skipDuplicates: true,
         }),
       );
       if (created?.count === 1) {
+        await rememberChoice(conversationId);
         const run = { conversationId, runId };
         if (isShared) {
           await threads.addOwner(conversationId, work.userId);
@@ -574,22 +608,32 @@ export function runRecords(
       return created !== null;
     },
 
-    /** `model` is null once it was removed. */
+    /** `model` is null once it was removed, and `privateTo` for a shared thread. */
     thread: async (conversationId: string) => {
       const [found] = await tx.$queryRaw<
         Array<{
           connectionId: string | null;
+          deviceId: string | null;
+          harness: string | null;
           model: string | null;
-          shared: boolean;
+          privateTo: string | null;
           agent: { id: string; name: string; face: string; kind: "private" | "public" };
         }>
       >`
-        SELECT c."connection_id" AS "connectionId", c."model", c."private_to" IS NULL AS "shared",
+        SELECT c."connection_id" AS "connectionId", c."device_id" AS "deviceId", c."harness", c."model",
+          c."private_to" AS "privateTo",
           json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") AS "agent"
         FROM "conversation" c
         JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
-      return found ? { model: pickedModel(found), shared: found.shared, agent: found.agent } : null;
+      return found
+        ? {
+            model: threadModel(found),
+            shared: found.privateTo === null,
+            privateTo: found.privateTo,
+            agent: found.agent,
+          }
+        : null;
     },
 
     /** Only the first worker with a live claim can choose the tools of this run. */
@@ -680,13 +724,34 @@ export function runRecords(
     },
 
     /** Needs `hold`, and a thread that may get another model. Returns false when this one is gone too. */
-    pickModel: async (conversationId: string, picked: PickedModel) =>
-      (await unlessModelRemoved(
+    pickModel: async (conversationId: string, picked: ThreadModel) => {
+      const changed = await unlessModelRemoved(
         tx.conversation.updateMany({
           where: { workspaceId, id: conversationId },
-          data: picked,
+          data: modelColumns(picked),
         }),
-      )) !== null,
+      );
+      if (changed) {
+        await rememberChoice(conversationId);
+      }
+      return changed !== null;
+    },
+
+    /** Null when this person never chose another model than that of the agent, or it was removed. */
+    lastPicked: async (agentId: string, userId: string) => {
+      const last = await tx.conversation.findFirst({
+        where: {
+          workspaceId,
+          agentId,
+          privateTo: userId,
+          pickedAt: { not: null },
+          model: { not: null },
+        },
+        select: { connectionId: true, deviceId: true, harness: true, model: true },
+        orderBy: { pickedAt: "desc" },
+      });
+      return last && threadModel(last);
+    },
 
     /** Needs `hold`, and a run that has ended. */
     followUp: (
@@ -885,11 +950,15 @@ export function runRecords(
      * its job late.
      */
     take: async (runId: string, jobId: string, attempt: number): Promise<Claim | null> => {
-      // A run that is still marked as running lost its worker, perhaps during a model request.
+      // A run that is still marked as running lost its worker, perhaps during a model request. One on
+      // a device costs nothing.
       const [run] = await tx.$queryRaw<Array<{ conversationId: string }>>`
         UPDATE "run"
         SET "claim" = ${attempt}, "status" = 'running', "draft" = NULL,
-            "cut_off" = "cut_off" OR "status" = 'running',
+            "cut_off" = "cut_off" OR ("status" = 'running' AND EXISTS (
+              SELECT 1 FROM "conversation" c WHERE c."workspace_id" = "run"."workspace_id"
+                AND c."id" = "run"."conversation_id" AND c."device_id" IS NULL
+            )),
             "note_revision" = CASE WHEN "claim" > 0 THEN "note_revision" ELSE (
               SELECT newest."revision" FROM (
                 SELECT n."revision", n."text" FROM "person_note" n
@@ -905,6 +974,14 @@ export function runRecords(
         RETURNING "conversation_id" AS "conversationId"`;
       return run ? { ...run, runId, claim: attempt } : null;
     },
+
+    /** Like `holds`, and nobody stops or takes the run before the transaction ends. */
+    keep: async ({ runId, claim }: Claim) =>
+      (
+        await tx.$queryRaw<Array<unknown>>`
+          SELECT 1 FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${runId}::uuid
+            AND "claim" = ${claim}::int AND "status" = 'running' FOR SHARE`
+      ).length > 0,
 
     holds: async (claim: Claim) => (await tx.run.count({ where: held(claim) })) === 1,
 
@@ -987,9 +1064,13 @@ export function runRecords(
     ) => {
       await keepWorkspace();
       const [run] = await tx.$queryRaw<
-        Array<{ status: string; text: string | null; command: Draft["command"] }>
+        Array<{ isCutOff: boolean; text: string | null; command: Draft["command"] }>
       >`
-        SELECT "status"::text, "draft"->>'text' AS "text", "draft"->'command' AS "command" FROM "run"
+        SELECT "draft"->>'text' AS "text", "draft"->'command' AS "command",
+          "status" = 'running' AND EXISTS (
+            SELECT 1 FROM "conversation" c WHERE c."workspace_id" = "run"."workspace_id"
+              AND c."id" = "run"."conversation_id" AND c."device_id" IS NULL) AS "isCutOff"
+        FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
           AND "id" = ${runId}::uuid AND "status"::text = ANY(${from})
         FOR UPDATE`;
@@ -1002,7 +1083,7 @@ export function runRecords(
           status: "stopped",
           reason: Prisma.DbNull,
           draft: Prisma.DbNull,
-          ...(run.status === "running" && { cutOff: true }),
+          ...(run.isCutOff && { cutOff: true }),
         },
       });
       await threads.rest(conversationId, runId);

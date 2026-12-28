@@ -32,7 +32,7 @@ Agents get computers of their own once you have built their image with `pnpm run
 
 ## Connect your own computer
 
-Open **Your devices** behind your picture and run the command that it shows on a computer with macOS or Linux and Node 22 or newer. Then open the link and enter the code. No agent works there yet, which is the next step of the [plan](docs/architecture/devices.md). `pnpm run dev` builds the [runner](docs/architecture/README.md#your-devices) by itself. Another installation needs `pnpm run build` before the API starts, and again after an update. Its `BASE_URL` has to start with `https://`, unless it is on a private network. A proxy in front of it has to pass WebSockets and the `Authorization` header below `/api`.
+Open **Your devices** behind your picture and run the command that it shows on a computer with macOS or Linux and Node 22 or newer. Then open the link and enter the code. An agent can [think there](docs/architecture/README.md#turns-on-a-device) once a coding tool is supported, which is the next step of the [plan](docs/architecture/devices.md). `pnpm run dev` builds the [runner](docs/architecture/README.md#your-devices) by itself. Another installation needs `pnpm run build` before the API starts, and again after an update. Its `BASE_URL` has to start with `https://`, unless it is on a private network. A proxy in front of it has to pass WebSockets and the `Authorization` header below `/api`.
 
 ## Host computers
 

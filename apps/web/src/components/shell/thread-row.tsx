@@ -7,6 +7,7 @@ import {
   Check,
   CircleHelp,
   CirclePause,
+  Laptop,
   Lock,
   MoreHorizontal,
   RotateCcw,
@@ -60,8 +61,9 @@ export function ThreadRow({
   const isOpen = useMatch(to) !== null;
   const handingOver = useHandOverFocus();
   const id = useId();
-  const { agent, shared, starter, at, place, model } = thread;
+  const { agent, shared, starter, at, place, model, device } = thread;
   const name = nameOf(thread);
+  const runsOn = model && device ? `${model} on ${device}` : model;
   const isActive = place.kind === "active";
   const audience = shared
     ? `Shared, started by ${starter} · ${describeOwners(thread, userId)}`
@@ -116,13 +118,14 @@ export function ThreadRow({
             </span>
             <span id={`${id}-bottom`} className="mt-0.5 flex min-h-4 items-center gap-1.5 text-xs">
               <Audience thread={thread} />
-              {model ? (
+              {model && runsOn ? (
                 <span
                   role="img"
-                  aria-label={model}
-                  title={model}
-                  className="ml-auto flex *:size-3.5"
+                  aria-label={runsOn}
+                  title={runsOn}
+                  className="ml-auto flex gap-1 *:size-3.5"
                 >
+                  {device ? <Laptop aria-hidden /> : null}
                   <ModelIcon name={model} />
                 </span>
               ) : null}

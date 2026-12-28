@@ -6,7 +6,7 @@ A member asks their private agent a question and watches it search and read the 
 
 - `no-model` tells the owner to choose a model and everyone else who can, on the screen of an agent without one.
 - `answer` shows each search and page while it happens, then the answer with links.
-- `model` shows the model a new thread will use, at first the one of the agent. Anyone can pick another one from any connection. The thread keeps it after the default changes.
+- `model` shows the model a new thread will use, at first the one of the agent. Anyone can pick another one from any connection, and in an Only me thread also from [their own devices](devices.md). The thread keeps it after the default changes.
 - `model-removed` says when the model of a thread was removed and asks for another one before the next follow-up or `Continue`.
 - `leave` goes on without a browser. The same address shows the same steps again.
 - `stop` ends the work and keeps the text so far.

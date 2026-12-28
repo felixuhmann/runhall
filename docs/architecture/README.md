@@ -632,7 +632,7 @@ Before shipping, test a laptop disconnect immediately after a customer email was
 
 ### Your devices
 
-This is the first step of the [plan for devices](devices.md). A person connects a computer, sees whether it is online and disconnects it. No agent uses it yet.
+This is the first step of the [plan for devices](devices.md). A person connects a computer, sees whether it is online and disconnects it.
 
 **A device belongs to one person in one workspace.** Row-level security shows it to nobody else, and not to an agent that acts for that person either. It goes when the membership goes.
 
@@ -647,6 +647,44 @@ This is the first step of the [plan for devices](devices.md). A person connects 
 **An installation gives out its own runner.** `apps/runner` is built into one file without dependencies, and the API serves it as a package for `npx`. The address holds its version, because `npx` keeps what it once loaded from an address. A runner with another version is refused, loads the new file, checks its hash and starts again. The person agrees to that before **Allow**.
 
 **The computer starts it.** Each device has a folder below `~/.runhall/devices`, which only that person can read, and a job of its own in launchd or systemd. `--foreground` runs it in the terminal instead. That is also what happens where neither of the two exists.
+
+### Turns on a device
+
+This is the second step of the [plan for devices](devices.md). An **Only me** thread can run on a model that a coding tool on a computer of its person offers. So far only the tests have such a tool, so nobody can choose one in an ordinary installation. Claude Code is the next step.
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant D as PostgreSQL
+    participant A as API with the connection
+    participant R as Runner
+    W->>D: Begin a turn with prompt and tools
+    A->>D: Any news for my computers?
+    A->>R: begin
+    R->>A: begun, then a step with its calls
+    A->>D: Save the part, then confirm it
+    W->>D: Save the step, run its calls
+    W->>D: Save each result, then pass it on
+    A->>R: result
+    R->>A: last step
+    W->>D: Save the answer, delete the turn
+```
+
+**A device takes the place of a provider and of nothing else.** `device-turns.ts` is one more model below `requestModel`. Tools, approvals, receipts, summaries, Stop and the limits on steps are those of every run. `conversation` names either a connection and a model or a device, a harness and a model, and each step keeps which it was. A device costs the workspace nothing, so its steps count toward no budget and are not in **Spending**.
+
+**A turn is one session of the coding tool and can have many steps.** Each step says whether it is the last, also one that only has text. The turn goes on as long as the next request adds only the results of its last step. A message, a changed note or a summary begins another turn with the whole history. Each result goes down as soon as it is saved, because a tool can ask for its calls one after the other.
+
+**A turn belongs to one claim of a run and to one device.** `is_turn_open` in the database is the only place that says whether it goes on. Stop, a pause and another worker therefore end it without code of their own. A new worker never takes a turn over. It begins one from the saved steps, so a call that has a result does not run again.
+
+**Both ends count.** Each part and each result has a number. The runner keeps a part until it is confirmed and sends it again over the next connection, and the primary key saves it once. The tool starts only after `begun` was confirmed, so a turn that got lost on the way has cost nothing. A runner that started again has forgotten its turns. The worker still reads everything that arrived before, and then begins another turn. So it does for a computer that it has not heard from for a minute. A connection gets a turn only if it has reported the model. One that comes back without it still has what it sent before read to the end. After the usual tries the thread pauses. `turn` and `turn_part` hold nothing once a run is over.
+
+**Only the person of the device can choose it, for a thread that nobody else sees.** The API refuses a device in a Shared thread, one of someone else and a model that the device did not report. A constraint and a foreign key refuse the first two again. **Disconnect** takes the model from every thread on that device, which then pauses like one whose model was removed. When a device no longer offers the model of a thread, its person can pick another one, also after the run has ended.
+
+**The next Only me thread starts with what its person picked last** for this agent, as long as that is still there. Whoever never picked anything else than the model of the agent gets its next one too.
+
+**The computer stays awake during a turn**, with `caffeinate` or `systemd-inhibit`. A closed lid still puts it to sleep.
+
+**No agent works across the two yet.** An agent on a device has no tool that starts or continues the work of another one, because that would run on the key of the company. `registry.ts` leaves out `delegate`, `tasks`, `start_thread` and `message_thread` in one place. An agent on the server cannot start work in a thread on a device either, neither with a message nor by answering its question. It can leave a note. An agent on a device does not look back yet, and a recording made there cannot be drafted into a skill either.
 
 ## Owners, snooze and settle
 
@@ -717,7 +755,7 @@ flowchart LR
 
 Anyone with read access can see live shared work without following the thread. Viewing leaves ownership unchanged. Store a set of owners on each thread. Initialize it from the human starter or the designated owner of a recurring automation. Store each question once and derive inbox entries from current ownership. Self-assignment adds a member. Transfer replaces one owner, moves open and deferred requests and leaves other owners in place. Serialize changes with responses and run starts. Recheck access and ownership when committing a response. Only the first answer to an open revision closes it, cancels timers and publishes one resolution. A distinct informational event can appear without creating a wait. See [shared requests](../requirements/inbox.md#dec-4-resolve-once-across-teammates).
 
-A workspace-funded shared run keeps its worker, tool identity and payer during transfer. An Only me thread has one human owner throughout its lifetime. No other user can join it, see its live events or trigger a charge. See [provider constraints](../research/thread-sharing.md).
+A workspace-funded shared run keeps its worker, tool identity and payer during transfer. An Only me thread has one human owner throughout its lifetime. It can [run on a device](README.md#turns-on-a-device) of that person. No other user can join it, see its live events or trigger a charge. See [provider constraints](../research/thread-sharing.md).
 
 Persist organization on the workspace thread. Snooze and settle apply to every participant. Maintain run status independently. Use a thread revision to invalidate superseded wake timers and publish each transition once to all authorized subscribers. Keep private thread events out of shared feeds.
 
@@ -737,9 +775,9 @@ Route a blocking question back to its live request. An asynchronous question may
 
 ### Claude Code on the paired Mac
 
-Use the [T3 Code adapter pattern](../research/t3-claude.md) for eligible **Only me** sessions. The owner stays in Runhall chat. A process on the paired Mac drives the installed, unmodified Claude Code executable through Anthropic’s TypeScript Agent SDK. Claude handles login locally. Verify the effective profile and billing method before dispatch. Confirm provider eligibility for this distribution before enabling plan usage.
+Use the [T3 Code adapter pattern](../research/t3-claude.md) for eligible **Only me** sessions. The owner stays in Runhall chat. The [runner](README.md#turns-on-a-device) on the paired Mac drives the installed, unmodified Claude Code executable through Anthropic’s TypeScript Agent SDK. Claude handles login locally. Verify the effective profile and billing method before dispatch. Confirm provider eligibility for this distribution before enabling plan usage.
 
-The adapter sends the selected agent’s instructions, an input stream and one session-scoped Runhall MCP connection. Translate SDK events into ordered private thread updates. Map a pending Claude question to one owner-only inbox request. Return the first valid answer to the live callback. Keep native session identifiers local. Revalidate the profile, working directory and gateway grant before resuming on the same host. An interrupted callback requires reconciliation even if the native transcript survives.
+The adapter is one more harness of the runner. A turn brings it the agent’s instructions, the history and Runhall’s tools, which it offers to Claude Code. It sends each answer back as a step and waits for the results of its calls. Map a pending Claude question to one owner-only inbox request. Return the first valid answer to the live callback. Keep native session identifiers local. Revalidate the profile, working directory and gateway grant before resuming on the same host. An interrupted callback requires reconciliation even if the native transcript survives.
 
 An independently opened Claude Code client can also [use the gateway](../research/providers.md#using-claude-code-directly). Starting shared work creates a separate workspace job. Neither path supplies the server with a Claude login.
 
@@ -804,7 +842,7 @@ The pinned definitions decide how the model reaches tools for the entire run, ev
 
 ### Share after a private run
 
-Built for [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation), before threads can run on a device. **Share with workspace…** stands in the menu of an Only me thread whose work is complete or stopped, with no task still open. It is not there while a thread works, waits or is paused.
+Built for [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation). The copy of a thread on [a device](README.md#turns-on-a-device) runs on the model of the agent, like every copy. **Share with workspace…** stands in the menu of an Only me thread whose work is complete or stopped, with no task still open. It is not there while a thread works, waits or is paused.
 
 ```mermaid
 flowchart LR

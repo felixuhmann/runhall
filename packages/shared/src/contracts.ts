@@ -4,6 +4,7 @@ import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
 import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
+import { deviceHarness, deviceModel } from "./device-contracts.ts";
 import { budgetUsedUp } from "./recording-contracts.ts";
 
 /** Members plus unexpired invitations. */
@@ -260,8 +261,16 @@ export const saveConnectionInput = z.object({
     .nullable(),
 });
 export const modelInput = z.object({ name: modelName });
-/** A model of a connection. The owner picks one as the default, and each thread keeps its own. */
+/** A model of a connection. The owner picks one as the default, and each agent can have its own. */
 export const pickedModel = z.object({ connectionId: id, model: modelName });
+/** What a thread runs on and keeps. `"deviceId" in` tells them apart, so neither may have more keys. */
+export const threadModel = z.union([pickedModel.strict(), deviceModel.strict()]);
+export type ThreadModel = z.infer<typeof threadModel>;
+/** The same for the same model of the same connection or device. */
+export const modelKey = (model: ThreadModel) =>
+  "deviceId" in model
+    ? `${model.deviceId}/${model.harness}/${model.model}`
+    : `${model.connectionId}/${model.model}`;
 
 const BUDGET = "Enter an amount above zero, or leave it empty.";
 const amount = z.number(BUDGET).positive(BUDGET);
@@ -306,9 +315,18 @@ export const personBudget = z.object({
 /** A model that an endpoint lists. `title` is what its provider calls it. */
 export const offeredModel = z.object({ name: z.string(), title: z.string().nullable() });
 
-/** What anyone in the workspace may pick from, without addresses or keys. */
+/** What the caller may pick from, without addresses or keys. */
 export const modelChoices = z.object({
   endpoints: z.array(z.object({ id, name: z.string(), models: z.array(z.string()) })),
+  /** Their own computers that offer something, for Only me threads. */
+  devices: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      isOnline: z.boolean(),
+      harnesses: z.array(deviceHarness),
+    }),
+  ),
   default: pickedModel.nullable(),
 });
 export const modelSettings = z.object({
@@ -459,6 +477,11 @@ export const agent = agentSummary.extend({
    * who can only edit it.
    */
   yours: agentVersion.nullable(),
+  /**
+   * What the caller chose last for an Only me thread with it, as long as that is still there. Null
+   * when their next one starts on the model of the agent.
+   */
+  lastPicked: threadModel.nullable(),
   /** Who else uses it, and on which version. Empty for whoever cannot edit it. */
   shares: z.array(z.object({ userId: id, name: z.string(), version: versionNumber })),
 });
@@ -486,7 +509,7 @@ export const askInput = z
     files: sentFileIds,
     /** Those the question starts with `/`, also ones that the agent has not switched on. */
     skills: startedSkillIds,
-    model: pickedModel.optional(),
+    model: threadModel.optional(),
   })
   .refine(({ question, files }) => saysSomething(question, files), "Enter a question.");
 /**
@@ -502,7 +525,7 @@ export const sayInput = z
     files: sentFileIds,
     /** Those the text starts with `/`. */
     skills: startedSkillIds,
-    model: pickedModel.optional(),
+    model: threadModel.optional(),
   })
   .refine(
     ({ text, files }) => (text === null ? files.length === 0 : saysSomething(text, files)),
@@ -776,8 +799,8 @@ export const run = z.object({
     })
     .nullable(),
   /**
-   * What it used, or null while it is under way. `usd` is null unless every request reported its
-   * charge. `isAtLeast` says that a request ended without reporting.
+   * What it used, or null while it is under way. `usd` is null unless every request that the
+   * workspace pays for reported its charge. `isAtLeast` says that a request ended without reporting.
    */
   used: z
     .object({ usd: z.number().nullable(), tokens: z.number(), isAtLeast: z.boolean() })
@@ -955,8 +978,11 @@ export const conversation = z.object({
   shared: z.boolean(),
   /** The names of those who said something in `events`, by their ID. */
   names: z.record(id, z.string()),
-  /** Null once its model was removed, and in a copy for an agent without one. The next follow-up or Continue then needs another one. */
-  model: pickedModel.nullable(),
+  /**
+   * Null once its model or device was removed, and in a copy for an agent without one. The next
+   * follow-up or Continue then needs another one.
+   */
+  model: threadModel.nullable(),
   /** A `question`, or `results` or `decided` of a new run, begins the events of the next run. */
   events: z.array(conversationEvent),
   /** The runs of earlier questions, oldest first. They are complete or stopped. */
@@ -979,6 +1005,8 @@ export const thread = z.object({
   agent: namedAgent,
   /** The name of its model. Null once that one was removed. */
   model: z.string().nullable(),
+  /** The name of the computer it runs on. Null for a model of the workspace. */
+  device: z.string().nullable(),
   shared: z.boolean(),
   /** Who started it, and whether that is the caller. */
   starter: z.string(),
@@ -1228,6 +1256,7 @@ export const problemCode = z.enum([
   "models_full",
   "no_model",
   "model_removed",
+  "device_in_shared",
   "budget_used_up",
   "weekly_budget_used_up",
   "server_unavailable",
