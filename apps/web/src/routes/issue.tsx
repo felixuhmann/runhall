@@ -125,7 +125,7 @@ function IssueView({
 }: {
   issue: Issue;
   gone: Error | null;
-  /** Tells whether its text is not saved or a comment not sent. */
+  /** Tells whether something that someone wrote here is saved nowhere. */
   onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
@@ -135,7 +135,8 @@ function IssueView({
   const [hasText, setHasText] = useState(false);
   const [hasComment, setHasComment] = useState(false);
   const [comments] = useState(() => new CommentDrafts(setHasComment));
-  const isUnsaved = hasText || hasComment;
+  const [hasSubIssue, setHasSubIssue] = useState(false);
+  const isUnsaved = hasText || hasComment || hasSubIssue;
   useEffect(() => {
     onDraft(isUnsaved);
     return () => {
@@ -193,7 +194,7 @@ function IssueView({
                 <IssueEditor issue={issue} gone={gone} onDraft={setHasText} onState={setDraft} />
               </Suspense>
             </Boundary>
-            <SubIssues issue={issue} view={view} />
+            <SubIssues issue={issue} view={view} isGone={gone !== null} onDraft={setHasSubIssue} />
           </>
         }
         properties={

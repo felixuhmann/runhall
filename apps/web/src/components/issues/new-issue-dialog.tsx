@@ -2,6 +2,7 @@ import { createIssueInput, endpoints, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
@@ -41,10 +42,15 @@ interface Props {
   start: IssueStart;
   /** The list it is added in. */
   view: View;
+  /** Stands above the form. */
+  notice?: ReactNode;
+  /** Tells whether someone wrote something that is not created. */
+  onDraft?: (isUnsaved: boolean) => void;
   onClose: () => void;
 }
 
-export function NewIssueDialog({ start, view, onClose }: Props) {
+export function NewIssueDialog({ notice, ...form }: Props) {
+  const { start, onClose } = form;
   const { workspace } = useShell();
   return (
     <Dialog
@@ -64,7 +70,8 @@ export function NewIssueDialog({ start, view, onClose }: Props) {
             It gets the next number. Everyone in this workspace sees it.
           </DialogDescription>
         </DialogHeader>
-        <NewIssueForm start={start} view={view} onClose={onClose} />
+        {notice}
+        <NewIssueForm {...form} />
       </DialogContent>
     </Dialog>
   );
@@ -82,7 +89,7 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   made.dueOn === sent.dueOn &&
   made.parent === sent.parent;
 
-function NewIssueForm({ start, view, onClose }: Props) {
+function NewIssueForm({ start, view, onDraft, onClose }: Omit<Props, "notice">) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
@@ -96,10 +103,16 @@ function NewIssueForm({ start, view, onClose }: Props) {
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
   const titleBox = useRef<HTMLInputElement>(null);
   const switchId = useId();
-  const [draft] = useState(formDraft);
+  const [draft] = useState(() => formDraft(onDraft));
   useEffect(() => {
     draft.set(Boolean(text.title || text.body), [text.title, text.body].join("\n\n"));
   }, [draft, text]);
+  useEffect(
+    () => () => {
+      draft.set(false);
+    },
+    [draft],
+  );
   const create = useChange(workspace.id, (input: CreateIssueInput) =>
     call(endpoints.createIssue, { workspaceId: workspace.id }, input),
   );

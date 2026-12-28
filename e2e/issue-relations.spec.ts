@@ -252,6 +252,78 @@ test("a row keeps its marks on a phone, and long titles push nothing out of sigh
   await expect(remove).toBeInViewport({ ratio: 1 });
 });
 
+// The router hears only one LeaveGuard, so that of the dialog hides that of the issue. Step 2 repairs
+// this for all dialogs, and this runs once both steps are joined.
+// oxlint-disable-next-line playwright/no-skipped-test
+test.skip("one question before leaving covers the text and a sub-issue that is open", async ({
+  solo: { page, workspace },
+}) => {
+  await seed(page, workspace, { title: "Invoice" });
+  await page.route("**/issues/1/text", (route) => route.abort());
+  await page.goto(workspace + "/issues");
+  await row(page, "Invoice").click();
+  const text = page.getByRole("textbox", { name: "Text", exact: true, includeHidden: true });
+  await text.fill("The total is wrong.");
+  await button(page, "Add sub-issue").click();
+  const dialog = page.getByRole("dialog", { name: "New sub-issue of FOR-1" });
+  const question = page.getByRole("alertdialog", { name: "Leave without saving?" });
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await button(page, "Keep editing").click();
+  await expect(question).toHaveCount(0);
+  await dialog.getByLabel("Title").fill("Find the error");
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(dialog.getByLabel("Title")).toHaveValue("Find the error");
+
+  // Closing the dialog is only about its own words.
+  await page.keyboard.press("Escape");
+  await expect(question).toBeVisible();
+  await button(page, "Leave without saving").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button(page, "Add sub-issue")).toBeFocused();
+  await button(page, "Add sub-issue").click();
+  await expect(dialog.getByLabel("Title")).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+  await expect(text).toHaveText("The total is wrong.");
+
+  await page.goBack();
+  await button(page, "Leave without saving").click();
+  await expect(heading(page, "Active")).toBeVisible();
+});
+
+test("a sub-issue that someone writes survives when its parent goes to Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await seed(mira, workspace, { title: "Invoice" });
+  const target = { workspaceId: workspaceIn(workspace), number: "1" };
+  await ana.goto(workspace + "/issues/1");
+  await button(ana, "Add sub-issue").click();
+  const dialog = ana.getByRole("dialog", { name: "New sub-issue of FOR-1" });
+  const back = dialog.getByRole("button", { name: "Restore FOR-1" });
+  await dialog.getByLabel("Title").fill("Keep the refund");
+  await dialog.getByLabel("Description").fill("Before Friday.");
+  await callApi(mira, endpoints.trashIssue, target, null);
+  await back.click();
+  await expect(back).toHaveCount(0);
+  await expect(dialog.getByLabel("Description")).toHaveValue("Before Friday.");
+  await dialog.getByRole("button", { name: "Create issue" }).click();
+  await expect(region(ana, "Sub-issues").getByRole("link")).toContainText("Keep the refund");
+
+  await button(ana, "Add sub-issue").click();
+  await dialog.getByLabel("Title").fill("Ask again");
+  await callApi(mira, endpoints.trashIssue, target, null);
+  await expect(back).toBeVisible();
+  await ana.keyboard.press("Escape");
+  await button(ana, "Leave without saving").click();
+  await expect(heading(ana, "FOR-1 is in Trash")).toBeVisible();
+});
+
 test("“Duplicate of” saves nothing over a newer status", async ({
   team: { mira, ana, workspace },
 }) => {

@@ -1,11 +1,14 @@
+import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { ErrorText } from "@/components/feedback";
 import { AssigneeIcon } from "@/components/issues/icons";
 import { IssueLabel } from "@/components/issues/issue-label";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
+import { RestoreIssue } from "@/components/issues/restore-issue";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
 import { NOBODY, issuePath } from "@/lib/issues";
@@ -14,7 +17,19 @@ import { progressOf } from "@/lib/relations";
 
 const ADD = "Add sub-issue";
 
-export function SubIssues({ issue, view }: { issue: Issue; view: View }) {
+export function SubIssues({
+  issue,
+  view,
+  isGone,
+  onDraft,
+}: {
+  issue: Issue;
+  view: View;
+  /** Whether nobody can open the issue any more, while something unsaved keeps it on the screen. */
+  isGone: boolean;
+  /** Tells whether someone is writing a new one. */
+  onDraft: (isUnsaved: boolean) => void;
+}) {
   const { workspace } = useShell();
   const [isAdding, setIsAdding] = useState(false);
   const children = issue.relations.flatMap(({ side, issue: child }) =>
@@ -77,6 +92,15 @@ export function SubIssues({ issue, view }: { issue: Issue; view: View }) {
             parent: issue.number,
           }}
           view={view}
+          onDraft={onDraft}
+          notice={
+            isGone ? (
+              <div className="grid justify-items-start gap-2">
+                <ErrorText>{`Someone moved ${issueKey(workspace.issuePrefix, issue.number)} to Trash. Restore it to add this below it, or copy it before you leave.`}</ErrorText>
+                <RestoreIssue isSmall number={issue.number} />
+              </div>
+            ) : null
+          }
           onClose={() => {
             setIsAdding(false);
           }}
