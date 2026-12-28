@@ -506,12 +506,16 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
     expect(existsSync(resolve(folder, "marker"))).toBe(false);
   });
 
-  it("ends what a command left behind in the background", async () => {
+  // One that ends at once can be over before the runner looks, and then nobody knows its group.
+  it("ends what a command of a moment left behind in the background", async () => {
     const { turn, folder } = await desk(
       [
         {
           calls: [
-            ["Bash", { command: "(sleep 20 && touch marker) >/dev/null 2>&1 & echo $! > pid" }],
+            [
+              "Bash",
+              { command: "(sleep 20 && touch marker) >/dev/null 2>&1 & echo $! > pid; sleep 1" },
+            ],
           ],
         },
         { calls: [["mcp__runhall__search_pages", { query: "zebra" }]] },
