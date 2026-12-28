@@ -12,6 +12,7 @@ import {
   confirm,
   delayAnswer,
   heading,
+  loseAnswer,
   test,
   workspaceIn,
 } from "./person.ts";
@@ -314,6 +315,73 @@ test("a drop that someone else was faster than goes back and says so", async ({
   await expect(item(ana, "FOR-1")).toHaveAttribute("aria-busy", "false");
 });
 
+test("a change whose answer is lost is saved, and one that is refused is sent once", async ({
+  team: { mira, ana, workspace },
+}) => {
+  for (const title of ["One", "Two", "Three"]) {
+    await addIssue(mira, workspace, { title });
+  }
+  await ana.goto(`${workspace}/issues`);
+  const sent: Array<string> = [];
+  ana.on("request", (request) => {
+    if (request.method() === "PATCH") {
+      sent.push(new URL(request.url()).pathname.split("/").at(-1) ?? "");
+    }
+  });
+  for (const key of ["FOR-1", "FOR-2"]) {
+    await item(ana, key).hover();
+    await ana.getByRole("checkbox", { name: `Select ${key}` }).click();
+  }
+  await loseAnswer(ana, "**/issues/2");
+  await selection(ana).getByRole("button", { name: "Status" }).click();
+  await answer(ana, "in prog");
+  await expect(numbersIn(ana, "In progress")).toHaveText(["FOR-2", "FOR-1"]);
+  await expect(selection(ana)).toHaveCount(0);
+  await expect(ana.getByRole("listitem").filter({ hasText: "saved" })).toHaveCount(0);
+  expect(sent.toSorted()).toEqual(["1", "2", "2"]);
+
+  // Its answer comes late, so the list still shows what Mira changed meanwhile.
+  const list = await delayAnswer(ana, "POST", "**/issues/list");
+  await list.arrived;
+  await change(mira, workspace, 3, { property: "status", from: "todo", to: "in_review" });
+  await choose(ana, "Actions for FOR-3", "Status…");
+  await answer(ana, "in prog");
+  await expect.poll(() => sent.filter((number) => number === "3")).toHaveLength(1);
+  list.release();
+  await expect(
+    ana.getByText("FOR-3: Mira Klein moved it to In review. Your change was not saved."),
+  ).toBeVisible();
+  expect(sent.filter((number) => number === "3")).toHaveLength(1);
+
+  // When no answer ever comes, it says so.
+  await ana.route("**/issues/3", (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+  );
+  await ana.goto(`${workspace}/issues/3`);
+  await ana.getByRole("button", { name: /^Priority: / }).click();
+  await ana.getByRole("menuitemradio", { name: "High", exact: true }).click();
+  await expect(ana.getByRole("alert")).toBeVisible();
+  expect(sent.filter((number) => number === "3")).toHaveLength(3);
+});
+
+test("a dropped card leaves the selection, as after its menu", async ({
+  solo: { page, workspace },
+}) => {
+  for (const title of ["One", "Two", "Three"]) {
+    await addIssue(page, workspace, { title });
+  }
+  await page.goto(`${workspace}/issues?layout=board`);
+  for (const key of ["FOR-1", "FOR-2"]) {
+    await item(page, key).hover();
+    await page.getByRole("checkbox", { name: `Select ${key}` }).click();
+  }
+  await expect(selection(page)).toContainText("2 selected");
+  await item(page, "FOR-1").dragTo(group(page, "In review"));
+  await expect(numbersIn(page, "In review")).toHaveText(["FOR-1"]);
+  await expect(selection(page)).toContainText("1 selected");
+  await expect(page.getByRole("checkbox", { name: "Select FOR-2" })).toBeChecked();
+});
+
 test("three at once, and one of them changed elsewhere", async ({
   team: { mira, ana, workspace },
 }) => {
@@ -435,6 +503,33 @@ test("a card dropped between two others lands there, also at the edges and in a 
   await expect(numbers).toHaveText(["FOR-2", "FOR-4", "FOR-1", "FOR-3"]);
   await drop("FOR-1", (await edgesOf(item(page, "FOR-2"))).top - 10);
   await expect(numbers).toHaveText(["FOR-1", "FOR-2", "FOR-4", "FOR-3"]);
+});
+
+test("a card dropped on the header of a scrolled column goes to its top", async ({
+  solo: { page, workspace },
+}) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  for (let made = 0; made < 9; made += 1) {
+    await addIssue(page, workspace, {});
+  }
+  await addIssue(page, workspace, { status: "in_progress" });
+  await page.goto(`${workspace}/issues?layout=board&order=manual`);
+  await expect(numbersIn(page, "To do")).toHaveCount(9);
+  const onHeader = { targetPosition: { x: 100, y: 20 } };
+  const scroll = async () => {
+    await item(page, "FOR-1").scrollIntoViewIfNeeded();
+    await expect(item(page, "FOR-9")).not.toBeInViewport();
+  };
+  await scroll();
+  await item(page, "FOR-10").dragTo(group(page, "To do"), onHeader);
+  await expect(numbersIn(page, "To do")).toHaveText([
+    /^FOR-10$/u,
+    /^FOR-9$/u,
+    ...Array.from({ length: 8 }, () => /./u),
+  ]);
+  await scroll();
+  await item(page, "FOR-1").dragTo(group(page, "To do"), onHeader);
+  await expect(numbersIn(page, "To do").first()).toHaveText("FOR-1");
 });
 
 test("only what was refused stays selected, and nothing that left the list comes back", async ({

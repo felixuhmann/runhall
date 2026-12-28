@@ -92,6 +92,9 @@ export function codeOf(error: unknown): ProblemCode | undefined {
   return problem.safeParse(error).data?.error;
 }
 
+/** Whether the request got no answer at all, so nobody knows if it arrived. That is how `fetch` fails. */
+export const isUnanswered = (error: unknown) => error instanceof TypeError;
+
 export function fillPath<Path extends string>(
   path: Path,
   params: Record<PathParam<Path>, string>,

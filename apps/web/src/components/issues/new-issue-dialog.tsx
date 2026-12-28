@@ -29,7 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { call, codeOf } from "@/lib/api";
 import type { IssueStart } from "@/lib/issues";
-import { askToLeave, formDraft } from "@/lib/leaving";
+import { askToClose, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
@@ -47,7 +47,7 @@ export function NewIssueDialog({ onClose, ...rest }: Props) {
     <Dialog
       open
       onOpenChange={() => {
-        askToLeave(onClose);
+        askToClose(onClose);
       }}
     >
       <DialogContent className="max-h-svh overflow-y-auto sm:max-w-2xl">

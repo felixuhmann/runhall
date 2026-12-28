@@ -14,12 +14,17 @@ interface Mark {
   side: "above" | "below";
 }
 
-/** Above the first one whose middle is further down, wherever in the group that is, or below the last. */
+/**
+ * Above the first one whose middle is further down, wherever in the group that is, or below the last.
+ * On the header it is the first of all, also when that is scrolled out of sight.
+ */
 function markAt({ currentTarget, clientY }: DragEvent): Mark | null {
   const rows = [...currentTarget.querySelectorAll<HTMLElement>("[data-row]")];
+  const header = currentTarget.firstElementChild?.getBoundingClientRect();
+  const isOnHeader = header !== undefined && clientY < header.bottom;
   const next = rows.find((row) => {
     const { top, height } = row.getBoundingClientRect();
-    return clientY < top + height / 2;
+    return isOnHeader || clientY < top + height / 2;
   });
   const id = (next ?? rows.at(-1))?.dataset.row;
   return id ? { id, side: next ? "above" : "below" } : null;
