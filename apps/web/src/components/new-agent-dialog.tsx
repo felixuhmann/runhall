@@ -31,7 +31,7 @@ import { useShell } from "@/hooks/use-shell";
 import { isSameSkills, writtenIn } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { someFace } from "@/lib/faces";
-import { askToLeave, formDraft } from "@/lib/leaving";
+import { askToClose, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { modelChoicesQuery, peopleQuery, skillsQuery, useChange } from "@/lib/queries";
 
@@ -51,7 +51,7 @@ export function NewAgentDialog({
     <Dialog
       open={isOpen}
       onOpenChange={(next) => {
-        askToLeave(() => {
+        askToClose(() => {
           onOpenChange(next);
         });
       }}

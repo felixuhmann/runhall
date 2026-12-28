@@ -600,6 +600,11 @@ export function stored(workspaceId: string) {
       where: { workspaceId },
       orderBy: { createdAt: "asc" },
     }),
+    labels: await tx.label.findMany({
+      where: { workspaceId },
+      include: { issues: true },
+      orderBy: { id: "asc" },
+    }),
     comments: await tx.issueComment.findMany({
       where: { workspaceId },
       orderBy: [{ issueId: "asc" }, { position: "asc" }],

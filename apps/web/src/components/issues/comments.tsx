@@ -18,7 +18,7 @@ import { call } from "@/lib/api";
 import { toTyped } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { explain, formatAgo, formatInstant } from "@/lib/messages";
-import { peopleQuery, useIssueChange } from "@/lib/queries";
+import { peopleQuery, useIssueSave } from "@/lib/queries";
 
 /** A box that someone opened below a comment or in its place. */
 export interface OpenBox {
@@ -219,7 +219,7 @@ function OwnMenu({
   const [isDeleting, setIsDeleting] = useState(false);
   const isEditing = useRef(false);
   const target = { workspaceId: workspace.id, number: String(number), commentId: id };
-  const remove = useIssueChange<void>(workspace.id, number, () =>
+  const remove = useIssueSave<void>(workspace.id, number, () =>
     call(endpoints.deleteComment, target, null),
   );
   return (

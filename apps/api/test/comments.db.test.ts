@@ -52,6 +52,7 @@ async function add(
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      labelIds: [],
       ...input,
     },
   );
@@ -283,6 +284,22 @@ describe("news", () => {
     const own = await add(sam, workspaceId, { assigneeId: sam.id });
     expect((await read(sam, own)).activity).toHaveLength(1);
     await expect(newsFor(sam, own)).resolves.toHaveLength(2);
+  });
+
+  it("is the same when a card is moved to someone, and a place alone is none", async () => {
+    const workspaceId = await team();
+    const at = await add(ana, workspaceId);
+    const place = { property: "position", to: "5" } as const;
+    await change(ana, at, {
+      ...place,
+      change: { property: "assignee", from: null, to: sam.id },
+    });
+    await expect(newsFor(sam, at)).resolves.toEqual(["Ana assigned"]);
+    await change(jay, at, { ...place, to: "6", change: null });
+    await expect(newsFor(sam, at)).resolves.toEqual(["Ana assigned"]);
+    await expect(newsFor(ana, at)).resolves.toEqual([]);
+    const { following, news } = await read(sam, at);
+    expect({ following, news }).toEqual({ following: true, news: 1 });
   });
 
   it("goes on after what was seen, and an old window never brings it back", async () => {

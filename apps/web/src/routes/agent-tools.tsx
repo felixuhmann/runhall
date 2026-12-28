@@ -58,7 +58,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
     change(tools.filter((tool) => tool.serverId !== id || tool.name !== name));
   return (
     <div className="grid gap-4">
-      {setup ? null : <LeaveGuard draft={draft} />}
+      <LeaveGuard draft={draft} />
       <p className="text-sm text-muted-foreground">
         {isPublic
           ? "This agent uses the same account in Shared and Only me. It uses the workspace default until you connect an agent account. A server that only this agent has needs its own account."

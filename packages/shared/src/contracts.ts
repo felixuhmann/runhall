@@ -1138,6 +1138,7 @@ export const problemCode = z.enum([
   "seats_full",
   "role_exists",
   "role_held",
+  "label_exists",
   "not_a_reader",
   "still_working",
   "request_open",

@@ -1,15 +1,31 @@
-import type { IssueList, IssueSummary } from "@company/shared";
+import { VIEW_FILTER, arrange, flat, noFilter } from "@company/shared";
+import type {
+  ArrangedGroup,
+  IssueGroup,
+  IssueList,
+  IssueSummary,
+  IssueView,
+  ProblemCode,
+} from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  arrangementOf,
   describeActivity,
-  describeConflict,
   describeLeaving,
+  describeRefusal,
   formatDay,
-  groupsIn,
+  hasFilter,
+  isIn,
+  issuePath,
+  issuesPath,
   mergeIssues,
+  moveIssue,
   placeIn,
+  readAddress,
   sinceOf,
+  startIn,
 } from "./issues.ts";
+import type { IssueAddress } from "./issues.ts";
 
 const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary => ({
   id: `id-${number}`,
@@ -19,14 +35,26 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   priority: "none",
   assignee: null,
   dueOn: null,
+  labelIds: [],
+  position: null,
   ...rest,
 });
 const mira = { userId: "mira", name: "Mira" };
+const within = (group: IssueGroup, key: string) =>
+  startIn(VIEW_FILTER.mine, "mira", { group, key });
+const to = (key: string, issues: Array<IssueSummary> = []): ArrangedGroup => ({
+  key,
+  name: null,
+  issues,
+});
+const looker = { me: "mira", today: "2027-01-05" };
+const opened = (path: string) => readAddress(new URL(path, "http://runhall.test"));
 const answer = (rest: Partial<IssueList>): IssueList => ({
   cursor: "20",
   all: false,
   issues: [],
   gone: [],
+  labels: [],
   ...rest,
 });
 
@@ -44,6 +72,16 @@ describe("the list", () => {
       [2, "New"],
     ]);
     expect(merged).toMatchObject({ cursor: "20", all: true, gone: [] });
+  });
+
+  it("takes the labels of every answer, also when there are none any more", () => {
+    const [bug, defect] = [
+      { id: "bug", name: "Bug" },
+      { id: "bug", name: "Defect" },
+    ];
+    const before = { ...known, labels: [bug] };
+    expect(mergeIssues(before, answer({ labels: [defect] })).labels).toEqual([defect]);
+    expect(mergeIssues(before, answer({})).labels).toEqual([]);
   });
 
   it("does not change when the same rows come again", () => {
@@ -72,28 +110,44 @@ describe("a view", () => {
     issue(2),
     issue(1, { status: "duplicate" }),
   ];
-  const numbers = (view: Parameters<typeof groupsIn>[0]) =>
-    groupsIn(view, issues, "mira").flatMap((group) => group.issues.map(({ number }) => number));
+  const numbers = (view: IssueView) =>
+    issues.flatMap((each) => (isIn(view, each, looker) ? [each.number] : []));
 
-  it("holds its issues in groups, the newest first", () => {
-    expect(numbers("active")).toEqual([5, 3, 4, 2]);
+  it("holds what belongs to it", () => {
+    expect(numbers("active")).toEqual([5, 4, 3, 2]);
     expect(numbers("backlog")).toEqual([7]);
-    expect(numbers("mine")).toEqual([4, 7]);
-    expect(numbers("all")).toEqual([5, 3, 4, 2, 7, 6, 1]);
-    expect(groupsIn("active", issues, "mira").map(({ status }) => status)).toEqual([
-      "in_review",
-      "in_progress",
-      "todo",
-    ]);
+    expect(numbers("mine")).toEqual([7, 4]);
+    expect(numbers("all")).toEqual([7, 6, 5, 4, 3, 2, 1]);
   });
 
   it("knows what stands before and after an issue, and when it is not there", () => {
-    expect([5, 4, 2, 6].map((number) => placeIn("active", issues, "mira", number))).toEqual([
-      { position: 1, count: 4, previous: undefined, next: 3 },
-      { position: 3, count: 4, previous: 3, next: 2 },
-      { position: 4, count: 4, previous: 4, next: undefined },
+    const both = issue(3);
+    const groups = [to("bug", [issue(5), both]), to("idea", [both, issue(4)])];
+    expect([5, 3, 4, 6].map((number) => placeIn(groups, number))).toEqual([
+      { position: 1, count: 3, previous: undefined, next: 3 },
+      { position: 2, count: 3, previous: 5, next: 4 },
+      { position: 3, count: 3, previous: 3, next: undefined },
       null,
     ]);
+  });
+
+  it("gives its own values to an issue that is added in it, or those of a group", () => {
+    const plain = { status: "todo", priority: "none", assigneeId: null, labelIds: [] };
+    expect(startIn(VIEW_FILTER.all, "mira")).toEqual(plain);
+    expect(startIn(VIEW_FILTER.backlog, "mira")).toEqual({ ...plain, status: "backlog" });
+    expect(startIn(VIEW_FILTER.mine, "mira")).toEqual({ ...plain, assigneeId: "mira" });
+    expect(startIn(VIEW_FILTER.active, "mira")).toEqual(plain);
+    expect(startIn({ ...noFilter, status: ["done"], assignee: ["me", "none"] }, "mira")).toEqual({
+      ...plain,
+      status: "done",
+      assigneeId: "mira",
+    });
+    expect(within("status", "done")).toMatchObject({ status: "done", assigneeId: "mira" });
+    expect(within("priority", "high")).toMatchObject({ priority: "high" });
+    expect(within("assignee", "sam")).toMatchObject({ assigneeId: "sam" });
+    expect(within("assignee", "none")).toMatchObject({ assigneeId: null });
+    expect(within("label", "bug")).toMatchObject({ labelIds: ["bug"], assigneeId: "mira" });
+    expect(within("label", "none")).toMatchObject({ labelIds: [] });
   });
 
   it("counts what someone leaves behind", () => {
@@ -132,6 +186,8 @@ it("says what a property was, if it was anything", () => {
     { ...line("Mira"), kind: "due" as const, from: null, to: `${now}-01-05` },
     { ...line("Mira"), kind: "due" as const, from: `${now}-01-05`, to: `${now}-02-07` },
     { ...line("Mira"), kind: "due" as const, from: "2020-03-19", to: null },
+    { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: true },
+    { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: false },
   ];
   expect(lines.map((each) => describeActivity(each))).toEqual([
     "Mira moved it from To do to Done",
@@ -143,28 +199,178 @@ it("says what a property was, if it was anything", () => {
     "Mira set the due day to 5 January",
     "Mira changed the due day from 5 January to 7 February",
     "Mira removed the due day of 19 Mar 2020",
+    "Mira added the label Bug",
+    "Mira removed the label Bug",
   ]);
 });
 
-it("says who changed the same property last", () => {
+const refusal = (error: ProblemCode) => Object.assign(new Error("Refused"), { error });
+
+describe("a change that is refused", () => {
+  const bug = { id: "bug", name: "Bug" };
   const activity = [
     { ...line("Mira"), kind: "created" as const },
     { ...line("Kim"), kind: "priority" as const, from: "none" as const, to: "low" as const },
     { ...line("Ana"), kind: "priority" as const, from: "low" as const, to: "high" as const },
     { ...line("Sam"), kind: "status" as const, from: "todo" as const, to: "done" as const },
+    { ...line("Kim"), kind: "label" as const, label: bug, added: false },
+    { ...line("Ana"), kind: "label" as const, label: { id: "idea", name: "Idea" }, added: false },
+    { ...line("Ana"), kind: "label" as const, label: bug, added: true },
     { ...line("Ana"), kind: "assignee_left" as const, who: { userId: "sam", name: "Sam" } },
     { ...line("Kim"), kind: "due" as const, from: "2020-03-19", to: null },
   ];
-  expect(describeConflict("priority", activity)).toBe(
-    "Ana set priority to High. Your change was not saved.",
-  );
-  expect(describeConflict("status", activity)).toBe(
-    "Sam moved it to Done. Your change was not saved.",
-  );
-  expect(describeConflict("assignee", activity)).toBe(
-    "Sam left the workspace, so this issue has no assignee. Your change was not saved.",
-  );
-  expect(describeConflict("due", activity)).toBe(
-    "Kim removed the due day. Your change was not saved.",
-  );
+  const elsewhere = refusal("changed_elsewhere");
+  const status = { property: "status", from: "todo", to: "canceled" } as const;
+
+  it("names who changed the same property last", () => {
+    expect(
+      describeRefusal(elsewhere, { property: "priority", from: "low", to: "urgent" }, activity),
+    ).toBe("Ana set priority to High. Your change was not saved.");
+    const moved = "Sam moved it to Done. Your change was not saved.";
+    expect(describeRefusal(elsewhere, status, activity)).toBe(moved);
+    expect(
+      describeRefusal(elsewhere, { property: "position", to: "5", change: status }, activity),
+    ).toBe(moved);
+    expect(
+      describeRefusal(elsewhere, { property: "assignee", from: "sam", to: "ana" }, activity),
+    ).toBe("Sam left the workspace, so this issue has no assignee. Your change was not saved.");
+    expect(
+      describeRefusal(elsewhere, { property: "label", from: "bug", to: "idea" }, activity),
+    ).toBe("Kim removed the label Bug. Your change was not saved.");
+    expect(
+      describeRefusal(
+        elsewhere,
+        { property: "due", from: "2020-03-19", to: "2027-01-05" },
+        activity,
+      ),
+    ).toBe("Kim removed the due day. Your change was not saved.");
+    expect(describeRefusal(elsewhere, status, [])).toBe(
+      "This changed elsewhere. Your change was not saved.",
+    );
+  });
+
+  it("names what is gone", () => {
+    expect(describeRefusal(refusal("not_found"), "trash", [])).toBe(
+      "Someone moved this issue to Trash.",
+    );
+    expect(
+      describeRefusal(refusal("invalid"), { property: "label", from: null, to: "bug" }, []),
+    ).toBe("Someone deleted this label. Your change was not saved.");
+  });
+});
+
+describe("the address of a list", () => {
+  const uuid = "0b7c1f7e-6d0c-4b53-9d0a-0a4f5d3c2b1a";
+
+  it("leaves out what is usual and names the rest", () => {
+    expect(issuesPath("w1")).toBe("/w/w1/issues");
+    expect(
+      issuesPath("w1", { view: "active", group: "status", order: "priority", status: [] }),
+    ).toBe("/w/w1/issues");
+    const shown: IssueAddress = {
+      view: "all",
+      status: ["todo", "done"],
+      priority: ["high"],
+      assignee: ["me", uuid],
+      label: [uuid, "none"],
+      due: ["overdue"],
+      group: "assignee",
+      order: "manual",
+      layout: "board",
+    };
+    const path = issuePath("w1", 3, shown);
+    expect(path).toBe(
+      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&label=${uuid},none&due=overdue&group=assignee&order=manual&layout=board`,
+    );
+    expect(opened(path)).toEqual(shown);
+  });
+
+  it("holds the filter of the view beside that of the person", () => {
+    const mine = opened("/x?view=mine&priority=high&group=label&order=due&layout=board");
+    expect(arrangementOf(mine)).toEqual({
+      filters: [VIEW_FILTER.mine, { ...noFilter, priority: ["high"] }],
+      group: "label",
+      order: "due",
+      layout: "board",
+    });
+    expect(arrangementOf(opened("/x?view=trash")).filters).toEqual([VIEW_FILTER.active, noFilter]);
+  });
+
+  it("knows whether someone filters", () => {
+    expect(hasFilter(opened("/x?view=mine&group=label&order=due&layout=board"))).toBe(false);
+    for (const field of ["status=todo", "priority=low", "assignee=me", "label=none", "due=week"]) {
+      expect(hasFilter(opened(`/x?${field}`))).toBe(true);
+    }
+  });
+
+  it("drops what it does not know and keeps the rest", () => {
+    expect(
+      opened("/x?view=mine&status=todo,waiting&assignee=me,mira&due=soon&order=loud&layout=board"),
+    ).toMatchObject({
+      view: "mine",
+      status: ["todo"],
+      assignee: ["me"],
+      due: [],
+      order: "priority",
+      layout: "board",
+    });
+  });
+});
+
+describe("moving an issue", () => {
+  const labelled = issue(3, { assignee: mira, labelIds: ["bug", "idea"] });
+  const move = (group: IssueGroup, from: string, key: string) =>
+    moveIssue({ group, order: "newest" }, labelled, from, to(key), 0);
+
+  it("changes what the group stands for and nothing else", () => {
+    expect(move("status", "todo", "done")).toEqual({
+      property: "status",
+      from: "todo",
+      to: "done",
+    });
+    expect(move("priority", "none", "low")).toEqual({
+      property: "priority",
+      from: "none",
+      to: "low",
+    });
+    expect(move("assignee", "mira", "none")).toEqual({
+      property: "assignee",
+      from: "mira",
+      to: null,
+    });
+    expect(move("label", "bug", "plan")).toEqual({ property: "label", from: "bug", to: "plan" });
+    expect(move("label", "none", "plan")).toEqual({ property: "label", from: null, to: "plan" });
+    expect(move("status", "todo", "todo")).toBeNull();
+  });
+
+  it("by hand puts it exactly there, together with the change", () => {
+    const by = { group: "status", order: "manual" } as const;
+    const all = { filters: [], ...by, layout: "list" } as const;
+    const start = [4, 3, 2, 1].map((number) => issue(number));
+    const after = (moved: number, index: number) => {
+      const target = start.find(({ number }) => number === moved) ?? issue(moved);
+      const input = moveIssue(by, target, "todo", to("todo", start), index);
+      if (input?.property !== "position") {
+        return null;
+      }
+      expect(input.change).toBeNull();
+      const position = input.to;
+      return flat(
+        arrange(
+          start.map((each) => (each.number === moved ? { ...each, position } : each)),
+          { ...all, filters: [] },
+          looker,
+          new Map(),
+        ),
+      ).map(({ number }) => number);
+    };
+    expect(after(3, 0)).toEqual([3, 4, 2, 1]);
+    expect(after(3, 2)).toEqual([4, 2, 3, 1]);
+    expect(after(3, 3)).toEqual([4, 2, 1, 3]);
+    expect(after(3, 1)).toBeNull();
+    expect(moveIssue(by, labelled, "todo", to("done"), 0)).toMatchObject({
+      property: "position",
+      change: { property: "status", from: "todo", to: "done" },
+    });
+  });
 });

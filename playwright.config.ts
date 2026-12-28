@@ -27,7 +27,13 @@ export default defineConfig({
   use: { ...devices["Desktop Chrome"], baseURL, trace: "retain-on-failure" },
   projects: [
     { name: "claim", testMatch: "installation.spec.ts" },
-    { name: "journeys", testIgnore: "installation.spec.ts", dependencies: ["claim"] },
+    {
+      name: "journeys",
+      testIgnore: ["installation.spec.ts", "speed.spec.ts"],
+      dependencies: ["claim"],
+    },
+    // Runs alone, because everything beside it would slow it down.
+    { name: "speed", testMatch: "speed.spec.ts", dependencies: ["claim"] },
   ],
   webServer: [
     {

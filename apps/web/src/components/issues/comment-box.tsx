@@ -16,7 +16,7 @@ import { codeOf } from "@/lib/api";
 import { mentionAt, newDraft, offered, rewrite, toStored, wordsFor } from "@/lib/comments";
 import type { CommentDraft, CommentDrafts } from "@/lib/comments";
 import { explain } from "@/lib/messages";
-import { peopleQuery, useIssueChange } from "@/lib/queries";
+import { peopleQuery, useIssueSave } from "@/lib/queries";
 
 function explainComment(error: unknown) {
   switch (codeOf(error)) {
@@ -73,7 +73,7 @@ export function CommentBox({
     drafts.set(name, next.text.trim() && next.text !== first.text ? next : null);
   };
   const { inputProps, menu } = useMentionMenu(draft, write, input);
-  const save = useIssueChange(workspace.id, number, ({ id, body }: { id: string; body: string }) =>
+  const save = useIssueSave(workspace.id, number, ({ id, body }: { id: string; body: string }) =>
     send(id, body),
   );
   useEffect(() => {

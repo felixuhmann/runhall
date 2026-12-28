@@ -67,6 +67,7 @@ import {
   saveIssueText,
   trashIssue,
 } from "../services/issues.ts";
+import { createLabel, deleteLabel, renameLabel } from "../services/labels.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
   addModel,
@@ -437,6 +438,13 @@ export function registerRoutes(
   signedIn(endpoints.restoreIssue, (actor, { params }) =>
     restoreIssue(runtime, actor, issueIn(params)),
   );
+  signedIn(endpoints.createLabel, (actor, { input, params }) =>
+    createLabel(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.renameLabel, (actor, { input, params }) =>
+    renameLabel(runtime, actor, params, input.name),
+  );
+  signedIn(endpoints.deleteLabel, (actor, { params }) => deleteLabel(runtime, actor, params));
   signedIn(endpoints.createComment, (actor, { input, params }) =>
     createComment(runtime, actor, issueIn(params), input),
   );

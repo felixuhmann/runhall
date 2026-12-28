@@ -9,54 +9,93 @@ export interface Draft {
   saveLast: () => boolean;
 }
 
-/** Several drafts on one screen, which can have only one `LeaveGuard`. */
-export const allOf = (drafts: Array<Draft>): Draft => ({
-  isUnsaved: () => drafts.some((draft) => draft.isUnsaved()),
-  unsavedText: () => drafts.flatMap((draft) => draft.unsavedText() || []).join("\n\n"),
-  flush: async () => (await Promise.all(drafts.map((draft) => draft.flush()))).every(Boolean),
-  saveLast: () => drafts.map((draft) => draft.saveLast()).every(Boolean),
-});
-
-type Ask = (leave: () => void) => void;
-
-/** One for each form on screen, the newest last. A dialog has its own above the form that opened it. */
-const guards = new Set<{ ask: Ask; text: () => string }>();
-
-/**
- * While a draft is unsaved, `ask` asks its writer before anything calls `leave`. A window that closes
- * asks by itself, unless `canClose` says that nothing gets lost. `text` is what nobody has saved.
- */
-export function guardLeaving(ask: Ask, canClose: () => boolean, text: () => string): () => void {
-  const guard = { ask, text };
-  const warn = (event: BeforeUnloadEvent) => {
-    if (guards.has(guard) && !canClose()) {
-      event.preventDefault();
-    }
-  };
-  guards.add(guard);
-  window.addEventListener("beforeunload", warn);
-  return () => {
-    guards.delete(guard);
-    window.removeEventListener("beforeunload", warn);
-  };
+/** What someone wanted to do when words were not saved. */
+interface Question {
+  leave: () => void;
+  stay: () => void;
 }
 
-/** What the forms on screen hold and nobody has saved, as text to copy. */
-export const unsavedText = () => [...guards].flatMap(({ text }) => text() || []).join("\n\n");
+/**
+ * One for each `LeaveGuard` on screen, by its ID and the newest last, so that a dialog stands after
+ * what opened it. A guard keeps its place when it gets its draft later.
+ */
+const drafts = new Map<string, Draft | undefined>();
+let question: Question | null = null;
+const listeners = new Set<() => void>();
 
-/** Runs `leave`, after asking if there is an unsaved draft. For exits the router does not see. */
-export function askToLeave(leave: () => void) {
-  const newest = [...guards].at(-1);
-  if (newest) {
-    newest.ask(leave);
-  } else {
-    leave();
+const newest = () => [...drafts.keys()].at(-1);
+const known = () => [...drafts.values()].flatMap((draft) => draft ?? []);
+function ask(next: Question | null) {
+  question = next;
+  for (const listener of listeners) {
+    listener();
   }
+}
+
+export function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+/** The question that this guard has to show. The newest shows it, so it stands above every dialog. */
+export const questionFor = (guard: string) => (guard === newest() ? question : null);
+
+export function guardDraft(guard: string, draft: Draft | undefined) {
+  drafts.set(guard, draft);
+  ask(question);
+}
+export function dropGuard(guard: string) {
+  drafts.delete(guard);
+  ask(drafts.size > 0 ? question : null);
+}
+
+export const isUnsaved = () => known().some((draft) => draft.isUnsaved());
+
+/** What nobody has saved on the screen, as text to copy. */
+export const unsavedText = () =>
+  known()
+    .flatMap((draft) => draft.unsavedText() || [])
+    .join("\n\n");
+
+/** For a window that closes. Returns whether nothing gets lost. */
+export const saveLast = () =>
+  known()
+    .map((draft) => draft.saveLast())
+    .every(Boolean);
+
+/** Saves what these drafts can save by themselves. Asks before `leave` when that is not everything. */
+async function saveOrAsk(these: Array<Draft>, { leave, stay }: Question) {
+  const saved = await Promise.all(these.map((draft) => draft.flush()));
+  if (saved.every(Boolean) || drafts.size === 0) {
+    leave();
+    return;
+  }
+  ask({
+    leave: () => {
+      ask(null);
+      leave();
+    },
+    stay: () => {
+      ask(null);
+      stay();
+    },
+  });
+}
+
+/** Runs `leave`, after asking if anything on the screen is not saved. */
+export function askToLeave(leave: () => void, stay: () => void = () => undefined) {
+  void saveOrAsk(known(), { leave, stay });
+}
+
+/** Runs `close` for the dialog in front, after asking if its own words are not saved. */
+export function askToClose(close: () => void) {
+  void saveOrAsk(known().slice(-1), { leave: close, stay: () => undefined });
 }
 
 /** The drafts are given up, so closing the window needs no second question. */
 export function stopAsking() {
-  guards.clear();
+  drafts.clear();
 }
 
 /**

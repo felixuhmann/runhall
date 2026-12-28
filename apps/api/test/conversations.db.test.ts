@@ -950,7 +950,15 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     },
   );
   for (const place of [workspaceId, other]) {
-    const issue = { title: "Pay Jay", body: "", assigneeId: null, dueOn: null } as const;
+    const label = { id: randomUUID(), name: "Wages" };
+    await owner.ask(endpoints.createLabel, { workspaceId: place }, label);
+    const issue = {
+      title: "Pay Jay",
+      body: "",
+      assigneeId: null,
+      dueOn: null,
+      labelIds: [label.id],
+    };
     const { number } = await owner.ask(
       endpoints.createIssue,
       { workspaceId: place },

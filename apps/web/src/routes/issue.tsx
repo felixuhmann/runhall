@@ -1,9 +1,9 @@
-import { issueKey } from "@company/shared";
+import { VIEW_FILTER, issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Link2, MoreHorizontal, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/boundary";
@@ -15,6 +15,11 @@ import { SaveStatus } from "@/components/editor/save-status";
 import { EmptyState, Loading, Unavailable } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { Activity } from "@/components/issues/activity";
+import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
+import type { Changed } from "@/components/issues/change-dialog";
+import { copyLink } from "@/components/issues/copy-link";
+import { Hint } from "@/components/issues/hint";
+import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { Properties } from "@/components/issues/properties";
 import { RestoreIssue } from "@/components/issues/restore-issue";
 import { LeaveGuard } from "@/components/leave-guard";
@@ -26,21 +31,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useEdits } from "@/hooks/use-edits";
+import { useIssueList } from "@/hooks/use-issue-list";
+import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { CommentDrafts } from "@/lib/comments";
-import { issuePath, issuesPath, placeIn, useIssueView, viewName } from "@/lib/issues";
-import type { View } from "@/lib/issues";
-import { allOf } from "@/lib/leaving";
-import {
-  issueQuery,
-  issuesQuery,
-  markIssueSeen,
-  trashedIssuesQuery,
-  useTrashIssue,
-} from "@/lib/queries";
+import { issuePath, issuesPath, placeIn, startIn, viewName, viewOf } from "@/lib/issues";
+import type { IssueAddress, IssueStart } from "@/lib/issues";
+import { useKeys } from "@/lib/keys";
+import { issueQuery, markIssueSeen, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
 import { LoadedScreen } from "@/routes/shell";
 
 const IssueEditor = lazy(() => import("@/components/editor/issue-editor"));
@@ -127,8 +130,8 @@ function IssueView({
   onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
-  const chosen = useIssueView();
-  const view = chosen === "trash" ? "active" : chosen;
+  const list = useIssueList();
+  const address = { ...list.address, view: viewOf(list.address) };
   const [draft, setDraft] = useState<IssueDraft | null>(null);
   const [hasText, setHasText] = useState(false);
   const [hasComment, setHasComment] = useState(false);
@@ -141,10 +144,6 @@ function IssueView({
     };
   }, [isUnsaved, onDraft]);
   const autosave = draft?.autosave;
-  const unsaved = useMemo(
-    () => allOf(autosave ? [autosave, comments.all] : [comments.all]),
-    [autosave, comments],
-  );
   const reading = (
     <>
       <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{issue.title}</p>
@@ -160,16 +159,17 @@ function IssueView({
       workspace={workspace.name}
       trail={[
         { label: "Issues", to: issuesPath(workspace.id) },
-        { label: viewName[view], to: issuesPath(workspace.id, view) },
+        { label: viewName[address.view], to: issuesPath(workspace.id, address) },
       ]}
       actions={
         <>
           {draft ? <SaveStatus state={draft.state} /> : null}
-          <Actions issue={issue} view={view} save={autosave?.flush} />
+          <Actions issue={issue} list={list} address={address} save={autosave?.flush} />
         </>
       }
     >
-      <LeaveGuard draft={unsaved} />
+      <LeaveGuard draft={comments.all} />
+      <LeaveGuard draft={autosave} />
       <SeeNews issue={issue} />
       <IssueLayout
         text={
@@ -199,18 +199,20 @@ function IssueView({
 }
 
 function Actions({
-  issue: { number },
-  view,
+  issue,
+  list,
+  address,
   save,
 }: {
   issue: Issue;
-  view: View;
+  list: ShownIssues;
+  address: IssueAddress;
   /** Saves the text at once and tells whether that worked. Absent while nobody can write. */
   save: (() => Promise<boolean>) | undefined;
 }) {
   const { me, workspace } = useShell();
+  const { number, assignee } = issue;
   const navigate = useNavigate();
-  const { data } = useQuery(issuesQuery(workspace.id));
   const [isTrashing, setIsTrashing] = useState(false);
   const trash = useTrashIssue(workspace.id, number);
   const key = issueKey(workspace.issuePrefix, number);
@@ -222,7 +224,40 @@ function Actions({
       toast.error(`${key} stays here, because its text is not saved.`);
     }
   };
-  const place = data ? placeIn(view, data.issues, me.user.id, number) : null;
+  const place = list.groups ? placeIn(list.groups, number) : null;
+  const [start, setStart] = useState<IssueStart | null>(null);
+  const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
+  const { edit } = useEdits();
+  const add = () => {
+    setStart(startIn(VIEW_FILTER[viewOf(address)], me.user.id));
+  };
+  const go = (to: number | undefined) => {
+    if (to !== undefined) {
+      void navigate(issuePath(workspace.id, to, address));
+    }
+  };
+  useKeys({
+    c: add,
+    ...changeKeys((what) => {
+      setAsking({ what, issues: [issue] });
+    }),
+    i: () => {
+      if (assignee?.userId !== me.user.id) {
+        void edit([
+          {
+            issue,
+            input: { property: "assignee", from: assignee?.userId ?? null, to: me.user.id },
+          },
+        ]);
+      }
+    },
+    j: () => {
+      go(place?.next);
+    },
+    k: () => {
+      go(place?.previous);
+    },
+  });
   return (
     <>
       {place ? (
@@ -230,8 +265,20 @@ function Actions({
           <span className="text-sm text-muted-foreground tabular-nums max-sm:hidden">
             {place.position} of {place.count}
           </span>
-          <Neighbour label="Previous issue" icon={ChevronUp} number={place.previous} view={view} />
-          <Neighbour label="Next issue" icon={ChevronDown} number={place.next} view={view} />
+          <Neighbour
+            label="Previous issue"
+            shortcut="K"
+            icon={ChevronUp}
+            number={place.previous}
+            address={address}
+          />
+          <Neighbour
+            label="Next issue"
+            shortcut="J"
+            icon={ChevronDown}
+            number={place.next}
+            address={address}
+          />
         </>
       ) : null}
       <Button
@@ -239,11 +286,7 @@ function Actions({
         size="icon-sm"
         aria-label="Copy link"
         title="Copy link"
-        onClick={() => {
-          void navigator.clipboard
-            .writeText(location.origin + issuePath(workspace.id, number))
-            .then(() => toast.success("Link copied."));
-        }}
+        onClick={() => void copyLink(workspace.id, number)}
       >
         <Link2 aria-hidden />
       </Button>
@@ -254,6 +297,11 @@ function Actions({
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
+          <DropdownMenuItem onClick={add}>
+            <Plus />
+            New issue
+            <DropdownMenuShortcut aria-hidden>C</DropdownMenuShortcut>
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={() => void askToTrash()}>
             <Trash2 />
             Move to Trash
@@ -270,23 +318,47 @@ function Actions({
         mutation={trash}
         onDone={() => {
           toast.success(`${key} is in Trash.`);
-          void navigate(issuesPath(workspace.id, view), { replace: true });
+          void navigate(issuesPath(workspace.id, address), { replace: true });
         }}
       />
+      {start ? (
+        <NewIssueDialog
+          start={start}
+          labels={issue.labels}
+          pathOf={list.pathOf}
+          onClose={() => {
+            setStart(null);
+          }}
+        />
+      ) : null}
+      {asking ? (
+        <ChangeDialog
+          {...asking}
+          current={[issue]}
+          members={list.members}
+          labels={issue.labels}
+          onClose={() => {
+            setAsking(null);
+          }}
+          onEdit={(edits) => void edit(edits)}
+        />
+      ) : null}
     </>
   );
 }
 
 function Neighbour({
   label,
+  shortcut,
   icon: Icon,
   number,
-  view,
+  address,
 }: {
   label: string;
+  shortcut: string;
   icon: LucideIcon;
   number: number | undefined;
-  view: View;
+  address: IssueAddress;
 }) {
   const { workspace } = useShell();
   return number === undefined ? (
@@ -294,14 +366,15 @@ function Neighbour({
       <Icon aria-hidden />
     </Button>
   ) : (
-    <LinkButton
-      icon={Icon}
-      variant="ghost"
-      size="icon-sm"
-      title={label}
-      to={issuePath(workspace.id, number, view)}
-    >
-      <span className="sr-only">{label}</span>
-    </LinkButton>
+    <Hint label={label} shortcut={shortcut}>
+      <LinkButton
+        icon={Icon}
+        variant="ghost"
+        size="icon-sm"
+        to={issuePath(workspace.id, number, address)}
+      >
+        <span className="sr-only">{label}</span>
+      </LinkButton>
+    </Hint>
   );
 }

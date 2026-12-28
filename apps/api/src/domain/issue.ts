@@ -1,4 +1,4 @@
-import { day, isOpen, issuePriority, issueStatus, mentionedIn, uuid } from "@company/shared";
+import { day, isOpen, issuePriority, issueStatus, label, mentionedIn, uuid } from "@company/shared";
 import type { IssueActivity, IssueComment } from "@company/shared";
 import { z } from "zod";
 
@@ -20,6 +20,8 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("priority"), detail: change(issuePriority) }),
   z.object({ kind: z.literal("assignee"), detail: change(uuid.nullable()) }),
   z.object({ kind: z.literal("due"), detail: change(day.nullable()) }),
+  /** The label as it was then, because it can get another name or go. */
+  z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
   z.object({ kind: z.enum(["trashed", "restored"]), detail: z.object({}) }),
 ]);
@@ -69,6 +71,8 @@ function ofEvent(
     case "priority":
       return { kind, by, at, ...detail };
     case "due":
+      return { kind, by, at, ...detail };
+    case "label":
       return { kind, by, at, ...detail };
     default:
       return { kind, by, at };

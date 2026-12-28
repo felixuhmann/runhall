@@ -1,0 +1,297 @@
+import { describe, expect, it } from "vite-plus/test";
+import {
+  VIEW_FILTER,
+  arrange,
+  flat,
+  issueGroup,
+  issueLayout,
+  issueOrder,
+  issueFilter,
+  issueView,
+  matches,
+  namesIn,
+  noFilter,
+  positionBetween,
+  todayIn,
+} from "./issue-filter.ts";
+import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
+import { issuePriority, issueStatus } from "./issue-contracts.ts";
+import type { IssueSummary } from "./issue-contracts.ts";
+
+const [mira, zoe, bug, design] = [
+  "00000000-0000-4000-8000-000000000001",
+  "00000000-0000-4000-8000-000000000002",
+  "00000000-0000-4000-8000-00000000000a",
+  "00000000-0000-4000-8000-00000000000b",
+];
+const looker: Looker = { me: mira, today: "2027-01-06" };
+const namesOf = (issues: Array<IssueSummary>) =>
+  namesIn(
+    issues,
+    [
+      { userId: mira, name: "mira" },
+      { userId: zoe, name: "Zoe" },
+    ],
+    [
+      { id: bug, name: "Bug" },
+      { id: design, name: "Design" },
+    ],
+  );
+const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary => ({
+  id: `id-${number}`,
+  number,
+  title: `Issue ${number}`,
+  status: "todo",
+  priority: "none",
+  assignee: null,
+  dueOn: null,
+  labelIds: [],
+  position: null,
+  ...rest,
+});
+const arrangement = (rest: Partial<IssueArrangement> = {}): IssueArrangement => ({
+  filters: [],
+  group: "status",
+  order: "newest",
+  layout: "list",
+  ...rest,
+});
+const shape = (issues: Array<IssueSummary>, rest: Partial<IssueArrangement> = {}) =>
+  arrange(issues, arrangement(rest), looker, namesOf(issues)).map(
+    (group) => [group.key, group.issues.map(({ number }) => number)] as const,
+  );
+const found = (issues: Array<IssueSummary>, filter: Partial<IssueFilter>, given = looker) =>
+  issues.flatMap((each) => (matches(each, { ...noFilter, ...filter }, given) ? [each.number] : []));
+const on = (...days: Array<string>) =>
+  days.map((dueOn, index) => issue(days.length - index, { dueOn }));
+const days = (issues: Array<IssueSummary>, today: string, due: IssueFilter["due"]) =>
+  issues.flatMap((each) =>
+    matches(each, { ...noFilter, due }, { ...looker, today }) ? [each.dueOn] : [],
+  );
+const order = (issues: Array<IssueSummary>, by: IssueArrangement["order"]) =>
+  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues))).map(
+    ({ number }) => number,
+  );
+
+describe("a filter", () => {
+  const issues = [
+    issue(5, { priority: "high", assignee: { userId: mira, name: "Mira" }, labelIds: [bug] }),
+    issue(4, { priority: "high", assignee: { userId: zoe, name: "Zoe" } }),
+    issue(3, { priority: "low", assignee: { userId: mira, name: "Mira" } }),
+    issue(2, { priority: "urgent", labelIds: [bug, design] }),
+    issue(1, { status: "done" }),
+  ];
+
+  it("takes any value of a field, and needs every field", () => {
+    expect(found(issues, {})).toEqual([5, 4, 3, 2, 1]);
+    expect(found(issues, { priority: ["high", "urgent"] })).toEqual([5, 4, 2]);
+    expect(found(issues, { priority: ["high", "urgent"], assignee: ["me"] })).toEqual([5]);
+    expect(found(issues, { assignee: ["none", zoe] })).toEqual([4, 2, 1]);
+    expect(found(issues, { label: [design] })).toEqual([2]);
+    expect(found(issues, { label: ["none"], status: ["todo"] })).toEqual([4, 3]);
+  });
+
+  it("finds nothing for me when nobody looks", () => {
+    expect(found(issues, { assignee: ["me"] }, { ...looker, me: null })).toEqual([]);
+  });
+
+  it("is complete when it is stored, and keeps no word it does not know", () => {
+    expect(issueFilter.safeParse({ status: ["todo"] }).success).toBe(false);
+    expect(issueFilter.safeParse({ ...noFilter, status: ["waiting"] }).success).toBe(false);
+    expect(issueFilter.parse({ ...noFilter, label: [bug.toUpperCase()] }).label).toEqual([bug]);
+  });
+});
+
+describe("due", () => {
+  it.each([
+    ["a Monday", "2027-01-04"],
+    ["a Wednesday", "2027-01-06"],
+    ["a Sunday", "2027-01-10"],
+  ])("this week goes from Monday to Sunday, also on %s", (_, today) => {
+    const week = on("2027-01-03", "2027-01-04", "2027-01-10", "2027-01-11");
+    expect(days(week, today, ["week"])).toEqual(["2027-01-04", "2027-01-10"]);
+  });
+
+  it.each(["2026-12-28", "2027-01-01", "2027-01-03"])(
+    "this week goes over New Year on %s",
+    (today) => {
+      const week = on("2026-12-27", "2026-12-28", "2027-01-03", "2027-01-04");
+      expect(days(week, today, ["week"])).toEqual(["2026-12-28", "2027-01-03"]);
+    },
+  );
+
+  it("overdue is before today and still open", () => {
+    const issues = [
+      issue(4, { dueOn: "2027-01-06" }),
+      issue(3, { dueOn: "2027-01-05" }),
+      issue(2, { dueOn: "2027-01-05", status: "done" }),
+      issue(1),
+    ];
+    expect(found(issues, { due: ["overdue"] })).toEqual([3]);
+    expect(found(issues, { due: ["overdue", "none"] })).toEqual([3, 1]);
+    expect(found(issues, { due: ["week"] })).toEqual([4, 3]);
+  });
+
+  it("goes by the day in the time zone of the workspace", () => {
+    const now = new Date("2026-12-31T23:30:00Z");
+    expect(todayIn("UTC", now)).toBe("2026-12-31");
+    expect(todayIn("Europe/Vienna", now)).toBe("2027-01-01");
+    expect(todayIn("America/Los_Angeles", now)).toBe("2026-12-31");
+    // The night when clocks go forward.
+    expect(todayIn("Europe/Vienna", new Date("2027-03-28T00:59:00Z"))).toBe("2027-03-28");
+  });
+});
+
+describe("groups", () => {
+  it("follow the status, from review in a list and from left to right on a board", () => {
+    const issues = [
+      issue(4, { status: "in_review" }),
+      issue(3, { status: "done" }),
+      issue(2),
+      issue(1, { status: "in_progress" }),
+    ];
+    const filters = [VIEW_FILTER.active];
+    expect(shape(issues, { filters })).toEqual([
+      ["in_review", [4]],
+      ["in_progress", [1]],
+      ["todo", [2]],
+    ]);
+    expect(shape(issues.slice(0, 1), { filters, layout: "board" })).toEqual([
+      ["todo", []],
+      ["in_progress", []],
+      ["in_review", [4]],
+    ]);
+    const both = [...filters, { ...noFilter, status: ["todo" as const, "done" as const] }];
+    expect(shape(issues, { filters: both, layout: "board" })).toEqual([["todo", [2]]]);
+  });
+
+  it("follow the priority, with every column on a board", () => {
+    const issues = [issue(3), issue(2, { priority: "low" }), issue(1, { priority: "urgent" })];
+    expect(shape(issues, { group: "priority" })).toEqual([
+      ["urgent", [1]],
+      ["low", [2]],
+      ["none", [3]],
+    ]);
+    expect(shape(issues, { group: "priority", layout: "board" }).map(([key]) => key)).toEqual([
+      "urgent",
+      "high",
+      "medium",
+      "low",
+      "none",
+    ]);
+  });
+
+  it("sort people and labels by name and tell equal names apart, with none at the end", () => {
+    const issues = [
+      issue(6),
+      issue(5, { assignee: { userId: zoe, name: "An old name" }, labelIds: [bug, design] }),
+      issue(4, { assignee: { userId: "left too", name: "Nora" } }),
+      issue(3, { assignee: { userId: "left", name: "Nora" }, labelIds: [design] }),
+      issue(2, { assignee: { userId: mira, name: "Mira" } }),
+    ];
+    expect(shape(issues, { group: "assignee" })).toEqual([
+      [mira, [2]],
+      ["left", [3]],
+      ["left too", [4]],
+      [zoe, [5]],
+      ["none", [6]],
+    ]);
+    const called = (group: IssueArrangement["group"]) =>
+      arrange(issues, arrangement({ group }), looker, namesOf(issues)).map(({ name }) => name);
+    expect(called("assignee")).toEqual(["mira", "Nora", "Nora", "Zoe", null]);
+    expect(called("label")).toEqual(["Bug", "Design", null]);
+    expect(called("status")).toEqual([null]);
+    const byLabel = arrangement({ group: "label" });
+    expect(shape(issues, { group: "label" })).toEqual([
+      [bug, [5]],
+      [design, [5, 3]],
+      ["none", [6, 4, 2]],
+    ]);
+    expect(
+      flat(arrange(issues, byLabel, looker, namesOf(issues))).map(({ number }) => number),
+    ).toEqual([5, 3, 6, 4, 2]);
+  });
+});
+
+const pick = <Value>(values: ReadonlyArray<Value>, at: number) => values[at % values.length]!;
+
+it("shows the same issues in every grouping, order and layout", () => {
+  const issues = Array.from({ length: 200 }, (_, index) =>
+    issue(200 - index, {
+      status: pick(issueStatus.options, index),
+      priority: pick(issuePriority.options, index * 3 + 1),
+      assignee: pick([null, { userId: mira, name: "Mira" }, { userId: zoe, name: "Zoe" }], index),
+      labelIds: pick([[], [bug], [design], [bug, design]], index),
+      dueOn: pick([null, "2027-01-05", "2027-01-09"], index),
+      position: pick([null, "5", "4"], index),
+    }),
+  );
+  const filter = { ...noFilter, priority: ["high" as const, "none" as const] };
+  const names = namesOf(issues);
+  for (const view of issueView.options) {
+    const filters = [VIEW_FILTER[view], filter];
+    const expected = issues
+      .filter((each) => filters.every((one) => matches(each, one, looker)))
+      .map(({ id }) => id);
+    expect(expected.length).toBeGreaterThan(0);
+    for (const group of issueGroup.options) {
+      for (const order of issueOrder.options) {
+        for (const layout of issueLayout.options) {
+          const groups = arrange(issues, { filters, group, order, layout }, looker, names);
+          const shown = flat(groups).map(({ id }) => id);
+          expect(shown).toHaveLength(expected.length);
+          expect(new Set(shown)).toEqual(new Set(expected));
+        }
+      }
+    }
+  }
+});
+
+describe("an order", () => {
+  it("goes by priority, by the newest or by the due day, which can be missing", () => {
+    const issues = [
+      issue(1, { priority: "low", dueOn: "2027-02-01" }),
+      issue(2, { priority: "urgent" }),
+      issue(3, { priority: "low", dueOn: "2027-01-05" }),
+      issue(4, { dueOn: "2027-02-01" }),
+    ];
+    expect(order(issues, "priority")).toEqual([2, 3, 1, 4]);
+    expect(order(issues, "newest")).toEqual([4, 3, 2, 1]);
+    expect(order(issues, "due")).toEqual([3, 4, 1, 2]);
+    expect(order(issues, "manual")).toEqual([4, 3, 2, 1]);
+  });
+
+  it("by hand has room between two issues with the same position", () => {
+    const [top, bottom] = [issue(5000), issue(4999)];
+    const position = positionBetween(top, bottom);
+    const [four, three] = [issue(4, { position }), issue(3, { position })];
+    expect(order([top, bottom, four, three], "manual")).toEqual([5000, 4, 3, 4999]);
+    const one = issue(1, { position: positionBetween(four, three) });
+    expect(order([top, bottom, four, three, one], "manual")).toEqual([5000, 4, 1, 3, 4999]);
+  });
+
+  it("by hand takes no more digits than it needs", () => {
+    const [low, high] = [issue(1, { position: "1" }), issue(2, { position: "2" })];
+    expect(positionBetween(low, high)).toHaveLength(2);
+    expect(
+      order([high, low, issue(3, { position: positionBetween(low, high) })], "manual"),
+    ).toEqual([1, 3, 2]);
+  });
+
+  it.each([
+    ["to the top", () => 0],
+    ["to the bottom", (count: number) => count],
+    ["into the gap below the first", () => 1],
+    ["into the gap above the last", (count: number) => count - 1],
+  ])("by hand holds 2,000 moves %s", (_, placeAmong) => {
+    const numbers = Array.from({ length: 2002 }, (__, index) => index + 1);
+    let shown = [issue(2_147_483_647), issue(2002)];
+    for (const number of numbers.slice(0, 2000)) {
+      const at = placeAmong(shown.length);
+      const position = positionBetween(shown[at - 1], shown[at]);
+      shown = shown.toSpliced(at, 0, issue(number, { position }));
+    }
+    const expected = shown.map(({ number }) => number);
+    expect(order(shown.toReversed(), "manual")).toEqual(expected);
+  });
+});

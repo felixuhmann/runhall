@@ -1,0 +1,133 @@
+import { randomUUID } from "node:crypto";
+import { expect } from "@playwright/test";
+import type { Locator } from "@playwright/test";
+import { endpoints, issuePriority } from "../packages/shared/src/index.ts";
+import { addIssue, callApi, test, workspaceIn } from "./person.ts";
+
+const ISSUES = 5000;
+const AT_ONCE = 20;
+const ROUNDS = 20;
+const STATUSES = ["in_review", "in_progress", "todo", "backlog", "done"] as const;
+const EACH = ISSUES / STATUSES.length;
+
+declare global {
+  interface Window {
+    firstRow: Promise<number>;
+  }
+}
+
+/** Presses something and tells how long it took until the first group on the screen says `count`. */
+const press = (target: Locator, layout: "List" | "Board", count: number) =>
+  target.evaluate(
+    (element: HTMLElement, wanted) =>
+      new Promise<number>((resolve) => {
+        const start = performance.now();
+        element.click();
+        const look = () => {
+          const pressed = document.querySelector("[aria-label=Layout] [aria-pressed=true]");
+          const group = document.querySelector("[data-group]");
+          if (
+            pressed?.textContent === wanted.layout &&
+            group?.querySelector("h2 + span")?.textContent === String(wanted.count) &&
+            group.querySelector("[data-issue]")
+          ) {
+            // The next task after a frame runs once that frame is painted.
+            setTimeout(() => {
+              resolve(performance.now() - start);
+            });
+          } else {
+            requestAnimationFrame(look);
+          }
+        };
+        requestAnimationFrame(look);
+      }),
+    { layout, count },
+  );
+
+test("5,000 issues open, change their layout and are filtered in time", async ({
+  solo: { page, workspace },
+}) => {
+  test.setTimeout(600_000);
+  const workspaceId = workspaceIn(workspace);
+  const { user } = await callApi(page, endpoints.me, {}, null);
+  const labels = await Promise.all(
+    ["Bug", "Feature", "Design"].map((name) =>
+      callApi(page, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name }),
+    ),
+  );
+  const numbers = Array.from({ length: ISSUES }, (_, index) => index).values();
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      for (const index of numbers) {
+        const label = labels[index % 4];
+        const status = STATUSES[index % STATUSES.length] ?? "todo";
+        const priority = issuePriority.options[Math.floor(index / STATUSES.length) % 5] ?? "none";
+        await addIssue(page, workspace, {
+          title: `Issue ${index} of many, with a title as long as they usually are`,
+          status,
+          priority,
+          assigneeId: index % 2 ? user.id : null,
+          labelIds: label ? [label.id] : [],
+        });
+      }
+    }),
+  );
+
+  await page.addInitScript(() => {
+    window.firstRow = new Promise((resolve) => {
+      const look = () => {
+        if (document.querySelector("[data-issue]")) {
+          setTimeout(() => {
+            resolve(performance.now());
+          });
+        } else {
+          requestAnimationFrame(look);
+        }
+      };
+      look();
+    });
+  });
+  const times = { open: [], layout: [], filter: [] } as Record<
+    "open" | "layout" | "filter",
+    Array<number>
+  >;
+  const layout = (name: string) => page.getByRole("button", { name, exact: true });
+  const measure = async () => {
+    await page.goto(`${workspace}/issues?view=all`);
+    const open = await page.evaluate(() => window.firstRow);
+    await expect(page.locator("[data-group] h2 + span").first()).toHaveText(String(EACH));
+    const change = [
+      await press(layout("Board"), "Board", EACH),
+      await press(layout("List"), "List", EACH),
+    ];
+    await layout("Filter").click();
+    await page.getByRole("menuitem", { name: "Priority" }).click();
+    const filter = [
+      await press(page.getByRole("menuitemcheckbox", { name: "High" }), "List", EACH / 5),
+    ];
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    filter.push(await press(layout("Remove filter Priority"), "List", EACH));
+    return { open, layout: Math.max(...change), filter: Math.max(...filter) };
+  };
+  // Fills the caches.
+  await measure();
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const taken = await measure();
+    times.open.push(taken.open);
+    times.layout.push(taken.layout);
+    times.filter.push(taken.filter);
+  }
+  const sorted = Object.fromEntries(
+    Object.entries(times).map(([name, all]) => [
+      name,
+      all.map(Math.round).toSorted((one, other) => one - other),
+    ]),
+  );
+  // The numbers are what this test is for, also when it passes.
+  // oxlint-disable-next-line no-console
+  console.log(JSON.stringify(sorted));
+  expect(sorted.open?.[ROUNDS - 2]).toBeLessThanOrEqual(1500);
+  expect(sorted.layout?.[ROUNDS - 2]).toBeLessThanOrEqual(500);
+  expect(sorted.filter?.[ROUNDS - 2]).toBeLessThanOrEqual(500);
+});

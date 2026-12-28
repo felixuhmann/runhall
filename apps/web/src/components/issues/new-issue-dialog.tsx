@@ -1,5 +1,5 @@
 import { createIssueInput, endpoints, issueKey } from "@company/shared";
-import type { CreateIssueInput, Issue } from "@company/shared";
+import type { CreateIssueInput, Issue, Label as IssueLabel } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
+import { LabelPicker } from "@/components/issues/labels";
 import {
   AssigneePicker,
   DuePicker,
@@ -27,29 +28,26 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { call, codeOf } from "@/lib/api";
-import { fits, issuePath } from "@/lib/issues";
-import type { View } from "@/lib/issues";
-import { askToLeave, formDraft } from "@/lib/leaving";
+import type { IssueStart } from "@/lib/issues";
+import { askToClose, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
-/** What a list already knows about an issue that is added in it. */
-export type IssueStart = Pick<CreateIssueInput, "status" | "assigneeId">;
-
 interface Props {
   start: IssueStart;
-  /** The list it is added in. */
-  view: View;
+  labels: Array<IssueLabel>;
+  /** Where the new issue opens. */
+  pathOf: (made: Issue) => string;
   onClose: () => void;
 }
 
-export function NewIssueDialog({ start, view, onClose }: Props) {
+export function NewIssueDialog({ onClose, ...rest }: Props) {
   return (
     <Dialog
       open
       onOpenChange={() => {
-        askToLeave(onClose);
+        askToClose(onClose);
       }}
     >
       <DialogContent className="max-h-svh overflow-y-auto sm:max-w-2xl">
@@ -59,7 +57,7 @@ export function NewIssueDialog({ start, view, onClose }: Props) {
             It gets the next number. Everyone in this workspace sees it.
           </DialogDescription>
         </DialogHeader>
-        <NewIssueForm start={start} view={view} onClose={onClose} />
+        <NewIssueForm onClose={onClose} {...rest} />
       </DialogContent>
     </Dialog>
   );
@@ -74,19 +72,22 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   made.status === sent.status &&
   made.priority === sent.priority &&
   (made.assignee?.userId ?? null) === sent.assigneeId &&
-  made.dueOn === sent.dueOn;
+  made.dueOn === sent.dueOn &&
+  made.labelIds.length === sent.labelIds.length &&
+  made.labelIds.every((id) => sent.labelIds.includes(id));
 
-function NewIssueForm({ start, view, onClose }: Props) {
-  const { me, workspace } = useShell();
+function NewIssueForm({ start, labels, pathOf, onClose }: Props) {
+  const { workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
   const [id, setId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState(empty);
   const [chosen, setChosen] = useState<Omit<CreateIssueInput, "id" | "title" | "body">>({
     ...start,
-    priority: "none",
     dueOn: null,
   });
+  // Someone can delete a label while this is open.
+  const labelIds = chosen.labelIds.filter((label) => labels.some((known) => known.id === label));
   const [isAnother, setIsAnother] = useState(false);
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
   const titleBox = useRef<HTMLInputElement>(null);
@@ -108,11 +109,7 @@ function NewIssueForm({ start, view, onClose }: Props) {
       });
       return;
     }
-    const path = issuePath(
-      workspace.id,
-      made.number,
-      fits(view, made, me.user.id) ? view : undefined,
-    );
+    const path = pathOf(made);
     toast.success(`${key} created`, {
       action: {
         label: "Open",
@@ -128,7 +125,7 @@ function NewIssueForm({ start, view, onClose }: Props) {
     }
   };
   const submit = () => {
-    const input = createIssueInput.safeParse({ id, ...text, ...chosen });
+    const input = createIssueInput.safeParse({ id, ...text, ...chosen, labelIds });
     if (!input.success) {
       const [issue] = input.error.issues;
       setProblem(
@@ -214,6 +211,13 @@ function NewIssueForm({ start, view, onClose }: Props) {
           value={chosen.dueOn}
           onChange={(dueOn) => {
             setChosen({ ...chosen, dueOn });
+          }}
+        />
+        <LabelPicker
+          labels={labels}
+          value={labelIds}
+          onChange={(next) => {
+            setChosen({ ...chosen, labelIds: next });
           }}
         />
       </fieldset>
