@@ -30,6 +30,10 @@ Agents get computers of their own once you have built their image with `pnpm run
 
 `test:computer` builds the image of [an agent’s computer](docs/architecture/agents.md#the-computer) from `packages/computer`, starts containers of it and removes them again. Database and browser tests recreate their own databases, named `runhall_test…`, and leave your data alone. Browser tests need Chromium once, with `pnpm exec playwright install chromium`. On a public server, sign up before anyone else can reach it. An installation outside this setup runs the API, `apps/api/src/index.ts`, and at least one worker, `apps/api/src/worker.ts`, with the same environment. More workers share the questions and tasks, and one that stops hands its work to another. With computers for agents they all run on [one machine](#host-computers). It needs the variables in [.env.example](.env.example), including a mail server and the folder of the model for search. `node scripts/search-model.mjs <folder>` fetches that one. PostgreSQL needs the extensions pgvector and pg_trgm, tested with 1.0.0 as in `compose.yaml`. The API and each worker take about 600 MB of memory.
 
+## Connect your own computer
+
+Open **Your devices** behind your picture and run the command that it shows on a computer with macOS or Linux and Node 22 or newer. Then open the link and enter the code. No agent works there yet, which is the next step of the [plan](docs/architecture/devices.md). `pnpm run dev` builds the [runner](docs/architecture/README.md#your-devices) by itself. Another installation needs `pnpm run build` before the API starts, and again after an update. Its `BASE_URL` has to start with `https://`, unless it is on a private network. A proxy in front of it has to pass WebSockets and the `Authorization` header below `/api`.
+
 ## Host computers
 
 Set `DOCKER_SOCKET` and `COMPUTER_IMAGE` for the API and every worker. All of them and Docker must run on one machine, because they reach a computer on a port of 127.0.0.1. After a new image, each computer gets a new container the next time it wakes up and keeps its home folder. Software outside of it is gone until `~/setup.sh` installs it again.

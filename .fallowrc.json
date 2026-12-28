@@ -25,6 +25,10 @@
         "publicFiles": ["packages/computer/src/contract.ts"]
       },
       {
+        "name": "runner",
+        "patterns": ["apps/runner/**"]
+      },
+      {
         "name": "entries",
         "patterns": ["apps/api/src/index.ts", "apps/api/src/worker.ts"]
       },
@@ -83,6 +87,10 @@
         "allow": ["computer"]
       },
       {
+        "from": "runner",
+        "allow": ["runner", "shared"]
+      },
+      {
         "from": "entries",
         "allow": ["entries", "controllers", "infra"]
       },
@@ -115,6 +123,7 @@
         "allow": [
           "api-tests",
           "computer",
+          "runner",
           "scripted-models",
           "controllers",
           "infra",

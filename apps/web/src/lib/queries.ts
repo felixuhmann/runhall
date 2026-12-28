@@ -95,6 +95,21 @@ export const ownUsageQuery = (workspaceId: string, month: string | null) =>
     placeholderData: keepPreviousData,
   });
 
+/** The caller’s own. They go offline without telling anyone, so an open list keeps asking. */
+export const devicesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "devices"],
+    queryFn: ({ signal }) => call(endpoints.devices, { workspaceId }, null, signal),
+    refetchInterval: 3000,
+  });
+
+/** A computer that asks to be connected. */
+export const deviceRequestQuery = (requestId: string) =>
+  queryOptions({
+    queryKey: ["device-request", requestId],
+    queryFn: ({ signal }) => call(endpoints.deviceRequest, { requestId }, null, signal),
+  });
+
 /** Every page this person can read. */
 export const pagesQuery = (workspaceId: string) =>
   queryOptions({

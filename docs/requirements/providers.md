@@ -73,11 +73,11 @@ As a founder, I want the option to pay for hosting without changing how my compa
 
 Draft · First · [Source](../meetings/2026-12-24/decisions.md#model)
 
-As a member, I want to pair a computer with one workspace so I can run agents on that device from the web app.
+As a member, I want to connect a computer to one workspace so I can run agents on that device from the web app.
 
-1. A short-lived pairing code identifies the initiating account and workspace. Confirm the device and workspace in the companion. Expired and previously used codes cannot authorize a pairing.
-2. Show availability, eligible providers, access and billing for each environment. Pairing alone imports no files, credentials or other workspace data. Pair the same device separately in each workspace.
-3. I can disconnect just that pairing. The device stops accepting work for that workspace. Other pairings and shared workers continue independently.
+1. My computer shows a link and a short code. I sign in, choose the workspace, enter the code and allow the computer that the page names. The code only confirms the computer and is never in the link. After ten minutes, after use and after five wrong tries, the link and the code connect nothing.
+2. Only I see my devices. Show availability, eligible providers, access and billing for each one. Connecting alone imports no files, credentials or other workspace data. Connect the same device separately in each workspace.
+3. I can disconnect just that device from that workspace. It stops accepting work, and its runner removes itself, at the latest when the computer is on again. The same happens when I leave the workspace. Other devices and shared workers continue independently.
 
 ## MODEL-7 Choose where an agent runs
 

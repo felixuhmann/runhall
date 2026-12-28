@@ -4,6 +4,7 @@ import type {
   BudgetUsedUp,
   ComputerProblem,
   Conversation,
+  Device,
   DraftProblem,
   ModelFailure,
   Page,
@@ -13,7 +14,16 @@ import type {
   WakeProblem,
   Workspace,
 } from "@company/shared";
-import { agentsOf, codeOf, detailOf, peopleOf, providerOf, reasonOf, requestsOf } from "./api.ts";
+import {
+  agentsOf,
+  codeOf,
+  detailOf,
+  peopleOf,
+  providerOf,
+  reasonOf,
+  requestsOf,
+  triesLeftIn,
+} from "./api.ts";
 
 const usedUp = (reason: BudgetUsedUp) =>
   reason.kind === "budget_used_up"
@@ -79,6 +89,8 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   recording_gone: "The computer has already forgotten this recording. Show the task again.",
   nothing_recorded:
     "Nothing was recorded, because you did nothing on a page. Show the task in the browser.",
+  wrong_code: "This is not the code that the computer shows.",
+  too_many_requests: "Too many attempts. Wait a minute and try again.",
 };
 
 export const wakeProblems: Record<WakeProblem, string> = {
@@ -113,7 +125,6 @@ const reasons = new Map<string, string>([
   ...Object.entries(problems),
   ["INVALID_EMAIL_OR_PASSWORD", "The email or password is wrong."],
   ["EMAIL_NOT_VERIFIED", "Confirm your email address first."],
-  ["too_many_requests", "Too many attempts. Wait a minute and try again."],
 ]);
 
 export function explain(error: unknown): string {
@@ -132,6 +143,10 @@ export function explain(error: unknown): string {
   const provider = providerOf(error);
   if (provider !== undefined) {
     return usedUp({ kind: "budget_used_up", provider });
+  }
+  const triesLeft = triesLeftIn(error);
+  if (triesLeft !== undefined) {
+    return `${problems.wrong_code} You have ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`;
   }
   const detail = codeOf(error) === "skill_refused" ? detailOf(error) : undefined;
   if (detail) {
@@ -239,6 +254,8 @@ export const roleAccess: Record<Role, string> = {
   admin: "Manages people and settings.",
   member: "Works in this workspace. Cannot change people or settings.",
 };
+
+export const platformName: Record<Device["platform"], string> = { macos: "macOS", linux: "Linux" };
 
 const sizes = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"].map(
   (unit) =>

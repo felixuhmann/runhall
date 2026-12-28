@@ -117,7 +117,7 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
               <AccountMenu
                 me={me}
                 trigger={<button type="button" className={railItemClass} />}
-                usagePath={`${base}/settings/usage`}
+                settingsPath={`${base}/settings`}
                 isCompact
               />
             }

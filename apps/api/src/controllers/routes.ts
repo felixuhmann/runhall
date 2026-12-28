@@ -1,7 +1,15 @@
 import { upgradeWebSocket } from "@hono/node-server";
 import { WebSocket } from "ws";
 import { desktopFor, relay, screenFor } from "../services/desktop.ts";
-import { endpoints, FILE_NAME_HEADER, uuid } from "@company/shared";
+import {
+  DEVICE_HEADER,
+  DEVICE_REQUEST_MINUTES,
+  endpoints,
+  FILE_NAME_HEADER,
+  RUNNER_PATH,
+  RUNNER_VERSION_HEADER,
+  uuid,
+} from "@company/shared";
 import type { PathParam } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -45,6 +53,18 @@ import { changeAccount } from "../services/tool-accounts.ts";
 import { callbackPath } from "../services/tool-oauth.ts";
 import { readCommand, stopCommand } from "../services/computer-commands.ts";
 import { readComputer, resetComputer, wakeComputer } from "../services/computers.ts";
+import type { deviceSockets } from "../services/device-sockets.ts";
+import {
+  allowDevice,
+  deviceOf,
+  disconnectDevice,
+  listDevices,
+  readDeviceRequest,
+  readDeviceState,
+  refuseDevice,
+  requestDevice,
+} from "../services/devices.ts";
+import type { RunnerFiles } from "../services/devices.ts";
 import { logFailure } from "../services/failure-log.ts";
 import {
   createComment,
@@ -234,19 +254,34 @@ function decodeName(header: string | undefined): string {
   }
 }
 
+/** Instead of a session. It never stands in an address, which servers write into their logs. */
+function deviceKey(c: Context<AppEnv>): string {
+  const [, key] = /^Bearer (\S+)$/u.exec(c.req.header("authorization") ?? "") ?? [];
+  if (!key) {
+    throw new Problem("unauthenticated");
+  }
+  return key;
+}
+
 interface Guards {
   authenticate: MiddlewareHandler<AppEnv>;
   /** For streams, which outlive the check at their start. */
   isSignedIn: (c: Context<AppEnv>) => Promise<boolean>;
-  /** Caps the emails one person can send to others. Counts are kept in this process. */
-  limitEmails: boolean;
+  /**
+   * Caps the emails one person can send to others, and the computers that one address can ask to
+   * connect. Counts are kept in this process.
+   */
+  rateLimit: boolean;
+  clientAddress: (c: Context<AppEnv>) => string;
+  runner: RunnerFiles;
+  sockets: ReturnType<typeof deviceSockets>;
   closing: AbortSignal;
 }
 
 export function registerRoutes(
   app: Hono<AppEnv>,
   runtime: Runtime,
-  { authenticate, isSignedIn, limitEmails, closing }: Guards,
+  { authenticate, isSignedIn, rateLimit, clientAddress, runner, sockets, closing }: Guards,
 ) {
   function open<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
@@ -328,7 +363,7 @@ export function registerRoutes(
       windowMs: 60 * 60 * 1000,
       limit,
       keyGenerator: keyOf,
-      skip: () => !limitEmails,
+      skip: () => !rateLimit,
       skipFailedRequests: true,
       handler: () => {
         throw new Problem("too_many_emails");
@@ -753,6 +788,59 @@ export function registerRoutes(
   );
   signedIn(endpoints.setBudget, (actor, { input, params }) =>
     setBudget(runtime, actor, params, input.budget),
+  );
+
+  app.use(
+    endpoints.requestDevice.path,
+    rateLimiter<AppEnv>({
+      windowMs: DEVICE_REQUEST_MINUTES * 60 * 1000,
+      limit: 10,
+      keyGenerator: clientAddress,
+      skip: () => !rateLimit,
+      handler: () => {
+        throw new Problem("too_many_requests");
+      },
+    }),
+  );
+  open(endpoints.requestDevice, ({ input }) => requestDevice(runtime, input));
+  signedIn(endpoints.deviceRequest, (_, { params }) =>
+    readDeviceRequest(runtime, params.requestId),
+  );
+  signedIn(endpoints.refuseDevice, (_, { params }) => refuseDevice(runtime, params.requestId));
+  signedIn(endpoints.allowDevice, (actor, { input, params }) =>
+    allowDevice(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.devices, (actor, { params }) =>
+    listDevices(runtime, actor, params.workspaceId, runner.version),
+  );
+  signedIn(endpoints.disconnectDevice, (actor, { params }) =>
+    disconnectDevice(runtime, actor, params),
+  );
+  app.get(endpoints.deviceState.path, async (c) =>
+    c.json(await readDeviceState(runtime, deviceKey(c))),
+  );
+  app.get(endpoints.deviceConnection.path, async (c, next) => {
+    const device = await deviceOf(runtime, deviceKey(c));
+    if (!device) {
+      c.header(DEVICE_HEADER, "gone");
+      throw new Problem("unauthenticated");
+    }
+    if (c.req.header(RUNNER_VERSION_HEADER) !== runner.version) {
+      return c.body(null, 426, { [RUNNER_VERSION_HEADER]: runner.version });
+    }
+    return upgradeWebSocket(() => ({
+      onOpen: (_, socket) => {
+        void sockets.hold(device, z.instanceof(WebSocket).parse(socket.raw));
+      },
+    }))(c, next);
+  });
+  // Whatever version someone asks for, there is only the current one.
+  app.get(`${RUNNER_PATH}/:file`, (c) =>
+    c.body(c.req.param("file").endsWith(".tgz") ? runner.package : runner.program, 200, {
+      "content-type": "application/octet-stream",
+      "x-content-type-options": "nosniff",
+      "cache-control": "no-store",
+    }),
   );
 
   open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));

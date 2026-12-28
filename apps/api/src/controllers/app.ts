@@ -7,6 +7,8 @@ import type { ProblemCode } from "@company/shared";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { CLIENT_ADDRESS_HEADER } from "../services/auth.ts";
+import { deviceSockets } from "../services/device-sockets.ts";
+import type { RunnerFiles } from "../services/devices.ts";
 import { Problem } from "../services/problem.ts";
 import { purgeHourly } from "../services/purge.ts";
 import { closeRuntime, createRuntime } from "../services/runtime.ts";
@@ -22,6 +24,7 @@ export interface AppEnv {
 export interface AppOptions extends RuntimeOptions {
   /** The header a trusted proxy sets to the client's address. Leave it out without a proxy. */
   clientIpHeader?: string | undefined;
+  runner: RunnerFiles;
 }
 
 /** Fits the longest page a browser can send, with three bytes for each character. */
@@ -41,7 +44,7 @@ const limitTo = (maxSize: number, code: ProblemCode) =>
 const limitBody = limitTo(MAX_BODY, "invalid");
 const limitFile = limitTo(FILE_SIZE_LIMIT, "file_too_large");
 
-export function createApp({ clientIpHeader, ...options }: AppOptions) {
+export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
   const runtime = createRuntime(options);
   const app = new Hono<AppEnv>();
   app.onError(onError);
@@ -92,6 +95,7 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
   });
 
   const streams = new AbortController();
+  const sockets = deviceSockets(runtime);
   registerRoutes(app, runtime, {
     authenticate,
     isSignedIn: async (c) => {
@@ -101,16 +105,23 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
       });
       return session !== null;
     },
-    limitEmails: options.rateLimit,
+    rateLimit: options.rateLimit,
+    clientAddress: (c) => clientAddress(c) ?? "",
+    runner,
+    sockets,
     closing: streams.signal,
   });
   return {
     app,
-    /** Lets the server close. Browsers connect again on their own. */
+    /** Lets the server close. Browsers and computers connect again on their own. */
     endStreams: () => {
       streams.abort();
+      void sockets.stop();
     },
     startJobs: () => purgeHourly(runtime.database),
-    close: () => closeRuntime(runtime),
+    close: async () => {
+      await sockets.stop();
+      await closeRuntime(runtime);
+    },
   };
 }
