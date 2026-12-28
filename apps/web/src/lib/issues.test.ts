@@ -37,6 +37,7 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   status: "todo",
   priority: "none",
   assignee: null,
+  agentId: null,
   dueOn: null,
   parent: null,
   pointsTo: [],
@@ -61,6 +62,7 @@ const answer = (rest: Partial<IssueList>): IssueList => ({
   issues: [],
   gone: [],
   labels: [],
+  agents: [],
   ...rest,
 });
 
@@ -164,6 +166,8 @@ describe("a view", () => {
     expect(within("assignee", "none")).toMatchObject({ assigneeId: null });
     expect(within("label", "bug")).toMatchObject({ labelIds: ["bug"], assigneeId: "mira" });
     expect(within("label", "none")).toMatchObject({ labelIds: [] });
+    // Nobody gives an issue to an agent in passing.
+    expect(within("agent", "cleo")).toEqual(startIn(VIEW_FILTER.mine, "mira"));
   });
 
   it("counts what someone leaves behind", () => {
@@ -195,6 +199,10 @@ it("says what a property was, if it was anything", () => {
     { userId: "ana", name: "Ana" },
     { userId: "sam", name: "Sam" },
   ];
+  const [cleo, scout] = [
+    { id: "cleo", name: "Cleo" },
+    { id: "scout", name: "Scout" },
+  ];
   const now = new Date().getFullYear();
   const lines = [
     { ...line("Mira"), kind: "status" as const, from: "todo" as const, to: "done" as const },
@@ -203,6 +211,9 @@ it("says what a property was, if it was anything", () => {
     { ...line("Mira"), kind: "priority" as const, from: "medium" as const, to: "none" as const },
     { ...line("Mira"), kind: "assignee" as const, from: null, to: ana },
     { ...line("Mira"), kind: "assignee" as const, from: ana, to: sam },
+    { ...line("Mira"), kind: "agent" as const, from: null, to: cleo },
+    { ...line("Mira"), kind: "agent" as const, from: cleo, to: scout },
+    { ...line("Mira"), kind: "agent" as const, from: scout, to: null },
     { ...line("Mira"), kind: "due" as const, from: null, to: `${now}-01-05` },
     { ...line("Mira"), kind: "due" as const, from: `${now}-01-05`, to: `${now}-02-07` },
     { ...line("Mira"), kind: "due" as const, from: "2020-03-19", to: null },
@@ -224,6 +235,9 @@ it("says what a property was, if it was anything", () => {
     "Mira removed the priority Medium",
     "Mira assigned it to Ana",
     "Mira changed the assignee from Ana to Sam",
+    "Mira gave it to Cleo",
+    "Mira changed the agent from Cleo to Scout",
+    "Mira took it from Scout",
     "Mira set the due day to 5 January",
     "Mira changed the due day from 5 January to 7 February",
     "Mira removed the due day of 19 Mar 2020",
@@ -307,6 +321,17 @@ describe("a change that is refused", () => {
     expect(
       describeRefusal(refusal("invalid"), { property: "label", from: null, to: "bug" }, [], "FOR"),
     ).toBe("Someone deleted this label. Your change was not saved.");
+    expect(
+      describeRefusal(refusal("invalid"), { property: "agent", from: null, to: "cleo" }, [], "FOR"),
+    ).toBe("You can’t use this agent any more. Your change was not saved.");
+    expect(
+      describeRefusal(
+        refusal("model_removed"),
+        { property: "agent", from: null, to: "cleo" },
+        [],
+        "FOR",
+      ),
+    ).toContain("has no model to work with");
   });
 
   it("names what a relation or a parent met", () => {
@@ -367,6 +392,7 @@ describe("the address of a list", () => {
       status: ["todo", "done"],
       priority: ["high"],
       assignee: ["me", uuid],
+      agent: [uuid],
       label: [uuid, "none"],
       due: ["overdue"],
       group: "assignee",
@@ -375,7 +401,7 @@ describe("the address of a list", () => {
     };
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(
-      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&label=${uuid},none&due=overdue&group=assignee&order=manual&layout=board`,
+      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&agent=${uuid}&label=${uuid},none&due=overdue&group=assignee&order=manual&layout=board`,
     );
     expect(opened(path)).toEqual(shown);
   });
@@ -393,7 +419,14 @@ describe("the address of a list", () => {
 
   it("knows whether someone filters", () => {
     expect(hasFilter(opened("/x?view=mine&group=label&order=due&layout=board"))).toBe(false);
-    for (const field of ["status=todo", "priority=low", "assignee=me", "label=none", "due=week"]) {
+    for (const field of [
+      "status=todo",
+      "priority=low",
+      "assignee=me",
+      "agent=none",
+      "label=none",
+      "due=week",
+    ]) {
       expect(hasFilter(opened(`/x?${field}`))).toBe(true);
     }
   });
@@ -436,6 +469,9 @@ describe("moving an issue", () => {
     expect(move("label", "bug", "plan")).toEqual({ property: "label", from: "bug", to: "plan" });
     expect(move("label", "none", "plan")).toEqual({ property: "label", from: null, to: "plan" });
     expect(move("status", "todo", "todo")).toBeNull();
+    // Dragging gives no issue to an agent, because that starts work.
+    expect(move("agent", "none", "cleo")).toBeNull();
+    expect(move("agent", "cleo", "none")).toBeNull();
   });
 
   it("by hand puts it exactly there, together with the change", () => {

@@ -14,8 +14,16 @@ interface TypedMenu<Item extends { id: string }> {
   find: (query: string) => Array<Item> | string;
   wordsFor: (item: Item) => string;
   draw: (item: Item) => ReactNode;
-  /** Takes the changed text, and the item if someone picked one. */
-  onWrite: (text: string, picked?: Item) => void;
+  /**
+   * Takes the changed text, the part of the old one that new words replaced, where these end, and the
+   * item if someone picked one.
+   */
+  onWrite: (
+    text: string,
+    replaced: { start: number; end: number },
+    caret: number,
+    picked?: Item,
+  ) => void;
 }
 
 /** Offers a list while someone types a sign and a name. What they pick stays in the text as words. */
@@ -49,7 +57,7 @@ export function useTypedMenu<Item extends { id: string }>({
     const end = start + words.length;
     // The next key can come at once, so the text and the caret change together.
     flushSync(() => {
-      onWrite(text.slice(0, start) + words + text.slice(caret), picked);
+      onWrite(text.slice(0, start) + words + text.slice(caret), { start, end: caret }, end, picked);
       setCaret(end);
       setIndex(0);
     });

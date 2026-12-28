@@ -1295,6 +1295,53 @@ describe("an issue", () => {
     }
   });
 
+  it("has one shared thread with a public agent, and one for each person with a private agent", async () => {
+    const id = await issue(inForma(mira));
+    const { number: issueNumber } = await inScope(db, inForma(mira), (tx) =>
+      tx.issue.findFirstOrThrow({ where: { id }, select: { number: true } }),
+    );
+    const [helpdesk, scout] = [await publicAgent(inForma(mira)), await agent(inForma(mira))];
+    const add = (kind: "private" | "public", privateTo: string | null, number = issueNumber) =>
+      inScope(db, inForma(mira), (tx) =>
+        tx.conversation.createMany({
+          data: {
+            ...thread(forma, mira, kind === "public" ? helpdesk : scout, kind),
+            privateTo,
+            issueNumber: number,
+          },
+        }),
+      );
+    await expect(add("public", null)).resolves.toEqual({ count: 1 });
+    await expect(add("private", mira)).resolves.toEqual({ count: 1 });
+    await expect(add("public", null)).rejects.toThrow(/[Uu]nique/u);
+    await expect(add("private", mira)).rejects.toThrow(/[Uu]nique/u);
+    await expect(add("public", mira)).rejects.toThrow(/conversation_issue_audience/u);
+    await expect(add("public", null, 999_999)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.conversation.updateMany({ data: { issueNumber: null } }),
+      ),
+    ).rejects.toThrow(/permission denied/u);
+    const giveTo = (agentId: string) =>
+      inScope(db, inForma(mira), (tx) => tx.issue.updateMany({ where: { id }, data: { agentId } }));
+    await expect(giveTo(scout)).resolves.toEqual({ count: 1 });
+    await expect(giveTo(randomUUID())).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    // Everyone sees which agent the issue has, and only the shared thread.
+    await expect(
+      inScope(db, inForma(ana), async (tx) => ({
+        ...(await tx.issue.findFirstOrThrow({ where: { id }, select: { agentId: true } })),
+        threads: await tx.conversation.count({ where: { issueNumber } }),
+      })),
+    ).resolves.toEqual({ agentId: scout, threads: 1 });
+    // The issue outlives its agent, and a thread outlives its issue.
+    await inScope(db, inForma(mira), (tx) => tx.agent.deleteMany({ where: { id: scout } }));
+    await unrestricted((tx) => tx.issue.deleteMany({ where: { id, agentId: null } }));
+    const left = await inScope(db, inForma(mira), (tx) =>
+      tx.conversation.findMany({ where: { agentId: helpdesk }, select: { issueNumber: true } }),
+    );
+    expect(left).toEqual([{ issueNumber: null }]);
+  });
+
   it("names whoever wrote it and whoever changed it", async () => {
     const id = await issue(inForma(ana));
     for (const work of [

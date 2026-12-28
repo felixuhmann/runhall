@@ -10,7 +10,7 @@ export const listOf = (names: Array<string>) => listed.format(names);
 /** Says that nothing has this name, and which names there are. */
 export function noneCalled(
   given: string,
-  [one, many]: ["member" | "person" | "label", string],
+  [one, many]: ["member" | "person" | "agent" | "label", string],
   names: Array<string>,
 ): string {
   const first = names.length > NAMES ? `The first ${NAMES} ${many} are` : `The ${many} are`;
@@ -74,12 +74,18 @@ export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<
  * have stands for all of them. `me` is null where several people can write.
  */
 export function filterCalled(
-  { status = [], priority = [], assignee = [], label = [], due = [] }: NamedFilter,
+  { status = [], priority = [], assignee = [], agent = [], label = [], due = [] }: NamedFilter,
   {
     people,
+    agents,
     labels,
     me,
-  }: { people: Array<{ userId: string; name: string }>; labels: Array<Label>; me: string | null },
+  }: {
+    people: Array<{ userId: string; name: string }>;
+    agents: Array<{ id: string; name: string }>;
+    labels: Array<Label>;
+    me: string | null;
+  },
 ): IssueFilter | string {
   const wanted: IssueFilter["assignee"] = [];
   for (const name of assignee) {
@@ -101,6 +107,14 @@ export function filterCalled(
     }
     wanted.push(...found);
   }
+  const working: IssueFilter["agent"] = [];
+  for (const name of agent) {
+    const found = isNone(name) ? ["none" as const] : peopleCalled(agents, name).map(({ id }) => id);
+    if (found.length === 0) {
+      return noneCalled(name, ["agent", "agents"], [...new Set(agents.map((it) => it.name))]);
+    }
+    working.push(...found);
+  }
   // A label can really have this name.
   const isAbsent = (name: string) => isNone(name) && !labels.some((it) => isNone(it.name));
   const chosen = labelsCalled(
@@ -113,6 +127,7 @@ export function filterCalled(
         status,
         priority,
         assignee: wanted,
+        agent: working,
         label: [...(label.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)],
         due,
       };

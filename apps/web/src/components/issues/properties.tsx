@@ -1,6 +1,10 @@
+import { issueKey } from "@company/shared";
 import type { ChangeIssueInput, Issue } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
+import { AgentPicker } from "@/components/issues/agent-picker";
+import type { SaveText } from "@/components/issues/comment-box";
 import { ParentPicker } from "@/components/issues/issue-picker";
 import { LabelPicker } from "@/components/issues/labels";
 import {
@@ -11,10 +15,21 @@ import {
 } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
 import { useIssueEdit } from "@/hooks/use-issue-edit";
+import { useShell } from "@/hooks/use-shell";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
-export function Properties({ issue }: { issue: Issue }) {
-  const { assignee } = issue;
+export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveText }) {
+  const { workspace } = useShell();
+  const { assignee, agent } = issue;
+  /** An agent reads the issue at once, so what someone just wrote has to be there. */
+  const saveBefore = async (choose: () => void) => {
+    if (!saveText || (await saveText())) {
+      choose();
+    } else {
+      const key = issueKey(workspace.issuePrefix, issue.number);
+      toast.error(`The text of ${key} is not saved, so the agent did not start.`);
+    }
+  };
   return (
     <section aria-label="Properties" className="grid content-start gap-1">
       <Property
@@ -40,6 +55,30 @@ export function Properties({ issue }: { issue: Issue }) {
         change={(from, to) => ({ property: "assignee", from, to })}
       >
         {(props) => <AssigneePicker {...props} former={assignee} />}
+      </Property>
+      <Property
+        label="Agent"
+        issue={issue}
+        value={issue.agentId}
+        change={(from, to) => ({ property: "agent", from, to })}
+      >
+        {({ onChange, ...props }) => (
+          <AgentPicker
+            {...props}
+            current={agent}
+            responsible={assignee?.name}
+            onChange={(to, from) => {
+              const choose = () => {
+                onChange(to, from);
+              };
+              if (to === null) {
+                choose();
+              } else {
+                void saveBefore(choose);
+              }
+            }}
+          />
+        )}
       </Property>
       <Property
         label="Due"

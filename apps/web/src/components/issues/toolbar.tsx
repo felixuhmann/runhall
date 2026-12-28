@@ -1,5 +1,6 @@
 import {
   NOBODY,
+  NO_AGENT,
   NO_LABEL,
   dueName,
   issueFilter,
@@ -10,9 +11,10 @@ import {
   priorityName,
   statusName,
 } from "@company/shared";
-import type { IssueFilter, IssueLayout, Label, Member } from "@company/shared";
+import type { IssueFilter, IssueLayout, Label, Member, NamedAgent } from "@company/shared";
 import {
   ArrowUpDown,
+  Bot,
   CalendarClock,
   Columns3,
   Layers,
@@ -26,6 +28,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Hint } from "@/components/issues/hint";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
+import { AgentFace } from "@/components/names";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,7 +62,11 @@ interface Field {
 
 const { status, priority, due } = issueFilter.shape;
 
-function fieldsOf(members: Array<Member>, labels: Array<Label>): Array<Field> {
+function fieldsOf(
+  members: Array<Member>,
+  agents: ReadonlyMap<string, NamedAgent>,
+  labels: Array<Label>,
+): Array<Field> {
   return [
     {
       field: "status",
@@ -97,6 +104,20 @@ function fieldsOf(members: Array<Member>, labels: Array<Label>): Array<Field> {
         })),
       ],
       gone: "Former teammate",
+    },
+    {
+      field: "agent",
+      name: "Agent",
+      icon: <Bot aria-hidden />,
+      choices: [
+        { value: "none", name: NO_AGENT, icon: <Bot aria-hidden /> },
+        ...[...agents.values()].map(({ id, name, face }) => ({
+          value: id,
+          name,
+          icon: <AgentFace face={face} />,
+        })),
+      ],
+      gone: "Deleted agent",
     },
     {
       field: "label",
@@ -167,6 +188,7 @@ export function Toolbar({
   isFilterOpen,
   onFilterOpen,
   members,
+  agents,
   labels,
 }: {
   address: IssueAddress;
@@ -174,9 +196,10 @@ export function Toolbar({
   isFilterOpen: boolean;
   onFilterOpen: (isOpen: boolean) => void;
   members: Array<Member>;
+  agents: ReadonlyMap<string, NamedAgent>;
   labels: Array<Label>;
 }) {
-  const fields = fieldsOf(members, labels);
+  const fields = fieldsOf(members, agents, labels);
   const used = fields.filter(({ field }) => address[field].length > 0);
   // Every value comes from the choices of its own field, or stands in the address already.
   const set = (field: keyof IssueFilter, values: Array<string>) => {

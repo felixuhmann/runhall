@@ -27,7 +27,7 @@ const comment = (page: Page, text: string) =>
     .getByRole("article")
     .filter({ has: page.getByText(text) })
     .last();
-const teammates = (page: Page) => page.getByRole("listbox", { name: "Teammates" });
+const teammates = (page: Page) => page.getByRole("listbox", { name: /^Teammates/u });
 const list = (page: Page, name: string) => page.getByRole("list", { name, exact: true });
 const inbox = (page: Page) =>
   page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Inbox", exact: true });
@@ -122,7 +122,7 @@ test("someone mentions a teammate with only the keyboard, who hears of it once",
   await expect(teammates(mira)).toHaveCount(0);
   await expect(box(mira)).toHaveValue("Write to ana@forma.example. @an");
   await mira.keyboard.type(" and @zz");
-  await expect(mira.getByText("No matching teammate.")).toBeVisible();
+  await expect(mira.getByText("No matching teammate or agent.")).toBeVisible();
   await mira.keyboard.press("Backspace");
   await mira.keyboard.press("Backspace");
   await mira.keyboard.type("riv");
@@ -461,7 +461,12 @@ test("of two people with one name, only who was picked is mentioned", async ({
   }
   const [first, second] = [`@Ana Rivera (${email}) `, `@Ana Rivera (${other.email}) `];
   await expect(box(mira)).toHaveValue(first + second);
-  await box(mira).fill(second + "Can you look?");
+  await mira.keyboard.type("Can you look?");
+  await box(mira).evaluate((input: HTMLTextAreaElement, end) => {
+    input.setSelectionRange(0, end);
+  }, first.length);
+  await box(mira).press("Backspace");
+  await expect(box(mira)).toHaveValue(second + "Can you look?");
   await box(mira).press("ControlOrMeta+Enter");
   await expect(comment(mira, "Can you look?")).toContainText("@Ana Rivera Can you look?");
   await other.page.goto(workspace + "/inbox");

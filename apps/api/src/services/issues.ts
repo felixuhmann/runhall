@@ -21,6 +21,7 @@ import type { Signer } from "../repositories/actor-records.ts";
 import type { Among } from "../repositories/issue-records.ts";
 import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { checkAgent } from "./agents.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -41,6 +42,7 @@ export const toSummary = ({
   status,
   priority,
   assignee,
+  agentId,
   dueOn,
   parent,
   pointsTo,
@@ -53,6 +55,7 @@ export const toSummary = ({
   status,
   priority,
   assignee,
+  agentId,
   dueOn,
   parent,
   pointsTo,
@@ -65,6 +68,11 @@ const describeIssue = async (
   row: IssueRow,
 ): Promise<Issue> => ({
   ...toSummary(row),
+  agent: row.agent,
+  threads: (await records.threads.ofIssue(row.number)).map(({ at, ...thread }) => ({
+    ...thread,
+    at: at.toISOString(),
+  })),
   body: row.body,
   revision: row.revision,
   lastEdit: {
@@ -152,6 +160,7 @@ export function listIssues(
         issues: rows.filter(({ trashedAt }) => !trashedAt).map(toSummary),
         gone: rows.filter(({ trashedAt }) => trashedAt).map(({ id }) => id),
         labels: await records.labels.all(),
+        agents: await records.issues.agents(),
       };
     },
   );
@@ -264,15 +273,17 @@ const COLUMNS = {
   status: "status",
   priority: "priority",
   assignee: "assigneeId",
+  agent: "agentId",
   due: "dueOn",
   parent: "parent",
 } as const;
-const PROPERTIES = ["status", "priority", "assignee", "due"] as const;
+/** In the order of their lines in the activity. */
+const PROPERTIES = ["agent", "status", "priority", "assignee", "due"] as const;
 
 type Wished = Partial<
   PageTextInput &
     Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn" | "labelIds" | "parent"> &
-    Pick<IssueRow, "position"> & {
+    Pick<IssueRow, "agentId" | "position"> & {
       /** “Duplicate of” also sets the status, whatever else is wished. */
       relation: RelationChange & { side: RelationSide };
     }
@@ -315,12 +326,13 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
     (await records.issues.isRelated(relationAt(row.number, relation.side, relation.number))) !==
       relation.added;
   const isOriginal = relation?.side === "duplicate_of";
-  const { title, body, status, priority, assigneeId, dueOn, labelIds, parent, position } = {
-    ...row,
-    ...wished,
-    ...(isOriginal && relation.added && { status: "duplicate" as const }),
-  };
-  const values = { status, priority, assigneeId, dueOn, position };
+  const { title, body, status, priority, assigneeId, agentId, dueOn, labelIds, parent, position } =
+    {
+      ...row,
+      ...wished,
+      ...(isOriginal && relation.added && { status: "duplicate" as const }),
+    };
+  const values = { status, priority, assigneeId, agentId, dueOn, position };
   const events: Array<WorkEvent> = PROPERTIES.flatMap((kind) => {
     const [from, to] = [row[COLUMNS[kind]], values[COLUMNS[kind]]];
     return from === to ? [] : [workEvent.parse({ kind, detail: { from, to } })];
@@ -431,54 +443,56 @@ async function checkRelation(
 
 /**
  * For a person, who changes what they saw. `wishedOf` gets the issue as it is now and throws when
- * someone else was faster. `isAlone` is for a new parent or relation.
+ * someone else was faster. Needs the shared lock on the workspace, and for a new parent or relation
+ * the workspace alone.
  */
-function changeAsSeen(
-  { database }: Runtime,
+async function changeAsSeen(
+  entry: Entry,
   actor: Actor,
-  { workspaceId, number }: Target,
+  number: number,
   wishedOf: (row: IssueRow) => Wished,
-  isAlone = false,
-): Promise<Issue> {
-  const lock = isAlone ? true : "shared";
-  return enter(database, { userId: actor.id, workspaceId, lock }, async (entry) => {
-    const { records } = entry;
-    await records.issues.lock(number);
-    const row = await liveIssue(entry, number);
-    const wished = wishedOf(row);
-    if (wished.labelIds) {
-      await checkLabels(records, wished.labelIds);
+): Promise<PlannedChange> {
+  const { records } = entry;
+  await records.issues.lock(number);
+  const row = await liveIssue(entry, number);
+  const wished = wishedOf(row);
+  if (wished.labelIds) {
+    await checkLabels(records, wished.labelIds);
+  }
+  const plan = await plannedChange(records, row, wished);
+  if (plan.events.some(({ kind }) => kind === "assignee") && wished.assigneeId) {
+    await checkAssignee(records, wished.assigneeId);
+  }
+  if (plan.events.some(({ kind }) => kind === "agent") && wished.agentId) {
+    await checkAgent(entry, wished.agentId);
+  }
+  for (const event of plan.events) {
+    if (event.kind === "relation" && event.detail.added) {
+      await checkRelation(records, number, event.detail);
     }
-    const plan = await plannedChange(records, row, wished);
-    if (!plan.isChange) {
-      return describeIssue(entry, row);
-    }
-    if (plan.events.some(({ kind }) => kind === "assignee") && wished.assigneeId) {
-      await checkAssignee(records, wished.assigneeId);
-    }
-    for (const event of plan.events) {
-      if (event.kind === "relation" && event.detail.added) {
-        await checkRelation(records, number, event.detail);
-      }
-    }
-    await savePlannedChange(records, byPerson(actor), plan);
-    return describeNow(entry, number);
-  });
+  }
+  await savePlannedChange(records, byPerson(actor), plan);
+  return plan;
 }
 
 export const saveIssueText = (
-  runtime: Runtime,
+  { database }: Runtime,
   actor: Actor,
-  target: Target,
+  { workspaceId, number }: Target,
   { title, body, baseRevision }: SavePageInput,
-) =>
-  changeAsSeen(runtime, actor, target, (row) => {
-    const isSaved = row.title === title && row.body === body;
-    if (!isSaved && row.revision !== baseRevision) {
-      throw new Problem("changed_elsewhere");
-    }
-    return { title, body };
+): Promise<Issue> =>
+  enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    await changeAsSeen(entry, actor, number, (row) => {
+      const isSaved = row.title === title && row.body === body;
+      if (!isSaved && row.revision !== baseRevision) {
+        throw new Problem("changed_elsewhere");
+      }
+      return { title, body };
+    });
+    return describeNow(entry, number);
   });
+
+const NOT_BEGUN: ReadonlySet<IssueRow["status"]> = new Set(["backlog", "todo"]);
 
 /** What a person wants, unless the property has neither the value they saw nor the new one. */
 function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
@@ -512,26 +526,24 @@ function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
   if (row[column] !== to && row[column] !== from) {
     throw new Problem("changed_elsewhere");
   }
-  return { [column]: to };
+  // It begins at once, so an issue that nobody works on yet is in progress.
+  const begins =
+    property === "agent" && to !== null && to !== row.agentId && NOT_BEGUN.has(row.status);
+  return { [column]: to, ...(begins && { status: "in_progress" }) };
 }
 
-export const changeIssue = (
-  runtime: Runtime,
+/** Needs the shared lock on the workspace. An agent that is chosen still has to be told. */
+export const changeProperty = (
+  entry: Entry,
   actor: Actor,
-  target: Target,
+  number: number,
   input: ChangeIssueInput,
 ) =>
-  changeAsSeen(
-    runtime,
-    actor,
-    target,
-    (row) => ({
-      ...wishedBy(partOf(input), row),
-      // The last one to choose a place wins.
-      ...(input.property === "position" && { position: input.to }),
-    }),
-    input.property === "parent" || input.property === "relation",
-  );
+  changeAsSeen(entry, actor, number, (row) => ({
+    ...wishedBy(partOf(input), row),
+    // The last one to choose a place wins.
+    ...(input.property === "position" && { position: input.to }),
+  }));
 
 /** Doing either twice changes nothing the second time. */
 async function setTrashed({ records }: Entry, actor: Actor, number: number, isTrashed: boolean) {

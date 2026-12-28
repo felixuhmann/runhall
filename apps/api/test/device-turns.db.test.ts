@@ -6,6 +6,7 @@ import { runtimeOptions } from "../src/infra/options.ts";
 import { scripted } from "../../runner/test/scripted.ts";
 import { listen, startDevice, untilOnline } from "./devices.ts";
 import {
+  addIssue,
   addPage,
   askNew,
   browser,
@@ -21,6 +22,7 @@ import {
   pickModel,
   problem,
   read,
+  replaceModel,
   say,
   startApp,
   stored,
@@ -369,6 +371,68 @@ describe.concurrent("a thread on a device", () => {
     await untilRun(mira, target, "complete");
     expect(begun).toHaveLength(2);
     expect(JSON.stringify(begun[1]?.prompt)).toContain("The afterword.");
+  });
+
+  it("works on an issue only once its person picks it in that thread, and never leaves it by itself", async () => {
+    const { mira, workspaceId, deviceId, on, begun } = await desk();
+    const agentId = randomUUID();
+    const model = await pickModel(mira, workspaceId, "works");
+    const access = { kind: "private" as const };
+    const settings = { name: "Scout", face: "🔭", instructions: "Help.", skillIds: [] };
+    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, { ...settings, model, access });
+    const lastPicked = async () =>
+      (await mira.ask(endpoints.agent, { workspaceId, agentId }, null)).lastPicked;
+    const own = { workspaceId, conversationId: randomUUID() };
+    await mira.ask(endpoints.ask, own, {
+      agentId,
+      shared: false,
+      question: "Hello",
+      files: [],
+      skills: [],
+      model: on("follows"),
+    });
+    await untilRun(mira, own, "complete");
+
+    // The model of the agent, although its next thread would start on the device.
+    const { number } = await addIssue(mira, workspaceId, { title: "Offer" });
+    const place = { workspaceId, number: String(number) };
+    const change = { property: "agent" as const, from: null, to: agentId };
+    const { threads } = await mira.ask(endpoints.changeIssue, place, change);
+    const target = { workspaceId, conversationId: threads[0]!.id };
+    await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
+    expect(begun).toHaveLength(1);
+    expect(await lastPicked()).toEqual(on("follows"));
+
+    const comment = () =>
+      outcome(
+        mira.call(endpoints.createComment, place, {
+          id: randomUUID(),
+          parentId: null,
+          body: `<agent:${agentId}> go on`,
+        }),
+      );
+    const everything = async () => [
+      (await mira.ask(endpoints.issue, place, null)).activity,
+      await eventsOf(target),
+    ];
+    const next = await replaceModel(mira, mira, target, "follows");
+    await say(mira, target, "Go on here", undefined, on("follows"));
+    await untilRun(mira, target, "complete");
+    expect((await comment())[0]).toBe(200);
+    await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({
+      model: on("follows"),
+    });
+    expect(begun).toHaveLength(3);
+
+    await mira.ask(
+      endpoints.saveAgent,
+      { workspaceId, agentId },
+      { ...settings, model: next, base: { version: 1, name: "Scout", face: "🔭" } },
+    );
+    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    const before = await everything();
+    expect(await comment()).toEqual(problem(409, "model_removed"));
+    expect(await everything()).toEqual(before);
   });
 
   it("starts the next thread on what its person picked last", async () => {

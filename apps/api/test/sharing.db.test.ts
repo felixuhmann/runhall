@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   accessOf,
+  addIssue,
   addPage,
   env,
   found,
@@ -130,6 +131,39 @@ const find = (who: Person, workspaceId: string, query: string) =>
   who.ask(endpoints.search, { workspaceId }, { query });
 
 describe.concurrent("sharing an Only me thread", () => {
+  it("leaves the work on an issue where it is, and the copy is an ordinary thread", async () => {
+    const { workspaceId, desk, research } = await team();
+    const { number } = await addIssue(mira, workspaceId, { title: "Offer" });
+    const place = { workspaceId, number: String(number) };
+    const comment = (agentId: string) =>
+      mira.ask(endpoints.createComment, place, {
+        id: randomUUID(),
+        parentId: null,
+        body: `<agent:${agentId}> Continue.`,
+      });
+    const [source] = (await comment(desk)).threads;
+    const own = { workspaceId, conversationId: source!.id };
+    await untilRun(mira, own, "complete");
+    const copy = await share(own, research);
+    const linkOf = async (target: Target) =>
+      (await mira.ask(endpoints.thread, target, null)).issueNumber;
+    expect([await linkOf(own), await linkOf(copy)]).toEqual([number, null]);
+
+    // It is told nothing about reporting there, and can flag what it finds.
+    const line = `Ready ${randomUUID()}`;
+    await say(jay, copy, calls({ name: "flag_result", input: { line } }));
+    await untilRun(jay, copy, "complete");
+    expect(JSON.stringify(sentAbout(line)[0])).not.toContain("For work on");
+    const { news } = await mira.ask(endpoints.inbox, { workspaceId }, null);
+    expect(JSON.stringify(news)).toContain(line);
+
+    // The agent that has the copy gets a thread of its own on the issue.
+    const { threads } = await comment(research);
+    expect(threads.map(({ agent }) => agent.id).toSorted()).toEqual([desk, research].toSorted());
+    expect(threads.map(({ id }) => id)).not.toContain(copy.conversationId);
+    expect((await read(jay, copy)).run.status).toBe("complete");
+  });
+
   it("makes one copy, however often the same request arrives", async () => {
     const { research, done } = await team();
     const source = await done("Task about May");

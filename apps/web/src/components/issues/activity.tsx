@@ -3,6 +3,7 @@ import type { Issue } from "@company/shared";
 import {
   Bell,
   BellRing,
+  Bot,
   Calendar,
   Link2,
   Pencil,
@@ -20,6 +21,7 @@ import { ThreadLink } from "@/components/author";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { CommentBox } from "@/components/issues/comment-box";
+import type { SaveText } from "@/components/issues/comment-box";
 import { Box, Comment } from "@/components/issues/comments";
 import type { OpenBox } from "@/components/issues/comments";
 import { PriorityIcon, StatusIcon } from "@/components/issues/icons";
@@ -37,6 +39,7 @@ const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIc
   title: Pencil,
   text: Pencil,
   assignee: UserRound,
+  agent: Bot,
   due: Calendar,
   label: Tag,
   assignee_left: UserMinus,
@@ -81,13 +84,22 @@ function EventLine({ line }: { line: IssueEvent }) {
 }
 
 /** What happened to an issue and what people say about it, and where to say more. */
-export function Activity({ issue, drafts }: { issue: Issue; drafts: CommentDrafts }) {
+export function Activity({
+  issue,
+  drafts,
+  saveText,
+}: {
+  issue: Issue;
+  drafts: CommentDrafts;
+  saveText: SaveText;
+}) {
   const { workspace } = useShell();
   const [open, setOpen] = useState<Array<OpenBox>>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const boxes = {
     number: issue.number,
     drafts,
+    saveText,
     open,
     setOpen,
     onDeleted: () => {
@@ -139,6 +151,7 @@ export function Activity({ issue, drafts }: { issue: Issue; drafts: CommentDraft
       <CommentBox
         number={issue.number}
         drafts={drafts}
+        saveText={saveText}
         name="new"
         label="Comment"
         icon={Send}

@@ -19,6 +19,7 @@ import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { copyLink } from "@/components/issues/copy-link";
 import { Hint } from "@/components/issues/hint";
+import { IssueThreads } from "@/components/issues/issue-threads";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { Properties } from "@/components/issues/properties";
 import { Relations } from "@/components/issues/relations";
@@ -205,11 +206,12 @@ function IssueView({
         }
         properties={
           <>
-            <Properties issue={issue} />
+            <Properties issue={issue} saveText={autosave?.flush} />
             <Relations issue={issue} />
+            <IssueThreads threads={issue.threads} />
           </>
         }
-        activity={<Activity issue={issue} drafts={comments} />}
+        activity={<Activity issue={issue} drafts={comments} saveText={autosave?.flush} />}
       />
     </Screen>
   );

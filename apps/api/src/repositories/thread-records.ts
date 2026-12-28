@@ -28,6 +28,7 @@ export type ThreadRow = {
   at: Date;
   settlesAt: Date;
   isWaiting: boolean;
+  issueNumber: number | null;
   revision: number;
 } & (
   | { place: "active" }
@@ -88,7 +89,7 @@ const AT = Prisma.sql`greatest(last."created_at", ${quietSince(READ_AT)})`;
 
 /** The threads that match, each with its place. The run has a limit for the same reason as `LAST`. */
 export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
-  SELECT c."id", c."agent_id", c."title", c."model", c."device_id", c."private_to" IS NULL AS "shared", c."started_by",
+  SELECT c."id", c."agent_id", c."issue_number", c."title", c."model", c."device_id", c."private_to" IS NULL AS "shared", c."started_by",
     c."put_aside_by", c."snoozed_until" AS "snoozedUntil", c."revision",
     coalesce(held."isWaiting", false) AS "isWaiting",
     CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
@@ -129,7 +130,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       GROUP BY o."conversation_id"
     )
     SELECT t."id", t."title", t."model", d."name" AS "device", t."shared", t."status", t."at", t."place", t."snoozedUntil",
-      t."settlesAt", t."isWaiting", t."revision", (
+      t."settlesAt", t."isWaiting", t."revision", i."number" AS "issueNumber", (
         SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
@@ -143,6 +144,8 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     JOIN "actor" a ON a."workspace_id" = ${workspaceId}::uuid AND a."id" = t."agent_id"
     JOIN "actor" s ON s."workspace_id" = ${workspaceId}::uuid AND s."id" = t."started_by"
     LEFT JOIN "user" starter ON starter."id" = s."user_id"
+    LEFT JOIN "issue" i ON i."workspace_id" = ${workspaceId}::uuid AND i."number" = t."issue_number"
+      AND i."trashed_at" IS NULL
     LEFT JOIN "actor" p ON p."workspace_id" = ${workspaceId}::uuid AND p."id" = t."put_aside_by"
     LEFT JOIN "user" putter ON putter."id" = p."user_id"
     ORDER BY t."at" DESC, t."id" DESC`;
@@ -200,6 +203,26 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       const threads = described(userId, threadsWhere(isThread(conversationId)));
       return (await tx.$queryRaw<Array<ThreadRow>>`${threads}`).at(0);
     },
+
+    /** The threads of these agents on an issue, in the order in which they are locked. */
+    onIssue: (issueNumber: number, agentIds: Array<string>) =>
+      tx.conversation.findMany({
+        where: { workspaceId, issueNumber, agentId: { in: agentIds } },
+        select: { id: true, agentId: true },
+        orderBy: { id: "asc" },
+      }),
+
+    /** The work on an issue as its screen shows it. The latest activity first. */
+    ofIssue: (issueNumber: number) => tx.$queryRaw<
+      Array<Pick<ThreadRow, "id" | "agent" | "status" | "isWaiting" | "at">>
+    >`
+      SELECT t."id", t."status", t."isWaiting", t."at",
+        json_build_object('id', a."id", 'name', a."name", 'face', a."face") AS "agent"
+      FROM (${threadsWhere(
+        Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."issue_number" = ${issueNumber}`,
+      )}) t
+      JOIN "actor" a ON a."workspace_id" = ${workspaceId}::uuid AND a."id" = t."agent_id"
+      ORDER BY t."at" DESC, t."id" DESC`,
 
     /** What keeps the thread from being settled now, here and in the tasks at any depth below. */
     holds: (conversationId: string) => tx.$queryRaw<
