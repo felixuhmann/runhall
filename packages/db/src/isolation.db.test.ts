@@ -1821,13 +1821,18 @@ const passagesOf = (scope: Parameters<typeof inScope>[1], of: Of) =>
       orderBy: { text: "asc" },
     }),
   );
-/** Where a word stands, among the passages of the workspace of this scope. */
-const placesOf = (scope: Parameters<typeof inScope>[1], word: string) =>
+type Owner = "page_id" | "conversation_id" | "issue_id";
+/** Where a word stands, among the passages of threads, or of `owner`, in the workspace of this scope. */
+const placesOf = (
+  scope: Parameters<typeof inScope>[1],
+  word: string,
+  owner: Owner = "conversation_id",
+) =>
   inScope(
     db,
     scope,
     (tx) => tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM passages_with('{1,1,1,1}'::real[], websearch_to_tsquery('simple', ${word}))`,
+      SELECT id FROM passages_with(${owner}, '{1,1,1,1}'::real[], websearch_to_tsquery('simple', ${word}))`,
   );
 const writeWords = (id: string, words: string) =>
   unrestricted((tx) => tx.event.updateMany({ where: { conversationId: id }, data: { words } }));
@@ -1930,6 +1935,41 @@ describe("a passage", () => {
     for (const scope of [inForma(mira), {}]) {
       await expect(like(scope)).resolves.toEqual([]);
     }
+  });
+
+  it("is looked up among its own kind, and its words are kept for every kind", async () => {
+    const scope = inForma(mira);
+    const [pageId, threadId, issueId] = [
+      await page(scope),
+      await conversation(scope),
+      await issue(scope),
+    ];
+    await rewrite(pageId, 2, { title: "Narwhal", body: "" });
+    await writeWords(threadId, "Capybara");
+    await unrestricted((tx) =>
+      tx.issueComment.updateMany({ where: { issueId }, data: { body: "Pangolin" } }),
+    );
+    const kinds = [
+      ["page_id", "narwhal"],
+      ["conversation_id", "capybara"],
+      ["issue_id", "pangolin"],
+    ] as const;
+    for (const [owner] of kinds) {
+      for (const [of, word] of kinds) {
+        const places = await placesOf(scope, word, owner);
+        expect([owner, word, places.length]).toEqual([owner, word, of === owner ? 1 : 0]);
+      }
+    }
+    const words = [...kinds.map(([, word]) => word), "quagga"].toSorted();
+    const left = await unrestricted(async (tx) => {
+      await tx.word.createMany({ data: words.map((word) => ({ workspaceId: forma, word })) });
+      await tx.$executeRaw`SELECT purge_words()`;
+      return tx.word.findMany({
+        where: { workspaceId: forma, word: { in: words } },
+        orderBy: { word: "asc" },
+      });
+    });
+    expect(left.map(({ word }) => word)).toEqual(["capybara", "narwhal", "pangolin"]);
   });
 
   it("is written by nobody but the database", async () => {

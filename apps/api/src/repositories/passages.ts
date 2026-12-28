@@ -48,7 +48,7 @@ export const ranked = (
   const having = (from: Prisma.Sql) => Prisma.sql`
     SELECT "unit", mine."id", mine."owner", "word", "factor",
       "factor" * least(1, found."rank" / ${FULL_RANK}::float8) AS "rank"
-    FROM (${from}) form CROSS JOIN LATERAL passages_with(${WEIGHTS}, query) found JOIN mine ON mine."id" = found."id"`;
+    FROM (${from}) form CROSS JOIN LATERAL passages_with(${of}, ${WEIGHTS}, query) found JOIN mine ON mine."id" = found."id"`;
   return Prisma.sql`
   seen AS MATERIALIZED (${seen}),
   -- Every passage that whoever acts can see. Reading them takes the longest, so it happens once.
@@ -56,7 +56,8 @@ export const ranked = (
     SELECT p."id", ${owner} AS "owner", greatest(0, least(1,
       (coalesce(-(p."meaning" <#> ${vector(meaning)}::halfvec), 0) - ${FAR}::float8) / ${NEAR - FAR}::float8
     )) AS "closeness"
-    FROM "passage" p JOIN seen ON seen.id = ${owner} WHERE p."workspace_id" = scope_workspace()
+    FROM "passage" p JOIN seen ON seen.id = ${owner}
+    WHERE p."workspace_id" = scope_workspace() AND ${owner} IS NOT NULL
   ),
   typed AS MATERIALIZED (
     SELECT term.*, CASE WHEN "isQuoted" THEN ARRAY[as_written("word")] ELSE forms_of("word") END AS forms,
@@ -104,10 +105,10 @@ export const ranked = (
   ),
   -- Such as a name, a date or an amount.
   as_said AS MATERIALIZED (
-    SELECT "id" FROM passages_with(${WEIGHTS}, as_written(${said}))
+    SELECT "id" FROM passages_with(${of}, ${WEIGHTS}, as_written(${said}))
   ),
   left_out AS MATERIALIZED (
-    SELECT mine."owner" FROM typed CROSS JOIN unnest(forms) form CROSS JOIN LATERAL passages_with(${WEIGHTS}, form) found
+    SELECT mine."owner" FROM typed CROSS JOIN unnest(forms) form CROSS JOIN LATERAL passages_with(${of}, ${WEIGHTS}, form) found
     JOIN mine ON mine."id" = found."id" WHERE "isExcluded"
     UNION SELECT seen.id FROM seen JOIN term ON "isQuoted"
       LEFT JOIN hit ON hit."unit" = term."unit" AND hit."owner" = seen.id WHERE hit."id" IS NULL
