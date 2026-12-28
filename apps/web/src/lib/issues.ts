@@ -12,11 +12,13 @@ import {
   issueStatus,
   issueView,
   matches,
+  noFilter,
   partOf,
   positionBetween,
   priorityName,
   statusName,
   todayIn,
+  uuid,
 } from "@company/shared";
 import type {
   ArrangedGroup,
@@ -48,6 +50,8 @@ import {
   useQueryStates,
 } from "nuqs";
 import type { inferParserType } from "nuqs";
+import { useMemo } from "react";
+import { useParams } from "react-router";
 import { codeOf } from "./api.ts";
 import { explain } from "./messages.ts";
 import { addressIn } from "./pages.ts";
@@ -79,7 +83,7 @@ export const orderName: Record<IssueOrder, string> = {
 export const layoutName: Record<IssueLayout, string> = { list: "List", board: "Board" };
 
 /** Leaves out what the schema does not know, so that a changed address opens all the same. */
-const listOf = <Value extends string>(schema: {
+export const listOf = <Value extends string>(schema: {
   safeParse: (text: string) => { data?: Value | undefined };
 }) =>
   parseAsArrayOf(
@@ -101,18 +105,41 @@ const address = {
   group: parseAsStringLiteral(issueGroup.options).withDefault("status"),
   order: parseAsStringLiteral(issueOrder.options).withDefault("priority"),
   layout: parseAsStringLiteral(issueLayout.options).withDefault("list"),
+  /** The project whose issues are open. It is not a filter, so clearing those keeps it. */
+  fromProject: createParser<string | null>({
+    parse: (text) => uuid.safeParse(text).data ?? null,
+    serialize: String,
+  }),
 };
 export type IssueAddress = inferParserType<typeof address>;
-export const useIssueAddress = () => useQueryStates(address);
+/** Within a project its own address says which one, and there are no views. */
+export function useIssueAddress() {
+  const { projectId } = useParams();
+  const [shown, setShown] = useQueryStates(address);
+  const within = useMemo((): IssueAddress => {
+    const fromProject = projectId ?? shown.fromProject;
+    return fromProject ? { ...shown, view: "all", fromProject } : shown;
+  }, [projectId, shown]);
+  return [within, setShown] as const;
+}
 export const readAddress = createLoader(address);
 const withAddress = createSerializer(address);
 
 export const issuesPath = (workspaceId: string, shown: Partial<IssueAddress> = {}) =>
-  withAddress(`/w/${workspaceId}/issues`, shown);
+  shown.fromProject
+    ? withAddress(`/w/${workspaceId}/projects/${shown.fromProject}/issues`, {
+        ...shown,
+        view: null,
+        fromProject: null,
+      })
+    : withAddress(`/w/${workspaceId}/issues`, shown);
 
 /** Only the number, so that a link outlives a change of the prefix. */
 export const issuePath = (workspaceId: string, number: number, shown: Partial<IssueAddress> = {}) =>
-  withAddress(`/w/${workspaceId}/issues/${number}`, shown);
+  withAddress(`/w/${workspaceId}/issues/${number}`, {
+    ...shown,
+    ...(shown.fromProject ? { view: null } : null),
+  });
 
 const issueLink = /^issue:([1-9]\d{0,8})$/iu;
 /** The number of the issue a Markdown address points to, or undefined for any other address. */
@@ -128,10 +155,14 @@ export const pastedIssue = (text: string, here: Here) =>
 /** An issue that was opened from Trash stands among the active ones. */
 export const viewOf = ({ view }: IssueAddress): IssueView => (view === "trash" ? "active" : view);
 
+/** What someone cannot take away here: the filter of the view, or the project that is open. */
+export const scopeOf = (shown: IssueAddress): IssueFilter =>
+  shown.fromProject ? { ...noFilter, project: [shown.fromProject] } : VIEW_FILTER[viewOf(shown)];
+
 export function arrangementOf(shown: IssueAddress): IssueArrangement {
   const { status, priority, assignee, label, project, due, group, order, layout } = shown;
   return {
-    filters: [VIEW_FILTER[viewOf(shown)], { status, priority, assignee, label, project, due }],
+    filters: [scopeOf(shown), { status, priority, assignee, label, project, due }],
     group,
     order,
     layout,
@@ -156,9 +187,9 @@ export type IssueStart = Pick<
   "status" | "priority" | "assigneeId" | "labelIds" | "assignment" | "parent"
 >;
 
-/** An issue that is added in a view, or in one of its groups, belongs there. */
+/** An issue that is added in a view or a project, or in one of the groups there, belongs there. */
 export function startIn(
-  { status: [status = "todo", ...others], assignee }: IssueFilter,
+  { status: [status = "todo", ...others], assignee, project: [project] }: IssueFilter,
   userId: string,
   within?: { group: IssueGroup; key: string },
 ): IssueStart {
@@ -167,7 +198,7 @@ export function startIn(
     priority: "none",
     assigneeId: assignee.includes("me") ? userId : null,
     labelIds: [],
-    assignment: null,
+    assignment: assignmentTo(project ?? null),
     parent: null,
   };
   switch (within?.group) {

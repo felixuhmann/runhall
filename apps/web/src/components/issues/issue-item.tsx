@@ -75,7 +75,8 @@ function useItem({ issue, group: { key: from }, items }: ItemProps) {
     key: issueKey(workspace.issuePrefix, number),
     // The name on the issue can be an old one.
     assignee: assignee ? names.get(assignee.userId) : undefined,
-    project: assignment ? names.get(assignment.projectId) : undefined,
+    // Within a project everything here is in it.
+    project: assignment && !address.fromProject ? names.get(assignment.projectId) : undefined,
     labelNames: labelIds
       .flatMap((label) => names.get(label) ?? [])
       .toSorted((one, other) => one.localeCompare(other)),

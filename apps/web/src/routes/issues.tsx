@@ -1,8 +1,9 @@
-import { VIEW_FILTER, flat, issueKey, noFilter, TRASH_DAYS } from "@company/shared";
+import { flat, issueKey, noFilter, TRASH_DAYS } from "@company/shared";
 import type { ArrangedGroup, IssueSummary, TrashedIssue } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleDot, ListFilter, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, Loaded } from "@/components/feedback";
@@ -32,7 +33,7 @@ import { useFocusedIssue } from "@/hooks/use-focused-issue";
 import { useIssueList } from "@/hooks/use-issue-list";
 import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
-import { hasFilter, issuesPath, moveIssue, startIn, viewName, viewOf } from "@/lib/issues";
+import { hasFilter, issuesPath, moveIssue, scopeOf, startIn, viewName, viewOf } from "@/lib/issues";
 import type { IssueStart } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { trashedIssuesQuery } from "@/lib/queries";
@@ -46,7 +47,14 @@ export function IssuesScreen() {
 
 const nothing: Array<ArrangedGroup> = [];
 
-function IssueView({ list }: { list: ShownIssues }) {
+/** The issues of a view. `frame` stands around those of a project instead. */
+export function IssueView({
+  list,
+  frame,
+}: {
+  list: ShownIssues;
+  frame?: Pick<ComponentProps<typeof Screen>, "title" | "trail"> & { tabs: ReactNode };
+}) {
   const { me, workspace } = useShell();
   const {
     address,
@@ -175,7 +183,7 @@ function IssueView({ list }: { list: ShownIssues }) {
   const add = (group?: string) => {
     setStart(
       startIn(
-        VIEW_FILTER[view],
+        scopeOf(address),
         me.user.id,
         group === undefined ? undefined : { group: address.group, key: group },
       ),
@@ -224,6 +232,7 @@ function IssueView({ list }: { list: ShownIssues }) {
         title={viewName[view]}
         workspace={workspace.name}
         trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}
+        {...frame}
         actions={
           <Hint label="New issue" shortcut="C">
             <Button
@@ -239,15 +248,18 @@ function IssueView({ list }: { list: ShownIssues }) {
           </Hint>
         }
         tools={
-          <Toolbar
-            address={address}
-            onChange={(next) => void setAddress(next)}
-            isFilterOpen={isFilterOpen}
-            onFilterOpen={setIsFilterOpen}
-            members={members}
-            labels={labels}
-            projects={projects}
-          />
+          <>
+            {frame?.tabs}
+            <Toolbar
+              address={address}
+              onChange={(next) => void setAddress(next)}
+              isFilterOpen={isFilterOpen}
+              onFilterOpen={setIsFilterOpen}
+              members={members}
+              labels={labels}
+              projects={projects}
+            />
+          </>
         }
       >
         <div className="flex h-full flex-col">

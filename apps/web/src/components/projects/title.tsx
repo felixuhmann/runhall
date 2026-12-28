@@ -1,0 +1,89 @@
+import { createProjectInput } from "@company/shared";
+import type { Project } from "@company/shared";
+import { Pencil, Plus } from "lucide-react";
+import { useState } from "react";
+import { TextDialog } from "@/components/projects/text-dialog";
+import { Button } from "@/components/ui/button";
+import { useProjectEdit } from "@/hooks/use-project-edit";
+
+const { name: nameInput, summary: summaryInput } = createProjectInput.shape;
+
+/** The name and the summary, each with a dialog to change it. */
+export function ProjectTitle({ project }: { project: Project }) {
+  const { name, summary } = project;
+  /** What stood there when the dialog opened. */
+  const [open, setOpen] = useState<
+    Pick<Project, "name" | "summary"> & { what: "name" | "summary" }
+  >();
+  const edit = useProjectEdit(project);
+  // After a refusal the person has read what it is now.
+  const seen = edit.refusal ? project : open;
+  const ask = (what: "name" | "summary") => () => {
+    setOpen({ name, summary, what });
+  };
+  const close = () => {
+    setOpen(undefined);
+  };
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere">{name}</p>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="mt-1"
+          aria-label="Edit name"
+          title="Edit name"
+          onClick={ask("name")}
+        >
+          <Pencil aria-hidden />
+        </Button>
+      </div>
+      {summary === null ? (
+        <div>
+          <Button variant="ghost" size="sm" className="-ml-2.5" onClick={ask("summary")}>
+            <Plus aria-hidden data-icon="inline-start" />
+            Add summary
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 pt-0.5 text-muted-foreground wrap-anywhere">{summary}</p>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Edit summary"
+            title="Edit summary"
+            onClick={ask("summary")}
+          >
+            <Pencil aria-hidden />
+          </Button>
+        </div>
+      )}
+      {open?.what === "name" ? (
+        <TextDialog
+          title="Name of the project"
+          description="Its home page keeps its own title."
+          label="Name"
+          start={open.name}
+          read={(text) => nameInput.safeParse(text)}
+          edit={edit}
+          save={(to) => edit.send({ property: "name", from: seen?.name ?? name, to })}
+          onClose={close}
+        />
+      ) : null}
+      {open?.what === "summary" ? (
+        <TextDialog
+          title="Summary"
+          description="One line about what it is for. Lists and agents show it."
+          label="Summary"
+          start={open.summary ?? ""}
+          read={(text) => summaryInput.safeParse(text.trim() || null)}
+          edit={edit}
+          save={(to) => edit.send({ property: "summary", from: seen ? seen.summary : summary, to })}
+          onClose={close}
+        />
+      ) : null}
+    </div>
+  );
+}

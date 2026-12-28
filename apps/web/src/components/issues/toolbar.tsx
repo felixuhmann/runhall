@@ -194,7 +194,9 @@ export function Toolbar({
   labels: Array<Label>;
   projects: Array<ProjectChoice>;
 }) {
-  const fields = fieldsOf(members, labels, projects);
+  const fields = fieldsOf(members, labels, projects).filter(
+    ({ field }) => field !== "project" || !address.fromProject,
+  );
   const used = fields.filter(({ field }) => address[field].length > 0);
   // Every value comes from the choices of its own field, or stands in the address already.
   const set = (field: keyof IssueFilter, values: Array<string>) => {

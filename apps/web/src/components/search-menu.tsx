@@ -1,7 +1,7 @@
 import { issueKey, searchInput } from "@company/shared";
 import type { IssueMatch, SearchResults } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bot, CircleDot, FileText, Inbox, Plus, Settings, Trash2 } from "lucide-react";
+import { Bot, Box, CircleDot, FileText, Inbox, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { StatusIcon } from "@/components/issues/icons";
@@ -22,6 +22,7 @@ import { issuePath, issuesPath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { useNewPage } from "@/lib/new-page";
 import { pagePath } from "@/lib/pages";
+import { projectsPath } from "@/lib/projects";
 import { searchQuery } from "@/lib/queries";
 
 /** Opens with a click or with Command or Control and K. */
@@ -167,6 +168,7 @@ function SearchPanel({
   const screens = [
     { label: "Inbox", icon: Inbox, run: goTo(`${base}/inbox`) },
     { label: "Issues", icon: CircleDot, run: goTo(issuesPath(workspaceId)) },
+    { label: "Projects", icon: Box, run: goTo(projectsPath(workspaceId)) },
     { label: "Agents", icon: Bot, run: goTo(agentsPath(workspaceId)) },
     { label: "New page", icon: Plus, run: onNewPage },
     { label: "Trash", icon: Trash2, run: goTo(`${base}/brain/trash`) },

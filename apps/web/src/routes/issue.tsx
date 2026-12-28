@@ -1,4 +1,4 @@
-import { VIEW_FILTER, issueKey } from "@company/shared";
+import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -42,9 +42,10 @@ import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { CommentDrafts } from "@/lib/comments";
-import { issuePath, issuesPath, placeIn, startIn, viewName, viewOf } from "@/lib/issues";
+import { issuePath, issuesPath, placeIn, scopeOf, startIn, viewName, viewOf } from "@/lib/issues";
 import type { IssueAddress, IssueStart } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
+import { projectsPath } from "@/lib/projects";
 import { issueQuery, markIssueSeen, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
 import { LoadedScreen } from "@/routes/shell";
 
@@ -134,6 +135,8 @@ function IssueView({
   const { workspace } = useShell();
   const list = useIssueList();
   const address = { ...list.address, view: viewOf(list.address) };
+  /** The one whose issues it was opened from. It can be in another one by now. */
+  const project = issue.projects.find(({ id }) => id === address.fromProject);
   const [draft, setDraft] = useState<IssueDraft | null>(null);
   const [hasText, setHasText] = useState(false);
   const [hasComment, setHasComment] = useState(false);
@@ -161,8 +164,13 @@ function IssueView({
       title={issueKey(workspace.issuePrefix, issue.number)}
       workspace={workspace.name}
       trail={[
-        { label: "Issues", to: issuesPath(workspace.id) },
-        { label: viewName[address.view], to: issuesPath(workspace.id, address) },
+        project
+          ? { label: "Projects", to: projectsPath(workspace.id) }
+          : { label: "Issues", to: issuesPath(workspace.id) },
+        {
+          label: project ? project.name : viewName[address.view],
+          to: issuesPath(workspace.id, address),
+        },
       ]}
       actions={
         <>
@@ -249,7 +257,7 @@ function Actions({
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
   const { edit } = useEdits();
   const add = () => {
-    setStart(startIn(VIEW_FILTER[viewOf(address)], me.user.id));
+    setStart(startIn(scopeOf(address), me.user.id));
   };
   const go = (to: number | undefined) => {
     if (to !== undefined) {

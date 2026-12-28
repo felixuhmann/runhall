@@ -17,7 +17,7 @@ export const createProjectInput = z.object({
 });
 export type CreateProjectInput = z.infer<typeof createProjectInput>;
 
-const milestoneInput = z.object({ name, dueOn: day });
+export const milestoneInput = z.object({ name, dueOn: day });
 export type MilestoneInput = z.infer<typeof milestoneInput>;
 
 /** As a browser writes the address, or null when it is none of the web. */

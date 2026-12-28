@@ -25,6 +25,7 @@ import {
   pastedIssue,
   placeIn,
   readAddress,
+  scopeOf,
   sinceOf,
   startIn,
 } from "./issues.ts";
@@ -450,6 +451,7 @@ describe("the address of a list", () => {
       group: "assignee",
       order: "manual",
       layout: "board",
+      fromProject: null,
     };
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(
@@ -467,6 +469,26 @@ describe("the address of a list", () => {
       layout: "board",
     });
     expect(arrangementOf(opened("/x?view=trash")).filters).toEqual([VIEW_FILTER.active, noFilter]);
+  });
+
+  it("stays in the project whose issues are open, whatever else is filtered", () => {
+    const shown = opened(`/x?fromProject=${uuid}&priority=high`);
+    expect(scopeOf(shown)).toEqual({ ...noFilter, project: [uuid] });
+    expect(arrangementOf(shown).filters).toEqual([
+      { ...noFilter, project: [uuid] },
+      { ...noFilter, priority: ["high"] },
+    ]);
+    expect(issuesPath("w1", shown)).toBe(`/w/w1/projects/${uuid}/issues?priority=high`);
+    const path = issuePath("w1", 3, shown);
+    expect(path).toBe(`/w/w1/issues/3?priority=high&fromProject=${uuid}`);
+    expect(opened(path)).toEqual(shown);
+    expect(startIn(scopeOf(shown), "mira")).toMatchObject({
+      status: "todo",
+      assigneeId: null,
+      assignment: { projectId: uuid, milestoneId: null },
+    });
+    expect(hasFilter({ ...shown, ...noFilter })).toBe(false);
+    expect(opened("/x?fromProject=app").fromProject).toBeNull();
   });
 
   it("knows whether someone filters", () => {
