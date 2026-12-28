@@ -8,6 +8,7 @@ import {
   callApi,
   choose,
   confirm,
+  delayAnswer,
   heading,
   loseAnswer,
   test,
@@ -58,6 +59,7 @@ for (const width of [1280, 390]) {
       await expect(row(mira, name)).toBeVisible();
     }
     await expect(region(mira, "Progress")).toContainText("0 of 2 projects");
+    await expect(region(mira, "Properties")).not.toContainText("Projects");
     await button(mira, "Add project").click();
     await expect(dialog(mira)).toContainText("No more projects to add.");
     await mira.keyboard.press("Escape");
@@ -119,7 +121,9 @@ for (const width of [1280, 390]) {
     // The answer gets lost, and the same words are posted once.
     await loseAnswer(mira, "**/updates");
     await button(mira, "Post update").click();
-    await expect(dialog(mira).getByRole("alert")).toBeVisible();
+    await expect(dialog(mira).getByRole("alert")).toHaveText(
+      "We could not confirm the post. Post again with the same words, and it is there only once.",
+    );
     await button(mira, "Post update").click();
     await expect(dialog(mira)).toHaveCount(0);
     await expect(region(mira, "Latest update")).toContainText("Card payments are not retried yet.");
@@ -152,12 +156,17 @@ test("an update is written with the keyboard, and its words are not lost", async
   await mira.keyboard.press("Enter");
   const health = dialog(mira).getByRole("combobox", { name: "Health" });
   await expect(health).toBeFocused();
+  // Without health or words the focus goes to the first that is missing.
+  await button(mira, "Post update").press("Enter");
+  await expect(health).toBeFocused();
   await mira.keyboard.press("Enter");
-  await expect(mira.getByRole("option", { name: "On track" })).toBeVisible();
+  await expect(mira.getByRole("option", { name: "On track" })).toBeFocused();
   await mira.keyboard.press("End");
+  await expect(mira.getByRole("option", { name: "Off track" })).toBeFocused();
   await mira.keyboard.press("Enter");
   await expect(health).toContainText("Off track");
-  await mira.keyboard.press("Tab");
+  await button(mira, "Post update").press("Enter");
+  await expect(dialog(mira).getByLabel("Update")).toBeFocused();
   await mira.keyboard.type("The bank says no.");
   await mira.keyboard.press("Escape");
   await button(mira, "Keep editing").click();
@@ -190,6 +199,87 @@ test("an update is written with the keyboard, and its words are not lost", async
   await expect(shown.getByRole("listitem")).toHaveCount(3);
   await expect(shown.getByRole("listitem").first()).toContainText("The bank said yes on Monday.");
   await expect(shown.getByRole("button")).toHaveCount(0);
+});
+
+/** Tries every way out of a dialog whose request is on its way. */
+async function staysOpen(page: Page) {
+  await page.keyboard.press("Escape");
+  await page.mouse.click(4, 4);
+  await expect(button(page, "Close")).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(dialog(page)).toBeVisible();
+}
+
+test("nothing that is on its way can be left without saving", async ({
+  team: { mira, workspace },
+}) => {
+  const project = await addProject(mira, workspace, { name: "Billing v2" });
+  await mira.goto(`${workspace}/projects/${project.id}`);
+  await button(mira, "Write update").click();
+  await dialog(mira).getByRole("combobox", { name: "Health" }).click();
+  await mira.getByRole("option", { name: "On track" }).click();
+  await dialog(mira).getByLabel("Update").fill("It goes well.");
+  const post = await delayAnswer(mira, "POST", "**/updates");
+  await button(mira, "Post update").click();
+  await post.arrived;
+  await staysOpen(mira);
+  await expect(button(mira, "Cancel")).toBeDisabled();
+  post.release();
+  await expect(dialog(mira)).toHaveCount(0);
+  await expect(region(mira, "Latest update")).toContainText("It goes well.");
+
+  await mira.goto(`${workspace}/projects/objectives`);
+  await button(mira, "New objective").first().click();
+  await dialog(mira).getByLabel("Name").fill("Ten paying teams");
+  const objective = await delayAnswer(mira, "POST", "**/objectives");
+  await button(mira, "Create objective").click();
+  await objective.arrived;
+  await staysOpen(mira);
+  await expect(button(mira, "Cancel")).toBeDisabled();
+  objective.release();
+  await expect(heading(mira, "Ten paying teams")).toBeVisible();
+
+  await mira.goto(`${workspace}/issues`);
+  await button(mira, "New issue").first().click();
+  await dialog(mira).getByLabel("Title").fill("Fix the invoice");
+  const issue = await delayAnswer(mira, "POST", "**/issues");
+  await button(mira, "Create issue").click();
+  await issue.arrived;
+  await staysOpen(mira);
+  issue.release();
+  await expect(dialog(mira)).toHaveCount(0);
+  await expect(mira.getByText("FOR-1 created")).toBeVisible();
+});
+
+test("the updates load again only when there is a newer one", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const project = await addProject(mira, workspace, { name: "Billing v2" });
+  const target = { workspaceId: workspaceIn(workspace), projectId: project.id };
+  const post = (body: string) =>
+    callApi(mira, endpoints.postProjectUpdate, target, {
+      id: crypto.randomUUID(),
+      health: "on_track",
+      body,
+    });
+  await post("It goes well.");
+  const loads: Array<string> = [];
+  ana.on("request", (request) => {
+    if (request.url().endsWith("/updates") && request.resourceType() === "fetch") {
+      loads.push(request.url());
+    }
+  });
+  await ana.goto(`${workspace}/projects/${project.id}/updates`);
+  const shown = ana.getByRole("list", { name: "Updates" }).getByRole("listitem");
+  await expect(shown).toHaveCount(1);
+  // The project itself asks every five seconds.
+  for (const _ of [1, 2]) {
+    await ana.waitForResponse((answer) => answer.url().endsWith(`/projects/${project.id}`));
+  }
+  expect(loads).toHaveLength(1);
+  await post("It still does.");
+  await expect(shown).toHaveCount(2);
+  expect(loads).toHaveLength(2);
 });
 
 test("an objective loses a project, goes to Trash and comes back", async ({

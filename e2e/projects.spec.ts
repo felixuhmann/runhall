@@ -186,8 +186,14 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   await expect(mira.getByRole("textbox", { name: "Summary" })).toBeFocused();
   await mira.keyboard.type("The app is in both stores.");
   await mira.keyboard.press("Enter");
-  await expect(button(mira, "Edit summary")).toBeVisible();
-  await expect(mira.getByText("The app is in both stores.", { exact: true })).toBeVisible();
+  await expect(button(mira, "Edit summary")).toBeFocused();
+  const summary = mira.getByText("The app is in both stores.", { exact: true });
+  await expect(summary).toBeVisible();
+  await mira.keyboard.press("Enter");
+  await dialog(mira).getByLabel("Summary").fill("");
+  await mira.keyboard.press("Enter");
+  await expect(button(mira, "Add summary")).toBeFocused();
+  await expect(summary).toHaveCount(0);
   await pick(mira, "Status: Backlog", "In progress");
   await expect(button(mira, "Status: In progress")).toBeVisible();
   await pick(mira, "Lead: No lead", "Ana Rivera");
@@ -528,6 +534,8 @@ test("work inside a project stays in it", async ({ team: { mira, workspace } }) 
   await mira.keyboard.press("Escape");
   await mira.keyboard.press("Escape");
   await expect(numbers(mira)).toHaveCount(1);
+  // The address follows a moment after the list.
+  await expect(mira).toHaveURL(/priority=high/u);
   await mira.reload();
   await expect(numbers(mira)).toHaveCount(1);
   await button(mira, "Clear filters").click();
