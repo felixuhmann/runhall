@@ -78,6 +78,59 @@ test("an agent creates, finds and changes an issue, and the issue says who did i
   await expect(ana.getByRole("link", { name: "Open thread" })).toHaveCount(0);
 });
 
+test("an agent answers a comment, tells whom it names and leads to its thread", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { workspaceId, path } = await withDesk(mira, workspace);
+  const { number } = await callApi(
+    ana,
+    endpoints.createIssue,
+    { workspaceId },
+    {
+      id: randomUUID(),
+      title: "Send the invoice",
+      body: "",
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+    },
+  );
+  const asked = randomUUID();
+  await callApi(
+    ana,
+    endpoints.createComment,
+    { workspaceId, number: String(number) },
+    { id: asked, parentId: null, body: "Is it paid?" },
+  );
+  await mira.goto(path);
+  await say(
+    mira,
+    [{ name: "find_issues", input: { words: "paid" } }],
+    [{ name: "read_issue", input: { issue: "1" } }],
+    [
+      {
+        name: "comment_on_issue",
+        input: { issue: "1", text: "**Not yet**, @Ana Rivera. See <issue:1>.", replyTo: asked },
+      },
+    ],
+  );
+  await button(mira, /^Searched once, read 1 issue,? and commented on 1 issue/u).press("Enter");
+  const lines = steps(mira);
+  await button(mira, /^Read FOR-1 Send the invoice/u).press("Enter");
+  await expect(lines).toContainText("Is it paid?");
+  await button(mira, "Commented on FOR-1 and mentioned Ana Rivera.").press("Enter");
+  await lines.getByRole("link", { name: "Open Send the invoice" }).last().click();
+  const answer = mira.getByRole("article", { name: "Comment by Desk" });
+  await expect(answer).toContainText("Not yet, @Ana Rivera. See To do FOR-1 Send the invoice.");
+  await answer.getByRole("link", { name: "Open thread" }).click();
+  await expect(mira.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await ana.goto(workspace + "/inbox");
+  await expect(ana.getByRole("list", { name: "What happened" })).toContainText(
+    "Desk mentioned you",
+  );
+});
+
 for (const width of [1280, 390]) {
   test(`a card shows what an agent would change on an issue at ${width}px`, async ({
     team: { mira, ana, workspace },

@@ -346,13 +346,13 @@ export function summaryOf(work: Array<Work>): string {
   const written = new Set(
     changes.flatMap((change) => (change.kind === "page" && change.page ? [change.page.id] : [])),
   ).size;
-  const saved = (did: "created" | "changed") =>
+  const saved = (did: "created" | "changed" | "commented") =>
     new Set(
       changes.flatMap((change) =>
         change.kind === "issue" && change.did === did && change.issue ? [change.issue.number] : [],
       ),
     ).size;
-  const [created, changed] = [saved("created"), saved("changed")];
+  const [created, changed, commented] = [saved("created"), saved("changed"), saved("commented")];
   const threads = (isNew: boolean) =>
     new Set(
       changes.flatMap((change) =>
@@ -383,6 +383,7 @@ export function summaryOf(work: Array<Work>): string {
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
     created > 0 && `created ${created === 1 ? "1 issue" : `${created} issues`}`,
     changed > 0 && `changed ${changed === 1 ? "1 issue" : `${changed} issues`}`,
+    commented > 0 && `commented on ${commented === 1 ? "1 issue" : `${commented} issues`}`,
     wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
     started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",

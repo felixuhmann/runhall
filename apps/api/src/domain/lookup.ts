@@ -10,7 +10,7 @@ import {
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
-import { changedIssue, findIssuesTool, issueLookup } from "./issue-tools.ts";
+import { changedIssue, findIssuesTool, issueLookup, readIssueTool } from "./issue-tools.ts";
 import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
 import { DIFFERS, UNKNOWN } from "./request.ts";
@@ -216,6 +216,11 @@ export function resultOf(output: unknown, tool?: string): string {
         .join("\n") || "It found no issues."
     );
   }
+  const { data: issue } = readIssueTool.output.safeParse(output);
+  if (issue) {
+    const comments = issue.comments.map(({ by, text }) => `**${escaped(by)}**\n\n${text}`);
+    return [issue.text, ...comments].join("\n\n");
+  }
   const { data: list } = findThreadsTool.output.safeParse(output);
   if (list) {
     return (
@@ -289,15 +294,21 @@ export function lookupOf(
     : (issueLookup(toolName, input, output) ?? skillLookup(toolName, input, output));
 }
 
+const didToIssue = {
+  create_issue: "created",
+  change_issue: "changed",
+  comment_on_issue: "commented",
+} as const;
+
 /** What a call did that a thread shows. Null for calls that do something else. */
 export function changeBy({ tool, output }: { tool: string; output: unknown }): Change | null {
   if (tool === "message_thread" || tool === "start_thread") {
     const thread = changedThread.safeParse(output).data?.thread ?? null;
     return { kind: "thread", isNew: tool === "start_thread", thread };
   }
-  if (tool === "create_issue" || tool === "change_issue") {
+  if (tool === "create_issue" || tool === "change_issue" || tool === "comment_on_issue") {
     const saved = changedIssue.safeParse(output).data;
-    const did = tool === "create_issue" ? "created" : "changed";
+    const did = didToIssue[tool];
     return { kind: "issue", did, ...(saved ?? { text: String(output), issue: null }) };
   }
   if (tool === "organize_thread") {

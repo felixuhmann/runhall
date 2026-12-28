@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { inScope } from "@company/db";
 import { endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
@@ -17,7 +18,7 @@ import {
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 it(
-  "creates and changes an issue once when the worker dies before the receipt and after it",
+  "creates, changes and comments on an issue once when the worker dies before the receipt and after it",
   { timeout: 240_000 },
   async () => {
     const owner = await person("Mira");
@@ -52,6 +53,7 @@ it(
     const calls = [
       { name: "create_issue", input: { title: "Offer" } },
       { name: "change_issue", input: { issue: "1", status: "done", title: "Paid invoice" } },
+      { name: "comment_on_issue", input: { issue: "1", text: "The bank has paid." } },
     ];
     const target = { workspaceId, conversationId: randomUUID() };
     await owner.ask(endpoints.ask, target, {
@@ -69,17 +71,35 @@ it(
       return {
         titles: issues.map(({ title }) => title),
         changes: activity.map(({ kind }) => kind).toSorted(),
+        said: activity.flatMap((it) => (it.kind === "comment" ? [it.body] : [])),
+        ...(await inScope(db, { userId: owner.id, workspaceId }, async (tx) => ({
+          passages: await tx.passage.count({ where: { commentId: { not: null } } }),
+        }))),
+        news: (await owner.ask(endpoints.inbox, { workspaceId }, null)).issues.flatMap(
+          ({ items }) => items.map(({ kind }) => kind),
+        ),
         receipts: events.filter(({ kind }) => kind === "result").length,
       };
     };
-    const untouched = { titles: ["Invoice"], changes: ["created"], receipts: 0 };
-    const created = { titles: ["Offer", "Invoice"], changes: ["created"], receipts: 1 };
+    const nothing = { said: [], passages: 0, news: [] };
+    const untouched = { titles: ["Invoice"], changes: ["created"], ...nothing, receipts: 0 };
+    const created = { ...untouched, titles: ["Offer", "Invoice"], receipts: 1 };
     const changed = {
+      ...created,
       titles: ["Offer", "Paid invoice"],
       changes: ["created", "status", "title"],
+      news: ["closed"],
       receipts: 2,
     };
-    for (const [done, left] of [untouched, created].entries()) {
+    const commented = {
+      ...changed,
+      changes: ["comment", ...changed.changes],
+      said: ["The bank has paid."],
+      passages: 1,
+      news: ["comment", "closed"],
+      receipts: 3,
+    };
+    for (const [done, left] of [untouched, created, changed].entries()) {
       await db.$transaction(
         async (tx) => {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(4900 + ${done}::integer)`;
@@ -95,7 +115,7 @@ it(
     // The next one dies right after the last commit, while it asks the model.
     const asking = Promise.withResolvers<void>();
     modelServer.holdNext(
-      ({ messages }) => JSON.stringify(messages.at(-1)).includes("Changed "),
+      ({ messages }) => JSON.stringify(messages.at(-1)).includes("Commented "),
       () => {
         asking.resolve();
         return Promise.withResolvers<void>().promise;
@@ -104,10 +124,10 @@ it(
     const worker = await startWorkerProcess();
     await asking.promise;
     await worker.end("SIGKILL");
-    await expect(state()).resolves.toEqual(changed);
+    await expect(state()).resolves.toEqual(commented);
     await startWorkerProcess();
     await untilRun(owner, target, "complete");
-    await expect(state()).resolves.toEqual(changed);
+    await expect(state()).resolves.toEqual(commented);
     // For the calls, for the answer that was lost, and for the answer again.
     expect(requestsAbout(words)).toHaveLength(3);
   },

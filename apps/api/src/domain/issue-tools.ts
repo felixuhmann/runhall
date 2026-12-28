@@ -13,12 +13,27 @@ export const findIssuesTool = {
   output: z.object({ issues: z.array(described.extend({ found: z.string().optional() })) }),
 };
 export const readIssueTool = {
-  input: z.object({ issue: z.string(), from: z.int().min(0).max(PAGE_BODY_LENGTH).optional() }),
+  input: z.object({
+    issue: z.string(),
+    from: z.int().min(0).max(PAGE_BODY_LENGTH).optional(),
+    olderComments: z.int().min(0).optional(),
+  }),
   output: described.extend({
     createdBy: z.string(),
     lastEdit: z.object({ by: z.string(), at: z.string() }),
     text: z.string(),
     more: z.string().optional(),
+    /** The oldest first. `replyTo` is the comment that it answers. */
+    comments: z.array(
+      z.object({
+        id: z.string(),
+        by: z.string(),
+        at: z.string(),
+        text: z.string(),
+        replyTo: z.string().optional(),
+      }),
+    ),
+    moreComments: z.string().optional(),
   }),
 };
 /** What a tool that saves an issue gives back. */

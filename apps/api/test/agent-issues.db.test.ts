@@ -5,6 +5,7 @@ import type { AgentAccess, ChangeIssueInput, Issue, IssuePriority } from "@compa
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { allow, onlyCard } from "./cards.ts";
 import {
+  addComment,
   addIssue,
   db,
   found,
@@ -31,10 +32,18 @@ interface Call {
   input: object;
 }
 const find = (words?: string): Call => ({ name: "find_issues", input: { words } });
-const open = (issue: string): Call => ({ name: "read_issue", input: { issue } });
+const open = (issue: string, olderComments?: number): Call => ({
+  name: "read_issue",
+  input: { issue, olderComments },
+});
 const create = (input: object): Call => ({ name: "create_issue", input });
 const change = (issue: string, input: object): Call => ({
   name: "change_issue",
+  input: { issue, ...input },
+});
+
+const comment = (issue: string, input: object): Call => ({
+  name: "comment_on_issue",
   input: { issue, ...input },
 });
 
@@ -100,6 +109,7 @@ const lookupsIn = async (target: Target) =>
 
 const issueNow = (who: Person, workspaceId: string, number: number): Promise<Issue> =>
   who.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+const commentsOf = ({ activity }: Issue) => activity.filter((line) => line.kind === "comment");
 const kindsOf = ({ activity }: Issue) => activity.map(({ kind }) => kind);
 
 describe.concurrent("tools for issues", () => {
@@ -143,7 +153,10 @@ describe.concurrent("tools for issues", () => {
     const names = ["FOR-1", " for-1", "#1", "1"];
     const missing = ["for-2", "99"];
     const unknown = ["ENG-1", "Q3-2027", "Checkout", ""];
-    const target = await start(true, [...names, ...missing, ...unknown].map(open));
+    const target = await start(
+      true,
+      [...names, ...missing, ...unknown].map((name) => open(name)),
+    );
     await expect(results(target)).resolves.toEqual([
       ...names.map(() => "The bank waits."),
       "There is no issue FOR-2. It may be in Trash.",
@@ -279,6 +292,199 @@ describe.concurrent("tools for issues", () => {
     expect(kindsOf(issue)).toEqual(["created", "assignee"]);
     const { issues } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
     expect(issues).toHaveLength(1);
+  });
+
+  it("read the newest 30 comments with their replies, and the older ones when asked", async () => {
+    const { workspaceId, start } = await team();
+    const { number } = await addIssue(mira, workspaceId);
+    const here = { workspaceId, number };
+    const first = await addComment(jay, here, "Comment 1");
+    const gone = await addComment(mira, here, "Wrong");
+    await mira.ask(
+      endpoints.deleteComment,
+      { ...here, number: String(number), commentId: gone },
+      null,
+    );
+    for (let index = 2; index <= 31; index += 1) {
+      await addComment(mira, here, `Comment ${index}`);
+    }
+    await addComment(sam, here, `Yes, <person:${jay.id}>.`, first);
+    const target = await start(true, [open("1"), open("1", 2)]);
+    const [newest = "", older = ""] = await results(target);
+    expect(newest.split("\n\n").filter((it) => it.startsWith("Comment"))).toEqual(
+      Array.from({ length: 29 }, (_, index) => `Comment ${index + 3}`),
+    );
+    expect(newest).toMatch(/\*\*Sam\*\*\n\nYes, @Jay Park\.$/u);
+    expect(older).toBe("Send it.\n\n**Jay Park**\n\nComment 1\n\n**Mira**\n\nComment 2");
+    const log = JSON.stringify((await stored(workspaceId)).log);
+    expect(log).toContain("Older comments that are not here: 2. Read them with olderComments: 2.");
+    expect(log).toContain(`"replyTo":"${first}"`);
+    expect(log).not.toContain("Wrong");
+  });
+
+  it("comment as the agent, answer a comment and tell whom it names", async () => {
+    const { workspaceId, agentId, start } = await team({ kind: "private" });
+    const { number } = await addIssue(mira, workspaceId);
+    const here = { workspaceId, number };
+    const asked = await addComment(sam, here, "Is it paid?");
+    const reply = await addComment(mira, here, "I ask the desk.", asked);
+    const target = await start(false, [
+      comment("for-1", { text: "The bank **waits**, @jay. Write to desk@forma.example or @kim." }),
+      comment("1", { text: "Not yet, @Sam.", replyTo: reply }),
+    ]);
+    const issue = await issueNow(mira, workspaceId, 1);
+    const [question, own] = commentsOf(issue);
+    const thread = { agentId, conversationId: target.conversationId };
+    expect(question?.replies.map(({ by, body, thread }) => [by.name, body, thread])).toEqual([
+      ["Mira", "I ask the desk.", null],
+      ["Desk", `Not yet, <person:${sam.id}>.`, thread],
+    ]);
+    expect(own).toMatchObject({
+      by: { name: "Desk", face: "🧾" },
+      body: `The bank **waits**, <person:${jay.id}>. Write to desk@forma.example or @kim.`,
+      thread,
+    });
+    // Sam cannot open the thread, and so does not learn that there is one.
+    const [, forSam] = commentsOf(await issueNow(sam, workspaceId, 1));
+    expect(forSam).toMatchObject({ by: { name: "Desk" }, thread: null });
+    const newsFor = async (who: Person) =>
+      (await who.ask(endpoints.inbox, { workspaceId }, null)).issues.flatMap(({ items }) =>
+        items.map((it) => it.kind === "comment" && [it.by.name, it.isMention]),
+      );
+    // Whoever is named follows the issue from then on.
+    await expect(newsFor(jay)).resolves.toEqual([
+      ["Desk", false],
+      ["Desk", true],
+    ]);
+    await expect(newsFor(sam)).resolves.toEqual([
+      ["Desk", true],
+      ["Desk", false],
+      ["Mira", false],
+    ]);
+    const name = { number: 1, key: "FOR-1", title: "Invoice" };
+    await expect(changesIn(target)).resolves.toEqual([
+      {
+        kind: "issue",
+        did: "commented",
+        text: "Commented on FOR-1 and mentioned Jay Park.",
+        issue: name,
+      },
+      {
+        kind: "issue",
+        did: "commented",
+        text: "Commented on FOR-1 and mentioned Sam.",
+        issue: name,
+      },
+    ]);
+  });
+
+  it("save no comment that is empty, answers nothing or names nobody for sure", async () => {
+    const { workspaceId, start } = await team();
+    await join(mira, workspaceId, await person("Jay Fox"));
+    const { number } = await addIssue(mira, workspaceId);
+    const gone = await addComment(mira, { workspaceId, number }, "Wrong");
+    await mira.ask(
+      endpoints.deleteComment,
+      { workspaceId, number: String(number), commentId: gone },
+      null,
+    );
+    const noComment = "The comment in replyTo is not there. Read the issue again.";
+    const wrong: Array<[Call, string]> = [
+      [comment("1", { text: " " }), "Write a comment."],
+      [comment("1", { text: "Yes.", replyTo: "the first" }), noComment],
+      [comment("1", { text: "Yes.", replyTo: gone }), noComment],
+      [
+        comment("1", { text: "Ask @Jay." }),
+        "Several members are called “Jay”. Write the full name, or leave out the @.",
+      ],
+      [
+        comment("1", { text: `Ask <person:${randomUUID()}>.` }),
+        "Name people with @ and their name, not with an ID.",
+      ],
+      [comment("9", { text: "Yes." }), "There is no issue FOR-9. It may be in Trash."],
+    ];
+    const target = await start(true, [
+      ...wrong.map(([call]) => call),
+      comment("1", { text: "Ask @jay fox." }),
+    ]);
+    const said = (await changesIn(target)).map((it) => it?.kind === "issue" && it.text);
+    expect(said).toEqual([
+      ...wrong.map(([, why]) => `${why} Nothing was saved.`),
+      "Commented on FOR-1 and mentioned Jay Fox.",
+    ]);
+    expect(commentsOf(await issueNow(mira, workspaceId, 1))).toHaveLength(1);
+  });
+
+  it("find and read nothing of an issue in Trash, and save no comment that waited for an answer", async () => {
+    const { workspaceId, agentId, start } = await team();
+    await mira.ask(
+      endpoints.setAgentTool,
+      { workspaceId, agentId, tool: "comment_on_issue" },
+      { rule: "ask", base: "on" },
+    );
+    const { number } = await addIssue(mira, workspaceId);
+    const asked = await addComment(jay, { workspaceId, number }, "Is the zeppelin paid?");
+    const target = await start(true, [comment("1", { text: "Yes, @jay.", replyTo: asked })]);
+    const card = await onlyCard(target, mira);
+    expect(card.title).toBe("Comment on FOR-1 “Invoice”");
+    await expect(
+      jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+    ).resolves.toEqual({
+      kind: "fields",
+      fields: [
+        { name: "Answers Jay Park", value: "Is the zeppelin paid?" },
+        { name: "Comment", value: "Yes, @Jay Park." },
+      ],
+    });
+    const before = await start(true, [find("zeppelin")]);
+    await expect(only(before)).resolves.toBe("- [FOR-1 Invoice](issue:1) Is the zeppelin paid?");
+    await jay.ask(endpoints.trashIssue, { workspaceId, number: "1" }, null);
+    await allow(mira, target, card);
+    await untilRun(mira, target, "complete");
+    expect(JSON.stringify((await stored(workspaceId)).log)).toContain(
+      "There is no issue FOR-1. It may be in Trash. Nothing was saved.",
+    );
+    const after = await start(true, [find("zeppelin"), open("1")]);
+    await expect(results(after)).resolves.toEqual([
+      "It found no issues.",
+      "There is no issue FOR-1. It may be in Trash.",
+    ]);
+    await jay.ask(endpoints.restoreIssue, { workspaceId, number: "1" }, null);
+    const [question] = commentsOf(await issueNow(mira, workspaceId, 1));
+    expect(question?.replies).toEqual([]);
+  });
+
+  it("take turns with two people who comment", { timeout: 60_000 }, async () => {
+    const { workspaceId, start } = await team();
+    const { number } = await addIssue(mira, workspaceId);
+    const here = { workspaceId, number };
+    const turns = [
+      () => addComment(jay, here, "From Jay"),
+      () => start(true, [comment("1", { text: "From the desk, @jay" })]),
+      () => addComment(sam, here, `From Sam, <person:${mira.id}>`),
+    ];
+    for (let round = 1; round <= turns.length; round += 1) {
+      // All three wait for the issue, each time in another order.
+      const { waiting } = await inScope(db, { userId: mira.id, workspaceId }, async (tx) => {
+        await tx.$queryRaw`
+          SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid FOR UPDATE`;
+        const all: Array<Promise<unknown>> = [];
+        for (const turn of [...turns.slice(round), ...turns.slice(0, round)]) {
+          all.push(turn());
+          await vi.waitFor(() => untilBlocked(tx, all.length), { timeout: 20_000 });
+        }
+        return { waiting: Promise.all(all) };
+      });
+      await waiting;
+      const { log } = await stored(workspaceId);
+      expect(JSON.stringify(log)).not.toContain("deadlock");
+      const rows = await inScope(db, { userId: mira.id, workspaceId }, (tx) =>
+        tx.issueComment.findMany({ select: { position: true }, orderBy: { position: "asc" } }),
+      );
+      expect(rows.map(({ position }) => position)).toEqual(
+        Array.from({ length: 3 * round }, (_, at) => at + 1),
+      );
+    }
   });
 
   it("do not guess which of two members with one first name is meant", async () => {

@@ -4,6 +4,18 @@ import { changeBy, lookupOf, resultOf } from "./lookup.ts";
 const issue = { number: 12, key: "FOR-12", title: "Late [again]" };
 const described = { ...issue, status: "todo", priority: "none", assignee: null, due: null };
 
+const signed = { by: "Ana", at: "2027-01-05T09:00:00.000Z" };
+const opened = {
+  ...described,
+  createdBy: "Ana",
+  lastEdit: signed,
+  text: "Send it.",
+  comments: [
+    { ...signed, id: "1", text: "Is it paid?" },
+    { ...signed, id: "2", by: "Desk [1]", text: "Not yet.", replyTo: "1" },
+  ],
+};
+
 const search = (output?: unknown) =>
   lookupOf({ toolName: "find_issues", input: { words: " late " } }, output);
 const open = (output?: unknown) =>
@@ -24,7 +36,7 @@ describe("a call about issues", () => {
       found: null,
     });
     expect(open()).toEqual({ kind: "issue", issue: null, isDone: false });
-    expect(open({ ...described, text: "Send it." })).toEqual({
+    expect(open(opened)).toEqual({
       kind: "issue",
       issue,
       isDone: true,
@@ -38,6 +50,9 @@ describe("a call about issues", () => {
       "- [FOR-12 Late \\[again\\]](issue:12) The bank waits.\n- [FOR-12 Late \\[again\\]](issue:12) ",
     );
     expect(resultOf({ issues: [] })).toBe("It found no issues.");
+    expect(resultOf(opened)).toBe(
+      "Send it.\n\n**Ana**\n\nIs it paid?\n\n**Desk \\[1\\]**\n\nNot yet.",
+    );
   });
 
   it("says what was saved, or why nothing was", () => {
@@ -47,6 +62,9 @@ describe("a call about issues", () => {
       did: "changed",
       text,
       issue,
+    });
+    expect(changeBy({ tool: "comment_on_issue", output: { text, issue } })).toMatchObject({
+      did: "commented",
     });
     expect(changeBy({ tool: "create_issue", output: "Enter a title." })).toEqual({
       kind: "issue",
