@@ -272,7 +272,7 @@ describe("news", () => {
     expect((await inboxOf(sam, at)).issues).toMatchObject([
       { items: [{ text: `@Sam ${"word ".repeat(52)}<issue:1>…` }] },
     ]);
-    await write(ana, at, `**${"word ".repeat(60)}**`);
+    await write(ana, at, `**${"word ".repeat(60)}end**`);
     expect((await newsFor(sam, at)).at(-1)).toBe(`Ana commented: **${"word ".repeat(55)}wor…**`);
   });
 

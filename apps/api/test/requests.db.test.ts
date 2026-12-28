@@ -571,6 +571,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["read_issue", "on"],
     ["create_issue", "on"],
     ["change_issue", "on"],
+    ["comment_on_issue", "on"],
     ["delegate", "on"],
     ["write_page", "on"],
     ["edit_page", "on"],
