@@ -544,8 +544,9 @@ describe.concurrent("a plan or key that does not work", () => {
     const refusal = { kind: "refused" as const, reason: "extra_usage" as const, resetsAt: null };
     tell(2, { ...refusal, isOver: false });
     tell(3, stepOf("I look.", onMac("a"), page("b", "Report")));
-    tell(4, { kind: "did", callId: "a", status: "done", text: "Two files" });
+    // Only then, because the turn ends once both calls have.
     await line.next("result");
+    tell(4, { kind: "did", callId: "a", status: "done", text: "Two files" });
     tell(5, { ...refusal, isOver: true });
     await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
       run: { reason: { because: "extra_usage" } },
