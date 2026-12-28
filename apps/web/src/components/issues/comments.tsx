@@ -1,12 +1,13 @@
 import { endpoints } from "@company/shared";
-import type { Issue, IssueComment } from "@company/shared";
+import type { IssueComment } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Reply, Save, Trash2 } from "lucide-react";
+import { Pencil, Reply, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { CommentBox } from "@/components/issues/comment-box";
-import { Loading } from "@/components/feedback";
+import { ErrorText, Loading } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
 import { AuthorFace } from "@/components/author";
 import { RowMenu } from "@/components/row-menu";
@@ -14,9 +15,9 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { commentsIn, toTyped } from "@/lib/comments";
+import { toTyped } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
-import { formatAgo, formatInstant } from "@/lib/messages";
+import { explain, formatAgo, formatInstant } from "@/lib/messages";
 import { peopleQuery, useIssueChange } from "@/lib/queries";
 
 /** A box that someone opened below a comment or in its place. */
@@ -38,21 +39,6 @@ export interface Boxes {
 
 const isSame = (one: OpenBox, other: OpenBox) =>
   one.kind === other.kind && one.comment.id === other.comment.id;
-
-/**
- * Sends a comment. When an earlier try already arrived, before its author changed the words, the
- * comment gets the new ones.
- */
-export async function sendComment(
-  target: { workspaceId: string; number: string },
-  { id, parentId, body }: { id: string; parentId: string | null; body: string },
-): Promise<Issue> {
-  const saved = await call(endpoints.createComment, target, { id, parentId, body });
-  const comment = commentsIn(saved).find((it) => it.id === id);
-  return comment && comment.body !== null && comment.body !== body
-    ? call(endpoints.editComment, { ...target, commentId: id }, { body })
-    : saved;
-}
 
 export function Box({
   number,
@@ -79,18 +65,41 @@ export function Box({
         label={`Reply to ${by.name}`}
         icon={Reply}
         action="Reply"
-        send={(replyId, words) => sendComment(target, { id: replyId, parentId: id, body: words })}
+        send={(replyId, words) =>
+          call(endpoints.createComment, target, { id: replyId, parentId: id, body: words })
+        }
       />
     );
   }
   // Two people with one name are written differently, which only the list can tell.
-  return people.isPending ? (
-    <Loading />
-  ) : (
+  if (!people.data) {
+    return (
+      <div className="grid gap-2">
+        {people.error ? <ErrorText>{explain(people.error)}</ErrorText> : <Loading />}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={close}>
+            <X aria-hidden data-icon="inline-start" />
+            Cancel
+          </Button>
+          {people.error ? (
+            <PendingButton
+              size="sm"
+              icon={RotateCcw}
+              pending={false}
+              onClick={() => void people.refetch()}
+            >
+              Try again
+            </PendingButton>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+  return (
     <CommentBox
       {...shared}
       isFocused
-      start={{ id, ...toTyped(comment, people.data?.members ?? []) }}
+      start={{ id, ...toTyped(comment, people.data.members) }}
       label="Your comment"
       icon={Save}
       action="Save"
