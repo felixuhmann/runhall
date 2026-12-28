@@ -961,6 +961,11 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       { workspaceId: place, number: String(number) },
       { property: "priority", from: "none", to: "high" },
     );
+    await owner.ask(
+      endpoints.createComment,
+      { workspaceId: place, number: String(number) },
+      { id: randomUUID(), parentId: null, body: "Paid?" },
+    );
   }
   await setPersonBudget(owner, workspaceId, member, { unit: "usd", amount: 20 });
   await addPage(owner, other);
