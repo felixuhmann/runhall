@@ -16,6 +16,8 @@ const by = (name: string) => ({
 });
 const ana = { userId: "ana", name: "Ana" };
 const sam = { userId: "sam", name: "Sam" };
+const manualAt = (url: string) =>
+  ({ property: "link", to: { kind: "web", url, title: "Manual" } }) as const;
 
 describe("progress", () => {
   it("is 100 only when nothing is left", () => {
@@ -82,7 +84,10 @@ describe("a change of a project that was refused", () => {
     { ...by("Kim"), kind: "lead_left", who: sam },
   ];
   const why = (code: string, input: ChangeProjectInput) =>
-    describeProjectRefusal(new Refusal(code), input, activity);
+    describeProjectRefusal(new Refusal(code), input, {
+      activity,
+      links: [{ id: "one", kind: "web", url: "https://example.com/doc", title: "User guide" }],
+    });
   const lead = { property: "lead", from: "sam", to: "ana" } as const;
   const link = { property: "link", to: { kind: "page", pageId: "plan" } } as const;
 
@@ -96,6 +101,16 @@ describe("a change of a project that was refused", () => {
     expect(
       why("changed_elsewhere", { property: "milestone", id: "beta", from: null, to: null }),
     ).toBe("This changed elsewhere. Your change was not saved.");
+  });
+
+  it("names the link that is there already", () => {
+    expect(why("changed_elsewhere", manualAt("https://example.com/doc"))).toBe(
+      "This address is already linked as “User guide”.",
+    );
+    // Someone removed it again by then.
+    expect(why("changed_elsewhere", manualAt("https://example.com/other"))).toBe(
+      "This changed elsewhere. The link was not added.",
+    );
   });
 
   it("says what is gone", () => {

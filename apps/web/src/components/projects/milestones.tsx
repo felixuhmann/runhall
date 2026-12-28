@@ -212,7 +212,9 @@ function MilestoneDialog({
     [values.name, values.dueOn].join("\n\n"),
   );
   const ask = () => {
-    askToClose(onClose);
+    if (!isPending) {
+      askToClose(onClose);
+    }
   };
   const submit = async () => {
     const { data, error } = milestoneInput.safeParse(values);
@@ -246,7 +248,7 @@ function MilestoneDialog({
   };
   return (
     <Dialog open onOpenChange={ask}>
-      <DialogContent>
+      <DialogContent className="max-h-svh overflow-y-auto" showCloseButton={!isPending}>
         <DialogHeader>
           <DialogTitle>{isNew ? "New milestone" : "Edit milestone"}</DialogTitle>
           <DialogDescription>
@@ -301,7 +303,7 @@ function MilestoneDialog({
             </ErrorText>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={ask}>
+            <Button type="button" variant="outline" disabled={isPending} onClick={ask}>
               Cancel
             </Button>
             {late === "deleted" ? null : (
