@@ -33,10 +33,12 @@ async function desk(
   {
     settings = {},
     verdict = () => "deny",
+    found = (callId) => Promise.resolve({ type: "text", value: "Found " + callId }),
     finished = onTestFinished,
   }: {
     settings?: object;
     verdict?: (callId: string) => Verdict | Promise<Verdict>;
+    found?: TurnIO["result"];
     /** Of the test itself where several run at the same time. */
     finished?: typeof onTestFinished;
   } = {},
@@ -79,8 +81,7 @@ async function desk(
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
       did: (did) => said.push({ kind: "did", ...did }),
-      result: (callId) =>
-        Promise.race([Promise.resolve({ type: "text", value: "Found " + callId }), untilStop()]),
+      result: (callId) => Promise.race([found(callId), untilStop()]),
       ask: async (asks) => {
         said.push({ kind: "asks", ...asks });
         const isAllowed =
@@ -407,6 +408,8 @@ describe("what leaves the computer", { timeout: 30_000 }, () => {
   });
 });
 
+const forever = () => Promise.withResolvers<never>().promise;
+
 describe("the end of a turn", { timeout: 40_000 }, () => {
   it("ends a command when someone presses Stop", async () => {
     const { turn, folder } = await desk(
@@ -426,16 +429,22 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
     expect(existsSync(resolve(folder, "marker"))).toBe(false);
   });
 
-  it("leaves a question unanswered when someone presses Stop", async () => {
-    const { turn, folder } = await desk(
-      [{ calls: [["Write", { file_path: "a.txt", content: "x" }]] }],
-      { verdict: () => Promise.withResolvers<never>().promise },
-    );
-    const { said, stop, outcome } = turn();
-    await vi.waitFor(() => expect(parts(said).at(-1)?.[0]).toBe("asks"), { timeout: 15_000 });
-    stop.abort();
-    await outcome;
-    expect(existsSync(resolve(folder, "a.txt"))).toBe(false);
+  it("asks the model nothing more when someone presses Stop while a call waits", async () => {
+    for (const [call, last] of [
+      [["Write", { file_path: "a.txt", content: "x" }], "asks"],
+      [["mcp__runhall__search_pages", { query: "zebra" }], "step"],
+    ] satisfies Array<[[string, object], string]>) {
+      const { turn, folder, api } = await desk([{ calls: [call] }], {
+        verdict: forever,
+        found: forever,
+      });
+      const { said, stop, outcome } = turn();
+      await vi.waitFor(() => expect(said.at(-1)?.kind).toBe(last), { timeout: 15_000 });
+      stop.abort();
+      await outcome;
+      expect(existsSync(resolve(folder, "a.txt"))).toBe(false);
+      expect(api.asked).toHaveLength(1);
+    }
   });
 
   const resetsAt = "2030-03-17T17:46:40.000Z";

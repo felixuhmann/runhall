@@ -130,7 +130,8 @@ async function answer(
   const { runs, requests, threads } = records;
   const { conversationId } = claim;
   const { step, call, toolCallId, input, seen } = pending;
-  if (deviceId === null) {
+  // A worker that was lost can have said yes already.
+  if (deviceId === null || (await cardFor(records, conversationId, pending))) {
     return false;
   }
   const asked = macCall.parse(input);

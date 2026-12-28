@@ -881,8 +881,8 @@ export const requestCard = z.object({
   isStillAllowed: z.boolean(),
   connected: connectedChange.shape.status.nullable(),
   /**
-   * For a call on the computer of the person: what became of it. `waiting` until the model has made
-   * the allowed call again.
+   * For a call on the computer of the person: what became of it. `waiting` as long as nothing has,
+   * also until the model has made the allowed call again.
    */
   mac: macChange.shape.status.or(z.literal("waiting")).nullable(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */

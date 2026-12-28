@@ -431,6 +431,15 @@ export function claude(host: Host, device: string): Harness {
     const turn = reading(io, host);
     let child: ChildProcessByStdio<Writable, Readable, null> | undefined;
 
+    /** Once the turn is over, any answer would have Claude ask its model once more before it ends. */
+    const unlessOver = <T>(answer: Promise<T>): Promise<T> =>
+      answer.catch((error: unknown) => {
+        if (io.signal.aborted) {
+          return Promise.withResolvers<never>().promise;
+        }
+        throw error;
+      });
+
     const canUseTool: CanUseTool = async (tool, input, { toolUseID: callId, agentID }) => {
       // Runhall asks about these itself.
       if (tool.startsWith(TOOL_PREFIX)) {
@@ -445,16 +454,16 @@ export function claude(host: Host, device: string): Harness {
       }
       const stamp = () => (CHANGES.has(tool) ? stampOf(input, folder) : Promise.resolve(null));
       const before = await stamp();
-      const { isAllowed, message } = await io.ask({ callId, stamp: before });
+      const { isAllowed, message } = await unlessOver(io.ask({ callId, stamp: before }));
       if (!isAllowed) {
         return no(message);
       }
-      if (io.signal.aborted || (await stamp()) !== before) {
+      if ((await stamp()) !== before) {
         const text = "The file changed at this moment. Nothing was done.";
         io.did({ callId, status: "not_run", text });
         return no(text);
       }
-      return { behavior: "allow" };
+      return io.signal.aborted ? Promise.withResolvers<never>().promise : { behavior: "allow" };
     };
 
     const { resume } = begin;
@@ -474,7 +483,11 @@ export function claude(host: Host, device: string): Harness {
       ...(resume && { resume: resume.session, forkSession: true }),
       ...(begin.tools.length > 0
         ? {
-            mcpServers: { runhall: runhallTools(begin.tools, turn.known, io.result) },
+            mcpServers: {
+              runhall: runhallTools(begin.tools, turn.known, (callId) =>
+                unlessOver(io.result(callId)),
+              ),
+            },
             canUseTool,
           }
         : { tools: [] }),
