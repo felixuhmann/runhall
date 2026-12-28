@@ -6,8 +6,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { AudiencePicker } from "@/components/chat/audience";
+import { ChatGptPlan } from "@/components/chat-gpt";
 import { Chat } from "@/components/chat/chat";
-import { ModelPicker, sourcesOf, stillOffered } from "@/components/chat/model-picker";
+import { isCodex, ModelPicker, sourcesOf, stillOffered } from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useShell } from "@/hooks/use-shell";
@@ -83,6 +84,7 @@ export function NewThread({
             onChange={setPicked}
           />
         ) : null,
+        plan: isCodex(model) ? <ChatGptPlan /> : null,
         audience: isPublic ? (
           <AudiencePicker agent={agent.name} isShared={isShared} onChange={setIsShared} />
         ) : null,

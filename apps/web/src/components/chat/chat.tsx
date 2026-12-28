@@ -74,7 +74,7 @@ export function Chat({
   authors?: Authors | undefined;
   composer: Pick<
     ComponentProps<typeof Composer>,
-    "agentId" | "shared" | "placeholder" | "model" | "audience"
+    "agentId" | "shared" | "placeholder" | "model" | "plan" | "audience"
   >;
   /** Says that a card waits for a person. */
   waiting?: ReactNode;

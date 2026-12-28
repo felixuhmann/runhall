@@ -46,7 +46,8 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
 };
 
 /** Why the coding tool on the device of a thread cannot go on. */
-const planFailures: Record<PlanFailure, (resetsAt: string | null) => string> = {
+type PlanFailures = Record<PlanFailure, (resetsAt: string | null) => string>;
+const claudeFailures: PlanFailures = {
   signed_out: () =>
     "Claude could not sign in on this device. Run claude there to sign in, or check your API key, then continue.",
   limit: (at) =>
@@ -60,12 +61,33 @@ const planFailures: Record<PlanFailure, (resetsAt: string | null) => string> = {
   third_party: () =>
     "Anthropic did not let Runhall use your Claude plan. Pick another model, or sign in to Claude Code with an API key.",
 };
+const chatGptLimit =
+  "ChatGPT takes no more requests from Runhall for now. Your plan may be used up, or there were too many at once. Look at Manage usage, then continue, or pick another model.";
+const planFailures: Record<HarnessName, PlanFailures> = {
+  claude: claudeFailures,
+  scripted: claudeFailures,
+  codex: {
+    signed_out: () =>
+      "ChatGPT did not accept the sign-in on this device. You may be signed out there, or Runhall may not use your plan any more. Look at Manage usage, sign in again from Your devices, then continue.",
+    limit: () => chatGptLimit,
+    extra_usage: () => chatGptLimit,
+    third_party: () =>
+      "ChatGPT doesn't allow this account to use its plan here. Pick another model, or sign in with another account from Your devices.",
+  },
+};
+/** Whether ChatGPT's own page about usage may show why a thread does not go on. */
+export const isAboutUsage = (reason: PauseReason | null) =>
+  reason !== null &&
+  typeof reason === "object" &&
+  reason.kind === "plan_failed" &&
+  reason.harness === "codex";
+
 export function pauseText(reason: PauseReason): string {
   if (typeof reason === "string") {
     return pauses[reason];
   }
   return reason.kind === "plan_failed"
-    ? planFailures[reason.because](reason.resetsAt)
+    ? planFailures[reason.harness][reason.because](reason.resetsAt)
     : usedUp(reason);
 }
 
@@ -292,26 +314,41 @@ export const ownComputer: Record<Device["platform"], string> = {
   linux: "your Linux computer",
 };
 
-export const harnessNames: Record<HarnessName, string> = { claude: "Claude", scripted: "Scripted" };
+export const harnessNames: Record<HarnessName, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  scripted: "Scripted",
+};
 const payers: Record<Payer, string> = {
   plan: "your plan",
   api_key: "your own API key",
   cloud: "your own cloud account",
 };
-export const payerText = (pays: Payer) => `Uses ${payers[pays]}`;
+export const payerText = (harness: HarnessName, pays: Payer) =>
+  harness === "codex" ? "Using ChatGPT plan" : `Uses ${payers[pays]}`;
+/** How to get its newest version. */
+const updates: Record<HarnessName, string> = {
+  claude: "Run claude update there.",
+  codex: "Run codex update there.",
+  scripted: "Update it there.",
+};
 
 /** What a coding tool on a device can do now, or what is missing. */
 export function harnessText(it: DeviceHarness): string {
   const name = harnessNames[it.harness];
   switch (it.state) {
     case "ready":
-      return `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
+      return it.harness === "codex"
+        ? `${name} · ${payerText(it.harness, it.pays)}`
+        : `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
     case "missing":
       return `${name} · not installed`;
     case "outdated":
-      return `${name} · version ${it.version} is too old. Run claude update there. It needs ${it.needs}.`;
+      return `${name} · version ${it.version} is too old. ${updates[it.harness]} It needs ${it.needs}.`;
     case "signed_out":
-      return `${name} · not signed in. Run claude there and sign in.`;
+      return it.harness === "codex"
+        ? `${name} · not signed in. Run this there and sign in with ChatGPT.`
+        : `${name} · not signed in. Run claude there and sign in.`;
   }
 }
 

@@ -44,7 +44,7 @@ const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =
     harnesses.map(({ harness, pays, models }) => ({
       id: `${deviceId}/${harness}`,
       name: `${name} · ${harnessNames[harness]}`,
-      note: isOnline ? payerText(pays) : "Offline",
+      note: isOnline ? payerText(harness, pays) : "Offline",
       isOffline: !isOnline,
       models: models.map((model) => ({ deviceId, harness, model: model.name })),
       titles: new Map(models.map((model) => [model.name, model.title])),
@@ -314,3 +314,6 @@ function Lists<Picked extends ThreadModel>({
     </Command>
   );
 }
+
+export const isCodex = (value: ThreadModel | null) =>
+  value !== null && "deviceId" in value && value.harness === "codex";

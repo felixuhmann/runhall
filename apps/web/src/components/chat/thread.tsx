@@ -5,8 +5,15 @@ import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ComputerPanel, ComputerSpace } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
+import { ChatGptPlan } from "@/components/chat-gpt";
 import { Chat } from "@/components/chat/chat";
-import { ModelName, ModelPicker, sourcesOf, stillOffered } from "@/components/chat/model-picker";
+import {
+  isCodex,
+  ModelName,
+  ModelPicker,
+  sourcesOf,
+  stillOffered,
+} from "@/components/chat/model-picker";
 import { WaitingRequests } from "@/components/chat/waiting-requests";
 import { SendFailed } from "@/components/chat/send-failed";
 import {
@@ -162,6 +169,7 @@ export function Thread({
                   : conversation.shared
                     ? `Write to ${agent.name}, or use @ for an agent or teammate`
                     : `Write to ${agent.name}`,
+              plan: isCodex(picked ?? model) ? <ChatGptPlan /> : null,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
               model: !sources ? null : model && !mayPick ? (
                 <ModelName sources={sources} value={model} />

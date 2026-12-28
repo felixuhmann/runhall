@@ -7,6 +7,7 @@ import {
   formatAge,
   formatAgo,
   formatClock,
+  harnessText,
   pauseText,
 } from "./messages.ts";
 
@@ -64,4 +65,20 @@ it("names the person whose budget is used up, and whom to ask", () => {
   expect(explain(refused)).toBe(text);
   const reason = { kind: "weekly_budget_used_up", person: "Sam" } as const;
   expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
+});
+
+it("says what the coding tool of a thread needs, without a word about the other one", () => {
+  const all = (["signed_out", "limit", "third_party"] as const).map((because) =>
+    (["claude", "codex"] as const).map((harness) =>
+      pauseText({ kind: "plan_failed", harness, because, resetsAt: null }),
+    ),
+  );
+  for (const [ofClaude, ofCodex] of all) {
+    expect(ofClaude).toMatch(/Claude/u);
+    expect(ofCodex).toMatch(/ChatGPT/u);
+    expect(ofCodex).not.toMatch(/Claude|Anthropic/u);
+  }
+  expect(
+    harnessText({ harness: "codex", state: "outdated", version: "0.170.0", needs: "0.180.0" }),
+  ).toBe("Codex · version 0.170.0 is too old. Run codex update there. It needs 0.180.0.");
 });

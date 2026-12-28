@@ -8,6 +8,7 @@ import {
 import { isUnderWay } from "@company/shared";
 import { Check, CirclePause, Copy, Play } from "lucide-react";
 import type { ReactNode } from "react";
+import { ManageUsage } from "@/components/chat-gpt";
 import { SentFiles } from "@/components/chat/files";
 import { LearnedLine } from "@/components/chat/learned";
 import { Requests } from "@/components/chat/request-card";
@@ -19,7 +20,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useShell } from "@/hooks/use-shell";
 import { attachedIn, interruptionOf, nameFor } from "@/lib/conversations";
 import type { Authors, ChatMessage, Turn } from "@/lib/conversations";
-import { describeUsed, pauseText } from "@/lib/messages";
+import { describeUsed, isAboutUsage, pauseText } from "@/lib/messages";
 
 /** `message` is absent for the moment between sending and the first news about the answer. */
 export function AssistantMessage({
@@ -99,7 +100,11 @@ function Ending({
   return (
     <>
       {interruption ? (
-        <Interruption title={interruption.title} resume={resume}>
+        <Interruption
+          title={interruption.title}
+          resume={resume}
+          usage={isAboutUsage(turn.run.reason) ? <ManageUsage /> : null}
+        >
           {interruption.text}
         </Interruption>
       ) : null}
@@ -132,10 +137,12 @@ function Interruption({
   title,
   children,
   resume,
+  usage,
 }: {
   title: string;
   children: ReactNode;
   resume?: (() => void) | undefined;
+  usage?: ReactNode;
 }) {
   return (
     <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed px-3 py-2 text-sm">
@@ -144,6 +151,7 @@ function Interruption({
         <p className="font-medium">{title}</p>
         <p className="wrap-anywhere text-muted-foreground empty:hidden">{children}</p>
       </div>
+      {usage}
       {resume ? (
         <Button size="sm" variant="outline" onClick={resume}>
           <Play aria-hidden data-icon="inline-start" />
