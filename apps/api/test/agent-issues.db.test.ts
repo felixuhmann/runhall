@@ -1062,6 +1062,19 @@ describe.concurrent("tools for issues", () => {
     expect((await stored(workspaceId)).relations).toHaveLength(3);
   });
 
+  it("put no issue below one that goes to Trash just before", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId);
+    await inTurn(workspaceId, [
+      () => jay.ask(endpoints.trashIssue, { workspaceId, number: "1" }, null),
+      () => start(true, [create({ title: "Offer", parent: "1" })]),
+    ]);
+    await expect(stored(workspaceId)).resolves.toMatchObject({
+      issues: [{ number: 1 }],
+      relations: [],
+    });
+  });
+
   it(
     "link nothing after a wait when what the card showed is no longer so",
     { timeout: 120_000 },
@@ -1126,6 +1139,20 @@ describe.concurrent("tools for issues", () => {
         ],
       });
       await expect(issueNow(mira, workspaceId, 1)).resolves.toMatchObject({ status: "duplicate" });
+
+      // Both parents are in Trash, so the card calls them the same.
+      const setParent = async (from: number | null, to: number) => {
+        await jay.ask(endpoints.changeIssue, shop, { property: "parent", from, to });
+        return jay.ask(endpoints.trashIssue, { workspaceId, number: String(to) }, null);
+      };
+      await addIssue(mira, workspaceId, { title: "Old plan" });
+      await addIssue(mira, workspaceId, { title: "New plan" });
+      await setParent(null, 4);
+      const leaves = allowAfter(change("1", { parent: null }), () => setParent(4, 5));
+      await expect(leaves).resolves.toMatchObject({
+        fields: [{ name: "Parent", value: "An issue in Trash → No parent" }],
+      });
+      await expect(issueNow(mira, workspaceId, 1)).resolves.toMatchObject({ parent: 5 });
 
       // How the other issue stands is not on the card.
       const status: ChangeIssueInput = { property: "status", from: "todo", to: "done" };

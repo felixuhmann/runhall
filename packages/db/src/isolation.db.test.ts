@@ -1376,7 +1376,7 @@ describe("an issue", () => {
     await trashIssue(ids[0]!, 30.01);
     await db.$queryRaw`SELECT purge_expired_issues()::text`;
     await expect(inScope(db, inForma(ana), relations)).resolves.toBe(1);
-    await expect(storedOfIssue(ids[1]!)).resolves.toEqual([1, 1, 1, 1, 1]);
+    await expect(storedOfIssue(ids[1]!)).resolves.toEqual([1, 1, 1, 1, 1, 2]);
   });
 
   it("belongs to someone of its own workspace", async () => {
