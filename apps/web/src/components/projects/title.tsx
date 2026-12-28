@@ -1,19 +1,20 @@
 import { createProjectInput } from "@company/shared";
-import type { ChangeProjectInput, Project } from "@company/shared";
+import type { Objective, Project } from "@company/shared";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { TextDialog } from "@/components/projects/text-dialog";
 import { Button } from "@/components/ui/button";
 import { useProjectEdit } from "@/hooks/use-project-edit";
+import type { ProjectChange } from "@/hooks/use-project-edit";
 
 const { name: nameInput, summary: summaryInput } = createProjectInput.shape;
 
-const textOf = (project: Project, { property }: { property: "name" | "summary" }) =>
+const textOf = (project: Project | Objective, { property }: { property: "name" | "summary" }) =>
   project[property] ?? "";
 
 /** The name and the summary, each with a dialog to change it. */
-export function ProjectTitle({ project }: { project: Project }) {
-  const { name, summary } = project;
+export function ProjectTitle({ project }: { project: Project | Objective }) {
+  const { kind, name, summary } = project;
   const [open, setOpen] = useState<"name" | "summary" | null>(null);
   const edit = useProjectEdit(project);
   const ask = (what: "name" | "summary") => () => {
@@ -22,7 +23,7 @@ export function ProjectTitle({ project }: { project: Project }) {
   const close = () => {
     setOpen(null);
   };
-  const save = async (input: ChangeProjectInput & { property: "name" | "summary" }) => {
+  const save = async (input: ProjectChange & { property: "name" | "summary" }) => {
     const answer = await edit.send(input);
     return answer.isSaved ? answer : { ...answer, now: answer.now && textOf(answer.now, input) };
   };
@@ -41,30 +42,32 @@ export function ProjectTitle({ project }: { project: Project }) {
           <Pencil aria-hidden />
         </Button>
       </div>
-      {summary === null ? (
-        <div>
-          <Button variant="ghost" size="sm" className="-ml-2.5" onClick={ask("summary")}>
-            <Plus aria-hidden data-icon="inline-start" />
-            Add summary
-          </Button>
-        </div>
-      ) : (
-        <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2">
+        {summary === null ? null : (
           <p className="min-w-0 pt-0.5 text-muted-foreground wrap-anywhere">{summary}</p>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Edit summary"
-            title="Edit summary"
-            onClick={ask("summary")}
-          >
+        )}
+        {/* One button for both, so that the focus finds it again after the first summary. */}
+        <Button
+          variant="ghost"
+          size={summary === null ? "sm" : "icon-sm"}
+          className={summary === null ? "-ml-2.5" : ""}
+          aria-label={summary === null ? undefined : "Edit summary"}
+          title={summary === null ? undefined : "Edit summary"}
+          onClick={ask("summary")}
+        >
+          {summary === null ? (
+            <>
+              <Plus aria-hidden data-icon="inline-start" />
+              Add summary
+            </>
+          ) : (
             <Pencil aria-hidden />
-          </Button>
-        </div>
-      )}
+          )}
+        </Button>
+      </div>
       {open === "name" ? (
         <TextDialog
-          title="Name of the project"
+          title={`Name of the ${kind}`}
           description="Its home page keeps its own title."
           label="Name"
           start={name}

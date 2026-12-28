@@ -2,14 +2,14 @@ import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
 import {
   isOpen,
-  isOpenProject,
   issuePriority,
   issueStatus,
   issueSummary,
   label as issueLabel,
-  projectChoice,
 } from "./issue-contracts.ts";
-import type { IssueStatus, IssueSummary, Label, ProjectChoice } from "./issue-contracts.ts";
+import type { IssueStatus, IssueSummary, Label } from "./issue-contracts.ts";
+import { isOpenProject, projectChoice } from "./project-contracts.ts";
+import type { ProjectChoice } from "./project-contracts.ts";
 import { namedAgent } from "./skill-contracts.ts";
 import type { NamedAgent } from "./skill-contracts.ts";
 

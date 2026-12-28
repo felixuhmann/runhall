@@ -186,8 +186,14 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   await expect(mira.getByRole("textbox", { name: "Summary" })).toBeFocused();
   await mira.keyboard.type("The app is in both stores.");
   await mira.keyboard.press("Enter");
-  await expect(button(mira, "Edit summary")).toBeVisible();
-  await expect(mira.getByText("The app is in both stores.", { exact: true })).toBeVisible();
+  await expect(button(mira, "Edit summary")).toBeFocused();
+  const summary = mira.getByText("The app is in both stores.", { exact: true });
+  await expect(summary).toBeVisible();
+  await mira.keyboard.press("Enter");
+  await dialog(mira).getByLabel("Summary").fill("");
+  await mira.keyboard.press("Enter");
+  await expect(button(mira, "Add summary")).toBeFocused();
+  await expect(summary).toHaveCount(0);
   await pick(mira, "Status: Backlog", "In progress");
   await expect(button(mira, "Status: In progress")).toBeVisible();
   await pick(mira, "Lead: No lead", "Ana Rivera");
@@ -479,9 +485,10 @@ test("a dialog of a project stays until it is saved, so it closes no other one",
     const saving = await delayAnswer(page, "PATCH", `**/projects/${id}`);
     await dialog(page).getByRole("button", { name: save, exact: true }).click();
     await saving.arrived;
+    // The request can arrive before the screen shows that it saves.
+    await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await page.mouse.click(5, 5);
-    await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeDisabled();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(words).toHaveValue("Two");
     saving.release();
@@ -534,6 +541,8 @@ test("work inside a project stays in it", async ({ team: { mira, workspace } }) 
   await mira.keyboard.press("Escape");
   await mira.keyboard.press("Escape");
   await expect(numbers(mira)).toHaveCount(1);
+  // The address follows a moment after the list.
+  await expect(mira).toHaveURL(/priority=high/u);
   await mira.reload();
   await expect(numbers(mira)).toHaveCount(1);
   await button(mira, "Clear filters").click();
@@ -573,6 +582,22 @@ test("work inside a project stays in it", async ({ team: { mira, workspace } }) 
   await expect(progress(mira)).toContainText("0 of 1 issue");
 });
 
+test("a new issue waits for the list, so it keeps the project it was started in", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addProject(page, workspace);
+  const list = await delayAnswer(page, "POST", "**/issues/list");
+  await page.goto(`${workspace}/projects/${id}/issues`);
+  await list.arrived;
+  await button(page, "New issue").click();
+  await expect(dialog(page)).toHaveCount(0);
+  list.release();
+  await expect(button(page, "Project: Mobile launch")).toBeVisible();
+  await dialog(page).getByLabel("Title").fill("Sign in");
+  await page.keyboard.press("Enter");
+  await expect(numbers(page)).toHaveCount(1);
+});
+
 test("an agent creates a project for everyone, and the thread and the search lead to it", async ({
   team: { mira, ana, workspace },
 }) => {
@@ -582,14 +607,19 @@ test("an agent creates a project for everyone, and the thread and the search lea
   await mira.getByRole("menuitemradio", { name: /^Only me/u }).click();
   await say(
     mira,
-    [{ name: "find_projects", input: { words: "billing" } }],
+    [{ name: "find_projects", input: { kind: "project", words: "billing" } }],
     [
       {
         name: "create_project",
-        input: { name: "Billing v2", summary: "Customers pay by invoice", lead: "ana" },
+        input: {
+          kind: "project",
+          name: "Billing v2",
+          summary: "Customers pay by invoice",
+          lead: "ana",
+        },
       },
     ],
-    [{ name: "create_project", input: { name: "Web", lead: "Nobody Known" } }],
+    [{ name: "create_project", input: { kind: "project", name: "Web", lead: "Nobody Known" } }],
   );
   await mira.getByRole("button", { name: /^Searched once and created 1 project/u }).press("Enter");
   const lines = mira.getByRole("list", { name: "Steps" });
@@ -602,7 +632,9 @@ test("an agent creates a project for everyone, and the thread and the search lea
   await ana.goto(`${workspace}/projects`);
   await expect(row(ana, "Billing v2")).toBeVisible();
   await ana.keyboard.press("ControlOrMeta+k");
-  await ana.getByPlaceholder("Search pages, issues, projects and threads, or go to…").fill("pay");
+  await ana
+    .getByPlaceholder("Search pages, issues, projects, objectives and threads, or go to…")
+    .fill("pay");
   await ana.getByRole("option", { name: "Billing v2 Customers pay by invoice" }).click();
   await expect(heading(ana, "Billing v2")).toBeVisible();
   await expect(ana.getByText("Desk created this project")).toBeVisible();

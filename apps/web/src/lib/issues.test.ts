@@ -261,13 +261,13 @@ describe("a view", () => {
   });
 
   it("counts what someone leaves behind", () => {
-    expect(describeLeaving("Mira is", answer({ issues }), "mira")).toBe(
+    expect(describeLeaving("Mira is", answer({ issues }), [], "mira")).toBe(
       " Mira is assigned 2 open issues. They will have no assignee.",
     );
-    expect(describeLeaving("You are", answer({ issues: issues.slice(3) }), "mira")).toBe(
+    expect(describeLeaving("You are", answer({ issues: issues.slice(3) }), [], "mira")).toBe(
       " You are assigned 1 open issue. It will have no assignee.",
     );
-    expect(describeLeaving("Sam is", answer({ issues }), "sam")).toBe("");
+    expect(describeLeaving("Sam is", answer({ issues }), [], "sam")).toBe("");
     const projects = (["backlog", "in_progress", "completed"] as const).map((status) => ({
       id: status,
       name: "App",
@@ -275,13 +275,31 @@ describe("a view", () => {
       leadId: "mira",
       milestones: [],
     }));
-    expect(describeLeaving("Mira is", answer({ projects }), "mira")).toBe(
+    expect(describeLeaving("Mira is", answer({ projects }), [], "mira")).toBe(
       " Mira is the lead of 2 open projects. They will have no lead.",
     );
     expect(
-      describeLeaving("You are", answer({ issues, projects: projects.slice(1) }), "mira"),
+      describeLeaving("You are", answer({ issues, projects: projects.slice(1) }), [], "mira"),
     ).toBe(
       " You are assigned 2 open issues. They will have no assignee. You are the lead of 1 open project. It will have no lead.",
+    );
+    const owned = (["in_progress", "planned", "canceled"] as const).map((status) => ({
+      kind: "objective" as const,
+      id: status,
+      name: "Ten teams",
+      summary: null,
+      lead: { userId: "mira", name: "Mira" },
+      status,
+      startOn: null,
+      targetOn: null,
+      latest: null,
+      progress: { done: 0, of: 0 },
+    }));
+    expect(describeLeaving("Mira is", answer({}), owned, "mira")).toBe(
+      " Mira is the owner of 2 open objectives. They will have no owner.",
+    );
+    expect(describeLeaving("Mira is", answer({}), owned.slice(1), "mira")).toBe(
+      " Mira is the owner of 1 open objective. It will have no owner.",
     );
   });
 });

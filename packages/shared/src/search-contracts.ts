@@ -6,12 +6,14 @@ import { issueSummary } from "./issue-contracts.ts";
 export const issueMatch = issueSummary.extend({ snippet, isExact: z.boolean() });
 export type IssueMatch = z.infer<typeof issueMatch>;
 
+const projectMatch = projectName.extend({ summary: z.string().nullable() });
 /** The best match first in each list. */
 export const searchResults = z.object({
   pages: z.array(pageMatch),
   issuePrefix: z.string(),
   issues: z.array(issueMatch),
-  projects: z.array(projectName.extend({ summary: z.string().nullable() })),
+  projects: z.array(projectMatch),
+  objectives: z.array(projectMatch),
   threads: z.array(threadMatch),
 });
 export type SearchResults = z.infer<typeof searchResults>;

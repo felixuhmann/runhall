@@ -19,8 +19,8 @@ import { InboxScreen, IssueNewsScreen, NewsScreen, RequestScreen, Welcome } from
 import { InstallationSettings } from "@/routes/installation";
 import { IssueScreen } from "@/routes/issue";
 import { IssuesScreen } from "@/routes/issues";
-import { ProjectScreen } from "@/routes/project";
-import { ProjectsScreen } from "@/routes/projects";
+import { ObjectiveScreen, ProjectScreen } from "@/routes/project";
+import { ObjectivesScreen, ProjectsScreen } from "@/routes/projects";
 import { Join } from "@/routes/join";
 import { McpServers } from "@/routes/mcp-servers";
 import { Models } from "@/routes/models";
@@ -111,6 +111,13 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<ProjectsScreen />} />
             <Route path=":projectId" element={<ProjectScreen tab="overview" />} />
             <Route path=":projectId/issues" element={<ProjectScreen tab="issues" />} />
+            <Route path=":projectId/updates" element={<ProjectScreen tab="updates" />} />
+            <Route path="objectives" element={<ObjectivesScreen />} />
+            <Route path="objectives/:objectiveId" element={<ObjectiveScreen tab="overview" />} />
+            <Route
+              path="objectives/:objectiveId/updates"
+              element={<ObjectiveScreen tab="updates" />}
+            />
           </Route>
           <Route path="settings">
             <Route index element={<GeneralSettings />} />

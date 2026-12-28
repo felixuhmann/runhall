@@ -33,6 +33,7 @@ import type {
   IssueGroup,
   IssueLayout,
   IssueList,
+  ObjectiveSummary,
   IssueOrder,
   IssueSide,
   IssueSummary,
@@ -446,6 +447,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
 export function describeLeaving(
   who: string,
   { issues, projects }: Pick<IssueList, "issues" | "projects">,
+  objectives: Array<ObjectiveSummary>,
   userId: string,
 ) {
   const count = issues.filter(
@@ -454,6 +456,9 @@ export function describeLeaving(
   const led = projects.filter(
     ({ status, leadId }) => isOpenProject(status) && leadId === userId,
   ).length;
+  const owned = objectives.filter(
+    ({ status, lead }) => isOpenProject(status) && lead?.userId === userId,
+  ).length;
   return [
     count === 0
       ? ""
@@ -461,6 +466,9 @@ export function describeLeaving(
     led === 0
       ? ""
       : ` ${who} the lead of ${led === 1 ? "1 open project. It" : `${led} open projects. They`} will have no lead.`,
+    owned === 0
+      ? ""
+      : ` ${who} the owner of ${owned === 1 ? "1 open objective. It" : `${owned} open objectives. They`} will have no owner.`,
   ].join("");
 }
 

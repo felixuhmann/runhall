@@ -6,20 +6,14 @@ import { useState } from "react";
 import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText } from "@/components/feedback";
+import { CancelButton, FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { LeaveGuard } from "@/components/leave-guard";
 import { ProjectProgress } from "@/components/projects/project-progress";
 import { ProjectStatusIcon } from "@/components/projects/project-status";
 import { RowMenu } from "@/components/row-menu";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -28,7 +22,6 @@ import type { ProjectEdit } from "@/hooks/use-project-edit";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { formatDay } from "@/lib/issues";
-import { askToClose } from "@/lib/leaving";
 import { countOf, milestoneStatus } from "@/lib/projects";
 import { projectQuery, useChange } from "@/lib/queries";
 
@@ -210,12 +203,8 @@ function MilestoneDialog({
   const draft = useFormDraft(
     values.name !== seenName || values.dueOn !== seenDay,
     [values.name, values.dueOn].join("\n\n"),
+    isPending,
   );
-  const ask = () => {
-    if (!isPending) {
-      askToClose(onClose);
-    }
-  };
   const submit = async () => {
     const { data, error } = milestoneInput.safeParse(values);
     const say = (field: keyof MilestoneInput) =>
@@ -247,73 +236,69 @@ function MilestoneDialog({
     setLate("changed");
   };
   return (
-    <Dialog open onOpenChange={ask}>
-      <DialogContent className="max-h-svh overflow-y-auto" showCloseButton={!isPending}>
-        <DialogHeader>
-          <DialogTitle>{isNew ? "New milestone" : "Edit milestone"}</DialogTitle>
-          <DialogDescription>
-            It is complete when it has issues and none of them is open.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          noValidate
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!isPending && late !== "deleted") {
-              void submit();
-            }
-          }}
-        >
-          <LeaveGuard draft={draft} />
-          <FormField label="Name" error={problems.name}>
-            {(control) => (
-              <Input
-                {...control}
-                value={values.name}
-                readOnly={isPending}
-                autoComplete="off"
-                onChange={({ target }) => {
-                  setValues({ ...values, name: target.value });
-                }}
-              />
-            )}
-          </FormField>
-          <FormField label="Day" error={problems.dueOn}>
-            {(control) => (
-              <Input
-                {...control}
-                type="date"
-                min="0001-01-01"
-                max="9999-12-31"
-                value={values.dueOn}
-                readOnly={isPending}
-                onChange={({ target }) => {
-                  setValues({ ...values, dueOn: target.value });
-                }}
-              />
-            )}
-          </FormField>
-          {refusal ? (
-            <ErrorText>
-              {late === "deleted"
-                ? "Someone deleted this milestone. Your change was not saved."
-                : refusal}
-              {late === "changed" ? ` It is now “${seenName}”, ${formatDay(seenDay, true)}.` : null}
-            </ErrorText>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={isPending} onClick={ask}>
-              Cancel
-            </Button>
-            {late === "deleted" ? null : (
-              <PendingButton icon={isNew ? Plus : Check} type="submit" pending={isPending}>
-                {isNew ? "Add milestone" : "Save"}
-              </PendingButton>
-            )}
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormDialog onClose={onClose}>
+      <DialogHeader>
+        <DialogTitle>{isNew ? "New milestone" : "Edit milestone"}</DialogTitle>
+        <DialogDescription>
+          It is complete when it has issues and none of them is open.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        noValidate
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!isPending && late !== "deleted") {
+            void submit();
+          }
+        }}
+      >
+        <LeaveGuard draft={draft} />
+        <FormField label="Name" error={problems.name}>
+          {(control) => (
+            <Input
+              {...control}
+              value={values.name}
+              readOnly={isPending}
+              autoComplete="off"
+              onChange={({ target }) => {
+                setValues({ ...values, name: target.value });
+              }}
+            />
+          )}
+        </FormField>
+        <FormField label="Day" error={problems.dueOn}>
+          {(control) => (
+            <Input
+              {...control}
+              type="date"
+              min="0001-01-01"
+              max="9999-12-31"
+              value={values.dueOn}
+              readOnly={isPending}
+              onChange={({ target }) => {
+                setValues({ ...values, dueOn: target.value });
+              }}
+            />
+          )}
+        </FormField>
+        {refusal ? (
+          <ErrorText>
+            {late === "deleted"
+              ? "Someone deleted this milestone. Your change was not saved."
+              : refusal}
+            {late === "changed" ? ` It is now “${seenName}”, ${formatDay(seenDay, true)}.` : null}
+          </ErrorText>
+        ) : null}
+        <DialogFooter>
+          <CancelButton isSaving={isPending} />
+          {late === "deleted" ? null : (
+            <PendingButton icon={isNew ? Plus : Check} type="submit" pending={isPending}>
+              {isNew ? "Add milestone" : "Save"}
+            </PendingButton>
+          )}
+        </DialogFooter>
+      </form>
+    </FormDialog>
   );
 }

@@ -1,4 +1,4 @@
-import type { Project, ProjectActivity as Line } from "@company/shared";
+import type { Objective, Project, ProjectActivity as Line } from "@company/shared";
 import {
   Calendar,
   Flag,
@@ -40,8 +40,8 @@ function LineIcon({ line }: { line: Line }) {
 
 const FEW = 5;
 
-/** What happened to the project itself. It starts with the last lines only. */
-export function ProjectActivity({ project: { activity } }: { project: Project }) {
+/** What happened to the project or the objective itself. It starts with the last lines only. */
+export function ProjectActivity({ project: { kind, activity } }: { project: Project | Objective }) {
   const [isWhole, setIsWhole] = useState(false);
   const shown = isWhole ? activity : activity.slice(-FEW);
   return (
@@ -69,7 +69,7 @@ export function ProjectActivity({ project: { activity } }: { project: Project })
               <LineIcon line={line} />
             </span>
             <span className="min-w-0 wrap-anywhere">
-              {describeProjectActivity(line)}
+              {describeProjectActivity(line, kind)}
               {" · "}
               <time dateTime={line.at} title={formatInstant(line.at)}>
                 {formatAgo(line.at)}

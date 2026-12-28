@@ -347,7 +347,8 @@ export function IssueView({
           ) : null}
         </div>
       </Screen>
-      {start ? (
+      {/* Without the list it would take the project and the labels for gone. */}
+      {start && query.data ? (
         <NewIssueDialog
           start={start}
           labels={labels}

@@ -152,7 +152,13 @@ it("removes every other address of this installation", () => {
     `/w/${HERE}/agents/${OPEN}/threads/${CLOSED}`,
     `${BASE}/w/${ELSEWHERE}/issues/12`,
     `${BASE}/w/${ELSEWHERE}/projects/${OPEN}`,
+    `${BASE}/w/${ELSEWHERE}/projects/objectives/${OPEN}`,
     `/w/${HERE}/projects/${OPEN}/${CLOSED}`,
+    `/w/${HERE}/projects/${OPEN}/updates/${CLOSED}`,
+    `/w/${HERE}/projects/${OPEN}/settings`,
+    `/w/${HERE}/projects/other`,
+    `${BASE}/w/${ELSEWHERE}/projects`,
+    `${BASE}/w/${ELSEWHERE}/projects/objectives`,
     `/join/${HERE}/secret`,
     `/api/workspaces/${HERE}/files/${OPEN}`,
     page(OPEN, ELSEWHERE),
@@ -194,6 +200,10 @@ it("keeps links to pages that the agent can open, to issues, to projects and to 
     BASE + page(OPEN),
     `[Fix the invoice](issue:12), ${BASE}/w/${HERE}/issues/12`,
     `[Mobile](/w/${HERE}/projects/${ELSEWHERE}), ${BASE}/w/${HERE}/projects/${ELSEWHERE}?view=board`,
+    `[Ten teams](/w/${HERE}/projects/objectives/${ELSEWHERE}), ${BASE}/w/${HERE}/projects/objectives/${ELSEWHERE}/updates`,
+    `[Issues](/w/${HERE}/projects/${ELSEWHERE}/issues?view=board), ${BASE}/w/${HERE}/projects/${ELSEWHERE}/updates.`,
+    `[Projects](/w/${HERE}/projects), ${BASE}/w/${HERE}/projects?view=at-risk`,
+    `[Objectives](/w/${HERE}/projects/objectives), ${BASE}/w/${HERE}/projects/objectives.`,
     "[Docs](https://example.com/w/1/brain/2)",
     "https://runhall.example.test.evil.example/w/x",
     `https://example.com${page(OPEN)}`,
@@ -242,16 +252,25 @@ it("leaves out a text whose links it cannot check in time", () => {
   expect(copied(deep)).toEqual({ text: deep, removed: 0 });
 });
 
-it.each([".", "[", "-", "a.", "//", "page:", "&amp;", `/w/${HERE}`, `${page(OPEN)}/`, `${BASE}/`])(
-  "takes little time for 100,000 characters of %s",
-  (part) => {
-    const long = `${BASE}${page(OPEN)}${part.repeat(100_000 / part.length)}x`;
-    const start = performance.now();
-    copied(long);
-    copied(`\`\`\`\n${long}\n\`\`\``);
-    expect(performance.now() - start).toBeLessThan(1000);
-  },
-);
+it.each([
+  ".",
+  "[",
+  "-",
+  "a.",
+  "//",
+  "page:",
+  "&amp;",
+  `/w/${HERE}`,
+  `${page(OPEN)}/`,
+  `${BASE}/`,
+  `/w/${HERE}/projects/objectives`,
+])("takes little time for 100,000 characters of %s", (part) => {
+  const long = `${BASE}${page(OPEN)}${part.repeat(100_000 / part.length)}x`;
+  const start = performance.now();
+  copied(long);
+  copied(`\`\`\`\n${long}\n\`\`\``);
+  expect(performance.now() - start).toBeLessThan(1000);
+});
 
 it("finds the IDs in a text as they are read", () => {
   const text = `[A](page:${OPEN.toUpperCase()}) ${page(CLOSED).replaceAll("-", "&#45;")}`;

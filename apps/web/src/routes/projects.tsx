@@ -1,15 +1,13 @@
-import { NO_LEAD, TRASH_DAYS, projectStatusName } from "@company/shared";
-import type { ProjectSummary } from "@company/shared";
+import { TRASH_DAYS, projectStatusName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Box, Layers, ListFilter, Plus, Trash2, X } from "lucide-react";
+import { Box, CircleCheck, Goal, Layers, ListFilter, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import type { ReactNode } from "react";
 import { LinkButton } from "@/components/buttons";
 import { EmptyState, Loaded } from "@/components/feedback";
-import { AssigneeIcon } from "@/components/issues/icons";
 import { NewProjectDialog } from "@/components/projects/new-project-dialog";
-import { ProjectProgress } from "@/components/projects/project-progress";
-import { ProjectStatusIcon, projectStatusOptions } from "@/components/projects/project-status";
+import { projectStatusOptions } from "@/components/projects/project-status";
+import { ProjectTable } from "@/components/projects/project-table";
 import { RestoreProject } from "@/components/projects/restore-project";
 import { Screen } from "@/components/screen";
 import { Badge } from "@/components/ui/badge";
@@ -29,24 +27,29 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useShell } from "@/hooks/use-shell";
-import { formatDay } from "@/lib/issues";
-import {
-  countOf,
-  percentOf,
-  projectPath,
-  projectViewName,
-  projectsIn,
-  projectsPath,
-  useProjectAddress,
-} from "@/lib/projects";
-import { projectsQuery, trashedProjectsQuery } from "@/lib/queries";
+import { projectViewName, projectsIn, projectsPath, useProjectAddress } from "@/lib/projects";
+import type { ProjectView } from "@/lib/projects";
+import { objectivesQuery, projectsQuery, trashedProjectsQuery } from "@/lib/queries";
 
 export function ProjectsScreen() {
   const [{ view }] = useProjectAddress();
   return view === "trash" ? <ProjectTrash /> : <ProjectList view={view} />;
 }
 
-function ProjectList({ view }: { view: "all" | "mine" }) {
+const nothing = {
+  mine: {
+    icon: Box,
+    title: "You lead no project",
+    body: "Projects with you as their lead show up here.",
+  },
+  "at-risk": {
+    icon: CircleCheck,
+    title: "No projects at risk",
+    body: "Open projects show up here when their latest update says At risk or Off track.",
+  },
+};
+
+function ProjectList({ view }: { view: Exclude<ProjectView, "trash"> }) {
   const { me, workspace } = useShell();
   const [{ status }, setAddress] = useProjectAddress();
   const [isAdding, setIsAdding] = useState(false);
@@ -68,7 +71,7 @@ function ProjectList({ view }: { view: "all" | "mine" }) {
               <span className="max-sm:sr-only">Filter</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              {projectStatusOptions.map(({ value, label, icon }) => (
+              {projectStatusOptions("project").map(({ value, label, icon }) => (
                 <DropdownMenuCheckboxItem
                   key={value}
                   checked={status.includes(value)}
@@ -95,7 +98,7 @@ function ProjectList({ view }: { view: "all" | "mine" }) {
           <div role="group" aria-label="Filters" className="flex flex-wrap gap-2 px-4 pb-3">
             <Badge variant="secondary" className="max-w-full">
               <span className="truncate">
-                Status: {status.map((each) => projectStatusName[each]).join(", ")}
+                Status: {status.map((each) => projectStatusName.project[each]).join(", ")}
               </span>
             </Badge>
             <Button variant="ghost" size="xs" onClick={clear}>
@@ -112,7 +115,11 @@ function ProjectList({ view }: { view: "all" | "mine" }) {
           const shown =
             status.length > 0 ? all.filter((project) => status.includes(project.status)) : all;
           if (shown.length > 0) {
-            return <ProjectTable projects={shown} />;
+            return (
+              <Rows>
+                <ProjectTable kind="project" rows={shown} />
+              </Rows>
+            );
           }
           if (all.length > 0) {
             return (
@@ -128,12 +135,8 @@ function ProjectList({ view }: { view: "all" | "mine" }) {
               </EmptyState>
             );
           }
-          return view === "mine" ? (
-            <EmptyState
-              icon={Box}
-              title="You lead no project"
-              body="Projects with you as their lead show up here."
-            >
+          return view !== "all" ? (
+            <EmptyState {...nothing[view]}>
               <LinkButton icon={Layers} variant="outline" to={projectsPath(workspace.id)}>
                 All projects
               </LinkButton>
@@ -154,6 +157,7 @@ function ProjectList({ view }: { view: "all" | "mine" }) {
       </Loaded>
       {isAdding ? (
         <NewProjectDialog
+          kind="project"
           onClose={() => {
             setIsAdding(false);
           }}
@@ -163,101 +167,56 @@ function ProjectList({ view }: { view: "all" | "mine" }) {
   );
 }
 
-const countIssues = (count: number) => `${count} ${count === 1 ? "issue" : "issues"}`;
-
-/** Where there is little room, the lead, the day and the number of issues stand below the name. */
-function ProjectTable({ projects }: { projects: Array<ProjectSummary> }) {
-  return (
-    <div className="@container h-full overflow-y-auto border-t px-4 pb-16">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-full">Name</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="hidden @2xl:table-cell">Lead</TableHead>
-            <TableHead>Progress</TableHead>
-            <TableHead className="hidden @2xl:table-cell">Target</TableHead>
-            <TableHead className="hidden text-right @2xl:table-cell">Issues</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {projects.map((project) => (
-            <ProjectRow key={project.id} project={project} />
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  );
-}
-
-function ProjectRow({ project }: { project: ProjectSummary }) {
+export function ObjectivesScreen() {
   const { workspace } = useShell();
-  const { id, name, summary, status, lead, progress, milestones, targetOn, issueCount } = project;
-  const below = [
-    lead?.name ?? NO_LEAD,
-    ...(targetOn ? [formatDay(targetOn)] : []),
-    countIssues(issueCount),
-  ];
+  const [isAdding, setIsAdding] = useState(false);
+  const newObjective = (
+    <Button
+      size="sm"
+      onClick={() => {
+        setIsAdding(true);
+      }}
+    >
+      <Plus aria-hidden data-icon="inline-start" />
+      New objective
+    </Button>
+  );
   return (
-    <TableRow>
-      <TableCell className="w-full max-w-0">
-        <Link
-          to={projectPath(workspace.id, id)}
-          title={name}
-          className="flex min-w-0 items-center gap-3 rounded-md py-1 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <Box aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium">{name}</span>
-        </Link>
-        {summary ? (
-          <p title={summary} className="truncate pl-7 text-xs text-muted-foreground">
-            {summary}
-          </p>
-        ) : null}
-        <p className="pl-7 text-xs whitespace-normal text-muted-foreground @2xl:hidden">
-          {below.join(" · ")}
-        </p>
-      </TableCell>
-      <TableCell>
-        <span title={projectStatusName[status]} className="flex items-center gap-2">
-          <ProjectStatusIcon status={status} />
-          <span className="max-sm:sr-only">{projectStatusName[status]}</span>
-        </span>
-      </TableCell>
-      <TableCell className="hidden @2xl:table-cell">
-        <span className="flex items-center gap-2">
-          <AssigneeIcon name={lead?.name} />
-          <span title={lead?.name} className="max-w-32 truncate">
-            {lead?.name ?? NO_LEAD}
-          </span>
-        </span>
-      </TableCell>
-      <TableCell>
-        <span className="flex items-center gap-2">
-          <span className="w-16 sm:w-24">
-            <ProjectProgress label={`Progress of ${name}`} progress={progress} />
-          </span>
-          <span className="w-10 text-right text-muted-foreground tabular-nums">
-            {percentOf(progress)} %
-          </span>
-        </span>
-        {milestones.of > 0 ? (
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {countOf(milestones, "milestone")}
-          </p>
-        ) : null}
-      </TableCell>
-      <TableCell className="hidden @2xl:table-cell">
-        {targetOn ? formatDay(targetOn) : "–"}
-      </TableCell>
-      <TableCell className="hidden text-right @2xl:table-cell">
-        <span className="text-muted-foreground tabular-nums">{issueCount}</span>
-      </TableCell>
-    </TableRow>
+    <Screen isFilled title="Objectives" workspace={workspace.name} actions={newObjective}>
+      <Loaded query={useQuery(objectivesQuery(workspace.id))}>
+        {(objectives) =>
+          objectives.length > 0 ? (
+            <Rows>
+              <ProjectTable kind="objective" rows={objectives} />
+            </Rows>
+          ) : (
+            <EmptyState
+              icon={Goal}
+              title="No objectives yet"
+              body="An objective says what several projects are for."
+            >
+              {newObjective}
+            </EmptyState>
+          )
+        }
+      </Loaded>
+      {isAdding ? (
+        <NewProjectDialog
+          kind="objective"
+          onClose={() => {
+            setIsAdding(false);
+          }}
+        />
+      ) : null}
+    </Screen>
   );
 }
 
-const lifetime = `Projects are deleted for good ${TRASH_DAYS} days after they were moved here. Their issues and pages stay.`;
+const Rows = ({ children }: { children: ReactNode }) => (
+  <div className="h-full overflow-y-auto border-t px-4 pb-16">{children}</div>
+);
+
+const lifetime = `Projects and objectives are deleted for good ${TRASH_DAYS} days after they were moved here. Their issues and pages stay.`;
 
 function ProjectTrash() {
   const { workspace } = useShell();
@@ -275,7 +234,8 @@ function ProjectTrash() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Project</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Kind</TableHead>
                     <TableHead>Time left</TableHead>
                     <TableHead>
                       <span className="sr-only">Actions</span>
@@ -288,6 +248,7 @@ function ProjectTrash() {
                       <TableCell className="max-w-32 truncate sm:max-w-96">
                         {project.name}
                       </TableCell>
+                      <TableCell>{project.kind === "project" ? "Project" : "Objective"}</TableCell>
                       <TableCell>
                         {project.daysLeft === 1 ? "1 day" : `${project.daysLeft} days`} left
                       </TableCell>

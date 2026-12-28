@@ -1,54 +1,44 @@
 import { createProjectInput, endpoints } from "@company/shared";
-import type { CreateProjectInput, Project } from "@company/shared";
+import type { CreateProjectInput, Objective, Project, ProjectKind } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
+import { CancelButton, FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { DayPicker } from "@/components/issues/pickers";
 import { LeadPicker, ProjectStatusPicker } from "@/components/projects/pickers";
 import { LeaveGuard } from "@/components/leave-guard";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
-import { askToClose } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { projectPath } from "@/lib/projects";
 import { useChange } from "@/lib/queries";
 
-export function NewProjectDialog({ onClose }: { onClose: () => void }) {
+interface New {
+  kind: ProjectKind;
+  onClose: () => void;
+}
+
+export function NewProjectDialog({ kind, onClose }: New) {
   return (
-    <Dialog
-      open
-      onOpenChange={() => {
-        askToClose(onClose);
-      }}
-    >
-      <DialogContent className="max-h-svh overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>New project</DialogTitle>
-          <DialogDescription>Everyone can see the project and its new home page.</DialogDescription>
-        </DialogHeader>
-        <NewProjectForm onClose={onClose} />
-      </DialogContent>
-    </Dialog>
+    <FormDialog onClose={onClose} className="sm:max-w-xl">
+      <DialogHeader>
+        <DialogTitle>New {kind}</DialogTitle>
+        <DialogDescription>Everyone can see the {kind} and its new home page.</DialogDescription>
+      </DialogHeader>
+      <NewProjectForm kind={kind} onClose={onClose} />
+    </FormDialog>
   );
 }
 
 /** Whether an earlier try, whose answer got lost, already made the project as it is asked for now. */
-const isAsSent = (made: Project, sent: CreateProjectInput) =>
+const isAsSent = (made: Project | Objective, sent: CreateProjectInput) =>
   made.name === sent.name &&
   made.summary === sent.summary &&
   (made.lead?.userId ?? null) === sent.leadId &&
@@ -56,7 +46,7 @@ const isAsSent = (made: Project, sent: CreateProjectInput) =>
   made.startOn === sent.startOn &&
   made.targetOn === sent.targetOn;
 
-function NewProjectForm({ onClose }: { onClose: () => void }) {
+function NewProjectForm({ kind, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
@@ -64,17 +54,22 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState({ name: "", summary: "" });
   const [chosen, setChosen] = useState<Omit<CreateProjectInput, "id" | "name" | "summary">>({
     leadId: me.user.id,
-    status: "backlog",
+    status: kind === "project" ? "backlog" : "in_progress",
     startOn: null,
     targetOn: null,
   });
   const [problem, setProblem] = useState<{ name?: string; summary?: string; form?: string }>({});
+  const create = useChange(
+    workspace.id,
+    (input: CreateProjectInput): Promise<Project | Objective> =>
+      kind === "project"
+        ? call(endpoints.createProject, { workspaceId: workspace.id }, input)
+        : call(endpoints.createObjective, { workspaceId: workspace.id }, input),
+  );
   const draft = useFormDraft(
     Boolean(text.name || text.summary),
     [text.name, text.summary].join("\n\n"),
-  );
-  const create = useChange(workspace.id, (input: CreateProjectInput) =>
-    call(endpoints.createProject, { workspaceId: workspace.id }, input),
+    create.isPending,
   );
   const submit = () => {
     const { data, error } = createProjectInput.safeParse({
@@ -97,20 +92,20 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
         if (!isAsSent(made, data)) {
           setId(crypto.randomUUID());
           setProblem({
-            form: `An earlier try already created ${made.name}, before you changed this. Create project adds this one too.`,
+            form: `An earlier try already created ${made.name}, before you changed this. Create ${kind} adds this one too.`,
           });
           return;
         }
         draft.set(false);
         onClose();
         toast.success(`${made.name} created`);
-        void navigate(projectPath(workspace.id, made.id));
+        void navigate(projectPath(workspace.id, made));
       },
       onError: (failure) => {
         if (codeOf(failure) === "already_created") {
           setId(crypto.randomUUID());
           setProblem({
-            form: "An earlier try already created this project, and it is in Trash now. Create project adds it again.",
+            form: `An earlier try already created this ${kind}, and it is in Trash now. Create ${kind} adds it again.`,
           });
         } else {
           setProblem({ form: explain(failure) });
@@ -162,12 +157,14 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
       </FormField>
       <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
         <ProjectStatusPicker
+          kind={kind}
           value={chosen.status}
           onChange={(status) => {
             setChosen({ ...chosen, status });
           }}
         />
         <LeadPicker
+          kind={kind}
           value={chosen.leadId}
           onChange={(leadId) => {
             setChosen({ ...chosen, leadId });
@@ -190,17 +187,9 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
       </fieldset>
       {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            askToClose(onClose);
-          }}
-        >
-          Cancel
-        </Button>
+        <CancelButton isSaving={create.isPending} />
         <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          Create project
+          Create {kind}
         </PendingButton>
       </DialogFooter>
     </form>

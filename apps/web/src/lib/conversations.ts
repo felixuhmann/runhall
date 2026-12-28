@@ -6,6 +6,7 @@ import type {
   ConversationEvent,
   Lookup,
   PauseReason,
+  ProjectKind,
   ReaderNames,
   Run,
   ThreadFile,
@@ -347,9 +348,13 @@ export function summaryOf(work: Array<Work>): string {
   const issues = new Set(
     lookups.flatMap((it) => (it.kind === "issue" && it.issue ? [it.issue.number] : [])),
   ).size;
-  const projects = new Set(
-    lookups.flatMap((it) => (it.kind === "project" && it.project ? [it.project.id] : [])),
-  ).size;
+  const opened = (of: ProjectKind) =>
+    new Set(
+      lookups.flatMap((it) =>
+        it.kind === "project" && it.of === of && it.project ? [it.project.id] : [],
+      ),
+    ).size;
+  const [projects, objectives] = [opened("project"), opened("objective")];
   const changes = work.flatMap((entry) =>
     entry.kind === "result" && entry.change ? [entry.change] : [],
   );
@@ -363,15 +368,17 @@ export function summaryOf(work: Array<Work>): string {
       ),
     ).size;
   const [created, changed, commented] = [saved("created"), saved("changed"), saved("commented")];
-  const savedProjects = (isNew: boolean) =>
-    new Set(
-      changes.flatMap((change) =>
-        change.kind === "project" && change.isNew === isNew && change.project
-          ? [change.project.id]
-          : [],
-      ),
-    ).size;
-  const [planned, replanned] = [savedProjects(true), savedProjects(false)];
+  const didToProjects = (did: "created" | "changed" | "posted", verb: string) =>
+    (["project", "objective"] as const).map((of) => {
+      const { size } = new Set(
+        changes.flatMap((change) =>
+          change.kind === "project" && change.did === did && change.project?.kind === of
+            ? [change.project.id]
+            : [],
+        ),
+      );
+      return size > 0 && `${verb} ${size === 1 ? `1 ${of}` : `${size} ${of}s`}`;
+    });
   const threads = (isNew: boolean) =>
     new Set(
       changes.flatMap((change) =>
@@ -398,14 +405,16 @@ export function summaryOf(work: Array<Work>): string {
     read > 0 && `read ${read === 1 ? "1 thread" : `${read} threads`}`,
     issues > 0 && `read ${issues === 1 ? "1 issue" : `${issues} issues`}`,
     projects > 0 && `read ${projects === 1 ? "1 project" : `${projects} projects`}`,
+    objectives > 0 && `read ${objectives === 1 ? "1 objective" : `${objectives} objectives`}`,
     changes.some((it) => it.kind === "browser" || it.kind === "picture") && "used its computer",
     changes.some((it) => it.kind === "connected") && "used connected tools",
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
     created > 0 && `created ${created === 1 ? "1 issue" : `${created} issues`}`,
     changed > 0 && `changed ${changed === 1 ? "1 issue" : `${changed} issues`}`,
     commented > 0 && `commented on ${commented === 1 ? "1 issue" : `${commented} issues`}`,
-    planned > 0 && `created ${planned === 1 ? "1 project" : `${planned} projects`}`,
-    replanned > 0 && `changed ${replanned === 1 ? "1 project" : `${replanned} projects`}`,
+    ...didToProjects("created", "created"),
+    ...didToProjects("changed", "changed"),
+    ...didToProjects("posted", "posted an update on"),
     wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
     started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
@@ -521,6 +530,11 @@ export function reachOf(readers: ReaderNames, workspace: string): string {
 export const withFilter = (what: string, filter: Array<string>) =>
   [what, ...(filter.length > 0 ? [filter.join(", ")] : [])].join(" · ");
 
+export const aKind: Record<ProjectKind, string> = {
+  project: "a project",
+  objective: "an objective",
+};
+
 export function nameOf(lookup: Lookup): string {
   switch (lookup.kind) {
     case "search":
@@ -544,10 +558,10 @@ export function nameOf(lookup: Lookup): string {
       return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
     case "projects":
       return lookup.query === null
-        ? "Looking through projects"
-        : `Searching projects for “${lookup.query}”`;
+        ? `Looking through ${lookup.of}s`
+        : `Searching ${lookup.of}s for “${lookup.query}”`;
     case "project":
-      return lookup.project ? `Opening “${lookup.project.name}”` : "Opening a project";
+      return lookup.project ? `Opening “${lookup.project.name}”` : `Opening ${aKind[lookup.of]}`;
     case "skill":
       return lookup.file
         ? `Reading ${lookup.file} of the skill “${lookup.name}”`

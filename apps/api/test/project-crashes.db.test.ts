@@ -54,9 +54,12 @@ it(
         WHEN (NEW.kind = 'result') EXECUTE FUNCTION checkpoint()`;
     });
     const words = `Work ${randomUUID()}`;
-    const change = (to: object) => ({ name: "change_project", input: { projectId, change: to } });
+    const change = (to: object) => ({
+      name: "change_project",
+      input: { kind: "project", id: projectId, change: to },
+    });
     const calls = [
-      { name: "create_project", input: { name: "Web" } },
+      { name: "create_project", input: { kind: "project", name: "Web" } },
       change({ property: "status", to: "planned" }),
       // Nothing about it says that it was added before, so only the receipt does.
       change({ property: "milestone", to: { name: "Beta", due: "2027-01-08" } }),

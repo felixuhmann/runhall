@@ -1,5 +1,13 @@
 import { day, isOpen, isOpenProject, progressOf, projectStatus, uuid } from "@company/shared";
-import type { CreateProjectInput, IssueStatus, ProjectActivity } from "@company/shared";
+import type {
+  CreateProjectInput,
+  IssueStatus,
+  Progress,
+  ProjectActivity,
+  ProjectName,
+  ProjectStatus,
+  WorkUpdate,
+} from "@company/shared";
 import { z } from "zod";
 import { change } from "./issue.ts";
 
@@ -59,6 +67,26 @@ export interface CountedProject {
   milestones: Array<{ id: string; name: string; dueOn: string }>;
   /** Every issue of the project that is not in Trash. */
   issues: Array<{ status: IssueStatus; milestoneId: string | null }>;
+}
+
+/** A project or an objective as it is stored, with what is counted from it. */
+export interface ProjectRow extends ProjectName, ProjectValues, CountedProject {
+  lead: { userId: string; name: string } | null;
+  trashedAt: Date | null;
+  /** Those that it serves, by name, without those in Trash. */
+  objectives: Array<ProjectName>;
+  /** Those that serve it, by name, without those in Trash. */
+  projects: Array<{ id: string; status: ProjectStatus }>;
+  latest: Pick<WorkUpdate, "health" | "by" | "at"> | null;
+}
+
+/** Of an objective. A project that was canceled is not in the way. */
+export function countProjects(projects: Array<{ status: ProjectStatus }>): Progress {
+  const counted = projects.filter(({ status }) => status !== "canceled");
+  return {
+    done: counted.filter(({ status }) => status === "completed").length,
+    of: counted.length,
+  };
 }
 
 /** Closing the last issue finishes a milestone. Nothing finishes a project but a person or an agent. */

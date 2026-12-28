@@ -43,8 +43,8 @@ Draft · Next · [Source](../meetings/2026-12-24/decisions.md#work)
 
 As a founder, I want the outcome behind every task so I can redirect effort.
 
-1. A project shows its outcome as a summary of one line, its lead, target date, issues and current progress. Access goals through the project.
-2. A completed job with an unmet target leaves the goal open.
+1. An objective shows its outcome as a summary of one line, its owner, target date, latest update and the projects that serve it with their health. A project can serve several objectives and leads to each of them.
+2. Completing every project of an objective shows two of two and leaves the objective active until someone closes it. Canceled projects do not count.
 3. Changing direction updates affected briefs and records the rationale.
 
 ## WORK-4 Open and discuss a company issue
@@ -79,7 +79,7 @@ As a project lead, I want to see the customer, context and work in one place so 
 1. Open Projects directly from the workspace sidebar. The same project opens from a linked customer or issue. A project can exist before its first issue.
 2. Show the lead, status, summary, milestones, linked pages, meetings and issues. A customer project can include a contact and deal. An internal project needs no customer.
 3. Overview has the project home and links to original records and web addresses. Removing a link leaves the original record intact. A private page cannot leak through a project title, preview, link or count.
-4. Each project opens on Overview with health, lead, recent update, milestones and target date. Open Updates or the project’s Issues tab without losing the project. Its filtered board and the main Issues view open the same issue IDs.
+4. Each project opens on Overview with health, lead, latest update, milestones and target date. Open Updates or the project’s Issues tab without losing the project. Its filtered board and the main Issues view open the same issue IDs.
 
 ## WORK-7 Create a project with a Brain home
 
@@ -99,8 +99,8 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 As a founder, I want to compare work across customers and internal projects so I can spot a project that needs attention.
 
 1. All projects shows each project once with status, lead, health, progress, number of issues and target date. Missing dates stay unset.
-2. My projects filters by lead. At risk filters by project health. A user who leads no projects sees an empty result and can return to All projects.
-3. Opening Billing v2 shows the latest update, its author and date. Updates opens the history. Completing one of three milestones changes progress to one of three without closing the project.
+2. My projects filters by lead. At risk shows the open projects whose latest update says At risk or Off track, with its author and date. A user who leads no projects sees an empty result and can return to All projects.
+3. Opening Billing v2 shows the latest update, its author and date. Without one it says No update yet. Updates opens the history, in which nothing is changed or deleted. The next update corrects the last. Completing one of three milestones changes progress to one of three without closing the project.
 4. Project issue counts and the project’s issue list use the same issue IDs. Progress leaves out canceled issues and duplicates.
 
 ## WORK-9 Organize issues across projects

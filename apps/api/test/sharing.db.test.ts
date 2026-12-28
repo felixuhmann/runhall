@@ -348,11 +348,13 @@ describe.concurrent("sharing an Only me thread", () => {
       const [, answer] = (await preview(source, research)).messages;
       return [(await read(mira, source)).events.at(-1), answer?.text];
     };
-    await expect(answerTo("change_project", { projectId, change })).resolves.toEqual([
+    await expect(
+      answerTo("change_project", { kind: "project", id: projectId, change }),
+    ).resolves.toEqual([
       expect.objectContaining({ text: expect.stringContaining(`page <page:${pageId}>`) }),
       expect.stringContaining("page (link removed)"),
     ]);
-    await expect(answerTo("read_project", { projectId })).resolves.toEqual([
+    await expect(answerTo("read_project", { kind: "project", id: projectId })).resolves.toEqual([
       expect.objectContaining({ text: expect.stringContaining("Pay bands") }),
       "(link removed)",
     ]);

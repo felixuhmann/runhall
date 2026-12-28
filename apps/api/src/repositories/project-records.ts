@@ -6,28 +6,28 @@ import {
   projectEvent,
   toProjectActivity,
 } from "../domain/project.ts";
-import type { CountedProject, ProjectEvent, ProjectValues } from "../domain/project.ts";
+import type { ProjectEvent, ProjectRow, ProjectValues } from "../domain/project.ts";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
 import { closeToBest, ranked, rankedBy } from "./passages.ts";
 import type { Wanted } from "./passages.ts";
 
+type Kind = Prisma.ProjectCreateManyInput["kind"];
 interface Named {
   id: string;
   name: string;
 }
-
-interface ProjectRow extends Named, ProjectValues, CountedProject {
-  lead: { userId: string; name: string } | null;
-  trashedAt: Date | null;
-}
+type Ref = Named & { kind: Kind };
 
 type Target = { kind: "page"; pageId: string } | { kind: "web"; url: string; title: string };
 
 const toDay = (day: string | null) => day && new Date(day);
 
-/** The projects of one workspace, inside one transaction. Everyone in it sees all of them. */
-export function projectRecords(tx: Transaction, workspaceId: string) {
+/**
+ * The projects of one workspace, or its objectives, inside one transaction. Everyone in it sees all
+ * of them. An ID of the other kind is not found here.
+ */
+export function projectRecords(tx: Transaction, workspaceId: string, kind: Kind) {
   // Milestones and issues are counted apart. Joined, each issue would come once for each milestone.
   const rows = (which: Prisma.Sql) => tx.$queryRaw<Array<ProjectRow>>`
     SELECT p."id", p."name", p."summary", p."lead_id" AS "leadId",
@@ -44,12 +44,37 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
           'status', i."status", 'milestoneId', i."milestone_id"
         )), '[]') FROM "issue" i
         WHERE i."workspace_id" = p."workspace_id" AND i."project_id" = p."id" AND i."trashed_at" IS NULL
-      ) AS "issues"
+      ) AS "issues", (
+        SELECT coalesce(json_agg(
+          json_build_object('id', o."id", 'name', o."name") ORDER BY lower(o."name"), o."id"
+        ), '[]') FROM "objective_project" s
+        JOIN "project" o ON o."workspace_id" = s."workspace_id" AND o."id" = s."objective_id"
+        WHERE s."workspace_id" = p."workspace_id" AND s."project_id" = p."id" AND o."trashed_at" IS NULL
+      ) AS "objectives", (
+        SELECT coalesce(json_agg(json_build_object('id', o."id", 'status', o."status")), '[]')
+        FROM "objective_project" s
+        JOIN "project" o ON o."workspace_id" = s."workspace_id" AND o."id" = s."project_id"
+        WHERE s."workspace_id" = p."workspace_id" AND s."objective_id" = p."id" AND o."trashed_at" IS NULL
+      ) AS "projects", CASE WHEN latest."health" IS NOT NULL THEN json_build_object(
+        'health', latest."health", 'at', latest."created_at",
+        'by', json_build_object('name', coalesce(account."name", author."name"), 'face', author."face")
+      ) END AS "latest"
     FROM "project" p LEFT JOIN "user" person ON person."id" = p."lead_id"
-    WHERE p."workspace_id" = ${workspaceId}::uuid AND ${which}
+    LEFT JOIN LATERAL (
+      SELECT u."health", u."created_at", u."author_id" FROM "work_update" u
+      WHERE u."workspace_id" = p."workspace_id" AND u."project_id" = p."id"
+      ORDER BY u."created_at" DESC, u."id" DESC LIMIT 1
+    ) latest ON true
+    LEFT JOIN "actor" author
+      ON author."workspace_id" = p."workspace_id" AND author."id" = latest."author_id"
+    LEFT JOIN "user" account ON account."id" = author."user_id"
+    WHERE p."workspace_id" = ${workspaceId}::uuid AND p."kind" = ${kind}::project_kind AND ${which}
     ORDER BY lower(p."name"), p."id"`;
   return {
     live: () => rows(Prisma.sql`p."trashed_at" IS NULL`),
+
+    /** Those with these IDs, by name. */
+    withIds: (ids: Array<string>) => rows(Prisma.sql`p."id" = ANY(${ids}::uuid[])`),
 
     /** What an issue can be put into, by name. Milestones come in the order of their days. */
     choices: () => tx.$queryRaw<
@@ -63,7 +88,8 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
         ), '[]') FROM "milestone" m
         WHERE m."workspace_id" = p."workspace_id" AND m."project_id" = p."id"
       ) AS "milestones"
-      FROM "project" p WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
+      FROM "project" p WHERE p."workspace_id" = ${workspaceId}::uuid
+        AND p."kind" = ${kind}::project_kind AND p."trashed_at" IS NULL
       ORDER BY lower(p."name"), p."id"`,
 
     /** Those that fit best by name and summary, without those in Trash. `total` counts all that fit. */
@@ -72,8 +98,8 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
         tx,
         () => tx.$queryRaw<Array<Named & { summary: string | null; total: number }>>`
         WITH ${ranked(wanted, {
-          seen: Prisma.sql`SELECT "id" FROM "project"
-            WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL`,
+          seen: Prisma.sql`SELECT "id" FROM "project" WHERE "workspace_id" = ${workspaceId}::uuid
+            AND "kind" = ${kind}::project_kind AND "trashed_at" IS NULL`,
           of: "project_id",
         })}
         SELECT p."id", p."name", p."summary", count(*) OVER ()::int AS "total" FROM best
@@ -87,12 +113,13 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       };
     },
 
-    /** Also returns a project in Trash. */
+    /** Also returns one in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`p."id" = ${id}::uuid`))[0],
 
+    /** Of both kinds. */
     trashed: () =>
-      tx.$queryRaw<Array<Named & { trashedAt: Date }>>`
-        SELECT "id", "name", "trashed_at" AS "trashedAt" FROM "project"
+      tx.$queryRaw<Array<Ref & { trashedAt: Date }>>`
+        SELECT "id", "name", "kind"::text AS "kind", "trashed_at" AS "trashedAt" FROM "project"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NOT NULL
         ORDER BY "trashed_at" DESC, "id"`,
 
@@ -126,10 +153,10 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       };
     },
 
-    /** The projects that link to a page, by name, without those in Trash. */
+    /** What links to a page, of both kinds, by name, without those in Trash. */
     ofPage: (pageId: string) =>
-      tx.$queryRaw<Array<Named>>`
-        SELECT p."id", p."name" FROM "project_link" l
+      tx.$queryRaw<Array<Ref>>`
+        SELECT p."id", p."name", p."kind"::text AS "kind" FROM "project_link" l
         JOIN "project" p ON p."workspace_id" = l."workspace_id" AND p."id" = l."project_id"
         WHERE l."workspace_id" = ${workspaceId}::uuid AND l."page_id" = ${pageId}::uuid
           AND p."trashed_at" IS NULL
@@ -161,7 +188,7 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
     /** Returns false when the ID is taken, also by one that is about to be purged. */
     create: async ({ startOn, targetOn, ...values }: { id: string } & ProjectValues) => {
       const { count } = await tx.project.createMany({
-        data: { workspaceId, ...values, startOn: toDay(startOn), targetOn: toDay(targetOn) },
+        data: { workspaceId, kind, ...values, startOn: toDay(startOn), targetOn: toDay(targetOn) },
         skipDuplicates: true,
       });
       return count === 1;
@@ -242,9 +269,58 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       await tx.projectLink.deleteMany({ where: { workspaceId, projectId, id } });
     },
 
+    /** Of an objective. Both ends are there already. */
+    setServed: async (objectiveId: string, projectId: string, isServed: boolean) => {
+      const pair = { workspaceId, objectiveId, projectId };
+      await (isServed
+        ? tx.objectiveProject.createMany({ data: pair })
+        : tx.objectiveProject.deleteMany({ where: pair }));
+    },
+
+    /** The newest first, or only the newest. */
+    updates: async (projectId: string, limit?: number) =>
+      (
+        await tx.workUpdate.findMany({
+          where: { workspaceId, projectId },
+          select: {
+            id: true,
+            health: true,
+            body: true,
+            createdAt: true,
+            author: { select: actorFields },
+            run: { select: runFields },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          ...(limit !== undefined && { take: limit }),
+        })
+      ).map(({ createdAt, author, run, ...update }) => ({
+        ...update,
+        by: authorOf(author),
+        at: createdAt.toISOString(),
+        thread: threadOf(run),
+      })),
+
+    authorOfUpdate: async (projectId: string, id: string) =>
+      (
+        await tx.workUpdate.findUnique({
+          where: { workspaceId_projectId_id: { workspaceId, projectId, id } },
+          select: { authorId: true },
+        })
+      )?.authorId,
+
+    addUpdate: async (
+      { id: authorId, runId }: Signer,
+      projectId: string,
+      update: Pick<Prisma.WorkUpdateCreateManyInput, "id" | "health" | "body">,
+    ) => {
+      await tx.workUpdate.createMany({
+        data: { workspaceId, projectId, authorId, runId, ...update },
+      });
+    },
+
     /**
-     * For someone who leaves. Open projects lose their lead, also in Trash, and say so. Closed ones
-     * keep the name.
+     * For someone who leaves, of both kinds. Open ones lose their lead, also in Trash, and say so.
+     * Closed ones keep the name.
      */
     releaseLead: async (userId: string) => {
       const detail = JSON.stringify({ userId });
