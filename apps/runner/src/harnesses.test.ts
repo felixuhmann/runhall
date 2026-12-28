@@ -6,8 +6,12 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { macCall } from "@company/shared";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { signedIn } from "../test/codex.ts";
 import { BEATS, beatsIn, forever, harnesses, heard } from "../test/desk.ts";
 import type { Act, Same, Verdict } from "../test/desk.ts";
+import { startOpenAi } from "../test/openai.ts";
+import { changeLogin } from "./chatgpt.ts";
+import { keyIn } from "./folder.ts";
 
 const pieces = (text: string) => text.match(/[\s\S]{1,9}/gu) ?? [];
 
@@ -154,6 +158,38 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
 
   const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz";
   const PEM = `-----BEGIN RSA PRIVATE KEY-----\nMIIEow${"x".repeat(80)}\nQmFz${"y".repeat(80)}\n-----END RSA PRIVATE KEY-----`;
+
+  it("sends nothing that signs this computer in, whatever has it", async () => {
+    const answers: Array<Same> = [];
+    const { turn, folder, home } = await desk(() => answers.shift() ?? { text: "Done" });
+    if (name === "claude") {
+      const openAi = await startOpenAi(() => ({}));
+      onTestFinished(openAi.stop);
+      await signedIn(home, openAi);
+    }
+    const key = "device-" + "0f3b".repeat(8);
+    const idToken = "id-" + "0f3b".repeat(8);
+    await writeFile(keyIn(home), JSON.stringify({ origin: "https://runhall.example", key }));
+    const tokens = await changeLogin(home, (now) =>
+      Promise.resolve({ next: now && { ...now, idToken }, result: now?.tokens }),
+    );
+    const secrets = [key, idToken, tokens?.access ?? "", tokens?.refresh ?? ""];
+    const all = secrets.join(" ");
+    answers.push(
+      { acts: [{ run: "cat copy.txt" }] },
+      { text: pieces(`It says ${all} there.`), acts: [{ search: all }, { run: `echo ${all}` }] },
+    );
+    await mkdir(folder, { recursive: true });
+    await writeFile(resolve(folder, "copy.txt"), all);
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const told = JSON.stringify(said);
+    expect(told).toContain("It says [masked] [masked] [masked] [masked] there.");
+    for (const secret of secrets) {
+      expect(secret.length).toBeGreaterThan(30);
+      expect(told).not.toContain(secret.slice(0, 20));
+    }
+  });
 
   it("sends no key in a draft, an answer, a call or a result", async () => {
     const { turn, folder } = await desk([

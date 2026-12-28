@@ -56,6 +56,8 @@ export async function startOpenAi(
     subject: "user-1",
     scope: PLAN,
     isRefused: false,
+    /** Breaks off whoever wants to take a token back. */
+    isOutOfReach: false,
     nonce: null as string | null,
     /** Seconds that an access token works. */
     lasts: 3600,
@@ -158,6 +160,10 @@ export async function startOpenAi(
       }
     },
     "/revoke": async (req, res) => {
+      if (signIn.isOutOfReach) {
+        res.destroy();
+        return;
+      }
       const given = new URLSearchParams(await text(req));
       signIn.revoked.push(given);
       refresh.delete(given.get("token") ?? "");

@@ -128,6 +128,24 @@ describe("signing in to ChatGPT", () => {
     expect((await login())?.client?.subject).toBe("user-2");
   });
 
+  it.each(["sign-out", "switch-off"])(
+    "says on the page that ChatGPT did not hear of it: %s",
+    async (button) => {
+      const { api, folder, open, signIn } = await computer();
+      await signIn();
+      const { at, said, over } = await open();
+      api.signIn.isOutOfReach = true;
+      const page = await (await press(at, button)).text();
+      const words = "also disconnect Runhall in your ChatGPT settings";
+      expect(page).toContain("signed out");
+      expect(page).toContain("ChatGPT did not confirm it");
+      expect(page).toMatch(/<a href="https:\/\/chatgpt\.com\/settings[^>]*>ChatGPT settings<\/a>/u);
+      await over;
+      expect(said.at(-1)).toContain(words);
+      expect(await tokenIn(folder, "a turn")).toBeNull();
+    },
+  );
+
   it("welcomes an account once, and keeps its consent until someone switches it off", async () => {
     const { api, folder, open, login, signIn } = await computer();
     expect(await signIn()).toContain("You’re using your ChatGPT plan");

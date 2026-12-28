@@ -8,11 +8,12 @@ import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { startAppServer } from "./app-server.ts";
 import type { Heard } from "./app-server.ts";
-import { accountIn, loginFilesIn, tokenFor } from "./chatgpt.ts";
+import { accountIn, hideSignIns, loginFilesIn, tokenFor } from "./chatgpt.ts";
 import { changedBy, commandAsks, exactly, itemIn, outcomeOf, toolOf } from "./codex-items.ts";
 import type { Item, OwnItem } from "./codex-items.ts";
 import { keyIn, logIn, programIn, stateOf, threadIn } from "./folder.ts";
 import {
+  CHANGED_NOW,
   endingOf,
   failed,
   installed,
@@ -281,6 +282,7 @@ export function codex(host: Host, device: string): Harness {
   }
 
   async function work(begin: TurnBegin, io: TurnIO): Promise<void> {
+    await hideSignIns(device);
     const program = await findProgram(host, "codex");
     const account = await accountIn(device);
     if (!program || !account) {
@@ -421,6 +423,7 @@ export function codex(host: Host, device: string): Harness {
         await server.request("thread/backgroundTerminals/clean", { threadId });
       }
       const last = end === "late" ? await call.end.promise : end;
+      await hideSignIns(device);
       io.did({ callId, ...outcomeOf(last && ownItem(last)) });
     }
 
@@ -449,7 +452,7 @@ export function codex(host: Host, device: string): Harness {
       });
       let no = message;
       if (isAllowed && (await stamp()) !== before) {
-        no = "The file changed at this moment. Nothing was done.";
+        no = CHANGED_NOW;
         io.did({ callId: its.id, status: "not_run", text: no });
       } else if (isAllowed) {
         return true;

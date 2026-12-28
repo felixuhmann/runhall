@@ -17,6 +17,8 @@ const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}
 
 const patch = (changes: Array<Record<string, string>>) => call("apply_patch", { changes });
 
+const card = (input: MacCall["input"], folder: string | null = null) =>
+  macCard({ ...call("exec_command", input), folder }).content;
 const patchCard = (changes: Array<Record<string, string>>) =>
   macCard({ ...patch(changes), folder: null }).content;
 
@@ -58,46 +60,82 @@ describe("a call on the computer of the person", () => {
       platform: "macos",
       folder: null,
       hasPath: true,
-      fields: [
-        { name: "File", value: "/Users/mira/offer.txt" },
-        { name: "Every place where it stands", value: "true" },
-        { name: "new_field", value: '{"deep":1}' },
+      parts: [
+        {
+          fields: [
+            { name: "File", value: "/Users/mira/offer.txt" },
+            { name: "Every place where it stands", value: "true" },
+            { name: "new_field", value: '{"deep":1}' },
+          ],
+          edits: [{ old: "ten", new: "nine" }],
+        },
       ],
-      edits: [{ old: "ten", new: "nine" }],
       isMasked: false,
       isCut: true,
     });
   });
 
-  it("shows a patch like an edit, and all of it when it changes several files", () => {
+  it("shows a patch like an edit, with one part for each file", () => {
     const diff =
       "@@ -1,3 +1,3 @@\n one\n-two\n+zwei\n three\n@@ -9,2 +9,3 @@\n nine\n+ten\n end\n\\ No newline at end of file\n";
     const update = { change: "update", file_path: "a", diff };
-    expect(patchCard([{ ...update, moved_to: "b" }])).toMatchObject({
-      hasPath: false,
+    const edits = [
+      { old: "two", new: "zwei" },
+      { old: "nine", new: "nine\nten" },
+    ];
+    const moved = {
       fields: [
         { name: "File", value: "a" },
-        { name: "New place", value: "b" },
+        { name: "Moved to", value: "b" },
       ],
-      edits: [
-        { old: "two", new: "zwei" },
-        { old: "nine", new: "nine\nten" },
-      ],
+      edits,
+    };
+    expect(patchCard([{ ...update, moved_to: "b" }])).toMatchObject({
+      hasPath: false,
+      parts: [moved],
     });
     expect(patchCard([{ change: "add", file_path: "/tmp/c", diff: "new\n" }])).toMatchObject({
       hasPath: true,
-      fields: [{ value: "/tmp/c" }, { name: "Text", value: "new\n" }],
-      edits: [],
+      parts: [
+        {
+          fields: [
+            { name: "File", value: "/tmp/c" },
+            { name: "Text", value: "new\n" },
+          ],
+          edits: [],
+        },
+      ],
     });
     expect(patchCard([{ change: "delete", file_path: "d", diff: "old\n" }])).toMatchObject({
-      edits: [{ old: "old\n", new: "" }],
-    });
-    expect(patchCard([update, { ...update, file_path: "e", moved_to: "f" }])).toMatchObject({
-      fields: [
-        { name: "Change a", value: diff },
-        { name: "Change e, and move it to f", value: diff },
+      parts: [
+        { fields: [{ name: "Removed file", value: "d" }], edits: [{ old: "old\n", new: "" }] },
       ],
-      edits: [],
+    });
+    expect(
+      patchCard([
+        { ...update, moved_to: "b" },
+        { change: "add", file_path: "c", diff: "new\n" },
+        { change: "delete", file_path: "d", diff: "old\n" },
+        // Something at the start has no line before it.
+        { ...update, file_path: "e", diff: "@@ -1,1 +1,2 @@\n+zero\n one\n" },
+      ]),
+    ).toMatchObject({
+      hasPath: false,
+      parts: [
+        moved,
+        {
+          fields: [
+            { name: "New file", value: "c" },
+            { name: "Text", value: "new\n" },
+          ],
+          edits: [],
+        },
+        { fields: [{ name: "Removed file", value: "d" }], edits: [{ old: "old\n", new: "" }] },
+        {
+          fields: [{ name: "File", value: "e" }],
+          edits: [{ old: "one", new: "zero\none" }],
+        },
+      ],
     });
   });
 
@@ -110,7 +148,20 @@ describe("a call on the computer of the person", () => {
     expect(content).toMatchObject({
       folder: String.raw`/tmp/\u{202e}a`,
       hasPath: false,
-      fields: [{ value: "rm \\u{202e}a\\u{200b}\tb\nc" }],
+      parts: [{ fields: [{ value: "rm \\u{202e}a\\u{200b}\tb\nc" }] }],
+    });
+  });
+
+  it("does not say that a command stays in the folder when it asks for another place", () => {
+    expect(card({ command: "ls", write: ".\nsub" })).toMatchObject({
+      hasPath: false,
+      parts: [{ fields: [{}, { name: "May change", value: "The folder of this thread\nsub" }] }],
+    });
+    expect(card({ command: "cat /a", read: ".\n/a" })).toMatchObject({ hasPath: true });
+    // Where it runs still counts when that is another folder.
+    expect(card({ command: "cat /a", read: "/a" }, "/b")).toMatchObject({
+      hasPath: false,
+      folder: "/b",
     });
   });
 

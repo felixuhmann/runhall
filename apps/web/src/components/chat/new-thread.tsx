@@ -8,7 +8,7 @@ import { useNavigate } from "react-router";
 import { AudiencePicker } from "@/components/chat/audience";
 import { ChatGptPlan } from "@/components/chat-gpt";
 import { Chat } from "@/components/chat/chat";
-import { isCodex, ModelPicker, offeredNow, sourcesOf } from "@/components/chat/model-picker";
+import { ModelPicker, offeredNow, sourcesOf, usesChatGpt } from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useShell } from "@/hooks/use-shell";
@@ -83,10 +83,15 @@ export function NewThread({
             preferred={choices.data.default}
             value={model}
             onOpen={() => void choices.refetch()}
-            onChange={setPicked}
+            onChange={(next) => {
+              setPicked(next);
+              if (ask.isError) {
+                ask.reset();
+              }
+            }}
           />
         ) : null,
-        plan: isCodex(model) ? <ChatGptPlan /> : null,
+        plan: usesChatGpt(sources, model) ? <ChatGptPlan /> : null,
         audience: isPublic ? (
           <AudiencePicker agent={agent.name} isShared={isShared} onChange={setIsShared} />
         ) : null,

@@ -42,8 +42,22 @@ const guesses = [
   new RegExp(String.raw`(${NAME}[=:]\s*)(?!\s|\[masked\])[^\s"'\\,;&]{4,}`, "giu"),
 ];
 
+/** What signs this computer in, by its value. An older one can still stand somewhere. */
+const own = new Set<string>();
+/** Leaves these out from now on. Something short could also be an ordinary word. */
+export const hide = (values: Array<string>) => {
+  for (const value of values) {
+    if (value.length >= 16) {
+      own.add(value);
+    }
+  }
+};
+
 const without = (patterns: Array<RegExp>, text: string) =>
-  patterns.reduce((rest, pattern) => rest.replace(pattern, `$1${MASKED}`), text);
+  patterns.reduce(
+    (rest, pattern) => rest.replace(pattern, `$1${MASKED}`),
+    [...own].reduce((rest, value) => rest.replaceAll(value, MASKED), text),
+  );
 
 /**
  * Leaves out what is a key by its form. Answers and the input of Runhall's tools need every other

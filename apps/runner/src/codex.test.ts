@@ -216,7 +216,7 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
       command: 'echo it\'s "$HOME"; cat a',
       description: "The test needs it",
       read: "/etc/a",
-      write: resolve(folder, "b"),
+      write: "b",
     });
     expect(inputs[5]).toMatchObject({ access: "Everything that you can reach yourself" });
   });

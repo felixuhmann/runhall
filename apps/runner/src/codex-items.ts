@@ -77,9 +77,9 @@ function scriptOf(command: string): string {
   return script === undefined || end < script.length ? command : text;
 }
 
-const lines = (list: z.infer<typeof paths>) => (list ?? []).toSorted().join("\n");
-/** What a command asked for beyond the folder of its thread. */
-function reachOf({ additionalPermissions: more }: CommandAsks) {
+/** What a command asked for beyond reading in the folder of its thread. */
+function reachOf({ additionalPermissions: more }: CommandAsks, near = (path: string) => path) {
+  const lines = (list: z.infer<typeof paths>) => (list ?? []).map(near).toSorted().join("\n");
   const read = lines(more?.fileSystem?.read);
   const write = lines(more?.fileSystem?.write);
   return {
@@ -98,7 +98,7 @@ export function toolOf(
 ): { tool: string; input: MacCall["input"] } {
   const near = (path: string) => {
     const inside = relative(folder, path);
-    return inside.startsWith("..") ? path : inside;
+    return inside.startsWith("..") ? path : inside || ".";
   };
   switch (its.type) {
     case "commandExecution":
@@ -107,7 +107,8 @@ export function toolOf(
         input: {
           command: scriptOf(its.command),
           ...(asks?.reason && { description: asks.reason }),
-          ...(asks && reachOf(asks)),
+          // Codex reads a short path from where the command runs.
+          ...(asks && reachOf(asks, (asks.cwd ?? folder) === folder ? near : undefined)),
         },
       };
     case "fileChange":

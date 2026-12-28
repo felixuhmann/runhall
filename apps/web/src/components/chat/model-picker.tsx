@@ -340,5 +340,13 @@ function Lists<Picked extends ThreadModel>({
   );
 }
 
-export const isCodex = (value: ThreadModel | null) =>
-  value !== null && "deviceId" in value && value.harness === "codex";
+/** Whether this is Codex on a device where it is signed in. A device does not offer it otherwise. */
+export const usesChatGpt = (
+  sources: Array<ModelSource> | undefined,
+  value: ThreadModel | null,
+): boolean =>
+  value !== null &&
+  "deviceId" in value &&
+  value.harness === "codex" &&
+  sources !== undefined &&
+  sources.some(({ id }) => id === sourceIdOf(value));

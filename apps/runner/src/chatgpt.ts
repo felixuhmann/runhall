@@ -4,7 +4,9 @@ import { open } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { readDevice } from "./folder.ts";
 import type { Host } from "./host.ts";
+import { hide } from "./mask.ts";
 
 export type ChatGptEndpoints = Host["chatGpt"];
 
@@ -111,6 +113,30 @@ export async function changeLogin<T>(
       await sleep(25);
     }
     return result;
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * Keeps the key of the device and the login out of all that leaves this computer from now on. Comes
+ * before anything that can have them, because Codex renews its token by itself. It reads without the
+ * lock, so that Claude Code never waits for a sign-out.
+ */
+export async function hideSignIns(folder: string): Promise<void> {
+  hide([(await readDevice(folder))?.key ?? ""]);
+  if (!hasLogin(folder)) {
+    return;
+  }
+  const { DatabaseSync } = await import("node:sqlite");
+  const database = new DatabaseSync(resolve(folder, FILE), { timeout: 5000 });
+  try {
+    const isThere = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'login'").get();
+    const row = isThere && database.prepare("SELECT value FROM login").get();
+    if (row) {
+      const { idToken, tokens: had } = login.parse(JSON.parse(z.string().parse(row.value)));
+      hide([idToken ?? "", had?.access ?? "", had?.refresh ?? ""]);
+    }
   } finally {
     database.close();
   }

@@ -31,6 +31,7 @@ export function AssistantMessage({
   authors,
   isLatest,
   resume,
+  needsModel,
   leave,
 }: {
   message: Extract<ChatMessage, { role: "assistant" }> | undefined;
@@ -41,6 +42,8 @@ export function AssistantMessage({
   authors: Authors | undefined;
   isLatest: boolean;
   resume: (() => void) | undefined;
+  /** It cannot continue before someone picks one. */
+  needsModel: boolean;
   /** A way to go on without the computer. */
   leave: ReactNode;
 }) {
@@ -85,6 +88,7 @@ export function AssistantMessage({
           isLatest={isLatest}
           hasText={message.text !== ""}
           resume={isLatest ? resume : undefined}
+          needsModel={needsModel}
           leave={isLatest ? leave : undefined}
         />
       ) : null}
@@ -103,12 +107,14 @@ function Ending({
   isLatest,
   hasText,
   resume,
+  needsModel,
   leave,
 }: {
   turn: Turn;
   isLatest: boolean;
   hasText: boolean;
   resume: (() => void) | undefined;
+  needsModel: boolean;
   leave: ReactNode;
 }) {
   const used = turn.run.used && describeUsed(turn.run.used);
@@ -123,7 +129,7 @@ function Ending({
             <>
               {isAboutUsage(turn.run.reason) ? <ManageUsage /> : null}
               {resume ? (
-                <Button size="sm" variant="outline" onClick={resume}>
+                <Button size="sm" variant="outline" disabled={needsModel} onClick={resume}>
                   <Icon aria-hidden data-icon="inline-start" />
                   {again}
                 </Button>
@@ -133,6 +139,7 @@ function Ending({
           }
         >
           {interruption.text}
+          {resume && needsModel ? " Pick a model first." : null}
         </Interruption>
       ) : null}
       <div

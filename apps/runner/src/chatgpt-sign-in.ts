@@ -148,11 +148,27 @@ const againPage = page(
   `<p>Codex on this computer uses your ChatGPT plan. <a href="${USAGE}" target="_blank" rel="noreferrer">Manage usage</a></p>
 <p>You can close this window.</p>`,
 );
-const goodbyePage = page("You’re signed out", "<p>You can close this window.</p>");
-const switchedOffPage = page(
-  "Work while you are away is switched off",
-  "<p>You are signed out too. When you sign in again, Runhall asks you again. You can close this window.</p>",
-);
+/** ChatGPT still trusts Runhall when it did not hear of it. */
+const unheard = (isConfirmed: boolean) =>
+  isConfirmed
+    ? ""
+    : `<p role="alert"><strong>ChatGPT did not confirm it, so also disconnect Runhall in your <a href="${USAGE}" target="_blank" rel="noreferrer">ChatGPT settings</a>.</strong></p>`;
+const goodbyePage = (isConfirmed: boolean) =>
+  page(
+    isConfirmed ? "You’re signed out" : "You’re signed out here",
+    unheard(isConfirmed) + "<p>You can close this window.</p>",
+  );
+const switchedOffPage = (isConfirmed: boolean) =>
+  page(
+    "Work while you are away is switched off",
+    unheard(isConfirmed) +
+      "<p>You are signed out too. When you sign in again, Runhall asks you again. You can close this window.</p>",
+  );
+/** The same for the terminal. */
+const goodbye = (isConfirmed: boolean) =>
+  isConfirmed
+    ? "Signed out."
+    : "Signed out here. ChatGPT did not confirm it, so also disconnect Runhall in your ChatGPT settings.";
 
 const emailIn = (login: ChatGptLogin | null) =>
   login?.idToken ? claims.parse(partOf(login.idToken, 1)).email : undefined;
@@ -312,13 +328,11 @@ export async function signInTo(
     return leave();
   }
 
-  /** Signs out. Returns what the terminal says. */
+  /** Signs out. Returns whether ChatGPT confirmed it. */
   async function leave() {
     const isConfirmed = await signOut(folder);
     await writeFile(resolve(folder, SIGNED), "");
-    return isConfirmed
-      ? "Signed out."
-      : "Signed out here. ChatGPT did not confirm it, so also disconnect Runhall in your ChatGPT settings.";
+    return isConfirmed;
   }
 
   const server = createServer((req, res) => {
@@ -380,15 +394,15 @@ export async function signInTo(
         break;
       }
       case `POST /${secret}/sign-out`: {
-        const words = await leave();
-        await show(goodbyePage);
-        over.resolve(words);
+        const isConfirmed = await leave();
+        await show(goodbyePage(isConfirmed));
+        over.resolve(goodbye(isConfirmed));
         break;
       }
       case `POST /${secret}/switch-off`: {
-        const words = await switchOff();
-        await show(switchedOffPage);
-        over.resolve("Work while you are away is switched off. " + words);
+        const isConfirmed = await switchOff();
+        await show(switchedOffPage(isConfirmed));
+        over.resolve("Work while you are away is switched off. " + goodbye(isConfirmed));
         break;
       }
       default:

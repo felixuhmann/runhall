@@ -71,6 +71,7 @@ export function Chat({
   send,
   stop,
   resume,
+  needsModel = false,
   leave,
 }: {
   messages: Array<ChatMessage>;
@@ -98,6 +99,8 @@ export function Chat({
   stop?: () => Promise<Conversation>;
   /** Continues a paused run without a message. */
   resume?: (() => void) | undefined;
+  /** It cannot continue before someone picks one. */
+  needsModel?: boolean;
   /** A way to go on without the computer that the work needs. */
   leave?: ReactNode;
 }) {
@@ -217,6 +220,7 @@ export function Chat({
                         waitsFor={waitsFor}
                         authors={authors}
                         resume={resume}
+                        needsModel={needsModel}
                         leave={leave}
                       />
                     );

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { MAC, macCall, macChange } from "@company/shared";
 import type { MacCall, RequestContent } from "@company/shared";
 import { z } from "zod";
@@ -55,7 +56,7 @@ const verbs = { add: "Write", update: "Change", delete: "Delete" };
 
 const isChanged = (line: string) => /^[+-]/u.test(line);
 
-/** The places that a diff changes, each with a line around it when something is only added. */
+/** The places that a diff changes, each with a line beside it when something is only added. */
 const editsIn = (diff: string) =>
   diff
     .split(/^@@.*\n/mu)
@@ -64,10 +65,10 @@ const editsIn = (diff: string) =>
       const lines = hunk.split("\n").filter((it) => it && !it.startsWith("\\"));
       const start = lines.findIndex(isChanged);
       const isOnlyMore = !lines.some((it) => it.startsWith("-"));
-      const own = lines.slice(
-        isOnlyMore ? Math.max(start - 1, 0) : start,
-        lines.findLastIndex(isChanged) + 1,
-      );
+      const end = lines.findLastIndex(isChanged) + 1;
+      const own = isOnlyMore
+        ? lines.slice(Math.max(start - 1, 0), start === 0 ? end + 1 : end)
+        : lines.slice(start, end);
       const without = (sign: string) =>
         own
           .filter((it) => !it.startsWith(sign))
@@ -126,41 +127,42 @@ const names = new Map([
   ["query", "Search"],
 ]);
 
-/** A patch in the words of the other calls: one file like an edit, and several with all of each. */
+/** A patch in the words of the other calls, with one part for each file. */
 function patchOf(input: MacCall["input"]) {
   const { changes } = patched.parse(input);
-  const [only] = changes;
-  const hasPath = changes.some((it) => it.file_path.startsWith("/"));
-  if (!only || changes.length > 1) {
-    const fields = changes.map(({ change, file_path: file, moved_to: next, diff }) => ({
-      name: `${verbs[change]} ${file}${next === undefined ? "" : `, and move it to ${next}`}`,
-      value: diff,
-    }));
-    return { hasPath, fields, edits: [] };
-  }
-  const { change, file_path: file, moved_to: next, diff } = only;
   return {
-    hasPath,
-    fields: [
-      { name: "File", value: file },
-      ...(next === undefined ? [] : [{ name: "New place", value: next }]),
-      ...(change === "add" ? [{ name: "Text", value: diff }] : []),
-    ],
-    edits:
-      change === "update"
-        ? editsIn(diff)
-        : change === "delete" && diff
-          ? [{ old: diff, new: "" }]
-          : [],
+    hasPath: changes.some((it) => it.file_path.startsWith("/")),
+    parts: changes.map(({ change, file_path: file, moved_to: next, diff }) => ({
+      fields: [
+        {
+          name:
+            change === "delete"
+              ? "Removed file"
+              : change === "add" && changes.length > 1
+                ? "New file"
+                : "File",
+          value: file,
+        },
+        ...(next === undefined ? [] : [{ name: "Moved to", value: next }]),
+        ...(change === "add" ? [{ name: "Text", value: diff }] : []),
+      ],
+      edits:
+        change === "update"
+          ? editsIn(diff)
+          : change === "delete" && diff
+            ? [{ old: diff, new: "" }]
+            : [],
+    })),
   };
 }
 
+type Shown = MacCall & Pick<MacAsk, "folder">;
 /** The card of the call. It has every field, also those of a tool that nobody thought of here. */
-export function macCard(call: MacCall & Pick<MacAsk, "folder">): {
+export function macCard(call: Shown): {
   title: string;
   content: RequestContent;
 } {
-  const { hasPath, fields, edits } =
+  const { hasPath, parts } =
     call.tool === "apply_patch" ? patchOf(call.input) : partsOf(call.input);
   return {
     title: `${places[call.platform]}: ${macTitle(call)}`,
@@ -168,9 +170,12 @@ export function macCard(call: MacCall & Pick<MacAsk, "folder">): {
       kind: "mac",
       platform: call.platform,
       folder: call.folder && shown(call.folder),
-      hasPath,
-      fields: fields.map(({ name, value }) => ({ name: shown(name), value: shown(value) })),
-      edits: edits.map((it) => ({ old: shown(it.old), new: shown(it.new) })),
+      // A command also runs somewhere, and that counts when it is not the folder of the thread.
+      hasPath: hasPath && (call.tool !== "exec_command" || call.folder === null),
+      parts: parts.map(({ fields, edits }) => ({
+        fields: fields.map(({ name, value }) => ({ name: shown(name), value: shown(value) })),
+        edits: edits.map((it) => ({ old: shown(it.old), new: shown(it.new) })),
+      })),
       isMasked: call.isMasked,
       isCut: call.isCut,
     },
@@ -183,16 +188,25 @@ function partsOf(input: MacCall["input"]) {
   const kept = isEdit ? rest : input;
   const known = [...names.keys()].filter((name) => name in kept);
   const others = Object.keys(kept).filter((name) => !names.has(name));
-  const path = input.file_path ?? input.notebook_path;
-  return {
-    hasPath: typeof path === "string" && path.startsWith("/"),
-    fields: [...known, ...others].map((name) => ({
+  const { file_path: file, notebook_path: notebook, read, write } = input;
+  const fields = [...known, ...others].map((name) => {
+    const value = typeof kept[name] === "string" ? kept[name] : JSON.stringify(kept[name]);
+    return {
       name: names.get(name) ?? name,
-      value: typeof kept[name] === "string" ? kept[name] : JSON.stringify(kept[name]),
-    })),
-    edits: isEdit ? [{ old, new: next }] : [],
+      value: ["read", "write"].includes(name)
+        ? value.replace(/^\.$/mu, "The folder of this thread")
+        : value,
+    };
+  });
+  return {
+    hasPath: [file, notebook, read, write].some((it) => typeof it === "string" && /^\//mu.test(it)),
+    parts: [{ fields, edits: isEdit ? [{ old, new: next }] : [] }],
   };
 }
+
+/** Whether a person sees the same on the cards of both calls. */
+export const looksSame = (one: Shown, other: Shown) =>
+  isDeepStrictEqual(macCard(one), macCard(other));
 
 export const macResultOf = (
   call: MacCall,

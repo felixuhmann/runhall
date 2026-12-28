@@ -650,6 +650,19 @@ test("a thread of one's own thinks on one's own computer", async ({
   await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
 
+  // What the API says about a model that is gone counts until another one is picked.
+  const pickOther = async () => {
+    await page.getByRole("button", { name: "Pick a model" }).click();
+    await page.getByRole("option", { name: "other", exact: true }).click();
+  };
+  const refusal = page.getByText("This model is not offered now. Pick another one.");
+  await pickOther();
+  await send(page, "Is it there?");
+  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await pickOther();
+  await expect(page.getByRole("button", { name: "Model: other" })).toBeVisible();
+  await expect(refusal).toHaveCount(0);
+
   // As if nobody could say which models it has. That is no reason to pick another one.
   await offer(null);
   await page.reload();
@@ -822,4 +835,29 @@ test("Codex on one's own computer signs in with ChatGPT and works like Claude", 
   await expect(page.getByText("Using ChatGPT plan ·")).toBeVisible();
   await send(page, "Back home");
   await expect(page.getByText("And back once more.")).toBeVisible();
+
+  // Signed out, it uses no plan. Without its computer, someone has to pick a model first.
+  const out = await computer.open(`node apps/runner/test/main.ts chatgpt ${id} --openai ${openAi}`);
+  await signIn.goto(out.link);
+  await signIn.getByRole("button", { name: "Sign out" }).click();
+  await expect(heading(signIn, "You’re signed out")).toBeVisible();
+  await send(page, "And without a sign-in?");
+  await expect(main.getByText(/^ChatGPT did not accept the sign-in/u)).toBeVisible();
+  await expect(page.getByText("Using ChatGPT plan ·")).toHaveCount(0);
+  const thread = page.url();
+  await page.goto(`${workspace}/settings/devices`);
+  await expect(device).toContainText("Codex · not signed in.");
+  await device.getByRole("button", { name: "Disconnect Studio" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(device).toHaveCount(0);
+  await page.goto(thread);
+  const goOn = main.getByRole("button", { name: "Continue", exact: true });
+  await expect(goOn).toBeDisabled();
+  await expect(main.getByText(/Pick a model first\.$/u)).toBeVisible();
+  await fits(page);
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "steps-0" }).click();
+  await expect(main.getByText(/Pick a model first\.$/u)).toHaveCount(0);
+  await goOn.click();
+  await expect(page.getByText("Done after 0 steps")).toHaveCount(2);
 });

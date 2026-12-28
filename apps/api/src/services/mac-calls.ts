@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { MAC, macCall } from "@company/shared";
 import {
   FILE_CHANGED,
+  looksSame,
   MAC_NOT_TOLD,
   MAC_STOPPED,
   MAC_UNKNOWN,
@@ -161,9 +162,10 @@ async function answer(
   const isSame = (card: MacCard) =>
     card.input.tool === asked.tool && card.input.sha === sha && card.input.deviceId === deviceId;
 
-  const allowed = (await allowedCards(records, conversationId)).find(
-    (card) => !card.used && isSame(card),
+  const unused = (await allowedCards(records, conversationId)).filter(
+    ({ used, input: { deviceId: on } }) => !used && on === deviceId,
   );
+  const allowed = unused.find(isSame);
   if (allowed?.input.stamp === stamp) {
     if (await turns.decide(records, toolCallId, { isAllowed: true, message: "" })) {
       const card = { step: allowed.step, toolCallId: allowed.toolCallId };
@@ -171,9 +173,15 @@ async function answer(
     }
     return false;
   }
-  if (allowed) {
+  // A patch also has lines around the change, so it is another one after the file changed.
+  const outdated =
+    allowed ??
+    unused.find(
+      (card) => card.input.stamp !== stamp && looksSame(card.input, { ...asked, folder }),
+    );
+  if (outdated) {
     const text = FILE_CHANGED;
-    await endCard(records, claim, allowed, macResultOf(asked, { status: "not_run", text }));
+    await endCard(records, claim, outdated, macResultOf(asked, { status: "not_run", text }));
   }
   const decided = await runs.decidedSince(conversationId, seen);
   const cards = (await requests.onMac(conversationId, decided)).filter(isSame);

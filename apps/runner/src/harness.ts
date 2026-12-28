@@ -143,6 +143,9 @@ export function endingOf(signal: AbortSignal, end: () => Promise<void>) {
   };
 }
 
+/** The file is not what the card was about any more. */
+export const CHANGED_NOW = "The file changed at this moment. Nothing was done.";
+
 /** The turns of a thread one after the other, because they work in the same folder. */
 export function oneByOne(run: Harness["run"]): Harness["run"] {
   const turns = new Map<string, Promise<void>>();

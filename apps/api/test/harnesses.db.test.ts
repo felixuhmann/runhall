@@ -197,6 +197,9 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
       [EDIT, "allowed", "not_run"],
       [EDIT, "open", "waiting"],
     ]);
+    expect((await it.cards(target))[0]?.result).toContain(
+      "The file changed after you allowed this",
+    );
     await it.decide(target, "allow");
     await untilAnswer(it, target, "Done.");
     expect(await readFile(file, "utf8")).toBe("nine\ndollars\n");
