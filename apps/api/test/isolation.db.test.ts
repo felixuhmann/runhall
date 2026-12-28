@@ -118,6 +118,22 @@ const newContact = () => ({
   doNotContact: false,
 });
 
+const newDeal = (companyId: string, stageId: string) => ({
+  id: randomUUID(),
+  name: "Salaries",
+  description: "",
+  companyId,
+  stageId,
+  ownerId: null,
+  once: 100,
+  monthly: null,
+  closesOn: null,
+  source: null,
+  sentById: null,
+  contactIds: [],
+  labelIds: [],
+});
+
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = {
   name: "Mail",
@@ -136,6 +152,7 @@ const inputs = (
   review: string,
   asking: { requestId: string; code: string },
   waitingRun: { runId: string; claim: number },
+  [companyId, stageId]: [string, string],
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
@@ -186,6 +203,9 @@ const inputs = (
     ["changeCompany", { property: "name", from: "Salaries", to: "Taken" }],
     ["createContact", newContact()],
     ["changeContact", { property: "name", from: "Salaries", to: "Taken" }],
+    ["createDeal", newDeal(companyId, stageId)],
+    ["changeDeal", { property: "name", from: "Salaries", to: "Taken" }],
+    ["changeSalesSettings", { change: "currency", from: "EUR", to: "USD" }],
     ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["editComment", { body: "Taken" }],
     ["followIssue", { following: false }],
@@ -314,6 +334,9 @@ async function world() {
   const [company, contact] = [newCompany(), newContact()];
   await owner.ask(endpoints.createCompany, { workspaceId }, company);
   await owner.ask(endpoints.createContact, { workspaceId }, contact);
+  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const deal = newDeal(company.id, stages[0]!.id);
+  await owner.ask(endpoints.createDeal, { workspaceId }, deal);
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
   await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
@@ -562,6 +585,8 @@ async function world() {
     objectiveId,
     companyId: company.id,
     contactId: contact.id,
+    dealId: deal.id,
+    stageId: deal.stageId,
     commentId,
   };
 }
@@ -584,6 +609,7 @@ function inputFor(name: string, endpoint: Endpoint, made: World) {
           review,
           { requestId: askingId, code: askingCode },
           { runId: waitingRunId, claim: Number(waitingClaim) },
+          [made.companyId, made.stageId],
         ).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
@@ -704,6 +730,8 @@ const anyParams = {
   objectiveId: randomUUID(),
   companyId: randomUUID(),
   contactId: randomUUID(),
+  dealId: randomUUID(),
+  stageId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),
 };

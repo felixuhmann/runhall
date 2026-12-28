@@ -245,13 +245,30 @@ export const contactQuery = (workspaceId: string, contactId: string) =>
     refetchInterval: 5000,
   });
 
+const dealsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "deals"];
+/** All deals and the stages they can be in. */
+export const dealsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: dealsKey(workspaceId),
+    queryFn: ({ signal }) => call(endpoints.deals, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Also asks again after it went to Trash, so that it opens once someone restores it. */
+export const dealQuery = (workspaceId: string, dealId: string) =>
+  queryOptions({
+    queryKey: [...dealsKey(workspaceId), dealId],
+    queryFn: ({ signal }) => call(endpoints.deal, { workspaceId, dealId }, null, signal),
+    refetchInterval: 5000,
+  });
+
 export const trashedCustomersQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "customers-trash"],
     queryFn: ({ signal }) => call(endpoints.trashedCustomers, { workspaceId }, null, signal),
   });
 
-/** Those of issues and companies. */
+/** Those of issues, companies and deals. */
 export const labelsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "labels"],
@@ -427,7 +444,7 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   return { edits, running: new Set(running.flat()) };
 }
 
-/** Changes a label or a saved view. Every list, issue and company that is open shows it afterwards. */
+/** Changes a label or a saved view. Every list, issue, company and deal that is open shows it afterwards. */
 export function useListChange<Output, Input>(
   workspaceId: string,
   mutationFn: (input: Input) => Promise<Output>,
@@ -439,6 +456,7 @@ export function useListChange<Output, Input>(
       Promise.all([
         reloadIssues(client, workspaceId),
         client.invalidateQueries({ queryKey: companiesKey(workspaceId) }),
+        client.invalidateQueries({ queryKey: dealsKey(workspaceId) }),
         client.invalidateQueries(labelsQuery(workspaceId)),
       ]),
   });

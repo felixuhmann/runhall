@@ -13,7 +13,13 @@ import {
   relationship,
   relationshipName,
 } from "@company/shared";
-import type { CompanyFilter, ContactFilter, CustomerKind, TrashedCustomer } from "@company/shared";
+import type {
+  CompanyFilter,
+  ContactFilter,
+  CustomerKind,
+  SalesKind,
+  TrashedCustomer,
+} from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
@@ -365,7 +371,7 @@ function CustomerList<Row extends Parameters<typeof customersIn>[1][number]>({
   );
 }
 
-const lifetime = `Companies and contacts are deleted for good ${TRASH_DAYS} days after they were moved here.`;
+const lifetime = `Companies, contacts and deals are deleted for good ${TRASH_DAYS} days after they were moved here.`;
 
 export function SalesTrash() {
   const { workspace } = useShell();
@@ -422,6 +428,12 @@ export function SalesTrash() {
   );
 }
 
+const kindName: Record<SalesKind, string> = {
+  company: "Company",
+  contact: "Contact",
+  deal: "Deal",
+};
+
 function TrashRow({ customer, onDelete }: { customer: TrashedCustomer; onDelete: () => void }) {
   const { kind, name, withCompany, daysLeft } = customer;
   const Icon = customerIcon[kind];
@@ -435,7 +447,7 @@ function TrashRow({ customer, onDelete }: { customer: TrashedCustomer; onDelete:
           </span>
         </span>
         <span className="flex min-w-0 items-center gap-1 pl-7 text-xs text-muted-foreground">
-          {kind === "company" ? "Company" : "Contact"}
+          {kindName[kind]}
           {withCompany ? (
             <>
               {" · went along with "}

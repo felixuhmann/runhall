@@ -7,7 +7,13 @@ import { useShell } from "@/hooks/use-shell";
 import { describeOwned } from "@/lib/customers";
 import { describeLeaving } from "@/lib/issues";
 import { explain } from "@/lib/messages";
-import { companiesQuery, contactsQuery, issuesQuery, objectivesQuery } from "@/lib/queries";
+import {
+  companiesQuery,
+  contactsQuery,
+  dealsQuery,
+  issuesQuery,
+  objectivesQuery,
+} from "@/lib/queries";
 
 /**
  * What the question before someone leaves says about their open work and their customers. It counts that while
@@ -20,15 +26,28 @@ export function useLeaving(who: string, userId: string, isAsked: boolean) {
   const objectives = useQuery({ ...objectivesQuery(workspace.id), ...once });
   const companies = useQuery({ ...companiesQuery(workspace.id), ...once });
   const contacts = useQuery({ ...contactsQuery(workspace.id), ...once });
-  const all = [issues, objectives, companies, contacts];
+  const deals = useQuery({ ...dealsQuery(workspace.id), ...once });
+  const all = [issues, objectives, companies, contacts, deals];
   const error = all.find((it) => it.error)?.error;
   const isFetching = all.some((it) => it.isFetching);
   const refetch = () => Promise.all(all.map((it) => it.refetch()));
-  if (issues.data && objectives.data && companies.data && contacts.data && !error && !isFetching) {
+  if (
+    issues.data &&
+    objectives.data &&
+    companies.data &&
+    contacts.data &&
+    deals.data &&
+    !error &&
+    !isFetching
+  ) {
     return {
       sentence:
         describeLeaving(who, issues.data, objectives.data, userId) +
-        describeOwned(who, companies.data, contacts.data, userId),
+        describeOwned(
+          who,
+          { companies: companies.data, contacts: contacts.data, deals: deals.data.deals },
+          userId,
+        ),
       isIncomplete: false,
     };
   }

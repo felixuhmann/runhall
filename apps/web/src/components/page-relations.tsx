@@ -1,7 +1,7 @@
 import { linkedPageIds } from "@company/shared";
-import type { PageListItem, ProjectKind } from "@company/shared";
+import type { CustomerName, PageListItem, ProjectKind, SalesKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Box, Building2, FileText, Goal } from "lucide-react";
+import { Box, Building2, FileText, Goal, Handshake } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
@@ -21,6 +21,7 @@ export function PageRelations({ workspaceId, pageId }: { workspaceId: string; pa
   const related = named(linkedPageIds(page?.body ?? "").filter((id) => id !== pageId));
   const projects = page?.projects ?? [];
   const companies = page?.companies ?? [];
+  const deals = page?.deals ?? [];
   const toLink = ({ id, title }: PageListItem) => ({ id, title, to: pagePath(workspaceId, id) });
   const toProjects = (wanted: ProjectKind) =>
     projects
@@ -30,21 +31,17 @@ export function PageRelations({ workspaceId, pageId }: { workspaceId: string; pa
         title: project.name,
         to: projectPath(workspaceId, project),
       }));
-  return parent.length + related.length + projects.length + companies.length > 0 ? (
+  const toCustomers = (kind: SalesKind, rows: Array<CustomerName>) =>
+    rows.map(({ id, name }) => ({ id, title: name, to: customerPath(workspaceId, { kind, id }) }));
+  const links = [parent, related, projects, companies, deals];
+  return links.some(({ length }) => length > 0) ? (
     <aside aria-label="Relations" className="grid gap-4 border-t pt-6">
       <Links icon={FileText} label="Parent page" links={parent.map(toLink)} />
       <Links icon={FileText} label="Related pages" links={related.map(toLink)} />
       <Links icon={Box} label="Projects" links={toProjects("project")} />
       <Links icon={Goal} label="Objectives" links={toProjects("objective")} />
-      <Links
-        icon={Building2}
-        label="Companies"
-        links={companies.map(({ id, name }) => ({
-          id,
-          title: name,
-          to: customerPath(workspaceId, { kind: "company", id }),
-        }))}
-      />
+      <Links icon={Building2} label="Companies" links={toCustomers("company", companies)} />
+      <Links icon={Handshake} label="Deals" links={toCustomers("deal", deals)} />
     </aside>
   ) : null;
 }

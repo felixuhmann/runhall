@@ -2,15 +2,21 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { companyEvent, customersIn, ownersIn, toCompanyActivity } from "../domain/customer.ts";
 import type { CompanyEvent, CompanyRow, CompanyValues } from "../domain/customer.ts";
-import { actorFields, authorOf, namesOf, runFields, threadOf } from "./actor-records.ts";
+import { namesOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
+import {
+  customerNames,
+  historyOf,
+  purgeExpired,
+  releaseOwned,
+  salesLinks,
+  trashAlong,
+} from "./sales-records.ts";
 
 interface Named {
   id: string;
   name: string;
 }
-
-type Target = { kind: "page"; pageId: string } | { kind: "web"; url: string; title: string };
 
 /** The companies of one workspace, inside one transaction. Everyone in it sees all of them. */
 export function companyRecords(tx: Transaction, workspaceId: string) {
@@ -29,13 +35,18 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
       ) AS "labels", (
         SELECT count(*)::int FROM "contact" k
         WHERE k."workspace_id" = c."workspace_id" AND k."company_id" = c."id" AND k."trashed_at" IS NULL
-      ) AS "contactCount"
+      ) AS "contactCount", (
+        SELECT count(*)::int FROM "deal" d
+        WHERE d."workspace_id" = c."workspace_id" AND d."company_id" = c."id" AND d."trashed_at" IS NULL
+      ) AS "dealCount"
     FROM "company" c LEFT JOIN "user" person ON person."id" = c."owner_id"
     LEFT JOIN "contact" main ON main."workspace_id" = c."workspace_id"
       AND main."id" = c."main_contact_id" AND main."trashed_at" IS NULL
     WHERE c."workspace_id" = ${workspaceId}::uuid AND ${which}
     ORDER BY lower(c."name"), c."id"`;
   return {
+    ...salesLinks(tx, workspaceId, "company"),
+
     live: () => rows(Prisma.sql`c."trashed_at" IS NULL`),
 
     /** Those that a project or an issue has as customer, by name, without those in Trash. */
@@ -57,75 +68,24 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
      * is told about it. Needs the workspace alone.
      */
     withDomain: async (domain: string) => {
-      await tx.$executeRaw`SELECT purge_expired_customers(${workspaceId}::uuid)`;
+      await purgeExpired(tx, workspaceId);
       return (await rows(Prisma.sql`c."domain" = ${domain}`))[0];
     },
 
     /** The last one first. */
     trashed: () =>
-      tx.$queryRaw<Array<Named & { trashedAt: Date }>>`
+      tx.$queryRaw<Array<{ id: string; name: string; trashedAt: Date }>>`
         SELECT "id", "name", "trashed_at" AS "trashedAt" FROM "company"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NOT NULL
         ORDER BY "trashed_at" DESC, "id"`,
 
-    /**
-     * What it links to and the acting person can open, by title. Row-level security leaves out the
-     * rest, and pages in Trash.
-     */
-    links: async (id: string) =>
-      (
-        await tx.$queryRaw<
-          Array<{ id: string; pageId: string | null; url: string; title: string }>
-        >`
-        SELECT l."id", l."page_id" AS "pageId", l."url", coalesce(r."title", l."title") AS "title"
-        FROM "sales_link" l
-        LEFT JOIN "page" p ON p."workspace_id" = l."workspace_id" AND p."id" = l."page_id"
-        LEFT JOIN "page_revision" r
-          ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
-        WHERE l."workspace_id" = ${workspaceId}::uuid AND l."company_id" = ${id}::uuid
-          AND (l."page_id" IS NULL OR r."title" IS NOT NULL)
-        ORDER BY lower(coalesce(r."title", l."title")), l."id"`
-      ).map(({ id: linkId, pageId, url, title }) =>
-        pageId === null
-          ? { kind: "web" as const, id: linkId, url, title }
-          : { kind: "page" as const, id: linkId, pageId, title },
-      ),
-
-    /** What links to a page, by name, without those in Trash. */
-    ofPage: (pageId: string) =>
-      tx.$queryRaw<Array<Named>>`
-        SELECT c."id", c."name" FROM "sales_link" l
-        JOIN "company" c ON c."workspace_id" = l."workspace_id" AND c."id" = l."company_id"
-        WHERE l."workspace_id" = ${workspaceId}::uuid AND l."page_id" = ${pageId}::uuid
-          AND c."trashed_at" IS NULL
-        ORDER BY lower(c."name"), c."id"`,
-
     activity: async (companyId: string) => {
-      const events = (
-        await tx.workEvent.findMany({
-          where: { workspaceId, companyId },
-          select: {
-            kind: true,
-            detail: true,
-            createdAt: true,
-            actor: { select: actorFields },
-            run: { select: runFields },
-          },
-          orderBy: { createdAt: "asc" },
-        })
-      ).map(({ kind, detail, createdAt, actor, run }) => ({
-        ...companyEvent.parse({ kind, detail }),
-        by: authorOf(actor),
-        at: createdAt.toISOString(),
-        thread: threadOf(run),
-      }));
-      const contacts = await tx.contact.findMany({
-        where: { workspaceId, id: { in: events.flatMap(customersIn) } },
-        select: { id: true, name: true },
-      });
+      const events = await historyOf(tx, { workspaceId, companyId }, (event) =>
+        companyEvent.parse(event),
+      );
       const names = {
         person: await namesOf(tx, workspaceId, events.flatMap(ownersIn)),
-        customer: (id: string) => contacts.find((contact) => contact.id === id)?.name ?? null,
+        customer: await customerNames(tx, workspaceId, events.flatMap(customersIn)),
       };
       return events.map((event) => toCompanyActivity(event, names));
     },
@@ -144,17 +104,15 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Takes along the contacts that are not in Trash yet, or brings back those that it took. Returns
-     * their IDs.
+     * Takes along the contacts and deals that are not in Trash yet, or brings back those that it took.
+     * Returns their IDs.
      */
     setTrashedAt: async (id: string, trashedAt: Date | null) => {
       await tx.company.updateMany({ where: { workspaceId, id }, data: { trashedAt } });
-      const contacts = await tx.$queryRaw<Array<{ id: string }>>`
-        UPDATE "contact" SET "trashed_at" = ${trashedAt}, "trashed_with_company" = ${trashedAt !== null}
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "company_id" = ${id}::uuid
-          AND ${trashedAt ? Prisma.sql`"trashed_at" IS NULL` : Prisma.sql`"trashed_with_company"`}
-        RETURNING "id"`;
-      return contacts.map((contact) => contact.id);
+      return {
+        contacts: await trashAlong(tx, workspaceId, "contact", id, trashedAt),
+        deals: await trashAlong(tx, workspaceId, "deal", id, trashedAt),
+      };
     },
 
     record: async ({ id: actorId, runId }: Signer, companyId: string, event: CompanyEvent) => {
@@ -168,25 +126,6 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
         : tx.companyLabel.deleteMany({ where: pair }));
     },
 
-    addLink: async (companyId: string, { kind: _, ...target }: Target) => {
-      await tx.salesLink.createMany({ data: { workspaceId, companyId, ...target } });
-    },
-
-    removeLink: async (companyId: string, id: string) => {
-      await tx.salesLink.deleteMany({ where: { workspaceId, companyId, id } });
-    },
-
-    /** For someone who leaves. Their companies lose their owner, also in Trash, and say so. */
-    releaseOwner: async (userId: string) => {
-      const detail = JSON.stringify({ userId });
-      await tx.$executeRaw`
-        WITH cleared AS (
-          UPDATE "company" SET "owner_id" = NULL
-          WHERE "workspace_id" = ${workspaceId}::uuid AND "owner_id" = ${userId}::uuid
-          RETURNING "id"
-        )
-        INSERT INTO "work_event" ("workspace_id", "company_id", "actor_id", "kind", "detail")
-        SELECT ${workspaceId}::uuid, "id", scope_actor(), 'owner_left', ${detail}::jsonb FROM cleared`;
-    },
+    releaseOwner: (userId: string) => releaseOwned(tx, workspaceId, "company", userId),
   };
 }

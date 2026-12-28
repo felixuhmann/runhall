@@ -130,7 +130,7 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
   await stop();
 });
 
-it("deletes a company and a contact 30 days after they went to Trash, and keeps the work", async () => {
+it("deletes a company, its deal and a contact 30 days after they went to Trash, and keeps the work", async () => {
   const owner = await person("Owner");
   const workspaceId = await found(owner);
   const issue = await addIssue(owner, workspaceId);
@@ -139,6 +139,19 @@ it("deletes a company and a contact 30 days after they went to Trash, and keeps 
   await unrestricted(async (tx) => {
     await tx.company.createMany({
       data: { workspaceId, id: companyId, name: "Old", relationship: "other", trashedAt },
+    });
+    const stage = await tx.dealStage.findFirstOrThrow({ where: { workspaceId } });
+    await tx.deal.createMany({
+      data: {
+        workspaceId,
+        id: randomUUID(),
+        name: "Old",
+        description: "",
+        companyId,
+        stageId: stage.id,
+        trashedAt,
+        trashedWithCompany: true,
+      },
     });
     await tx.project.createMany({
       data: {
@@ -161,8 +174,9 @@ it("deletes a company and a contact 30 days after they went to Trash, and keeps 
       await unrestricted(async (tx) => [
         await tx.company.count({ where: { workspaceId } }),
         await tx.contact.count({ where: { workspaceId } }),
+        await tx.deal.count({ where: { workspaceId } }),
       ]),
-    ).toEqual([0, 0]),
+    ).toEqual([0, 0, 0]),
   );
   await expect(
     unrestricted(async (tx) => [

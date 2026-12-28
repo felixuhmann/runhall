@@ -97,6 +97,7 @@ import {
   restoreContact,
   trashCustomer,
 } from "../services/customers.ts";
+import { changeDeal, createDeal, listDeals, readDeal, restoreDeal } from "../services/deals.ts";
 import { createLabel, deleteLabel, listLabels, renameLabel } from "../services/labels.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
@@ -166,6 +167,7 @@ import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { previewShare, shareThread } from "../services/sharing.ts";
+import { changeSalesSettings } from "../services/sales-settings.ts";
 import { search } from "../services/search.ts";
 import { readOwnUsage, readSpending } from "../services/spending.ts";
 import { listTools, setTool, skillServers } from "../services/tool-rules.ts";
@@ -310,6 +312,8 @@ const aCompany = ({ workspaceId, companyId }: { workspaceId: string; companyId: 
   ({ workspaceId, kind: "company", id: companyId }) as const;
 const aContact = ({ workspaceId, contactId }: { workspaceId: string; contactId: string }) =>
   ({ workspaceId, kind: "contact", id: contactId }) as const;
+const aDeal = ({ workspaceId, dealId }: { workspaceId: string; dealId: string }) =>
+  ({ workspaceId, kind: "deal", id: dealId }) as const;
 
 export function registerRoutes(
   app: Hono<AppEnv>,
@@ -626,6 +630,23 @@ export function registerRoutes(
   );
   signedIn(endpoints.deleteContact, (actor, { params }) =>
     deleteContact(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.deals, (actor, { params }) => listDeals(runtime, actor, params.workspaceId));
+  signedIn(endpoints.createDeal, (actor, { input, params }) =>
+    createDeal(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.deal, (actor, { params }) => readDeal(runtime, actor, aDeal(params)));
+  signedIn(endpoints.changeDeal, (actor, { input, params }) =>
+    changeDeal(runtime, actor, aDeal(params), input),
+  );
+  signedIn(endpoints.trashDeal, (actor, { params }) =>
+    trashCustomer(runtime, actor, aDeal(params)),
+  );
+  signedIn(endpoints.restoreDeal, (actor, { params }) =>
+    restoreDeal(runtime, actor, aDeal(params)),
+  );
+  signedIn(endpoints.changeSalesSettings, (actor, { input, params }) =>
+    changeSalesSettings(runtime, actor, params.workspaceId, input),
   );
   signedIn(endpoints.trashedCustomers, (actor, { params }) =>
     listTrashedCustomers(runtime, actor, params.workspaceId),

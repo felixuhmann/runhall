@@ -15,7 +15,7 @@ async function planLabel({ records }: Call, given: { name: string }): Promise<Ap
   }
   return {
     title: `Create the label “${label.name}”`,
-    content: { kind: "fields", fields: [{ name: "For", value: "Issues and companies" }] },
+    content: { kind: "fields", fields: [{ name: "For", value: "Issues, companies and deals" }] },
     run: async () => {
       const { id, name } = await records.labels.create(label.id, label.name);
       return { output: { text: `Created the label “${name}”.`, label: { id } }, isDone: true };
@@ -25,9 +25,9 @@ async function planLabel({ records }: Call, given: { name: string }): Promise<Ap
 
 export const labelTools = {
   create_label: writes({
-    setting: { title: "Create labels", about: "Creates labels for issues and companies." },
+    setting: { title: "Create labels", about: "Creates labels for issues, companies and deals." },
     description:
-      "Creates a label that everyone can put on issues and companies. Use one that exists when it says the same. Nothing gets the label by this: name it in create_issue, change_issue, create_customer or change_customer.",
+      "Creates a label that everyone can put on issues, companies and deals. Use one that exists when it says the same. Nothing gets the label by this: name it in create_issue, change_issue, create_customer, change_customer, create_deal or change_deal.",
     input: z.object({ name: z.string() }),
     // Nobody else makes one with the same name in between.
     exclusive: () => true,

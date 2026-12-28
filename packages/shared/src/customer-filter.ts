@@ -4,28 +4,28 @@ import { relationship } from "./customer-contracts.ts";
 import type { CompanySummary, ContactSummary } from "./customer-contracts.ts";
 
 const NONE = "none";
-const owners = z.array(z.union([z.enum(["me", NONE]), id]));
+export const ownerFilter = z.array(z.union([z.enum(["me", NONE]), id]));
 
 /** Values of one field are alternatives, and all fields have to fit. An empty field allows everything. */
 export const companyFilter = z.object({
   relationship: z.array(relationship),
   /** `me` is whoever looks. */
-  owner: owners,
+  owner: ownerFilter,
   label: z.array(z.union([z.literal(NONE), id])),
 });
 export type CompanyFilter = z.infer<typeof companyFilter>;
 export const noCompanyFilter: CompanyFilter = { relationship: [], owner: [], label: [] };
 
 export const contactFilter = z.object({
-  owner: owners,
+  owner: ownerFilter,
   contact: z.array(z.enum(["allowed", "never"])),
 });
 export type ContactFilter = z.infer<typeof contactFilter>;
 export const noContactFilter: ContactFilter = { owner: [], contact: [] };
 
-const fits = <Value>(allowed: Array<Value>, value: Value) =>
+export const fits = <Value>(allowed: Array<Value>, value: Value) =>
   allowed.length === 0 || allowed.includes(value);
-const isOwned = (
+export const isOwned = (
   allowed: CompanyFilter["owner"],
   owner: CompanySummary["owner"],
   me: string | null,
@@ -55,7 +55,7 @@ const plain = (text: string) =>
     .normalize("NFD")
     .replaceAll(/[\p{M}"'“”„‘’]/gu, "")
     .toLowerCase();
-const hasWords = (texts: Array<string | null>, words: string) => {
+export const hasWords = (texts: Array<string | null>, words: string) => {
   const text = plain(texts.filter((part) => part !== null).join("\n"));
   return plain(words)
     .split(/\s+/u)

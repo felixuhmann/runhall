@@ -13,6 +13,7 @@ import {
   byId,
   createCompanyInput,
   createContactInput,
+  currency,
   customerKind,
   customerOf,
   domainOfEmail,
@@ -54,6 +55,7 @@ import {
 import type { CompanyPlan, ContactPlan } from "../customers.ts";
 import { enterAs } from "../gate.ts";
 import { isProblem } from "../problem.ts";
+import { dealForModel } from "./deals.ts";
 import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
 import { projectForModel } from "./projects.ts";
@@ -76,6 +78,7 @@ const companyForModel = ({
   labels,
   mainContact,
   contactCount,
+  dealCount,
 }: CompanySummary) => ({
   kind: "company" as const,
   id,
@@ -88,6 +91,7 @@ const companyForModel = ({
   labels: labels.map((label) => label.name),
   mainContact,
   contactCount,
+  dealCount,
 });
 const contactForModel = ({
   id,
@@ -694,17 +698,21 @@ export const customerTools = {
   read_customer: reads({
     setting: {
       title: "Read companies and contacts",
-      about: "Opens one with its properties, contacts, projects, open issues, pages and links.",
+      about:
+        "Opens one with its properties, contacts, deals, projects, open issues, pages and links.",
     },
     description:
-      "Returns a company with its contacts, projects, open issues, pages and links, or a contact. Of the open issues the newest 20 of total come, and find_issues with customer finds the rest. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
+      "Returns a company with its contacts, deals, projects, open issues, pages and links, or a contact. Of the open issues the newest 20 of total come, and find_issues with customer finds the rest. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
     input: readCustomerTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
       enterAs(
         runtime.database,
         workspaceId,
         reader,
-        async ({ records }): Promise<z.output<typeof readCustomerTool.output> | string> => {
+        async ({
+          records,
+          workspace,
+        }): Promise<z.output<typeof readCustomerTool.output> | string> => {
           const { companies, contacts } = records;
           if (kind === "contact") {
             const row = await withId(contacts, kind, given);
@@ -717,6 +725,9 @@ export const customerTools = {
           return {
             ...companyForModel(row),
             contacts: (await contacts.ofCompany(row.id)).map(contactForModel),
+            deals: (await records.deals.ofCompany(row.id)).map((deal) =>
+              dealForModel(deal, currency.parse(workspace.currency)),
+            ),
             ...(await workFor(records, row.id)),
             links: (await companies.links(row.id)).map(({ id, title, ...link }) =>
               link.kind === "page"

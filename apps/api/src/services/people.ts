@@ -181,6 +181,7 @@ export function removeMember(
       await records.projects.releaseLead(target.userId);
       await records.companies.releaseOwner(target.userId);
       await records.contacts.releaseOwner(target.userId);
+      await records.deals.releaseOwner(target.userId);
       const { count } = await records.removeMember(target.userId);
       if (count === 0) {
         throw new Problem("not_found");

@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { CustomerRef } from "@company/shared";
+import type { SalesRef } from "@company/shared";
 import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
@@ -13,14 +13,22 @@ export function RestoreCustomer({
   customer: { id, kind, name },
   isSmall = false,
 }: {
-  customer: CustomerRef;
+  customer: SalesRef;
   isSmall?: boolean;
 }) {
   const { workspace } = useShell();
   const restore = useChange(workspace.id, async () => {
-    await (kind === "company"
-      ? call(endpoints.restoreCompany, { workspaceId: workspace.id, companyId: id }, null)
-      : call(endpoints.restoreContact, { workspaceId: workspace.id, contactId: id }, null));
+    const workspaceId = workspace.id;
+    switch (kind) {
+      case "company":
+        await call(endpoints.restoreCompany, { workspaceId, companyId: id }, null);
+        break;
+      case "contact":
+        await call(endpoints.restoreContact, { workspaceId, contactId: id }, null);
+        break;
+      case "deal":
+        await call(endpoints.restoreDeal, { workspaceId, dealId: id }, null);
+    }
   });
   return (
     <PendingButton

@@ -1,4 +1,4 @@
-import type { CustomerKind, Relationship } from "@company/shared";
+import type { Relationship, SalesKind } from "@company/shared";
 import {
   Building2,
   Circle,
@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export const customerIcon: Record<CustomerKind, LucideIcon> = {
+export const customerIcon: Record<SalesKind, LucideIcon> = {
+  deal: Handshake,
   company: Building2,
   contact: CircleUserRound,
 };

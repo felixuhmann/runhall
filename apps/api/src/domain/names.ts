@@ -1,10 +1,10 @@
 import type {
-  CustomerKind,
   CustomerName,
   IssueFilter,
   Label,
   ProjectChoice,
   ProjectKind,
+  SalesKind,
 } from "@company/shared";
 import type { NamedFilter } from "./issue-tools.ts";
 import { literal } from "./search.ts";
@@ -20,7 +20,7 @@ export const ended = (sentence: string) => (/[.!?…]$/u.test(sentence) ? senten
 /** Says that nothing has this name, and which names there are. */
 export function noneCalled(
   given: string,
-  [one, many]: ["member" | "person" | "agent" | "label", string],
+  [one, many]: ["member" | "person" | "agent" | "label" | "stage", string],
   names: Array<string>,
 ): string {
   const first = names.length > NAMES ? `The first ${NAMES} ${many} are` : `The ${many} are`;
@@ -61,6 +61,10 @@ export function namingIn(text: string, people: Array<{ userId: string; name: str
   });
   return { body, unclear };
 }
+
+/** Names as someone gave them, and what `me` and `none` stand for. */
+export const said = (names: Array<string>, own: Record<string, string>) =>
+  names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
 
 const lower = (name: string) => name.trim().toLowerCase();
 export const isNone = (name: string) => lower(name) === "none";
@@ -103,8 +107,8 @@ export const projectCalled = <Project extends { id: string }>(
 ) => projects.find((project) => project.id === lower(id));
 export const noProjectCalled = (id: string, kind: ProjectKind = "project") =>
   `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_projects.`;
-export const noCustomerCalled = (id: string, kind: CustomerKind) =>
-  `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_customers.`;
+export const noCustomerCalled = (id: string, kind: SalesKind) =>
+  `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with ${kind === "deal" ? "find_deals" : "find_customers"}.`;
 
 /**
  * The IDs of the people with these names, or why one is not there. A name that several people have

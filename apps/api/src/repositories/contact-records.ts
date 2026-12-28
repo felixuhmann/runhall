@@ -2,8 +2,15 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { contactEvent, customersIn, ownersIn, toContactActivity } from "../domain/customer.ts";
 import type { ContactEvent, ContactRow, ContactValues } from "../domain/customer.ts";
-import { actorFields, authorOf, namesOf, runFields, threadOf } from "./actor-records.ts";
+import { namesOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
+import {
+  customerNames,
+  historyOf,
+  purgeExpired,
+  releaseOwned,
+  trashedOf,
+} from "./sales-records.ts";
 
 /** The contacts of one workspace, inside one transaction. Everyone in it sees all of them. */
 export function contactRecords(tx: Transaction, workspaceId: string) {
@@ -39,9 +46,16 @@ export function contactRecords(tx: Transaction, workspaceId: string) {
     ofCompany: (companyId: string) =>
       rows(Prisma.sql`k."company_id" = ${companyId}::uuid AND k."trashed_at" IS NULL`),
 
+    /** Whoever takes part in a deal, by name, without those in Trash. */
+    ofDeal: (dealId: string) =>
+      rows(Prisma.sql`k."trashed_at" IS NULL AND k."id" IN (
+        SELECT dc."contact_id" FROM "deal_contact" dc
+        WHERE dc."workspace_id" = ${workspaceId}::uuid AND dc."deal_id" = ${dealId}::uuid
+      )`),
+
     /** Whoever has one of the addresses, also in Trash, as `withDomain` for a company. */
     withEmail: async (addresses: Array<string>) => {
-      await tx.$executeRaw`SELECT purge_expired_customers(${workspaceId}::uuid)`;
+      await purgeExpired(tx, workspaceId);
       return (
         await rows(Prisma.sql`k."id" IN (
           SELECT e."contact_id" FROM "contact_email" e
@@ -50,49 +64,15 @@ export function contactRecords(tx: Transaction, workspaceId: string) {
       )[0];
     },
 
-    /** The last one first. `withCompany` is what took it along. */
-    trashed: () =>
-      tx.$queryRaw<
-        Array<{
-          id: string;
-          name: string;
-          trashedAt: Date;
-          withCompany: { id: string; name: string } | null;
-        }>
-      >`
-        SELECT k."id", k."name", k."trashed_at" AS "trashedAt", CASE WHEN k."trashed_with_company"
-          THEN json_build_object('id', c."id", 'name', c."name") END AS "withCompany"
-        FROM "contact" k
-        LEFT JOIN "company" c ON c."workspace_id" = k."workspace_id" AND c."id" = k."company_id"
-        WHERE k."workspace_id" = ${workspaceId}::uuid AND k."trashed_at" IS NOT NULL
-        ORDER BY k."trashed_at" DESC, lower(k."name"), k."id"`,
+    trashed: () => trashedOf(tx, workspaceId, "contact"),
 
     activity: async (contactId: string) => {
-      const events = (
-        await tx.workEvent.findMany({
-          where: { workspaceId, contactId },
-          select: {
-            kind: true,
-            detail: true,
-            createdAt: true,
-            actor: { select: actorFields },
-            run: { select: runFields },
-          },
-          orderBy: { createdAt: "asc" },
-        })
-      ).map(({ kind, detail, createdAt, actor, run }) => ({
-        ...contactEvent.parse({ kind, detail }),
-        by: authorOf(actor),
-        at: createdAt.toISOString(),
-        thread: threadOf(run),
-      }));
-      const companies = await tx.company.findMany({
-        where: { workspaceId, id: { in: events.flatMap(customersIn) } },
-        select: { id: true, name: true },
-      });
+      const events = await historyOf(tx, { workspaceId, contactId }, (event) =>
+        contactEvent.parse(event),
+      );
       const names = {
         person: await namesOf(tx, workspaceId, events.flatMap(ownersIn)),
-        customer: (id: string) => companies.find((company) => company.id === id)?.name ?? null,
+        customer: await customerNames(tx, workspaceId, events.flatMap(customersIn)),
       };
       return events.map((event) => toContactActivity(event, names));
     },
@@ -140,17 +120,6 @@ export function contactRecords(tx: Transaction, workspaceId: string) {
       await tx.workEvent.createMany({ data: { workspaceId, contactId, actorId, runId, ...event } });
     },
 
-    /** For someone who leaves. Their contacts lose their owner, also in Trash, and say so. */
-    releaseOwner: async (userId: string) => {
-      const detail = JSON.stringify({ userId });
-      await tx.$executeRaw`
-        WITH cleared AS (
-          UPDATE "contact" SET "owner_id" = NULL
-          WHERE "workspace_id" = ${workspaceId}::uuid AND "owner_id" = ${userId}::uuid
-          RETURNING "id"
-        )
-        INSERT INTO "work_event" ("workspace_id", "contact_id", "actor_id", "kind", "detail")
-        SELECT ${workspaceId}::uuid, "id", scope_actor(), 'owner_left', ${detail}::jsonb FROM cleared`;
-    },
+    releaseOwner: (userId: string) => releaseOwned(tx, workspaceId, "contact", userId),
   };
 }

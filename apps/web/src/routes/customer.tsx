@@ -36,7 +36,13 @@ import { useCompanyEdit } from "@/hooks/use-customer-edit";
 import { useIssueList } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { customerPath, customerViewName, customersPath, salesPath } from "@/lib/customers";
+import {
+  countCustomers,
+  customerPath,
+  customerViewName,
+  customersPath,
+  salesPath,
+} from "@/lib/customers";
 import {
   companyQuery,
   contactQuery,
@@ -222,7 +228,7 @@ function Missing({ kind, id }: { kind: CustomerKind; id: string }) {
           title={<Heading title={`${trashed.name} is in Trash`} />}
           body={
             kind === "company"
-              ? "The contacts that went along come back with it, and its projects and issues have it as customer again."
+              ? "The contacts and deals that went along come back with it, and its projects and issues have it as customer again."
               : "Everything about this contact is still there."
           }
         >
@@ -273,15 +279,17 @@ function Actions({ kind, customer }: Named) {
   const navigate = useNavigate();
   const [open, setOpen] = useState<"trash" | "delete" | null>(null);
   const { id, name } = customer;
-  const count = "contacts" in customer ? customer.contacts.length : 0;
+  const along =
+    "contacts" in customer
+      ? { contact: customer.contacts.length, deal: customer.dealCount }
+      : { contact: 0, deal: 0 };
+  const count = along.contact + along.deal;
   const trash = useChange(workspace.id, () =>
     kind === "company"
       ? call(endpoints.trashCompany, { workspaceId: workspace.id, companyId: id }, null)
       : call(endpoints.trashContact, { workspaceId: workspace.id, contactId: id }, null),
   );
   const leave = () => void navigate(customersPath(workspace.id, kind), { replace: true });
-  const along =
-    count === 0 ? "" : `Its ${count === 1 ? "contact goes" : `${count} contacts go`} along. `;
   const stays =
     kind === "company"
       ? "Its projects and issues stay, without this customer until it is restored. "
@@ -325,7 +333,7 @@ function Actions({ kind, customer }: Named) {
         }}
         icon={Trash2}
         title={`Move ${name} to Trash?`}
-        body={`${along}${stays}You can restore the ${kind} for ${TRASH_DAYS} days.`}
+        body={`${count === 0 ? "" : `${countCustomers(along)} ${count === 1 ? "goes" : "go"} along. `}${stays}You can restore the ${kind} for ${TRASH_DAYS} days.`}
         action="Move to Trash"
         mutation={trash}
         onDone={() => {
