@@ -165,6 +165,23 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
     ]);
   });
 
+  it.each(["commentary", null] as const)(
+    "leave no answer when the model says nothing after them: %s",
+    async (phase) => {
+      const { turn } = await codexDesk([
+        { text: "Checking the build now.", phase, code: script(command("exit 1")) },
+        {},
+      ]);
+      const { steps, outcome } = turn();
+      expect(await outcome).toMatchObject({ kind: "failed", reason: "failed" });
+      expect(steps().map(({ text, isLast }) => [text, isLast])).toContainEqual([
+        "Checking the build now.",
+        false,
+      ]);
+      expect(steps().some(({ isLast }) => isLast)).toBe(false);
+    },
+  );
+
   it("come one after the other, also those that it makes at the same time", async () => {
     const all = [
       command("echo one >> log.txt", { writes: ["."] }),

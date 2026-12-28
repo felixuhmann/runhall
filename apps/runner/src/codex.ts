@@ -327,6 +327,8 @@ export function codex(host: Host, device: string): Harness {
     let isFinal = false;
     /** The last words that can be the answer, also when a call took them because Codex did not say. */
     let answer = "";
+    /** Codex says after each response what it used. A second time means that the model went on. */
+    let isAnswerOver = false;
     /** What no step says yet. */
     let tokens = { input: 0, output: 0 };
     const count = counting();
@@ -576,6 +578,7 @@ export function codex(host: Host, device: string): Harness {
             text = [text, message.item.text].filter(Boolean).join("\n\n");
             isFinal = message.item.phase === "final_answer";
             answer = message.item.phase === "commentary" ? "" : message.item.text;
+            isAnswerOver = false;
           }
           const its = itemIn(params);
           if (its) {
@@ -598,6 +601,8 @@ export function codex(host: Host, device: string): Harness {
             // A thread that goes on first says its total, under the turn of before.
             const { input, output } = count(tokenUsage);
             if (its.turnId === turnId) {
+              answer = isAnswerOver ? "" : answer;
+              isAnswerOver = true;
               tokens = { input: tokens.input + input, output: tokens.output + output };
             }
           }
