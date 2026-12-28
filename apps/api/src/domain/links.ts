@@ -55,7 +55,14 @@ function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
 
 const parser = unified().use(remarkParse).use(remarkGfm).freeze();
 
-const childrenOf = (node: Nodes): Array<Nodes> => ("children" in node ? node.children : []);
+const GAP: Nodes = { type: "break" };
+/** The words of a link do not run into the text around it. */
+const childrenOf = (node: Nodes): Array<Nodes> =>
+  "children" in node
+    ? node.type === "link" || node.type === "linkReference"
+      ? [GAP, ...node.children, GAP]
+      : node.children
+    : [];
 const within = (node: Nodes): Array<Nodes> => [node, ...childrenOf(node).flatMap(within)];
 
 const LEAVES = new Set(["paragraph", "heading", "tableRow", "footnoteDefinition"]);
@@ -105,11 +112,18 @@ export function withoutClosedLinks(written: string, here: Here): { text: string;
       node.type === "definition" && holdsClosed([node]) ? [node.identifier] : [],
     ),
   );
+  /** The parser keeps only the words of a link in the description of an image. */
+  const isClosedInside = ({ type, position }: Nodes) => {
+    const source = text.slice(position?.start.offset, position?.end.offset);
+    return (
+      (type === "image" || type === "imageReference") &&
+      (isClosed(source) || (labels.size > 0 && source.includes("[", 2)))
+    );
+  };
   const isClosedLink = (node: Nodes) =>
-    node.type === "link" || node.type === "image"
-      ? isClosed(targetOf(node.url, here.baseUrl))
-      : (node.type === "linkReference" || node.type === "imageReference") &&
-        labels.has(node.identifier);
+    ("url" in node && isClosed(targetOf(node.url, here.baseUrl))) ||
+    ("referenceType" in node && labels.has(node.identifier)) ||
+    isClosedInside(node);
   const cuts = leavesOf(root).flatMap((leaf) => {
     const links: Array<Nodes> = [];
     const left = (node: Nodes): Array<Nodes> => {

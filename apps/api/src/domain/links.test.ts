@@ -205,6 +205,23 @@ it("keeps links to pages that the agent can open, to issues and to the web", () 
   expect(copied(text)).toEqual({ text, removed: 0 });
 });
 
+it("takes out an image whose description holds a closed link", () => {
+  const image = "https://example.com/chart.png";
+  expect(copied(`A ![Chart from [Pay bands](page:${CLOSED})](${image}) B`)).toEqual({
+    text: "A (link removed) B",
+    removed: 1,
+  });
+  const named = `A ![Chart from [Pay bands][a]](${image}) B\n\n[a]: page:${CLOSED}`;
+  expect(copied(named)).toEqual({ text: "A (link removed) B\n\n", removed: 1 });
+  const open = `![Chart from [Price list](page:${OPEN})](${image})`;
+  expect(copied(open)).toEqual({ text: open, removed: 0 });
+});
+
+it("keeps an open link that touches other words", () => {
+  const text = `See <${BASE}${page(OPEN)}>[1](https://example.com), a[b](${page(OPEN)})c <page:${OPEN}>1`;
+  expect(copied(text)).toEqual({ text, removed: 0 });
+});
+
 it("leaves out a text whose links it cannot check in time", () => {
   const deep = "[".repeat(20_000);
   expect(copied(`${deep} [Pay bands](page:${CLOSED})`).text).not.toMatch(/Pay|page:/u);
