@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
@@ -9,18 +10,19 @@ import type { Host } from "./host.ts";
 const storedDevice = z.object({ origin: z.string(), key: z.string() });
 export type StoredDevice = z.infer<typeof storedDevice>;
 
-const FOLDERS = "devices";
+export const DEVICES = "devices";
 export const programIn = (folder: string) => resolve(folder, "runhall.mjs");
 export const logIn = (folder: string) => resolve(folder, "runner.log");
 const threadsIn = (folder: string) => resolve(folder, "threads");
 /** Where the harness works for one thread. */
 export const threadIn = (folder: string, conversationId: string) =>
   resolve(threadsIn(folder), conversationId);
-const keyIn = (folder: string) => resolve(folder, "device.json");
+/** The key that the device signs in to Runhall with. */
+export const keyIn = (folder: string) => resolve(folder, "device.json");
 
 /** Removing a device removes its folder, so nothing else may ever pass for one. */
 export const isDeviceFolder = (folder: string) =>
-  basename(dirname(folder)) === FOLDERS &&
+  basename(dirname(folder)) === DEVICES &&
   uuid.safeParse(basename(folder)).success &&
   existsSync(programIn(folder));
 
@@ -31,7 +33,7 @@ export async function saveDevice(
   device: StoredDevice,
   program: Uint8Array,
 ): Promise<string> {
-  const folder = resolve(host.data, FOLDERS, id);
+  const folder = resolve(host.data, DEVICES, id);
   await mkdir(folder, { recursive: true, mode: 0o700 });
   await writeFile(keyIn(folder), JSON.stringify(device), { mode: 0o600 });
   await writeFile(programIn(folder), program, { mode: 0o700 });
@@ -51,6 +53,16 @@ export async function readDevice(folder: string): Promise<StoredDevice | null> {
 }
 
 export const removeKey = (folder: string) => rm(keyIn(folder), { force: true });
+
+/** What a file holds now, to see whether it changes. */
+export const stateOf = (path: string): Promise<string> =>
+  readFile(path).then(
+    (content) => createHash("sha256").update(content).digest("hex"),
+    (error: unknown) =>
+      error instanceof Error && "code" in error && error.code === "ENOENT"
+        ? "absent"
+        : "unreadable",
+  );
 
 /** Leaves the files that a harness made for the person. */
 export async function removeFolder(folder: string) {

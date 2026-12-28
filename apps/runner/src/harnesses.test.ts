@@ -1,0 +1,329 @@
+import childProcess from "node:child_process";
+import { existsSync } from "node:fs";
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { macCall } from "@company/shared";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { forever, harnesses, heard } from "../test/desk.ts";
+import type { Act, Same, Verdict } from "../test/desk.ts";
+
+const pieces = (text: string) => text.match(/[\s\S]{1,9}/gu) ?? [];
+
+// A person may notice no difference between the coding tools, so each case runs with both.
+describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk) => {
+  it("sends its answers and calls, and brings the results of Runhall back", async () => {
+    const { turn, api } = await desk([
+      { text: ["I look ", "for it."], acts: [{ search: "a" }, { search: "b" }] },
+      { text: "Done", tokens: { input: 7, output: 3 } },
+    ]);
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual([
+      "I look for it.",
+      "calls search_pages",
+      "calls search_pages",
+      "Done",
+    ]);
+    const calls = steps().flatMap((step) => step.calls);
+    expect(calls.map(({ input }) => input)).toEqual(['{"query":"a"}', '{"query":"b"}']);
+    const spent = steps().map(({ tokens }) => [tokens.input ?? 0, tokens.output ?? 0]);
+    expect(spent.reduce(([a = 0, b = 0], [c = 0, d = 0]) => [a + c, b + d], [0, 0])).toEqual([
+      17, 8,
+    ]);
+    expect(steps().map(({ isLast, session }) => isLast && typeof session === "string")).toEqual(
+      steps().map((_, at) => at === steps().length - 1),
+    );
+    // What someone wrote is no command of the coding tool.
+    const [first, last] = [JSON.stringify(api.asked[0]), JSON.stringify(api.asked.at(-1))];
+    expect(first).toContain("/help me with @notes");
+    expect(first).toContain("Be kind.");
+    for (const { callId } of calls) {
+      expect(last).toContain("Found " + callId);
+    }
+  });
+
+  it("asks about a change, and not about a look into its folder", async () => {
+    const { turn, folder, api } = await desk([
+      { acts: [{ run: "ls" }] },
+      { acts: [{ search: "a" }, { write: "notes.md", content: "Mine" }] },
+      { text: "It waits" },
+    ]);
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual([
+      "calls mac",
+      "done",
+      "calls search_pages",
+      "calls mac",
+      "asks",
+      "It waits",
+    ]);
+    const input = steps().flatMap(({ calls }) => calls)[2]?.input ?? "";
+    expect(macCall.parse(JSON.parse(input))).toMatchObject({ isMasked: false, isCut: false });
+    expect(input).toContain("Mine");
+    expect(said).toContainEqual(expect.objectContaining({ kind: "asks", folder: null }));
+    expect(existsSync(resolve(folder, "notes.md"))).toBe(false);
+    expect(JSON.stringify(api.asked.at(-1))).toContain("It waits.");
+  });
+
+  it("does an allowed call once, and none whose file changed while it was asked about", async () => {
+    let asked = 0;
+    let folder = "";
+    const writes: Array<string> = [];
+    const opened = await desk(
+      [
+        { acts: [{ run: "echo one >> log.txt", writes }] },
+        { acts: [{ write: "log.txt", content: "two" }] },
+        { text: "Done" },
+      ],
+      {
+        verdict: async (): Promise<Verdict> => {
+          asked += 1;
+          if (asked === 2) {
+            await appendFile(resolve(folder, "log.txt"), "someone else\n");
+          }
+          return "allow";
+        },
+      },
+    );
+    ({ folder } = opened);
+    writes.push(folder);
+    const { said, outcome } = opened.turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual([
+      "calls mac",
+      "asks",
+      "done",
+      "calls mac",
+      "asks",
+      "not_run",
+      "Done",
+    ]);
+    expect(await readFile(resolve(folder, "log.txt"), "utf8")).toBe("one\nsomeone else\n");
+  });
+
+  it("asks about a file outside of its folder", async () => {
+    const outside = resolve(import.meta.dirname, "claude.ts");
+    const { turn } = await desk([
+      { acts: [{ run: "cat " + outside, reads: [outside] }] },
+      { text: "Done" },
+    ]);
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual(["calls mac", "asks", "Done"]);
+  });
+
+  it("goes on with its session, also twice from the same place, or gets the whole thread", async () => {
+    const { turn, api, begin, home } = await desk([
+      { text: "It is May." },
+      { text: "Yes" },
+      { text: "Yes again" },
+      { text: "From the thread" },
+    ]);
+    const first = turn();
+    expect(await first.outcome).toBeNull();
+    const session = first.steps()[0]?.session ?? "";
+    const prompt = [
+      ...begin.prompt,
+      { role: "assistant", content: [{ type: "text", text: "It is May." }] },
+      { role: "user", content: [{ type: "text", text: "Sure?" }] },
+    ];
+    const again = { prompt, resume: { session, from: 2 } };
+    expect(await turn(again).outcome).toBeNull();
+    expect(await turn(again).outcome).toBeNull();
+    for (const asked of api.asked.slice(1).map((it) => JSON.stringify(it))) {
+      expect(asked.match(/It is May\./gu)).toHaveLength(1);
+      expect(asked.match(/Sure\?/gu)).toHaveLength(1);
+      expect(asked).not.toContain("<history>");
+    }
+    await rm(resolve(home, name === "claude" ? ".claude/projects" : "codex/sessions"), {
+      recursive: true,
+    });
+    expect(await turn(again).outcome).toBeNull();
+    const whole = JSON.stringify(api.asked.at(-1));
+    expect(whole).toContain("<history>");
+    expect(whole).toContain("It is May.");
+    expect(whole).toContain("Sure?");
+  });
+
+  it("has no tool at all without those of Runhall", async () => {
+    const { turn, api } = await desk([{ text: "A summary" }]);
+    expect(await turn({ tools: [] }).outcome).toBeNull();
+    expect(JSON.stringify(api.asked[0])).not.toMatch(/search_pages|exec_command|"Bash"/u);
+  });
+
+  const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz";
+  const PEM = `-----BEGIN RSA PRIVATE KEY-----\nMIIEow${"x".repeat(80)}\nQmFz${"y".repeat(80)}\n-----END RSA PRIVATE KEY-----`;
+
+  it("sends no key in a draft, an answer, a call or a result", async () => {
+    const { turn, folder } = await desk([
+      {
+        text: pieces(`The key is ${KEY} and\n${PEM}\nThat is all.`),
+        acts: [{ search: PEM }, { write: "key", content: PEM }],
+      },
+      { acts: [{ run: "cat key.pem" }] },
+      { text: "Done" },
+    ]);
+    await mkdir(folder, { recursive: true });
+    await writeFile(resolve(folder, "key.pem"), `${PEM}\n${KEY}\nThe rest`);
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const all = JSON.stringify(said);
+    for (const secret of ["MIIEow", "QmFz", "xxxx", "yyyy", "abcdefghijkl", "BEGIN RSA"]) {
+      expect(all).not.toContain(secret);
+    }
+    const text = steps()[0]?.text ?? "";
+    expect(text).toBe("The key is [masked] and\n[masked]\nThat is all.");
+    for (const draft of said) {
+      expect(draft.kind !== "draft" || [text, "Done"].some((it) => it.startsWith(draft.text))).toBe(
+        true,
+      );
+    }
+    expect(all).toContain("The rest");
+  });
+
+  it("sends the code for a tool of Runhall and in an answer just as the model wrote it", async () => {
+    const query = [
+      'token = os.environ["MY_TOKEN"]',
+      "const password = await getPassword();",
+      'export API_KEY="$(cat key)"',
+    ].join("\n");
+    const { turn } = await desk([{ acts: [{ search: query }] }, { text: pieces(query) }]);
+    const { steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(steps()).toMatchObject([
+      { calls: [{ input: JSON.stringify({ query }) }] },
+      { text: query },
+    ]);
+  });
+
+  it("sends at most 8 KB of a call and of its result, and tells two long calls apart", async () => {
+    const long = "ä".repeat(10_000);
+    const write = (end: string): Same => ({ acts: [{ write: "long.txt", content: long + end }] });
+    const { turn, folder } = await desk([
+      write("1"),
+      write("2"),
+      write("2"),
+      { acts: [{ run: "cat big.txt" }] },
+      { text: "Done" },
+    ]);
+    await mkdir(folder, { recursive: true });
+    await writeFile(resolve(folder, "big.txt"), long);
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const calls = steps()
+      .slice(0, 3)
+      .map(({ calls: [call] }) => macCall.parse(JSON.parse(call?.input ?? "")));
+    expect(calls.map(({ isCut }) => isCut)).toEqual([true, true, true]);
+    const shas = said.flatMap((it) => (it.kind === "asks" ? [it.sha] : []));
+    expect([shas.length, new Set(shas).size]).toEqual([3, 2]);
+    expect(Buffer.byteLength(JSON.stringify(calls[0]))).toBeLessThan(8 * 1024 + 500);
+    const result = said.find((it) => it.kind === "did");
+    expect(result?.text).toMatch(/^ä+\n\[Cut here\. It has 20,000 bytes in all\.\]$/u);
+    expect(Buffer.byteLength(result?.text ?? "")).toBeLessThan(8 * 1024 + 100);
+  });
+
+  it("ends a command when someone presses Stop", async () => {
+    const writes: Array<string> = [];
+    const { turn, folder } = await desk(
+      [{ acts: [{ run: "echo $$ > pid && sleep 5 && touch marker", writes }] }],
+      { verdict: () => "allow" },
+    );
+    writes.push(folder);
+    const { stop, outcome } = turn();
+    const pid = await vi.waitFor(
+      async () => Number((await readFile(resolve(folder, "pid"), "utf8")).trim() || "none"),
+      { timeout: 15_000 },
+    );
+    expect(pid).toBeGreaterThan(1);
+    stop.abort();
+    await outcome;
+    expect(() => process.kill(pid, 0)).toThrow("ESRCH");
+    await sleep(6000);
+    expect(existsSync(resolve(folder, "marker"))).toBe(false);
+  });
+
+  // One that ends at once can be over before the runner looks, and then nobody knows its group.
+  it("ends what a command of a moment left behind in the background", async () => {
+    const writes: Array<string> = [];
+    const run = "(sleep 20 && touch marker) >/dev/null 2>&1 & echo $! > pid; sleep 1";
+    const { turn, folder } = await desk(
+      [{ acts: [{ run, writes }] }, { acts: [{ search: "zebra" }] }],
+      { verdict: () => "allow", found: forever },
+    );
+    writes.push(folder);
+    const { steps, stop, outcome } = turn();
+    await vi.waitFor(() => expect(steps()).toHaveLength(2), { timeout: 20_000 });
+    const pid = Number((await readFile(resolve(folder, "pid"), "utf8")).trim());
+    // Codex ends it by itself.
+    expect(name === "codex" || process.kill(pid, 0)).toBe(true);
+    stop.abort();
+    await outcome;
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"));
+  });
+
+  it("asks the model nothing after Stop at the first word of the coding tool", async () => {
+    const { turn, api } = await desk(() => ({ text: "Done" }));
+    const { spawn } = childProcess;
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    });
+    let stop = new AbortController();
+    vi.spyOn(childProcess, "spawn").mockImplementation((...given: Parameters<typeof spawn>) => {
+      const child = spawn(...given);
+      if (/\/(?:claude|codex)$/u.test(given[0])) {
+        child.stdout?.once("data", () => {
+          stop.abort();
+        });
+      }
+      return child;
+    });
+    syncBuiltinESMExports();
+    // It would not get as far every time.
+    for (let at = 0; at < 5; at += 1) {
+      const now = turn();
+      ({ stop } = now);
+      await now.outcome;
+      expect(stop.signal.aborted).toBe(true);
+    }
+    expect(api.asked).toEqual([]);
+  });
+
+  it.concurrent.for([0, 50, 150, 400, 800])(
+    "asks the model nothing after Stop in its first %i ms",
+    async (delay, { onTestFinished: finished }) => {
+      const { turn, api } = await desk(() => ({ acts: [{ run: "ls" }] }), { finished });
+      const { stop, outcome } = turn();
+      await sleep(delay);
+      stop.abort();
+      const before = api.asked.length;
+      await outcome;
+      await sleep(3000);
+      // A request can be on its way at that moment.
+      expect(api.asked.length).toBeLessThanOrEqual(before + 1);
+    },
+  );
+
+  it.concurrent.for<[Act, string]>([
+    [{ write: "a.txt", content: "x" }, "asks"],
+    [{ search: "zebra" }, "step"],
+  ])(
+    "asks the model nothing more when someone presses Stop while a call waits: %o",
+    async ([act, last], { onTestFinished: finished }) => {
+      const { turn, folder, api } = await desk([{ acts: [act] }], {
+        verdict: forever,
+        found: forever,
+        finished,
+      });
+      const { said, stop, outcome } = turn();
+      await vi.waitFor(() => expect(said.at(-1)?.kind).toBe(last), { timeout: 15_000 });
+      stop.abort();
+      await outcome;
+      expect(existsSync(resolve(folder, "a.txt"))).toBe(false);
+      expect(api.asked).toHaveLength(1);
+    },
+  );
+});

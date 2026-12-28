@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { DEVICE_REQUEST_MINUTES, endpoints, problem } from "@company/shared";
 import type { z } from "zod";
 import { removeFolder, saveDevice } from "./folder.ts";
+import { openInBrowser } from "./host.ts";
 import type { Host } from "./host.ts";
 
 const nearby = new BlockList();
@@ -108,8 +109,8 @@ export async function connect(
 
 Enter the code on that page and press Allow. It works for ${DEVICE_REQUEST_MINUTES} minutes.
 `);
-    if (opensBrowser && host.hasDesktop) {
-      void host.run(host.platform === "macos" ? "open" : "xdg-open", [made.link]);
+    if (opensBrowser) {
+      openInBrowser(host, made.link);
     }
     for (;;) {
       await sleep(pause, undefined, { signal });

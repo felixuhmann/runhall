@@ -1,8 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ChildProcessByStdio } from "node:child_process";
-import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { access, mkdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { setImmediate as nextTurn, setTimeout as sleep } from "node:timers/promises";
@@ -16,11 +14,12 @@ import type {
   SDKRateLimitInfo,
 } from "@anthropic-ai/claude-agent-sdk";
 import { MAC, macCall } from "@company/shared";
-import type { DeviceHarness, TurnBegin } from "@company/shared";
+import type { DeviceHarness, PlanFailure, TurnBegin } from "@company/shared";
 import { z } from "zod";
-import { threadIn } from "./folder.ts";
-import { failed, HarnessFailure, isHarnessFailure } from "./harness.ts";
-import type { Harness, TurnIO } from "./harness.ts";
+import { stateOf, threadIn } from "./folder.ts";
+import { failed, installed, isHarnessFailure, oneByOne, refused as refusedBy } from "./harness.ts";
+import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
+import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
 import {
   macCallOf,
@@ -31,8 +30,7 @@ import {
   shaOf,
   shownText,
 } from "./mask.ts";
-import { endAll, treeOf } from "./processes.ts";
-import type { Process } from "./processes.ts";
+import { startedBy } from "./processes.ts";
 import { asText } from "./render.ts";
 import { payerOf, signInOf } from "./sign-in.ts";
 import { runhallTools, TOOL_PREFIX } from "./tools.ts";
@@ -67,24 +65,6 @@ export const DISALLOWED = [
   "Task",
 ];
 
-const isBefore = (version: string, other: string) =>
-  version.localeCompare(other, "en", { numeric: true }) < 0;
-
-async function findProgram({ programs }: Host): Promise<string | null> {
-  for (const folder of programs) {
-    const program = resolve(folder, "claude");
-    if (
-      await access(program, constants.X_OK).then(
-        () => true,
-        () => false,
-      )
-    ) {
-      return program;
-    }
-  }
-  return null;
-}
-
 const changed = z.object({
   file_path: z.string().optional(),
   notebook_path: z.string().optional(),
@@ -93,32 +73,13 @@ const changed = z.object({
 async function stampOf(input: object, folder: string): Promise<string | null> {
   const { file_path: file, notebook_path: notebook } = changed.parse(input);
   const path = file ?? notebook;
-  if (path === undefined) {
-    return null;
-  }
-  return readFile(resolve(folder, path)).then(
-    (content) => createHash("sha256").update(content).digest("hex"),
-    (error: unknown) =>
-      error instanceof Error && "code" in error && error.code === "ENOENT"
-        ? "absent"
-        : "unreadable",
-  );
+  return path === undefined ? null : stateOf(resolve(folder, path));
 }
 
 const CHANGES = new Set(["Edit", "Write", "NotebookEdit"]);
 
-const refused = (
-  reason: Extract<HarnessFailure["part"], { kind: "refused" }>["reason"],
-  resetsAt?: number,
-) =>
-  new HarnessFailure(
-    {
-      kind: "refused",
-      reason,
-      resetsAt: resetsAt ? new Date(resetsAt * 1000).toISOString() : null,
-    },
-    "The plan or key of Claude Code does not work now: " + reason,
-  );
+const refused = (reason: PlanFailure, resetsAt?: number) =>
+  refusedBy("Claude Code", reason, resetsAt ? new Date(resetsAt * 1000).toISOString() : null);
 
 /** Only this wording means it. Other errors about credits are about the plan itself. */
 const isThirdParty = (text: string) =>
@@ -365,9 +326,6 @@ function reading(io: TurnIO, { platform }: Host) {
 
 /** Claude Code of the person, with their own sign-in. `device` is the folder of the device. */
 export function claude(host: Host, device: string): Harness {
-  /** The turn of each thread, because the next one works in the same folder. */
-  const turns = new Map<string, Promise<void>>();
-
   const optionsFor = async (program: string) =>
     ({
       pathToClaudeCodeExecutable: program,
@@ -389,14 +347,11 @@ export function claude(host: Host, device: string): Harness {
 
   async function report(): Promise<DeviceHarness> {
     const harness = "claude" as const;
-    const program = await findProgram(host);
-    if (!program) {
-      return { state: "missing", harness };
+    const found = await installed(host, harness, LOWEST_VERSION);
+    if (typeof found !== "string") {
+      return found;
     }
-    const version = /\d+\.\d+\.\d+/u.exec((await host.run(program, ["--version"])) ?? "")?.[0];
-    if (!version || isBefore(version, LOWEST_VERSION)) {
-      return { state: "outdated", harness, version: version ?? "unknown", needs: LOWEST_VERSION };
-    }
+    const program = found;
     const over = Promise.withResolvers<void>();
     const asking = query({
       // It never asks the model anything.
@@ -436,7 +391,7 @@ export function claude(host: Host, device: string): Harness {
 
   /** Returns false when the session is gone that the turn should go on with. */
   async function work(begin: TurnBegin, io: TurnIO): Promise<boolean> {
-    const program = await findProgram(host);
+    const program = await findProgram(host, "claude");
     if (!program) {
       throw refused("signed_out");
     }
@@ -448,21 +403,7 @@ export function claude(host: Host, device: string): Harness {
     let problem: HarnessFailure | null = null;
     /** Where each call runs. A command can move those after it into another folder. */
     const folders = new Map<string, string>();
-    /** What its commands started. One that has ended is no longer the parent of what it left behind. */
-    const started = new Map<number, Process>();
-    const note = async () => {
-      const found = child?.pid ? await treeOf(host, child.pid) : [];
-      for (const it of found) {
-        started.set(it.pid, it);
-      }
-    };
-    /** Looks often at first, because most commands are short. */
-    async function follow(callId: string) {
-      for (let wait = 25; !turn.isDone(callId) && !io.signal.aborted; wait *= 1.5) {
-        await note();
-        await sleep(Math.min(wait, 2000), undefined, { ref: false });
-      }
-    }
+    const processes = startedBy(host, () => child?.pid);
 
     /** Once the turn is over, any answer would have Claude ask its model once more before it ends. */
     const unlessOver = <T>(answer: Promise<T>): Promise<T> =>
@@ -507,7 +448,7 @@ export function claude(host: Host, device: string): Harness {
       if (io.signal.aborted) {
         return Promise.withResolvers<never>().promise;
       }
-      void follow(callId);
+      void processes.follow(() => turn.isDone(callId) || io.signal.aborted);
       return { behavior: "allow" };
     };
     const place: HookCallback = (input) => {
@@ -591,7 +532,7 @@ export function claude(host: Host, device: string): Harness {
     /** Its commands have process groups of their own and would outlive it. */
     async function end() {
       const root = child?.pid;
-      await note();
+      await processes.note();
       const ended = new Promise((done) => {
         child?.once("exit", done);
       });
@@ -601,9 +542,9 @@ export function claude(host: Host, device: string): Harness {
       asking.close();
       if (root && child?.exitCode === null) {
         await Promise.race([ended, limit]);
-        await note();
+        await processes.note();
       }
-      await endAll(host, [...started.values()]);
+      await processes.end();
     }
     let ending: Promise<void> | undefined;
     const stop = () => {
@@ -654,23 +595,11 @@ export function claude(host: Host, device: string): Harness {
   return {
     name: "claude",
     report,
-    run: async (begin, io) => {
-      const { conversationId } = begin;
-      const before = turns.get(conversationId);
-      const now = (async () => {
-        await before;
-        if (!io.signal.aborted && !(await work(begin, io))) {
-          await work({ ...begin, resume: null }, io);
-        }
-      })();
-      const settled = now.catch(() => undefined);
-      turns.set(conversationId, settled);
-      await now.finally(() => {
-        if (turns.get(conversationId) === settled) {
-          turns.delete(conversationId);
-        }
-      });
-    },
+    run: oneByOne(async (begin, io) => {
+      if (!(await work(begin, io))) {
+        await work({ ...begin, resume: null }, io);
+      }
+    }),
   };
 }
 

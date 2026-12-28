@@ -4,7 +4,13 @@ import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, namedAgent, startedSkillIds } from "./skill-contracts.ts";
 import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
-import { deviceModel, devicePlatform, planFailure, readyHarness } from "./device-contracts.ts";
+import {
+  deviceModel,
+  devicePlatform,
+  harnessName,
+  planFailure,
+  readyHarness,
+} from "./device-contracts.ts";
 import { budgetUsedUp } from "./recording-contracts.ts";
 
 /** Members plus unexpired invitations. */
@@ -712,6 +718,7 @@ export const pauseReason = z.union([
   /** `resetsAt` is when a used up plan works again. */
   z.object({
     kind: z.literal("plan_failed"),
+    harness: harnessName,
     because: planFailure,
     resetsAt: instant.nullable(),
   }),

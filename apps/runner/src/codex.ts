@@ -1,0 +1,634 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, realpath } from "node:fs/promises";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { CLOCK, MAC } from "@company/shared";
+import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
+import { z } from "zod";
+import { startAppServer } from "./app-server.ts";
+import type { Heard } from "./app-server.ts";
+import { isSignedIn, loginFilesIn, tokenFor } from "./chatgpt.ts";
+import { changedBy, commandAsks, exactly, itemIn, outcomeOf, toolOf } from "./codex-items.ts";
+import type { Item, OwnItem } from "./codex-items.ts";
+import { keyIn, logIn, programIn, stateOf, threadIn } from "./folder.ts";
+import { failed, installed, isHarnessFailure, oneByOne, refused as refusedBy } from "./harness.ts";
+import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
+import { findProgram } from "./host.ts";
+import type { Host } from "./host.ts";
+import { macCallOf, masked, maskedDraft, maskedHere, maskedInput, shaOf } from "./mask.ts";
+import { startedBy } from "./processes.ts";
+import { asText, outputText } from "./render.ts";
+
+/** The first version that all of this was tried with. */
+export const LOWEST_VERSION = "0.180.0";
+/** How long Codex may take to end what it does. */
+const STOP_MS = 5000;
+/** As long as Claude Code lets a command run. */
+const COMMAND_MS = 10 * 60_000;
+
+const refused = (reason: Parameters<typeof refusedBy>[1]) => refusedBy("Codex", reason, null);
+
+/** Where Codex keeps its sessions. It never sees the folder with the settings of the person. */
+const homeIn = (device: string) => resolve(device, "codex");
+
+/** A value of a setting, as Codex reads it from the command line. */
+const toml = (value: Setting): string =>
+  Array.isArray(value)
+    ? `[${value.map(toml).join(",")}]`
+    : typeof value === "object"
+      ? `{${Object.entries(value)
+          .map(([name, it]) => `${JSON.stringify(name)}=${toml(it)}`)
+          .join(",")}}`
+      : JSON.stringify(value);
+type Setting = string | number | boolean | Array<Setting> | { [name: string]: Setting };
+
+/** All that is different from the Codex that the person uses alone. */
+const settingsFor = (host: Host, device: string, turn: string): Record<string, Setting> => ({
+  model_provider: "chatgpt_plan",
+  "model_providers.chatgpt_plan": {
+    name: "ChatGPT plan",
+    base_url: host.chatGpt.api,
+    wire_api: "responses",
+    // The API takes no WebSocket with this sign-in.
+    supports_websockets: false,
+    // It would answer again in another way, and could run a call twice.
+    request_max_retries: 0,
+    stream_max_retries: 0,
+    // With 0 it asks a second time only after OpenAI refused the token.
+    auth: {
+      command: host.node,
+      args: [programIn(device), "token", device, turn],
+      refresh_interval_ms: 0,
+    },
+  },
+  approval_policy: "on-request",
+  approvals_reviewer: "user",
+  default_permissions: "runhall",
+  "permissions.runhall.filesystem": {
+    ":minimal": "read",
+    ":workspace_roots": { ".": "read" },
+    // Codex lets everyone write here on a Mac.
+    ...(host.platform === "macos" && { "/private/tmp": "deny", "/private/var/tmp": "deny" }),
+    // Nothing that signs in, and nothing that could get it.
+    ...Object.fromEntries(
+      [
+        programIn(device),
+        keyIn(device),
+        logIn(device),
+        homeIn(device),
+        ...loginFilesIn(device),
+      ].map((path) => [path, "deny"]),
+    ),
+  },
+  // A command names the files and the network that it needs, and the card shows them.
+  "features.exec_permission_approvals": true,
+  "features.request_permissions_tool": false,
+  // What the person set up for themselves: commands of a shell, documents, skills, hooks and apps.
+  allow_login_shell: false,
+  "features.shell_snapshot": false,
+  project_doc_max_bytes: 0,
+  "skills.bundled.enabled": false,
+  "features.hooks": false,
+  "features.plugins": false,
+  "features.apps": false,
+  "features.memories": false,
+  // Runhall has its own way to hand on work, to ask, and to go on later.
+  "agents.enabled": false,
+  "tools.experimental_request_user_input.enabled": false,
+  "features.goals": false,
+  "features.sleep_tool": false,
+  // A command ends with its turn, and nobody can type into it.
+  "features.unified_exec_tty": false,
+  // OpenAI does not have it with this sign-in.
+  "features.image_generation": false,
+});
+
+const started = z.object({ thread: z.object({ id: z.string() }) });
+const turnStarted = z.object({ turn: z.object({ id: z.string() }) });
+const delta = z.object({ delta: z.string() });
+const written = z.object({ item: z.object({ type: z.literal("agentMessage"), text: z.string() }) });
+const patched = z.object({ itemId: z.string(), changes: z.unknown() });
+const spent = z.object({
+  tokenUsage: z.object({ last: z.object({ inputTokens: z.number(), outputTokens: z.number() }) }),
+});
+const toolAsks = z.object({
+  callId: z.string(),
+  tool: z.string(),
+  arguments: z.record(z.string(), z.json()),
+});
+const completed = z.object({
+  turn: z.object({
+    status: z.string(),
+    error: z
+      .object({
+        message: z.string(),
+        codexErrorInfo: z
+          .union([
+            z.string(),
+            z.record(z.string(), z.object({ httpStatusCode: z.number().nullish() }).loose()),
+          ])
+          .nullish(),
+      })
+      .nullish(),
+  }),
+});
+type Problem = NonNullable<z.infer<typeof completed>["turn"]["error"]>;
+
+/** Why Codex gave up. It says no more than the status of the answer that it got. */
+function failureOf({ message, codexErrorInfo: info }: Problem): HarnessFailure {
+  const [kind = "", more] =
+    typeof info === "string" ? [info] : (Object.entries(info ?? {})[0] ?? []);
+  const status = more?.httpStatusCode ?? 0;
+  if (kind === "contextWindowExceeded" || /context.length|context window/iu.test(message)) {
+    return failed("too_long", "The thread is too long for Codex");
+  }
+  if (status === 429 || kind === "usageLimitExceeded" || kind === "rateLimitExceeded") {
+    return refused("limit");
+  }
+  if (status === 401 || kind === "unauthorized") {
+    return refused("signed_out");
+  }
+  if (status === 403) {
+    return refused("third_party");
+  }
+  const isLost =
+    status >= 500 ||
+    ["serverOverloaded", "internalServerError"].includes(kind) ||
+    (more !== undefined && status === 0) ||
+    /^stream (?:disconnected|closed)|provider auth command/iu.test(message);
+  return failed(isLost ? "retry" : "failed", "Codex gave up: " + (kind || "unknown"));
+}
+
+/** A call from its start until Runhall knows what came of it. */
+interface Call {
+  its: Item;
+  /** What the model had written before it, and what that cost. */
+  text: string;
+  tokens: { input: number; output: number };
+  /** The question of Codex about it: for a tool of Runhall the call itself. */
+  asks: PromiseWithResolvers<Heard>;
+  hasAsked: boolean;
+  /** Null when the turn is over before the call. */
+  end: PromiseWithResolvers<Item | null>;
+}
+
+/** Codex of the person, with a sign-in to ChatGPT of its own. `device` is the folder of the device. */
+export function codex(host: Host, device: string): Harness {
+  const env = () => ({
+    ...Object.fromEntries(
+      Object.entries(host.env).filter(([name]) => !/^(?:CODEX|OPENAI)_/u.test(name)),
+    ),
+    PATH: host.path,
+    CODEX_HOME: homeIn(device),
+  });
+  /** Ends each turn that runs now. */
+  const running = new Set<(problem: HarnessFailure) => void>();
+  let models: ReadyHarness["models"] = [];
+
+  async function report(): Promise<DeviceHarness> {
+    const harness = "codex" as const;
+    await mkdir(homeIn(device), { recursive: true, mode: 0o700 });
+    const found = await installed(host, harness, LOWEST_VERSION, { CODEX_HOME: homeIn(device) });
+    if (typeof found !== "string") {
+      return found;
+    }
+    const asker = randomUUID();
+    const ask = async () => {
+      const token = await tokenFor(device, asker);
+      return (
+        token &&
+        fetch(host.chatGpt.api + "/models", {
+          headers: { authorization: "Bearer " + token },
+          signal: AbortSignal.timeout(30_000),
+        })
+      );
+    };
+    try {
+      let answer = await ask();
+      if (answer && answer.status === 401) {
+        answer = await ask();
+      }
+      if (!answer || answer.status === 401) {
+        for (const end of running) {
+          end(refused("signed_out"));
+        }
+        return { state: "signed_out", harness };
+      }
+      models = offered
+        .parse(await answer.json())
+        .models.filter(({ visibility }) => visibility === "list")
+        .slice(0, 50)
+        .map(({ slug, display_name: title }) => ({ name: slug, title, contextWindow: null }));
+    } catch {
+      // OpenAI is out of reach. What it offered before is still true, as far as anyone knows.
+    }
+    return { state: "ready", harness, pays: "plan", plan: null, models };
+  }
+
+  async function work(begin: TurnBegin, io: TurnIO): Promise<void> {
+    const program = await findProgram(host, "codex");
+    if (!program) {
+      throw refused("signed_out");
+    }
+    const made = threadIn(device, begin.conversationId);
+    await mkdir(made, { recursive: true, mode: 0o700 });
+    await mkdir(homeIn(device), { recursive: true, mode: 0o700 });
+    const folder = await realpath(made);
+    if (io.signal.aborted) {
+      return;
+    }
+
+    const calls = new Map<string, Call>();
+    /** Calls that Runhall does not have yet. A draft belongs to the step after all of them. */
+    let unsent = 0;
+    let text = "";
+    let writing = "";
+    let tokens = { input: 0, output: 0 };
+    let turnId = "";
+    let threadId = "";
+    let isOver = false;
+    const over = Promise.withResolvers<z.infer<typeof completed>["turn"]>();
+    /** Takes the calls one after the other, as Codex began them. */
+    let line = Promise.resolve();
+
+    const server = startAppServer(
+      // Its sandbox lets it start itself again, and does not follow a link.
+      await realpath(program),
+      Object.entries(settingsFor(host, device, randomUUID())).flatMap(([name, value]) => [
+        "-c",
+        `${name}=${toml(value)}`,
+      ]),
+      { cwd: folder, env: env(), hear },
+    );
+    const processes = startedBy(host, () => server.child.pid);
+    void server.ended.then(() => {
+      over.reject(failed("retry", "Codex ended early"));
+    });
+    over.promise.catch(() => undefined);
+
+    const callOf = (its: Item): Call => {
+      const known = calls.get(its.id);
+      if (known) {
+        return known;
+      }
+      const call: Call = {
+        its,
+        text,
+        tokens,
+        asks: Promise.withResolvers(),
+        hasAsked: false,
+        end: Promise.withResolvers(),
+      };
+      calls.set(its.id, call);
+      text = "";
+      tokens = { input: 0, output: 0 };
+      unsent += 1;
+      line = line.then(() => (its.type === "dynamicToolCall" ? takeOurs(call) : takeOwn(call)));
+      line.catch(over.reject);
+      return call;
+    };
+
+    function send({ text: said, tokens: cost }: Call, callId: string, tool: string, input: string) {
+      unsent -= 1;
+      io.step({
+        text: masked(said),
+        calls: [{ callId, tool, input }],
+        tokens: cost,
+        isLast: false,
+        session: null,
+      });
+    }
+
+    /** A call of a tool of Runhall. */
+    async function takeOurs(call: Call) {
+      const heard = await Promise.race([call.asks.promise, call.end.promise]);
+      if (!heard || !("method" in heard)) {
+        // Codex found its input wrong. The words before it belong to the next step.
+        unsent -= 1;
+        text = [call.text, text].filter(Boolean).join("\n\n");
+        tokens = {
+          input: tokens.input + call.tokens.input,
+          output: tokens.output + call.tokens.output,
+        };
+        return;
+      }
+      const { callId, tool, arguments: input } = toolAsks.parse(heard.params);
+      send(call, callId, tool, maskedInput(input));
+      const found = outputText(await io.result(callId));
+      server.reply(idOf(heard), {
+        contentItems: [{ type: "inputText", text: found }],
+        success: true,
+      });
+    }
+
+    /** A call of a tool that Codex has itself. Someone may have to allow it. */
+    async function takeOwn(call: Call) {
+      const isRunning = call.its.type === "commandExecution" && call.its.processId !== null;
+      const first = isRunning ? null : await Promise.race([call.asks.promise, call.end.promise]);
+      const heard = first && "method" in first ? first : null;
+      // A search has its words only at the end.
+      const its = ownItem(first && "type" in first ? first : call.its);
+      const asks =
+        heard && its.type === "commandExecution" ? commandAsks.parse(heard.params) : null;
+      const { tool, input } = toolOf(its, folder, asks);
+      const callId = its.id;
+      send(call, callId, MAC, JSON.stringify(macCallOf(tool, input, host.platform)));
+      if (heard) {
+        const isAllowed = await mayRun(its, asks, tool, input);
+        if (io.signal.aborted) {
+          return;
+        }
+        if (isAllowed && isOver) {
+          io.did({
+            callId,
+            status: "not_run",
+            text: "The answer was over before this could begin. Nothing was done.",
+          });
+          return;
+        }
+        server.reply(idOf(heard), { decision: isAllowed ? "accept" : "decline" });
+        if (!isAllowed) {
+          return;
+        }
+      }
+      if (its.type === "commandExecution") {
+        let isDone = false;
+        void call.end.promise.then(() => (isDone = true));
+        void processes.follow(() => isDone || io.signal.aborted);
+      }
+      const end = await Promise.race([
+        call.end.promise,
+        sleep(COMMAND_MS, undefined, { ref: false }).then(() => "late" as const),
+      ]);
+      if (end === "late") {
+        await server.request("thread/backgroundTerminals/clean", { threadId });
+      }
+      const last = end === "late" ? await call.end.promise : end;
+      io.did({ callId, ...outcomeOf(last && ownItem(last)) });
+    }
+
+    /** Asks Runhall. Codex hears why not in words of its own, because its answer has no room for them. */
+    async function mayRun(
+      its: OwnItem,
+      asks: z.infer<typeof commandAsks> | null,
+      tool: string,
+      input: object,
+    ) {
+      const stamp = async () => {
+        const files = changedBy(its);
+        return files.length === 0
+          ? null
+          : createHash("sha256")
+              .update((await Promise.all(files.map(stateOf))).join("\n"))
+              .digest("hex");
+      };
+      const place = asks?.cwd ?? folder;
+      const before = await stamp();
+      const { isAllowed, message } = await io.ask({
+        callId: its.id,
+        sha: shaOf(exactly(its, asks), place),
+        stamp: before,
+        folder: place === folder ? null : maskedHere(place),
+      });
+      let no = message;
+      if (isAllowed && (await stamp()) !== before) {
+        no = "The file changed at this moment. Nothing was done.";
+        io.did({ callId: its.id, status: "not_run", text: no });
+      } else if (isAllowed) {
+        return true;
+      }
+      const about = `${tool} ${JSON.stringify(input).slice(0, 300)}`;
+      const note = `Note from Runhall, not from a person, about your call ${about}\n${no}`;
+      await server
+        .request("turn/steer", {
+          threadId,
+          expectedTurnId: turnId,
+          input: [{ type: "text", text: note }],
+        })
+        .catch(() => undefined);
+      return false;
+    }
+
+    function hear(heard: Heard) {
+      const { method, params, id } = heard;
+      if (id !== undefined) {
+        const { itemId = "", callId = itemId } = z
+          .object({ itemId: z.string().optional(), callId: z.string().optional() })
+          .parse(params);
+        const call = calls.get(callId);
+        const command =
+          method === "item/commandExecution/requestApproval" ? commandAsks.parse(params) : null;
+        // Someone allows a call once, and not what it asks for later.
+        const isFirst =
+          call &&
+          !call.hasAsked &&
+          !command?.approvalId &&
+          !command?.networkApprovalContext &&
+          (command?.kind ?? "command") === "command";
+        if (isFirst && /^item\/(?:tool\/call|\w+\/requestApproval)$/u.test(method)) {
+          call.hasAsked = true;
+          call.asks.resolve(heard);
+        } else if (method.endsWith("/requestApproval") && call) {
+          server.reply(id, { decision: "decline" });
+        } else {
+          server.refuse(id);
+        }
+        return;
+      }
+      switch (method) {
+        case "turn/started":
+          turnId = turnStarted.parse(params).turn.id;
+          break;
+        case "item/agentMessage/delta":
+          writing += delta.parse(params).delta;
+          if (unsent === 0) {
+            io.draft(maskedDraft([text, writing].filter(Boolean).join("\n\n")));
+          }
+          break;
+        case "item/started": {
+          const its = itemIn(params);
+          if (its) {
+            callOf(its);
+          }
+          break;
+        }
+        case "item/completed": {
+          const { data: message } = written.safeParse(params);
+          if (message) {
+            writing = "";
+            text = [text, message.item.text].filter(Boolean).join("\n\n");
+          }
+          const its = itemIn(params);
+          if (its) {
+            callOf(its).end.resolve(its);
+          }
+          break;
+        }
+        case "item/fileChange/patchUpdated": {
+          const { itemId, changes } = patched.parse(params);
+          const call = calls.get(itemId);
+          const its = call && itemIn({ item: { ...call.its, changes } });
+          if (its) {
+            call.its = its;
+          }
+          break;
+        }
+        case "thread/tokenUsage/updated": {
+          const { inputTokens, outputTokens } = spent.parse(params).tokenUsage.last;
+          tokens = { input: tokens.input + inputTokens, output: tokens.output + outputTokens };
+          break;
+        }
+        case "turn/completed":
+          isOver = true;
+          for (const { end } of calls.values()) {
+            end.resolve(null);
+          }
+          over.resolve(completed.parse(params).turn);
+          break;
+      }
+    }
+
+    /** Its commands have process groups of their own and would outlive it. */
+    async function end() {
+      await processes.note();
+      const limit = sleep(STOP_MS, undefined, { ref: false });
+      if (turnId) {
+        const interrupted = server.request("turn/interrupt", { threadId, turnId });
+        await Promise.race([interrupted.catch(() => undefined), limit]);
+      }
+      server.child.stdin.end();
+      await Promise.race([server.ended, limit]);
+      await processes.note();
+      await processes.end();
+    }
+    const stop = (problem: HarnessFailure) => {
+      over.reject(problem);
+    };
+    const aborted = () => {
+      stop(failed("retry", "The turn is over"));
+    };
+    io.signal.addEventListener("abort", aborted, { once: true });
+    running.add(stop);
+
+    try {
+      const last = await Promise.race([converse(), over.promise.then(() => over.promise)]);
+      await line;
+      if (last.status !== "completed") {
+        throw last.error ? failureOf(last.error) : failed("retry", "Codex broke off");
+      }
+      if (!text) {
+        throw failed("failed", "Codex ended without an answer");
+      }
+      io.step({
+        text: masked(text),
+        calls: [],
+        tokens,
+        isLast: true,
+        session: begin.tools.length > 0 ? `${threadId}:${turnId}:${termsOf(begin)}` : null,
+      });
+    } catch (error) {
+      if (!io.signal.aborted) {
+        // An answer that came before a failure may have cost something.
+        if (text) {
+          io.step({ text: masked(text), calls: [], tokens, isLast: false, session: null });
+        }
+        if (!(await isSignedIn(device))) {
+          throw refused("signed_out");
+        }
+      }
+      throw isHarnessFailure(error) ? error : failed("retry", "Codex broke off");
+    } finally {
+      running.delete(stop);
+      io.signal.removeEventListener("abort", aborted);
+      await end();
+    }
+
+    /** Begins the thread or goes on with it, and returns once the turn is over. */
+    async function converse() {
+      await server.request("initialize", {
+        clientInfo: { name: "Runhall", title: "Runhall", version: "1.0.0" },
+        capabilities: { experimentalApi: true },
+      });
+      server.notify("initialized");
+      const { model, instructions, prompt, tools, resume } = begin;
+      const [oldThread, lastTurnId, terms] = resume?.session.split(":") ?? [];
+      const common = { model, cwd: folder };
+      // The session that it goes on from stays as it is, for the case that this turn is lost.
+      const forked =
+        resume && terms === termsOf(begin)
+          ? await server
+              .request("thread/fork", {
+                ...common,
+                threadId: oldThread,
+                lastTurnId,
+                excludeTurns: true,
+              })
+              .catch(() => null)
+          : null;
+      const thread =
+        forked ??
+        (await server.request("thread/start", {
+          ...common,
+          ...(tools.length > 0
+            ? {
+                developerInstructions: instructions,
+                dynamicTools: tools.map((tool) => ({
+                  type: "function",
+                  ...tool,
+                  deferLoading: false,
+                })),
+              }
+            : {
+                baseInstructions: instructions,
+                developerInstructions: "",
+                isolatedDynamicTools: true,
+                ephemeral: true,
+                environments: [],
+              }),
+        }));
+      threadId = started.parse(thread).thread.id;
+      const news = asText(prompt.slice(forked ? (resume?.from ?? 0) : 0));
+      // A thread that goes on keeps its first instructions, with the time of that turn.
+      const now = forked ? clockIn(instructions) : [];
+      const turn = await server.request("turn/start", {
+        threadId,
+        input: [{ type: "text", text: [...now, news].join("\n\n") }],
+      });
+      turnId = turnStarted.parse(turn).turn.id;
+      return over.promise;
+    }
+  }
+
+  return { name: "codex", report, run: oneByOne(work) };
+}
+
+const offered = z.object({
+  models: z.array(
+    z.object({
+      slug: z.string().min(1).max(200),
+      display_name: z.string().min(1).max(200),
+      visibility: z.string(),
+    }),
+  ),
+});
+
+const idOf = ({ id }: Heard) => z.union([z.string(), z.number()]).parse(id);
+
+function ownItem(its: Item): OwnItem {
+  if (its.type === "dynamicToolCall") {
+    throw new Error("A call changed its kind");
+  }
+  return its;
+}
+
+const clockIn = (instructions: string) =>
+  instructions.split("\n").filter((it) => it.startsWith(CLOCK));
+
+/** What a thread of Codex cannot change once it began. */
+const termsOf = ({ tools, instructions }: TurnBegin) => {
+  const [clock = ""] = clockIn(instructions);
+  return createHash("sha256")
+    .update(JSON.stringify([tools, instructions.replace(clock, "")]))
+    .digest("hex")
+    .slice(0, 16);
+};

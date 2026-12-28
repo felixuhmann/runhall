@@ -1,0 +1,226 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import type { HarnessName, TurnBegin, TurnPart } from "@company/shared";
+import { onTestFinished } from "vite-plus/test";
+import { claude } from "../src/claude.ts";
+import { codex } from "../src/codex.ts";
+import { isHarnessFailure } from "../src/harness.ts";
+import type { Harness, TurnIO } from "../src/harness.ts";
+import { startAnthropic } from "./anthropic.ts";
+import type { Answer } from "./anthropic.ts";
+import { claudeHost } from "./claude.ts";
+import { codexHost, installRunner, signedIn } from "./codex.ts";
+import { MODELS, startOpenAi } from "./openai.ts";
+import type { OpenAiAnswer } from "./openai.ts";
+
+export type Verdict = "allow" | "deny";
+export type Said = TurnPart | { kind: "draft"; text: string };
+
+const searchTool = {
+  name: "search_pages",
+  description: "Finds pages",
+  inputSchema: {
+    type: "object",
+    properties: { query: { type: "string" } },
+    required: ["query"],
+  },
+};
+
+export interface DeskOptions {
+  settings?: object;
+  env?: Record<string, string>;
+  verdict?: (callId: string) => Verdict | Promise<Verdict>;
+  found?: TurnIO["result"];
+  /** Of the test itself where several run at the same time. */
+  finished?: typeof onTestFinished;
+}
+
+async function newHome(finished: typeof onTestFinished, stop: () => void) {
+  const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-harness-")));
+  finished(async () => {
+    stop();
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+  });
+  return home;
+}
+
+/** Takes the place of Runhall for one thread. */
+function runhall(
+  name: HarnessName,
+  model: string,
+  harness: Harness,
+  {
+    verdict = () => "deny",
+    found = (callId) => Promise.resolve({ type: "text", value: "Found " + callId }),
+  }: DeskOptions,
+) {
+  const begin: TurnBegin = {
+    conversationId: randomUUID(),
+    harness: name,
+    model,
+    instructions: "Be kind.",
+    prompt: [{ role: "user", content: [{ type: "text", text: "/help me with @notes" }] }],
+    tools: [searchTool],
+    resume: null,
+  };
+  /** Runs a turn. Runhall answers its calls at once. */
+  function turn(change: Partial<TurnBegin> = {}) {
+    const said: Array<Said> = [];
+    const stop = new AbortController();
+    const untilStop = () =>
+      new Promise<never>((_, fail) => {
+        stop.signal.addEventListener("abort", () => {
+          fail(new Error("Over"));
+        });
+      });
+    const io: TurnIO = {
+      signal: stop.signal,
+      draft: (text) => said.push({ kind: "draft", text }),
+      step: (step) => said.push({ kind: "step", ...step }),
+      did: (did) => said.push({ kind: "did", ...did }),
+      result: (callId) => Promise.race([found(callId), untilStop()]),
+      ask: async (asks) => {
+        said.push({ kind: "asks", ...asks });
+        const isAllowed =
+          (await Promise.race([Promise.resolve(verdict(asks.callId)), untilStop()])) === "allow";
+        return { callId: asks.callId, isAllowed, message: isAllowed ? "" : "It waits." };
+      },
+    };
+    const outcome = harness.run({ ...begin, ...change }, io).then(
+      () => null,
+      (error: unknown) => (isHarnessFailure(error) ? error.part : error),
+    );
+    const steps = () => said.flatMap((it) => (it.kind === "step" ? [it] : []));
+    return { said, steps, outcome, stop };
+  }
+  return { harness, begin, turn };
+}
+
+const answering = <T>(script: Array<T> | (() => T), last: T) => {
+  const answers = typeof script === "function" ? null : [...script];
+  return () => (typeof script === "function" ? script() : (answers?.shift() ?? last));
+};
+const over: Same = { text: "Nothing is left in the script." };
+
+/** The real Claude Code against a stand-in for Anthropic's API. */
+export async function claudeDesk(
+  script: Array<Answer> | (() => Answer),
+  options: DeskOptions = {},
+) {
+  const { settings = {}, env = {}, finished = onTestFinished } = options;
+  const api = await startAnthropic(answering(script, asClaude(over)));
+  const home = await newHome(finished, api.stop);
+  const host = await claudeHost(home, api.url, settings);
+  const harness = claude({ ...host, env: { ...host.env, ...env } }, home);
+  const desk = runhall("claude", "sonnet", harness, options);
+  return { ...desk, home, api, folder: resolve(home, "threads", desk.begin.conversationId) };
+}
+
+/** The real Codex against a stand-in for OpenAI. */
+export async function codexDesk(
+  script: Array<OpenAiAnswer> | (() => OpenAiAnswer),
+  options: DeskOptions = {},
+) {
+  const { env = {}, finished = onTestFinished } = options;
+  const api = await startOpenAi(answering(script, asCodex(over)));
+  const home = await newHome(finished, api.stop);
+  const host = await codexHost(home, api);
+  await installRunner(home);
+  await signedIn(home, api);
+  const harness = codex({ ...host, env: { ...host.env, ...env } }, home);
+  const desk = runhall("codex", MODELS[0]?.slug ?? "", harness, options);
+  return { ...desk, home, api, folder: resolve(home, "threads", desk.begin.conversationId) };
+}
+
+/** What a model does, whichever it is. A command names the paths that it needs beyond its folder. */
+export type Act =
+  | { search: string }
+  | { run: string; reads?: Array<string>; writes?: Array<string> }
+  | { write: string; content: string };
+export interface Same {
+  text?: string | Array<string>;
+  acts?: Array<Act>;
+  tokens?: { input: number; output: number };
+}
+
+/** The same as Claude's call. */
+const asClaude = ({ acts, ...rest }: Same): Answer => ({
+  ...rest,
+  calls: (acts ?? []).map((act) =>
+    "search" in act
+      ? ["mcp__runhall__search_pages", { query: act.search }]
+      : "run" in act
+        ? ["Bash", { command: act.run }]
+        : ["Write", { file_path: act.write, content: act.content }],
+  ),
+});
+
+/** What Codex writes to call its command tool. */
+export const command = (
+  cmd: string,
+  {
+    reads: read = [],
+    writes: write = [],
+    ...more
+  }: { reads?: Array<string>; writes?: Array<string> } & Record<
+    string,
+    string | number | Array<string>
+  > = {},
+) =>
+  `tools.exec_command(${JSON.stringify({
+    cmd,
+    ...([read, write].flat().length > 0 && {
+      sandbox_permissions: "with_additional_permissions",
+      additional_permissions: { file_system: { read, write } },
+      justification: "The test needs it",
+    }),
+    ...more,
+  })})`;
+export const patch = (...lines: Array<string>) =>
+  `tools.apply_patch(${JSON.stringify(["*** Begin Patch", ...lines, "*** End Patch"].join("\n"))})`;
+/** One call after the other, whatever comes of each. */
+export const script = (...calls: Array<string>) =>
+  calls.map((it) => `try { text(await ${it}); } catch (error) { text(String(error)); }`).join("\n");
+
+const asCodex = ({ acts = [], ...rest }: Same): OpenAiAnswer => ({
+  ...rest,
+  ...(acts.length > 0 && {
+    code: script(
+      ...acts.map((act) =>
+        "search" in act
+          ? `tools.search_pages(${JSON.stringify({ query: act.search })})`
+          : "run" in act
+            ? command(act.run, act)
+            : patch(`*** Add File: ${act.write}`, ...act.content.split("\n").map((it) => "+" + it)),
+      ),
+    ),
+  }),
+});
+
+/** Both harnesses, for all that has to be the same. */
+export const harnesses = {
+  claude: (answers: Array<Same> | (() => Same), options?: DeskOptions) => {
+    const next = answering(answers, over);
+    return claudeDesk(() => asClaude(next()), options);
+  },
+  codex: (answers: Array<Same> | (() => Same), options?: DeskOptions) => {
+    const next = answering(answers, over);
+    return codexDesk(() => asCodex(next()), options);
+  },
+};
+
+export const forever = () => Promise.withResolvers<never>().promise;
+
+/** All that Runhall hears, in order, without the IDs. Codex makes a step of each call. */
+export const heard = (said: Array<Said>) =>
+  said.flatMap((it) =>
+    it.kind === "step"
+      ? [...(it.text ? [it.text] : []), ...it.calls.map(({ tool }) => "calls " + tool)]
+      : it.kind === "asks"
+        ? ["asks"]
+        : it.kind === "did"
+          ? [it.status]
+          : [],
+  );

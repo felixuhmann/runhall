@@ -1,0 +1,413 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { promisify } from "node:util";
+import { CLOCK, macCall } from "@company/shared";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { codexDesk, command, heard, patch, script } from "../test/desk.ts";
+import type { Verdict } from "../test/desk.ts";
+import type { OpenAiAnswer } from "../test/openai.ts";
+import { loginFilesIn } from "./chatgpt.ts";
+import { programIn } from "./folder.ts";
+
+// The real Codex against a stand-in for OpenAI. What is the same as with Claude Code is in
+// harnesses.test.ts.
+const allow = () => "allow" as const;
+const search = (query: string) => `tools.search_pages(${JSON.stringify({ query })})`;
+
+describe("what Codex is here", { timeout: 30_000 }, () => {
+  it("offers the models of the plan, also with a new token, until nobody is signed in", async () => {
+    const { harness, api } = await codexDesk([]);
+    const ready = {
+      state: "ready",
+      harness: "codex",
+      pays: "plan",
+      plan: null,
+      models: [{ name: "gpt-6.2-sol", title: "GPT-6.2 Sol", contextWindow: null }],
+    };
+    expect(await harness.report()).toEqual(ready);
+    api.access.clear();
+    expect(await harness.report()).toEqual(ready);
+    api.access.clear();
+    api.refresh.clear();
+    expect(await harness.report()).toEqual({ state: "signed_out", harness: "codex" });
+    expect(api.asked).toEqual([]);
+  });
+
+  it("says when it is not there or too old", async () => {
+    const { harness, home } = await codexDesk([]);
+    const program = resolve(home, "bin/codex");
+    await rm(program);
+    expect(await harness.report()).toEqual({ state: "missing", harness: "codex" });
+    await writeFile(program, "#!/bin/sh\necho codex-cli 0.179.4\n", { mode: 0o755 });
+    expect(await harness.report()).toMatchObject({ state: "outdated", version: "0.179.4" });
+  });
+
+  // A new version can bring a tool that has to be looked at here.
+  it("has the tools that this was made for, and nothing that its person set up", async () => {
+    const { turn, api, home, folder } = await codexDesk([{ text: "Hello" }]);
+    for (const [path, text] of [
+      [".codex/AGENTS.md", "zebra"],
+      [".codex/config.toml", 'developer_instructions = "zebra"'],
+      [".agents/skills/stripes/SKILL.md", "---\nname: stripes\ndescription: zebra\n---\nzebra"],
+      [resolve(folder, "AGENTS.md"), "zebra"],
+    ] as const) {
+      await mkdir(resolve(home, path, ".."), { recursive: true });
+      await writeFile(resolve(home, path), text);
+    }
+    expect(await turn().outcome).toBeNull();
+    const offered = JSON.stringify(api.asked[0]);
+    expect(offered).not.toContain("zebra");
+    const names = [...offered.matchAll(/### `(\w+)`/gu)].map(([, name]) => name);
+    expect(new Set(names)).toEqual(
+      new Set([
+        "apply_patch",
+        "clock__curr_time",
+        "exec_command",
+        "list_mcp_resource_templates",
+        "list_mcp_resources",
+        "read_mcp_resource",
+        "search_pages",
+        "view_image",
+        "write_stdin",
+      ]),
+    );
+  });
+});
+
+describe("the calls of Codex", { timeout: 30_000 }, () => {
+  it("come one after the other, also those that it makes at the same time", async () => {
+    const all = [
+      command("echo one >> log.txt", { writes: ["."] }),
+      search("a"),
+      command("cat other.txt"),
+      search("b"),
+    ];
+    const { turn, folder, api } = await codexDesk(
+      [
+        { text: "All at once.", code: `text(JSON.stringify(await Promise.all([${all.join()}])))` },
+        { text: "Done" },
+      ],
+      { verdict: allow },
+    );
+    await mkdir(folder, { recursive: true });
+    await writeFile(resolve(folder, "other.txt"), "other");
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const told = heard(said);
+    expect(told.filter((it) => it === "calls mac")).toHaveLength(2);
+    expect(told.filter((it) => it === "calls search_pages")).toHaveLength(2);
+    expect(steps().every(({ calls }) => calls.length <= 1)).toBe(true);
+    // Runhall ends a call on this computer before it reads the next step.
+    expect(told.join()).toMatch(
+      /^All at once\.(?:,calls mac(?:,asks)?,done|,calls search_pages){4},Done$/u,
+    );
+    expect(await readFile(resolve(folder, "log.txt"), "utf8")).toBe("one\n");
+    expect(JSON.stringify(api.asked.at(-1)?.input).match(/Found exec-/gu)).toHaveLength(2);
+  });
+
+  it("change nothing and read nothing elsewhere without asking", async () => {
+    const outside = resolve(import.meta.dirname, "claude.ts");
+    const shared = `/private/tmp/runhall-test-${process.pid}`;
+    const { turn, folder } = await codexDesk([
+      {
+        code: script(
+          command("echo one > made.txt"),
+          command("cat " + outside),
+          command("echo one > " + shared),
+        ),
+      },
+      { text: "Done" },
+    ]);
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual([
+      "calls mac",
+      "failed",
+      "calls mac",
+      "failed",
+      "calls mac",
+      "failed",
+      "Done",
+    ]);
+    expect(existsSync(resolve(folder, "made.txt"))).toBe(false);
+    expect(existsSync(shared)).toBe(false);
+  });
+
+  it("show what they ask for, and another place or more files is another call", async () => {
+    const { turn, folder } = await codexDesk([
+      {
+        code: script(
+          command('echo it\'s "$HOME"; cat a', { reads: ["/etc/a"], writes: ["b"] }),
+          command("cat a", { reads: ["/etc/a"] }),
+          command("cat a", { reads: ["/etc/a"], justification: "Other words" }),
+          command("cat a", { reads: ["/etc/b"] }),
+          command("cat a", { reads: ["/etc/a"], workdir: "dir" }),
+          command("cat a", { sandbox_permissions: "require_escalated", justification: "All" }),
+        ),
+      },
+      { text: "Done" },
+    ]);
+    await mkdir(resolve(folder, "dir"), { recursive: true });
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const asks = said.filter((it) => it.kind === "asks");
+    expect(asks).toHaveLength(6);
+    const [, first, same, ...others] = asks.map(({ sha }) => sha);
+    expect(same).toBe(first);
+    expect(new Set([first, ...others]).size).toBe(4);
+    expect(asks[4]).toMatchObject({ folder: resolve(folder, "dir") });
+    const inputs = steps().flatMap(({ calls }) =>
+      calls.map(({ input }) => macCall.parse(JSON.parse(input)).input),
+    );
+    expect(inputs[0]).toEqual({
+      command: 'echo it\'s "$HOME"; cat a',
+      description: "The test needs it",
+      read: "/etc/a",
+      write: resolve(folder, "b"),
+    });
+    expect(inputs[5]).toMatchObject({ access: "Everything that you can reach yourself" });
+  });
+
+  it("change several files at once, and none when one of them changed meanwhile", async () => {
+    const both = patch(
+      "*** Update File: one",
+      "@@",
+      "-old",
+      "+new",
+      "*** Update File: two",
+      "*** Move to: three",
+      "@@",
+      "-old",
+      "+new",
+      "*** Delete File: four",
+    );
+    let changes: (() => Promise<void>) | null = null;
+    const { turn, folder } = await codexDesk(
+      [{ code: script(both) }, { code: script(both) }, { text: "Done" }],
+      {
+        verdict: async (): Promise<Verdict> => {
+          await changes?.();
+          changes = null;
+          return "allow";
+        },
+      },
+    );
+    const file = (name: string) => resolve(folder, name);
+    await mkdir(folder, { recursive: true });
+    for (const name of ["one", "two", "four"]) {
+      await writeFile(file(name), "old\n");
+    }
+    changes = () => writeFile(file("four"), "someone else\n");
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual([
+      "calls mac",
+      "asks",
+      "not_run",
+      "calls mac",
+      "asks",
+      "done",
+      "Done",
+    ]);
+    expect(await readFile(file("one"), "utf8")).toBe("new\n");
+    expect(await readFile(file("three"), "utf8")).toBe("new\n");
+    expect([existsSync(file("two")), existsSync(file("four"))]).toEqual([false, false]);
+    const input = macCall.parse(JSON.parse(steps()[0]?.calls[0]?.input ?? "")).input;
+    expect(input).toMatchObject({
+      changes: expect.arrayContaining([
+        {
+          change: "update",
+          file_path: "two",
+          moved_to: "three",
+          diff: "@@ -1 +1 @@\n-old\n+new\n",
+        },
+        { change: "delete", file_path: "four", diff: "old\n" },
+      ]) as unknown,
+    });
+  });
+
+  it("name a search of OpenAI and a picture that Codex looked at", async () => {
+    const { turn, folder } = await codexDesk([
+      { searched: "the weather", code: script('tools.view_image({ path: "dot.png" })') },
+      { text: "Done" },
+    ]);
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      resolve(folder, "dot.png"),
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const { steps, outcome } = turn();
+    expect(await outcome).toBeNull();
+    const calls = steps().flatMap((step) =>
+      step.calls.map(({ input }) => macCall.parse(JSON.parse(input))),
+    );
+    expect(calls).toMatchObject([
+      { tool: "web_search", input: { query: "the weather" } },
+      { tool: "view_image", input: { file_path: "dot.png" } },
+    ]);
+  });
+
+  it("end with the turn when they still run", async () => {
+    const { turn, folder } = await codexDesk(
+      [
+        { code: script(command("echo $$ > pid; sleep 60", { writes: ["."], yield_time_ms: 300 })) },
+        { text: "It runs" },
+      ],
+      { verdict: allow },
+    );
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual(["calls mac", "asks", "failed", "It runs"]);
+    const pid = Number(await readFile(resolve(folder, "pid"), "utf8"));
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"));
+  });
+
+  // The real one asks again only for what is switched off here, so this one is not real.
+  it("are allowed once, and not for what they ask later", async () => {
+    const { turn, home, folder } = await codexDesk([], { verdict: allow });
+    const program = resolve(home, "bin/codex");
+    await rm(program);
+    const real = resolve(import.meta.dirname, "../test/asks-twice.ts");
+    await writeFile(program, `#!${process.execPath}\nimport("${real}");\n`, { mode: 0o755 });
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual(["calls mac", "asks", "done", "Done"]);
+    expect(JSON.parse(await readFile(resolve(folder, "answers.json"), "utf8"))).toEqual({
+      first: "accept",
+      child: "decline",
+      network: "decline",
+      stdin: "decline",
+      again: "decline",
+    });
+  });
+});
+
+const at = (time: string, rest = "Be kind.") => `${rest}\n\n${CLOCK}${time}.\n\nBye.`;
+
+describe("the sign-in in a turn", { timeout: 30_000 }, () => {
+  it("is out of reach for its commands, even for one that a person allows", async () => {
+    let device = "";
+    const everything = { sandbox_permissions: "require_escalated", justification: "All" };
+    const { turn, home, api } = await codexDesk(
+      () =>
+        api.asked.length > 1
+          ? { text: "Done" }
+          : {
+              code: script(
+                command("env"),
+                ...[...loginFilesIn(device).slice(0, 1), programIn(device)].flatMap((file) => [
+                  command("base64 < " + file),
+                  command("base64 < " + file, { reads: [file] }),
+                  command("base64 < " + file, everything),
+                ]),
+                command(`${process.execPath} ${programIn(device)} token ${device} x`, {
+                  reads: [device, process.execPath],
+                }),
+                patch(`*** Delete File: ${programIn(device)}`),
+              ),
+            },
+      { verdict: allow },
+    );
+    device = home;
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said).filter((it) => it === "done")).toHaveLength(1);
+    expect(JSON.stringify(said)).not.toContain("LEAK");
+    expect(JSON.stringify(api.asked.map(({ input }) => input))).not.toContain("LEAK");
+    expect(existsSync(programIn(device))).toBe(true);
+    const { stdout } = await promisify(execFile)("grep", ["-rlE", "LEAK", home]);
+    expect(stdout.trim().split("\n")).toEqual(loginFilesIn(home).slice(0, 1));
+  });
+
+  it("is renewed once when OpenAI refuses it, and the turn goes on", async () => {
+    const { turn, api } = await codexDesk(() => {
+      if (api.asked.length === 1) {
+        api.access.clear();
+        return { code: script(search("a")) };
+      }
+      return { text: "Done" };
+    });
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(heard(said)).toEqual(["calls search_pages", "Done"]);
+    expect(api.signIn.granted).toHaveLength(1);
+    expect(new Set(api.asked.map(({ token }) => token)).size).toBe(2);
+  });
+
+  it("goes on with a thread at another time, and begins anew with other instructions", async () => {
+    const { turn, api, begin } = await codexDesk(() => ({ text: "It is May." }));
+    const first = turn({ instructions: at("9:00") });
+    expect(await first.outcome).toBeNull();
+    const prompt = [
+      ...begin.prompt,
+      { role: "assistant", content: [{ type: "text", text: "It is May." }] },
+      { role: "user", content: [{ type: "text", text: "Sure?" }] },
+    ];
+    const resume = { session: first.steps()[0]?.session ?? "", from: 2 };
+    expect(await turn({ prompt, resume, instructions: at("10:30") }).outcome).toBeNull();
+    const other = at("10:45", "Be brief.");
+    expect(await turn({ prompt, resume, instructions: other }).outcome).toBeNull();
+    const [, second, third] = api.asked.map(({ input }) => JSON.stringify(input));
+    expect(second).not.toContain("<history>");
+    expect(second).toContain("10:30");
+    expect(third).toContain("<history>");
+    expect(third).toContain("Be brief.");
+    expect(third).not.toContain("Be kind.");
+  });
+});
+
+const failing = (status: number, code: string, message = "No"): OpenAiAnswer => ({
+  status,
+  error: { code, message },
+});
+describe("the end of a turn", { timeout: 30_000 }, () => {
+  it.concurrent.for<[string, OpenAiAnswer, object]>([
+    [
+      "a used up plan or too many requests",
+      failing(429, "subscription_sharing_usage_limit_exceeded"),
+      { kind: "refused", reason: "limit", resetsAt: null },
+    ],
+    [
+      "an account that may not use its plan here",
+      failing(403, "subscription_sharing_user_not_eligible"),
+      { kind: "refused", reason: "third_party" },
+    ],
+    [
+      "a thread that is too long",
+      failing(400, "context_length_exceeded", "Your input exceeds the context window."),
+      { kind: "failed", reason: "too_long" },
+    ],
+    ["a request that is wrong", failing(400, "invalid"), { kind: "failed", reason: "failed" }],
+    ["trouble at OpenAI", failing(503, "overloaded"), { kind: "failed", reason: "retry" }],
+    [
+      "a stream that breaks off",
+      { text: "Half", isCut: true },
+      { kind: "failed", reason: "retry" },
+    ],
+  ])(
+    "says why after %s, and asks only once",
+    async ([, answer, part], { onTestFinished: finished }) => {
+      const { turn, api } = await codexDesk(() => answer, { finished });
+      expect(await turn().outcome).toMatchObject(part);
+      expect(api.asked).toHaveLength(1);
+    },
+  );
+
+  it("asks for a new sign-in when OpenAI refuses the old one", async () => {
+    const { turn, api, harness } = await codexDesk([]);
+    api.access.clear();
+    api.signIn.refreshError = { status: 503, error: "server_error" };
+    expect(await turn().outcome).toMatchObject({ kind: "failed", reason: "retry" });
+    api.signIn.refreshError = { status: 400, error: "invalid_grant" };
+    expect(await turn().outcome).toMatchObject({ kind: "refused", reason: "signed_out" });
+    expect(await harness.report()).toMatchObject({ state: "signed_out" });
+    // Plan use that is switched off in ChatGPT: a new token does not work either.
+    const off = await codexDesk([]);
+    off.api.access.clear();
+    off.api.access.add = () => off.api.access;
+    expect(await off.turn().outcome).toMatchObject({ kind: "refused", reason: "signed_out" });
+  });
+});

@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { watch } from "node:fs";
 import { rename, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { runnerFile } from "@company/shared";
 import { stayAwake } from "./awake.ts";
+import { SIGNED } from "./chatgpt-sign-in.ts";
+import { signOut } from "./chatgpt.ts";
 import { isDeviceFolder, programIn, readDevice } from "./folder.ts";
 import type { Harness } from "./harness.ts";
 import type { Host } from "./host.ts";
@@ -48,9 +51,16 @@ export async function run(
   }
   const device = await readDevice(folder);
   const turns = openTurns(harnesses, { say, stayAwake: () => stayAwake(host.platform) });
+  // The person signs in or out with a command of their own.
+  const watching = watch(folder, (_, name) => {
+    if (name === SIGNED) {
+      void turns.report();
+    }
+  });
   const end = device
     ? await stayConnected(device, version, { say, signal, turns })
     : { kind: "gone" as const };
+  watching.close();
   turns.end();
   if (device && end?.kind === "outdated") {
     await update(device.origin, folder, end.version);
@@ -58,6 +68,7 @@ export async function run(
     return UPDATED;
   }
   if (end?.kind === "gone") {
+    await signOut(folder);
     await uninstall(host, folder);
     say("Disconnected");
   }

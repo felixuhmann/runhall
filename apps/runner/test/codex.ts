@@ -1,0 +1,81 @@
+import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { changeLogin, tokensOf } from "../src/chatgpt.ts";
+import { programIn } from "../src/folder.ts";
+import { thisHost } from "../src/host.ts";
+import type { Host } from "../src/host.ts";
+import type { startOpenAi } from "./openai.ts";
+
+const triples: Record<string, string> = {
+  "darwin-arm64": "aarch64-apple-darwin",
+  "darwin-x64": "x86_64-apple-darwin",
+  "linux-arm64": "aarch64-unknown-linux-musl",
+  "linux-x64": "x86_64-unknown-linux-musl",
+};
+const kind = `${process.platform}-${process.arch}`;
+/** The real program, which its package brings along for development. */
+const installed = resolve(
+  createRequire(createRequire(import.meta.url).resolve("@openai/codex/package.json")).resolve(
+    `@openai/codex-${kind}/package.json`,
+  ),
+  `../vendor/${triples[kind]}/bin/codex`,
+);
+
+/**
+ * A computer with Codex in a home of its own, which asks the stand-in for OpenAI and nothing else.
+ */
+export async function codexHost(
+  home: string,
+  { endpoints }: Pick<Awaited<ReturnType<typeof startOpenAi>>, "endpoints">,
+): Promise<Host> {
+  const bin = resolve(home, "bin");
+  await mkdir(bin, { recursive: true });
+  await mkdir(resolve(home, "tmp"), { recursive: true });
+  await symlink(installed, resolve(bin, "codex")).catch(() => undefined);
+  const path = "/usr/bin:/bin:/usr/sbin:/sbin";
+  return {
+    ...thisHost(),
+    // The same words everywhere.
+    platform: "macos",
+    home: await realpath(home),
+    path,
+    programs: [bin],
+    chatGpt: endpoints,
+    env: {
+      HOME: home,
+      PATH: path,
+      TMPDIR: resolve(home, "tmp"),
+      SHELL: "/bin/sh",
+      // Nothing listens there, so nothing leaves this computer.
+      HTTPS_PROXY: "http://127.0.0.1:9",
+      NO_PROXY: "127.0.0.1",
+    },
+  };
+}
+
+/** Puts the runner into the folder of a device, where Codex gets its token from. */
+export async function installRunner(device: string) {
+  await mkdir(device, { recursive: true });
+  const main = resolve(import.meta.dirname, "../src/main.ts");
+  await writeFile(programIn(device), `import ${JSON.stringify(main)};\n`);
+}
+
+/** Signs the device in, as the page for it does. */
+export const signedIn = (
+  device: string,
+  { url, grant }: Pick<Awaited<ReturnType<typeof startOpenAi>>, "url" | "grant">,
+) =>
+  changeLogin(device, () =>
+    Promise.resolve({
+      next: {
+        hostId: "urn:uuid:test",
+        auth: url,
+        client: { id: "oaiapp_test", subject: "user-1" },
+        idToken: null,
+        consentedAt: new Date().toISOString(),
+        tokens: tokensOf(grant("oaiapp_test", null)),
+      },
+      result: undefined,
+    }),
+  );

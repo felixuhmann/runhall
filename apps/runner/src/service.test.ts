@@ -27,6 +27,7 @@ async function computer(platform: Host["platform"], failing = "nothing") {
     programs: [],
     env: {},
     hasDesktop: false,
+    chatGpt: { auth: "", api: "" },
     run: (command, args) => {
       const line = [command, ...args].join(" ");
       told.push(line);
