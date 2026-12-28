@@ -1,3 +1,4 @@
+import { withNames } from "@company/shared";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -22,12 +23,8 @@ function OutsideLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
-/** For text that is shown as it was written, such as code. */
-const withNames = (text: string, people: Array<Named>) =>
-  people.reduce(
-    (named, { userId, name }) => named.replaceAll(`<person:${userId}>`, () => `@${name}`),
-    text,
-  );
+const nameIn = (people: Array<Named>) => (id: string) =>
+  people.find(({ userId }) => userId === id)?.name;
 
 const componentsFor = (workspaceId: string, people: Array<Named>): Components => ({
   a: ({ href = "", children }) => {
@@ -55,7 +52,7 @@ const componentsFor = (workspaceId: string, people: Array<Named>): Components =>
   },
   code: ({ className, children }) => (
     <code className={className}>
-      {typeof children === "string" ? withNames(children, people) : children}
+      {typeof children === "string" ? withNames(children, nameIn(people)) : children}
     </code>
   ),
   img: ({ src, alt }) =>
@@ -94,7 +91,7 @@ export function Markdown({
 }) {
   const components = useMemo(() => componentsFor(workspaceId, people), [workspaceId, people]);
   const isQuick = useMemo(() => isQuickToRender(text), [text]);
-  const asWritten = () => <AsWritten text={withNames(text, people)} />;
+  const asWritten = () => <AsWritten text={withNames(text, nameIn(people))} />;
   if (!isQuick) {
     return asWritten();
   }

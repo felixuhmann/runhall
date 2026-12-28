@@ -112,7 +112,7 @@ export function toTyped(
     return { userId, words: member ? wordsFor(member, people) : `@${name}` };
   });
   const words = new Map(mentions.map((it) => [it.userId, it.words]));
-  return { text: replaceMentions(body ?? "", (userId) => words.get(userId) ?? ""), mentions };
+  return { text: replaceMentions(body ?? "", (_, userId) => words.get(userId)), mentions };
 }
 
 /**

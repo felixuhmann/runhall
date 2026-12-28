@@ -1,13 +1,4 @@
-import {
-  day,
-  isOpen,
-  issuePriority,
-  issueStatus,
-  label,
-  mentionedIn,
-  replaceMentions,
-  uuid,
-} from "@company/shared";
+import { day, isOpen, issuePriority, issueStatus, label, mentionedIn, uuid } from "@company/shared";
 import type { IssueActivity, IssueComment } from "@company/shared";
 import { z } from "zod";
 
@@ -97,10 +88,6 @@ function ofEvent(
       return { kind, ...signed };
   }
 }
-
-/** What a comment says with `@Ana` in place of `<person:ID>`. */
-export const withNames = (body: string, nameOf: (userId: string) => string) =>
-  replaceMentions(body, (userId) => `@${nameOf(userId)}`);
 
 /** Whom a comment names. Nobody once it is deleted. */
 export const namedIn = ({ body }: { body: string | null }) => mentionedIn(body ?? "");

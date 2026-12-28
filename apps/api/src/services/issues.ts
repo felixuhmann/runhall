@@ -1,4 +1,4 @@
-import { SEARCH_LIMIT, isOpen, partOf, readIssueKey } from "@company/shared";
+import { SEARCH_LIMIT, isOpen, partOf, readIssueKey, withNames } from "@company/shared";
 import type {
   ChangeIssueInput,
   CreateIssueInput,
@@ -96,13 +96,13 @@ export async function searchIssues(
   const named = number === null ? null : await issues.find({ number });
   const isThere = named && !named.trashedAt && (!among || among.ids.includes(named.id));
   const exact = isThere ? named : null;
-  const { total, rows } = await issues.search(wanted, SEARCH_LIMIT, {
+  const { total, rows, nameOf } = await issues.search(wanted, SEARCH_LIMIT, {
     first: exact?.id ?? null,
     among,
   });
   const found = rows.map((row) => ({
     ...toSummary(row),
-    snippet: snippetOf(row.text, row.found, length),
+    snippet: snippetOf(withNames(row.text, nameOf), row.found, length),
     isExact: row.id === exact?.id,
   }));
   if (!exact || found[0]?.isExact) {

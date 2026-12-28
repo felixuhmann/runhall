@@ -1,13 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import {
-  OPEN_STATUSES,
-  namedIn,
-  peopleIn,
-  toActivity,
-  withNames,
-  workEvent,
-} from "../domain/issue.ts";
+import { OPEN_STATUSES, namedIn, peopleIn, toActivity, workEvent } from "../domain/issue.ts";
 import type { TextLine, WorkEvent } from "../domain/issue.ts";
 import { actorFields, authorOf, nameOf, namesOf, runFields, threadOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
@@ -205,10 +198,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         workspaceId,
         rows.flatMap(({ text }) => namedIn({ body: text })),
       );
-      return {
-        total: rows[0]?.total ?? 0,
-        rows: rows.map((row) => ({ ...row, text: withNames(row.text, nameOf) })),
-      };
+      return { total: rows[0]?.total ?? 0, rows, nameOf };
     },
 
     trashed: () =>
@@ -365,7 +355,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           at: at.toISOString(),
         })),
         events,
-        await commentRecords(tx, workspaceId).list(issueId),
+        (await commentRecords(tx, workspaceId).list(issueId)).comments,
         await namesOf(tx, workspaceId, events.flatMap(peopleIn)),
       );
     },

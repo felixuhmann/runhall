@@ -44,18 +44,19 @@ async function checkMentions(records: WorkspaceRecords, named: Array<string>) {
 /**
  * Adds a comment, which its author and whoever it names follow from then on. Needs the lock of the
  * issue and its row as it is under that lock, so of two requests with one ID the second finds the
- * comment. That comes before every check, because what it names can have gone since.
+ * comment. That comes before every check, because what it names can have gone since. Returns whom the
+ * comment names, or null when it was there already.
  */
 export async function addComment(
   records: WorkspaceRecords,
   by: Signer,
   issueId: string,
   { id, parentId, body }: CreateCommentInput,
-) {
+): Promise<Array<string> | null> {
   const { comments } = records;
   const known = await comments.find(issueId, id);
   if (known?.authorId === by.id) {
-    return;
+    return null;
   }
   if (known) {
     throw new Problem("already_created");
@@ -83,6 +84,7 @@ export async function addComment(
     position,
   });
   await comments.follow(issueId, [by.id, ...named], position - 1);
+  return named;
 }
 
 export const createComment = (

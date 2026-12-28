@@ -46,7 +46,7 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
       });
     },
 
-    /** The oldest first, also those that were deleted. */
+    /** The oldest first, also those that were deleted, and what whoever they name is called now. */
     list: async (issueId: string) => {
       const rows = await tx.issueComment.findMany({
         where: { workspaceId, issueId },
@@ -68,14 +68,17 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
         workspaceId,
         comments.flatMap(({ named }) => named),
       );
-      return comments.map(({ row: { author, run, createdAt, editedAt, ...comment }, named }) => ({
-        ...comment,
-        by: authorOf(author),
-        at: createdAt.toISOString(),
-        mentions: named.map((userId) => ({ userId, name: nameOf(userId) })),
-        editedAt: editedAt?.toISOString() ?? null,
-        thread: threadOf(run),
-      }));
+      const all = comments.map(
+        ({ row: { author, run, createdAt, editedAt, ...comment }, named }) => ({
+          ...comment,
+          by: authorOf(author),
+          at: createdAt.toISOString(),
+          mentions: named.map((userId) => ({ userId, name: nameOf(userId) })),
+          editedAt: editedAt?.toISOString() ?? null,
+          thread: threadOf(run),
+        }),
+      );
+      return { comments: all, nameOf };
     },
 
     /** The number for the next event or comment that can be news. */
