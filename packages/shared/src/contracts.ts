@@ -738,7 +738,7 @@ export const pauseReason = z.union([
 /**
  * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
  * on may pick another one. The budget of a person covers every model, so another one does not help.
- * From a device it goes only to another one of the same person. `continueOnCompany` does the rest.
+ * From a device it then goes only to another one of the same person. `continueOnCompany` does the rest.
  */
 export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
   reason !== null &&
@@ -819,8 +819,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     files,
   }),
   /**
-   * Begins the run `runId`. Its person went on with a model of the workspace after `device`, the name
-   * of the computer that the thread had run on.
+   * Begins the run `runId`, or stands after its question. Its person went on with a model of the
+   * workspace after `device`, the name of the computer that the thread had run on.
    */
   z.object({
     position,

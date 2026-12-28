@@ -20,6 +20,7 @@ import {
   connectModels,
   DAY,
   found,
+  jobsOf,
   join,
   outcome,
   person,
@@ -104,6 +105,10 @@ const runsOf = async ({ workspaceId, conversationId }: Target) =>
   (await stored(workspaceId)).runs.filter((run) => run.conversationId === conversationId);
 const titlesOf = async (workspaceId: string) =>
   (await stored(workspaceId)).revisions.flatMap(({ title }) => (title === "Home" ? [] : [title]));
+const untilSteps = (target: Target, count: number) =>
+  vi.waitFor(async () => {
+    expect((await logOf(target)).filter(({ kind }) => kind === "step")).toHaveLength(count);
+  });
 const answersIn = async (who: Person, target: Target) =>
   (await read(who, target)).events.flatMap((event) => (event.kind === "step" ? [event.text] : []));
 const begunOn = (line: Line) => line.heard.filter(({ type }) => type === "begin");
@@ -339,6 +344,57 @@ describe.concurrent("work without its device", () => {
   });
 });
 
+describe.concurrent("a worker that lost its run", () => {
+  it("leaves what the device said to the next one", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Hello");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("I look.", onMac("a")));
+    await untilSteps(target, 1);
+    // Another worker has taken it, and has not read the turn yet.
+    await unrestricted((tx) =>
+      tx.run.updateMany({ where: { workspaceId }, data: { claim: { increment: 1 } } }),
+    );
+    await vi.waitFor(async () => {
+      expect((await jobsOf(target)).map(({ state }) => state)).toEqual(["completed"]);
+    });
+    expect(await unrestricted((tx) => tx.turn.count({ where: { workspaceId } }))).toBe(1);
+    await stop(mira, target);
+  });
+
+  it("keeps the result of a command when Stop comes before the next one", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Hello");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("I look.", onMac("a"), onMac("b")));
+    await untilSteps(target, 1);
+    await unrestricted(async (tx) => {
+      // The worker is dead: nobody reads what comes from here on.
+      await tx.run.updateMany({ where: { workspaceId }, data: { claim: { increment: 1 } } });
+      const turn = await tx.turn.findFirstOrThrow({ where: { workspaceId } });
+      await tx.turnPart.create({
+        data: {
+          workspaceId,
+          turnId: turn.id,
+          direction: "up",
+          number: 3,
+          content: { kind: "did", callId: "a", status: "done", text: "Two files" },
+        },
+      });
+    });
+    await stop(mira, target);
+    const results = (await logOf(target)).flatMap(({ kind, content }) =>
+      kind === "result" ? [content] : [],
+    );
+    expect(results).toMatchObject([
+      { toolCallId: "a", output: { status: "done", text: "Two files" } },
+      { toolCallId: "b", output: { status: "unknown" } },
+    ]);
+  });
+});
+
 /** Sam waits for a device in a thread with an agent whose role Mira can take away from them. */
 async function outOfReach() {
   const mira = await person("Mira");
@@ -476,13 +532,49 @@ describe.concurrent("a plan or key that does not work", () => {
     expect(JSON.stringify(await logOf(target))).toContain("Two files");
     expect(begunOn(line)).toEqual([]);
   });
+
+  it("pauses for a paid answer instead of waiting when the device goes away during its command", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const target = await it.ask("Hello");
+    const { say: tell } = await line.begin();
+    tell(2, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false });
+    tell(3, stepOf("I look.", onMac("a")));
+    await untilSteps(target, 1);
+    await loses(it, line);
+    const { run } = await untilRun(mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
+    expect(await waitsOf(target)).toEqual([]);
+    expect(JSON.stringify(await logOf(target))).toContain(
+      "lost before it said what came of this call",
+    );
+    const back = await it.device.dial();
+    await untilOnline(mira, it.workspaceId, it.deviceId);
+    expect(begunOn(back)).toEqual([]);
+  });
+
+  it("asks nothing more when a message from before the pause is sent again", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const target = await it.ask("Hello");
+    const { say: tell } = await line.begin();
+    const id = randomUUID();
+    await say(mira, target, "Only 2026", id);
+    tell(2, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: true });
+    const paused = await untilRun(mira, target, "paused");
+    expect(await say(mira, target, "Only 2026", id)).toEqual(paused);
+    // Continue still does.
+    await say(mira, target, null);
+    (await line.begin()).say(2, stepOf("Here."));
+    await untilRun(mira, target, "complete");
+  });
 });
 
 /** A thread that waits after its device changed a file and asked to run a command. */
-async function interrupted() {
+async function interrupted(question = "Change the offer") {
   const it = await desk();
   const { mira, line } = it;
-  const target = await it.ask("Change the offer");
+  const target = await it.ask(question);
   const one = await line.begin();
   one.say(2, stepOf("I change it.", onMac("a")));
   one.say(3, { kind: "did", callId: "a", status: "done", text: "Changed the zebra offer" });
@@ -497,6 +589,11 @@ async function interrupted() {
   const connectionId = await connectModels(mira, workspaceId, { models: ["works", "follows"] });
   return { ...it, target, old: one, model: { connectionId, model: "works" } };
 }
+const untilOffersNone = ({ mira, workspaceId }: Desk) =>
+  vi.waitFor(async () => {
+    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    expect(devices).toEqual([]);
+  });
 const goOn = async (
   who: Person,
   target: Target,
@@ -613,6 +710,79 @@ describe.concurrent("going on with the company server", () => {
     await untilRun(mira, target, "complete");
     // Nothing waits or is paused here now.
     expect(await goOn(mira, target, model)).toEqual(problem(409, "changed_elsewhere"));
+  });
+
+  it("is the only way also when the device no longer offers the model", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Change the offer");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("I change it.", onMac("a")));
+    tell(3, { kind: "did", callId: "a", status: "done", text: "Changed the yak offer" });
+    tell(4, { kind: "refused", reason: "signed_out", resetsAt: null, isOver: true });
+    await untilRun(mira, target, "paused");
+    line.offer([]);
+    await untilOffersNone(it);
+    const model = await companyModel(it);
+    const words = { id: randomUUID(), text: "Go on", files: [], skills: [] };
+    expect(await outcome(mira.call(endpoints.say, target, { ...words, model }))).toEqual(
+      problem(409, "changed_elsewhere"),
+    );
+    await goOnCompany(mira, target, model);
+    const { events } = await untilRun(mira, target, "complete");
+    expect(events.filter(({ kind }) => kind === "company")).toHaveLength(1);
+    expect(JSON.stringify(requestsAbout("Changed the yak offer")[0]?.body)).toContain(
+      "Do not repeat a call that is done.",
+    );
+    expect(await waitsOf({ ...target, workspaceId })).toEqual([]);
+  });
+
+  it("shows when the next message takes a model of the workspace, and closes what is open", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const target = await it.ask("Change the offer");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("I change it.", onMac("a")));
+    tell(3, asks("a"));
+    await line.next("result");
+    tell(4, stepOf("The gnu offer waits for you."));
+    await untilRun(mira, target, "complete");
+    expect((await read(mira, target)).requests).toMatchObject([{ state: "open" }]);
+    line.offer([]);
+    await untilOffersNone(it);
+    const model = await companyModel(it);
+    const id = randomUUID();
+    await say(mira, target, "Go on", id, model);
+    await say(mira, target, "Go on", id, model);
+    const done = await untilRun(mira, target, "complete");
+    expect(done).toMatchObject({ model, device: null, requests: [{ state: "closed" }] });
+    expect(done.events.filter(({ kind }) => kind === "company")).toMatchObject([
+      { by: mira.id, device: "Sam’s MacBook", model: "works" },
+    ]);
+    const [asked] = requestsAbout("The gnu offer waits for you.");
+    expect(JSON.stringify(asked?.body)).toContain("Do not repeat a call that is done.");
+    // It can go back once the device offers it again.
+    line.offer(["bare"]);
+    await untilOffered(mira, it.workspaceId);
+    await say(mira, target, "Back home", undefined, it.picked);
+    (await line.begin()).say(2, stepOf("Here."));
+    await untilRun(mira, target, "complete");
+  });
+
+  it("does not ask the model there to make a call on the Mac that someone allowed", async () => {
+    const it = await interrupted("Change the okapi offer");
+    const { mira, workspaceId, target, model } = it;
+    const requestId = (await read(mira, target)).requests[0]?.id ?? "";
+    await mira.ask(
+      endpoints.decide,
+      { workspaceId, requestId },
+      { decision: "allow", allowance: "once" },
+    );
+    await goOnCompany(mira, target, model);
+    await untilRun(mira, target, "complete");
+    const sent = JSON.stringify(requestsAbout("Change the okapi offer"));
+    expect(sent).toContain("allowed call 1 in step");
+    expect(sent).not.toContain("Make exactly this call again now");
   });
 
   it.each(["Allow", "Stop", "the report"])(

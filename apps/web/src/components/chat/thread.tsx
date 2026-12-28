@@ -85,11 +85,14 @@ export function Thread({
     run.status !== "paused" &&
     conversation.events.some(({ kind }) => kind === "company");
   const mayPick = !model || mayChangeModel(run.reason) || isBack;
-  // Leaving a device for a model that the workspace pays has a dialog of its own.
+  // Work that is not done leaves its device for a model that the workspace pays in a dialog of its own.
+  const isOnDevice = device !== null && (isWorking || run.status === "paused");
+  const current = isOnDevice ? conversation.model : model;
   const sources =
-    all && model && ("deviceId" in model || isBack) ? withoutNewCosts(all, model) : all;
+    all && current && ("deviceId" in current || isBack) ? withoutNewCosts(all, current) : all;
   const mayLeave =
-    device !== null && (isHeld || run.reason === "device_lost") ? (
+    device !== null &&
+    (run.waitsForDevice || (run.status === "paused" && (!model || mayChangeModel(run.reason)))) ? (
       <CompanyButton
         onClick={() => {
           setInterrupted({ runId: run.id, claim: run.claim, device });
@@ -235,7 +238,10 @@ export function Thread({
               </>
             }
             error={
-              model === null && !picked && (run.reason !== "model_removed" || isNoneLeft) ? (
+              model === null &&
+              !picked &&
+              !isOnDevice &&
+              (run.reason !== "model_removed" || isNoneLeft) ? (
                 <Alert>
                   <TriangleAlert />
                   <AlertDescription>

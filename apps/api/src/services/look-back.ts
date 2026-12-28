@@ -156,6 +156,7 @@ async function look({
         ...messagesWithin(kept, last.names, thread.shared, {
           contextWindow: ask.contextWindow,
           threadId: null,
+          onDevice: false,
         }),
         ...looked,
       ],

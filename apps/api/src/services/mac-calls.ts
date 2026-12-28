@@ -119,12 +119,19 @@ export async function leaveDevice(records: WorkspaceRecords, key: RunKey) {
   await dropAllowed(records, key);
 }
 
-/** Nobody hears any more what became of the calls of a run that someone stops. Needs `hold`. */
+/**
+ * Nobody hears any more what becomes of the calls of a run that someone stops. What the device had
+ * said before still counts, also when no worker has read it. Needs `hold`.
+ */
 export async function stopMacCalls(records: WorkspaceRecords, key: RunKey, text: string) {
-  for (const call of await records.runs.pending(key.runId)) {
-    if (call.toolName === MAC) {
-      await endCall(records, key, call, { status: "unknown", text: MAC_STOPPED });
-    }
+  const { runs, turns } = records;
+  const calls = (await runs.pending(key.runId)).filter(({ toolName }) => toolName === MAC);
+  const privateTo = calls.length > 0 && (await runs.thread(key.conversationId))?.privateTo;
+  const parts = privateTo ? await records.actingAs(privateTo, () => turns.left(key.runId)) : [];
+  const done = new Map(parts.flatMap((it) => (it.kind === "did" ? [[it.callId, it]] : [])));
+  for (const call of calls) {
+    const unknown = { status: "unknown" as const, text: MAC_STOPPED };
+    await endCall(records, key, call, done.get(call.toolCallId) ?? unknown);
   }
   await dropAllowed(records, key, { text });
 }
@@ -255,8 +262,12 @@ export async function settleMacCalls(context: Settling, calls: Array<Pending>): 
       return false;
     }
     if (word === "away" && deviceId !== null) {
-      if ((await turns.letGo(deviceId, endLeft)) === "back") {
+      const outcome = await turns.letGo(deviceId, endLeft);
+      if (outcome === "back") {
         continue;
+      }
+      if (outcome === "refused") {
+        break;
       }
       return false;
     }

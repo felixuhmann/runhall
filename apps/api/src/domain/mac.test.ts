@@ -73,11 +73,14 @@ describe("a call on the computer of the person", () => {
   it("tells the model exactly what to repeat, and that parts are left out", () => {
     const input = { command: "touch a" };
     const words = (more: Partial<MacCall>) =>
-      macAllowed({ step: 3, call: 2 }, "Mira", call("Bash", input, more));
+      macAllowed({ step: 3, call: 2 }, "Mira", call("Bash", input, more), true);
     expect(words({})).toContain("Mira allowed call 2 in step 3 (Bash)");
     expect(words({})).toContain('{"command":"touch a"}');
     expect(words({})).not.toContain("left out");
     expect(words({ isMasked: true })).toContain("left out");
+    expect(macAllowed({ step: 3, call: 2 }, "Mira", call("Bash", input), false)).toBe(
+      "Note from Runhall, not from a person: Mira allowed call 2 in step 3 (Bash). Nothing was done yet.",
+    );
     expect(macWaiting({ step: 3, call: 2 }, "/tmp/other")).toContain("in step 3, in /tmp/other.");
   });
 });

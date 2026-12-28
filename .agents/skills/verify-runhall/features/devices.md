@@ -23,10 +23,10 @@ A person connects their own computer to a workspace with a command, a link and a
 - `mac` asks with a card before Claude Code changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder when it is another one.
 - `mac-history` keeps each call on the computer with its result under **Worked on your own computer**, with keys masked and long text cut.
 - `mac-stop` ends a command there and says that a part of it may have been done.
-- `waits` keeps the work of a thread whose device is away and goes on by itself when it is back. The row, the list of an issue and the thread say so.
+- `waits` keeps the work of a thread whose device is away and goes on by itself when it is back. The row, the list of an issue and the thread say so. A card that someone allows meanwhile says that it happens when the device is back.
 - `plan` pauses with the reason when the plan or key does not work: signed out, used up with the time of the reset, paid extra usage with **Try again**, or refused as a third-party app.
 - `company` goes on in the same thread with a model of the workspace. The dialog says who pays, names the cards that close and has no model picked. The device cannot write any more. For a later message it can be picked again.
-- `lost` pauses a thread whose device was disconnected and asks for another model. One whose device no longer offers its model asks for another too, also when nothing is under way.
+- `lost` pauses a thread whose device was disconnected and asks for another model. One whose device no longer offers its model asks for another too, also when nothing is under way. In the middle of work the composer then has only models of devices, and `company` is beside it.
 
 ## How to get to it (user POV)
 

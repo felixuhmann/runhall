@@ -173,7 +173,8 @@ const runEvent = z.discriminatedUnion("kind", [
   }),
   /**
    * Begins a run on a model of the workspace, which goes on with the work of the run `from` on `device`.
-   * That is its name, because it can be gone later.
+   * That is its name, because it can be gone later. After a question it says that the thread left the
+   * device with that.
    */
   z.object({
     kind: z.literal("company"),
@@ -499,6 +500,7 @@ function messagesOf(
   ordered: Array<Saved>,
   names: Names,
   shared: boolean,
+  onDevice: boolean,
 ): Array<Placed> {
   const { position, event } = row;
   if (event.kind === "step") {
@@ -533,7 +535,7 @@ function messagesOf(
       .filter((part) => part.type === "tool-call")[call - 1]?.input;
     return [
       {
-        ...user(macAllowed(event.content, names.get(by), macCall.parse(input)), position),
+        ...user(macAllowed(event.content, names.get(by), macCall.parse(input), onDevice), position),
         isReport: true,
       },
     ];
@@ -624,11 +626,15 @@ function waitingIn(saved: Array<Saved>, steps: ReadonlySet<number>, position: nu
 const isSummary = ({ event }: Saved) => event.kind === "summary";
 const isStep = ({ event }: Saved) => event.kind === "step";
 
-/** Everything before a request, as the model gets it. Later requests only add to the end, until a summary. */
+/**
+ * Everything before a request, as the model gets it. Later requests only add to the end, until a summary.
+ * `onDevice` says where that model runs.
+ */
 export function toMessages(
   saved: Array<Saved>,
   names: Names = new Map(),
   shared = names.size > 0,
+  onDevice = false,
 ): Array<Placed> {
   const results = Map.groupBy(
     saved.flatMap(({ event }) =>
@@ -646,7 +652,9 @@ export function toMessages(
   });
   const latest = saved.findLast(isSummary);
   if (latest?.event.kind !== "summary") {
-    return ordered.flatMap((row, index) => messagesOf(row, index, ordered, names, shared));
+    return ordered.flatMap((row, index) =>
+      messagesOf(row, index, ordered, names, shared, onDevice),
+    );
   }
   const { position } = latest;
   const { text: summary, upTo } = latest.event.content;
@@ -664,7 +672,7 @@ export function toMessages(
     ...(kept === null ? [] : [user(NOTE + kept, position)]),
     ...(waiting.length > 0 ? [user(stillWaitingMessage(waiting), position)] : []),
     ...ordered.flatMap((row, index) =>
-      index > end ? messagesOf(row, index, ordered, names, shared) : [],
+      index > end ? messagesOf(row, index, ordered, names, shared, onDevice) : [],
     ),
   ];
 }

@@ -1185,8 +1185,8 @@ export const endpoints = {
   },
   /**
    * Ends a run that waits for the device of the thread, or paused there, and begins a new one on a model
-   * of the workspace, in the same Only me thread. The workspace pays from then on. Nothing else moves a
-   * thread off a device that has its model. Answers `changed_elsewhere` when the run is not the one that
+   * of the workspace, in the same Only me thread. The workspace pays from then on. Nothing else
+   * moves work that is not done off a device. Answers `changed_elsewhere` when the run is not the one that
    * the person saw, and refuses like `ask`. Repeating the request does it once.
    */
   continueOnCompany: {

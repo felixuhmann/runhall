@@ -272,9 +272,10 @@ const isForPerson = (reason: PauseReason) =>
 /**
  * Under the thread lock, check the model and both budgets without leaving this transaction, for work
  * that counts for `personId`. A thread without a model takes the one that comes along, and so does
- * one that paused for a `reason` that allows it or whose device no longer offers its model. From a
- * device that does, it goes only to another device, because the workspace would pay otherwise. One
- * that went on without a device can take one with its next message.
+ * one that paused for a `reason` that allows it or whose device no longer offers its model. Work that
+ * is not done goes from a device only to another one. `continueOnCompany` does the rest, because the
+ * workspace pays then. One that went on without a device can take one with its next message. Returns
+ * the name of the device that the thread leaves for a model of the workspace, if it does.
  */
 async function checkAllowed(
   runtime: Runtime,
@@ -283,7 +284,7 @@ async function checkAllowed(
   personId: string,
   model?: ThreadModel,
   { reason, isNext = false }: { reason: PauseReason | null; isNext?: boolean } = { reason: null },
-) {
+): Promise<string | null> {
   const { runs } = records;
   const thread = await runs.thread(conversationId);
   const current = thread?.model;
@@ -306,21 +307,24 @@ async function checkAllowed(
     }
   }
   if (current && modelKey(current) === modelKey(picked)) {
-    return;
+    return null;
   }
+  const leaves = isOnDevice(current) && !isOnDevice(picked);
   const isWithdrawn =
     isOnDevice(current) &&
     "refusal" in
       (await openPlace(runtime, { records, workspace }, current, { personId, privateTo }));
   const isBack = isNext && isOnDevice(picked) && (await runs.hasLeftDevice(conversationId));
-  const mayChange =
-    isBack || (mayChangeModel(reason) && (!isOnDevice(current) || isOnDevice(picked)));
-  if (current && !isWithdrawn && !mayChange) {
+  const mayChange = leaves
+    ? isNext && isWithdrawn
+    : isWithdrawn || isBack || mayChangeModel(reason);
+  if (current && !mayChange) {
     throw new Problem("changed_elsewhere");
   }
   if (!(await runs.pickModel(conversationId, picked))) {
     throw new Problem("model_removed");
   }
+  return leaves ? (thread?.device ?? null) : null;
 }
 
 export type HeldRun = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
@@ -376,17 +380,29 @@ async function deliver(
     await runs.setHandOffs(runId, 0);
     await runs.addMessage({ conversationId, runId }, { ...rest, text, by, for: null });
   } else if (text !== null) {
-    await checkAllowed(runtime, entry, conversationId, by, model, { reason: null, isNext: true });
+    const next = { conversationId, runId: randomUUID() };
+    const device = await checkAllowed(runtime, entry, conversationId, by, model, {
+      reason: null,
+      isNext: true,
+    });
+    if (device !== null) {
+      await leaveDevice(records, { conversationId, runId });
+    }
     const { number } = await agentFor(entry, agentId);
     const edge = await records.tasks.of(conversationId);
     await transition(records, conversationId, () =>
       runs.followUp(
         { userId: by, version: number },
-        { conversationId, runId: randomUUID() },
+        next,
         { ...rest, text },
         edge && !edge.endedAt ? run.requestId : undefined,
       ),
     );
+    if (device !== null && model && !isOnDevice(model)) {
+      const from = { runId, claim: run.claim };
+      const content = { id: randomUUID(), by, from, device, picked: model };
+      await runs.append(next, { kind: "company", content });
+    }
   }
 }
 
@@ -434,10 +450,13 @@ export async function say(
       }
       return describe(records, conversationId);
     }
-    // The browser may not know that its message arrived before the pause, and wants to continue.
+    // The browser may not know that its message arrived before the pause, and wants to continue. Only
+    // Continue does that once a plan or key failed, because the next request may cost its person money.
+    const isPlan = typeof run.reason === "object" && run.reason?.kind === "plan_failed";
     const isContinue =
       !said ||
-      (said.kind === "message" &&
+      (!isPlan &&
+        said.kind === "message" &&
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (!said && skills.length > 0) {

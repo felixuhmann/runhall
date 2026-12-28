@@ -33,9 +33,9 @@ interface Computer {
   /** The exit code. */
   ended: Promise<unknown>;
   devices: () => Promise<Array<string>>;
-  /** It loses its power, and later starts its runner again. */
+  /** It loses its power, and later starts its runner again, a scripted one perhaps with another model. */
   away: () => Promise<void>;
-  back: () => Promise<void>;
+  back: (model?: string) => Promise<void>;
   /** The folder of the runner. */
   data: string;
 }
@@ -104,13 +104,13 @@ const test = base.extend<{ connect: Connect }>({
       await expect.poll(() => said, { timeout: 60_000 }).toMatch(/Code\s+\S+/u);
       const [, link = "", code = ""] = /Open\s+(\S+)\s+Code\s+(\S+)/u.exec(said) ?? [];
       const devices = () => readdir(resolve(data, "devices"));
-      const back = async () => {
+      const back = async (model = args.at(-1) ?? "") => {
         const [id = ""] = await devices();
         const folder = resolve(data, "devices", id);
         // The scripted runner is a file of this repository, and the other the program in its folder.
         const isScripted = program === "node";
         const file = isScripted ? (args[0] ?? "") : resolve(folder, "runhall.mjs");
-        start("node", [file, "run", folder, ...(isScripted ? args.slice(2) : [])]);
+        start("node", [file, "run", folder, ...(isScripted ? [...args.slice(2, -1), model] : [])]);
       };
       return { link, code, said: () => said, ended, devices, data, away, back };
     });
@@ -384,6 +384,90 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await send(page, "Back home");
   await expect(waiting(page)).toBeVisible();
   await computer.back();
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
+});
+
+test("what someone allows while the computer is away says when it happens", async ({
+  browser,
+  connect,
+}) => {
+  const write: Script[number]["calls"] = [
+    ["Write", { file_path: "offer.txt", content: "Nine euros" }],
+  ];
+  const report = { title: "Report", body: "Costs fell.", readers: "everyone" };
+  const { page, workspace, agentId, computer, ask } = await withComputer(
+    { browser, connect },
+    commandIn,
+    [
+      { calls: [...write, ["mcp__runhall__write_page", report]] },
+      { text: "Both wait for you." },
+      { calls: write },
+      { text: "Both are done." },
+    ],
+  );
+  await callApi(
+    page,
+    endpoints.setAgentTool,
+    { workspaceId: workspaceIn(workspace), agentId, tool: "write_page" },
+    { rule: "ask", base: "on" },
+  );
+  await ask("Write the offer and a report", "Sonnet");
+  await expect(page.getByText("Both wait for you.")).toBeVisible();
+  await computer.away();
+  const [onMac, inRunhall] = [
+    page.getByRole("group", { name: /Write offer\.txt/u }),
+    page.getByRole("group", { name: /Report/u }),
+  ];
+  const later = "It happens when Studio is back.";
+  for (const card of [onMac, inRunhall]) {
+    await card.getByRole("button", { name: "Allow once" }).click();
+    await expect(card).toContainText(later);
+  }
+  await expect(waiting(page)).toBeVisible();
+  for (const card of [onMac, inRunhall]) {
+    await expect(card).toContainText(later);
+    await expect(card).not.toContainText("Doing it now");
+  }
+  await fits(page);
+
+  await computer.back();
+  await expect(page.getByText("Both are done.")).toBeVisible();
+  for (const card of [onMac, inRunhall]) {
+    await expect(card).toContainText("Done.");
+    await expect(card).not.toContainText(later);
+  }
+});
+
+test("work whose computer has its model no more moves to the workspace only in the dialog", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2"),
+  );
+  const main = page.getByRole("main");
+  await ask("Look it up", "steps-2");
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
+  await pickModel(page, workspace, "steps-0");
+  await computer.away();
+  await send(page, "Look again");
+  await expect(waiting(page)).toBeVisible();
+  await computer.back("steps-1");
+  await expect(main.getByText(/^Paused\. The model of this thread was removed\./u)).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await expect(page.getByRole("option", { name: "steps-1" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "steps-0" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option", { name: "steps-1" })).toHaveCount(0);
+  await fits(page);
+  await main.getByRole("button", { name: "Continue on company server" }).click();
+  const dialog = page.getByRole("dialog", { name: "Continue on company server" });
+  await dialog.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "steps-0" }).click();
+  await dialog.getByRole("button", { name: "Continue on company server" }).click();
+  await expect(main.getByText("You continued on the company server with steps-0.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
 });
 

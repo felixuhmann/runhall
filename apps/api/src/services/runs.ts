@@ -311,6 +311,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     messagesWithin(rows, last.names, thread.shared, {
       contextWindow,
       threadId: canReadOn ? claim.conversationId : null,
+      onDevice,
     });
   const history = inOrder(kept);
   // Whoever writes next in a shared thread gets the summary too.

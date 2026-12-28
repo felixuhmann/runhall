@@ -133,12 +133,13 @@ export function deviceTurns({
   /**
    * Gives the run back until the device reports again, together with what `finish` saves. The device is
    * locked first, so that a report comes either before this, which is then `back`, or after it and wakes
-   * the run. `lost` when the run was stopped or another worker has it.
+   * the run. `refused` when the plan or key failed meanwhile, because then the run has to pause and no
+   * report may wake it. `lost` when the run was stopped or another worker has it.
    */
   const letGo = (
     deviceId: string,
     finish: (records: WorkspaceRecords) => Promise<void> = async () => undefined,
-  ): Promise<"waits" | "back" | "lost"> =>
+  ): Promise<"waits" | "back" | "refused" | "lost"> =>
     enterAs(database, workspaceId, reader, async ({ records }) => {
       if (personId === null) {
         throw new Error("A shared thread has no device");
@@ -158,6 +159,9 @@ export function deviceTurns({
       if (news?.part) {
         // It came back for a moment.
         return "back";
+      }
+      if (refusal) {
+        return "refused";
       }
       await finish(records);
       await records.actingAs(personId, () => turns.end(claim));
@@ -510,14 +514,25 @@ export function deviceTurns({
       return isTold;
     },
 
-    /** Nothing is left to read. In the transaction that pauses the run, or once it is over. */
+    /**
+     * Nothing is left to read. In the transaction that pauses the run, or once this worker is done with
+     * it. Another one that took it since still has to read what the turn had said.
+     */
     end: async (records?: WorkspaceRecords) => {
       turn = null;
-      if (personId !== null) {
-        await (records
-          ? records.actingAs(personId, () => records.turns.end(claim))
-          : asPerson((turns) => turns.end(claim)));
+      if (personId === null) {
+        return;
       }
+      const remove = (inside: WorkspaceRecords) =>
+        inside.actingAs(personId, () => inside.turns.end(claim));
+      await (records
+        ? remove(records)
+        : enterAs(database, workspaceId, reader, async (entry) => {
+            const run = await entry.records.runs.hold(claim.conversationId);
+            if (run?.id !== claim.runId || run.claim === claim.claim) {
+              await remove(entry.records);
+            }
+          }));
     },
   };
 }

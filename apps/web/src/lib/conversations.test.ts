@@ -546,6 +546,29 @@ describe("the messages of a conversation", () => {
     ]);
   });
 
+  it("shows that a question left the computer below it, and the work before keeps its end", () => {
+    const next = { ...question, position: 3, text: "And now?" };
+    const company = {
+      position: 4,
+      kind: "company" as const,
+      runId: second.id,
+      by: mira,
+      device: "Mira's MacBook",
+      model: "large",
+    };
+    const turns = turnsOf({
+      ...conversation([question, step(2, { text: "Done." }), next, company]),
+      earlier: [{ ...first, status: "stopped" }],
+      run: second,
+    });
+    expect(turns.map((turn) => interruptionOf(turn)?.title)).toEqual(["Stopped", undefined]);
+    expect(messagesOf(turns).slice(2)).toMatchObject([
+      { role: "user", text: "And now?" },
+      { role: "user", text: "", company: "large" },
+      { role: "assistant", ending: { run: second } },
+    ]);
+  });
+
   it("gives every message its own ID, which stays when more happens", () => {
     const ids = messages([question, before, added]).map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);

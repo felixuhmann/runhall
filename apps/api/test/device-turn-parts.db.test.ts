@@ -7,6 +7,7 @@ import { bareDesk, bareDevice, listen, stepOf, untilWaits } from "./devices.ts";
 import {
   db,
   found,
+  jobsOf,
   join,
   outcome,
   person,
@@ -350,7 +351,11 @@ describe.concurrent("what ends a turn", () => {
     );
     tell(2, stepOf("", page("a", "Late")));
     await expect(line.next("stop")).resolves.toMatchObject({ turnId });
-    await vi.waitFor(async () => expect(await turnsOf(workspaceId)).toEqual([]));
+    await vi.waitFor(async () => {
+      expect((await jobsOf(target)).map(({ state }) => state)).toEqual(["completed"]);
+    });
+    // The other one still has to read what the turn had said, and ends it then.
+    expect(await turnsOf(workspaceId)).toMatchObject([{ id: turnId }]);
     expect(await stepsOf(target)).toEqual([]);
     expect(await written(workspaceId)).toEqual([]);
   });
