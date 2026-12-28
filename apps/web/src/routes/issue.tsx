@@ -43,7 +43,15 @@ import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { CommentDrafts } from "@/lib/comments";
-import { issuePath, issuesPath, placeIn, titleOf, viewOf } from "@/lib/issues";
+import {
+  arrangementOf,
+  issuePath,
+  issuesPath,
+  placeIn,
+  startIn,
+  titleOf,
+  viewOf,
+} from "@/lib/issues";
 import type { IssueAddress, IssueStart } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { projectsPath } from "@/lib/projects";
@@ -264,7 +272,7 @@ function Actions({
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
   const { edit } = useEdits();
   const add = () => {
-    setStart(list.startIn());
+    setStart(startIn(arrangementOf(address).filters, me.user.id, list.members));
   };
   const go = (to: number | undefined) => {
     if (to !== undefined) {

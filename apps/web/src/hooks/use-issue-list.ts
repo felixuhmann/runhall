@@ -10,7 +10,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useShell } from "@/hooks/use-shell";
-import { arrangementOf, issuePath, lookerAt, startIn, useIssueAddress } from "@/lib/issues";
+import { arrangementOf, issuePath, lookerAt, useIssueAddress } from "@/lib/issues";
 import { agentsQuery, issuesQuery, peopleQuery } from "@/lib/queries";
 import { tiesIn } from "@/lib/relations";
 
@@ -73,14 +73,6 @@ export function useIssueList() {
     names,
     ties,
     pathOf,
-    /** What an issue begins with that is added here, or in one of the groups. */
-    startIn: (group?: string) =>
-      startIn(
-        arrangementOf(address).filters,
-        me.user.id,
-        members,
-        group === undefined ? undefined : { group: address.group, key: group },
-      ),
   };
 }
 export type ShownIssues = ReturnType<typeof useIssueList>;

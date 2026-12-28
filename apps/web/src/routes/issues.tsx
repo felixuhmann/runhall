@@ -35,7 +35,16 @@ import { useFocusedIssue } from "@/hooks/use-focused-issue";
 import { useIssueList } from "@/hooks/use-issue-list";
 import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
-import { hasFilter, issuesPath, moveIssue, titleOf, viewName, withoutFilters } from "@/lib/issues";
+import {
+  arrangementOf,
+  hasFilter,
+  issuesPath,
+  moveIssue,
+  startIn,
+  titleOf,
+  viewName,
+  withoutFilters,
+} from "@/lib/issues";
 import type { IssueStart } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { trashedIssuesQuery } from "@/lib/queries";
@@ -191,7 +200,14 @@ export function IssueView({
     return selection.length > 0 ? selection : issue ? [issue] : [];
   };
   const add = (group?: string) => {
-    setStart(list.startIn(group));
+    setStart(
+      startIn(
+        arrangementOf(address).filters,
+        me.user.id,
+        members,
+        group === undefined ? undefined : { group: address.group, key: group },
+      ),
+    );
   };
   const clear = () => {
     setChosen(new Set());

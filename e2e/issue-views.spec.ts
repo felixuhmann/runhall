@@ -362,7 +362,19 @@ test("on a phone and by keyboard a view is saved, changed and deleted", async ({
   await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
   await dialog(page).getByRole("button", { name: "Save view" }).click();
   await page.getByLabel("Name").fill("Active again");
-  await page.keyboard.press("Enter");
+  // As low as with the keyboard of the phone open. It stays there until the answer comes.
+  await page.setViewportSize({ width: 390, height: 220 });
+  const saving = await delayAnswer(page, "POST", "**/views");
+  await page.getByLabel("Name").hover();
+  await page.mouse.wheel(0, 3000);
+  const cancel = page.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await page.getByLabel("Name").press("Enter");
+  await saving.arrived;
+  await page.keyboard.press("Escape");
+  await expect(cancel).toBeDisabled();
+  await expect(page.getByLabel("Name")).toHaveValue("Active again");
+  saving.release();
   await expect(heading(page, "Active again")).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
 });
