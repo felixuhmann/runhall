@@ -367,7 +367,12 @@ function IssueItem({ item }: { item: IssueNewsItem }) {
           <span className="font-medium">{describeIssueItem(item)}</span>{" "}
           <span className="text-xs text-muted-foreground">· {formatAgo(item.at)}</span>
         </p>
-        {item.kind === "comment" ? <Markdown workspaceId={workspace.id} text={item.text} /> : null}
+        {item.kind === "comment" ? (
+          // A few lines, and all of it once the keyboard reaches a link, which could be a hidden one.
+          <div className="line-clamp-6 max-h-44 mask-b-from-38 mask-b-to-44 has-focus-visible:line-clamp-none has-focus-visible:max-h-none has-focus-visible:mask-none">
+            <Markdown workspaceId={workspace.id} text={item.text} />
+          </div>
+        ) : null}
       </div>
     </li>
   );
