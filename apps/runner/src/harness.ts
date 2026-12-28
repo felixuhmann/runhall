@@ -22,6 +22,11 @@ export interface TurnIO {
   ask: (asks: Omit<Part<"asks">, "kind">) => Promise<Verdict>;
   /** Says what became of a call of its own. */
   did: (did: Did) => void;
+  /**
+   * Says that the plan or key does not work any more, while the answer under way and its calls still
+   * end. The harness then asks its model nothing more, and fails with the same once they have.
+   */
+  refused: (refusal: Pick<Part<"refused">, "reason" | "resetsAt">) => void;
   /** Aborts when nobody waits for the turn any more. */
   signal: AbortSignal;
 }

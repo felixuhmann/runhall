@@ -1,3 +1,4 @@
+import type { PlanFailure } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
 import {
@@ -55,6 +56,34 @@ it("names the provider whose budget is used up", () => {
   expect(explain(refused)).toBe(text);
   const reason = { kind: "budget_used_up", provider: "Hosted" } as const;
   expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
+});
+
+const refusedBy = (because: PlanFailure, resetsAt: string | null = null) =>
+  pauseText({
+    kind: "plan_failed",
+    because,
+    harness: "claude",
+    device: "Mira's MacBook",
+    resetsAt,
+  });
+
+it("says why a plan does not work, and what to do about it", () => {
+  const at = "2026-12-29T13:00:00.000Z";
+  // In the time zone of whoever reads it.
+  const reset = /29 Dec at \d\d:00 \S+\./u;
+  expect(refusedBy("signed_out")).toBe(
+    "Claude Code is signed out on Mira's MacBook. Sign in there, then press Continue.",
+  );
+  expect(refusedBy("limit", at)).toMatch(/^Your Claude plan is used up\. It resets on 29 Dec/u);
+  expect(refusedBy("limit", at)).toMatch(reset);
+  expect(refusedBy("limit")).toContain("Claude did not say when it resets.");
+  expect(refusedBy("extra_usage")).toBe(
+    "The last request may have cost money, and another try may cost again. Turn extra usage off or wait until your plan resets.",
+  );
+  expect(refusedBy("extra_usage", at)).toMatch(reset);
+  expect(refusedBy("third_party")).toBe(
+    "Anthropic says third-party apps now draw from your extra usage. Runhall stopped here.",
+  );
 });
 
 it("names the person whose budget is used up, and whom to ask", () => {

@@ -6,7 +6,7 @@ import { MAC_TOOL } from "../domain/mac.ts";
 import { openCalls, readEvent, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
-import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
+import type { Draft, Reason, RunEvent, Step, Summary, Waited } from "../domain/run.ts";
 import { noteRecords } from "./note-records.ts";
 import type { NoteKey } from "./note-records.ts";
 import { modelColumns, threadModel, unlessModelRemoved } from "./picked-model.ts";
@@ -14,7 +14,7 @@ import type { ThreadModel } from "./picked-model.ts";
 import type { LookBack, Queue } from "./queue.ts";
 import type { skillRecords } from "./skill-records.ts";
 import { storable, storableText } from "./storable.ts";
-import { threadRecords } from "./thread-records.ts";
+import { threadRecords, WAITS_FOR_DEVICE } from "./thread-records.ts";
 
 export interface RunKey {
   conversationId: string;
@@ -77,7 +77,10 @@ const readable = (
 type RunStatus = Prisma.RunModel["status"];
 
 /** What people add to a thread, which wakes it for everyone. An agent can write the same. */
-const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued"]);
+const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued", "company"]);
+
+const isWaiting = ({ status }: { status: RunStatus }, jobId: string | null) =>
+  status === "queued" && jobId === null;
 
 /** What goes on, or could be continued. */
 export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
@@ -221,10 +224,13 @@ export function runRecords(
         requestId: string;
         handOffs: number;
         forId: string;
+        agentVersion: number;
+        waitsForDevice: boolean;
         awaited: Draft["command"];
       }>
     >`
-      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId", "draft"->'command' AS "awaited" FROM "run"
+      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId",
+        "agent_version" AS "agentVersion", ${WAITS_FOR_DEVICE} AS "waitsForDevice", "draft"->'command' AS "awaited" FROM "run" r
       WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
       ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
       FOR UPDATE`;
@@ -625,7 +631,10 @@ export function runRecords(
       return created !== null;
     },
 
-    /** `model` is null once it was removed, and `privateTo` for a shared thread. */
+    /**
+     * `model` is null once it was removed, and `privateTo` for a shared thread. Only its person sees the
+     * name of `device`, and none of their agents does.
+     */
     thread: async (conversationId: string) => {
       const [found] = await tx.$queryRaw<
         Array<{
@@ -633,6 +642,8 @@ export function runRecords(
           deviceId: string | null;
           harness: string | null;
           model: string | null;
+          /** The name of the device. */
+          device: string | null;
           privateTo: string | null;
           /** The issue that the thread is the work on, unless that is in Trash. */
           issueNumber: number | null;
@@ -640,19 +651,20 @@ export function runRecords(
         }>
       >`
         SELECT c."connection_id" AS "connectionId", c."device_id" AS "deviceId", c."harness", c."model",
-          c."private_to" AS "privateTo", i."number" AS "issueNumber",
+          d."name" AS "device", c."private_to" AS "privateTo", i."number" AS "issueNumber",
           json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") AS "agent"
         FROM "conversation" c
         JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        LEFT JOIN "device" d ON d."workspace_id" = c."workspace_id" AND d."id" = c."device_id"
         LEFT JOIN "issue" i ON i."workspace_id" = c."workspace_id" AND i."number" = c."issue_number"
           AND i."trashed_at" IS NULL
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
       if (!found) {
         return null;
       }
-      const { privateTo, issueNumber, agent } = found;
+      const { device, privateTo, issueNumber, agent } = found;
       const shared = privateTo === null;
-      return { model: threadModel(found), shared, privateTo, issueNumber, agent };
+      return { model: threadModel(found), device, shared, privateTo, issueNumber, agent };
     },
 
     /** Only the first worker with a live claim can choose the tools of this run. */
@@ -800,23 +812,39 @@ export function runRecords(
     },
 
     /** The runs of a conversation, oldest first. */
-    list: (conversationId: string) =>
-      tx.run.findMany({
+    list: async (conversationId: string) => {
+      const rows = await tx.run.findMany({
         where: { workspaceId, conversationId },
-        select: { id: true, status: true, reason: true, draft: true, cutOff: true },
+        select: {
+          id: true,
+          status: true,
+          reason: true,
+          draft: true,
+          cutOff: true,
+          claim: true,
+          jobId: true,
+        },
         orderBy: { createdAt: "asc" },
-      }),
+      });
+      return rows.map(({ jobId, ...run }) => ({ ...run, waitsForDevice: isWaiting(run, jobId) }));
+    },
 
     /** Where a thread stands, without what it says. Null when it is not there for the reader. */
-    latest: (conversationId: string) =>
-      tx.event.findFirst({
+    latest: async (conversationId: string) => {
+      const last = await tx.event.findFirst({
         where: { workspaceId, conversationId },
         orderBy: { position: "desc" },
         select: {
           position: true,
-          run: { select: { id: true, status: true, reason: true, handOffs: true } },
+          run: { select: { id: true, status: true, reason: true, handOffs: true, jobId: true } },
         },
-      }),
+      });
+      if (!last) {
+        return null;
+      }
+      const { jobId, ...run } = last.run;
+      return { ...last, run: { ...run, waitsForDevice: isWaiting(run, jobId) } };
+    },
 
     /** Only a request gets what was said about a note, and names the person it works for. */
     events: async (
@@ -1079,6 +1107,72 @@ export function runRecords(
       await threads.wake(claim.conversationId);
       return "paused";
     },
+
+    /**
+     * Gives the run back until the device of its thread reports: `queued`, but without a job. Needs
+     * `lockReady`. Nobody hears of it, because no person has to do anything. Returns false when the run
+     * was stopped or taken by another worker.
+     */
+    waitForDevice: async (claim: Claim, waited: Waited) => {
+      const { count } = await tx.run.updateMany({
+        where: held(claim),
+        data: { status: "queued", jobId: null, draft: Prisma.DbNull },
+      });
+      if (count === 1) {
+        await append(claim, { kind: "waited", content: waited });
+      }
+      return count === 1;
+    },
+
+    /**
+     * Gives each run that waits for this device a job. Needs the lock on the device, so that no other run
+     * begins to wait meanwhile. One in a thread that its person cannot open now waits for a later report.
+     */
+    wakeWaiting: async (deviceId: string) => {
+      const woken = await tx.$queryRaw<
+        Array<RunKey & { claim: number; jobId: string; group: string | null }>
+      >`
+        WITH waiting AS (
+          SELECT r."id" FROM "run" r
+          JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+          WHERE r."workspace_id" = ${workspaceId}::uuid AND c."device_id" = ${deviceId}::uuid
+            AND ${WAITS_FOR_DEVICE}
+          ORDER BY r."conversation_id" FOR UPDATE OF r
+        )
+        UPDATE "run" r SET "job_id" = gen_random_uuid() FROM waiting
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = waiting."id"
+        RETURNING r."id" AS "runId", r."conversation_id" AS "conversationId", r."claim", r."job_id" AS "jobId", (
+          SELECT r."request_id" FROM "task" t WHERE t."workspace_id" = r."workspace_id"
+            AND t."conversation_id" = r."conversation_id" AND t."ended_at" IS NULL
+        ) AS "group"`;
+      for (const { jobId, group, ...run } of woken) {
+        await queue.add(tx, { workspaceId, ...run }, jobId, group ?? undefined);
+      }
+    },
+
+    /**
+     * Ends a run that a new one takes over from. Needs `hold`. What it did and used stays, and no job
+     * that was on its way can take it.
+     */
+    retire: (runId: string) =>
+      tx.run.updateMany({
+        where: { workspaceId, id: runId },
+        data: { status: "stopped", jobId: null, reason: Prisma.DbNull, draft: Prisma.DbNull },
+      }),
+
+    /** The threads whose run waits for this device, as far as whoever acts can see them. */
+    waitingOn: async (deviceId: string) => {
+      const threads = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT c."id" FROM "conversation" c
+        JOIN "run" r ON r."workspace_id" = c."workspace_id" AND r."conversation_id" = c."id"
+        WHERE c."workspace_id" = ${workspaceId}::uuid AND c."device_id" = ${deviceId}::uuid
+          AND ${WAITS_FOR_DEVICE}`;
+      return threads.map(({ id }) => id);
+    },
+
+    /** Whether its person went on without a device in this thread. */
+    hasLeftDevice: async (conversationId: string) =>
+      (await tx.event.count({ where: { workspaceId, conversationId, kind: "company" } })) > 0,
 
     /** A paused run stays, because someone can still continue it, unless `from` names it too. */
     stop: async (

@@ -85,6 +85,7 @@ async function desk(
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
       did: (did) => said.push({ kind: "did", ...did }),
+      refused: (refusal) => said.push({ kind: "refused", ...refusal, isOver: false }),
       result: (callId) => Promise.race([found(callId), untilStop()]),
       ask: async (asks) => {
         said.push({ kind: "asks", ...asks });
@@ -662,16 +663,28 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
         finished,
       });
       const { said, outcome } = turn();
-      expect(await outcome).toEqual({ kind: "refused", reason: "extra_usage", resetsAt });
+      expect(await outcome).toEqual({
+        kind: "refused",
+        reason: "extra_usage",
+        resetsAt,
+        isOver: true,
+      });
       expect(api.asked).toHaveLength(1);
-      expect(said.filter((it) => it.kind === "did")).toHaveLength(ran);
+      // Runhall hears of it before the calls of this answer have ended.
+      const told = said.filter(({ kind }) => kind === "refused" || kind === "did");
+      expect(told.map(({ kind }) => kind)).toEqual(["refused", ...Array<string>(ran).fill("did")]);
     },
   );
 
   it("stops after the first answer that cost more than the plan", async () => {
     const { turn, api } = await desk(() => ({ text: "Paid", headers: paid }), { settings: plan });
     const { steps, outcome } = turn();
-    expect(await outcome).toEqual({ kind: "refused", reason: "extra_usage", resetsAt });
+    expect(await outcome).toEqual({
+      kind: "refused",
+      reason: "extra_usage",
+      resetsAt,
+      isOver: true,
+    });
     expect(steps()).toMatchObject([{ text: "Paid", isLast: false, session: null }]);
     expect(api.asked).toHaveLength(1);
   });

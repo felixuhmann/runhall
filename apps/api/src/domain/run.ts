@@ -6,6 +6,7 @@ import {
   macCall,
   modelKey,
   pauseReason,
+  pickedModel,
   threadFile,
   undoneLesson,
 } from "@company/shared";
@@ -163,6 +164,28 @@ const runEvent = z.discriminatedUnion("kind", [
     }),
   }),
   /**
+   * The run waits for its device from here on. `hasStarted` says that the device had begun to work on
+   * something that no step says. It may have cost something, so it counts like a lost worker.
+   */
+  z.object({
+    kind: z.literal("waited"),
+    content: z.object({ deviceId: z.uuid(), hasStarted: z.boolean() }),
+  }),
+  /**
+   * Begins a run on a model of the workspace, which goes on with the work of the run `from` on `device`.
+   * That is its name, because it can be gone later.
+   */
+  z.object({
+    kind: z.literal("company"),
+    content: z.object({
+      id: z.string(),
+      by: z.uuid(),
+      from: z.object({ runId: z.uuid(), claim }),
+      device: z.string(),
+      picked: pickedModel,
+    }),
+  }),
+  /**
    * A message of a private thread that its person shared as this one. It is history and began nothing
    * here. `at` is when it was written there.
    */
@@ -184,6 +207,8 @@ type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }
 export type Step = ContentOf<"step">;
 export type Summary = ContentOf<"summary">;
 export type Copied = ContentOf<"copied">;
+export type Waited = ContentOf<"waited">;
+export type Company = ContentOf<"company">;
 export interface Saved {
   position: number;
   event: RunEvent;
@@ -214,7 +239,7 @@ function asLearned(saved: Array<Saved>): Array<Saved> {
       const { seen } = row.event.content;
       ordered.push(...unseen.filter(({ position }) => position <= seen), row);
       unseen = unseen.filter(({ position }) => position > seen);
-    } else if (!["summary", "result", "learned", "sent"].includes(row.event.kind)) {
+    } else if (!["summary", "result", "learned", "sent", "waited"].includes(row.event.kind)) {
       unseen.push(row);
     }
   }
@@ -349,11 +374,31 @@ export function reasonToPause(
   if (repeatsOf(asLearned(own)) >= REPEATS.pause) {
     return "repeated_call";
   }
-  const before = own.flatMap(({ event: { content } }) =>
-    "claim" in content ? [content.claim] : [],
-  );
-  return current - (before.at(-1) ?? 0) > CLAIM_LIMIT ? "worker_lost" : null;
+  const at = own.findLastIndex(({ event }) => "claim" in event.content);
+  const last = own[at]?.event.content;
+  const waits = own
+    .slice(at + 1)
+    .flatMap(({ event }) => (event.kind === "waited" ? [event.content] : []));
+  // Nothing was lost where the device was away before it began.
+  const lost =
+    current -
+    (last && "claim" in last ? last.claim : 0) -
+    waits.filter(({ hasStarted }) => !hasStarted).length;
+  if (lost <= CLAIM_LIMIT) {
+    return null;
+  }
+  return waits.at(-1)?.hasStarted ? "device_lost" : "worker_lost";
 }
+
+/** Whether something happened on the computer of the person. */
+export const hasMacCalls = (saved: Array<Saved>): boolean =>
+  saved.some(
+    ({ event }) =>
+      event.kind === "step" &&
+      partsOf(event.content.messages).some(
+        (part) => part.type === "tool-call" && part.toolName === MAC,
+      ),
+  );
 
 /** Whether a call of the last step has a card that is still open. */
 export function isWaitingForPerson(own: Array<Saved>): boolean {
@@ -364,6 +409,9 @@ export function isWaitingForPerson(own: Array<Saved>): boolean {
 export const NOTE = "Note from Runhall, not from the person: ";
 const REPEATED = `${NOTE}You made the same tool call with the same input ${REPEATS.tell} times in a row. Its result will not change. Try something else, or answer from what you have.`;
 export const LAST_STEP = `${NOTE}This is the last step for now, and it has no tools. Answer from what you have, and say what is still open.`;
+
+const companyMessage = ({ device }: Company) =>
+  `${NOTE}The person goes on with you, because ${device} cannot work now. Do what is left of their request. Do not repeat a call that is done. Where nobody knows what came of one, look for its effect or tell the person. Say what still needs their computer.`;
 
 const user = (content: string, position: number): Placed => ({ role: "user", content, position });
 
@@ -512,6 +560,12 @@ function messagesOf(
   if (event.kind === "closed") {
     return [{ ...user(closedMessage(event.content), position), isReport: true }];
   }
+  if (event.kind === "waited") {
+    return [];
+  }
+  if (event.kind === "company") {
+    return [{ ...user(companyMessage(event.content), position), isReport: true }];
+  }
   if (event.kind === "stopped") {
     const { text, command } = event.content;
     return [
@@ -629,28 +683,44 @@ export const tokensOf = ({ tokens: { input, output } }: Pick<Step, "tokens">) =>
 export const hasNewSummary = (saved: Array<Saved>) =>
   saved.findLastIndex(isSummary) > saved.findLastIndex(isStep);
 
+type OfRun = Saved & { runId: string };
+
+/** What the harness of the session does not know, or what broke off its work. */
+const ENDS_SESSION = new Set<RunEvent["kind"]>([
+  "summary",
+  "stopped",
+  "waited",
+  "continued",
+  "company",
+]);
+
 /**
  * The session of a harness that ended with the last answer, for a turn of the same model on the same
  * device. After anything else that the harness does not know, a new one gets the whole thread. So it
- * does when the note about the person is another one, because the session still has the old one.
+ * does when work after that answer was lost or failed, because the session can have a part of it, and
+ * when the note about the person is another one, because the session still has the old one.
  */
 export function sessionOf(
-  saved: Array<Saved>,
+  saved: Array<OfRun>,
+  { runId, claim: current }: { runId: string; claim: number },
   model: ThreadModel,
   note: number | null,
 ): string | null {
-  const last = saved.findLast(({ event: { kind } }) =>
-    ["step", "summary", "stopped"].includes(kind),
-  )?.event;
-  return last?.kind === "step" &&
-    "session" in last.content &&
-    last.content.note === note &&
-    modelKey(last.content) === modelKey(model)
-    ? last.content.session
+  const index = saved.findLastIndex(isStep);
+  const step = saved[index];
+  if (step?.event.kind !== "step" || !("session" in step.event.content)) {
+    return null;
+  }
+  const { content } = step.event;
+  const isNext = current === (step.runId === runId ? content.claim : 1);
+  // A run in between ended without an answer.
+  const isBroken = saved
+    .slice(index + 1)
+    .some((row) => ENDS_SESSION.has(row.event.kind) || ![runId, step.runId].includes(row.runId));
+  return isNext && !isBroken && content.note === note && modelKey(content) === modelKey(model)
+    ? content.session
     : null;
 }
-
-type OfRun = Saved & { runId: string };
 
 const stepMessages = (rows: Array<Saved>) =>
   rows.flatMap(({ event }) => (event.kind === "step" ? event.content.messages : []));
@@ -755,7 +825,17 @@ export function toScreen({
     }
     case "sent":
     case "closed":
+    case "waited":
       return null;
+    case "company":
+      return {
+        position,
+        kind,
+        runId,
+        by: content.by,
+        device: content.device,
+        model: content.picked.model,
+      };
     case "decided":
       return { position, kind, runId, requestId: content.requestId };
     case "results":
@@ -879,6 +959,8 @@ export function wordsIn({ kind, content }: RunEvent): string {
     case "summary":
     case "learned":
     case "undone":
+    case "waited":
+    case "company":
       return "";
   }
 }

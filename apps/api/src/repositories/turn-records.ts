@@ -1,12 +1,13 @@
+import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
-import { readPart } from "../domain/turn.ts";
+import { PATIENCE_SECONDS, readPart } from "../domain/turn.ts";
 import type { Begin, Part, Refusal, Result } from "../domain/turn.ts";
 import type { Claim } from "./run-records.ts";
 import { storable } from "./storable.ts";
 
-/** How long a turn waits for a computer that it does not hear from. */
-const LOST_AFTER_SECONDS = 60;
+/** How long a turn waits for a computer that it does not hear from, and for its first part. */
+const PATIENCE = Prisma.sql`make_interval(secs => ${PATIENCE_SECONDS}::int)`;
 
 export interface DownPart {
   number: number;
@@ -40,9 +41,9 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       { runId, claim }: Claim,
       { id, deviceId, begin }: { id: string; deviceId: string; begin: Begin },
     ): Promise<Refusal | null> => {
-      const last = (await left(runId)).at(-1);
-      if (last?.kind === "refused") {
-        return last;
+      const refusal = (await left(runId)).findLast((part) => part.kind === "refused");
+      if (refusal) {
+        return refusal;
       }
       await tx.turn.deleteMany({ where: { workspaceId, runId } });
       await tx.turn.createMany({
@@ -70,21 +71,25 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * The part with this number, or what the device has written of it so far. `isLost` says that
-     * nothing more can be expected, also because the device came back without the model before the
-     * turn began. Null when the turn is gone.
+     * The part with this number, or what the device has written of it so far. `isAway` says that
+     * nobody heard from the device for a minute, or that it cannot take the turn now. `isLost` says that
+     * nothing more can be expected although it is there, also because it came back without the model
+     * before the turn began. Null when the turn is gone.
      */
     news: async (turnId: string, number: number) => {
-      const [turn] = await tx.$queryRaw<Array<{ part: unknown; draft: unknown; isLost: boolean }>>`
+      const [turn] = await tx.$queryRaw<
+        Array<{ part: unknown; draft: unknown; isAway: boolean; isLost: boolean }>
+      >`
         SELECT p."content" AS "part", t."draft",
-          coalesce(d."seen_at", t."created_at") < now() - make_interval(secs => ${LOST_AFTER_SECONDS}::int)
-          OR ((t."created_at" < now() - make_interval(secs => ${LOST_AFTER_SECONDS}::int) OR (
-            d."reported_by" = d."connection" AND NOT offers_model(d."harnesses", t."begin")
-          )) AND NOT EXISTS (
-            SELECT 1 FROM "turn_part" any_part WHERE any_part."workspace_id" = t."workspace_id"
-              AND any_part."turn_id" = t."id" AND any_part."direction" = 'up')) AS "isLost"
+          coalesce(d."seen_at", t."created_at") < now() - ${PATIENCE}
+            OR (NOT begun."isBegun" AND t."created_at" < now() - ${PATIENCE} AND NOT is_ready(d)) AS "isAway",
+          NOT begun."isBegun" AND (t."created_at" < now() - ${PATIENCE}
+            OR (is_ready(d) AND NOT offers_model(d."harnesses", t."begin"))) AS "isLost"
         FROM "turn" t
         JOIN "device" d ON d."workspace_id" = t."workspace_id" AND d."id" = t."device_id"
+        CROSS JOIN LATERAL (SELECT EXISTS (
+          SELECT 1 FROM "turn_part" any_part WHERE any_part."workspace_id" = t."workspace_id"
+            AND any_part."turn_id" = t."id" AND any_part."direction" = 'up') AS "isBegun") begun
         LEFT JOIN "turn_part" p ON p."workspace_id" = t."workspace_id" AND p."turn_id" = t."id"
           AND p."direction" = 'up' AND p."number" = ${number}::int
         WHERE t."workspace_id" = ${workspaceId}::uuid AND t."id" = ${turnId}::uuid`;
@@ -95,6 +100,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       return {
         part: readPart(turn.part),
         text: written?.number === number ? written.text : "",
+        isAway: turn.isAway,
         isLost: turn.isLost,
       };
     },

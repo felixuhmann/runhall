@@ -79,6 +79,7 @@ import {
   searchInput,
   stepResults,
   stopInput,
+  companyInput,
   setPageAccessInput,
   shareAgentInput,
   shareInput,
@@ -1064,7 +1065,8 @@ export const endpoints = {
    * `already_created`, and a file that is gone answers `file_gone`. Continuing and following up
    * refuse like `ask`, and with `model_removed` as long as the thread has no model. Answers
    * `skill_gone` like `ask`. A model other than the thread's answers `changed_elsewhere`, unless the
-   * thread is paused for its model, as `mayChangeModel` says. Then it goes on with that one.
+   * thread is paused for its model, as `mayChangeModel` says. Then it goes on with that one. A thread
+   * that went on without its device can also take one with a later message.
    */
   say: {
     method: "POST",
@@ -1150,6 +1152,18 @@ export const endpoints = {
     method: "POST",
     path: `${conversationPath}/stop`,
     input: stopInput,
+    output: conversation,
+  },
+  /**
+   * Ends a run that waits for the device of the thread, or paused there, and begins a new one on a model
+   * of the workspace, in the same Only me thread. The workspace pays from then on. Nothing else moves a
+   * thread off a device that has its model. Answers `changed_elsewhere` when the run is not the one that
+   * the person saw, and refuses like `ask`. Repeating the request does it once.
+   */
+  continueOnCompany: {
+    method: "POST",
+    path: `${conversationPath}/company`,
+    input: companyInput,
     output: conversation,
   },
   /** Asks the computer how a command stands. `commandId` is the `id` in its change. */

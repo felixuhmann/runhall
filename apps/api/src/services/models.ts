@@ -472,6 +472,13 @@ export async function openPlace(
     throw new Problem("device_in_shared");
   }
   const device = await records.actingAs(privateTo, () => records.devices.find(picked.deviceId));
+  const isSignedOut = device?.harnesses.some(
+    ({ harness, state }) => harness === picked.harness && state === "signed_out",
+  );
+  if (isSignedOut && runtime.harnesses.includes(picked.harness)) {
+    // Its person may have signed in since, and only the tool itself knows. It pauses the thread if not.
+    return { ask: { picked, contextWindow: null } };
+  }
   const model =
     device &&
     offeredBy(runtime, device)

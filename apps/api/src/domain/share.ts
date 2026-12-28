@@ -54,6 +54,8 @@ function saidIn({
     case "summary":
     case "learned":
     case "undone":
+    case "waited":
+    case "company":
       return null;
   }
 }

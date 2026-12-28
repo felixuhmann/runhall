@@ -73,6 +73,7 @@ function once(
         return;
       }
       listen();
+      turns.heard();
       if (message.type !== "ping") {
         turns.take(message);
         return;

@@ -192,6 +192,7 @@ export const issueThread = thread.pick({
   id: true,
   agent: true,
   status: true,
+  waitsForDevice: true,
   isWaiting: true,
   at: true,
 });

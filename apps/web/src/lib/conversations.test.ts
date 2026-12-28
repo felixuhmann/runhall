@@ -42,6 +42,8 @@ const step = (position: number, reply: Partial<Pick<Draft, "text" | "lookups">>)
 const first: Conversation["run"] = {
   id: "11111111-6f0c-4d0e-9d3b-0a4a3c1f7e11",
   status: "running",
+  claim: 1,
+  waitsForDevice: false,
   reason: null,
   draft: null,
   used: null,
@@ -63,6 +65,7 @@ const conversation = (
   shared: false,
   names: {},
   model: null,
+  device: null,
   events,
   earlier: [],
   isLookingBack: false,
@@ -518,6 +521,30 @@ describe("the messages of a conversation", () => {
       });
     },
   );
+
+  it("shows going on without the computer as one line, and no end of the work before", () => {
+    const company = {
+      position: 3,
+      kind: "company" as const,
+      runId: second.id,
+      by: mira,
+      device: "Mira's MacBook",
+      model: "large",
+    };
+    const thread: Conversation = {
+      ...conversation([question, step(2, { text: "So far." }), company]),
+      earlier: [{ ...first, status: "stopped" }],
+      run: second,
+    };
+    const turns = turnsOf(thread);
+    expect(turns.map((turn) => interruptionOf(turn))).toEqual([null, null]);
+    expect(messagesOf(turns)).toMatchObject([
+      { role: "user", text: question.text },
+      { role: "assistant" },
+      { role: "user", text: "", company: "large" },
+      { role: "assistant", ending: { run: second } },
+    ]);
+  });
 
   it("gives every message its own ID, which stays when more happens", () => {
     const ids = messages([question, before, added]).map(({ id }) => id);

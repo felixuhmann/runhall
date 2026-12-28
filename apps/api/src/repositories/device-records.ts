@@ -48,14 +48,34 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
     all,
     find: async (id: string) => (await all()).find((it) => it.id === id),
 
-    /** What the computer offers from now on. Changes nothing when a newer connection counts. */
+    /**
+     * Whether it can take a turn: it is online and has said over this connection what it offers. Null
+     * when it is gone. Nobody reports or disconnects it before the transaction ends, so a run that
+     * begins to wait here is seen by the next report. Comes before a lock on a run.
+     */
+    lockReady: async (id: string) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
+        FOR NO KEY UPDATE`;
+      // Another query, so that it sees what the lock waited for.
+      const [device] = await tx.$queryRaw<Array<{ isReady: boolean }>>`
+        SELECT is_ready(d) AS "isReady" FROM "device" d
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid`;
+      return device?.isReady ?? null;
+    },
+
+    /**
+     * What the computer offers from now on. Changes nothing and returns false when a newer connection
+     * counts.
+     */
     report: async (id: string, connection: string, harnesses: Harnesses) => {
       const offered = storable({ harnesses });
-      await tx.$executeRaw`
+      const count = await tx.$executeRaw`
         UPDATE "device" SET "harnesses" = ${JSON.stringify(offered)}::jsonb->'harnesses',
           "reported_by" = "connection"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
           AND "connection" = ${connection}::uuid`;
+      return count > 0;
     },
 
     /** Two tries at once wait for each other here. Null when the request is over by then. */

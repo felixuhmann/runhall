@@ -25,6 +25,8 @@ interface Held {
    * until it said which.
    */
   turns: Map<string, number> | null;
+  /** Ends it unless it says in time what it offers, because it gets no work before that. */
+  patience: NodeJS.Timeout;
   /** Its messages, one after the other. */
   reading: Promise<void>;
   /** The newest draft of each turn that waits to be saved. */
@@ -55,7 +57,7 @@ function read(data: string) {
  * The connections that this process has with computers. The database says which one counts for a
  * device, so any number of processes can do this.
  */
-export function deviceSockets({ database }: Runtime) {
+export function deviceSockets({ database, limits }: Runtime) {
   const held = new Map<string, Held>();
   let ticks = 0;
   let looking: Promise<void> | undefined;
@@ -128,11 +130,18 @@ export function deviceSockets({ database }: Runtime) {
       case "resume":
         one.turns ??= new Map(message.turns.map(({ turnId, heard }) => [turnId, heard]));
         return;
-      case "report":
-        await database.inWorkspace(device, ({ devices }) =>
-          devices.report(device.id, connection, message.harnesses),
-        );
+      case "report": {
+        const { workspaceId, userId, id } = device;
+        await database.queue.ready();
+        // A failure ends the connection, so that the next one wakes them.
+        await enter(database, { workspaceId, userId, lock: "shared" }, async ({ records }) => {
+          if (await records.devices.report(id, connection, message.harnesses)) {
+            await records.runs.wakeWaiting(id);
+          }
+        });
+        clearTimeout(one.patience);
         return;
+      }
       case "part": {
         const { turnId, number } = message;
         const isOpen = await database.devices.addTurnPart(connection, message);
@@ -192,7 +201,11 @@ export function deviceSockets({ database }: Runtime) {
       socket.on("error", () => {
         socket.terminate();
       });
+      const patience = setTimeout(() => {
+        end(socket, RESTART);
+      }, limits.report).unref();
       socket.on("close", () => {
+        clearTimeout(patience);
         if (held.delete(connection)) {
           void release(device, connection);
         }
@@ -249,6 +262,7 @@ export function deviceSockets({ database }: Runtime) {
         socket,
         hasAnswered: false,
         turns: null,
+        patience,
         reading: Promise.resolve(),
         drafts: new Map(),
       });

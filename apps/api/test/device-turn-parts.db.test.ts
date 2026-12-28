@@ -3,11 +3,10 @@ import type { Transaction } from "@company/db";
 import { DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
 import type { ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { bareDevice, heardSecondsAgo, listen, stepOf, untilOnline } from "./devices.ts";
+import { bareDesk, bareDevice, listen, stepOf, untilWaits } from "./devices.ts";
 import {
   db,
   found,
-  helperOf,
   join,
   outcome,
   person,
@@ -29,33 +28,7 @@ beforeAll(async () => {
   await work({ limits: { retries: [100, 100], quiet: 0, lookBackSteps: 1 } });
 });
 
-/** Mira and a computer of theirs whose every message the test says. */
-async function desk() {
-  const mira = await person("Mira");
-  const workspaceId = await found(mira);
-  const agentId = await helperOf(mira, workspaceId);
-  const device = await bareDevice(mira, workspaceId, { origin: api.origin, model: "bare" });
-  const line = await device.dial();
-  const { requestId: deviceId } = device;
-  const picked = { deviceId, harness: "scripted", model: "bare" } satisfies ThreadModel;
-  await vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
-    expect(devices).toHaveLength(1);
-  });
-  const ask = async (question: string) => {
-    const target = { workspaceId, conversationId: randomUUID() };
-    await mira.ask(endpoints.ask, target, {
-      agentId,
-      shared: false,
-      question,
-      files: [],
-      skills: [],
-      model: picked,
-    });
-    return target;
-  };
-  return { mira, workspaceId, agentId, device, deviceId, picked, line, ask };
-}
+const desk = () => bareDesk(api.origin);
 
 const search = (callId: string, query = "zebra") => ({
   callId,
@@ -432,11 +405,10 @@ describe.concurrent("what ends a turn", () => {
   });
 
   it("does not begin on a computer that has come back without the model", async () => {
-    const { mira, workspaceId, deviceId, device, line, ask } = await desk();
-    line.socket.terminate();
-    await untilOnline(mira, workspaceId, deviceId, false);
+    const { mira, device, line, ask } = await desk();
+    await line.hangUp();
     const target = await ask("Write");
-    await vi.waitFor(async () => expect(await turnsOf(workspaceId)).toHaveLength(1));
+    await untilWaits(mira, target);
     const back = await device.dial([], ["other"]);
     await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
       run: { reason: "model_removed" },
@@ -502,21 +474,6 @@ describe.concurrent("what ends a turn", () => {
     const model = await pickModel(mira, workspaceId, "works");
     await say(mira, target, "Go on", undefined, model);
     await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
-  });
-
-  it("tries again while the computer is away, and then pauses until it is back", async () => {
-    const { mira, workspaceId, deviceId, device, line, ask } = await desk();
-    line.socket.terminate();
-    await untilOnline(mira, workspaceId, deviceId, false);
-    await heardSecondsAgo(deviceId, 120);
-    const target = await ask("Write");
-    const paused = await untilRun(mira, target, "paused");
-    expect([paused.run.reason, paused.model]).toMatchObject(["model_failed", { deviceId }]);
-    const back = await device.dial();
-    await say(mira, target, null);
-    (await back.begin()).say(2, stepOf("Here."));
-    await untilRun(mira, target, "complete");
-    expect(await answersIn(mira, target)).toEqual(["Here."]);
   });
 
   it("leaves no thread on a removed device, also one that its person cannot open any more", async () => {

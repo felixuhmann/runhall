@@ -109,6 +109,7 @@ const inputs = (
   publicAgentId: string,
   review: string,
   asking: { requestId: string; code: string },
+  waitingRun: { runId: string; claim: number },
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
@@ -224,6 +225,10 @@ const inputs = (
     ["sharePreview", { agentId: publicAgentId }],
     ["share", { id: randomUUID(), agentId: publicAgentId, review, leftOut: [], files: [] }],
     ["stopRun", { runId: randomUUID() }],
+    [
+      "continueOnCompany",
+      { id: randomUUID(), ...waitingRun, model: { connectionId, model: "works" } },
+    ],
     ["conversations", { agentId: helperId, place: "active", after: null }],
     ["organize", { action: "rename", title: "Taken", base: null }],
     ["setDefaultModel", { connectionId, model: "works" }],
@@ -466,7 +471,21 @@ async function world() {
   const { review } = await owner.ask(endpoints.sharePreview, finished, { agentId: publicAgentId });
   const [allowed, asking] = [await askingComputer(), await askingComputer()];
   await owner.ask(endpoints.allowDevice, { workspaceId }, { ...allowed, userId: owner.id });
+  const waiting = await askNew(owner, workspaceId, "Pay them");
+  // As a worker leaves it while its device is away.
+  const waitingRun = await unrestricted(async (tx) => {
+    const onDevice = { deviceId: allowed.requestId, harness: "scripted", model: "works" };
+    await tx.conversation.update({
+      where: { workspaceId_id: { workspaceId, id: waiting.conversationId } },
+      data: { ...onDevice, connectionId: null },
+    });
+    const { id, claim } = await tx.run.findFirstOrThrow({ where: waiting });
+    await tx.run.updateMany({ where: waiting, data: { jobId: null } });
+    return { waitingRunId: id, waitingClaim: String(claim) };
+  });
   return {
+    waitingId: waiting.conversationId,
+    ...waitingRun,
     finishedId,
     review,
     deviceId: allowed.requestId,
@@ -509,7 +528,7 @@ type World = Awaited<ReturnType<typeof world>>;
 
 function inputFor(name: string, endpoint: Endpoint, made: World) {
   const { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart } = made;
-  const { publicAgentId, review, askingId, askingCode } = made;
+  const { publicAgentId, review, askingId, askingCode, waitingRunId, waitingClaim } = made;
   const input =
     endpoint.input.type === "null"
       ? null
@@ -523,6 +542,7 @@ function inputFor(name: string, endpoint: Endpoint, made: World) {
           publicAgentId,
           review,
           { requestId: askingId, code: askingCode },
+          { runId: waitingRunId, claim: Number(waitingClaim) },
         ).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
@@ -599,6 +619,7 @@ describe.concurrent("from inside", () => {
         ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
         // Only a finished Only me thread can be shared.
         ...((name === "share" || name === "sharePreview") && { conversationId: made.finishedId }),
+        ...(name === "continueOnCompany" && { conversationId: made.waitingId }),
         ...(name === "undoLesson" && { position: "2" }),
         // The computer that is awake belongs to this agent.
         ...(endpoint.path.includes(":conversationId/computer") && {

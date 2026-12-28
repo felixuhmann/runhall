@@ -12,7 +12,7 @@ import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeHost } from "../../runner/test/claude.ts";
 import { claudeDesk, claudeOn } from "./claude.ts";
-import { listen } from "./devices.ts";
+import { goOnCompany, listen } from "./devices.ts";
 import {
   outcome,
   pickModel,
@@ -341,7 +341,7 @@ describe.concurrent("a change on the Mac", { timeout: 120_000 }, () => {
     await say(mira, target, "Go on");
     await untilRun(mira, target, "paused");
     await it.decide(target, "allow");
-    await say(mira, target, null, undefined, await pickModel(mira, workspaceId, "works"));
+    await goOnCompany(mira, target, await pickModel(mira, workspaceId, "works"));
     await vi.waitFor(async () => expect((await ends(it, target)).at(-1)?.[2]).toBe("not_run"), {
       timeout: 30_000,
     });
@@ -499,7 +499,13 @@ describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, ()
     await untilAnswer(it, target, "It waits.");
     await say(it.mira, target, "And now?");
     const { run } = await untilRun(it.mira, target, "paused");
-    expect(run.reason).toEqual({ kind: "plan_failed", because, resetsAt });
+    expect(run.reason).toEqual({
+      kind: "plan_failed",
+      because,
+      harness: "claude",
+      device: "Sam’s MacBook",
+      resetsAt,
+    });
     // A decision does not spend anything by itself.
     const requests = it.api.asked.length;
     await it.decide(target, "allow");
@@ -608,6 +614,7 @@ it.concurrent(
         signal: new AbortController().signal,
         draft: () => undefined,
         did: () => undefined,
+        refused: () => undefined,
         ask: () => Promise.reject(new Error("It asks nothing")),
         step: ({ text: said }) => steps.push(said),
         result: () => sleep(65_000, { type: "text", value: "After a while" }),
