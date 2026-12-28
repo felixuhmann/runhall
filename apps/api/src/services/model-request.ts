@@ -48,7 +48,7 @@ const issueText = (key: string | null) =>
     ? ""
     : `
 
-For work on ${key}, read_issue first. Ask questions here with ask_person. Report the result once on ${key} with comment_on_issue. Everyone sees it, so leave out private conversation. Don’t flag the same result. When a person should review it, use change_issue to set in_review. Only close or reopen when a person explicitly asks.`;
+For work on ${key}, read_issue first. Its title and description say what to do. Ask questions here with ask_person. Report the result once on ${key} with comment_on_issue. Everyone sees it, so leave out private conversation. When a person should review it, use change_issue to set the status in_review. Only close or reopen when a person explicitly asks.`;
 
 interface Clock {
   now: string;

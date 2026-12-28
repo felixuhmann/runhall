@@ -473,13 +473,16 @@ export async function sendOnIssue(
   held: { conversationId: string; run: HeldRun } | undefined,
 ) {
   await checkAgent(entry, agentId);
+  const { number, kind, model } = await agentFor(entry, agentId);
   const plain = { delegateTo: null, skillIds: [], files: [] };
   if (held) {
     const words = { id: randomUUID(), text, by: actor.id, ...plain };
-    await deliver(runtime, entry, held.conversationId, held.run, agentId, words);
+    const thread = await entry.records.runs.thread(held.conversationId);
+    // A thread whose model was removed goes on with the one that the agent has now.
+    const own = thread?.model ? undefined : (model ?? undefined);
+    await deliver(runtime, entry, held.conversationId, held.run, agentId, words, own);
     return;
   }
-  const { number, kind, model } = await agentFor(entry, agentId);
   const picked = await allowedModel(runtime, entry, model, actor.id);
   const isAsked = await entry.records.runs.ask(
     { userId: actor.id, version: number },

@@ -557,8 +557,7 @@ export function runRecords(
             ...picked,
             ...issue,
           },
-          // A second thread for an issue must fail. Skipping it would lose the words.
-          skipDuplicates: !issue,
+          skipDuplicates: true,
         }),
       );
       if (created?.count === 1) {
@@ -586,15 +585,18 @@ export function runRecords(
           connectionId: string | null;
           model: string | null;
           shared: boolean;
+          /** The issue that the thread is the work on, unless that is in Trash. */
           issueNumber: number | null;
           agent: { id: string; name: string; face: string; kind: "private" | "public" };
         }>
       >`
         SELECT c."connection_id" AS "connectionId", c."model", c."private_to" IS NULL AS "shared",
-          c."issue_number" AS "issueNumber",
+          i."number" AS "issueNumber",
           json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") AS "agent"
         FROM "conversation" c
         JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        LEFT JOIN "issue" i ON i."workspace_id" = c."workspace_id" AND i."number" = c."issue_number"
+          AND i."trashed_at" IS NULL
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
       if (!found) {
         return null;

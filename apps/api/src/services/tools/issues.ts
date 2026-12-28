@@ -74,20 +74,17 @@ const saved = (text: string, issue: ChangedIssue["issue"]): Outcome => ({
 
 const namesOf = (labels: Array<Label>, ids: Array<string>) =>
   labels.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []));
-const forModel = (
-  {
-    key,
-    number,
-    title,
-    status,
-    priority,
-    assignee,
-    dueOn,
-    labelIds,
-  }: IssueSummary & { key: string },
-  agent: string | null,
-  labels: Array<Label>,
-) => ({
+const forModel = ({
+  issue: { key, number, title, status, priority, assignee, dueOn, labelIds },
+  agent,
+  labels,
+}: {
+  issue: IssueSummary & { key: string };
+  /** What the one that works on it is called. */
+  agent: string | null;
+  /** All of the workspace. */
+  labels: Array<Label>;
+}) => ({
   key,
   number,
   title,
@@ -556,11 +553,11 @@ async function findIssues(
       { me, today: todayIn(timeZone, new Date()) },
     );
     const describe = (issue: IssueSummary) =>
-      forModel(
-        { ...issue, key: issueKey(issuePrefix, issue.number) },
-        working.find(({ id }) => id === issue.agentId)?.name ?? null,
-        known,
-      );
+      forModel({
+        issue: { ...issue, key: issueKey(issuePrefix, issue.number) },
+        agent: working.find(({ id }) => id === issue.agentId)?.name ?? null,
+        labels: known,
+      });
     if (!wanted) {
       return { total: fitting.length, issues: fitting.slice(0, SEARCH_LIMIT).map(describe) };
     }
@@ -616,7 +613,11 @@ export const issueTools = {
             relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
           const subIssues = othersAt("child");
           return {
-            ...forModel(row, row.agent?.name ?? null, await records.labels.all()),
+            ...forModel({
+              issue: row,
+              agent: row.agent?.name ?? null,
+              labels: await records.labels.all(),
+            }),
             parent: othersAt("parent")[0] ?? null,
             subIssues: { ...progressOf(subIssues), issues: subIssues },
             relations: relations.filter(({ side }) => side !== "parent" && side !== "child"),

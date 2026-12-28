@@ -3,6 +3,7 @@ import { inScope } from "@company/db";
 import { endpoints } from "@company/shared";
 import type { AgentAccess, ChangeIssueInput, CreateIssueInput, Issue } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 import { allow } from "./cards.ts";
 import {
   addComment,
@@ -17,6 +18,7 @@ import {
   problem,
   read,
   refusedFor,
+  replaceModel,
   requestsAbout,
   say,
   setPersonBudget,
@@ -129,7 +131,7 @@ describe.concurrent("an agent on an issue", () => {
   it("starts at once in one shared thread, reports there and leaves the assignee", async () => {
     const { create, add, onlyThread } = await team();
     const cleo = await create(mira, "Cleo", "issue-worker");
-    const at = await add({ title: "Figures for May", assigneeId: jay.id });
+    const at = await add({ title: "Figures for May", assigneeId: jay.id, status: "backlog" });
     const given = await give(jay, at, cleo);
     expect(given).toMatchObject({
       status: "in_progress",
@@ -140,7 +142,7 @@ describe.concurrent("an agent on an issue", () => {
     });
     expect(given.activity.slice(-2)).toMatchObject([
       { kind: "agent", from: null, to: { id: cleo, name: "Cleo" }, by: { name: "Jay Liu" } },
-      { kind: "status", from: "todo", to: "in_progress", by: { name: "Jay Liu" } },
+      { kind: "status", from: "backlog", to: "in_progress", by: { name: "Jay Liu" } },
     ]);
     const { target, words, privateTo } = await onlyThread(at);
     expect({ words, privateTo }).toEqual({ words: ["Work on FOR-1."], privateTo: null });
@@ -190,6 +192,52 @@ describe.concurrent("an agent on an issue", () => {
       news: [],
       heard: [{ kind: "comment", text: "Ready.", by: { name: "Cleo" } }],
     });
+  });
+
+  it("flags a result while the issue is in Trash, where nobody can comment", async () => {
+    const { create, add, onlyThread, workspaceId } = await team();
+    const cleo = await create(mira, "Cleo");
+    const at = await add();
+    await give(jay, at, cleo);
+    const { target } = await onlyThread(at);
+    await untilRun(jay, target, "complete");
+    await jay.ask(endpoints.trashIssue, inAddress(at), null);
+    const report = { name: "comment_on_issue", input: { issue: "FOR-1", text: "Ready." } };
+    const flag = { name: "flag_result", input: { line: "FOR-1 is ready" } };
+    await say(jay, target, calls([report], [flag]));
+    await untilRun(jay, target, "complete");
+    const { news, issues } = await jay.ask(endpoints.inbox, { workspaceId }, null);
+    expect(issues).toEqual([]);
+    expect(news.flatMap(({ items }) => items)).toMatchObject([
+      { kind: "flagged", line: "FOR-1 is ready" },
+    ]);
+  });
+
+  it("goes on with the model it has now when that of its thread was removed", async () => {
+    const { create, add, onlyThread, workspaceId } = await team();
+    const cleo = await create(mira, "Cleo", "works");
+    const at = await add();
+    await give(jay, at, cleo);
+    const { target } = await onlyThread(at);
+    await untilRun(jay, target, "complete");
+    const next = await replaceModel(mira, jay, target, "follows");
+    const go = () => write(jay, at, `${named(cleo)} go on`);
+    await expect(outcome(go())).resolves.toEqual(problem(409, "model_removed"));
+    const { newest } = await mira.ask(endpoints.agent, { workspaceId, agentId: cleo }, null);
+    await mira.ask(
+      endpoints.saveAgent,
+      { workspaceId, agentId: cleo },
+      {
+        name: "Cleo",
+        face: "🦊",
+        instructions: "Help.",
+        model: next,
+        skillIds: [],
+        base: { version: newest.number, name: "Cleo", face: "🦊" },
+      },
+    );
+    expect(await isAnswered(go())).toBe(200);
+    await expect(untilRun(jay, target, "complete")).resolves.toMatchObject({ model: next });
   });
 
   it("of one person shows everyone who works, and only that person where", async () => {
@@ -283,7 +331,9 @@ describe.concurrent("an agent on an issue", () => {
     expect(await isAnswered(write(jay, at, `${named(cleo)} again`, id))).toBe(200);
     const { target } = await onlyThread(at);
     await untilRun(jay, target, "complete");
+    await change(jay, at, { property: "status", from: "in_progress", to: "backlog" });
     const before = await everything();
+    expect(before.issues).toMatchObject([{ status: "backlog" }]);
     expect(await isAnswered(choose(jay, at, null, cleo))).toBe(200);
     // Someone else who wants the same has it already.
     expect(await isAnswered(choose(sam, at, null, cleo))).toBe(200);
@@ -457,7 +507,11 @@ describe.concurrent("an agent on an issue", () => {
     expect(withScout).toMatch(/^- \[FOR-1 With Scout\][^\n]*$/u);
     expect(alone).toMatch(/^- \[FOR-2 Alone\][^\n]*$/u);
     expect(unknown).toContain("There is no agent called “Kim”. The agents are");
-    expect(JSON.stringify(requestsAbout(words).at(-1)?.body)).toMatch(/agent[\\":]+Scout/u);
+    // What the last call gave the model.
+    const { messages } = z
+      .object({ messages: z.array(z.unknown()) })
+      .parse(requestsAbout(words).at(-1)?.body);
+    expect(JSON.stringify(messages.at(-1))).toMatch(/agent[\\":]+Scout.*createdBy/u);
   });
 });
 

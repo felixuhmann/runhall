@@ -188,7 +188,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       const rows = await tx.$queryRaw<Array<{ agent: NamedAgent }>>`
         SELECT ${asAgent} AS "agent" FROM "actor" agent
         WHERE agent."workspace_id" = ${workspaceId}::uuid AND agent."id" IN (
-          SELECT "agent_id" FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL
+          SELECT "agent_id" FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid
         ) ORDER BY agent."name", agent."id"`;
       return rows.map(({ agent }) => agent);
     },
