@@ -15,7 +15,6 @@ import {
   partOf,
   positionBetween,
   priorityName,
-  savedView,
   statusName,
   todayIn,
   uuid,
@@ -40,7 +39,6 @@ import type {
   IssueView,
   Looker,
   Me,
-  Member,
   Placement,
   SavedView,
   ViewSettings,
@@ -51,6 +49,7 @@ import {
   createParser,
   createSerializer,
   parseAsArrayOf,
+  parseAsInteger,
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
@@ -123,10 +122,7 @@ const address = {
     serialize: String,
   }),
   /** The revision that someone began to change. Then everything else here is what they chose. */
-  edit: createParser<number | null>({
-    parse: (text) => savedView.shape.revision.safeParse(Number(text)).data ?? null,
-    serialize: String,
-  }),
+  edit: parseAsInteger,
 };
 export type IssueAddress = inferParserType<typeof address>;
 export const readAddress = createLoader(address);
@@ -178,7 +174,7 @@ export function useIssueAddress(views = noViews) {
   const [query, setQuery] = useQueryStates(address);
   const written = useMemo((): IssueAddress => {
     const fromProject = projectId ?? query.fromProject;
-    return fromProject ? { ...query, view: "all", fromProject, saved: null, edit: null } : query;
+    return fromProject ? { ...query, view: "all", fromProject } : query;
   }, [projectId, query]);
   const shown = useMemo(() => resolveAddress(written, views), [written, views]);
   const savedView = views.find(({ id }) => id === written.saved);
@@ -277,7 +273,10 @@ export type IssueStart = Pick<
   "status" | "priority" | "assigneeId" | "labelIds" | "assignment" | "parent"
 >;
 
-/** What is left when each of these allows only some. An empty one allows everything. */
+/**
+ * What is left when each of these allows only some. An empty one allows everything. A value can
+ * come twice, because someone can filter by Me and by their own name.
+ */
 function allowedBy<Value>(lists: Array<Array<Value>>): Array<Value> {
   const [first = [], ...others] = lists.filter((list) => list.length > 0);
   return [...new Set(first)].filter((value) => others.every((other) => other.includes(value)));
@@ -285,52 +284,41 @@ function allowedBy<Value>(lists: Array<Array<Value>>): Array<Value> {
 const only = <Value>(values: Array<Value>) => (values.length === 1 ? values[0] : undefined);
 
 /**
- * An issue that is added in a list, or in one of its groups, belongs there. It starts with what the
- * filters leave no choice about, and with whoever adds it when they allow that.
+ * An issue that is added in a list, or in the group with this key, belongs there. It starts with
+ * what the filters leave no choice about.
  */
-export function startIn(
-  filters: Array<IssueFilter>,
-  userId: string,
-  members: Array<Pick<Member, "userId">>,
-  within?: { group: IssueGroup; key: string },
-): IssueStart {
-  const allowed = {
-    assignee: allowedBy(
-      filters.map(({ assignee }) => assignee.map((value) => (value === "me" ? userId : value))),
-    ),
-    label: only(allowedBy(filters.map(({ label }) => label))) ?? "none",
-    project: only(allowedBy(filters.map(({ project }) => project))) ?? "none",
-  };
-  const other = only(allowed.assignee);
-  const labelIds = allowed.label === "none" ? [] : [allowed.label];
+export function startIn(shown: Shown, userId: string, key?: string): IssueStart {
+  const { filters, group } = arrangementOf(shown);
+  const assignees = filters.map(({ assignee }) =>
+    assignee.map((value) => (value === "me" ? userId : value)),
+  );
+  const label = only(allowedBy(filters.map((filter) => filter.label))) ?? "none";
+  const project = only(allowedBy(filters.map((filter) => filter.project))) ?? "none";
+  const labelIds = label === "none" ? [] : [label];
   const start: IssueStart = {
     status: only(allowedBy(filters.map(({ status }) => status))) ?? "todo",
     priority: only(allowedBy(filters.map(({ priority }) => priority))) ?? "none",
-    // Someone who left can still stand in a filter.
-    assigneeId: allowed.assignee.includes(userId)
-      ? userId
-      : (members.find((member) => member.userId === other)?.userId ?? null),
+    assigneeId: idOf(only(allowedBy(assignees)) ?? "none"),
     labelIds,
-    assignment: assignmentTo(idOf(allowed.project)),
+    assignment: assignmentTo(idOf(project)),
     parent: null,
   };
-  switch (within?.group) {
+  if (key === undefined) {
+    return start;
+  }
+  switch (group) {
     case "status":
-      return { ...start, status: issueStatus.parse(within.key) };
+      return { ...start, status: issueStatus.parse(key) };
     case "priority":
-      return { ...start, priority: issuePriority.parse(within.key) };
+      return { ...start, priority: issuePriority.parse(key) };
     case "assignee":
-      return { ...start, assigneeId: idOf(within.key) };
+      return { ...start, assigneeId: idOf(key) };
     case "label":
-      return {
-        ...start,
-        labelIds: within.key === "none" ? [] : [...new Set([within.key, ...labelIds])],
-      };
+      return { ...start, labelIds: key === "none" ? [] : [...new Set([key, ...labelIds])] };
     case "project":
-      return { ...start, assignment: assignmentTo(idOf(within.key)) };
+      return { ...start, assignment: assignmentTo(idOf(key)) };
     // An agent starts to work as soon as it gets an issue, so nobody adds one there in passing.
     case "agent":
-    case undefined:
       return start;
   }
 }

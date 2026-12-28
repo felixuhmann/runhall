@@ -325,6 +325,39 @@ test("an issue added in a view belongs there, and what is gone can be removed", 
   await expect(numbers(ana)).toHaveCount(1);
 });
 
+test("a new issue is for nobody who has left", async ({ team: { mira, ana, workspace } }) => {
+  const workspaceId = workspaceIn(workspace);
+  const { user } = await callApi(ana, endpoints.me, {}, null);
+  await addFive(mira, workspace);
+  const { id } = await addView(mira, workspace, "Of Ana", {
+    view: "all",
+    priority: [],
+    assignee: [user.id],
+  });
+  // What a view asks for comes with the list, so the dialog waits for it.
+  for (const [path, title] of [
+    ["issues/1", "FOR-1"],
+    ["issues", "Saved view"],
+  ] as const) {
+    const list = await delayAnswer(mira, "POST", "**/issues/list");
+    await mira.goto(`${workspace}/${path}?saved=${id}`);
+    await list.arrived;
+    await expect(heading(mira, title)).toBeVisible();
+    await mira.keyboard.press("c");
+    await expect(dialog(mira)).toHaveCount(0);
+    list.release();
+    await expect(dialog(mira).getByRole("button", { name: "Assignee: Ana Rivera" })).toBeVisible();
+  }
+  await dialog(mira).getByLabel("Title").fill("Incoming invoices");
+  await callApi(mira, endpoints.removeMember, { workspaceId, userId: user.id }, null);
+  await expect(dialog(mira).getByRole("alert")).toContainText("The assignee has left");
+  await expect(dialog(mira).getByRole("button", { name: "Assignee: No assignee" })).toBeVisible();
+  await button(mira, "Create issue").click();
+  await expect(dialog(mira)).toHaveCount(0);
+  const { issues } = await callApi(mira, endpoints.issues, { workspaceId }, { since: null });
+  expect(issues.find(({ title }) => title === "Incoming invoices")?.assignee).toBeNull();
+});
+
 test("on a phone and by keyboard a view is saved, changed and deleted", async ({
   solo: { page, workspace },
 }) => {

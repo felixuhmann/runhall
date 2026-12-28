@@ -43,16 +43,8 @@ import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { CommentDrafts } from "@/lib/comments";
-import {
-  arrangementOf,
-  issuePath,
-  issuesPath,
-  placeIn,
-  startIn,
-  titleOf,
-  viewOf,
-} from "@/lib/issues";
-import type { IssueAddress, IssueStart } from "@/lib/issues";
+import { issuePath, issuesPath, placeIn, startIn, titleOf, viewOf } from "@/lib/issues";
+import type { IssueAddress } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { projectsPath } from "@/lib/projects";
 import { issueQuery, markIssueSeen, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
@@ -268,11 +260,11 @@ function Actions({
     }
   };
   const place = list.groups ? placeIn(list.groups, number) : null;
-  const [start, setStart] = useState<IssueStart | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
   const { edit } = useEdits();
   const add = () => {
-    setStart(startIn(arrangementOf(address).filters, me.user.id, list.members));
+    setIsAdding(true);
   };
   const go = (to: number | undefined) => {
     if (to !== undefined) {
@@ -364,15 +356,16 @@ function Actions({
           void navigate(issuesPath(workspace.id, address), { replace: true });
         }}
       />
-      {start ? (
+      {/* What a saved view asks for comes with the list. */}
+      {isAdding && (list.isThere || list.query.data) ? (
         <NewIssueDialog
-          start={start}
+          start={startIn(address, me.user.id)}
           labels={issue.labels}
           projects={issue.projects}
           pathOf={list.pathOf}
           onDraft={onDraft}
           onClose={() => {
-            setStart(null);
+            setIsAdding(false);
           }}
         />
       ) : null}

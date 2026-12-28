@@ -36,7 +36,6 @@ import { useIssueList } from "@/hooks/use-issue-list";
 import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import {
-  arrangementOf,
   hasFilter,
   issuesPath,
   moveIssue,
@@ -45,7 +44,6 @@ import {
   viewName,
   withoutFilters,
 } from "@/lib/issues";
-import type { IssueStart } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { trashedIssuesQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
@@ -83,7 +81,7 @@ export function IssueView({
     pathOf,
   } = list;
   const { edit, running } = useEdits();
-  const [start, setStart] = useState<IssueStart | null>(null);
+  const [adding, setAdding] = useState<{ group: string | undefined } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [saving, setSaving] = useState<ViewSettings | null>(null);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<IssueSummary> } | null>(null);
@@ -200,14 +198,7 @@ export function IssueView({
     return selection.length > 0 ? selection : issue ? [issue] : [];
   };
   const add = (group?: string) => {
-    setStart(
-      startIn(
-        arrangementOf(address).filters,
-        me.user.id,
-        members,
-        group === undefined ? undefined : { group: address.group, key: group },
-      ),
-    );
+    setAdding({ group });
   };
   const clear = () => {
     setChosen(new Set());
@@ -347,15 +338,15 @@ export function IssueView({
           ) : null}
         </div>
       </Screen>
-      {/* Without the list it would take the project and the labels for gone. */}
-      {start && query.data ? (
+      {/* Without the list it would take the project and the labels for gone, and not know the view. */}
+      {adding && query.data ? (
         <NewIssueDialog
-          start={start}
+          start={startIn(address, me.user.id, adding.group)}
           labels={labels}
           projects={projects}
           pathOf={pathOf}
           onClose={() => {
-            setStart(null);
+            setAdding(null);
           }}
         />
       ) : null}

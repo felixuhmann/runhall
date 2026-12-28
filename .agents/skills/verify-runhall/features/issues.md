@@ -99,10 +99,11 @@ set_property() { # person, property, choice
 - An issue that leaves the list, such as by a filter, is no longer selected, also when it comes back.
 - `In Active` in a saved view is what it began from. Remove it, or choose `Clear filters`, to see closed issues too.
 - The number beside a view counts what it shows to you as it is saved, not with your changes. `Me` and `My issues` mean whoever looks.
-- A new issue in a view starts with what its filters leave no choice about, and never with an agent.
+- A new issue in a view starts with what its filters leave no choice about, and never with an agent. So a filter for Ana or Sam assigns nobody, also when Ana adds it.
 - A saved view keeps a filter whose label or project is gone. The filter says so, and `✕` removes it.
 - The Issues tab of a project has no saved views.
 - A label that someone deletes goes from a new issue that is still being written.
+- An assignee who leaves goes from it too, and a line in the dialog says so.
 - With an order other than By hand, a drop inside the same group does nothing.
 - A long list draws 100 issues and a column 50. Scroll or press `Show more` for the rest.
 - Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.

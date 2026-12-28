@@ -61,15 +61,11 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   ...rest,
 });
 const mira = { userId: "mira", name: "Mira" };
-const members = [mira, { userId: "ana", name: "Ana" }, { userId: "sam", name: "Sam" }];
-const start = (...filters: Array<Partial<IssueFilter>>) =>
-  startIn(
-    filters.map((filter) => ({ ...noFilter, ...filter })),
-    "mira",
-    members,
-  );
-const within = (group: IssueGroup, key: string, filter = VIEW_FILTER.mine) =>
-  startIn([filter], "mira", members, { group, key });
+const usual = readAddress("");
+const start = (view: IssueView, filter: Partial<IssueFilter> = {}) =>
+  startIn({ ...usual, ...filter, view }, "mira");
+const within = (group: IssueGroup, key: string, filter?: Partial<IssueFilter>) =>
+  startIn({ ...usual, ...filter, view: filter ? "all" : "mine", group }, "mira", key);
 const to = (key: string, issues: Array<IssueSummary> = []): ArrangedGroup => ({
   key,
   name: null,
@@ -201,15 +197,10 @@ describe("a view", () => {
       assignment: null,
       parent: null,
     };
-    expect(start(VIEW_FILTER.all)).toEqual(plain);
-    expect(start(VIEW_FILTER.backlog)).toEqual({ ...plain, status: "backlog" });
-    expect(start(VIEW_FILTER.mine)).toEqual({ ...plain, assigneeId: "mira" });
-    expect(start(VIEW_FILTER.active)).toEqual(plain);
-    expect(start({ status: ["done"], assignee: ["me", "none"] })).toEqual({
-      ...plain,
-      status: "done",
-      assigneeId: "mira",
-    });
+    expect(start("all")).toEqual(plain);
+    expect(start("backlog")).toEqual({ ...plain, status: "backlog" });
+    expect(start("mine")).toEqual({ ...plain, assigneeId: "mira" });
+    expect(start("active")).toEqual(plain);
     expect(within("status", "done")).toMatchObject({ status: "done", assigneeId: "mira" });
     expect(within("priority", "high")).toMatchObject({ priority: "high" });
     expect(within("assignee", "sam")).toMatchObject({ assigneeId: "sam" });
@@ -217,7 +208,7 @@ describe("a view", () => {
     expect(within("label", "bug")).toMatchObject({ labelIds: ["bug"], assigneeId: "mira" });
     expect(within("label", "none")).toMatchObject({ labelIds: [] });
     // Nobody gives an issue to an agent in passing.
-    expect(within("agent", "cleo")).toEqual(start(VIEW_FILTER.mine));
+    expect(within("agent", "cleo")).toEqual(start("mine"));
     expect(within("project", "none")).toMatchObject({ assignment: null });
     expect(within("project", "app")).toMatchObject({
       assignment: { projectId: "app", milestoneId: null },
@@ -225,39 +216,49 @@ describe("a view", () => {
   });
 
   it("gives an issue only what all filters leave no choice about", () => {
-    const filters = [
-      VIEW_FILTER.active,
-      { status: ["in_review", "done"], priority: ["high"], label: ["bug"], project: ["app"] },
-    ] satisfies Array<Partial<IssueFilter>>;
-    const plain = {
+    const filter = {
+      status: ["in_review", "done"],
+      priority: ["high"],
+      label: ["bug"],
+      project: ["app"],
+    } satisfies Partial<IssueFilter>;
+    expect(start("active", filter)).toEqual({
       status: "in_review",
       priority: "high",
       assigneeId: null,
       labelIds: ["bug"],
       assignment: { projectId: "app", milestoneId: null },
       parent: null,
-    };
-    expect(start(...filters)).toEqual(plain);
+    });
     // Several values are a choice, and so are values that exclude each other.
-    expect(start({ priority: ["high", "urgent"], label: ["bug", "idea"] })).toMatchObject({
+    expect(start("all", { priority: ["high", "urgent"], label: ["bug", "idea"] })).toMatchObject({
       priority: "none",
       labelIds: [],
     });
-    expect(start(VIEW_FILTER.mine, { assignee: ["ana"] }).assigneeId).toBeNull();
-    expect(start({ assignee: ["ana"] }).assigneeId).toBe("ana");
-    expect(start({ assignee: ["ana", "sam"] }).assigneeId).toBeNull();
-    expect(start({ assignee: ["left"] }).assigneeId).toBeNull();
-    expect(start({ label: ["none"], project: ["none"] })).toMatchObject({
+    expect(start("mine", { assignee: ["ana"] }).assigneeId).toBeNull();
+    // Whoever looks has no preference among several, but Me and their own name are one person.
+    for (const [assignee, assigneeId] of [
+      [["ana"], "ana"],
+      [["me"], "mira"],
+      [["me", "mira"], "mira"],
+      [["ana", "mira"], null],
+      [["me", "ana"], null],
+      [["me", "none"], null],
+      [["none"], null],
+    ] as const) {
+      expect(start("all", { assignee: [...assignee] }).assigneeId).toBe(assigneeId);
+    }
+    expect(start("all", { label: ["none"], project: ["none"] })).toMatchObject({
       labelIds: [],
       assignment: null,
     });
     // The group wins, except that an issue can have both labels.
-    const bugs = { ...noFilter, priority: ["high" as const], label: ["bug"] };
+    const bugs = { priority: ["high" as const], label: ["bug"] };
     expect(within("priority", "low", bugs)).toMatchObject({ priority: "low", labelIds: ["bug"] });
     expect(within("label", "idea", bugs).labelIds).toEqual(["idea", "bug"]);
     expect(within("label", "bug", bugs).labelIds).toEqual(["bug"]);
     // An agent would start to work.
-    expect(start({ agent: ["cleo"] })).toEqual(start({}));
+    expect(start("all", { agent: ["cleo"] })).toEqual(start("all"));
   });
 
   it("counts what someone leaves behind", () => {
@@ -597,7 +598,7 @@ describe("the address of a list", () => {
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(`/w/w1/issues/3?priority=high&fromProject=${uuid}`);
     expect(opened(path)).toEqual(shown);
-    expect(start(...arrangementOf(shown).filters)).toMatchObject({
+    expect(startIn(shown, "mira")).toMatchObject({
       status: "todo",
       assigneeId: null,
       assignment: { projectId: uuid, milestoneId: null },
