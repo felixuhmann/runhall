@@ -199,7 +199,7 @@ async function change(
   { workspaceId, recordingId }: Saved,
   work: (
     recordings: WorkspaceRecords["recordings"],
-    own: { id: string; userId: string },
+    own: { id: string; userId: string; conversationId: string },
   ) => Promise<void>,
 ): Promise<Recording> {
   await database.queue.ready();
@@ -207,12 +207,16 @@ async function change(
     database,
     { userId: actor.id, workspaceId, lock: "shared" },
     async ({ records: { recordings } }) => {
-      await work(recordings, { id: recordingId, userId: actor.id });
-      const row = await recordings.find(recordingId);
-      if (!row) {
-        throw new Problem("not_found");
-      }
-      return toRecording(row);
+      const read = async () => {
+        const row = await recordings.find(recordingId);
+        if (!row) {
+          throw new Problem("not_found");
+        }
+        return row;
+      };
+      const { conversationId } = await read();
+      await work(recordings, { id: recordingId, userId: actor.id, conversationId });
+      return toRecording(await read());
     },
   );
 }

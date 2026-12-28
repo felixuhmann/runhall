@@ -7,21 +7,39 @@ import { readLines } from "../domain/recording.ts";
 import type { Lines } from "../domain/recording.ts";
 import type { Queue } from "./queue.ts";
 
+interface Recording {
+  id: string;
+  userId: string;
+  conversationId: string;
+}
+
 /** Row-level security shows only what the acting person recorded in the last day. */
 export function recordingRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+  /**
+   * What says that a draft is being written. A thread on a device gets none, and no job either, because
+   * that could still wait when its person goes on with a model of the workspace.
+   */
+  const attemptIn = async (conversationId: string) => {
+    const isOnDevice = await tx.conversation.count({
+      where: { workspaceId, id: conversationId, deviceId: { not: null } },
+    });
+    return isOnDevice
+      ? { drafting: null, problem: "on_device" satisfies Failure }
+      : { drafting: randomUUID(), problem: Prisma.DbNull };
+  };
   /** Has another draft written when `where` holds. Repeating it adds no job. */
   const beginDraft = async (
-    { id, userId }: { id: string; userId: string },
+    { id, userId, conversationId }: Recording,
     where: Prisma.RecordingWhereInput,
     data: Prisma.RecordingUpdateManyMutationInput,
   ) => {
-    const attempt = randomUUID();
+    const attempt = await attemptIn(conversationId);
     const { count } = await tx.recording.updateMany({
       where: { workspaceId, id, drafting: null, ...where },
-      data: { ...data, drafting: attempt, problem: Prisma.DbNull },
+      data: { ...data, ...attempt },
     });
-    if (count === 1) {
-      await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
+    if (count === 1 && attempt.drafting) {
+      await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt: attempt.drafting });
     }
   };
   const ofAttempt = (id: string, attempt: string) => ({ workspaceId, id, drafting: attempt });
@@ -35,14 +53,19 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       actions: Lines;
       page: string | null;
     }) => {
-      const attempt = randomUUID();
+      const attempt = await attemptIn(recording.conversationId);
       const { count } = await tx.recording.createMany({
-        data: { workspaceId, ...recording, drafting: attempt },
+        data: { workspaceId, ...recording, ...attempt },
         skipDuplicates: true,
       });
-      if (count === 1) {
+      if (count === 1 && attempt.drafting) {
         const { id, userId } = recording;
-        await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
+        await queue.addDraft(tx, {
+          workspaceId,
+          userId,
+          recordingId: id,
+          attempt: attempt.drafting,
+        });
       }
     },
 
@@ -70,7 +93,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       }),
 
     /** Only the first answer counts. An empty one leaves the draft as it is. */
-    answer: async (recording: { id: string; userId: string }, answer: string) => {
+    answer: async (recording: Recording, answer: string) => {
       const isOpen = { question: { not: null }, answer: null };
       if (answer) {
         await beginDraft(recording, isOpen, { answer });
@@ -82,7 +105,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       }
     },
 
-    tryAgain: (recording: { id: string; userId: string }) =>
+    tryAgain: (recording: Recording) =>
       beginDraft(recording, { problem: { not: Prisma.DbNull } }, {}),
 
     /** Changes nothing when this attempt is over. */
