@@ -92,11 +92,22 @@ async function pause(work: Work, reason: Reason, isCutOff = false) {
       () => records.runs.pause(claim, why, isCutOff),
       (it) => it === "paused",
     );
+    if (outcome !== "lost") {
+      await saveCost(work, records);
+    }
     if (outcome === "paused") {
       await work.turns.end(records);
     }
     return outcome === "due";
   });
+}
+
+/** Saves what an answer on a device cost that no step says. Needs the lock on the run. */
+async function saveCost({ turns, claim }: Work, { runs }: WorkspaceRecords) {
+  const cost = turns.takeCost();
+  if (cost) {
+    await runs.saveCost(claim, { ...cost, cost: null, milliseconds: 0, claim: claim.claim });
+  }
 }
 
 /** The plan or key of the person does not work now on the device that the thread runs on. */
@@ -172,7 +183,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   const { thread, agent, open, connected } = begun;
   const agentId = thread.agent.id;
-  const onDevice = isOnDevice(thread.model);
+  const harness = isOnDevice(thread.model) ? thread.model.harness : null;
+  const onDevice = harness !== null;
   const deviceId = isOnDevice(thread.model) ? thread.model.deviceId : null;
   if (open.onMac.some((card) => card.input.deviceId !== deviceId)) {
     // Nobody can make them again where the thread goes on.
@@ -224,6 +236,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     : await findPlace(runtime, reader, workspaceId, thread.model, {
         personId: agent.forId,
         privateTo: thread.privateTo,
+        isKept: true,
       });
   if ("refusal" in found) {
     return pause(work, found.refusal);
@@ -339,7 +352,7 @@ async function nextRequest(work: Work): Promise<boolean> {
 
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread.shared,
-    onDevice,
+    harness,
     wasOnDevice: !onDevice && hasMacCalls(saved),
     now: work.now,
     computerIn: runtime.computers && claim.conversationId,
@@ -494,6 +507,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
     // Other threads of this person and agent share the usage row. Take it last.
     if (more !== null) {
+      await saveCost(work, records);
       await addUsage(records, spent);
     }
     return more ?? false;

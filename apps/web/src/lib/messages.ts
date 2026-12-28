@@ -14,6 +14,7 @@ import type {
   PlanFailure,
   DeviceHarness,
   ProblemCode,
+  ReadyHarness,
   Role,
   WakeProblem,
   Workspace,
@@ -48,7 +49,8 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
 
 type PlanPause = Extract<PauseReason, { kind: "plan_failed" }>;
 /** Why the coding tool on the device of a thread cannot go on. */
-const planFailures: Record<PlanFailure, (pause: PlanPause) => string> = {
+type PlanFailures = Record<PlanFailure, (pause: PlanPause) => string>;
+const planFailures: PlanFailures = {
   signed_out: ({ harness, device }) =>
     `${harnessWords[harness].tool} is signed out on ${device}. Sign in there, then press Continue.`,
   limit: ({ harness, resetsAt }) => {
@@ -64,11 +66,30 @@ const planFailures: Record<PlanFailure, (pause: PlanPause) => string> = {
   third_party: ({ harness }) =>
     `${harnessWords[harness].maker} says third-party apps now draw from your extra usage. Runhall stopped here.`,
 };
+/** OpenAI says less: neither when a plan resets, nor whether it is used up or the sign-in is gone. */
+const chatGptFailures: PlanFailures = {
+  ...planFailures,
+  signed_out: ({ device }) =>
+    `ChatGPT did not accept the sign-in of Codex on ${device}. You may be signed out there, or Runhall may not use your plan any more. Sign in there with the command in Your devices, then press Continue.`,
+  limit: () =>
+    "ChatGPT takes no more requests from Runhall for now. Your plan may be used up, or there were too many at once. Look at Manage usage, then press Continue.",
+  third_party: () =>
+    "ChatGPT doesn’t allow this account to use its plan here. Runhall stopped here.",
+};
+/** Whether ChatGPT's own page about usage may show why a thread does not go on. */
+export const isAboutUsage = (reason: PauseReason | null) =>
+  reason !== null &&
+  typeof reason === "object" &&
+  reason.kind === "plan_failed" &&
+  reason.harness === "codex";
+
 export function pauseText(reason: PauseReason): string {
   if (typeof reason === "string") {
     return pauses[reason];
   }
-  return reason.kind === "plan_failed" ? planFailures[reason.because](reason) : usedUp(reason);
+  return reason.kind === "plan_failed"
+    ? harnessWords[reason.harness].failures[reason.because](reason)
+    : usedUp(reason);
 }
 
 const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
@@ -101,7 +122,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "There is no default model yet. The owner of the workspace can choose one in Models.",
-  model_removed: "This model was removed. Pick another one.",
+  model_removed: "This model is not offered now. Pick another one.",
   device_in_shared: "Devices work only in Only me threads.",
   server_unavailable:
     "Could not reach this MCP server or read its tools. Check the address or try again later.",
@@ -294,10 +315,14 @@ export const ownComputer: Record<Device["platform"], string> = {
   linux: "your Linux computer",
 };
 
-/** What people call a coding tool with its plan, the tool itself, and who makes it. */
-const harnessWords: Record<HarnessName, { name: string; tool: string; maker: string }> = {
-  claude: { name: "Claude", tool: "Claude Code", maker: "Anthropic" },
-  scripted: { name: "Scripted", tool: "Scripted", maker: "Scripted" },
+/** What people call a coding tool with its plan, the tool itself, who makes it, and why it cannot go on. */
+const harnessWords: Record<
+  HarnessName,
+  { name: string; tool: string; maker: string; failures: PlanFailures }
+> = {
+  claude: { name: "Claude", tool: "Claude Code", maker: "Anthropic", failures: planFailures },
+  codex: { name: "Codex", tool: "Codex", maker: "OpenAI", failures: chatGptFailures },
+  scripted: { name: "Scripted", tool: "Scripted", maker: "Scripted", failures: planFailures },
 };
 export const harnessNameOf = (harness: HarnessName) => harnessWords[harness].name;
 const payers: Record<Payer, string> = {
@@ -305,20 +330,40 @@ const payers: Record<Payer, string> = {
   api_key: "your own API key",
   cloud: "your own cloud account",
 };
-export const payerText = (pays: Payer) => `Uses ${payers[pays]}`;
+export const payerText = (harness: HarnessName, pays: Payer) =>
+  harness === "codex" ? "Using ChatGPT plan" : `Uses ${payers[pays]}`;
+/** Why a coding tool that is ready has no models. Its computer asks again with each report. */
+const noModels = (harness: HarnessName) =>
+  `${harness === "codex" ? "OpenAI did not say which models your plan has. It may be busy, or not take your plan here." : "It did not say which models it has."} Runhall asks again within 10 minutes.`;
+/** Stands above the models of a coding tool: who pays, or why there are none. */
+export const offerText = ({ harness, pays, models }: ReadyHarness) =>
+  models.length > 0 ? payerText(harness, pays) : noModels(harness);
+/** How to get its newest version. */
+const updates: Record<HarnessName, string> = {
+  claude: "Run claude update there.",
+  codex: "Run codex update there.",
+  scripted: "Update it there.",
+};
 
 /** What a coding tool on a device can do now, or what is missing. */
 export function harnessText(it: DeviceHarness): string {
   const name = harnessNameOf(it.harness);
   switch (it.state) {
     case "ready":
-      return `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
+      if (it.models.length === 0) {
+        return `${name} · ${noModels(it.harness)}`;
+      }
+      return it.harness === "codex"
+        ? `${name} · ${payerText(it.harness, it.pays)}`
+        : `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
     case "missing":
       return `${name} · not installed`;
     case "outdated":
-      return `${name} · version ${it.version} is too old. Run claude update there. It needs ${it.needs}.`;
+      return `${name} · version ${it.version} is too old. ${updates[it.harness]} It needs ${it.needs}.`;
     case "signed_out":
-      return `${name} · not signed in. Run claude there and sign in.`;
+      return it.harness === "codex"
+        ? `${name} · not signed in. Run this there and sign in with ChatGPT.`
+        : `${name} · not signed in. Run claude there and sign in.`;
   }
 }
 

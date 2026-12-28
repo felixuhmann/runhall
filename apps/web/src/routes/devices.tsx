@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
-import type { Device } from "@company/shared";
+import type { Device, DeviceHarness } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Laptop, Unplug } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
+import { ManageUsage } from "@/components/chat-gpt";
 import { Confirm } from "@/components/confirm";
 import { Loaded } from "@/components/feedback";
 import { Screen } from "@/components/screen";
@@ -41,12 +42,12 @@ export function Devices() {
         Your own computers, connected to {workspace.name}. Only you can see them.
       </p>
       <Loaded query={query}>
-        {({ devices, command }) => (
+        {({ devices, command, chatGptCommand }) => (
           <>
             {devices.length > 0 ? (
               <ItemGroup aria-label="Devices">
                 {devices.map((device) => (
-                  <DeviceItem key={device.id} device={device} />
+                  <DeviceItem key={device.id} device={device} chatGptCommand={chatGptCommand} />
                 ))}
               </ItemGroup>
             ) : null}
@@ -60,8 +61,10 @@ export function Devices() {
 
 function DeviceItem({
   device: { id, name, platform, isOnline, seenAt, harnesses },
+  chatGptCommand,
 }: {
   device: Device;
+  chatGptCommand: string;
 }) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
@@ -87,9 +90,12 @@ function DeviceItem({
               : ", has not connected yet"}
         </ItemDescription>
         {harnesses.map((it) => (
-          <p key={it.harness} className="text-sm wrap-anywhere text-muted-foreground">
-            {harnessText(it)}
-          </p>
+          <Fragment key={it.harness}>
+            <p className="text-sm wrap-anywhere text-muted-foreground">{harnessText(it)}</p>
+            {it.harness === "codex" ? (
+              <ChatGptSignIn state={it.state} command={`${chatGptCommand} ${id}`} />
+            ) : null}
+          </Fragment>
         ))}
       </ItemContent>
       <ItemActions>
@@ -119,7 +125,28 @@ function DeviceItem({
   );
 }
 
-function AddDevice({ command }: { command: string }) {
+/** The same command signs in, changes the account and signs out. */
+function ChatGptSignIn({ state, command }: { state: DeviceHarness["state"]; command: string }) {
+  if (state !== "signed_out" && state !== "ready") {
+    return null;
+  }
+  return (
+    <>
+      {state === "ready" ? (
+        <p className="text-sm text-muted-foreground">
+          To sign out or change the account, run this there:
+        </p>
+      ) : null}
+      <code className="block text-sm select-all wrap-anywhere">{command}</code>
+      <div className="flex flex-wrap gap-2">
+        <CopyCommand command={command} />
+        {state === "ready" ? <ManageUsage /> : null}
+      </div>
+    </>
+  );
+}
+
+function CopyCommand({ command }: { command: string }) {
   async function copy() {
     try {
       // Without HTTPS a browser has no clipboard.
@@ -130,27 +157,34 @@ function AddDevice({ command }: { command: string }) {
     }
   }
   return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => {
+        void copy();
+      }}
+    >
+      <Copy aria-hidden data-icon="inline-start" />
+      Copy
+    </Button>
+  );
+}
+
+function AddDevice({ command }: { command: string }) {
+  return (
     <Card>
       <CardHeader>
         <CardTitle>Add a device</CardTitle>
         <CardDescription>
-          Run this in a terminal on the computer. It needs macOS or Linux and Node 22 or newer, and
-          it starts by itself whenever you log in there.
+          Run this in a terminal on the computer. It needs macOS or Linux and Node 22.13 or newer,
+          and it starts by itself whenever you log in there.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <code className="block text-sm select-all wrap-anywhere">{command}</code>
       </CardContent>
       <CardFooter>
-        <Button
-          variant="outline"
-          onClick={() => {
-            void copy();
-          }}
-        >
-          <Copy aria-hidden data-icon="inline-start" />
-          Copy
-        </Button>
+        <CopyCommand command={command} />
       </CardFooter>
     </Card>
   );

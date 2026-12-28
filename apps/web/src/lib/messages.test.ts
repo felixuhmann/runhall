@@ -1,4 +1,4 @@
-import type { PlanFailure } from "@company/shared";
+import type { HarnessName, PlanFailure } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
 import {
@@ -8,6 +8,7 @@ import {
   formatAge,
   formatAgo,
   formatClock,
+  harnessText,
   pauseText,
 } from "./messages.ts";
 
@@ -58,14 +59,11 @@ it("names the provider whose budget is used up", () => {
   expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
 });
 
-const refusedBy = (because: PlanFailure, resetsAt: string | null = null) =>
-  pauseText({
-    kind: "plan_failed",
-    because,
-    harness: "claude",
-    device: "Mira's MacBook",
-    resetsAt,
-  });
+const refusedBy = (
+  because: PlanFailure,
+  resetsAt: string | null = null,
+  harness: HarnessName = "claude",
+) => pauseText({ kind: "plan_failed", because, harness, device: "Mira's MacBook", resetsAt });
 
 it("says why a plan does not work, and what to do about it", () => {
   const at = "2026-12-29T13:00:00.000Z";
@@ -93,4 +91,24 @@ it("names the person whose budget is used up, and whom to ask", () => {
   expect(explain(refused)).toBe(text);
   const reason = { kind: "weekly_budget_used_up", person: "Sam" } as const;
   expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
+});
+
+it("says what the coding tool of a thread needs, without a word about the other one", () => {
+  for (const because of ["signed_out", "limit", "third_party"] as const) {
+    const ofCodex = refusedBy(because, null, "codex");
+    expect(ofCodex).toMatch(/ChatGPT/u);
+    expect(ofCodex).not.toMatch(/Claude|Anthropic/u);
+  }
+  expect(refusedBy("signed_out", null, "codex")).toMatch(
+    /Codex on Mira's MacBook\. .* in Your devices, then press Continue\.$/u,
+  );
+  // What to press is the same as for Claude.
+  expect(refusedBy("limit", null, "codex")).toMatch(/Manage usage, then press Continue\.$/u);
+  expect(
+    harnessText({ harness: "codex", state: "outdated", version: "0.170.0", needs: "0.180.0" }),
+  ).toBe("Codex · version 0.170.0 is too old. Run codex update there. It needs 0.180.0.");
+  const ready = { harness: "codex", state: "ready", pays: "plan", plan: null } as const;
+  expect(harnessText({ ...ready, models: [] })).toBe(
+    "Codex · OpenAI did not say which models your plan has. It may be busy, or not take your plan here. Runhall asks again within 10 minutes.",
+  );
 });

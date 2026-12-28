@@ -13,9 +13,9 @@ const forTests = (env: Env): Pick<RuntimeOptions, "testToolOrigins" | "harnesses
   new URL(env.DATABASE_URL).pathname.startsWith("/runhall_test_")
     ? {
         testToolOrigins: ["http://127.0.0.1:" + env.TEST_TOOL_PORT],
-        harnesses: ["claude", "scripted"],
+        harnesses: ["claude", "codex", "scripted"],
       }
-    : { testToolOrigins: [], harnesses: ["claude"] };
+    : { testToolOrigins: [], harnesses: ["claude", "codex"] };
 
 export const runtimeOptions = (env: Env): RuntimeOptions => ({
   baseUrl: env.BASE_URL,

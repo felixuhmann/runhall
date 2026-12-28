@@ -96,6 +96,7 @@ async function look({
     const found = await findPlace(runtime, reader, workspaceId, thread.model, {
       personId,
       privateTo: thread.privateTo,
+      isKept: true,
     });
     const last = await inRecords(async (records) => {
       const { runs, skills, toolRules } = records;
@@ -146,7 +147,7 @@ async function look({
       ask,
       instructions: instructionsFor(last.agent, last.skills, {
         isShared: thread.shared,
-        onDevice: false,
+        harness: null,
         wasOnDevice: hasMacCalls(last.saved),
         // As in the run, because a provider reads what it has cached for less.
         now: last.agent.beganAt.toISOString(),

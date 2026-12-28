@@ -1025,10 +1025,10 @@ export const requestContent = z.discriminatedUnion("kind", [
     platform: devicePlatform,
     /** Where it runs. Null in the folder of the thread. */
     folder: z.string().nullable(),
-    /** Whether it names its file with a whole path, which can be anywhere. */
+    /** Whether it names a file or folder with a whole path, which can be anywhere. */
     hasPath: z.boolean(),
-    fields: shownFields,
-    edits: shownEdits,
+    /** One for each file that a patch changes. Every other call has one. */
+    parts: z.array(z.object({ fields: shownFields, edits: shownEdits })),
     isMasked: z.boolean(),
     isCut: z.boolean(),
   }),
