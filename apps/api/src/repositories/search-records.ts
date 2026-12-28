@@ -115,11 +115,11 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
           wanted
             ? Prisma.sql`(
                 SELECT json_build_object('position', p."position", 'text', p."text",
-                  'found', ${foundIn}, 'copied', ${COPIED})
-                FROM "passage" p
-                JOIN "event" e ON e."workspace_id" = p."workspace_id"
-                  AND e."conversation_id" = p."conversation_id" AND e."position" = p."position"
-                WHERE p."workspace_id" = c."workspace_id" AND p."id" = page."passage"
+                  'found', ${foundIn}, 'copied', (
+                    SELECT ${COPIED} FROM "event" e WHERE e."workspace_id" = p."workspace_id"
+                      AND e."conversation_id" = p."conversation_id" AND e."position" = p."position"
+                  ))
+                FROM "passage" p WHERE p."workspace_id" = c."workspace_id" AND p."id" = page."passage"
               )`
             : Prisma.sql`NULL`
         } AS "hit"
