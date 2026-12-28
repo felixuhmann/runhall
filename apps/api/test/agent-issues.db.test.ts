@@ -110,6 +110,21 @@ const lookupsIn = async (target: Target) =>
 const issueNow = (who: Person, workspaceId: string, number: number): Promise<Issue> =>
   who.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
 const commentsOf = ({ activity }: Issue) => activity.filter((line) => line.kind === "comment");
+type Turn = () => Promise<string | object | null>;
+/** Lets all of them wait for the only issue, in this order, and then go. */
+async function inTurn(workspaceId: string, turns: Array<Turn>) {
+  const { waiting } = await inScope(db, { userId: mira.id, workspaceId }, async (tx) => {
+    await tx.$queryRaw`
+      SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid FOR UPDATE`;
+    const all: Array<ReturnType<Turn>> = [];
+    for (const turn of turns) {
+      all.push(turn());
+      await vi.waitFor(() => untilBlocked(tx, all.length), { timeout: 20_000 });
+    }
+    return { waiting: Promise.all(all) };
+  });
+  await waiting;
+}
 const kindsOf = ({ activity }: Issue) => activity.map(({ kind }) => kind);
 
 describe.concurrent("tools for issues", () => {
@@ -319,6 +334,8 @@ describe.concurrent("tools for issues", () => {
     const log = JSON.stringify((await stored(workspaceId)).log);
     expect(log).toContain("Older comments that are not here: 2. Read them with olderComments: 2.");
     expect(log).toContain(`"replyTo":"${first}"`);
+    const [asked] = (await issueNow(mira, workspaceId, 1)).activity.slice(1);
+    expect(log).toContain(`"at":"${asked?.at}","by":"Jay Park","id":"${first}"`);
     expect(log).not.toContain("Wrong");
   });
 
@@ -464,18 +481,7 @@ describe.concurrent("tools for issues", () => {
       () => addComment(sam, here, `From Sam, <person:${mira.id}>`),
     ];
     for (let round = 1; round <= turns.length; round += 1) {
-      // All three wait for the issue, each time in another order.
-      const { waiting } = await inScope(db, { userId: mira.id, workspaceId }, async (tx) => {
-        await tx.$queryRaw`
-          SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid FOR UPDATE`;
-        const all: Array<Promise<unknown>> = [];
-        for (const turn of [...turns.slice(round), ...turns.slice(0, round)]) {
-          all.push(turn());
-          await vi.waitFor(() => untilBlocked(tx, all.length), { timeout: 20_000 });
-        }
-        return { waiting: Promise.all(all) };
-      });
-      await waiting;
+      await inTurn(workspaceId, [...turns.slice(round), ...turns.slice(0, round)]);
       const { log } = await stored(workspaceId);
       expect(JSON.stringify(log)).not.toContain("deadlock");
       const rows = await inScope(db, { userId: mira.id, workspaceId }, (tx) =>
@@ -485,6 +491,17 @@ describe.concurrent("tools for issues", () => {
         Array.from({ length: 3 * round }, (_, at) => at + 1),
       );
     }
+  });
+
+  it("save no comment when the issue goes to Trash just before", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId);
+    await inTurn(workspaceId, [
+      () => jay.ask(endpoints.trashIssue, { workspaceId, number: "1" }, null),
+      () => start(true, [comment("1", { text: "Too late." })]),
+    ]);
+    await jay.ask(endpoints.restoreIssue, { workspaceId, number: "1" }, null);
+    expect(commentsOf(await issueNow(mira, workspaceId, 1))).toEqual([]);
   });
 
   it("do not guess which of two members with one first name is meant", async () => {
