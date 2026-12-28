@@ -91,9 +91,9 @@ export function ContinueOnCompany({
         {request ? (
           <div className="grid gap-1 text-sm">
             <p className="font-medium">It goes on with</p>
-            <p className="line-clamp-4 rounded-lg bg-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">
-              {request}
-            </p>
+            <div className="rounded-lg bg-muted px-3 py-2">
+              <p className="line-clamp-4 whitespace-pre-wrap wrap-anywhere">{request}</p>
+            </div>
           </div>
         ) : null}
         {closing.length > 0 ? (

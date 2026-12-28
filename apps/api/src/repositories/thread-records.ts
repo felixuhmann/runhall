@@ -79,8 +79,8 @@ const PLACE = Prisma.sql`
 
 /**
  * What happened last in each thread `c`. What an agent learned or that it waits for a device moves no
- * thread up, because nobody wrote. The limit makes the database look it up by key for each thread. As a join, it compared
- * every thread with every event when it last counted few of them.
+ * thread up, because nobody wrote. The limit makes the database look it up by key for each thread. As a
+ * join, it compared every thread with every event when it last counted few of them.
  */
 const LAST = Prisma.sql`
   JOIN LATERAL (

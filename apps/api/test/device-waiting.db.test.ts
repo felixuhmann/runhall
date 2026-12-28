@@ -11,6 +11,7 @@ import {
   heardSecondsAgo,
   listen,
   stepOf,
+  untilOffered,
   untilOnline,
   untilWaits,
 } from "./devices.ts";
@@ -203,7 +204,8 @@ describe.concurrent("work without its device", () => {
   });
 
   it("ends the connection of a device that never says what it offers", async () => {
-    const { origin } = await listen({ limits: { report: 500 } });
+    // Long enough for the report of the others on a busy computer.
+    const { origin } = await listen({ limits: { report: 3000 } });
     const it = await bareDesk(origin);
     const silent = await it.device.dial([], null);
     const closed = new Promise((resolve) => {
@@ -213,7 +215,7 @@ describe.concurrent("work without its device", () => {
     await untilOnline(it.mira, it.workspaceId, it.deviceId, false);
     // The one that did stays.
     const line = await it.device.dial();
-    await sleep(1000);
+    await sleep(3500);
     expect(line.socket.readyState).toBe(line.socket.OPEN);
   });
 
@@ -362,10 +364,7 @@ async function outOfReach() {
   const device = await bareDevice(sam, workspaceId, { origin: api.origin, model: "bare" });
   const line = await device.dial();
   const { requestId: deviceId } = device;
-  await vi.waitFor(async () => {
-    const { devices } = await sam.ask(endpoints.modelChoices, { workspaceId }, null);
-    expect(devices).toHaveLength(1);
-  });
+  await untilOffered(sam, workspaceId);
   await line.hangUp();
   const target = { workspaceId, conversationId: randomUUID() };
   const model: ThreadModel = { deviceId, harness: "scripted", model: "bare" };

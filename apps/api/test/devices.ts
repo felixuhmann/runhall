@@ -280,6 +280,13 @@ export async function bareDevice(
   return { ...it, dial };
 }
 
+/** Waits until this person can pick a model of their computer. */
+export const untilOffered = (who: Person, workspaceId: string) =>
+  vi.waitFor(async () => {
+    const { devices } = await who.ask(endpoints.modelChoices, { workspaceId }, null);
+    expect(devices).toHaveLength(1);
+  });
+
 /** Mira and a computer of theirs whose every message the test says. */
 export async function bareDesk(origin: string) {
   const mira = await person("Mira");
@@ -289,10 +296,7 @@ export async function bareDesk(origin: string) {
   const line = await device.dial();
   const { requestId: deviceId } = device;
   const picked = { deviceId, harness: "scripted", model: "bare" } satisfies ThreadModel;
-  await vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
-    expect(devices).toHaveLength(1);
-  });
+  await untilOffered(mira, workspaceId);
   const ask = async (question: string) => {
     const target = { workspaceId, conversationId: randomUUID() };
     await mira.ask(endpoints.ask, target, {
@@ -390,18 +394,27 @@ export async function startDeviceProcess(
     );
     const exit = once(child, "exit");
     await untilOnline(who, workspaceId, it.requestId);
-    return async () => {
-      child.kill("SIGKILL");
-      await exit;
+    return {
+      kill: async () => {
+        child.kill("SIGKILL");
+        await exit;
+      },
+      signal: (signal: "SIGSTOP" | "SIGCONT") => child.kill(signal),
     };
   };
-  let kill = await start();
-  cleanups.push(() => kill());
+  let runner = await start();
+  cleanups.push(() => runner.kill());
   /** Kills the runner, which loses its turns, and starts it again. */
   const restart = async () => {
-    await kill();
+    await runner.kill();
     await untilOnline(who, workspaceId, it.requestId, false);
-    kill = await start();
+    runner = await start();
   };
-  return { ...it, restart };
+  return {
+    ...it,
+    restart,
+    /** Like a lid that closes, until `wake`. */
+    freeze: () => runner.signal("SIGSTOP"),
+    wake: () => runner.signal("SIGCONT"),
+  };
 }

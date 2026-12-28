@@ -1,0 +1,216 @@
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { connect, createServer } from "node:net";
+import type { Socket } from "node:net";
+import { resolve } from "node:path";
+import { beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { z } from "zod";
+import type { Answer } from "../../runner/test/anthropic.ts";
+import { claudeDesk } from "./claude.ts";
+import { calls, crashDesk, page, titlesOf } from "./crash-desk.ts";
+import { bareDesk, heardSecondsAgo, listen, stepOf, untilWaits } from "./devices.ts";
+import { modelServer, person, read, say, stored, unrestricted, untilRun } from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
+import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
+
+beforeAll(async () => {
+  await noticeLostWorkersAfter(3);
+});
+
+const eventsOf = async ({ workspaceId }: Target, kind: string) =>
+  (await stored(workspaceId)).log.filter((event) => event.kind === kind);
+const claimOf = async ({ workspaceId, conversationId }: Target) => {
+  const { runs } = await stored(workspaceId);
+  return runs.find((run) => run.conversationId === conversationId)?.claim;
+};
+
+it.each([true, false])(
+  "asks nothing more when the worker dies after the plan was used up, also before the end: %s",
+  { timeout: 90_000 },
+  async (isOver) => {
+    const { origin } = await listen();
+    const it = await bareDesk(origin);
+    const worker = await startWorkerProcess();
+    const target = await it.ask("Hello");
+    const { say: tell } = await it.line.begin();
+    await vi.waitFor(async () => expect(await claimOf(target)).toBe(1));
+    worker.freeze();
+    tell(2, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver });
+    await it.line.next("ack");
+    await worker.end("SIGKILL");
+    await startWorkerProcess();
+    const { run } = await untilRun(it.mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
+    expect(await claimOf(target)).toBe(2);
+    expect(it.line.heard.filter(({ type }) => type === "begin")).toEqual([]);
+  },
+);
+
+it(
+  "lets only one worker park a run, also when a frozen one wakes up",
+  { timeout: 90_000 },
+  async () => {
+    const { origin } = await listen();
+    const it = await bareDesk(origin);
+    const frozen = await startWorkerProcess();
+    const target = await it.ask("Hello");
+    await it.line.begin();
+    frozen.freeze();
+    await it.line.hangUp();
+    await heardSecondsAgo(it.deviceId, 61);
+    await startWorkerProcess();
+    await untilWaits(it.mira, target);
+    frozen.wake();
+    const back = await it.device.dial();
+    (await back.begin()).say(2, stepOf("Here."));
+    await untilRun(it.mira, target, "complete");
+    expect(await eventsOf(target, "waited")).toHaveLength(1);
+    expect(await eventsOf(target, "step")).toHaveLength(1);
+    expect(back.heard.filter(({ type }) => type === "begin")).toEqual([]);
+  },
+);
+
+const paid: Answer["headers"] = {
+  "anthropic-ratelimit-unified-status": "allowed",
+  "anthropic-ratelimit-unified-reset": "1900000000",
+  "anthropic-ratelimit-unified-overage-status": "allowed",
+  "anthropic-ratelimit-unified-overage-in-use": "true",
+};
+
+it(
+  "makes no further request when the worker dies during the command of a paid answer",
+  { timeout: 120_000 },
+  async () => {
+    const { origin } = await listen();
+    const command = "touch begun && sleep 8 && touch made";
+    const bash: Answer = { calls: [["Bash", { command }]] };
+    const it = await claudeDesk([bash, { text: "It waits." }, { ...bash, headers: paid }], {
+      origin,
+      settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } },
+    });
+    const worker = await startWorkerProcess();
+    const { target, folder } = await it.newThread();
+    await it.ask(target);
+    await untilRun(it.mira, target, "complete");
+    await it.decide(target, "allow");
+    await vi.waitFor(() => expect(existsSync(resolve(folder, "begun"))).toBe(true), {
+      timeout: 30_000,
+    });
+    await worker.end("SIGKILL");
+    const asked = it.api.asked.length;
+    await startWorkerProcess();
+    await vi.waitFor(async () => expect((await read(it.mira, target)).run.status).toBe("paused"), {
+      timeout: 45_000,
+    });
+    expect((await read(it.mira, target)).run.reason).toMatchObject({ because: "extra_usage" });
+    expect(it.api.asked).toHaveLength(asked);
+    // Continue goes on from what is known, and the command is not run again by itself.
+    it.answers.push({ text: "Done." });
+    await say(it.mira, target, null);
+    await untilRun(it.mira, target, "complete");
+    expect(await eventsOf(target, "sent")).toHaveLength(1);
+  },
+);
+
+/** The network between a computer and Runhall. While it is cut, nothing arrives and nobody hears why. */
+async function network(origin: string) {
+  const { port } = new URL(origin);
+  const open = new Set<Socket>();
+  let isCut = false;
+  const server = createServer((near) => {
+    const far = connect(Number(port), "127.0.0.1");
+    for (const [from, to] of [
+      [near, far],
+      [far, near],
+    ] as const) {
+      open.add(from);
+      from.on("data", (data) => {
+        if (!isCut) {
+          to.write(data);
+        }
+      });
+      from.on("error", () => undefined);
+      from.on("close", () => {
+        open.delete(from);
+        if (!isCut) {
+          to.destroy();
+        }
+      });
+    }
+  });
+  await new Promise<void>((ready) => {
+    server.listen(0, "127.0.0.1", ready);
+  });
+  const end = () => {
+    for (const socket of open) {
+      socket.destroy();
+    }
+  };
+  onTestFinished(() => {
+    end();
+    server.close();
+  });
+  const address = z.object({ port: z.number() }).parse(server.address());
+  return {
+    origin: "http://127.0.0.1:" + address.port,
+    cut: () => {
+      isCut = true;
+    },
+    restore: () => {
+      isCut = false;
+      end();
+    },
+  };
+}
+
+/** The model still thinks about its second answer when the computer is gone for more than a minute. */
+async function goesOnAfter(cause: "the network is cut" | "the computer sleeps", mira: Person) {
+  const between = await network((await listen()).origin);
+  const { workspaceId, device, ask } = await crashDesk(mira, between.origin);
+  const [first, second] = [`Page ${randomUUID()}`, `Page ${randomUUID()}`];
+  const held = Promise.withResolvers<void>();
+  const reached = Promise.withResolvers<void>();
+  modelServer.holdNext(
+    (request) => new RegExp(`Created the page \\[${first}`, "u").test(JSON.stringify(request)),
+    () => {
+      reached.resolve();
+      return held.promise;
+    },
+  );
+  const target = await ask(calls([page(first)], [page(second)]));
+  await reached.promise;
+  const isAsleep = cause === "the computer sleeps";
+  const [leave, back] = isAsleep ? [device.freeze, device.wake] : [between.cut, between.restore];
+  leave();
+  const left = Date.now();
+  await vi.waitFor(async () => expect((await read(mira, target)).run.waitsForDevice).toBe(true), {
+    timeout: 120_000,
+    interval: 500,
+  });
+  expect(Date.now() - left).toBeGreaterThan(50_000);
+  back();
+  held.resolve();
+  const { events } = await untilRun(mira, target, "complete", 90_000);
+  expect(await titlesOf(workspaceId)).toEqual([first, second].toSorted());
+  return {
+    steps: events.filter(({ kind }) => kind === "step").length,
+    waits: (await eventsOf(target, "waited")).length,
+    turns: await unrestricted((tx) => tx.turn.count({ where: { workspaceId } })),
+  };
+}
+
+it(
+  "goes on by itself after a minute without network or asleep, with one receipt for each call",
+  { timeout: 240_000 },
+  async () => {
+    const [mira, sam] = [await person("Mira"), await person("Sam")];
+    await startWorkerProcess();
+    const once = { steps: 3, waits: 1, turns: 0 };
+    await expect(
+      Promise.all([
+        goesOnAfter("the network is cut", mira),
+        goesOnAfter("the computer sleeps", sam),
+      ]),
+    ).resolves.toEqual([once, once]);
+  },
+);

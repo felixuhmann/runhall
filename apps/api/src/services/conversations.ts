@@ -668,17 +668,17 @@ export async function continueOnCompany(
       run.id !== runId ||
       run.claim !== claim ||
       !(run.waitsForDevice || run.status === "paused") ||
-      !isOnDevice(thread.model)
+      !isOnDevice(thread.model) ||
+      thread.device === null
     ) {
       throw new Problem("changed_elsewhere");
     }
     const { forId, requestId, agentVersion: version } = run;
-    const privateTo = thread.privateTo;
+    const { privateTo, device } = thread;
     const found = await openPlace(runtime, entry, model, { personId: forId, privateTo });
     if ("refusal" in found) {
       throw refuse(found.refusal);
     }
-    const device = thread.device ?? "";
     await leaveDevice(records, { conversationId, runId });
     await runs.retire(runId);
     if (!(await runs.pickModel(conversationId, model))) {

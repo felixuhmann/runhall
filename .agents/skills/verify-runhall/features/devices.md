@@ -15,7 +15,7 @@ A person connects their own computer to a workspace with a command, a link and a
 - `disconnect` stops the runner and removes it from the computer. One that is off does that when it is on again.
 - `leave` does the same when the person leaves the workspace or is removed.
 - `autostart` starts the runner at login and again after a crash.
-- `pick` offers the models of a device in an Only me thread, with who pays. A Shared thread does not have them, and one that is offline cannot be picked.
+- `pick` offers the models of a device in an Only me thread, with who pays. A Shared thread does not have them. One that is offline says so and can still be picked.
 - `turn` answers with the same steps, cards and pages as on a model of the workspace. The row of the thread shows the device.
 - `last` starts the next Only me thread with this agent on the same model.
 - `free` adds nothing to Spending.
@@ -23,7 +23,9 @@ A person connects their own computer to a workspace with a command, a link and a
 - `mac` asks with a card before Claude Code changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder when it is another one.
 - `mac-history` keeps each call on the computer with its result under **Worked on your own computer**, with keys masked and long text cut.
 - `mac-stop` ends a command there and says that a part of it may have been done.
-- `plan` pauses with the reason when the plan or key does not work.
+- `waits` keeps the work of a thread whose device is away and goes on by itself when it is back. The row, the list of an issue and the thread say so.
+- `plan` pauses with the reason when the plan or key does not work: signed out, used up with the time of the reset, paid extra usage with **Try again**, or refused as a third-party app.
+- `company` goes on in the same thread with a model of the workspace. The dialog says who pays, names the cards that close and has no model picked. The device cannot write any more. For a later message it can be picked again.
 - `lost` pauses a thread whose device was disconnected and asks for another model. One whose device no longer offers its model asks for another too, also when nothing is under way.
 
 ## How to get to it (user POV)
@@ -37,7 +39,7 @@ Preconditions:
 
 - Mira owns the workspace at `$W`. Ana and Sam have joined it, as in [Members](members.md).
 
-`app runner <name> "<command>"` runs the command as a computer of its own, below `.local/verify/runners/<name>`. It uses `--foreground`, so it touches neither the services nor the npm cache of your computer. `app runner <name>` prints what it said since. `app down` ends and removes them all.
+`app runner <name> "<command>"` runs the command as a computer of its own, below `.local/verify/runners/<name>`. It uses `--foreground`, so it touches neither the services nor the npm cache of your computer. `app runner <name> --sleep` stops its process like a closed lid, and `--wake` lets it go on. `app runner <name>` prints what it said since. `app down` ends and removes them all.
 
 ```sh
 command_of() { # person on Your devices, prints the command
@@ -67,6 +69,9 @@ allow() { # person on the page of the link, code
 - **Same work.** With the rule of `write_page` on `Ask`, pick `follows` and send `Calls: [[{"name":"search_pages","input":{"query":"costs"}}],[{"name":"write_page","input":{"title":"Report","body":"Costs fell.","readers":"everyone"}}]]`. A card opens. After `Allow`, the page exists once.
 - **Free.** **Spending** has nothing of these threads. The same question on a model of the workspace adds its cost.
 - **Lost.** Disconnect `desk` during `slow-researcher`. The thread pauses and asks for another model. Pick one of the workspace and choose `Continue`.
+- **Waits.** Ask on `desk` with the model `slow-researcher` and run `app runner desk --sleep` while it works. After a minute `app see sam "Waiting for desk"` finds the notice, and the row says **Waiting**. A message now is added without an answer. Run `app runner desk --wake`. The thread goes on by itself and answers once. Ask another question while it sleeps. That one waits at once.
+- **Plan.** Send `Refuse: limit`, `Refuse: extra_usage`, `Refuse: third_party` and `Refuse: signed_out`, each in a thread of its own. Each pauses with its own words, and extra usage has **Try again**. **Spending** stays the same.
+- **Company.** Choose **Continue on company server** in one that waits. The button at the end is off until a model is picked. Pick one. It answers in the same Only me thread, and **Spending** has it. Wake the device. Nothing is added to the thread. The model picker offers `desk` for the next message.
 - **Claude Code.** `e2e/devices.spec.ts` drives it without an account, against a stand-in for Anthropic’s API. By hand it needs the person’s own Claude Code, so ask them first, keep the turns short and use a small model. Run the command of **Your devices** yourself with `--foreground`, the real `HOME` and a `RUNHALL_HOME` below `.local/verify/runners/<name>`. `app runner` gives the computer a home of its own, where nobody is signed in.
 - **Who pays.** **Your devices** and the picker name the plan. For a key, connect a second computer with a temporary `HOME` that has a dummy key in `.claude/settings.json`. Both name the key, and a question pauses with `Claude could not sign in on this device`. **Spending** stays empty.
 - **Right computer.** Ask for a script and its output without naming the Mac. The file is in the computer of the agent, and the folder of the thread below `RUNHALL_HOME` is empty.

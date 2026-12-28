@@ -44,7 +44,7 @@ As a member, I want to use an eligible personal subscription for private work wi
 
 1. Before starting, I can see the workspace, device, model, payer and audience. A supported personal sign-in stays on my device. I can disconnect that device independently.
 2. Only my own eligible requests or expressly authorized personal schedules can use my plan. A teammate’s reply, workspace webhook or shared automation never uses it. No personal provider credentials reach the workspace server.
-3. If the device disconnects or reaches a limit, shared jobs continue independently. The personal job waits. Using workspace credits requires an explicit choice and reconciliation of any previous side effects.
+3. If the device disconnects or reaches a limit, shared jobs continue independently. The personal job waits for the device and goes on by itself. After a limit, a lost sign-in or paid extra usage it pauses, says why and goes on only when I say so. Using workspace credits requires an explicit choice and reconciliation of any previous side effects.
 4. Personal subscription runs require Only me from creation through termination. Other members cannot discover, watch, join, answer or take over. A local harness connection alone grants no subscription rights.
 5. Where eligible, I can select [Claude Code](../research/t3-claude.md) or [Codex](../research/t3-codex.md) on my paired Mac and stay in Runhall chat. Claude handles its own sign-in. For Codex, I can authorize ChatGPT plan usage separately from signing in to Runhall. If the effective account or billing method is uncertain or changes, tell me before starting or resuming paid work.
 6. Both providers show progress and questions in my private thread. I can answer the same question from my inbox or the thread once. Reopening the interface does not launch a second run. A cancelled request cannot resume work.
@@ -96,7 +96,7 @@ Draft · First · [Source](../meetings/2026-12-24/decisions.md#model)
 As a member, I want to decide what happens when my computer disconnects or my subscription reaches a limit so I can finish work without paying twice.
 
 1. Run history identifies the originating agent, environment, model, last confirmed effect and reason for interruption within the viewer’s access.
-2. Waiting incurs no new company charge. Before continuing elsewhere, show the permitted context, remaining work, destination and estimated cost or an explicit unknown cost.
+2. Waiting incurs no new company charge, holds up nothing else and has no time limit. Before continuing elsewhere, show the permitted context, remaining work, destination and estimated cost or an explicit unknown cost.
 3. Explicit recovery starts a new, separately funded private run with permitted context and prevents the old device from resuming the same work. A confirmed delivery is never resent. An uncertain delivery requires reconciliation before retry. Recovery never shares the thread.
 
 ## MODEL-9 Choose an environment for a thread

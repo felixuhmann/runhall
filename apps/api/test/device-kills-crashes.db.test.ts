@@ -43,10 +43,10 @@ it(
         ({ status }) => status === "queued" || status === "running",
       );
 
-    const kills = { worker: 0, api: 0, runner: 0 };
+    const kills = { worker: 0, api: 0, runner: 0, frozen: 0 };
     for (let kill = 0; kill < KILLS && (await isOpen()); kill += 1) {
       await sleep(randomInt(200, LONGEST_PAUSE));
-      const what = (["worker", "runner", "api"] as const)[kill % 3] ?? "worker";
+      const what = (["worker", "runner", "api", "frozen"] as const)[kill % 4] ?? "worker";
       kills[what] += 1;
       if (what === "worker") {
         await Promise.all(workers.map((worker) => worker.end("SIGKILL")));
@@ -54,6 +54,13 @@ it(
       } else if (what === "api") {
         await api.kill();
         api = await startApiProcess(port);
+      } else if (what === "frozen") {
+        // Longer than the queue waits for a worker, so another one has its runs when it wakes up.
+        workers[0]?.freeze();
+        device.freeze();
+        await sleep(6000);
+        device.wake();
+        workers[0]?.wake();
       } else {
         await device.restart();
       }
