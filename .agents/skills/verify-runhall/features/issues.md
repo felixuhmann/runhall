@@ -71,6 +71,8 @@ set_property() { # person, property, choice
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
 - `Duplicate of…` closes the issue as Duplicate. Any other status removes the original.
 - `Duplicates` has no `✕`. Remove it on the duplicate, by changing its status.
+- `Duplicate of…` is refused when someone changed the status since the menu opened. The screen says who.
+- A sub-issue someone is writing stays when its parent goes to Trash, with `Restore FOR-1` above it.
 - An issue in Trash is in no list of relations and blocks nothing. Restoring it brings both back.
 - A closed issue keeps an assignee who left. Reopening it clears them.
 - An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
