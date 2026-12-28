@@ -66,11 +66,6 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
   };
 }
 
-const isLive = (tries: number) => ({
-  expiresAt: { gt: new Date() },
-  wrongTries: { lt: tries },
-});
-
 /** What a computer needs before anyone is known to be in a workspace. */
 export function deviceLookups(db: Database) {
   return {
@@ -85,14 +80,19 @@ export function deviceLookups(db: Database) {
           now() + make_interval(mins => ${minutes}::int)
         WHERE (SELECT count(*) FROM "device_request" WHERE "expires_at" > now()) < ${most}`) > 0,
 
-    request: (id: string, tries: number) =>
-      db.deviceRequest.findFirst({
-        where: { id, ...isLive(tries) },
-        select: { name: true, platform: true },
-      }),
+    request: async (id: string, tries: number) => {
+      const [request] = await db.$queryRaw<Array<Pick<DeviceRequest, "name" | "platform">>>`
+        SELECT "name", "platform"::text FROM "device_request"
+        WHERE "id" = ${id}::uuid AND "expires_at" > now() AND "wrong_tries" < ${tries}`;
+      return request ?? null;
+    },
 
     isWaiting: async (keyHash: string, tries: number) =>
-      (await db.deviceRequest.count({ where: { keyHash, ...isLive(tries) } })) > 0,
+      (
+        await db.$queryRaw<Array<unknown>>`
+          SELECT 1 FROM "device_request"
+          WHERE "key_hash" = ${keyHash} AND "expires_at" > now() AND "wrong_tries" < ${tries}`
+      ).length > 0,
 
     removeRequest: (id: string) => db.deviceRequest.deleteMany({ where: { id } }),
 

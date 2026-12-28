@@ -53,7 +53,8 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
   const client = useQueryClient();
   const navigate = useNavigate();
   const [only, ...others] = me.workspaces;
-  const [workspaceId, setWorkspaceId] = useState(others.length === 0 ? (only?.id ?? null) : null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const workspaceId = others.length === 0 ? (only?.id ?? null) : chosen;
   const [code, setCode] = useState("");
   // Shows what is left after a refusal: another account, fewer workspaces or no request at all.
   const reload = () =>
@@ -108,7 +109,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
                   <Select
                     items={me.workspaces.map(({ id, name: label }) => ({ value: id, label }))}
                     value={workspaceId}
-                    onValueChange={setWorkspaceId}
+                    onValueChange={setChosen}
                   >
                     <SelectTrigger {...control} className="w-full">
                       <SelectValue placeholder="Choose a workspace" />

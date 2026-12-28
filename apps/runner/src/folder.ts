@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { uuid } from "@company/shared";
@@ -15,7 +16,9 @@ const keyIn = (folder: string) => resolve(folder, "device.json");
 
 /** Removing a device removes its folder, so nothing else may ever pass for one. */
 export const isDeviceFolder = (folder: string) =>
-  basename(dirname(folder)) === FOLDERS && uuid.safeParse(basename(folder)).success;
+  basename(dirname(folder)) === FOLDERS &&
+  uuid.safeParse(basename(folder)).success &&
+  existsSync(programIn(folder));
 
 /** The program goes along, because `npx` can empty its cache at any time. Only this person reads it. */
 export async function saveDevice(

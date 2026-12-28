@@ -620,7 +620,7 @@ This is the first step of the [plan for devices](devices.md). A person connects 
 
 **The code confirms the computer, and signing in confirms the person.** A wrong code is counted in a transaction that commits before the refusal. Two tries at once wait for each other. After five the request is over. Someone outside the workspace spends no try. Anyone can ask for a request, so one address gets ten in ten minutes, and an installation keeps at most 500 open.
 
-**Online is a connection that answered in the last 30 seconds.** The runner holds one WebSocket to any API. The row names the connection that counts, so a newer one replaces an older one. Every API asks the database once a second what became of its connections. So **Disconnect** works through any of them, and an API that was killed leaves nothing online. A connection whose time ran out never comes back. The runner opens a new one.
+**Online is a connection that opened or answered in the last 30 seconds.** The runner holds one WebSocket to any API. The row names the connection that counts, so a newer one replaces an older one. Every API asks the database once a second what became of its connections. So **Disconnect** works through any of them, and an API that was killed leaves nothing online. A connection whose time ran out never comes back. The runner opens a new one.
 
 **The runner removes itself only on the word of Runhall.** That is a close code, or a header on a refused connection. A sign-in page of a network or a broken proxy means that it tries again. It removes its key first and stops its service last, so a removal that was cut off continues at the next start.
 

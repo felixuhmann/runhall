@@ -59,7 +59,7 @@ export async function keepRunning(
   folder: string,
   signal: AbortSignal,
 ): Promise<void> {
-  for (;;) {
+  while (!signal.aborted) {
     const code = await new Promise<number | null>((resolve) => {
       const runner = spawn(node, [programIn(folder), "run", folder], { stdio: "inherit" });
       const stop = () => runner.kill();
@@ -69,9 +69,9 @@ export async function keepRunning(
         resolve(exit);
       });
     });
-    if (code === 0 || signal.aborted) {
+    if (code === 0) {
       return;
     }
-    await sleep(1000);
+    await sleep(1000, undefined, { signal }).catch(() => undefined);
   }
 }

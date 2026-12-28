@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { logIn, programIn, readDevice, saveDevice } from "./folder.ts";
 import type { Host } from "./host.ts";
-import { run } from "./run.ts";
+import { keepRunning, run } from "./run.ts";
 import { install, uninstall } from "./service.ts";
 
 const device = { origin: "https://runhall.example", key: "a key" };
@@ -175,8 +175,25 @@ it("goes on with a removal that was ended halfway", async () => {
 it("never takes another folder for a device", async () => {
   const { host } = await computer("linux");
   const output = { say: vi.fn<(line: string) => void>(), signal: new AbortController().signal };
-  for (const folder of [host.home, host.data, resolve(host.data, "devices")]) {
+  const foreign = resolve(host.home, "elsewhere/devices", randomUUID());
+  await mkdir(foreign, { recursive: true });
+  for (const folder of [host.home, host.data, resolve(host.data, "devices"), foreign]) {
     await expect(run(host, folder, "a version", output)).rejects.toThrow("not a folder of Runhall");
     expect(existsSync(folder)).toBe(true);
   }
+});
+
+it("does not start again once this terminal ended it", async () => {
+  const { host, folder } = await computer("linux");
+  const starts = resolve(host.home, "starts");
+  await writeFile(
+    programIn(folder),
+    `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(starts)}, "."); process.exit(75);`,
+  );
+  const stop = new AbortController();
+  const running = keepRunning({ ...host, node: process.execPath }, folder, stop.signal);
+  await vi.waitFor(() => expect(existsSync(starts)).toBe(true), 10_000);
+  stop.abort();
+  await running;
+  expect(await readFile(starts, "utf8")).toBe(".");
 });

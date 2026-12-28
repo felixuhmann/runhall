@@ -111,6 +111,15 @@ function DeviceItem({ device: { id, name, platform, isOnline, seenAt } }: { devi
 }
 
 function AddDevice({ command }: { command: string }) {
+  async function copy() {
+    try {
+      // Without HTTPS a browser has no clipboard.
+      await navigator.clipboard.writeText(command);
+      toast.success("Command copied.");
+    } catch {
+      toast.error("Could not copy. Select the command and copy it.");
+    }
+  }
   return (
     <Card>
       <CardHeader>
@@ -126,12 +135,9 @@ function AddDevice({ command }: { command: string }) {
       <CardFooter>
         <Button
           variant="outline"
-          onClick={() =>
-            void navigator.clipboard.writeText(command).then(
-              () => toast.success("Command copied."),
-              () => toast.error("Could not copy. Select the command and copy it."),
-            )
-          }
+          onClick={() => {
+            void copy();
+          }}
         >
           <Copy aria-hidden data-icon="inline-start" />
           Copy
