@@ -13,7 +13,15 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
-import { mentionAt, newDraft, offered, rewrite, toStored, wordsFor } from "@/lib/comments";
+import {
+  mentionAt,
+  newDraft,
+  offered,
+  rewrite,
+  toStored,
+  withLinks,
+  wordsFor,
+} from "@/lib/comments";
 import type { CommentDraft, CommentDrafts } from "@/lib/comments";
 import { explain } from "@/lib/messages";
 import { peopleQuery, useIssueSave } from "@/lib/queries";
@@ -86,7 +94,7 @@ export function CommentBox({
     if (save.isPending) {
       return;
     }
-    const body = createCommentInput.shape.body.safeParse(toStored(draft));
+    const body = createCommentInput.shape.body.safeParse(withLinks(toStored(draft), location));
     if (!body.success) {
       setProblem(body.error.issues[0]?.message ?? null);
       return;

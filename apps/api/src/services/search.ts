@@ -2,6 +2,7 @@ import { SEARCH_LIMIT } from "@company/shared";
 import type { SearchResults } from "@company/shared";
 import { snippetOf } from "../domain/search.ts";
 import { enter } from "./gate.ts";
+import { searchIssues } from "./issues.ts";
 import { searchPages } from "./pages.ts";
 import { wantedBy } from "./passages.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -18,14 +19,20 @@ export async function search(
 ): Promise<SearchResults> {
   const userId = actor.id;
   const wanted = await wantedBy(runtime, query);
-  const [pages, threads] = await Promise.all([
+  const [pages, { issuePrefix, issues }, threads] = await Promise.all([
     searchPages(runtime, { userId }, workspaceId, wanted, SNIPPET_LENGTH),
+    enter(runtime.database, { userId, workspaceId }, async (entry) => ({
+      ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
+      issuePrefix: entry.workspace.issuePrefix,
+    })),
     enter(runtime.database, { userId, workspaceId }, ({ records }) =>
       records.search.threads(wanted, SEARCH_LIMIT),
     ),
   ]);
   return {
     pages,
+    issuePrefix,
+    issues,
     threads: threads.map(({ id, title, agent, handedOverBy, hit }) => ({
       id,
       title,

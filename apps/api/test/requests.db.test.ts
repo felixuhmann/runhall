@@ -567,6 +567,11 @@ it("lets only editors change tools, one at a time, and never asks before reading
   expect(tools.map(({ tool, rule }) => [tool, rule])).toEqual([
     ["search_pages", "on"],
     ["read_page", "on"],
+    ["find_issues", "on"],
+    ["read_issue", "on"],
+    ["create_issue", "on"],
+    ["change_issue", "on"],
+    ["comment_on_issue", "on"],
     ["delegate", "on"],
     ["write_page", "on"],
     ["edit_page", "on"],

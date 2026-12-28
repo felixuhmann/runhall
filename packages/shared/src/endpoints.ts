@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { computer, desktop, threadFile } from "./computer-contracts.ts";
+import { searchResults } from "./search-contracts.ts";
 import {
   allowDeviceInput,
   deviceRequestInput,
@@ -76,7 +77,6 @@ import {
   saveReadRoleInput,
   sayInput,
   searchInput,
-  searchResults,
   stepResults,
   stopInput,
   setPageAccessInput,

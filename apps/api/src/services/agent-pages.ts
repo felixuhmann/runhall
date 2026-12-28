@@ -41,7 +41,7 @@ const refuse = (why: string): Written => ({ text: `${why} Nothing was saved.`, p
 const quoted = new Intl.ListFormat("en", { type: "conjunction" });
 const listed = (names: Array<string>) => quoted.format(names.map((name) => `"${name}"`));
 
-const problemsIn = ({ issues }: { issues: Array<{ message: string }> }) =>
+export const problemsIn = ({ issues }: { issues: Array<{ message: string }> }) =>
   issues.map(({ message }) => message).join(" ");
 
 /**

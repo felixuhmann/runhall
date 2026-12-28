@@ -15,6 +15,11 @@ export const issueFilter = z.object({
   due: z.array(z.enum(["overdue", "week", NONE])),
 });
 export type IssueFilter = z.infer<typeof issueFilter>;
+export const dueName: Record<IssueFilter["due"][number], string> = {
+  overdue: "Overdue",
+  week: "Due this week",
+  none: "No due day",
+};
 export const noFilter: IssueFilter = { status: [], priority: [], assignee: [], label: [], due: [] };
 
 export const issueGroup = z.enum(["status", "priority", "assignee", "label"]);
@@ -117,6 +122,14 @@ export function matches(
 export const matchesAll = (issue: IssueSummary, filters: Array<IssueFilter>, looker: Looker) =>
   filters.every((filter) => matches(issue, filter, looker));
 
+/** The issues that fit, in their order. */
+export const inOrder = (
+  issues: Array<IssueSummary>,
+  { filters, order }: Pick<IssueArrangement, "filters" | "order">,
+  looker: Looker,
+): Array<IssueSummary> =>
+  issues.filter((issue) => matchesAll(issue, filters, looker)).toSorted(ORDERS[order]);
+
 /** What people and labels are called, by their ID. Someone who left has only the name on their issues. */
 export const namesIn = (
   issues: Array<IssueSummary>,
@@ -217,9 +230,7 @@ export function arrange(
       }
     }
   }
-  for (const issue of issues
-    .filter((each) => matchesAll(each, filters, looker))
-    .toSorted(ORDERS[order])) {
+  for (const issue of inOrder(issues, { filters, order }, looker)) {
     for (const key of keysOf(issue, group)) {
       const known = groups.get(key);
       if (known) {

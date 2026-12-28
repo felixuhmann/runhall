@@ -6,6 +6,7 @@ import { endpoints, FILE_NAME_HEADER, isUnderWay } from "@company/shared";
 import type {
   Blocked,
   Conversation,
+  CreateIssueInput,
   MemberRole,
   PageAccessInput,
   PickedModel,
@@ -312,6 +313,40 @@ export const addPage = (
     { workspaceId },
     { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
+
+export const addIssue = (
+  author: Person,
+  workspaceId: string,
+  input: Partial<CreateIssueInput> = {},
+) =>
+  author.ask(
+    endpoints.createIssue,
+    { workspaceId },
+    {
+      id: randomUUID(),
+      title: "Invoice",
+      body: "Send it.",
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+      labelIds: [],
+      ...input,
+    },
+  );
+
+/** Returns the ID of the comment. */
+export async function addComment(
+  author: Person,
+  target: { workspaceId: string; number: number },
+  body: string,
+  parentId: string | null = null,
+) {
+  const id = randomUUID();
+  const place = { ...target, number: String(target.number) };
+  await author.ask(endpoints.createComment, place, { id, parentId, body });
+  return id;
+}
 
 export async function connectModels(
   owner: Person,

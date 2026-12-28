@@ -68,10 +68,10 @@ export interface Card {
   title: string;
   content: RequestContent;
   /**
-   * Whom it is about, by ID: the readers of a page, or the people it names. The same name can stand
-   * for someone else by the time it runs.
+   * Whom and what it is about, by ID: the readers of a page, or the people and labels it names. The
+   * same name can stand for another one by the time it runs.
    */
-  plan?: Plan | { people: Array<string> };
+  plan?: Plan | { ids: Array<string> };
   /** The person who should answer. */
   askedId?: string;
 }

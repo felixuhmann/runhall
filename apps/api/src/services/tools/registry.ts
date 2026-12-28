@@ -9,6 +9,7 @@ import { agentTools } from "./agents.ts";
 import { browserTools } from "./browser.ts";
 import { computerTools } from "./computer.ts";
 import { flagTools } from "./flag.ts";
+import { issueTools } from "./issues.ts";
 import { organizeTools } from "./organize.ts";
 import { connectedTools } from "./connected.ts";
 import type { Connected } from "./connected.ts";
@@ -44,6 +45,7 @@ registerFamily({
   rule: "on",
   tools: {
     ...pageTools,
+    ...issueTools,
     ...agentTools,
     ...writingTools,
     ...peopleTools,

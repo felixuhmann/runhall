@@ -60,18 +60,18 @@ const isOpenFrom = (conversationId: string) => Prisma.sql`(
 export function searchRecords(tx: Transaction, workspaceId: string) {
   /**
    * With words the best match first, and otherwise the newest activity. `which` chooses by the
-   * thread `c` itself, and `where` by what `threadsWhere` works out for it as `t`.
+   * thread `c` itself, and `where` by what `threadsWhere` works out for it as `t`. Without `where`,
+   * that work is done only for those that are returned.
    */
   const find = (
-    {
-      which = ALL,
-      where = ALL,
-      skip = 0,
-    }: { which?: Prisma.Sql; where?: Prisma.Sql; skip?: number },
+    { which = ALL, where, skip = 0 }: { which?: Prisma.Sql; where?: Prisma.Sql; skip?: number },
     wanted: Wanted | null,
     limit: number,
   ) => {
     const chosen = Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND ${which}`;
+    const fitting = where
+      ? Prisma.sql`SELECT "owner" FROM best`
+      : Prisma.sql`SELECT "owner" FROM best ORDER BY "fit" DESC, "owner" LIMIT ${skip + limit}`;
     const matching = wanted
       ? Prisma.sql`${ranked(wanted, {
           seen: Prisma.sql`SELECT c."id" FROM "conversation" c WHERE ${chosen}`,
@@ -79,11 +79,11 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
         })},
         matching AS MATERIALIZED (
           SELECT t.*, best."fit", best."passage" FROM best
-          JOIN (${threadsWhere(Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" IN (SELECT "owner" FROM best)`)}) t
+          JOIN (${threadsWhere(Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" IN (${fitting})`)}) t
             ON t."id" = best."owner"
-          WHERE ${where}
+          WHERE ${where ?? ALL}
         )`
-      : Prisma.sql`matching AS MATERIALIZED (SELECT * FROM (${threadsWhere(chosen)}) t WHERE ${where})`;
+      : Prisma.sql`matching AS MATERIALIZED (SELECT * FROM (${threadsWhere(chosen)}) t WHERE ${where ?? ALL})`;
     const order = wanted ? Prisma.sql`"fit" DESC, "id"` : Prisma.sql`"at" DESC, "id" DESC`;
     const query = () => tx.$queryRaw<Array<FoundThread>>`
       WITH ${matching},
@@ -102,16 +102,18 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
             ? Prisma.sql`(
                 SELECT json_build_object('position', p."position", 'text', p."text",
                   'found', ${foundIn})
-                FROM "passage" p WHERE p."workspace_id" = c."workspace_id" AND p."id" = page."passage"
+                FROM "passage" p WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = page."passage"
               )`
             : Prisma.sql`NULL`
         } AS "hit"
       FROM page
-      JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = page."id"
-      JOIN "event" first
-        ON first."workspace_id" = c."workspace_id" AND first."conversation_id" = c."id" AND first."position" = 1
-      JOIN "actor" s ON s."workspace_id" = c."workspace_id" AND s."id" = c."started_by"
-      JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+      -- The limit makes the database look it up for each thread, in place of reading all of them.
+      CROSS JOIN LATERAL (
+        SELECT * FROM "event" e WHERE e."workspace_id" = ${workspaceId}::uuid
+          AND e."conversation_id" = page."id" AND e."position" = 1 LIMIT 1
+      ) first
+      JOIN "actor" s ON s."workspace_id" = ${workspaceId}::uuid AND s."id" = page."started_by"
+      JOIN "actor" a ON a."workspace_id" = ${workspaceId}::uuid AND a."id" = page."agent_id"
       ORDER BY ${wanted ? Prisma.sql`page."fit" DESC, page."id"` : Prisma.sql`page."at" DESC, page."id" DESC`}`;
     return wanted ? rankedBy(tx, query) : query();
   };

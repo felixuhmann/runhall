@@ -18,8 +18,10 @@ import {
   isIn,
   issuePath,
   issuesPath,
+  linkedIssue,
   mergeIssues,
   moveIssue,
+  pastedIssue,
   placeIn,
   readAddress,
   sinceOf,
@@ -52,6 +54,7 @@ const opened = (path: string) => readAddress(new URL(path, "http://runhall.test"
 const answer = (rest: Partial<IssueList>): IssueList => ({
   cursor: "20",
   all: false,
+  issuePrefix: "FOR",
   issues: [],
   gone: [],
   labels: [],
@@ -64,14 +67,18 @@ describe("the list", () => {
   it("puts what changed in its place, adds what is new and drops what is gone", () => {
     const merged = mergeIssues(
       known,
-      answer({ issues: [issue(4), issue(2, { title: "New" })], gone: ["id-1", "id-9"] }),
+      answer({
+        issuePrefix: "FRM",
+        issues: [issue(4), issue(2, { title: "New" })],
+        gone: ["id-1", "id-9"],
+      }),
     );
     expect(merged.issues.map(({ number, title }) => [number, title])).toEqual([
       [4, "Issue 4"],
       [3, "Issue 3"],
       [2, "New"],
     ]);
-    expect(merged).toMatchObject({ cursor: "20", all: true, gone: [] });
+    expect(merged).toMatchObject({ cursor: "20", all: true, issuePrefix: "FRM", gone: [] });
   });
 
   it("takes the labels of every answer, also when there are none any more", () => {
@@ -168,7 +175,11 @@ it("names the year of a day only when it is another one", () => {
   expect(formatDay("2028-01-05", true, now)).toBe("5 Jan 2028");
 });
 
-const line = (name: string) => ({ by: { name, face: null }, at: "2027-01-05T09:00:00.000Z" });
+const line = (name: string) => ({
+  by: { name, face: null },
+  thread: null,
+  at: "2027-01-05T09:00:00.000Z",
+});
 
 it("says what a property was, if it was anything", () => {
   const [ana, sam] = [
@@ -372,5 +383,32 @@ describe("moving an issue", () => {
       property: "position",
       change: { property: "status", from: "todo", to: "done" },
     });
+  });
+});
+
+describe("a link to an issue", () => {
+  it("holds its number", () => {
+    expect(linkedIssue("issue:12")).toBe(12);
+    for (const other of ["issue:0", "issue:FOR-12", "issue:12/x", "page:12", "https://a.example"]) {
+      expect(linkedIssue(other)).toBeUndefined();
+    }
+  });
+
+  it("comes from an address in this workspace, and from nothing else", () => {
+    const here = { origin: "https://run.example", pathname: "/w/forma/brain/1" };
+    for (const text of ["12", "12?view=all", "12/#comment", "12/"]) {
+      expect(pastedIssue(` https://run.example/w/forma/issues/${text}\n`, here)).toBe(12);
+    }
+    for (const text of [
+      "12",
+      "https://run.example/w/forma/issues",
+      "https://run.example/w/forma/issues/12 and more",
+      "See https://run.example/w/forma/issues/12",
+      "https://run.example/w/other/issues/12",
+      "https://other.example/w/forma/issues/12",
+      "https://run.example/w/forma/brain/12",
+    ]) {
+      expect(pastedIssue(text, here)).toBeUndefined();
+    }
   });
 });
