@@ -101,7 +101,7 @@ function DeviceItem({ device: { id, name, platform, isOnline, seenAt } }: { devi
         onOpenChange={setIsAsking}
         icon={Unplug}
         title={`Disconnect ${name}?`}
-        body="The runner stops and removes itself from this computer. If the computer is off now, that happens when it is on again. Run the command to connect it again."
+        body="The runner stops and removes itself from that computer. If it is off now, that happens when it is on again. Run the command to connect it again."
         action="Disconnect"
         mutation={disconnect}
         onDone={() => toast.success(`${name} is disconnected.`)}

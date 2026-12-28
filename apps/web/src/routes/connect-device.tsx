@@ -30,7 +30,7 @@ export function ConnectDevice({ me }: { me: Me }) {
     return (
       <AccountCard
         title="This request is over"
-        description="It was used, refused or is older than 10 minutes. Run the command again on your computer."
+        description="It was used or refused, had too many wrong codes or is older than 10 minutes. Run the command again on your computer."
         footer={<Link to="/workspaces">Your workspaces</Link>}
       />
     );
@@ -86,7 +86,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
       <div className="grid gap-2">
         <p className="wrap-anywhere">You are signed in as {me.user.email}.</p>
         <div>
-          <SignOutButton next={`/connect/${requestId}`} />
+          <SignOutButton next={`/connect/${requestId}`} variant="outline" />
         </div>
       </div>
       {only ? (

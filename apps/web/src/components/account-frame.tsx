@@ -46,10 +46,21 @@ function useSignOut(next = "/sign-in") {
 }
 
 /** `next` is where to go after signing out. */
-export function SignOutButton({ next }: { next: string }) {
+export function SignOutButton({
+  next,
+  variant = "default",
+}: {
+  next: string;
+  variant?: "default" | "outline";
+}) {
   const signOut = useSignOut(next);
   return (
-    <PendingButton icon={LogOut} pending={signOut.isPending} onClick={signOut.start}>
+    <PendingButton
+      icon={LogOut}
+      variant={variant}
+      pending={signOut.isPending}
+      onClick={signOut.start}
+    >
       Sign out
     </PendingButton>
   );
