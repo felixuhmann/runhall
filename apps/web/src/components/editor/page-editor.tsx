@@ -1,22 +1,14 @@
 import { endpoints } from "@company/shared";
 import type { Page, SavePageInput } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
-import { Save, Undo2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { ErrorText } from "@/components/feedback";
 import { LeaveGuard } from "@/components/leave-guard";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
-import { Autosave } from "@/lib/autosave";
-import { explainPage, formatInstant } from "@/lib/messages";
 import { NEW_PAGE_TITLE, pagePath } from "@/lib/pages";
-import { pageQuery, pagesQuery, revisionsQuery } from "@/lib/queries";
+import { pageQuery, pagesQuery, revisionsQuery, sendAndShow } from "@/lib/queries";
 import { DocumentEditor } from "./document-editor.tsx";
-import type { Caret, DocumentHandle } from "./document-editor.tsx";
+import { DraftNotice, useDraft } from "./draft.tsx";
 import { EditorItems } from "./menu.tsx";
 import { SaveStatus } from "./save-status.tsx";
 
@@ -41,50 +33,22 @@ export default function PageEditor({
   /** What can be done with the page. Its menu begins with the items of the editor. */
   actions: (items: ReactNode) => ReactNode;
 }) {
-  const handle = useRef<DocumentHandle>(null);
-  const send = useSave(page.id);
-  // It reads when it saves, never while rendering.
-  // oxlint-disable-next-line react/refs
-  const [autosave] = useState(() => new Autosave(page, () => handle.current?.read(), send));
-  const state = useSyncExternalStore(autosave.subscribe, autosave.getState);
-  const [start, setStart] = useState<{ page: Page; caret: Caret | null }>({
-    page,
+  const { workspace } = useShell();
+  const draft = useDraft({
+    newest: page,
     caret: isNew(page) ? "title" : null,
+    send: useSave(page.id),
+    onDraft,
   });
-
-  useEffect(() => {
-    if (autosave.adopt(page)) {
-      setStart({ page, caret: handle.current?.caret() ?? null });
-    }
-  }, [autosave, page]);
-
-  const isSaved = state.kind === "saved";
-  useEffect(() => {
-    onDraft(!isSaved);
-  }, [onDraft, isSaved]);
-
-  useEffect(() => {
-    const save = () => {
-      if (document.visibilityState === "hidden") {
-        void autosave.flush();
-      }
-    };
-    document.addEventListener("visibilitychange", save);
-    return () => {
-      document.removeEventListener("visibilitychange", save);
-      autosave.dispose();
-    };
-  }, [autosave]);
-
+  const { handle, autosave, state, start } = draft;
   return (
     <>
       <LeaveGuard draft={autosave} />
       <DocumentEditor
-        // Another version is another text to edit, with its own history to undo.
-        key={start.page.revision}
+        key={start.text.revision}
         ref={handle}
         name={page.title}
-        start={start.page}
+        start={start.text}
         caret={start.caret}
         trail={trail}
         description={description}
@@ -96,22 +60,12 @@ export default function PageEditor({
           </>
         )}
         notice={
-          <>
-            {state.kind === "conflict" ? (
-              <Conflict
-                newer={page.revision > autosave.revision ? page : null}
-                pageId={page.id}
-                onOverwrite={autosave.overwrite}
-                onDiscard={(newer) => {
-                  if (autosave.adopt(newer, true)) {
-                    setStart({ page: newer, caret: null });
-                  }
-                }}
-              />
-            ) : null}
-            {state.kind === "refused" ? <ErrorText>{state.reason}</ErrorText> : null}
-            {state.kind === "failed" ? <ErrorText>{explainPage(state.error)}</ErrorText> : null}
-          </>
+          <DraftNotice
+            draft={draft}
+            newest={page}
+            what="page"
+            path={pagePath(workspace.id, page.id)}
+          />
         }
         onEdit={autosave.touch}
         onSave={() => void autosave.flush()}
@@ -127,13 +81,13 @@ function useSave(pageId: string) {
   const current = pageQuery(workspace.id, pageId);
   const { mutateAsync } = useMutation({
     mutationFn: ({ input, isLast }: { input: SavePageInput; isLast: boolean }) =>
-      call(endpoints.savePage, { workspaceId: workspace.id, pageId }, input, undefined, isLast),
-    onSuccess: async (saved) => {
-      // An answer still on its way could be older than this one.
-      await client.cancelQueries(current);
-      client.setQueryData(current.queryKey, saved);
+      sendAndShow(client, current, () =>
+        call(endpoints.savePage, { workspaceId: workspace.id, pageId }, input, undefined, isLast),
+      ),
+    onSuccess: (saved) => {
+      const { title } = client.getQueryData(current.queryKey) ?? saved;
       client.setQueryData(pagesQuery(workspace.id).queryKey, (pages) =>
-        pages?.map((listed) => (listed.id === pageId ? { ...listed, title: saved.title } : listed)),
+        pages?.map((listed) => (listed.id === pageId ? { ...listed, title } : listed)),
       );
       void client.invalidateQueries(revisionsQuery(workspace.id, pageId));
     },
@@ -144,68 +98,4 @@ function useSave(pageId: string) {
     },
   });
   return (input: SavePageInput, isLast: boolean) => mutateAsync({ input, isLast });
-}
-
-/** Saving over a newer version names that version, so one saved after it is never lost unseen. */
-function Conflict({
-  newer,
-  pageId,
-  onOverwrite,
-  onDiscard,
-}: {
-  /** Null until it has loaded. */
-  newer: Page | null;
-  pageId: string;
-  onOverwrite: (baseRevision: number) => void;
-  onDiscard: (newer: Page) => void;
-}) {
-  const { workspace } = useShell();
-  return (
-    <Alert variant="destructive">
-      <AlertTitle>Someone saved a newer version</AlertTitle>
-      <AlertDescription>
-        <p className="wrap-anywhere">
-          {newer
-            ? `${newer.lastEdit.by.name} saved version ${newer.revision} on ${formatInstant(newer.lastEdit.at)}. `
-            : null}
-          Your text is still here and is not saved. Compare the two, and copy over what you want to
-          keep.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={pagePath(workspace.id, pageId)}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            Open the newer version in a new tab
-          </a>
-          {newer ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  onDiscard(newer);
-                }}
-              >
-                <Undo2 aria-hidden data-icon="inline-start" />
-                Discard my changes
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  onOverwrite(newer.revision);
-                }}
-              >
-                <Save aria-hidden data-icon="inline-start" />
-                Save over version {newer.revision}
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </AlertDescription>
-    </Alert>
-  );
 }

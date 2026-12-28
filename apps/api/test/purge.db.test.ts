@@ -1,7 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createApp } from "../src/controllers/app.ts";
-import { addPage, DAY, found, options, person, trashedDaysAgo, unrestricted } from "./harness.ts";
+import {
+  addPage,
+  DAY,
+  found,
+  options,
+  person,
+  stored,
+  trashedDaysAgo,
+  unrestricted,
+} from "./harness.ts";
 
 const start = (databaseUrl = options.databaseUrl) => {
   const { startJobs, close } = createApp({ ...options, databaseUrl });
@@ -36,6 +46,34 @@ it("deletes expired pages when the API starts and every hour after", async () =>
   await trashedDaysAgo(second.id, 30.01);
   vi.advanceTimersByTime(HOUR);
   await vi.waitFor(() => expect(exists(second.id)).resolves.toBe(false));
+  await stop();
+});
+
+it("deletes an issue 30 days after it went to Trash, with its history", async () => {
+  const owner = await person("Owner");
+  const workspaceId = await found(owner);
+  const input = { body: "", status: "todo", priority: "none", assigneeId: null } as const;
+  for (const title of ["Old", "Recent"]) {
+    const id = randomUUID();
+    const issue = { ...input, id, title, dueOn: null };
+    const { number } = await owner.ask(endpoints.createIssue, { workspaceId }, issue);
+    await owner.ask(endpoints.trashIssue, { workspaceId, number: String(number) }, null);
+  }
+  const daysAgo = (number: number, days: number) =>
+    unrestricted((tx) =>
+      tx.issue.updateMany({
+        where: { workspaceId, number },
+        data: { trashedAt: new Date(Date.now() - days * DAY) },
+      }),
+    );
+  await daysAgo(1, 30.01);
+  await daysAgo(2, 29.99);
+  const stop = start();
+  await vi.waitFor(async () => expect((await stored(workspaceId)).issues).toHaveLength(1));
+  const { issues, issueRevisions, workEvents } = await stored(workspaceId);
+  expect(issues[0]?.number).toBe(2);
+  expect(issueRevisions.map(({ title }) => title)).toEqual(["Recent"]);
+  expect(workEvents).toHaveLength(1);
   await stop();
 });
 

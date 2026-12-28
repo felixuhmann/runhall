@@ -64,15 +64,19 @@ export interface Controls {
   open: (panel: Panel | null) => void;
 }
 
-/** What a command can act on. */
-export interface Session extends Controls {
+/** What a command for the text itself acts on. */
+export interface TextSession extends Pick<Controls, "open"> {
   editor: Editor;
+}
+
+/** What a command can act on while someone writes a page. */
+export interface Session extends TextSession, Controls {
   save: () => void;
   /** Adds a page below this one, links to it at the caret and opens it. */
   addPage: () => void;
 }
 
-export interface EditorCommand {
+export interface EditorCommand<On = Session> {
   id: string;
   label: string;
   hint?: string;
@@ -82,22 +86,23 @@ export interface EditorCommand {
   keys?: string;
   /** Whether `keys` work outside the text too. */
   isGlobal?: boolean;
-  isActive?: (session: Session) => boolean;
+  isActive?: (session: On) => boolean;
   /** Absent when it always works. */
   isPossible?: (editor: Editor) => boolean;
-  run: (session: Session) => void;
+  run: (session: On) => void;
 }
 
+/** Works on any text, and not only on that of a page. */
+export type TextCommand = EditorCommand<TextSession>;
+
 /** Works without the text, so the menu of the page can offer it. */
-interface ViewCommand extends Omit<EditorCommand, "isActive" | "run"> {
-  isActive?: (controls: Controls) => boolean;
-  run: (controls: Controls) => void;
-}
+type ViewCommand = EditorCommand<Controls>;
+type PanelCommand = EditorCommand<Pick<Controls, "open">>;
 
 const isInTable = (editor: Editor) => editor.isActive("table");
 const isOutsideTable = (editor: Editor) => !isInTable(editor);
 
-const heading = (level: 1 | 2 | 3, icon: LucideIcon, hint: string): EditorCommand => ({
+const heading = (level: 1 | 2 | 3, icon: LucideIcon, hint: string): TextCommand => ({
   id: `heading-${level}`,
   label: `Heading ${level}`,
   hint,
@@ -110,7 +115,7 @@ const heading = (level: 1 | 2 | 3, icon: LucideIcon, hint: string): EditorComman
   run: ({ editor }) => editor.chain().focus().toggleHeading({ level }).run(),
 });
 
-const callout = (kind: CalloutKind): EditorCommand => ({
+const callout = (kind: CalloutKind): TextCommand => ({
   id: `callout-${kind}`,
   label: kind === "note" ? "Callout" : `Callout: ${CALLOUTS[kind]}`,
   hint: kind === "note" ? "A note that stands out" : "A callout of its own kind",
@@ -127,7 +132,7 @@ const inTable = (
   label: string,
   icon: LucideIcon,
   run: (chain: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>,
-): EditorCommand => ({
+): TextCommand => ({
   id,
   label,
   group: "Table",
@@ -138,7 +143,7 @@ const inTable = (
   },
 });
 
-const align = (side: "left" | "center" | "right", icon: LucideIcon): EditorCommand => ({
+const align = (side: "left" | "center" | "right", icon: LucideIcon): TextCommand => ({
   ...inTable(`align-${side}`, `Align column ${side}`, icon, (chain) => chain.alignColumn(side)),
   isActive: ({ editor }) =>
     editor.isActive("tableCell", { align: side }) ||
@@ -176,8 +181,8 @@ const panel = (
   label: string,
   icon: LucideIcon,
   group: EditorCommand["group"],
-  rest: Partial<Omit<EditorCommand, "isActive">> = {},
-): ViewCommand => ({
+  rest: Partial<Omit<PanelCommand, "isActive">> = {},
+): PanelCommand => ({
   id,
   label,
   icon,
@@ -199,8 +204,7 @@ const toggle = (id: string, label: string, icon: LucideIcon, setting: keyof View
   },
 });
 
-/** Everything the editor can do. The menus, the toolbar and the shortcuts all read from here. */
-export const COMMANDS = {
+const starts = {
   heading1: heading(1, Heading1, "Biggest heading"),
   heading2: heading(2, Heading2, "Section heading"),
   heading3: heading(3, Heading3, "Subsection"),
@@ -219,17 +223,9 @@ export const COMMANDS = {
       ),
     run: ({ editor }) => editor.chain().focus().clearNodes().run(),
   },
-  page: {
-    id: "page",
-    label: "Page",
-    hint: "A new page below this one",
-    group: "Insert",
-    icon: FilePlus,
-    keywords: "subpage nested child new",
-    run: ({ addPage }) => {
-      addPage();
-    },
-  },
+} satisfies Record<string, TextCommand>;
+
+const marksAndBlocks = {
   bulletList: {
     id: "bullet-list",
     label: "Bulleted list",
@@ -393,6 +389,23 @@ export const COMMANDS = {
   alignRight: align("right", AlignRight),
   clearCells: inTable("clear-cells", "Clear cells", Eraser, (chain) => chain.clearCells()),
   deleteTable: inTable("delete-table", "Delete table", Trash2, (chain) => chain.deleteTable()),
+} satisfies Record<string, TextCommand>;
+
+/** Everything the editor of a page can do. The menus, the toolbar and the shortcuts read from here. */
+export const COMMANDS = {
+  ...starts,
+  page: {
+    id: "page",
+    label: "Page",
+    hint: "A new page below this one",
+    group: "Insert",
+    icon: FilePlus,
+    keywords: "subpage nested child new",
+    run: ({ addPage }) => {
+      addPage();
+    },
+  },
+  ...marksAndBlocks,
 
   askAi: panel("ai", "Ask AI to edit the selection", Sparkles, "Edit", {
     keywords: "rewrite improve grammar shorter translate",
@@ -459,8 +472,17 @@ export const COMMANDS = {
 
 export const allCommands: ReadonlyArray<EditorCommand> = Object.values(COMMANDS);
 
+/** Those for a text that is no page. */
+export const textCommands: ReadonlyArray<TextCommand> = Object.values({
+  ...starts,
+  ...marksAndBlocks,
+});
+
 /** How well a command fits what someone typed, from 0 to 1. Its name counts before its keywords. */
-export function fitOf(typed: string, { label, group, hint, keywords }: EditorCommand): number {
+export function fitOf(
+  typed: string,
+  { label, group, hint, keywords }: Omit<EditorCommand, "isActive" | "run">,
+): number {
   const wanted = typed.trim().toLowerCase();
   const name = label.toLowerCase();
   if (name.includes(wanted)) {
@@ -470,8 +492,8 @@ export function fitOf(typed: string, { label, group, hint, keywords }: EditorCom
 }
 
 /** The blocks to offer for what someone typed after `/`, best first. */
-export const blocksFor = (typed: string) =>
-  allCommands
+export const blocksFor = <On>(typed: string, commands: ReadonlyArray<EditorCommand<On>>) =>
+  commands
     .filter(({ group }) => group === "Blocks" || group === "Insert")
     .filter((command) => fitOf(typed, command) > 0)
     .toSorted((one, other) => fitOf(typed, other) - fitOf(typed, one));

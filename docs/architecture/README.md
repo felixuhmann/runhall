@@ -20,20 +20,20 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Connections lists skills, MCP servers and plugins.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Issues leads to My issues, Active, Backlog and All, each with its count, and to Trash. Connections lists skills, MCP servers and plugins.
 - **The threads** stand on the right of everything in Agents, those of the open agent or of all. An active one has three lines, as in T3 Code: its agent and how long ago or what goes on, its name, and who sees it with the icon of its model. People and the names of its owners mean shared, a lock means Only me. Snooze, Settle and a `…` menu take the place of the time under the pointer and by keyboard. On a touch screen Settle and `…` always show, and `…` has Snooze. Snoozed and Settled are closed groups with one line for each thread. The newest activity comes first, but every row stays where it is while someone points at the list or moves through it. The place of one that leaves stays empty until then, and a new one waits while someone is in Snoozed or Settled. An open thread that is older than the loaded ones stands at the end. A thread opened from All agents has an address of its own, `agents/threads/:conversationId`, and **Open agent** leads to the same thread with its agent.
 - **An edge** in `components/shell/panel-edge.tsx` resizes both and the [computer](README.md#computers-of-agents), by dragging or with the arrow keys. `lib/panel.ts` keeps the width of each and whether it is hidden in the browser. About 400 pixels stay for the chat. When there is less room, a panel shows narrower than someone made it, and gets its own width back in a wider window. Opening the computer folds the threads, and closing it brings them back. Until then, **Show threads** opens them over the screen. Without room for the chat and the computer, and below 768 pixels, the computer stands over the window. Below 1024 pixels **Threads** in the bar opens the threads over the screen, and All agents shows them in the middle.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/conversations.ts` turns it into messages.
-- **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
+- **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. An [issue](README.md#issues) uses the same editor with fewer tools. Command or Control, Shift and P lists every command.
 
-| What a person needs    | Where it always is                                                                     |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K |
-| Where they are         | The bar at the top, left. A page shows the pages above it                              |
-| The main action        | The bar at the top, right                                                              |
-| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first        |
-| Adding something small | A dialog, such as an invitation or a model connection. A page has a screen of its own  |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it              |
+| What a person needs    | Where it always is                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K          |
+| Where they are         | The bar at the top, left. A page shows the pages above it                                       |
+| The main action        | The bar at the top, right                                                                       |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                 |
+| Adding something small | A dialog, such as an invitation, an issue or a model connection. A page has a screen of its own |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it                       |
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
@@ -96,6 +96,34 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 **Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and an hourly job deletes the rows. Child pages stay where they are.
 
 **Pages are found by words and by meaning.** [Search](README.md#search) describes how, for pages and threads.
+
+## Issues
+
+The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. The first of its nine steps is built: issues with a status, a priority, an assignee and a due day, their activity, a list by status and Trash. Everyone in the workspace sees and changes every issue.
+
+```mermaid
+flowchart LR
+    B[Browser] -->|"every 5 s: what changed since the cursor?"| L[List of issues]
+    L -->|changed issues, IDs in Trash, next cursor| B
+    B -->|"priority: from None to High"| C{Is it still None?}
+    C -->|yes| S[Save it with a line in the activity]
+    C -->|already High| D[Nothing to do]
+    C -->|someone chose another| R[Refuse, and show what they chose]
+```
+
+**A number belongs to the workspace.** `issue_counter` holds the last one. Creating an issue locks that row until it is saved, so numbers have no gaps and never repeat. The browser chooses the ID, so a repeated request finds the issue it already made. An address holds only the number, `/issues/12`. Admins can change the prefix in Settings, and every link still opens.
+
+**A property is saved alone, and a change names the value the person saw.** Changing the priority never touches the due day someone else sets at that moment. If the same property has another value by now, nothing is saved. The screen shows that value and who chose it, and never tries again by itself. A menu keeps the value it opened with, also when a newer one arrives while it is open. When the person has gone on to another issue by then, a toast names the issue and says the same.
+
+**Title and text work like a page.** They are revisions with the same ten minutes, and a save names the revision it began from. Both screens share the saving, the notice about a newer version and the editor. When something newer arrived while a change was on its way, the answer to that change is not shown and the screen loads again. That goes for a page or an issue that went to Trash meanwhile too. In an issue the editor leaves out the toolbar, Ask AI, suggestions, new pages and relations.
+
+**The activity is read, not written twice.** `work_event` holds each change of a property and each move to Trash and back, in the transaction that makes it. Creating an issue and changing its text come from the revisions.
+
+**The list asks only for what changed.** The browser loads the short form of all issues once. After that it sends the cursor of its last answer every five seconds. The cursor is a transaction ID and not a time, because a transaction can commit long after it began. A trigger writes the ID of the transaction to every changed issue, and the next cursor is the oldest one still open. So a slow save is never missed, and an issue that comes twice replaces itself. After a day the browser loads everything again. The lists, their counts and the previous and next issue all come from this one result. A renamed person changes no issue, so the names of members come from the list of people.
+
+**Who leaves loses open issues only.** Removing someone clears them from every open issue, also in Trash, with a line in the activity that says why. A closed issue keeps the name. Opening it again clears it. The question before removing or leaving counts them when it opens, and nobody can go ahead before the number is known. Those in Trash are not in it. Assigning and removing take turns under the lock of the workspace.
+
+**Trash works as for pages.** An issue there leaves the lists and the counts at once. Its address says so and offers to restore it. Moving one there saves its text first, and it stays when that fails. Whoever still has unsaved text in it can restore it from there. After 30 days no query returns it, and the hourly job deletes it.
 
 ## Search
 

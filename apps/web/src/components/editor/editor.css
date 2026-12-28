@@ -12,6 +12,12 @@
     padding: 1rem 0 4rem 4rem;
   }
 }
+/* Something follows the text of an issue, and it has no handles beside its blocks. */
+.page-text.issue-text .ProseMirror {
+  min-height: 6rem;
+  margin: 0;
+  padding: 0;
+}
 .page-text .ProseMirror a {
   cursor: pointer;
 }

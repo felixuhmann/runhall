@@ -4,6 +4,8 @@ import type {
   Conversation,
   ConversationsInput,
   InboxRequest,
+  Issue,
+  IssueList,
   Me,
   SkillSummary,
   SpendingInput,
@@ -20,10 +22,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { DataTag, QueryKey } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./conversations.ts";
 import { withoutSeen } from "./inbox.ts";
 import type { Seen } from "./inbox.ts";
+import { mergeIssues, sinceOf } from "./issues.ts";
 import { mergeRequests } from "./requests.ts";
 
 const meKey = ["me"];
@@ -119,6 +123,103 @@ export const trashQuery = (workspaceId: string) =>
     queryKey: [...workspaceKey(workspaceId), "trash"],
     queryFn: ({ signal }) => call(endpoints.trash, { workspaceId }, null, signal),
   });
+
+/** Every issue in its short form. After the first time it loads only what changed. */
+export const issuesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "issues"],
+    queryFn: async ({ client, queryKey, signal }) => {
+      const state = client.getQueryState<IssueList>(queryKey);
+      const known = state?.data;
+      const since = sinceOf(known, state?.dataUpdatedAt ?? 0);
+      return mergeIssues(known, await call(endpoints.issues, { workspaceId }, { since }, signal));
+    },
+    refetchInterval: 5000,
+  });
+
+/** Also asks again after it went to Trash, so that it opens once someone restores it. */
+export const issueQuery = (workspaceId: string, number: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "issue", number],
+    queryFn: ({ signal }) => call(endpoints.issue, { workspaceId, number }, null, signal),
+    refetchInterval: 5000,
+  });
+
+export const trashedIssuesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "issues-trash"],
+    queryFn: ({ signal }) => call(endpoints.trashedIssues, { workspaceId }, null, signal),
+  });
+
+/** Done as soon as the issue is in Trash, so nobody waits on its screen until everything has loaded again. */
+export function useTrashIssue(workspaceId: string, number: number) {
+  const client = useQueryClient();
+  const list = issuesQuery(workspaceId);
+  return useMutation({
+    mutationFn: () => call(endpoints.trashIssue, { workspaceId, number: String(number) }, null),
+    onSuccess: async () => {
+      await client.cancelQueries(list);
+      client.setQueryData(
+        list.queryKey,
+        (known) =>
+          known && { ...known, issues: known.issues.filter((issue) => issue.number !== number) },
+      );
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
+    },
+  });
+}
+
+/**
+ * Sends a change and shows its answer. When something else arrived meanwhile or is still loading,
+ * nobody can tell which of the two is newer, so it loads again instead. That it is gone counts too.
+ */
+export async function sendAndShow<Data>(
+  client: QueryClient,
+  { queryKey }: { queryKey: DataTag<QueryKey, Data, Error> },
+  send: () => Promise<Data>,
+): Promise<Data> {
+  const before = client.getQueryState(queryKey);
+  const saved = await send();
+  const now = client.getQueryState(queryKey);
+  if (
+    now?.dataUpdateCount === before?.dataUpdateCount &&
+    now?.errorUpdateCount === before?.errorUpdateCount &&
+    now?.fetchStatus !== "fetching"
+  ) {
+    client.setQueryData<Data>(queryKey, saved);
+  } else {
+    await client.invalidateQueries({ queryKey });
+  }
+  return saved;
+}
+
+/** Changes one issue without loading the whole workspace again. Changes to it run one after another. */
+export function useIssueChange<Input>(
+  workspaceId: string,
+  number: number,
+  mutationFn: (input: Input) => Promise<Issue>,
+  /** Runs also when the screen is gone, and once the issue has loaded again. */
+  onRefused?: (error: Error) => void,
+) {
+  const client = useQueryClient();
+  const current = issueQuery(workspaceId, String(number));
+  return useMutation({
+    mutationFn: (input: Input) => sendAndShow(client, current, () => mutationFn(input)),
+    scope: { id: `issue ${workspaceId} ${number}` },
+    onSuccess: () => {
+      void client.invalidateQueries(issuesQuery(workspaceId));
+    },
+    onError: async (error) => {
+      if (codeOf(error)) {
+        // Also when its screen is gone, because the reason stands in the activity.
+        await client.invalidateQueries({ queryKey: current.queryKey, refetchType: "all" });
+      }
+      onRefused?.(error);
+    },
+  });
+}
 
 export const searchQuery = (workspaceId: string, query: string) =>
   queryOptions({

@@ -5,19 +5,27 @@ import { cn } from "cn";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { blocksFor } from "./commands.ts";
-import type { EditorCommand, Session } from "./commands.ts";
+import type { EditorCommand, TextSession } from "./commands.ts";
 
 const key = new PluginKey("slash");
 const [WIDTH, HEIGHT, GAP] = [288, 320, 6];
 
 /** The blocks someone can add, listed while they type `/` and part of a name. */
-export function SlashMenu({ session }: { session: Session }) {
+export function SlashMenu<On extends TextSession>({
+  session,
+  commands,
+}: {
+  session: On;
+  commands: ReadonlyArray<EditorCommand<On>>;
+}) {
   const { editor } = session;
-  const [menu, setMenu] = useState<SuggestionProps<EditorCommand, EditorCommand> | null>(null);
+  const [menu, setMenu] = useState<SuggestionProps<EditorCommand<On>, EditorCommand<On>> | null>(
+    null,
+  );
   const [active, setActive] = useState(0);
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
-  const choose = useEffectEvent((command: EditorCommand) => {
+  const choose = useEffectEvent((command: EditorCommand<On>) => {
     command.run(session);
   });
   const press = useEffectEvent((key: string) => {
@@ -41,11 +49,11 @@ export function SlashMenu({ session }: { session: Session }) {
     if (editor.isDestroyed) {
       return;
     }
-    const show = (props: SuggestionProps<EditorCommand, EditorCommand>) => {
+    const show = (props: SuggestionProps<EditorCommand<On>, EditorCommand<On>>) => {
       setMenu(props);
       setActive(0);
     };
-    const plugin = Suggestion<EditorCommand, EditorCommand>({
+    const plugin = Suggestion<EditorCommand<On>, EditorCommand<On>>({
       editor,
       pluginKey: key,
       char: "/",
@@ -53,7 +61,7 @@ export function SlashMenu({ session }: { session: Session }) {
         const { parent } = state.selection.$from;
         return !parent.type.spec.code && !editor.isActive("table") && !editor.isActive("code");
       },
-      items: ({ query }) => blocksFor(query),
+      items: ({ query }) => blocksFor(query, commands),
       command: ({ range, props }) => {
         editor.chain().focus().deleteRange(range).run();
         choose(props);
@@ -72,7 +80,7 @@ export function SlashMenu({ session }: { session: Session }) {
     return () => {
       editor.unregisterPlugin(key);
     };
-  }, [editor]);
+  }, [editor, commands]);
 
   const option = (index: number) => `${id}-${index}`;
   const isOpen = menu !== null;

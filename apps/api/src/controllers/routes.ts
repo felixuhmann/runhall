@@ -50,6 +50,16 @@ import { markRead, readInbox, readRequest } from "../services/inbox.ts";
 import { downloadFile, uploadFile } from "../services/files.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { undoLesson } from "../services/undo.ts";
+import {
+  changeIssue,
+  createIssue,
+  listIssues,
+  listTrashedIssues,
+  readIssue,
+  restoreIssue,
+  saveIssueText,
+  trashIssue,
+} from "../services/issues.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
   addModel,
@@ -163,6 +173,11 @@ const numbers = new Set(["revision", "position", "number"]);
 const names = new Set(["tool", "commandId"]);
 const schemaOf = (param: string) =>
   numbers.has(param) ? countingNumber : names.has(param) ? z.string() : uuid;
+
+const issueIn = ({ workspaceId, number }: Record<"workspaceId" | "number", string>) => ({
+  workspaceId,
+  number: Number(number),
+});
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { data, error } = schema.safeParse(value);
@@ -391,6 +406,30 @@ export function registerRoutes(
     saveReadRole(runtime, actor, params, input),
   );
   signedIn(endpoints.deleteReadRole, (actor, { params }) => deleteReadRole(runtime, actor, params));
+
+  signedIn(endpoints.issues, (actor, { input, params }) =>
+    listIssues(runtime, actor, params.workspaceId, input.since),
+  );
+  signedIn(endpoints.createIssue, (actor, { input, params }) =>
+    createIssue(runtime, actor, params.workspaceId, input),
+  );
+  // Ahead of the issue, whose path fits it too.
+  signedIn(endpoints.trashedIssues, (actor, { params }) =>
+    listTrashedIssues(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.issue, (actor, { params }) => readIssue(runtime, actor, issueIn(params)));
+  signedIn(endpoints.saveIssueText, (actor, { input, params }) =>
+    saveIssueText(runtime, actor, issueIn(params), input),
+  );
+  signedIn(endpoints.changeIssue, (actor, { input, params }) =>
+    changeIssue(runtime, actor, issueIn(params), input),
+  );
+  signedIn(endpoints.trashIssue, (actor, { params }) =>
+    trashIssue(runtime, actor, issueIn(params)),
+  );
+  signedIn(endpoints.restoreIssue, (actor, { params }) =>
+    restoreIssue(runtime, actor, issueIn(params)),
+  );
 
   signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));
   signedIn(endpoints.createPage, (actor, { input, params }) =>

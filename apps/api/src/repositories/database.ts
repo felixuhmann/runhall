@@ -57,7 +57,7 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
      * being sent or recorded a day ago, in every workspace. Also the words that no passage has.
      */
     purge: async () => {
-      await db.$executeRaw`SELECT purge_expired_pages(), purge_unsent_files(), purge_recordings(), purge_words()`;
+      await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_unsent_files(), purge_recordings(), purge_words()`;
     },
 
     /**

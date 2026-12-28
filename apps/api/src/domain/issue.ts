@@ -1,0 +1,86 @@
+import { day, isOpen, issuePriority, issueStatus, uuid } from "@company/shared";
+import type { IssueActivity } from "@company/shared";
+import { z } from "zod";
+
+/** What stands before the numbers of a new workspace: the first letters of its name. */
+export function prefixFor(name: string): string {
+  const letters = name
+    .replaceAll(/[^A-Za-z]/gu, "")
+    .slice(0, 3)
+    .toUpperCase();
+  return letters.length < 2 ? "ISS" : letters;
+}
+
+export const OPEN_STATUSES = issueStatus.options.filter(isOpen);
+
+const change = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
+/** What is kept of a change. Titles and texts have versions, and the first one says who began. */
+export const workEvent = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("status"), detail: change(issueStatus) }),
+  z.object({ kind: z.literal("priority"), detail: change(issuePriority) }),
+  z.object({ kind: z.literal("assignee"), detail: change(uuid.nullable()) }),
+  z.object({ kind: z.literal("due"), detail: change(day.nullable()) }),
+  z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
+  z.object({ kind: z.enum(["trashed", "restored"]), detail: z.object({}) }),
+]);
+export type WorkEvent = z.infer<typeof workEvent>;
+
+export function peopleIn({ kind, detail }: WorkEvent): Array<string> {
+  if (kind === "assignee") {
+    return [detail.from, detail.to].filter((id) => id !== null);
+  }
+  return kind === "assignee_left" ? [detail.userId] : [];
+}
+
+type Signed = Pick<IssueActivity, "by" | "at">;
+/** One version, and how it differs from the one before. The first has none. */
+export type TextLine = Signed & {
+  number: number;
+  title: string;
+  before: string | null;
+  isNewText: boolean;
+};
+
+function ofText({ by, at, number, title, before, isNewText }: TextLine): Array<IssueActivity> {
+  if (number === 1) {
+    return [{ kind: "created", by, at }];
+  }
+  return [
+    ...(before !== null && before !== title
+      ? [{ kind: "title" as const, by, at, from: before, to: title }]
+      : []),
+    ...(isNewText ? [{ kind: "text" as const, by, at }] : []),
+  ];
+}
+
+function ofEvent(
+  { by, at, kind, detail }: Signed & WorkEvent,
+  nameOf: (userId: string) => string,
+): IssueActivity {
+  const person = (userId: string) => ({ userId, name: nameOf(userId) });
+  const anyone = (userId: string | null) => (userId === null ? null : person(userId));
+  switch (kind) {
+    case "assignee":
+      return { kind, by, at, from: anyone(detail.from), to: anyone(detail.to) };
+    case "assignee_left":
+      return { kind, by, at, who: person(detail.userId) };
+    case "status":
+      return { kind, by, at, ...detail };
+    case "priority":
+      return { kind, by, at, ...detail };
+    case "due":
+      return { kind, by, at, ...detail };
+    default:
+      return { kind, by, at };
+  }
+}
+
+/** Both come in their order. At the same moment the text comes first. */
+export const toActivity = (
+  texts: Array<TextLine>,
+  events: Array<Signed & WorkEvent>,
+  nameOf: (userId: string) => string,
+): Array<IssueActivity> =>
+  [...texts.flatMap(ofText), ...events.map((event) => ofEvent(event, nameOf))].toSorted(
+    (one, other) => Date.parse(one.at) - Date.parse(other.at),
+  );

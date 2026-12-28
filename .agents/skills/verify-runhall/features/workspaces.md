@@ -6,7 +6,7 @@ A person can own or join several workspaces. Each has its own people and setting
 
 - `create` makes a workspace, owned by its creator.
 - `switch` moves between workspaces, and two tabs can stay in two of them.
-- `edit` changes the name and time zone and records who saved last.
+- `edit` changes the name, the time zone and the prefix of [issues](issues.md), and records who saved last.
 - `delete` removes a workspace and everything in it, for everyone.
 - `isolation` gives outsiders the same answer as a workspace that does not exist.
 
@@ -14,7 +14,7 @@ A person can own or join several workspaces. Each has its own people and setting
 
 - Sign in without a workspace. `Create workspace` opens on its own.
 - Choose the workspace’s initials at the top of the sidebar, then `Create workspace` or another workspace.
-- Choose `Settings` in the sidebar. `General` holds the name, the time zone and the danger zone.
+- Choose `Settings` in the sidebar. `General` holds the name, the time zone, the issue prefix and the danger zone.
 
 ## Driving it with verify-app
 

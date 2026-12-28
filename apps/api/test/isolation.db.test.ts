@@ -66,6 +66,16 @@ const pluginCommit = gitHub.push("team/plugin", {
   "skills/stamps/SKILL.md": skillFile("Stamps", "stamps")["SKILL.md"],
 });
 
+const newIssue = () => ({
+  id: randomUUID(),
+  title: "Invoice",
+  body: "",
+  status: "todo" as const,
+  priority: "none" as const,
+  assigneeId: null,
+  dueOn: null,
+});
+
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = {
   name: "Mail",
@@ -105,12 +115,16 @@ const inputs = (
       },
     ],
     ["setAgentTools", { base: 1, tools: [] }],
-    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
+    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
     ["invite", { email: newEmail(), role: "member" }],
     ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
     ["saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
+    ["issues", { since: null }],
+    ["createIssue", newIssue()],
+    ["saveIssueText", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["changeIssue", { property: "priority", from: "none", to: "high" }],
     ["movePage", { parentId: null, afterId: null }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
@@ -213,6 +227,7 @@ async function world() {
   await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
   const { id: invitationId } = await invite(owner, workspaceId, newEmail());
   const page = await addPage(owner, workspaceId);
+  await owner.ask(endpoints.createIssue, { workspaceId }, newIssue());
   const roleId = randomUUID();
   await owner.ask(
     endpoints.saveReadRole,

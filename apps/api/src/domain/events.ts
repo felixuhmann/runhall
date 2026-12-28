@@ -10,7 +10,10 @@ type Connection = {
 /** The access history of a workspace. Details never hold a token, a key or what a page says. */
 export type WorkspaceEvent =
   | { kind: "workspace.created"; detail: { name: string; timeZone: string } }
-  | { kind: "workspace.edited"; detail: { name: string; timeZone: string } }
+  | {
+      kind: "workspace.edited";
+      detail: { name: string; timeZone: string; issuePrefix: string };
+    }
   | { kind: "ownership.transferred"; detail: { from: string; to: string } }
   | {
       kind: "invitation.sent";

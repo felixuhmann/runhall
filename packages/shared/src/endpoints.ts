@@ -84,6 +84,15 @@ import {
   workspaceSummary,
   writtenText,
 } from "./contracts.ts";
+import {
+  changeIssueInput,
+  createIssueInput,
+  issue,
+  issueList,
+  issuesInput,
+  saveIssueTextInput,
+  trashedIssue,
+} from "./issue-contracts.ts";
 import { setLearnsInput } from "./learning-contracts.ts";
 import {
   applySkillUpdateInput,
@@ -136,6 +145,7 @@ export type PathParam<Path extends string> = Path extends `${string}:${infer Nam
 const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
+const issuePath = `${workspacePath}/issues/:number` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
 const commandPath = `${conversationPath}/commands/:commandId` as const;
@@ -349,6 +359,49 @@ export const endpoints = {
    * agents that read with it or are edited by it, and deletes nothing.
    */
   deleteReadRole: { method: "DELETE", path: readRolePath, input: nothing, output: nothing },
+
+  /**
+   * The short form of every issue, the newest first, or only of those that changed after `since`. An
+   * issue can come again although nothing changed.
+   */
+  issues: {
+    method: "POST",
+    path: `${workspacePath}/issues/list`,
+    input: issuesInput,
+    output: issueList,
+  },
+  /**
+   * A repeated request gives the issue as it is now. Answers `already_created` when it is in Trash,
+   * and `invalid` when the assignee is no member.
+   */
+  createIssue: {
+    method: "POST",
+    path: `${workspacePath}/issues`,
+    input: createIssueInput,
+    output: issue,
+  },
+  trashedIssues: {
+    method: "GET",
+    path: `${workspacePath}/issues/trash`,
+    input: nothing,
+    output: z.array(trashedIssue),
+  },
+  issue: { method: "GET", path: issuePath, input: nothing, output: issue },
+  /** Title and text, with the answers of `savePage`. */
+  saveIssueText: {
+    method: "PUT",
+    path: `${issuePath}/text`,
+    input: saveIssueTextInput,
+    output: issue,
+  },
+  /**
+   * Answers `changed_elsewhere` when the property is no longer `from`. Choosing what already applies
+   * changes nothing. Other properties do not matter.
+   */
+  changeIssue: { method: "PATCH", path: issuePath, input: changeIssueInput, output: issue },
+  /** Moves the issue to Trash. */
+  trashIssue: { method: "DELETE", path: issuePath, input: nothing, output: nothing },
+  restoreIssue: { method: "POST", path: `${issuePath}/restore`, input: nothing, output: issue },
 
   /** Every page the caller can read, without those in Trash. */
   pages: {

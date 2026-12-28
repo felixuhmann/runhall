@@ -45,13 +45,13 @@ import {
 } from "@/components/ui/sheet";
 import { addressFrom } from "@/lib/pages";
 import { allCommands, fitOf } from "./commands.ts";
-import type { EditorCommand, Session } from "./commands.ts";
+import type { EditorCommand, Session, TextSession } from "./commands.ts";
 import { Keys, keyText } from "./keys.tsx";
 import { attributesOf } from "./schema.ts";
 import { elementAt } from "./view.ts";
 
-interface PanelProps {
-  session: Session;
+interface PanelProps<On = TextSession> {
+  session: On;
   onClose: () => void;
 }
 
@@ -65,7 +65,7 @@ const order: Array<EditorCommand["group"]> = [
 ];
 
 /** Every command of the editor by name. */
-export function CommandPalette({ session, onClose }: PanelProps) {
+export function CommandPalette({ session, onClose }: PanelProps<Session>) {
   const possible = allCommands.filter(({ isPossible }) => isPossible?.(session.editor) ?? true);
   return (
     <CommandDialog
@@ -203,7 +203,7 @@ export function ImageDialog({ session: { editor }, onClose }: PanelProps) {
         <DialogHeader>
           <DialogTitle>Add an image</DialogTitle>
           <DialogDescription>
-            Pages show an image as a link, so its website does not learn who reads them.
+            It shows as a link, so its website does not learn who reads this.
           </DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={(event) => void insert(event)}>

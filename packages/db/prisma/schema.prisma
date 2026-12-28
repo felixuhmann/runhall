@@ -100,11 +100,13 @@ enum MemberRole {
 
 /// The tenant. Row-level security applies to this model and to everything below it.
 model Workspace {
-  id        String   @id @db.Uuid
-  name      String
-  timeZone  String   @map("time_zone")
-  ownerId   String   @map("owner_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String   @id @db.Uuid
+  name        String
+  timeZone    String   @map("time_zone")
+  ownerId     String   @map("owner_id") @db.Uuid
+  /// What stands before the number of an issue, such as FOR in FOR-12.
+  issuePrefix String   @map("issue_prefix")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   /// The migration makes this key deferrable. The owner must be a member when the transaction commits.
   owner       Membership        @relation("owner", fields: [id, ownerId], references: [workspaceId, userId], onDelete: NoAction, onUpdate: NoAction)
@@ -122,6 +124,8 @@ model Workspace {
   plugins     Plugin[]
   files       File[]
   words       Word[]
+  issues      Issue[]
+  counter     IssueCounter?
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -205,6 +209,9 @@ model Actor {
   files        File[]
   used         ModelUsage[]     @relation("user")
   worked       ModelUsage[]     @relation("worker")
+  assigned     Issue[]
+  issueTexts   IssueRevision[]
+  workEvents   WorkEvent[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -1271,4 +1278,107 @@ model Recording {
   @@index([workspaceId, conversationId])
   @@index([workspaceId, userId])
   @@map("recording")
+}
+
+enum IssueStatus {
+  backlog
+  todo
+  in_progress
+  in_review
+  done
+  canceled
+  duplicate
+
+  @@map("issue_status")
+}
+
+enum IssuePriority {
+  none
+  urgent
+  high
+  medium
+  low
+
+  @@map("issue_priority")
+}
+
+/// The last number an issue got. A row of its own, because everyone who writes holds the workspace.
+/// The first issue makes it.
+model IssueCounter {
+  workspaceId String @id @map("workspace_id") @db.Uuid
+  last        Int
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("issue_counter")
+}
+
+/// One piece of work. Its title and text are in IssueRevision, and who began it is in the first one.
+model Issue {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String        @db.Uuid
+  /// Never changes. The application role cannot.
+  number      Int
+  revision    Int
+  status      IssueStatus
+  priority    IssuePriority
+  /// Someone who left keeps the issues that were closed then.
+  assigneeId  String?       @map("assignee_id") @db.Uuid
+  dueOn       DateTime?     @map("due_on") @db.Date
+  trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
+  /// The transaction that changed it last. A trigger sets it.
+  changedXid  BigInt        @default(0) @map("changed_xid")
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration makes the keys to actors and to the current revision deferrable.
+  assignee  Actor?          @relation(fields: [workspaceId, assigneeId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  current   IssueRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, issueId, number], onDelete: NoAction, onUpdate: NoAction)
+  revisions IssueRevision[] @relation("history")
+  events    WorkEvent[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, number])
+  @@unique([workspaceId, id, revision])
+  @@index([workspaceId, changedXid])
+  @@index([workspaceId, assigneeId])
+  @@map("issue")
+}
+
+/// What an issue said after one save, with the same rules as PageRevision.
+model IssueRevision {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  issueId     String   @map("issue_id") @db.Uuid
+  number      Int
+  title       String
+  body        String
+  authorId    String   @map("author_id") @db.Uuid
+  /// The moment of the statement, which may have waited long for its lock. Events use the same clock.
+  createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  startedAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("started_at") @db.Timestamptz(6)
+
+  issue     Issue  @relation("history", fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author    Actor  @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  currentOf Issue? @relation("current")
+
+  @@id([workspaceId, issueId, number])
+  @@map("issue_revision")
+}
+
+/// Who changed what about an issue. Only added, never changed. Its title and text have revisions.
+model WorkEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  issueId     String   @map("issue_id") @db.Uuid
+  actorId     String   @map("actor_id") @db.Uuid
+  kind        String
+  detail      Json
+  /// The moment of the statement, because one transaction can add two.
+  createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  issue Issue @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  actor Actor @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([workspaceId, issueId, createdAt])
+  @@map("work_event")
 }

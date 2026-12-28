@@ -14,6 +14,8 @@ import { AgentSettings } from "@/routes/agent-settings";
 import { AgentsFrame, AllAgents } from "@/routes/agents";
 import { InboxScreen, NewsScreen, RequestScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
+import { IssueScreen } from "@/routes/issue";
+import { IssuesScreen } from "@/routes/issues";
 import { Join } from "@/routes/join";
 import { McpServers } from "@/routes/mcp-servers";
 import { Models } from "@/routes/models";
@@ -90,6 +92,10 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<InboxScreen />} />
             <Route path="requests/:requestId" element={<RequestScreen />} />
             <Route path="news/:conversationId" element={<NewsScreen />} />
+          </Route>
+          <Route path="issues">
+            <Route index element={<IssuesScreen />} />
+            <Route path=":number" element={<IssueScreen />} />
           </Route>
           <Route path="settings">
             <Route index element={<GeneralSettings />} />

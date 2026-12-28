@@ -1,5 +1,6 @@
 import type { Me, Role, Workspace, WorkspaceSummary } from "@company/shared";
 import { roleOf } from "../domain/access.ts";
+import { prefixFor } from "../domain/issue.ts";
 import { HOME_PAGE } from "../domain/page.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import { enter } from "./gate.ts";
@@ -16,6 +17,7 @@ export async function describe({ records, workspace, role }: Entry): Promise<Wor
   return {
     ...summarize(workspace, role),
     timeZone: workspace.timeZone,
+    issuePrefix: workspace.issuePrefix,
     owner: { userId: workspace.ownerId, name: workspace.owner.user.name },
     lastEdit: edit && { by: nameOf(edit.actor), at: edit.createdAt.toISOString() },
   };
@@ -43,7 +45,7 @@ export function createWorkspace(
   input: { name: string; timeZone: string },
 ): Promise<Workspace> {
   return database.inWorkspace({ userId: actor.id, workspaceId }, async (records) => {
-    if (await records.create(actor.id, input)) {
+    if (await records.create(actor.id, { ...input, issuePrefix: prefixFor(input.name) })) {
       await records.addMember(actor.id, "admin");
       await records.pages.create(
         { id: actor.id, runId: null },
@@ -79,7 +81,7 @@ export function editWorkspace(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
-  input: { name: string; timeZone: string },
+  input: { name: string; timeZone: string; issuePrefix: string },
 ): Promise<Workspace> {
   return enter(
     database,

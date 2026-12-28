@@ -21,6 +21,7 @@ import { Confirm } from "@/components/confirm";
 import type { Question } from "@/components/confirm";
 import { Loaded } from "@/components/feedback";
 import { InviteDialog } from "@/components/invite-dialog";
+import { useLeaving } from "@/components/issues/leaving";
 import { PersonAvatar } from "@/components/names";
 import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
@@ -203,6 +204,12 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
     call(endpoints.transferOwnership, { workspaceId: workspace.id }, { userId }),
   );
   const remove = useChange(workspace.id, () => call(endpoints.removeMember, params, null));
+  const [asked, setAsked] = useState<"stepDown" | "transfer" | "remove">("remove");
+  const [isAsking, setIsAsking] = useState(false);
+  const [isBudgeting, setIsBudgeting] = useState(false);
+  // Removing loads everything again, and the question must not change meanwhile.
+  const isCounting = isAsking && asked === "remove" && !remove.isPending;
+  const { sentence, ...count } = useLeaving(`${name} is`, userId, isCounting);
 
   const questions = {
     stepDown: {
@@ -224,16 +231,14 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
     remove: {
       icon: UserMinus,
       title: `Remove ${name}?`,
-      body: `${name} loses access to ${workspace.name} right away. Threads that only they could read are deleted, and shared threads stay. Agents they shared stay with whoever has them. You can invite them again later.`,
+      body: `${name} loses access to ${workspace.name} right away. Threads that only they could read are deleted, and shared threads stay. Agents they shared stay with whoever has them. You can invite them again later.${sentence}`,
+      ...count,
       action: "Remove member",
       mutation: remove,
       onDone: () => toast.success(`${name} was removed.`),
     },
-  } satisfies Record<string, Question>;
-  const [asked, setAsked] = useState<keyof typeof questions>("remove");
-  const [isAsking, setIsAsking] = useState(false);
-  const [isBudgeting, setIsBudgeting] = useState(false);
-  const ask = (question: keyof typeof questions) => {
+  } satisfies Record<typeof asked, Question>;
+  const ask = (question: typeof asked) => {
     setAsked(question);
     setIsAsking(true);
   };
