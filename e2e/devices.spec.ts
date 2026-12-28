@@ -5,7 +5,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
@@ -33,6 +33,9 @@ interface Computer {
   /** The exit code. */
   ended: Promise<unknown>;
   devices: () => Promise<Array<string>>;
+  /** It loses its power, and later starts its runner again. */
+  away: () => Promise<void>;
+  back: () => Promise<void>;
   /** The folder of the runner. */
   data: string;
 }
@@ -42,9 +45,9 @@ type Script = Array<{ text?: string; calls?: Array<[tool: string, input: object]
 
 const environment = z.record(z.string(), z.string());
 
-const test = base.extend<{
-  connect: (command: string, name: string, script?: Script) => Promise<Computer>;
-}>({
+type Connect = (command: string, name: string, script?: Script) => Promise<Computer>;
+
+const test = base.extend<{ connect: Connect }>({
   /**
    * Runs the command as a person would, on a computer with nothing on it but Claude Code. That asks a
    * stand-in for its model.
@@ -66,35 +69,50 @@ const test = base.extend<{
         standIn.kill();
       });
       const [printed] = z.tuple([z.instanceof(Buffer)]).parse(await once(standIn.stdout, "data"));
-      const [program = "", ...args] = command.split(" ");
-      const runner = spawn(program, [...args, "--foreground", "--name", name], {
-        // A group of its own, because npx starts others.
-        detached: true,
-        env: {
-          ...environment.parse(JSON.parse(printed.toString())),
-          HOME: home,
-          RUNHALL_HOME: data,
-          npm_config_cache: resolve(home, "cache"),
-          npm_config_update_notifier: "false",
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      const ended = once(runner, "exit").then(([code]: Array<unknown>) => code);
-      stops.push(() => {
-        if (runner.exitCode === null && runner.pid) {
-          process.kill(-runner.pid, "SIGKILL");
-        }
-      });
+      const env = {
+        ...environment.parse(JSON.parse(printed.toString())),
+        HOME: home,
+        RUNHALL_HOME: data,
+        npm_config_cache: resolve(home, "cache"),
+        npm_config_update_notifier: "false",
+      };
       let said = "";
-      for (const output of [runner.stdout, runner.stderr]) {
-        output.on("data", (text: Buffer) => {
-          said += text.toString();
+      const start = (program: string, args: Array<string>) => {
+        // A group of its own, because npx starts others.
+        const runner = spawn(program, args, {
+          detached: true,
+          env,
+          stdio: ["ignore", "pipe", "pipe"],
         });
-      }
+        const ended = once(runner, "exit").then(([code]: Array<unknown>) => code);
+        const kill = async () => {
+          if (runner.exitCode === null && runner.signalCode === null && runner.pid) {
+            process.kill(-runner.pid, "SIGKILL");
+            await ended;
+          }
+        };
+        stops.push(() => void kill());
+        for (const output of [runner.stdout, runner.stderr]) {
+          output.on("data", (text: Buffer) => {
+            said += text.toString();
+          });
+        }
+        return { ended, kill };
+      };
+      const [program = "", ...args] = command.split(" ");
+      const { ended, kill: away } = start(program, [...args, "--foreground", "--name", name]);
       await expect.poll(() => said, { timeout: 60_000 }).toMatch(/Code\s+\S+/u);
       const [, link = "", code = ""] = /Open\s+(\S+)\s+Code\s+(\S+)/u.exec(said) ?? [];
       const devices = () => readdir(resolve(data, "devices"));
-      return { link, code, said: () => said, ended, devices, data };
+      const back = async () => {
+        const [id = ""] = await devices();
+        const folder = resolve(data, "devices", id);
+        // The scripted runner is a file of this repository, and the other the program in its folder.
+        const isScripted = program === "node";
+        const file = isScripted ? (args[0] ?? "") : resolve(folder, "runhall.mjs");
+        start("node", [file, "run", folder, ...(isScripted ? args.slice(2) : [])]);
+      };
+      return { link, code, said: () => said, ended, devices, data, away, back };
     });
     for (const stop of stops) {
       stop();
@@ -191,6 +209,210 @@ test("a computer that nobody allows ends, and keeps nothing", async ({
   await expect(computer.ended).resolves.toBe(1);
   expect(computer.said()).toContain("Not connected.");
   await expect(computer.devices()).resolves.toEqual([]);
+});
+
+/** A new person with an agent for everyone, and a computer that they have allowed. */
+async function withComputer(
+  { browser, connect }: { browser: Browser; connect: Connect },
+  command: (page: Page, workspace: string) => string | Promise<string>,
+  script?: Script,
+) {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Forma Studio");
+  const agentId = randomUUID();
+  await callApi(
+    page,
+    endpoints.createAgent,
+    { workspaceId: workspaceIn(workspace), agentId },
+    {
+      name: "Support",
+      face: "🛟",
+      instructions: "Help.",
+      model: null,
+      skillIds: [],
+      access: { kind: "public", reads: [], edits: [] },
+    },
+  );
+  const computer = await connect(await command(page, workspace), "Studio", script);
+  await page.goto(computer.link);
+  await enter(page, computer.code);
+  await expect(devices(page)).toContainText("Online");
+  /** Asks in an Only me thread on this model. */
+  const ask = async (question: string, model: string) => {
+    await page.goto(`${workspace}/agents/${agentId}`);
+    await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+    await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+    await page.getByRole("button", { name: "Pick a model" }).click();
+    await page.getByRole("option", { name: model, exact: true }).click();
+    await send(page, question);
+  };
+  return { page, workspace, agentId, computer, ask };
+}
+
+async function send(page: Page, words: string) {
+  await page.getByLabel("Message").fill(words);
+  await page.getByRole("button", { name: "Send" }).click();
+}
+
+const scriptedOn = (baseURL: string | undefined, models: string) =>
+  `node apps/runner/test/main.ts ${baseURL} --url ${MODELS}/v1 --models ${models}`;
+
+/** What stands in the thread itself, and not in the list beside it. */
+const waiting = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByRole("paragraph")
+    .filter({ hasText: /^Waiting for Studio$/u });
+
+/** Nothing is cut off or scrolls sideways on a phone and on a small window. */
+async function fits(page: Page) {
+  for (const width of [390, 1024]) {
+    await page.setViewportSize({ width, height: 820 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
+test("work waits for one's own computer and goes on by itself", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2"),
+  );
+  await ask("Look it up", "steps-2");
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
+
+  await computer.away();
+  await send(page, "Look again");
+  const main = page.getByRole("main");
+  await expect(waiting(page)).toBeVisible();
+  await expect(
+    main.getByText("Work continues automatically when it’s back.", { exact: true }),
+  ).toHaveCount(1);
+  await expect(main.getByText("Thinking")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  const row = page.getByRole("navigation", { name: "Threads" }).getByRole("listitem");
+  await expect(row).toContainText("Waiting for Studio");
+  await send(page, "And hurry");
+  await expect(main.getByText("And hurry")).toBeVisible();
+  await expect(waiting(page)).toBeVisible();
+  await fits(page);
+
+  await computer.back();
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
+  await expect(row).not.toContainText("Waiting");
+});
+
+test("each pause of a plan says what to do, and only a choice lets the workspace pay", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-0"),
+  );
+  const main = page.getByRole("main");
+  const go = page.getByRole("button", { name: "Continue", exact: true });
+  await ask("Refuse: signed_out", "steps-0");
+  await expect(
+    main.getByText("Scripted is signed out on Studio. Sign in there, then press Continue.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(go).toBeVisible();
+  await send(page, "Refuse: limit");
+  await expect(
+    main.getByText(
+      /^Your Scripted plan is used up\. It resets on 29 Dec at .* Press Continue then\./u,
+    ),
+  ).toBeVisible();
+  await send(page, "Refuse: third_party");
+  await expect(main.getByText(/^Scripted says .* Runhall stopped here\./u)).toBeVisible();
+  await send(page, "Refuse: extra_usage");
+  // Also above the composer, because writing there can cost the same.
+  await expect(
+    main.getByText(/^The last request may have cost money, and another try may cost again/u),
+  ).toHaveCount(2);
+  await expect(go).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await fits(page);
+
+  // Nobody has added a model yet.
+  const leave = main.getByRole("button", { name: "Continue on company server" });
+  await leave.click();
+  const dialog = page.getByRole("dialog", { name: "Continue on company server" });
+  const confirmed = dialog.getByRole("button", { name: "Continue on company server" });
+  await expect(dialog).toContainText("There is no model yet.");
+  await expect(confirmed).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await pickModel(page, workspace, "steps-2");
+  await page.reload();
+
+  await page.getByLabel("Message").fill("Not sent yet");
+  await leave.click();
+  await expect(dialog).toContainText("This thread stays Only me. The workspace pays.");
+  await expect(dialog).toContainText("Refuse: signed_out");
+  // The only one is not chosen by itself.
+  await expect(confirmed).toBeDisabled();
+  await dialog.getByRole("button", { name: "Pick a model" }).click();
+  await expect(page.getByText("Studio · Scripted")).toHaveCount(0);
+  await page.getByRole("option", { name: "steps-2" }).click();
+  await fits(page);
+  const { pathname } = new URL(page.url());
+  await confirmed.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    main.getByText("You continued on the company server with steps-2.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
+  await expect(page.getByLabel("Message")).toHaveValue("Not sent yet");
+  expect(new URL(page.url()).pathname).toBe(pathname);
+
+  // The next message can go back to the computer, also while that is away.
+  await computer.away();
+  await page.reload();
+  await page.getByRole("button", { name: /^Model: steps-2/u }).click();
+  await page.getByRole("option", { name: /^Studio · Scripted/u }).click();
+  await expect(page.getByText("Offline. Work waits until it is back.")).toBeVisible();
+  await page.getByRole("option", { name: "steps-0", exact: true }).click();
+  await send(page, "Back home");
+  await expect(waiting(page)).toBeVisible();
+  await computer.back();
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
+});
+
+test("going on without one's computer closes what it asked for there", async ({
+  browser,
+  connect,
+}) => {
+  const write: Script[number] = {
+    calls: [["Write", { file_path: "offer.txt", content: "Nine euros" }]],
+  };
+  const { page, workspace, computer, ask } = await withComputer({ browser, connect }, commandIn, [
+    write,
+    { text: "It waits for you." },
+  ]);
+  await ask("Write the offer", "Sonnet");
+  await pickModel(page, workspace, "steps-0");
+  await expect(page.getByText("It waits for you.")).toBeVisible();
+  await computer.away();
+  await send(page, "Go on");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Continue on company server" }).click();
+  const dialog = page.getByRole("dialog", { name: "Continue on company server" });
+  await expect(dialog).toContainText("This request closes");
+  await expect(dialog.getByRole("listitem")).toContainText("offer.txt");
+  await dialog.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "steps-0" }).click();
+  await dialog.getByRole("button", { name: "Continue on company server" }).click();
+  await expect(main.getByText("You continued on the company server with steps-0.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow once" })).toHaveCount(0);
 });
 
 test("a thread of one's own thinks on one's own computer", async ({

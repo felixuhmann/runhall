@@ -268,18 +268,26 @@ async function computer(change, agent) {
   say(name);
 }
 
+/** What closing and opening the lid does to a runner. */
+const lids = { "--sleep": "SIGSTOP", "--wake": "SIGCONT" };
+
 const hasCode = (output) => readFileSync(output, "utf8").includes("Code ");
 
 /**
  * Runs the command from Your devices as a computer of its own, which touches nothing else on this one.
- * With `--scripted` it is a computer whose coding tool follows a script. Without a command it prints
- * what that computer said since.
+ * With `--scripted` it is a computer whose coding tool follows a script. `--sleep` freezes it as a
+ * closed lid does, until `--wake`. Without a command it prints what that computer said since.
  */
 async function runner(name, command) {
   const instance = requireInstance();
   const home = resolve(runners, name);
   const output = resolve(home, "output.log");
-  if (command) {
+  const pidFile = resolve(home, "pid");
+  if (lids[command]) {
+    for (const pid of processTree(Number(readFileSync(pidFile, "utf8")))) {
+      process.kill(pid, lids[command]);
+    }
+  } else if (command) {
     mkdirSync(home, { recursive: true });
     const file = openSync(output, "w");
     const [program, ...rest] = (
@@ -300,6 +308,7 @@ async function runner(name, command) {
     });
     child.unref();
     const { pid } = child;
+    writeFileSync(pidFile, String(pid));
     writeFileSync(
       stateFile,
       JSON.stringify({ ...instance, runnerPids: [...instance.runnerPids, pid] }),

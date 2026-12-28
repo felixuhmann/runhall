@@ -73,7 +73,7 @@ export function AssistantMessage({
       {ending?.learned.map((lesson) => (
         <LearnedLine key={lesson.position} lesson={lesson} authors={authors} />
       ))}
-      {isLatest && waitsFor ? (
+      {message && isLatest && waitsFor ? (
         <Interruption icon={Laptop} title={`Waiting for ${waitsFor}`} actions={leave}>
           Work continues automatically when it’s back.
         </Interruption>

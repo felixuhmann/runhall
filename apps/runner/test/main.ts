@@ -30,14 +30,21 @@ const say = (line: string) => {
   console.info(line);
 };
 const host = thisHost();
-const { folder } = await connect(host, {
-  origin: readOrigin(positionals[0] ?? ""),
-  name,
-  program: await readFile(import.meta.filename),
-  opensBrowser: false,
-  say,
-  signal,
-});
+const [target = "", known] = positionals;
+// `run <folder>` starts one again that has connected before.
+const folder =
+  target === "run"
+    ? (known ?? "")
+    : (
+        await connect(host, {
+          origin: readOrigin(target),
+          name,
+          program: await readFile(import.meta.filename),
+          opensBrowser: false,
+          say,
+          signal,
+        })
+      ).folder;
 const harness = scripted({
   url,
   key,
