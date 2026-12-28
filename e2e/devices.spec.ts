@@ -1,0 +1,167 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { linkFor } from "./mail.ts";
+import {
+  test as base,
+  callApi,
+  choose,
+  confirm,
+  createWorkspace,
+  heading,
+  invite,
+  joinAsNewAccount,
+  newPerson,
+  signUp,
+} from "./person.ts";
+
+interface Computer {
+  link: string;
+  code: string;
+  /** What the runner said so far. */
+  said: () => string;
+  /** The exit code. */
+  ended: Promise<unknown>;
+  devices: () => Promise<Array<string>>;
+}
+
+const test = base.extend<{ connect: (command: string, name: string) => Promise<Computer> }>({
+  /** Runs the command as a person would, on a computer with nothing on it. */
+  // oxlint-disable-next-line no-empty-pattern -- Playwright reads what a fixture needs from here.
+  connect: async ({}, provide) => {
+    const home = await mkdtemp(resolve(tmpdir(), "runhall-test-"));
+    const stops: Array<() => void> = [];
+    await provide(async (command, name) => {
+      const data = resolve(home, name);
+      const [program = "", ...args] = command.split(" ");
+      const runner = spawn(program, [...args, "--foreground", "--name", name], {
+        // A group of its own, because npx starts others.
+        detached: true,
+        env: {
+          PATH: process.env.PATH,
+          HOME: home,
+          RUNHALL_HOME: data,
+          npm_config_cache: resolve(home, "cache"),
+          npm_config_update_notifier: "false",
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const ended = once(runner, "exit").then(([code]: Array<unknown>) => code);
+      stops.push(() => {
+        if (runner.exitCode === null && runner.pid) {
+          process.kill(-runner.pid, "SIGKILL");
+        }
+      });
+      let said = "";
+      for (const output of [runner.stdout, runner.stderr]) {
+        output.on("data", (text: Buffer) => {
+          said += text.toString();
+        });
+      }
+      await expect.poll(() => said, { timeout: 60_000 }).toMatch(/Code\s+\S+/u);
+      const [, link = "", code = ""] = /Open\s+(\S+)\s+Code\s+(\S+)/u.exec(said) ?? [];
+      const devices = () => readdir(resolve(data, "devices"));
+      return { link, code, said: () => said, ended, devices };
+    });
+    for (const stop of stops) {
+      stop();
+    }
+    await rm(home, { recursive: true, force: true });
+  },
+});
+
+async function commandIn(page: Page, workspace: string) {
+  await page.goto(workspace + "/settings/devices");
+  return page.getByText(/^npx /u).innerText();
+}
+
+const devices = (page: Page) => page.getByRole("list", { name: "Devices" }).getByRole("listitem");
+
+async function enter(page: Page, code: string) {
+  await page.getByLabel("Code").fill(code);
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+}
+
+test("a computer becomes a device of the person who allowed it, until they disconnect it", async ({
+  solo: { page: mira, workspace },
+  browser,
+  connect,
+}) => {
+  const sam = await newPerson(browser, "Sam Ortiz");
+  const { page } = sam;
+  await invite(mira, workspace, sam.email);
+  await joinAsNewAccount(sam, await linkFor(sam.email));
+  const own = { workspaceId: randomUUID() };
+  await callApi(page, endpoints.createWorkspace, own, { name: "Sam alone", timeZone: "UTC" });
+  await choose(page, "Sam Ortiz", "Your devices");
+  const computer = await connect(await commandIn(page, workspace), "Studio");
+
+  await page.goto(computer.link);
+  await expect(page.getByText("Studio (")).toBeVisible();
+  await expect(page.getByText(`You are signed in as ${sam.email}.`)).toBeVisible();
+  await page.getByLabel("Workspace").click();
+  await page.getByRole("option", { name: "Forma Studio" }).click();
+  await enter(page, "AAAA-AAAA");
+  await expect(page.getByText("You have 4 tries left.")).toBeVisible();
+  await enter(page, computer.code.toLowerCase().replace("-", " "));
+
+  await expect(heading(page, "Your devices")).toBeVisible();
+  const device = devices(page);
+  await expect(device).toContainText("Studio");
+  await expect(device).toContainText("Online");
+  await expect.poll(computer.said).toContain("Connected to Forma Studio as Sam Ortiz.");
+  await expect(computer.devices()).resolves.toHaveLength(1);
+
+  await mira.goto(workspace + "/settings/devices");
+  await expect(mira.getByText("Add a device")).toBeVisible();
+  await expect(devices(mira)).toHaveCount(0);
+
+  await device.getByRole("button", { name: "Disconnect Studio" }).click();
+  await confirm(page, "Disconnect");
+  await expect(device).toHaveCount(0);
+  await expect(computer.ended).resolves.toBe(0);
+  await expect(computer.devices()).resolves.toEqual([]);
+
+  await page.goto(computer.link);
+  await expect(page.getByText("This request is over")).toBeVisible();
+});
+
+test("the page to allow a computer notices that someone else has signed in", async ({
+  browser,
+  connect,
+}) => {
+  const sam = await newPerson(browser, "Sam Ortiz");
+  const { page } = sam;
+  await signUp(sam);
+  const workspace = await createWorkspace(page, "Forma Studio");
+  const computer = await connect(await commandIn(page, workspace), "Studio");
+  await page.goto(computer.link);
+  await page.getByLabel("Code").fill(computer.code);
+  const lea = await newPerson(browser, "Lea Brandt");
+  await signUp(lea);
+  await page.context().clearCookies();
+  await page.context().addCookies(await lea.page.context().cookies());
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(page.getByText("Another account is signed in now.")).toBeVisible();
+  await expect(page.getByText(`You are signed in as ${lea.email}.`)).toBeVisible();
+  expect(computer.said()).not.toContain("Connected");
+});
+
+test("a computer that nobody allows ends, and keeps nothing", async ({
+  solo: { page, workspace },
+  connect,
+}) => {
+  const computer = await connect(await commandIn(page, workspace), "Studio");
+  await page.goto(computer.link);
+  await page.getByRole("button", { name: "Do not allow" }).click();
+  await expect(page.getByText("This request is over")).toBeVisible();
+  await expect(computer.ended).resolves.toBe(1);
+  expect(computer.said()).toContain("Not connected.");
+  await expect(computer.devices()).resolves.toEqual([]);
+});

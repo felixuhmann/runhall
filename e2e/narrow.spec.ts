@@ -74,6 +74,12 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       labelIds: [],
     },
   );
+  const { id: requestId } = await callApi(
+    page,
+    endpoints.requestDevice,
+    {},
+    { name: LONG.slice(0, 60), platform: "macos", keyHash: "0".repeat(64) },
+  );
   const screens = {
     "/workspaces": "Your workspaces",
     "/workspaces/new": "Create workspace",
@@ -89,6 +95,8 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [workspace + "/settings/roles"]: "Roles",
     [workspace + "/settings/spending"]: "Spending",
     [workspace + "/settings/usage"]: "Your usage",
+    [workspace + "/settings/devices"]: "Your devices",
+    [`/connect/${requestId}`]: "Connect a computer",
     [home]: "Home",
     [written]: LONG,
     [written + "/history"]: "History",

@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/t
 import { z } from "zod";
 import {
   addPage,
+  askingComputer,
   askingHelper,
   askNew,
   browser,
@@ -980,6 +981,11 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       endpoints.createComment,
       { workspaceId: place, number: String(number) },
       { id: randomUUID(), parentId: null, body: "Paid?" },
+    );
+    await owner.ask(
+      endpoints.allowDevice,
+      { workspaceId: place },
+      { ...(await askingComputer()), userId: owner.id },
     );
   }
   await setPersonBudget(owner, workspaceId, member, { unit: "usd", amount: 20 });

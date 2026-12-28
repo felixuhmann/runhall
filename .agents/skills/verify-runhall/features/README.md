@@ -102,3 +102,4 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 13. [Issues](issues.md) covers adding issues, changing their properties and text, two people changing one, their lists, links and Trash, and what happens when an assignee leaves.
 14. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands, the files it attaches, watching its screen, taking over and teaching a task.
 15. [Spending](spending.md) covers what everyone used in a month, by person and role, and what one person finds about themselves behind their picture.
+16. [Your devices](devices.md) covers connecting your own computer with a code, seeing whether it is online and disconnecting it.

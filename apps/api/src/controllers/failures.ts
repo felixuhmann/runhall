@@ -47,6 +47,8 @@ const statuses = {
   already_recording: 409,
   recording_gone: 409,
   nothing_recorded: 409,
+  wrong_code: 422,
+  too_many_requests: 429,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {
@@ -58,7 +60,7 @@ export const onError: ErrorHandler = (error, c) => {
   if (error.cause) {
     logFailure(what, error.cause);
   }
-  const { code, agents, people, requests, detail, provider, blocked } = error;
+  const { code, agents, people, requests, detail, provider, blocked, triesLeft } = error;
   return c.json(
     {
       error: code,
@@ -68,6 +70,7 @@ export const onError: ErrorHandler = (error, c) => {
       ...(detail && { detail }),
       ...(provider && { provider }),
       ...(blocked && { blocked }),
+      ...(triesLeft !== undefined && { triesLeft }),
     },
     statuses[code],
   );

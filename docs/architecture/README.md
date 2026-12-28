@@ -615,20 +615,38 @@ Keep workspace events separate from credentials and private tool responses. An a
 
 ## Execution environments
 
-The initial release includes a web app and a local companion. Each workspace owns its agent definitions, shared issues, thread history and run receipts. A member can use a company agent privately on their own paired device where eligible. Shared threads require workspace inference even when created from a desktop or local harness. The environment determines the payer. Check the actor, trigger and provider eligibility before dispatch. See the [product comparison and provider rules](../research/providers.md).
+The initial release includes a web app and a runner for people’s own computers. Each workspace owns its agent definitions, shared issues, thread history and run receipts. A member can use a company agent privately on their own connected device where eligible. Shared threads require workspace inference even when created from a desktop or local harness. The environment determines the payer. Check the actor, trigger and provider eligibility before dispatch. See the [product comparison and provider rules](../research/providers.md).
 
 | Environment                              | What runs there                                                                             | Credentials                                                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Workspace worker, self-hosted or managed | Shared threads, team schedules, webhooks, background indexing and workspace-funded requests | Workspace API credentials                                                                               |
-| Optional personal companion              | The signed-in person’s own eligible work and expressly authorized personal schedules        | Provider-supported sign-in on the user’s device. Runhall’s server receives no personal provider tokens. |
+| Runner on your own device                | The signed-in person’s own eligible work and expressly authorized personal schedules        | Provider-supported sign-in on the user’s device. Runhall’s server receives no personal provider tokens. |
 
-1. **Pair per workspace.** The companion initiates an outbound connection, registers capabilities and reports availability. Bind the device to a user and explicit workspace grant. A laptop used across teams has separate local files, sessions, caches and tool permissions for each workspace. The personal client accepts only the owner’s authorized work.
+1. **Connect per workspace.** The [runner](README.md#your-devices) opens the connection and reports availability. Bind the device to a user and explicit workspace grant. A laptop used across teams has separate local files, sessions, caches and tool permissions for each workspace. The personal client accepts only the owner’s authorized work.
 2. **Choose before dispatch.** Show environment, provider, payer and audience. Validate the trigger and current membership. Pin the workspace, actor, agent version, billing identity, permissions and destination to the run. A local subscription cannot service a team queue. Workspace policy also determines whether material may be sent to a personal device or provider.
 3. **Keep one active executor.** Give the selected worker a renewable lease. Record ordered progress and operation IDs. A device going offline leaves its job pending or interrupted. Before resuming, reconcile any uncertain side effects. Prevent a late device from writing after another worker has taken ownership.
 4. **Change payer explicitly.** If the owner elects to continue on workspace credits, start a linked run with approved context and remaining work. Carry over completed receipts. Exclude private history and provider credentials. Never silently rerun a send or change billing because a subscription ran out.
 5. **Publish a copy after stop.** A member may publish permitted content to the workspace. A shared thread never runs on a personal subscription. Company agents continue while personal devices are offline.
 
 Before shipping, test a laptop disconnect immediately after a customer email was accepted, an exhausted personal allowance, a teammate replying mid-run, an attempted cross-workspace tool call and a revoked device reconnecting. Verify one delivery, no unexpected charges and no private data in the shared event stream.
+
+### Your devices
+
+This is the first step of the [plan for devices](devices.md). A person connects a computer, sees whether it is online and disconnects it. No agent uses it yet.
+
+**A device belongs to one person in one workspace.** Row-level security shows it to nobody else, and not to an agent that acts for that person either. It goes when the membership goes.
+
+**The computer makes the key, and the server knows only its hash.** `runhall connect` sends the hash with the name of the computer and gets a link and a code. The key travels only in the `Authorization` header, over HTTPS or to a private address. `device_request` keeps the request for ten minutes. **Allow** turns it into a `device` with the same ID and deletes it, so a link works once.
+
+**The code confirms the computer, and signing in confirms the person.** A wrong code is counted in a transaction that commits before the refusal. Two tries at once wait for each other. After five the request is over. Someone outside the workspace spends no try. Anyone can ask for a request, so one address gets ten in ten minutes, and an installation keeps at most 500 open.
+
+**Online is a connection that opened or answered in the last 30 seconds.** The runner holds one WebSocket to any API. The row names the connection that counts, so a newer one replaces an older one. Every API asks the database once a second what became of its connections. So **Disconnect** works through any of them, and an API that was killed leaves nothing online. A connection whose time ran out never comes back. The runner opens a new one.
+
+**The runner removes itself only on the word of Runhall.** That is a close code, or a header on a refused connection. A sign-in page of a network or a broken proxy means that it tries again. It removes its key first and stops its service last, so a removal that was cut off continues at the next start.
+
+**An installation gives out its own runner.** `apps/runner` is built into one file without dependencies, and the API serves it as a package for `npx`. The address holds its version, because `npx` keeps what it once loaded from an address. A runner with another version is refused, loads the new file, checks its hash and starts again. The person agrees to that before **Allow**.
+
+**The computer starts it.** Each device has a folder below `~/.runhall/devices`, which only that person can read, and a job of its own in launchd or systemd. `--foreground` runs it in the terminal instead. That is also what happens where neither of the two exists.
 
 ## Owners, snooze and settle
 
