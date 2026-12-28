@@ -23,7 +23,8 @@ import { MODEL_KEY } from "./model-server.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 const isFull = Boolean(process.env.FULL_CRASH_TEST);
-const [THREADS, STEPS, KILLS] = isFull ? [12, 20, 24] : [3, 10, 5];
+// A run pauses when too many workers die without a step of it, so the full test needs longer breaks.
+const [THREADS, STEPS, KILLS, LONGEST_PAUSE] = isFull ? [12, 20, 24, 5000] : [3, 10, 5, 1500];
 
 let mira: Person;
 beforeAll(async () => {
@@ -205,7 +206,7 @@ it(
     };
     const kills = { worker: 0, api: 0, runner: 0 };
     for (let kill = 0; kill < KILLS && (await isOpen()); kill += 1) {
-      await sleep(randomInt(200, 1500));
+      await sleep(randomInt(200, LONGEST_PAUSE));
       const what = (["worker", "runner", "api"] as const)[kill % 3] ?? "worker";
       kills[what] += 1;
       if (what === "worker") {

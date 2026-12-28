@@ -172,6 +172,7 @@ test("a computer that nobody allows ends, and keeps nothing", async ({
 test("a thread of one's own thinks on one's own computer", async ({
   solo: { page, workspace },
   connect,
+  baseURL,
 }) => {
   const workspaceId = workspaceIn(workspace);
   await pickModel(page, workspace, "steps-0");
@@ -190,7 +191,7 @@ test("a thread of one's own thinks on one's own computer", async ({
     },
   );
   const computer = await connect(
-    `node apps/runner/test/main.ts ${new URL(page.url()).origin} --url ${MODELS}/v1 --models steps-2`,
+    `node apps/runner/test/main.ts ${baseURL} --url ${MODELS}/v1 --models steps-2`,
     "Studio",
   );
   await page.goto(computer.link);
@@ -198,9 +199,8 @@ test("a thread of one's own thinks on one's own computer", async ({
   await expect(devices(page)).toContainText("Online");
 
   await page.goto(`${workspace}/agents/${agentId}`);
-  const search = page.getByRole("combobox", { name: "Search models" });
   await page.getByRole("button", { name: "Pick a model" }).click();
-  await expect(search).toBeVisible();
+  await expect(page.getByRole("option", { name: "steps-0" })).toBeVisible();
   await expect(page.getByText("Studio · Scripted")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
