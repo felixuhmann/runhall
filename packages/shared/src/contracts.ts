@@ -122,12 +122,15 @@ const UNPRINTABLE = "This contains characters that cannot be saved.";
 const printable = /^[^\p{Cc}\p{Cs}]*$/u;
 const printableLines = /^(?:[^\p{Cc}\p{Cs}]|[\t\n])*$/u;
 
-const pageTitle = z
-  .string()
-  .trim()
-  .min(1, "Enter a title.")
-  .max(200, "Use 200 characters or fewer.")
-  .regex(printable, UNPRINTABLE);
+/** `missing` is what to say when it is empty. */
+export const oneLine = (missing: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, missing)
+    .max(200, "Use 200 characters or fewer.")
+    .regex(printable, UNPRINTABLE);
+const pageTitle = oneLine("Enter a title.");
 const pageBody = z
   .string()
   .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
@@ -204,6 +207,8 @@ export const lastEdit = z.object({ by: author, at: instant });
 const pageEdit = lastEdit.extend({
   thread: z.object({ agentId: id, conversationId: id }).nullable(),
 });
+export const projectName = z.object({ id, name: z.string() });
+export type ProjectName = z.infer<typeof projectName>;
 export const page = z.object({
   id,
   parentId: id.nullable(),
@@ -213,6 +218,8 @@ export const page = z.object({
   lastEdit: pageEdit,
   access: pageAccess,
   canManageAccess: z.boolean(),
+  /** Those that link to it, by name. */
+  projects: z.array(projectName),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
 export const pageRevisionSummary = pageEdit.extend({ number: z.int(), title: z.string() });

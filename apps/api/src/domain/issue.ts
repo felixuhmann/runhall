@@ -58,7 +58,8 @@ export function relationAt(number: number, side: IssueSide, other: number): Rela
 export const sideAt = (number: number, { source, kind }: Relation): IssueSide =>
   SIDES[kind][source === number ? 0 : 1];
 
-const change = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
+export const change = <Value extends z.ZodType>(value: Value) =>
+  z.object({ from: value, to: value });
 /** What is kept of a change. Titles and texts have versions, and the first one says who began. */
 export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("status"), detail: change(issueStatus) }),

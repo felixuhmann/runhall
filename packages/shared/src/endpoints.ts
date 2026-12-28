@@ -108,6 +108,13 @@ import {
   saveIssueTextInput,
   trashedIssue,
 } from "./issue-contracts.ts";
+import {
+  changeProjectInput,
+  createProjectInput,
+  project,
+  projectSummary,
+  trashedProject,
+} from "./project-contracts.ts";
 import { setLearnsInput } from "./learning-contracts.ts";
 import {
   applySkillUpdateInput,
@@ -161,6 +168,7 @@ const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
 const issuePath = `${workspacePath}/issues/:number` as const;
+const projectPath = `${workspacePath}/projects/:projectId` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
@@ -456,6 +464,46 @@ export const endpoints = {
   renameLabel: { method: "PATCH", path: labelPath, input: renameLabelInput, output: label },
   /** Takes it off every issue. Nobody can undo that. */
   deleteLabel: { method: "DELETE", path: labelPath, input: nothing, output: nothing },
+
+  /** Without those in Trash, by name. */
+  projects: {
+    method: "GET",
+    path: `${workspacePath}/projects`,
+    input: nothing,
+    output: z.array(projectSummary),
+  },
+  /**
+   * Also makes the page that is its home, which everyone can open. A repeated request gives the
+   * project as it is now. Answers `already_created` when it is in Trash, and `invalid` when the lead
+   * is no member.
+   */
+  createProject: {
+    method: "POST",
+    path: `${workspacePath}/projects`,
+    input: createProjectInput,
+    output: project,
+  },
+  trashedProjects: {
+    method: "GET",
+    path: `${workspacePath}/projects/trash`,
+    input: nothing,
+    output: z.array(trashedProject),
+  },
+  project: { method: "GET", path: projectPath, input: nothing, output: project },
+  /**
+   * Answers `changed_elsewhere` when what it changes is no longer `from`. Choosing what already
+   * applies changes nothing. Answers `invalid` when the new lead is no member, or when the caller
+   * cannot open the page to link.
+   */
+  changeProject: { method: "PATCH", path: projectPath, input: changeProjectInput, output: project },
+  /** Moves the project to Trash. Its issues and its pages stay. */
+  trashProject: { method: "DELETE", path: projectPath, input: nothing, output: nothing },
+  restoreProject: {
+    method: "POST",
+    path: `${projectPath}/restore`,
+    input: nothing,
+    output: project,
+  },
 
   /** Every page the caller can read, without those in Trash. */
   pages: {

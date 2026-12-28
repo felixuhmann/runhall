@@ -97,7 +97,7 @@ export const renameLabelInput = z.object({ name: labelName });
 /** Where an issue stands in the order by hand. Text that is compared as text, never a number. */
 const position = z.string().regex(/^\d+$/u);
 
-const issuePerson = z.object({ userId: id, name: z.string() });
+export const issuePerson = z.object({ userId: id, name: z.string() });
 export const issueSummary = z.object({
   id,
   number: z.int(),
@@ -123,12 +123,12 @@ export const issueSummary = z.object({
 export type IssueSummary = z.infer<typeof issueSummary>;
 
 /** `thread` is where an agent did it. Null for a person, and unless the caller can open it. */
-const line = z.object({
+export const activityLine = z.object({
   by: author,
   at: instant,
   thread: z.object({ agentId: id, conversationId: id }).nullable(),
 });
-const comment = line.extend({
+const comment = activityLine.extend({
   id,
   authorId: id,
   /** Markdown that names people as `<person:ID>`. Null once deleted. */
@@ -139,30 +139,30 @@ const comment = line.extend({
 });
 export type IssueComment = z.infer<typeof comment>;
 export const issueActivity = z.discriminatedUnion("kind", [
-  line.extend({ kind: z.literal("created") }),
-  line.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
-  line.extend({ kind: z.literal("text") }),
-  line.extend({ kind: z.literal("status"), from: issueStatus, to: issueStatus }),
-  line.extend({ kind: z.literal("priority"), from: issuePriority, to: issuePriority }),
-  line.extend({
+  activityLine.extend({ kind: z.literal("created") }),
+  activityLine.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
+  activityLine.extend({ kind: z.literal("text") }),
+  activityLine.extend({ kind: z.literal("status"), from: issueStatus, to: issueStatus }),
+  activityLine.extend({ kind: z.literal("priority"), from: issuePriority, to: issuePriority }),
+  activityLine.extend({
     kind: z.literal("assignee"),
     from: issuePerson.nullable(),
     to: issuePerson.nullable(),
   }),
-  line.extend({ kind: z.literal("due"), from: day.nullable(), to: day.nullable() }),
+  activityLine.extend({ kind: z.literal("due"), from: day.nullable(), to: day.nullable() }),
   /** With the name it had then. */
-  line.extend({ kind: z.literal("label"), label, added: z.boolean() }),
+  activityLine.extend({ kind: z.literal("label"), label, added: z.boolean() }),
   /** `who` was assigned and left the workspace. */
-  line.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
+  activityLine.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
   /** The other issue became this to it, or stopped being it. */
-  line.extend({
+  activityLine.extend({
     kind: z.literal("relation"),
     side: issueSide,
     number: issueNumber,
     added: z.boolean(),
   }),
-  line.extend({ kind: z.literal("trashed") }),
-  line.extend({ kind: z.literal("restored") }),
+  activityLine.extend({ kind: z.literal("trashed") }),
+  activityLine.extend({ kind: z.literal("restored") }),
   /** A deleted one is only here while it has replies. They are the oldest first. */
   comment.extend({ kind: z.literal("comment"), replies: z.array(comment) }),
 ]);

@@ -9,6 +9,7 @@ export * from "./issue-filter.ts";
 export * from "./learning-contracts.ts";
 export * from "./mentions.ts";
 export * from "./pages.ts";
+export * from "./project-contracts.ts";
 export * from "./recording-contracts.ts";
 export * from "./search-contracts.ts";
 export * from "./skill-contracts.ts";
