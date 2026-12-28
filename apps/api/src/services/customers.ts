@@ -180,7 +180,6 @@ async function adoptDomain(records: WorkspaceRecords, id: string, emails: Array<
   }
 }
 
-/** Refuses a company that cannot be made, and gives its domain. Writes nothing. */
 export async function checkCompany(
   records: WorkspaceRecords,
   { id, website, ownerId, labelIds }: CreateCompanyInput,
@@ -265,7 +264,6 @@ export async function checkContact(
     : { id: company.id, name: company.name, isNew: true };
 }
 
-/** Makes a contact, as `addCompany` does. */
 export async function addContact(
   records: WorkspaceRecords,
   by: Signer,
@@ -318,7 +316,6 @@ type CompanyChange<Property extends ChangeCompanyInput["property"]> = Extract<
   ChangeCompanyInput,
   { property: Property }
 >;
-/** What a change of a company takes. */
 export interface CompanyPlan {
   row: CompanyRow;
   values: Partial<CompanyValues>;
@@ -464,7 +461,6 @@ export const changeCompany = (
     return describeCompany(records, id);
   });
 
-/** What a change of a contact takes. */
 export interface ContactPlan {
   row: ContactRow;
   values: Partial<ContactValues>;

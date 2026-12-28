@@ -9,7 +9,6 @@ import { manyCustomers } from "@/lib/customers";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 
-/** Brings back a contact, or a company with the contacts that went along. */
 export function RestoreCustomer({
   customer: { id, kind, name },
   isSmall = false,

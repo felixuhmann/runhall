@@ -139,7 +139,6 @@ export function customerChange(tool: string, output: unknown): Change | null {
   return null;
 }
 
-/** What the tools found, as Markdown for the person who asked. */
 export function customersInWords(
   output: unknown,
   { escaped, oneLine }: Record<"escaped" | "oneLine", (text: string) => string>,

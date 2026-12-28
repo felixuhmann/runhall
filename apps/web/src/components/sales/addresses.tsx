@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useContactEdit } from "@/hooks/use-customer-edit";
 
-/** The addresses of a contact, the one to write to first. */
 export function Addresses({ contact }: { contact: Contact }) {
   const { emails, doNotContact } = contact;
   const edit = useContactEdit(contact);

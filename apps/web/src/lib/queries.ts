@@ -245,7 +245,6 @@ export const contactQuery = (workspaceId: string, contactId: string) =>
     refetchInterval: 5000,
   });
 
-/** Companies and contacts. */
 export const trashedCustomersQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "customers-trash"],

@@ -6,7 +6,6 @@ import { call } from "@/lib/api";
 import { describeCompanyRefusal, describeContactRefusal } from "@/lib/customers";
 import { companyQuery, contactQuery } from "@/lib/queries";
 
-/** Changes one thing about the company on the screen. */
 export function useCompanyEdit(company: Company) {
   const { workspace } = useShell();
   const params = { workspaceId: workspace.id, companyId: company.id };
@@ -18,7 +17,6 @@ export function useCompanyEdit(company: Company) {
   });
 }
 
-/** Changes one thing about the contact on the screen. */
 export function useContactEdit(contact: Contact) {
   const { workspace } = useShell();
   const params = { workspaceId: workspace.id, contactId: contact.id };

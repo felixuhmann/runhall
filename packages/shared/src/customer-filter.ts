@@ -18,7 +18,6 @@ export const noCompanyFilter: CompanyFilter = { relationship: [], owner: [], lab
 
 export const contactFilter = z.object({
   owner: owners,
-  /** Whether one may write to them. */
   contact: z.array(z.enum(["allowed", "never"])),
 });
 export type ContactFilter = z.infer<typeof contactFilter>;

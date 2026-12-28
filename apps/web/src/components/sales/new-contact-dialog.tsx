@@ -21,7 +21,6 @@ import { explain } from "@/lib/messages";
 import { companiesQuery, useChange } from "@/lib/queries";
 
 interface New {
-  /** Where the contact works, when that is known before. */
   company?: CustomerName;
   onClose: () => void;
 }

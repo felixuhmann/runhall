@@ -90,7 +90,6 @@ const contacts = (workspaceId: string) => owner.ask(endpoints.contacts, { worksp
 const contentOf = (workspaceId: string, requestId: string) =>
   jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
 
-/** What a person reads of each call. */
 async function results(target: Target) {
   const { events } = await read(owner, target);
   const all = await Promise.all(

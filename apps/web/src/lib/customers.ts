@@ -46,7 +46,6 @@ export const customerViewName: Record<CustomerKind, Record<View, string>> = {
 
 const list = {
   view: parseAsStringLiteral(views).withDefault("all"),
-  /** Words to find. */
   find: parseAsString.withDefault(""),
 };
 const { relationship, owner, label } = companyFilter.shape;
@@ -225,7 +224,6 @@ export const shortAddress = (url: string) =>
 /** Someone may leave out the https:// at the beginning. */
 export const typedAddress = (text: string) => (text.trim() ? (addressFrom(text) ?? text) : null);
 
-/** A company of which someone knows only this. */
 export const newCompany = (
   known: Pick<CreateCompanyInput, "name"> & Partial<CreateCompanyInput>,
 ): CreateCompanyInput => ({

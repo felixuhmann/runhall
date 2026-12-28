@@ -13,7 +13,6 @@ import { useCompanyEdit } from "@/hooks/use-customer-edit";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
 
-/** Who works there. */
 export function CompanyContacts({ company }: { company: Company }) {
   const { contacts, mainContact } = company;
   const [isAdding, setIsAdding] = useState(false);

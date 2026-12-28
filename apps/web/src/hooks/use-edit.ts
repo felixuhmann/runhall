@@ -56,7 +56,6 @@ export function useEdit<It extends { id: string; name: string }, Input>({
     },
   };
 }
-/** What a dialog or a row needs of an edit, whatever it changes. */
 export type EditState = Pick<
   ReturnType<typeof useEdit<{ id: string; name: string }, unknown>>,
   "isPending" | "refusal" | "forget"

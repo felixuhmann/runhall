@@ -43,7 +43,6 @@ export function OwnerPicker({
   );
 }
 
-/** Finds a company by its name, or takes a new one. */
 export function CompanyPicker({
   current,
   onChoose,

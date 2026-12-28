@@ -5,7 +5,6 @@ import { Fact } from "@/components/property-row";
 import { TextDialog } from "@/components/text-dialog";
 import { Button } from "@/components/ui/button";
 
-/** One line among the properties, with a dialog to change it. */
 export function TextProperty<Value>({
   label,
   value,
