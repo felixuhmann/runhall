@@ -207,13 +207,13 @@ describe.concurrent("who can use a device", () => {
       TEST_TOOL_PORT: 4000,
       DATABASE_URL: "postgres://127.0.0.1/runhall_test_1",
     };
-    expect(runtimeOptions(test).harnesses).toEqual(["claude", "scripted"]);
+    expect(runtimeOptions(test).harnesses).toEqual(["claude", "codex", "scripted"]);
     for (const real of [
       { NODE_ENV: "production" as const },
       { TEST_TOOL_PORT: undefined },
       { DATABASE_URL: "postgres://127.0.0.1/runhall" },
     ]) {
-      expect(runtimeOptions({ ...test, ...real }).harnesses).toEqual(["claude"]);
+      expect(runtimeOptions({ ...test, ...real }).harnesses).toEqual(["claude", "codex"]);
     }
     const visitor = browser(startApp({ harnesses: [] }));
     const { email } = mira;

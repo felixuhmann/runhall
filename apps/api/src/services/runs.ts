@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { MAC, modelKey } from "@company/shared";
-import type { ThreadModel } from "@company/shared";
+import type { DeviceModel, ThreadModel } from "@company/shared";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS, LOOK_BACKS_AT_ONCE } from "../domain/limits.ts";
 import { withNote } from "../domain/note.ts";
@@ -92,8 +92,12 @@ async function pause(work: Work, reason: Reason, isCutOff = false) {
   });
 }
 
-const planFailed = ({ reason: because, resetsAt }: Refusal): Reason => ({
+const planFailed = (
+  { reason: because, resetsAt }: Refusal,
+  harness: DeviceModel["harness"],
+): Reason => ({
   kind: "plan_failed",
+  harness,
   because,
   resetsAt,
 });
@@ -154,7 +158,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   const { thread, agent, open, connected } = begun;
   const agentId = thread.agent.id;
-  const onDevice = isOnDevice(thread.model);
+  const harness = isOnDevice(thread.model) ? thread.model.harness : null;
+  const onDevice = harness !== null;
   const deviceId = isOnDevice(thread.model) ? thread.model.deviceId : null;
   if (open.onMac.some((card) => card.input.deviceId !== deviceId)) {
     // Nobody can make them again where the thread goes on.
@@ -195,8 +200,8 @@ async function nextRequest(work: Work): Promise<boolean> {
     return false;
   }
   const refusal = work.turns.refusal();
-  if (refusal) {
-    return pause(work, planFailed(refusal));
+  if (refusal && harness) {
+    return pause(work, planFailed(refusal, harness));
   }
   // A turn under way still has steps to read when its device no longer offers the model. The API
   // gives a device no other turn on that one.
@@ -317,7 +322,7 @@ async function nextRequest(work: Work): Promise<boolean> {
 
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread.shared,
-    onDevice,
+    harness,
     now: work.now,
     computerIn: runtime.computers && claim.conversationId,
   });
@@ -408,8 +413,8 @@ async function nextRequest(work: Work): Promise<boolean> {
     await enterAs(runtime.database, workspaceId, reader, ({ records }) => addUsage(records, spent));
   }
   const failure = work.turns.refusal();
-  if (failure && outcome.kind !== "done" && outcome.kind !== "cancelled") {
-    return pause(work, planFailed(failure));
+  if (failure && harness && outcome.kind !== "done" && outcome.kind !== "cancelled") {
+    return pause(work, planFailed(failure, harness));
   }
   switch (outcome.kind) {
     case "cancelled":

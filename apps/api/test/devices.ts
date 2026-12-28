@@ -91,6 +91,7 @@ export async function computer(origin: string) {
     programs: [],
     env: {},
     hasDesktop: false,
+    chatGpt: { auth: "", api: "" },
     run: (command, args) => {
       told.push([command, ...args].join(" "));
       return Promise.resolve("");

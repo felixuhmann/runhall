@@ -111,12 +111,14 @@ export function listDevices(
   workspaceId: string,
   runnerVersion: string,
 ): Promise<Output<"devices">> {
+  const program = `npx --yes --package=${baseUrl}${runnerFile(runnerVersion, "tgz")} runhall`;
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => ({
     devices: (await records.devices.all()).map(({ seenAt, ...device }) => ({
       ...device,
       seenAt: seenAt?.toISOString() ?? null,
     })),
-    command: `npx --yes --package=${baseUrl}${runnerFile(runnerVersion, "tgz")} runhall connect ${baseUrl}`,
+    command: `${program} connect ${baseUrl}`,
+    chatGptCommand: `${program} chatgpt`,
   }));
 }
 

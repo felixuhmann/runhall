@@ -499,7 +499,7 @@ describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, ()
     await untilAnswer(it, target, "It waits.");
     await say(it.mira, target, "And now?");
     const { run } = await untilRun(it.mira, target, "paused");
-    expect(run.reason).toEqual({ kind: "plan_failed", because, resetsAt });
+    expect(run.reason).toEqual({ kind: "plan_failed", harness: "claude", because, resetsAt });
     // A decision does not spend anything by itself.
     const requests = it.api.asked.length;
     await it.decide(target, "allow");

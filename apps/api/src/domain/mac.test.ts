@@ -15,6 +15,11 @@ const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}
   ...more,
 });
 
+const patch = (changes: Array<Record<string, string>>) => call("apply_patch", { changes });
+
+const patchCard = (changes: Array<Record<string, string>>) =>
+  macCard({ ...patch(changes), folder: null }).content;
+
 describe("a call on the computer of the person", () => {
   it.each<[MacCall, string]>([
     [call("Bash", { command: "git status" }), "Run git status"],
@@ -27,6 +32,13 @@ describe("a call on the computer of the person", () => {
     [call("Write", { file_path: "notes.md", content: "" }), "Write notes.md"],
     [call("WebSearch", { query: "rust" }), "Search the web for “rust”"],
     [call("NewTool", {}), "Use NewTool"],
+    [call("exec_command", { command: "git status" }), "Run git status"],
+    [call("view_image", { file_path: "dot.png" }), "Read dot.png"],
+    [call("web_search", { query: "rust" }), "Search the web for “rust”"],
+    [patch([{ change: "update", file_path: "/tmp/offer.txt", diff: "" }]), "Change offer.txt"],
+    [patch([{ change: "add", file_path: "notes.md", diff: "" }]), "Write notes.md"],
+    [patch([{ change: "delete", file_path: "notes.md", diff: "" }]), "Delete notes.md"],
+    [patch(["a", "b"].map((it) => ({ change: "add", file_path: it, diff: "" }))), "Change 2 files"],
   ])("says in words what %o does", (made, title) => {
     expect(macTitle(made)).toBe(title);
   });
@@ -54,6 +66,38 @@ describe("a call on the computer of the person", () => {
       edits: [{ old: "ten", new: "nine" }],
       isMasked: false,
       isCut: true,
+    });
+  });
+
+  it("shows a patch like an edit, and all of it when it changes several files", () => {
+    const diff =
+      "@@ -1,3 +1,3 @@\n one\n-two\n+zwei\n three\n@@ -9,2 +9,3 @@\n nine\n+ten\n end\n\\ No newline at end of file\n";
+    const update = { change: "update", file_path: "a", diff };
+    expect(patchCard([{ ...update, moved_to: "b" }])).toMatchObject({
+      hasPath: false,
+      fields: [
+        { name: "File", value: "a" },
+        { name: "New place", value: "b" },
+      ],
+      edits: [
+        { old: "two", new: "zwei" },
+        { old: "nine", new: "nine\nten" },
+      ],
+    });
+    expect(patchCard([{ change: "add", file_path: "/tmp/c", diff: "new\n" }])).toMatchObject({
+      hasPath: true,
+      fields: [{ value: "/tmp/c" }, { name: "Text", value: "new\n" }],
+      edits: [],
+    });
+    expect(patchCard([{ change: "delete", file_path: "d", diff: "old\n" }])).toMatchObject({
+      edits: [{ old: "old\n", new: "" }],
+    });
+    expect(patchCard([update, { ...update, file_path: "e", moved_to: "f" }])).toMatchObject({
+      fields: [
+        { name: "Change a", value: diff },
+        { name: "Change e, and move it to f", value: diff },
+      ],
+      edits: [],
     });
   });
 
