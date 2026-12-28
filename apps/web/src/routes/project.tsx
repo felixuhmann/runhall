@@ -55,7 +55,11 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
   const { workspace } = useShell();
   const { projectId = "" } = useParams();
   return (
-    <Kept kind="project" id={projectId} query={useQuery(projectQuery(workspace.id, projectId))}>
+    <Shown
+      kind="project"
+      id={projectId}
+      query={useKept(useQuery(projectQuery(workspace.id, projectId)))}
+    >
       {(project) =>
         tab === "issues" ? (
           <ProjectIssues key={project.id} project={project} />
@@ -73,7 +77,7 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
           </Frame>
         )
       }
-    </Kept>
+    </Shown>
   );
 }
 
@@ -81,10 +85,10 @@ export function ObjectiveScreen({ tab }: { tab: Exclude<Tab, "issues"> }) {
   const { workspace } = useShell();
   const { objectiveId = "" } = useParams();
   return (
-    <Kept
+    <Shown
       kind="objective"
       id={objectiveId}
-      query={useQuery(objectiveQuery(workspace.id, objectiveId))}
+      query={useKept(useQuery(objectiveQuery(workspace.id, objectiveId)))}
     >
       {(objective) => (
         <Frame key={objective.id} project={objective} tab={tab}>
@@ -93,25 +97,35 @@ export function ObjectiveScreen({ tab }: { tab: Exclude<Tab, "issues"> }) {
           </Overview>
         </Frame>
       )}
-    </Kept>
+    </Shown>
   );
 }
 
-function Kept<Data>({
+/**
+ * A dialog with words that are saved nowhere stays when the project is gone, so that its writer can
+ * still use them. It is asked together with the query, because what a component gets from above can
+ * be older than the draft that was just saved.
+ */
+function useKept<Data>(query: UseQueryResult<Data>) {
+  const hasDraft = useSyncExternalStore(subscribe, isUnsaved);
+  return hasDraft && query.data !== undefined ? { ...query, error: null } : query;
+}
+
+function Shown<Data>({
   kind,
   id,
   query,
   children,
-}: Target & { query: UseQueryResult<Data>; children: (data: Data) => ReactNode }) {
+}: Target & {
+  query: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching" | "refetch">;
+  children: (data: Data) => ReactNode;
+}) {
   const { workspace } = useShell();
-  const hasDraft = useSyncExternalStore(subscribe, isUnsaved);
-  // A dialog with words that are saved nowhere stays, so that its writer can still use them.
-  const isKept = hasDraft && query.data !== undefined;
-  if (codeOf(query.error) === "not_found" && !isKept) {
+  if (codeOf(query.error) === "not_found") {
     return <Missing kind={kind} id={id} />;
   }
   return (
-    <LoadedScreen query={isKept ? { ...query, error: null } : query} workspace={workspace}>
+    <LoadedScreen query={query} workspace={workspace}>
       {children}
     </LoadedScreen>
   );
