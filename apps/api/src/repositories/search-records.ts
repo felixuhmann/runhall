@@ -23,7 +23,14 @@ interface FoundThread {
   /** The agent whose task it is. */
   handedOverBy: string | null;
   /** The passage that fits best. Null without words to look for. */
-  hit: { position: number; text: string; found: Array<string> } | null;
+  hit: { position: number; text: string; found: Array<string>; copied: CopiedFrom | null } | null;
+}
+
+/** Who wrote a message in a private thread, before it was copied. */
+interface CopiedFrom {
+  by: string;
+  for: string | null;
+  isAnswer: boolean;
 }
 
 interface WrittenWords {
@@ -32,6 +39,8 @@ interface WrittenWords {
   by: string | null;
   for: string | null;
   to: Array<string>;
+  copied: CopiedFrom | null;
+  /** When it was written, also before it was copied. */
   at: Date;
   text: string;
   /** Of the whole message, in characters as PostgreSQL counts them. */
@@ -39,6 +48,11 @@ interface WrittenWords {
 }
 
 const ALL = Prisma.sql`true`;
+
+/** `CopiedFrom` of the event `e`. */
+const COPIED = Prisma.sql`
+  CASE e."kind" WHEN 'copied' THEN json_build_object(
+    'by', e."content"->'by', 'for', e."content"->'for', 'isAnswer', e."content"->'isAnswer') END`;
 
 /** What an agent has to know about a thread `t` of `threadsWhere`: whose turn it is. */
 const STATUS = Prisma.sql`
@@ -101,7 +115,10 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
           wanted
             ? Prisma.sql`(
                 SELECT json_build_object('position', p."position", 'text', p."text",
-                  'found', ${foundIn})
+                  'found', ${foundIn}, 'copied', (
+                    SELECT ${COPIED} FROM "event" e WHERE e."workspace_id" = ${workspaceId}::uuid
+                      AND e."conversation_id" = p."conversation_id" AND e."position" = p."position"
+                  ))
                 FROM "passage" p WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = page."passage"
               )`
             : Prisma.sql`NULL`
@@ -177,9 +194,11 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
     ) =>
       tx.$queryRaw<Array<WrittenWords>>`
         SELECT "position", "content"->>'by' AS "by", "content"->>'for' AS "for",
-          coalesce("content"->'to', '[]') AS "to", "created_at" AS "at", length("words") AS "length",
+          coalesce("content"->'to', '[]') AS "to", ${COPIED} AS "copied",
+          CASE "kind" WHEN 'copied' THEN ("content"->>'at')::timestamptz ELSE "created_at" END AS "at",
+          length("words") AS "length",
           substr("words", CASE WHEN row_number() OVER newest = 1 THEN ${from}::int ELSE 0 END + 1, ${length}::int) AS "text"
-        FROM "event"
+        FROM "event" e
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
           AND "words" <> '' AND "position" < ${before}::int
         WINDOW newest AS (ORDER BY "position" DESC)

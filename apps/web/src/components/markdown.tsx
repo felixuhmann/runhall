@@ -1,4 +1,4 @@
-import { withNames } from "@company/shared";
+import { isQuickToRender, limitDepth, withNames } from "@company/shared";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -11,7 +11,6 @@ import { PageTitle } from "@/components/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { remarkCallouts } from "@/lib/callouts";
 import { issuePath, linkedIssue } from "@/lib/issues";
-import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
 import type { Named } from "@/lib/comments";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 

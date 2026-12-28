@@ -37,7 +37,8 @@ export function ThreadMenuItems({
   change: (change: OrganizeInput) => void;
   open: (form: ThreadForm) => void;
 }) {
-  const { place, shared, owners, revision: base } = thread;
+  const { place, shared, owners, status, isWaiting, revision: base } = thread;
+  const isFinished = (status === "complete" || status === "stopped") && !isWaiting;
   const isOwner = owners.some((owner) => owner.userId === userId);
   return (
     <>
@@ -104,6 +105,15 @@ export function ThreadMenuItems({
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </>
+      ) : isFinished ? (
+        <DropdownMenuItem
+          onClick={() => {
+            open("share");
+          }}
+        >
+          <Users />
+          Share with workspace…
+        </DropdownMenuItem>
       ) : null}
     </>
   );

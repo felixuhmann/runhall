@@ -94,7 +94,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **Writing and leaving take turns.** Saving or creating a page holds a shared lock on the workspace and checks membership under it. Removing a person needs the same lock alone, so nothing they write lands after they are gone. People who write at the same time do not wait for each other.
 
-**Markdown has a budget.** Some short texts take the parser minutes or overflow the stack. A single pass estimates the work before parsing, and text beyond the [limits](../../apps/web/src/lib/markdown-cost.ts) appears as it was written. The estimate covers the slow shapes known today, found by hand and by a random search. An unknown one could still be slow. Any other failure while drawing a screen stays inside that screen.
+**Markdown has a budget.** Some short texts take the parser minutes or overflow the stack. A single pass estimates the work before parsing, and text beyond the [limits](../../packages/shared/src/markdown-cost.ts) appears as it was written. The estimate covers the slow shapes known today, found by hand and by a random search. An unknown one could still be slow. Any other failure while drawing a screen stays inside that screen.
 
 **Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and an hourly job deletes the rows. Child pages stay where they are.
 
@@ -794,9 +794,27 @@ The pinned definitions decide how the model reaches tools for the entire run, ev
 
 ### Share after a private run
 
-Proposed design for [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation). Treat the original session, published messages and new shared execution as separate records. Verify that outstanding provider activity has stopped, including queued continuations. A missing heartbeat alone proves nothing. Recheck ownership, source permissions, audience and the reviewed revision when publishing. Reject a concurrent restart or a changed preview.
+Built for [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation), before threads can run on a device. **Share with workspace…** stands in the menu of an Only me thread whose work is complete or stopped, with no task still open. It is not there while a thread works, waits or is paused.
 
-Create the shared thread and its immutable history together under a unique publication request ID. Import permitted messages as historical text with attribution. Never replay a command, pending approval or external action. Exclude private identifiers, credentials, tool state and inaccessible sources. Where no supported transcript path exists, use a user-supplied summary. No automatic synchronization or provider sign-in transfer occurs. A subsequent reply starts a fresh workspace run. See the [T3 Code and provider review](../research/thread-sharing.md).
+```mermaid
+flowchart LR
+    A[Only me thread] --> B[Preview for one public agent]
+    B -->|request ID, review, left out, files| C{Same as reviewed?}
+    C -->|no| B
+    C -->|yes| D[New Shared thread, complete from the start]
+    D -->|first message| E[Work with the model of the agent]
+```
+
+| Part                     | What happens                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is offered          | Messages and notes, what someone answered on a card, and the last text of each answer. Never tool calls, approvals, summaries or the agent’s note about the person. Files are offered one by one and stay out until chosen                                                                                                                                                                            |
+| Links into Runhall       | A link stays when it leads to an issue, or to a page that the chosen agent can open in a Shared thread. Any other becomes “(link removed)”, its words included. If a paragraph, heading, table row, footnote or block of code still holds a closed address or ID then, all of it goes, because a title may stand beside it. Private words that a message quotes are not found, and the dialog says so |
+| What was reviewed        | The preview comes with a digest of all it shows and of the newest run. Sharing builds the preview again under the lock of the thread and compares. A difference copies nothing, and the dialog marks what is new                                                                                                                                                                                      |
+| Pressing twice           | The new thread has the ID of the request. The same request finds the copy that exists. The same ID with another choice is refused                                                                                                                                                                                                                                                                     |
+| The copy                 | An ordinary Shared thread owned by whoever shared it, with one complete run and an event of kind `copied` for each message. Sharing starts no work and costs nothing                                                                                                                                                                                                                                  |
+| What the next model gets | The newest messages up to a quarter of its window, each marked as history that asks for nothing, and a hint that `read_thread` has the rest                                                                                                                                                                                                                                                           |
+
+Neither thread knows the other. Nothing is synchronized, and a teammate cannot learn the ID of the original. The [research on sharing](../research/thread-sharing.md) says why. A summary that the person writes instead of the messages is not built, and neither is a list of citations beside the links in the text.
 
 ## Web and macOS clients
 

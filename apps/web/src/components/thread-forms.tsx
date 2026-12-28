@@ -5,6 +5,7 @@ import { AlarmClock, Check, UserCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/buttons";
+import { ShareThreadDialog } from "@/components/chat/share-dialog";
 import { Checklist, ChecklistItem } from "@/components/checklist";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
@@ -29,7 +30,7 @@ import { toLocalInput, tomorrowMorning } from "@/lib/snooze";
 import { nameOf, useOrganize } from "@/lib/threads";
 
 /** What about a thread takes more than one click. */
-export type ThreadForm = "rename" | "snooze" | "assign";
+export type ThreadForm = keyof typeof forms | "share";
 
 interface FormProps {
   workspaceId: string;
@@ -47,16 +48,7 @@ const forms = {
   assign: { title: "Assign thread", Form: AssignForm },
 };
 
-/** Stays open until the change is saved, and says why it was not. */
-export function ThreadDialog({
-  workspaceId,
-  userId,
-  form,
-  thread: opened,
-  onClose,
-  onSaved,
-  finalFocus,
-}: {
+interface DialogProps {
   workspaceId: string;
   /** The person who changes it. */
   userId: string;
@@ -67,7 +59,21 @@ export function ThreadDialog({
   onSaved?: () => void;
   /** Where the focus goes afterwards, or false if whoever opens it sees to that. */
   finalFocus: false | (() => HTMLElement | null);
-}) {
+}
+
+export const ThreadDialog = ({ form, ...props }: DialogProps) =>
+  form === "share" ? <ShareThreadDialog {...props} /> : <ChangeDialog form={form} {...props} />;
+
+/** Stays open until the change is saved, and says why it was not. */
+function ChangeDialog({
+  workspaceId,
+  userId,
+  form,
+  thread: opened,
+  onClose,
+  onSaved,
+  finalFocus,
+}: DialogProps & { form: keyof typeof forms }) {
   const organize = useOrganize(workspaceId, { isForm: true });
   const latest = useQuery(threadQuery(workspaceId, opened.id));
   const [seen, setSeen] = useState(opened);

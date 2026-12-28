@@ -1,8 +1,10 @@
+import { THREAD_NAME_LENGTH } from "@company/shared";
+
 /** Where everyone in a thread has it. */
 export type Place = "active" | "snoozed" | "settled";
 
 /** How much of its first message names a thread without a title. */
-export const NAME_LENGTH = 200;
+export const NAME_LENGTH = THREAD_NAME_LENGTH;
 /** A cut can halve a character, which PostgreSQL cannot store. */
 export const nameFrom = (text: string) => text.slice(0, NAME_LENGTH).toWellFormed();
 

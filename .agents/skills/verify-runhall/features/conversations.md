@@ -21,10 +21,12 @@ A member asks their private agent a question and watches it search and read the 
 - `access` never finds a page that the person who asks cannot read.
 - `own` hides a question from everyone else, the workspace owner included.
 - `worker` finishes the answer after the process that worked on it was replaced.
+- `share` copies a finished Only me thread into a new Shared one with a public agent, after a look at every message.
 
 ## How to get to it (user POV)
 
 - Choose `Agents` in the sidebar, then an agent. Enter sends the question. Without an agent, `New agent` stands in the middle of the screen.
+- `Share with workspace…` is in the menu of an Only me thread, in the bar above it and in the list, once its work is complete or stopped.
 - The model is at the bottom left of the box. With more than one model it opens a picker: connections on the left with their model counts, or in a row on a phone, models on the right, and a search above both. The box names the connection too once there are several. Arrow keys move through models, Left goes to the connections and Right comes back.
 - After the first message the thread has an address of its own. The list on the right has it on top, and `New message` above that starts another.
 
@@ -89,8 +91,10 @@ An agent keeps the model it was made with, so each `use_model` below is followed
 - **Retrying.** Run `use_model refuses-429-for-60`, `helper ana` and `ask ana "Will it answer?"`. `app see ana "Trying again"` finds the reason. Stop ends the wait.
 - **Follow-up.** Run `use_model researcher`, `helper ana` and `ask ana "Why did the launch move?"`. After `app see ana "The launch moved"`, run `app as ana fill "getByLabel('Message')" "Is anything written about consulting?"` and `app as ana click "getByRole('button', { name: 'Send' })"`. `app see ana "The pages do not say"` finds the second answer, and the first question is still above it.
 - **List.** Run `app as ana click "getByRole('link', { name: 'New message' })"`. The list on the right has `Why did the launch move?` on top. Choose it to return. After `app as mira goto "$HELPER_ana"`, she gets the settings of the agent, because she owns the workspace, and none of its threads.
+- **Share.** As Mira, connect `researcher`, make the public agent `Research` as [Agents](agents.md) does, and run `helper mira`. Run `ask mira "Why did the launch move?"`, then ask `What does consulting cost?` in the same thread. Run `choose mira "Actions for this thread" "Share with workspace…"`. The dialog asks for a public agent. Choose `Research`. It names Ana and Mira as readers, counts `4 of 4 messages` and says that a link was removed, because `Research` cannot open the page about consulting. Uncheck the second question and run `app as mira click "getByRole('dialog').getByRole('button', { name: 'Share with workspace' })"`. A new Shared thread opens with `Shared by Mira Klein from a private thread` and three messages. Ana finds it in her list, opens it and writes. Only then does the agent work. The address of the original says `This item is unavailable` to her. The menu of the new thread has no `Share with workspace…`. A copy for a public agent without a model says `This thread has no model` and asks for one.
+- **Changed since.** Open the dialog again and choose `Research`. In another window restrict `Launch plan` to Mira. Share. `app see mira "Something here changed"` finds the refusal. The message with the link is out and says `New or changed`, and no thread was made.
 - **Nothing in the log.** `grep -iE "consulting|did the launch|only this year" .local/verify/app.log` finds nothing.
-- **Proof.** Run `app proof ana conversations/picker` with the picker open on a phone and on a desktop, in light and dark, `app proof ana conversations/model-removed`, `app proof ana conversations/answer` after the answer, `app proof ana conversations/working` while text arrives, `app proof ana conversations/stopped`, `app proof ana conversations/paused`, `app proof ana conversations/continued`, `app proof ana conversations/summary`, `app proof ana conversations/retrying` and `app proof mira conversations/refused`.
+- **Proof.** Run `app proof ana conversations/picker` with the picker open on a phone and on a desktop, in light and dark, `app proof ana conversations/model-removed`, `app proof ana conversations/answer` after the answer, `app proof ana conversations/working` while text arrives, `app proof ana conversations/stopped`, `app proof ana conversations/paused`, `app proof ana conversations/continued`, `app proof ana conversations/summary`, `app proof ana conversations/retrying`, `app proof mira conversations/refused`, `app proof mira conversations/share` with the dialog open at 1280, 1024 and 390 pixels, and `app proof ana conversations/history`.
 
 ## Gotchas
 
@@ -103,3 +107,4 @@ An agent keeps the model it was made with, so each `use_model` below is followed
 - The picker is only a label when there is one model in the workspace.
 - What the agent did is one line, folded up from the start. The line says what happens now, and afterwards what it did.
 - Send is off while the box is empty. While the agent works, Stop stands next to it.
+- What is private in the words of a message stays in the copy. Only links are checked, and `Leave out` is for the rest.

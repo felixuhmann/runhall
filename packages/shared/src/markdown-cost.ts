@@ -23,6 +23,8 @@ const tableRule = /^[\t >|:-]+$/u;
 const mark = /[*_~[\]]|<[!?]/gu;
 /** Hides the start of code from its end, which makes the parser look for the end again and again. */
 const escapedCode = /\\`/gu;
+/** What can end an address. For each mark in it, the parser looks through the rest. */
+const trail = /(?:[!"')*,.:;?\]_~]|&[a-z]+;)+/giu;
 
 const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
 
@@ -46,6 +48,9 @@ export function isQuickToRender(text: string): boolean {
     }
     cells += columns * lines.length;
     search += (count(paragraph, mark) + 5 * count(paragraph, escapedCode)) * paragraph.length;
+    for (const [run] of paragraph.matchAll(trail)) {
+      search += run.length ** 2;
+    }
   }
   return blocks <= LIMIT.blocks && cells <= LIMIT.cells && search <= LIMIT.search;
 }

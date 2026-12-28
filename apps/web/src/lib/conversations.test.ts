@@ -15,6 +15,7 @@ import {
   troubleOf,
   turnsOf,
   withoutOldLooks,
+  writerIn,
 } from "./conversations.ts";
 
 const mira = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
@@ -776,4 +777,62 @@ it("shows what became of a thread that the agent organized, and no other result"
   ]);
   const work = messagesOf(turnsOf(thread)).flatMap((it) => ("work" in it ? it.work : []));
   expect(work).toEqual([{ kind: "result", position: 2, change }]);
+});
+
+describe("a thread that was shared from a private one", () => {
+  const copied = (position: number, more: object = {}) => ({
+    position,
+    kind: "copied" as const,
+    text: `Message ${position}`,
+    by: mira,
+    for: null,
+    isAnswer: false,
+    at: "2026-12-01T09:00:00.000Z",
+    files: [],
+    sharedBy: mira,
+    ...more,
+  });
+  const note = {
+    position: 3,
+    kind: "note" as const,
+    text: "Have a look.",
+    by: mira,
+    for: null,
+    to: [jay],
+    files: [],
+  };
+  const shared = [copied(1), copied(2, { isAnswer: true }), note];
+
+  it("shows the history as one message, before what teammates write", () => {
+    const messages = messagesOf(turnsOf(conversation(shared, { status: "complete" })));
+    expect(messages).toMatchObject([
+      { role: "user", text: "", history: [{ position: 1 }, { position: 2 }] },
+      { role: "user", text: "Have a look.", by: mira, to: [jay] },
+    ]);
+    expect(latestAnswer(messages)).toBeUndefined();
+  });
+
+  it("keeps it apart from the first question", () => {
+    const turns = turnsOf({
+      ...conversation([
+        ...shared,
+        { ...question, position: 4, by: jay },
+        step(5, { text: "Done" }),
+      ]),
+      earlier: [{ ...first, status: "complete" }],
+      run: { ...second, status: "complete" },
+    });
+    expect(messagesOf(turns).map(({ role, text }) => [role, text])).toEqual([
+      ["user", ""],
+      ["user", "Have a look."],
+      ["user", "Why?"],
+      ["assistant", "Done"],
+    ]);
+  });
+});
+
+it("names whom an agent worked for", () => {
+  const names = { [mira]: "Mira", [jay]: "Helper" };
+  expect(writerIn(names, { by: mira, for: null })).toBe("Mira");
+  expect(writerIn(names, { by: jay, for: mira })).toBe("Helper, working for Mira");
 });

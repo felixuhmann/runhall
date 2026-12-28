@@ -14,7 +14,7 @@ import type { ModelMessage, ToolResultPart } from "ai";
 /** A message for the model and the position of the event it comes from. */
 export type Placed = ModelMessage & { position: number; isReport?: boolean };
 
-const CHARS_PER_TOKEN = 4;
+export const CHARS_PER_TOKEN = 4;
 const KEEP_RECENT_TOKENS = 20_000;
 /** Of all steps, when that is less. */
 const KEEP_RECENT_SHARE = 0.25;

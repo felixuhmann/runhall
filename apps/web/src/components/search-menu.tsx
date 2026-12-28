@@ -238,7 +238,7 @@ function SearchPanel({
         {isNamed ? null : issueResults}
         {threads.length > 0 ? (
           <CommandGroup heading="Threads">
-            {threads.map(({ id, title, agent, snippet, isTask }) => (
+            {threads.map(({ id, title, agent, snippet, copiedFrom, isTask }) => (
               <CommandItem
                 key={id}
                 value={id}
@@ -255,6 +255,7 @@ function SearchPanel({
                     {snippet.length > 0 ? (
                       <span className="truncate whitespace-pre">
                         {" · "}
+                        {copiedFrom ? `${copiedFrom}, copied: ` : null}
                         <Marked parts={snippet} />
                       </span>
                     ) : null}
