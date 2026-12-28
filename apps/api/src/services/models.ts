@@ -479,16 +479,21 @@ export async function openPlace(
     : { refusal: "model_removed" };
 }
 
+/** Reads a connection without the lock on the access of people, so that Stop never waits for it. */
 export const findPlace = (
   runtime: Runtime,
   reader: Reader,
   workspaceId: string,
   picked: ThreadModel | null,
   whose: For,
-) =>
-  enterAs(runtime.database, workspaceId, reader, (entry) =>
-    openPlace(runtime, entry, picked, whose),
-  );
+): Promise<Found<Unusable, ModelInUse | DeviceInUse>> =>
+  picked && !("deviceId" in picked)
+    ? asOwner(runtime, reader, workspaceId, (models) =>
+        openModel(runtime, models, workspaceId, picked, whose.personId),
+      )
+    : enterAs(runtime.database, workspaceId, reader, (entry) =>
+        openPlace(runtime, entry, picked, whose),
+      );
 
 /** The model that the owner picked for everyone, for work that counts for `userId`. */
 export const findDefaultModel = (

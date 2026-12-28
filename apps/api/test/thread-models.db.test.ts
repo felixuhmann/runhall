@@ -100,6 +100,7 @@ describe.concurrent("picking a model", () => {
         { id: first.connectionId, name: "Scripted", models: ["researcher"] },
         { id: other.connectionId, name: "Second", models: ["researcher"] },
       ],
+      devices: [],
       default: first,
     });
     for (const text of texts) {

@@ -1,6 +1,6 @@
 # Your devices
 
-A person connects their own computer to a workspace with a command, a link and a code. They see whether it is online and can disconnect it. Nobody else sees it.
+A person connects their own computer to a workspace with a command, a link and a code. They see whether it is online and can disconnect it. Nobody else sees it. In an Only me thread, an agent can think there.
 
 ## Sub-features
 
@@ -15,6 +15,11 @@ A person connects their own computer to a workspace with a command, a link and a
 - `disconnect` stops the runner and removes it from the computer. One that is off does that when it is on again.
 - `leave` does the same when the person leaves the workspace or is removed.
 - `autostart` starts the runner at login and again after a crash.
+- `pick` offers the models of a device in an Only me thread, with who pays. A Shared thread does not have them, and one that is offline cannot be picked.
+- `turn` answers with the same steps, cards and pages as on a model of the workspace. The row of the thread shows the device.
+- `last` starts the next Only me thread with this agent on the same model.
+- `free` adds nothing to Spending.
+- `lost` pauses a thread whose device was disconnected and asks for another model.
 
 ## How to get to it (user POV)
 
@@ -51,6 +56,12 @@ allow() { # person on the page of the link, code
 - **Refuse.** Run `app runner laptop "$COMMAND"`, open its link as Sam and choose `Do not allow`. `app runner laptop` prints `Not connected`.
 - **Disconnect.** Connect `laptop` too. Run `app as sam goto "$W/settings/devices"`, `app as sam click "getByRole('button', { name: 'Disconnect studio' })"` and `confirm sam Disconnect`. `app runner studio` ends with `Disconnected`, and `ls .local/verify/runners/studio/runhall/devices` is empty. `laptop` stays online.
 - **Removed.** Remove Sam as in [Members](members.md). `app runner laptop` ends with `Disconnected`.
+- **Scripted tool.** Run `app runner desk --scripted`, and connect it as Sam like the others. It offers a few of the [scripted models](../../../../apps/api/test/model-server.ts) as if a coding tool ran them. The program that people get has none of them.
+- **Pick.** Open a public agent as Sam. The model picker has no `desk`. Choose `Only me` and open it again. `desk · Scripted` is there with `Uses your plan`. Pick `steps-4`.
+- **Turn.** Ask something. `app see sam "Done after 4 steps"` finds the answer, and the row of the thread has a laptop beside the icon of the model. Open the agent again and choose `Only me`. The box says `steps-4 · desk · Scripted`.
+- **Same work.** With the rule of `write_page` on `Ask`, pick `follows` and send `Calls: [[{"name":"search_pages","input":{"query":"costs"}}],[{"name":"write_page","input":{"title":"Report","body":"Costs fell.","readers":"everyone"}}]]`. A card opens. After `Allow`, the page exists once.
+- **Free.** **Spending** has nothing of these threads. The same question on a model of the workspace adds its cost.
+- **Lost.** Disconnect `desk` during `slow-researcher`. The thread pauses and asks for another model. Pick one of the workspace and choose `Continue`.
 - **Proof.** Run `app proof` after each of them, such as `app proof sam devices/online`, and look at both screens at 1024 and 390 pixels.
 
 ## Gotchas
