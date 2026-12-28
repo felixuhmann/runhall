@@ -49,8 +49,12 @@ export const contactMatches = (
   me: string | null,
 ) => isOwned(filter.owner, owner, me) && fits(filter.contact, doNotContact ? "never" : "allowed");
 
-/** For comparing words. Accents and capitals do not count. */
-const plain = (text: string) => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
+/** For comparing words. Accents, capitals and quotation marks do not count, and models like to add the last. */
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replaceAll(/[\p{M}"'“”„‘’]/gu, "")
+    .toLowerCase();
 const hasWords = (texts: Array<string | null>, words: string) => {
   const text = plain(texts.filter((part) => part !== null).join("\n"));
   return plain(words)

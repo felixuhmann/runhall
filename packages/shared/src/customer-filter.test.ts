@@ -68,4 +68,6 @@ it("finds a customer by words in any order, without accents and capitals", () =>
   expect(contactHasWords(ren, "product northstar")).toBe(true);
   expect(contactHasWords(ren, "REN@northstar.example")).toBe(true);
   expect(contactHasWords(ren, "lea")).toBe(false);
+  expect(contactHasWords(ren, '"Ren Ito"')).toBe(true);
+  expect(contactHasWords({ ...ren, name: "Ren O’Neil" }, "o'neil")).toBe(true);
 });
