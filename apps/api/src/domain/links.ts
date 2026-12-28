@@ -19,8 +19,8 @@ const ids = new RegExp(UUID, "giu");
 
 /**
  * Says of an address or a text whether anything in it leads into this installation, other than to
- * an issue, a project, the lists of projects or an open page. It looks for the ID of a page or thread, for the host, and for paths
- * that only exist here.
+ * an issue, a project, a company, a contact, their lists or an open page. It looks for the ID of a
+ * page or thread, for the host, and for paths that only exist here.
  */
 function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
   const { hostname, port } = new URL(baseUrl);
@@ -35,7 +35,7 @@ function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
         String.raw`(?<![\w-])(?=/?(?:w|join|api/workspaces)/${UUID})`,
       ].join(
         "|",
-      )})(?:/?w/(?<workspace>${UUID})/(?:issues/\\d+|projects(?:/objectives)?(?:/${UUID}(?:/(?:issues|updates))?)?|brain/(?<page>${UUID}))(?!/?[\\da-z%-]))?`,
+      )})(?:/?w/(?<workspace>${UUID})/(?:issues/\\d+|projects(?:/objectives)?(?:/${UUID}(?:/(?:issues|updates))?)?|sales(?:/(?:companies|contacts)(?:/${UUID})?)?|brain/(?<page>${UUID}))(?!/?[\\da-z%-]))?`,
     ].join("|"),
     "giu",
   );

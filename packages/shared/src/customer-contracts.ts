@@ -21,6 +21,9 @@ export const relationshipName: Record<Relationship, string> = {
   other: "Other",
 };
 
+export const NO_OWNER = "No owner";
+export const NO_COMPANY = "No company";
+
 const name = oneLine("Enter a name.");
 const website = webUrl.nullable();
 const about = oneLine("Enter what the company does.").nullable();

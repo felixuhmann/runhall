@@ -21,7 +21,6 @@ import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
-import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -428,9 +427,9 @@ export function postUpdate(
  * Doing either twice changes nothing the second time. Its issues and pages stay, and so do its
  * updates and what it serves.
  */
-async function setTrashed(
-  { records }: Entry,
-  actor: Actor,
+export async function setProjectTrashed(
+  records: WorkspaceRecords,
+  by: Signer,
   { kind, id }: Named,
   isTrashed: boolean,
 ) {
@@ -441,7 +440,7 @@ async function setTrashed(
   }
   if ((row.trashedAt !== null) !== isTrashed) {
     await projects.setTrashedAt(id, isTrashed ? new Date() : null);
-    await projects.record(byPerson(actor), id, {
+    await projects.record(by, id, {
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });
@@ -454,8 +453,8 @@ export function trashProject(
   actor: Actor,
   { workspaceId, ...target }: Target,
 ): Promise<null> {
-  return enter(database, alone(actor, workspaceId), async (entry) => {
-    await setTrashed(entry, actor, target, true);
+  return enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await setProjectTrashed(records, byPerson(actor), target, true);
     return null;
   });
 }
@@ -465,8 +464,8 @@ export function restoreProject<Kind extends ProjectKind>(
   actor: Actor,
   { workspaceId, ...target }: Target<Kind>,
 ): Promise<Described[Kind]> {
-  return enter(database, alone(actor, workspaceId), async (entry) => {
-    await setTrashed(entry, actor, target, false);
-    return describeNow(entry.records, target);
+  return enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await setProjectTrashed(records, byPerson(actor), target, false);
+    return describeNow(records, target);
   });
 }

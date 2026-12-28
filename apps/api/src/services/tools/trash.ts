@@ -1,0 +1,185 @@
+import { TRASH_DAYS, issueKey, uuid } from "@company/shared";
+import type { TrashItem } from "@company/shared";
+import { z } from "zod";
+import type { MovedItem } from "../../domain/customer-tools.ts";
+import { listOf } from "../../domain/names.ts";
+import type { Signer } from "../../repositories/actor-records.ts";
+import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
+import { setCustomerTrashed, trashedCustomers } from "../customers.ts";
+import { setIssueTrashed } from "../issues.ts";
+import { recordsOf, setProjectTrashed } from "../projects.ts";
+import { issueNumberIn } from "./issues.ts";
+import { prepared, writes } from "./tool.ts";
+import type { Approvable, Call } from "./tool.ts";
+
+const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
+const refused = (why: string) => `${why} Nothing was changed.`;
+const kinds = z.enum(["company", "contact", "issue", "project", "objective"]);
+type Kind = z.infer<typeof kinds>;
+const input = z.object({ kind: kinds, id: z.string() });
+
+interface Named {
+  id: string;
+  name: string;
+}
+interface Found {
+  item: TrashItem;
+  isTrashed: boolean;
+  /** Moves it, with all that goes along. */
+  move: (by: Signer, isTrashed: boolean) => Promise<void>;
+  /** The contacts that a company takes along or brings back. */
+  along: Array<Named>;
+}
+/** What has this ID, or the issue with this key. Also in Trash. */
+async function find(records: WorkspaceRecords, kind: Kind, given: string): Promise<Found | null> {
+  if (kind === "issue") {
+    const prefix = await records.issues.prefix();
+    const number = issueNumberIn(given, prefix);
+    const row = number === null ? undefined : await records.issues.find({ number });
+    return row
+      ? {
+          item: { kind, number: row.number, key: issueKey(prefix, row.number), title: row.title },
+          isTrashed: row.trashedAt !== null,
+          along: [],
+          move: (by, to) => setIssueTrashed(records, by, row.number, to),
+        }
+      : null;
+  }
+  const { data: id } = uuid.safeParse(given.trim());
+  if (id === undefined) {
+    return null;
+  }
+  const { companies, contacts } = records;
+  const isCustomer = kind === "company" || kind === "contact";
+  const row = await (
+    kind === "company" ? companies : kind === "contact" ? contacts : recordsOf(records, kind)
+  ).find(id);
+  if (!row) {
+    return null;
+  }
+  const isTrashed = row.trashedAt !== null;
+  const along =
+    kind !== "company"
+      ? []
+      : isTrashed
+        ? (await contacts.trashed()).filter(({ withCompany }) => withCompany?.id === id)
+        : await contacts.ofCompany(id);
+  return {
+    item: { kind, id, name: row.name },
+    isTrashed,
+    along: along.map(({ id: contactId, name }) => ({ id: contactId, name })),
+    move: (by, to) =>
+      isCustomer
+        ? setCustomerTrashed(records, by, { kind, id }, to)
+        : setProjectTrashed(records, by, { kind, id }, to),
+  };
+}
+
+/** What of this kind is in Trash, so that an agent can name it. */
+async function inTrash(records: WorkspaceRecords, kind: Kind): Promise<Array<string>> {
+  if (kind === "issue") {
+    const prefix = await records.issues.prefix();
+    return (await records.issues.trashed()).map(
+      ({ number, title }) => `${issueKey(prefix, number)} ${title}`,
+    );
+  }
+  const all = [...(await trashedCustomers(records)), ...(await records.projects.trashed())];
+  return all.flatMap((item) => (item.kind === kind ? [`${item.name} (${item.id})`] : []));
+}
+
+const FINDERS: Record<Kind, string> = {
+  company: "find_customers",
+  contact: "find_customers",
+  issue: "find_issues",
+  project: "find_projects",
+  objective: "find_projects",
+};
+const called = (item: TrashItem) =>
+  item.kind === "issue"
+    ? `the issue ${item.key} “${item.title}”`
+    : `the ${item.kind} “${item.name}”`;
+/** What a move leaves as it is. A company has a line of its own for its contacts. */
+const STAYS: Partial<Record<Kind, string>> = {
+  issue: "Its sub-issues",
+  project: "Its issues and its pages",
+  objective: "Its projects and its home page",
+};
+const NAMED = 20;
+const namesOf = (named: Array<Named>) =>
+  named.length > NAMED
+    ? `${named.length}: ${listOf([...named.slice(0, NAMED).map(({ name }) => name), "others"])}`
+    : listOf(named.map(({ name }) => name));
+
+const plan =
+  (isTrashed: boolean) =>
+  async (call: Call, { kind, id }: z.output<typeof input>): Promise<Approvable | string> => {
+    const { records } = call;
+    const found = await find(records, kind, id);
+    if (!found && isTrashed) {
+      return refused(`There is no ${kind} “${id}”. Look with ${FINDERS[kind]}.`);
+    }
+    if (!found) {
+      const items = await inTrash(records, kind);
+      return refused(
+        `There is no ${kind} “${id}” in Trash. ${items.length > 0 ? `In Trash are ${listOf(items)}.` : `No ${kind} is there.`}`,
+      );
+    }
+    const { item, along, move } = found;
+    const name = called(item);
+    if (found.isTrashed === isTrashed) {
+      return refused(`This ${kind} is ${isTrashed ? "in Trash already" : "not in Trash"}.`);
+    }
+    const stays = STAYS[kind];
+    return {
+      title: isTrashed ? `Move ${name} to Trash` : `Restore ${name}`,
+      content: {
+        kind: "fields",
+        fields: [
+          ...(along.length > 0
+            ? [{ name: isTrashed ? "Goes along" : "Comes back too", value: namesOf(along) }]
+            : []),
+          ...(isTrashed && stays ? [{ name: "Stays", value: stays }] : []),
+          ...(isTrashed
+            ? [{ name: "In Trash", value: `${TRASH_DAYS} days. Anyone can restore it there.` }]
+            : []),
+        ],
+      },
+      plan: { ids: along.map((contact) => contact.id) },
+      run: async () => {
+        await move(signerOf(call), isTrashed);
+        const others = along.length > 0 ? ` with ${namesOf(along)}` : "";
+        const output: MovedItem = {
+          text: isTrashed ? `Moved ${name} to Trash${others}.` : `Restored ${name}${others}.`,
+          item,
+        };
+        return { output, isDone: true };
+      },
+    };
+  };
+
+/** They start on Ask, because everyone loses sight of what goes. */
+export const trashTools = {
+  move_to_trash: writes({
+    setting: {
+      title: "Move to Trash",
+      about: "Moves companies, contacts, issues, projects and objectives there for 30 days.",
+    },
+    description:
+      "Moves a company, contact, issue, project or objective to Trash for everyone, under your name. After 30 days it is deleted for good. A company takes its contacts along. id is an ID from find_customers or find_projects, or the key of an issue, such as FOR-12. Do it only when someone asks for it. To finish work, change its status instead.",
+    input,
+    // Nobody adds a contact to a company while it goes.
+    exclusive: () => true,
+    ...prepared(plan(true)),
+  }),
+  restore: writes({
+    setting: {
+      title: "Restore from Trash",
+      about: "Brings back companies, contacts, issues, projects and objectives.",
+    },
+    description:
+      "Brings back a company, contact, issue, project or objective from Trash, under your name. A company brings back the contacts that went with it. id is as for move_to_trash. With an ID that is not there, the answer says what of this kind is in Trash.",
+    input,
+    exclusive: () => true,
+    ...prepared(plan(false)),
+  }),
+};

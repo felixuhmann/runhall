@@ -39,7 +39,7 @@ it("finds labels by their name once, or says which there are", () => {
   expect(labelsCalled(labels, [" bug ", "BUG", "überfällig"])).toEqual(labels);
   expect(labelsCalled(labels, [])).toEqual([]);
   expect(labelsCalled(labels, ["Bug", ""])).toBe(
-    "There is no label called “”. The labels are Bug and Überfällig. Only a person can create one.",
+    "There is no label called “”. The labels are Bug and Überfällig. create_label makes a new one.",
   );
   const many = Array.from({ length: 60 }, (_, index) => ({ id: "", name: `L${index}` }));
   const why = labelsCalled(many, ["Bug"]);

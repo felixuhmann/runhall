@@ -615,8 +615,12 @@ export const changeProperty = (
   }));
 
 /** Doing either twice changes nothing the second time. */
-async function setTrashed({ records }: Entry, actor: Actor, number: number, isTrashed: boolean) {
-  const { issues } = records;
+export async function setIssueTrashed(
+  { issues }: WorkspaceRecords,
+  by: Signer,
+  number: number,
+  isTrashed: boolean,
+) {
   await issues.lock(number);
   const row = await issues.find({ number });
   if (!row) {
@@ -624,7 +628,7 @@ async function setTrashed({ records }: Entry, actor: Actor, number: number, isTr
   }
   if ((row.trashedAt !== null) !== isTrashed) {
     await issues.setTrashedAt(row.id, isTrashed ? new Date() : null);
-    await issues.record(byPerson(actor), row.id, {
+    await issues.record(by, row.id, {
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });
@@ -636,8 +640,8 @@ export function trashIssue(
   actor: Actor,
   { workspaceId, number }: Target,
 ): Promise<null> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    await setTrashed(entry, actor, number, true);
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    await setIssueTrashed(records, byPerson(actor), number, true);
     return null;
   });
 }
@@ -648,7 +652,7 @@ export function restoreIssue(
   { workspaceId, number }: Target,
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    await setTrashed(entry, actor, number, false);
+    await setIssueTrashed(entry.records, byPerson(actor), number, false);
     return describeNow(entry, number);
   });
 }

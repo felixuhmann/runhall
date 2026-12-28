@@ -1,6 +1,7 @@
 import {
   change,
   connectedChange,
+  customerName,
   projectRef,
   lastSeen,
   MAC,
@@ -13,6 +14,7 @@ import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
 import { changedIssue, findIssuesTool, issueLookup, readIssueTool } from "./issue-tools.ts";
+import { customerChange, customerLookup, customersInWords } from "./customer-tools.ts";
 import { projectChange, projectLookup, projectsInWords } from "./project-tools.ts";
 import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
@@ -39,6 +41,7 @@ export const readPageTool = {
     parent: pageName.optional(),
     related: z.array(pageName),
     projects: z.array(projectRef),
+    companies: z.array(customerName),
     readers: readerNames,
     text: z.string(),
     more: z.string().optional(),
@@ -230,9 +233,10 @@ export function resultOf(output: unknown, tool?: string): string {
     const comments = issue.comments.map(({ by, text }) => `**${escaped(by)}**\n\n${text}`);
     return [issue.text, ...comments].join("\n\n");
   }
-  const projects = projectsInWords(output, { escaped, oneLine });
-  if (projects !== null) {
-    return projects;
+  const work =
+    projectsInWords(output, { escaped, oneLine }) ?? customersInWords(output, { escaped, oneLine });
+  if (work !== null) {
+    return work;
   }
   const { data: list } = findThreadsTool.output.safeParse(output);
   if (list) {
@@ -311,6 +315,7 @@ export function lookupOf(
     ? { kind: "read", page: page ? { id: page.id, title: page.title } : null, isDone }
     : (issueLookup(toolName, input, output) ??
         projectLookup(toolName, input, output) ??
+        customerLookup(toolName, input, output) ??
         skillLookup(toolName, input, output));
 }
 
@@ -357,7 +362,7 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
       : null;
   }
   if (tool !== "write_page" && tool !== "edit_page") {
-    return projectChange(tool, output) ?? changeIn(output);
+    return projectChange(tool, output) ?? customerChange(tool, output) ?? changeIn(output);
   }
   const page = written.safeParse(output).data?.page;
   return {

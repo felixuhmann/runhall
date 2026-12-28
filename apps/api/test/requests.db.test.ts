@@ -577,6 +577,11 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["create_project", "on"],
     ["change_project", "on"],
     ["post_update", "on"],
+    ["find_customers", "on"],
+    ["read_customer", "on"],
+    ["create_customer", "on"],
+    ["change_customer", "on"],
+    ["create_label", "on"],
     ["delegate", "on"],
     ["write_page", "on"],
     ["edit_page", "on"],
@@ -596,6 +601,8 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["browser_look", "on"],
     ["screen_look", "on"],
     ["screen_act", "on"],
+    ["move_to_trash", "ask"],
+    ["restore", "ask"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

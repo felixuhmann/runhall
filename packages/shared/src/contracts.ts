@@ -579,6 +579,15 @@ export const companyInput = z.object({ id, runId: id, claim: z.int(), model: pic
 const threadName = z.object({ id, title: z.string(), agentId: id });
 /** As it was when an agent saw or saved it. */
 export const issueName = z.object({ number: z.int(), key: z.string(), title: z.string() });
+/** What an agent can move to Trash and restore. */
+export const trashItem = z.discriminatedUnion("kind", [
+  customerRef.extend({ kind: z.literal("company") }),
+  customerRef.extend({ kind: z.literal("contact") }),
+  projectRef.extend({ kind: z.literal("project") }),
+  projectRef.extend({ kind: z.literal("objective") }),
+  issueName.extend({ kind: z.literal("issue") }),
+]);
+export type TrashItem = z.infer<typeof trashItem>;
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
@@ -616,6 +625,20 @@ export const lookup = z.discriminatedUnion("kind", [
     kind: z.literal("project"),
     of: projectKind,
     project: projectName.nullable(),
+    isDone: z.boolean(),
+  }),
+  /** `filter` is as for issues. */
+  z.object({
+    kind: z.literal("customers"),
+    of: customerKind,
+    query: z.string().nullable(),
+    filter: z.array(z.string()),
+    found: z.int().nullable(),
+  }),
+  z.object({
+    kind: z.literal("customer"),
+    of: customerKind,
+    customer: customerName.nullable(),
     isDone: z.boolean(),
   }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
@@ -699,6 +722,19 @@ export const change = z.discriminatedUnion("kind", [
     did: z.enum(["created", "changed", "posted"]),
     text: z.string(),
     project: projectRef.nullable(),
+  }),
+  z.object({
+    kind: z.literal("customer"),
+    did: z.enum(["created", "changed"]),
+    text: z.string(),
+    customer: customerRef.nullable(),
+  }),
+  z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
+  z.object({
+    kind: z.literal("trash"),
+    did: z.enum(["trashed", "restored"]),
+    text: z.string(),
+    item: trashItem.nullable(),
   }),
   /** Null when nothing was sent. `isNew` for one that it started. */
   z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),
