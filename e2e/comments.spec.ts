@@ -76,6 +76,31 @@ test("an address of an issue or a page becomes a link in a comment, and an addre
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Plan");
 });
 
+test("a long bold comment shows its first lines and no marks in the inbox", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { path, say } = await seed(mira, workspace);
+  await say(
+    mira,
+    `**<person:${await idOf(ana)}> ${"word ".repeat(300)}end** <issue:1> ${"more ".repeat(200)}`,
+  );
+  await ana.goto(`${workspace}/inbox/${path.split("/").slice(-2).join("/")}`);
+  const item = list(ana, "What happened").getByRole("listitem");
+  await expect(item.locator("strong")).toContainText("@Ana Rivera word");
+  await expect(item).not.toContainText("**");
+  const height = async () => (await item.boundingBox())?.height ?? 0;
+  expect(await height()).toBeLessThan(250);
+
+  // A link behind the last line comes into sight before it has the focus of the keyboard.
+  await item.getByRole("link", { name: "FOR-1 Fix the invoice" }).focus();
+  await ana.keyboard.press("Shift+Tab");
+  await ana.keyboard.press("Tab");
+  await expect(item.getByRole("link", { name: "FOR-1 Fix the invoice" })).toBeFocused();
+  await expect.poll(height).toBeGreaterThan(250);
+  await ana.keyboard.press("Tab");
+  await expect.poll(height).toBeLessThan(250);
+});
+
 test("someone mentions a teammate with only the keyboard, who hears of it once", async ({
   team: { mira, ana, workspace },
 }) => {

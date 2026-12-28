@@ -1,6 +1,5 @@
 import { inboxNews, issueNews, NEWS_LIMIT, withNames } from "@company/shared";
 import type { Inbox, InboxNews, InboxRequest, IssueNews, ReadInput } from "@company/shared";
-import { excerptOf } from "../domain/excerpt.ts";
 import type { IssueNewsRow } from "../repositories/comment-records.ts";
 import type { NewsRow } from "../repositories/inbox-records.ts";
 import { enter } from "./gate.ts";
@@ -18,6 +17,15 @@ function toNews(rows: Array<NewsRow>): Array<InboxNews> {
   );
 }
 
+/** How a long comment begins. The inbox shows a few lines, so what the cut breaks is out of sight. */
+const beginningOf = (text: string) =>
+  text.length > 2000
+    ? text
+        .slice(0, 2000)
+        .replace(/\s\S*$/u, "")
+        .toWellFormed()
+    : text;
+
 function toIssueNews(rows: Array<IssueNewsRow>, nameOf: (id: string) => string): Array<IssueNews> {
   const byIssue = Map.groupBy(rows, ({ issue }) => issue.id);
   return [...byIssue.values()].map((items) =>
@@ -26,7 +34,7 @@ function toIssueNews(rows: Array<IssueNewsRow>, nameOf: (id: string) => string):
       items: items.map(({ body, at, ...item }) => ({
         ...item,
         at: at.toISOString(),
-        text: excerptOf(withNames(body ?? "", nameOf)),
+        text: beginningOf(withNames(body ?? "", nameOf)),
       })),
     }),
   );
