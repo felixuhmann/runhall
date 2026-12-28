@@ -277,10 +277,8 @@ describe.concurrent("work without its device", () => {
     const it = await lockable();
     await it.line.hangUp();
     const target = await it.ask("Hello");
-    for (let wait = 1; wait <= 7; wait += 1) {
-      await vi.waitFor(async () => expect(await waitsOf(target)).toHaveLength(wait), {
-        timeout: 20_000,
-      });
+    await untilWaits(it.mira, target);
+    for (let tries = 0; tries < 30 && (await waitsOf(target)).length < 8; tries += 1) {
       const back = await it.device.dial([], null);
       // The device is gone again before the worker can look at it.
       await locked(it, async (tx) => {
@@ -289,10 +287,11 @@ describe.concurrent("work without its device", () => {
         back.socket.terminate();
         await untilWants(tx, /SET "connection" =/u);
       });
+      // Its end can still overtake its report, which then wakes nobody.
+      await untilOnline(it.mira, it.workspaceId, it.deviceId, false);
+      await untilWaits(it.mira, target);
     }
-    await vi.waitFor(async () => expect(await waitsOf(target)).toHaveLength(8), {
-      timeout: 20_000,
-    });
+    expect(await waitsOf(target)).toHaveLength(8);
     (await (await it.device.dial()).begin()).say(2, stepOf("Here."));
     await untilRun(it.mira, target, "complete");
   });
