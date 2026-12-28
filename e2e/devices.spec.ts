@@ -13,6 +13,7 @@ import {
   callApi,
   choose,
   confirm,
+  createWorkspace,
   heading,
   invite,
   joinAsNewAccount,
@@ -134,8 +135,11 @@ test("a computer becomes a device of the person who allowed it, until they disco
 test("the page to allow a computer notices that someone else has signed in", async ({
   browser,
   connect,
-  solo: { page, workspace },
 }) => {
+  const sam = await newPerson(browser, "Sam Ortiz");
+  const { page } = sam;
+  await signUp(sam);
+  const workspace = await createWorkspace(page, "Forma Studio");
   const computer = await connect(await commandIn(page, workspace), "Studio");
   await page.goto(computer.link);
   await page.getByLabel("Code").fill(computer.code);
