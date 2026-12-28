@@ -72,7 +72,8 @@ export function startingModel(choices: ModelChoices | undefined): PickedModel | 
   return choices?.default ?? (offered.length === 1 ? offered[0] : undefined) ?? null;
 }
 
-const sourceIdOf = ({ deviceId, harness }: Omit<DeviceModel, "model">) => `${deviceId}/${harness}`;
+export const sourceIdOf = ({ deviceId, harness }: Omit<DeviceModel, "model">) =>
+  `${deviceId}/${harness}`;
 const has = ({ models }: ModelSource, value: ThreadModel) =>
   models.some((model) => modelKey(model) === modelKey(value));
 

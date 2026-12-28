@@ -49,7 +49,7 @@ export async function run(
   if (!isDeviceFolder(folder)) {
     throw new Error("This is not a folder of Runhall.");
   }
-  const device = await readDevice(folder);
+  const device = readDevice(folder);
   const turns = openTurns(harnesses, { say, stayAwake: () => stayAwake(host.platform) });
   // The person signs in or out with a command of their own.
   const watching = watch(folder, (_, name) => {

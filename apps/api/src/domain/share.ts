@@ -55,6 +55,7 @@ function saidIn({
     case "learned":
     case "undone":
     case "waited":
+    case "spent":
     case "company":
       return null;
   }

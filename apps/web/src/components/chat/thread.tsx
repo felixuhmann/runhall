@@ -12,6 +12,7 @@ import type { Interrupted } from "@/components/chat/continue-on-company";
 import {
   ModelName,
   ModelPicker,
+  sourceIdOf,
   sourcesOf,
   stillOffered,
   usesChatGpt,
@@ -80,6 +81,10 @@ export function Thread({
   // Its device may say that it is signed out, and then offers nothing until Continue tried it again.
   const refusal =
     typeof run.reason === "object" && run.reason?.kind === "plan_failed" ? run.reason : null;
+  const signedOut =
+    refusal?.because === "signed_out" && conversation.model && "deviceId" in conversation.model
+      ? sourceIdOf(conversation.model)
+      : null;
   const isHeld = run.waitsForDevice || refusal !== null;
   const model = isHeld ? conversation.model : stillOffered(all, conversation.model);
   const { device } = conversation;
@@ -209,10 +214,12 @@ export function Thread({
                     : conversation.shared
                       ? `Write to ${agent.name}, or use @ for an agent or teammate`
                       : `Write to ${agent.name}`,
-              plan:
-                refusal?.because !== "signed_out" && usesChatGpt(all, picked ?? model) ? (
-                  <ChatGptPlan />
-                ) : null,
+              plan: usesChatGpt(
+                all?.filter(({ id }) => id !== signedOut),
+                picked ?? model,
+              ) ? (
+                <ChatGptPlan />
+              ) : null,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
               model:
                 !all || !sources ? null : model && !(mayPick && sources.length > 0) ? (

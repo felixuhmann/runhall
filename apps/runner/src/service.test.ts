@@ -59,7 +59,7 @@ it("keeps the key and the program for this person only", async () => {
   expect(await mode(folder)).toBe(0o700);
   expect(await mode(resolve(folder, "device.json"))).toBe(0o600);
   expect(await mode(programIn(folder))).toBe(0o700);
-  expect(await readDevice(folder)).toEqual(device);
+  expect(readDevice(folder)).toEqual(device);
 });
 
 it("starts the runner at every login on a Mac, and again when it fails", async () => {
@@ -120,7 +120,7 @@ it.each([
   const { host, folder, jobs } = await computer(platform, failing);
   expect(await install(host, folder, vi.fn())).toBe(false);
   expect(await readdir(jobs)).toEqual([]);
-  expect(await readDevice(folder)).toEqual(device);
+  expect(readDevice(folder)).toEqual(device);
 });
 
 it.each(["macos", "linux"] as const)(
@@ -156,7 +156,7 @@ it.each(["macos", "linux"] as const)(
     );
     expect(existsSync(folder)).toBe(false);
     expect(await readdir(jobs)).toHaveLength(1);
-    expect(await readDevice(other)).toEqual(device);
+    expect(readDevice(other)).toEqual(device);
 
     told.length = 0;
     await uninstall(host, folder);

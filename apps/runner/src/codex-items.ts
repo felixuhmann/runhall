@@ -131,6 +131,28 @@ export function toolOf(
   }
 }
 
+const tokens = z.object({ inputTokens: z.number(), outputTokens: z.number() });
+/** Of the whole thread, and of its last answer. */
+export const usage = z.object({ total: tokens, last: tokens });
+/**
+ * What came to the total since the word before. Codex says `last` again when an answer has no usage, so
+ * that counts only at the start, and when the total went down.
+ */
+export function counting() {
+  let before: z.infer<typeof tokens> | null = null;
+  return ({ total, last }: z.infer<typeof usage>) => {
+    const since =
+      before && total.inputTokens >= before.inputTokens && total.outputTokens >= before.outputTokens
+        ? before
+        : null;
+    before = total;
+    return {
+      input: since ? total.inputTokens - since.inputTokens : last.inputTokens,
+      output: since ? total.outputTokens - since.outputTokens : last.outputTokens,
+    };
+  };
+}
+
 /** All that makes a call the same as one that someone allowed. The reason can be worded anew. */
 export const exactly = (its: OwnItem, asks: CommandAsks | null): object =>
   its.type === "fileChange"

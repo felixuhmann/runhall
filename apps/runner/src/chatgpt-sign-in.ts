@@ -186,7 +186,7 @@ export async function signInTo(
   { say, signal }: { say: (line: string) => void; signal: AbortSignal },
 ): Promise<void> {
   const folder = resolve(host.data, DEVICES, id);
-  const device = isDeviceFolder(folder) ? await readDevice(folder) : null;
+  const device = isDeviceFolder(folder) ? readDevice(folder) : null;
   if (!device) {
     throw new Error("This computer does not have that device. Use the command from Your devices.");
   }

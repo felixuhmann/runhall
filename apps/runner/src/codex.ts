@@ -8,8 +8,17 @@ import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { startAppServer } from "./app-server.ts";
 import type { Heard } from "./app-server.ts";
-import { accountIn, hideSignIns, loginFilesIn, tokenFor } from "./chatgpt.ts";
-import { changedBy, commandAsks, exactly, itemIn, outcomeOf, toolOf } from "./codex-items.ts";
+import { accountIn, loginFilesIn, tokenFor } from "./chatgpt.ts";
+import {
+  changedBy,
+  commandAsks,
+  counting,
+  exactly,
+  itemIn,
+  outcomeOf,
+  toolOf,
+  usage,
+} from "./codex-items.ts";
 import type { Item, OwnItem } from "./codex-items.ts";
 import { keyIn, logIn, programIn, stateOf, threadIn } from "./folder.ts";
 import {
@@ -25,7 +34,15 @@ import {
 import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
-import { macCallOf, masked, maskedDraft, maskedHere, maskedInput, shaOf } from "./mask.ts";
+import {
+  hideSignIns,
+  macCallOf,
+  masked,
+  maskedDraft,
+  maskedHere,
+  maskedInput,
+  shaOf,
+} from "./mask.ts";
 import { startedBy } from "./processes.ts";
 import { asText, outputText } from "./render.ts";
 
@@ -138,9 +155,7 @@ const turnStarted = z.object({ turn: z.object({ id: z.string() }) });
 const delta = z.object({ delta: z.string() });
 const written = z.object({ item: z.object({ type: z.literal("agentMessage"), text: z.string() }) });
 const patched = z.object({ itemId: z.string(), changes: z.unknown() });
-const spent = z.object({
-  tokenUsage: z.object({ last: z.object({ inputTokens: z.number(), outputTokens: z.number() }) }),
-});
+const spent = z.object({ threadId: z.string(), turnId: z.string(), tokenUsage: usage });
 const toolAsks = z.object({
   callId: z.string(),
   tool: z.string(),
@@ -209,6 +224,7 @@ interface Call {
 
 /** Codex of the person, with a sign-in to ChatGPT of its own. `device` is the folder of the device. */
 export function codex(host: Host, device: string): Harness {
+  hideSignIns(device);
   const env = () => ({
     ...Object.fromEntries(
       Object.entries(host.env).filter(([name]) => !/^(?:CODEX|OPENAI)_/u.test(name)),
@@ -282,7 +298,6 @@ export function codex(host: Host, device: string): Harness {
   }
 
   async function work(begin: TurnBegin, io: TurnIO): Promise<void> {
-    await hideSignIns(device);
     const program = await findProgram(host, "codex");
     const account = await accountIn(device);
     if (!program || !account) {
@@ -301,11 +316,27 @@ export function codex(host: Host, device: string): Harness {
     let unsent = 0;
     let text = "";
     let writing = "";
+    /** What no step says yet. */
     let tokens = { input: 0, output: 0 };
+    const count = counting();
     let turnId = "";
     let threadId = "";
     let isOver = false;
-    const tell = tellRefusal(io);
+    /** Codex says what an answer cost only after its calls. Runhall adds this to them. */
+    const sendCost = () => {
+      if (tokens.input + tokens.output > 0) {
+        io.step({ text: "", calls: [], tokens, isLast: false, session: null });
+        tokens = { input: 0, output: 0 };
+      }
+    };
+    const tellPlan = tellRefusal(io);
+    const tell = (problem: HarnessFailure | null) => {
+      if (problem) {
+        // Runhall reads nothing after a refusal.
+        sendCost();
+      }
+      tellPlan(problem);
+    };
     const over = Promise.withResolvers<z.infer<typeof completed>["turn"]>();
     /** Takes the calls one after the other, as Codex began them. */
     let line = Promise.resolve();
@@ -423,7 +454,6 @@ export function codex(host: Host, device: string): Harness {
         await server.request("thread/backgroundTerminals/clean", { threadId });
       }
       const last = end === "late" ? await call.end.promise : end;
-      await hideSignIns(device);
       io.did({ callId, ...outcomeOf(last && ownItem(last)) });
     }
 
@@ -550,8 +580,11 @@ export function codex(host: Host, device: string): Harness {
           break;
         }
         case "thread/tokenUsage/updated": {
-          const { inputTokens, outputTokens } = spent.parse(params).tokenUsage.last;
-          tokens = { input: tokens.input + inputTokens, output: tokens.output + outputTokens };
+          const { tokenUsage, ...its } = spent.parse(params);
+          if (its.threadId === threadId && its.turnId === turnId) {
+            const { input, output } = count(tokenUsage);
+            tokens = { input: tokens.input + input, output: tokens.output + output };
+          }
           break;
         }
         case "turn/completed": {
@@ -612,6 +645,8 @@ export function codex(host: Host, device: string): Harness {
         // An answer that came before a failure may have cost something.
         if (text) {
           io.step({ text: masked(text), calls: [], tokens, isLast: false, session: null });
+        } else {
+          sendCost();
         }
         if ((await accountIn(device)) !== account) {
           throw refused("signed_out");

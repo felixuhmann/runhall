@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
-import type { MacCall, PickedModel, ThreadModel } from "@company/shared";
+import type { MacCall, PickedModel, ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   bareDesk,
@@ -503,6 +503,7 @@ const unread = async (it: Desk, isOver: boolean) => {
   return target;
 };
 
+const limit = { kind: "refused" as const, reason: "limit" as const, resetsAt: null };
 describe.concurrent("a plan or key that does not work", () => {
   const resetsAt = "2030-03-17T17:46:40.000Z";
   it.each(["signed_out", "limit", "extra_usage", "third_party"] as const)(
@@ -553,6 +554,35 @@ describe.concurrent("a plan or key that does not work", () => {
     expect(await titlesOf(it.workspaceId)).toEqual(["Report"]);
     expect(JSON.stringify(await logOf(target))).toContain("Two files");
     expect(begunOn(line)).toEqual([]);
+  });
+
+  it.each<[string, TurnPart]>([
+    ["before the plan refuses", { ...limit, isOver: true }],
+    ["while its command still runs", { ...limit, isOver: false }],
+    ["before the device loses the model", { kind: "failed", reason: "failed" }],
+  ])("adds what an answer cost that is known only after its call, %s", async (_, end) => {
+    const it = await desk();
+    const { mira, line } = it;
+    const target = await it.ask("Hello");
+    const { say: tell } = await line.begin();
+    const [free, paid] = [
+      { input: 0, output: 0 },
+      { input: 40, output: 6 },
+    ];
+    tell(2, { ...stepOf("I look.", onMac("a")), tokens: free });
+    const isLate = end.kind === "refused" && !end.isOver;
+    const did = { kind: "did" as const, callId: "a", status: "done" as const, text: "Two files" };
+    const cost = { ...stepOf(""), tokens: paid, isLast: false };
+    for (const [at, part] of (isLate ? [cost, end, did] : [did, cost, end]).entries()) {
+      tell(at + 3, part);
+    }
+    if (isLate) {
+      tell(6, { ...limit, isOver: true });
+    }
+    const { run, events } = await untilRun(mira, target, "paused");
+    expect(run.used).toMatchObject({ tokens: 46 });
+    expect(events.filter(({ kind }) => kind === "step")).toHaveLength(1);
+    expect(JSON.stringify(await logOf(target))).toContain("Two files");
   });
 
   it("pauses for a paid answer instead of waiting when the device goes away during its command", async () => {

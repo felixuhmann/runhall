@@ -92,11 +92,22 @@ async function pause(work: Work, reason: Reason, isCutOff = false) {
       () => records.runs.pause(claim, why, isCutOff),
       (it) => it === "paused",
     );
+    if (outcome !== "lost") {
+      await saveCost(work, records);
+    }
     if (outcome === "paused") {
       await work.turns.end(records);
     }
     return outcome === "due";
   });
+}
+
+/** Saves what an answer on a device cost that no step says. Needs the lock on the run. */
+async function saveCost({ turns, claim }: Work, { runs }: WorkspaceRecords) {
+  const cost = turns.takeCost();
+  if (cost) {
+    await runs.saveCost(claim, { ...cost, cost: null, milliseconds: 0, claim: claim.claim });
+  }
 }
 
 /** The plan or key of the person does not work now on the device that the thread runs on. */
@@ -496,6 +507,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
     // Other threads of this person and agent share the usage row. Take it last.
     if (more !== null) {
+      await saveCost(work, records);
       await addUsage(records, spent);
     }
     return more ?? false;

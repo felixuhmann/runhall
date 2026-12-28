@@ -6,7 +6,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { readDevice } from "./folder.ts";
 import type { Host } from "./host.ts";
-import { hide } from "./mask.ts";
 
 export type ChatGptEndpoints = Host["chatGpt"];
 
@@ -119,24 +118,24 @@ export async function changeLogin<T>(
 }
 
 /**
- * Keeps the key of the device and the login out of all that leaves this computer from now on. Comes
- * before anything that can have them, because Codex renews its token by itself. It reads without the
- * lock, so that Claude Code never waits for a sign-out.
+ * The key of the device and the login, as they are now. Reads without the lock, so that Claude Code
+ * never waits for a sign-out, and waits for nothing, so that nothing can come in between.
  */
-export async function hideSignIns(folder: string): Promise<void> {
-  hide([(await readDevice(folder))?.key ?? ""]);
+export function signInsIn(folder: string): Array<string> {
+  const key = readDevice(folder)?.key ?? "";
   if (!hasLogin(folder)) {
-    return;
+    return [key];
   }
-  const { DatabaseSync } = await import("node:sqlite");
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
   const database = new DatabaseSync(resolve(folder, FILE), { timeout: 5000 });
   try {
     const isThere = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'login'").get();
     const row = isThere && database.prepare("SELECT value FROM login").get();
-    if (row) {
-      const { idToken, tokens: had } = login.parse(JSON.parse(z.string().parse(row.value)));
-      hide([idToken ?? "", had?.access ?? "", had?.refresh ?? ""]);
+    if (!row) {
+      return [key];
     }
+    const { idToken, tokens: had } = login.parse(JSON.parse(z.string().parse(row.value)));
+    return [key, idToken ?? "", had?.access ?? "", had?.refresh ?? ""];
   } finally {
     database.close();
   }

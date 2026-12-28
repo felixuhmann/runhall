@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { MAC_TEXT_LIMIT } from "@company/shared";
 import type { MacCall } from "@company/shared";
+import { signInsIn } from "./chatgpt.ts";
 
 /** Bytes of one call, or of its result, that leave this computer. */
 export const SHOWN_BYTES = 8 * 1024;
@@ -42,22 +43,40 @@ const guesses = [
   new RegExp(String.raw`(${NAME}[=:]\s*)(?!\s|\[masked\])[^\s"'\\,;&]{4,}`, "giu"),
 ];
 
+/** The folders of the devices whose key and login stay here. */
+const devices = new Set<string>();
+/** Keeps them out of all that is masked from now on. */
+export const hideSignIns = (device: string) => void devices.add(device);
 /** What signs this computer in, by its value. An older one can still stand somewhere. */
 const own = new Set<string>();
-/** Leaves these out from now on. Something short could also be an ordinary word. */
-export const hide = (values: Array<string>) => {
-  for (const value of values) {
+let isRead = false;
+/**
+ * Reads them again for each part that leaves, because Codex renews its token in a process of its own.
+ * Whatever has the new one came after it was saved. Once is enough for all that is masked together.
+ */
+function readOwn() {
+  if (isRead) {
+    return;
+  }
+  for (const value of [...devices].flatMap(signInsIn)) {
+    // Something short could also be an ordinary word.
     if (value.length >= 16) {
       own.add(value);
     }
   }
-};
+  isRead = true;
+  queueMicrotask(() => {
+    isRead = false;
+  });
+}
 
-const without = (patterns: Array<RegExp>, text: string) =>
-  patterns.reduce(
+function without(patterns: Array<RegExp>, text: string) {
+  readOwn();
+  return patterns.reduce(
     (rest, pattern) => rest.replace(pattern, `$1${MASKED}`),
     [...own].reduce((rest, value) => rest.replaceAll(value, MASKED), text),
   );
+}
 
 /**
  * Leaves out what is a key by its form. Answers and the input of Runhall's tools need every other

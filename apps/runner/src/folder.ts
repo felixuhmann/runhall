@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { uuid } from "@company/shared";
@@ -41,9 +41,9 @@ export async function saveDevice(
 }
 
 /** Null once the key is gone, which is the first thing that Disconnect removes. */
-export async function readDevice(folder: string): Promise<StoredDevice | null> {
+export function readDevice(folder: string): StoredDevice | null {
   try {
-    return storedDevice.parse(JSON.parse(await readFile(keyIn(folder), "utf8")));
+    return storedDevice.parse(JSON.parse(readFileSync(keyIn(folder), "utf8")));
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       return null;

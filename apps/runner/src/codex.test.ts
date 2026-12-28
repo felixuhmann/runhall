@@ -5,11 +5,12 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { CLOCK, macCall } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { BEATS, beatsIn, codexDesk, command, heard, patch, script } from "../test/desk.ts";
+import { BEATS, beatsIn, codexDesk, costOf, command, heard, patch, script } from "../test/desk.ts";
 import type { Verdict } from "../test/desk.ts";
 import type { OpenAiAnswer } from "../test/openai.ts";
 import { signedIn } from "../test/codex.ts";
 import { changeLogin, loginFilesIn, signOut } from "./chatgpt.ts";
+import { counting } from "./codex-items.ts";
 import { programIn } from "./folder.ts";
 
 // The real Codex against a stand-in for OpenAI. What is the same as with Claude Code is in
@@ -413,6 +414,35 @@ const failing = (status: number, code: string, message = "No"): OpenAiAnswer => 
   status,
   error: { code, message },
 });
+describe("what a turn cost", { timeout: 30_000 }, () => {
+  it("counts each answer once, also when OpenAI does not say for one, and not those of before", async () => {
+    const { turn } = await codexDesk([
+      { code: script(search("a")), tokens: { input: 40, output: 6 } },
+      { text: "Done", tokens: null },
+      { text: "Again", tokens: { input: 7, output: 3 } },
+    ]);
+    const first = turn();
+    expect(await first.outcome).toBeNull();
+    expect(costOf(first.steps())).toEqual([40, 6]);
+    const resume = { session: first.steps().at(-1)?.session ?? "", from: 0 };
+    const second = turn({ resume });
+    expect(await second.outcome).toBeNull();
+    expect(costOf(second.steps())).toEqual([7, 3]);
+  });
+
+  it("begins to count anew when the total of the thread goes down", () => {
+    const count = counting();
+    const use = (total: number, last: number) =>
+      count({
+        total: { inputTokens: total, outputTokens: total / 10 },
+        last: { inputTokens: last, outputTokens: last / 10 },
+      });
+    expect([use(140, 40), use(140, 40), use(200, 60), use(50, 30), use(70, 20)]).toEqual(
+      [40, 0, 60, 30, 20].map((input) => ({ input, output: input / 10 })),
+    );
+  });
+});
+
 describe("the end of a turn", { timeout: 30_000 }, () => {
   it.concurrent.for<[string, OpenAiAnswer, object]>([
     [

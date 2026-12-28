@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { macCall } from "@company/shared";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { signedIn } from "../test/codex.ts";
-import { BEATS, beatsIn, forever, harnesses, heard } from "../test/desk.ts";
+import { BEATS, beatsIn, costOf, forever, harnesses, heard } from "../test/desk.ts";
 import type { Act, Same, Verdict } from "../test/desk.ts";
 import { startOpenAi } from "../test/openai.ts";
 import { changeLogin } from "./chatgpt.ts";
@@ -32,10 +32,7 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     ]);
     const calls = steps().flatMap((step) => step.calls);
     expect(calls.map(({ input }) => input)).toEqual(['{"query":"a"}', '{"query":"b"}']);
-    const spent = steps().map(({ tokens }) => [tokens.input ?? 0, tokens.output ?? 0]);
-    expect(spent.reduce(([a = 0, b = 0], [c = 0, d = 0]) => [a + c, b + d], [0, 0])).toEqual([
-      17, 8,
-    ]);
+    expect(costOf(steps())).toEqual([17, 8]);
     expect(steps().map(({ isLast, session }) => isLast && typeof session === "string")).toEqual(
       steps().map((_, at) => at === steps().length - 1),
     );
@@ -189,6 +186,58 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
       expect(secret.length).toBeGreaterThan(30);
       expect(told).not.toContain(secret.slice(0, 20));
     }
+  });
+
+  it("sends no login that was renewed during the turn, whatever has it", async () => {
+    let refresh = new Set<string>();
+    const all = () => `It says ${[...refresh].join(" ")} there.`;
+    const answers: Array<() => Same> = [
+      () => ({ acts: [{ search: "a" }] }),
+      () => ({ text: pieces(all()), acts: [{ write: "a.txt", content: all() }] }),
+      () => ({ text: pieces(all()) }),
+    ];
+    const { turn, home, ...own } = await desk(() => answers.shift()?.() ?? {}, {
+      found: async () => {
+        // The next request of Codex renews it in a process of its own.
+        openAi.access.clear();
+        if (name === "claude") {
+          await signedIn(home, openAi);
+        }
+        return { type: "text", value: "Found" };
+      },
+    });
+    const openAi = "signIn" in own.api ? own.api : await startOpenAi(() => ({}));
+    onTestFinished(openAi.stop);
+    if (name === "claude") {
+      await signedIn(home, openAi);
+    }
+    ({ refresh } = openAi);
+    const before = [...refresh];
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect([...refresh]).not.toEqual(before);
+    const told = JSON.stringify(said);
+    expect(told).toContain("[masked] there.");
+    expect(told).toContain("a.txt");
+    expect(told).not.toContain("LEAK");
+  });
+
+  it("says what an answer cost, also when its provider refuses the next one", async () => {
+    const { turn } = await desk(
+      [
+        { acts: [{ search: "a" }], tokens: { input: 40, output: 6 } },
+        // Claude Code can ask more than once.
+        ...Array.from({ length: 20 }, (): Same => ({ refuses: "limit" })),
+      ],
+      { settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } } },
+    );
+    const { said, steps, outcome } = turn();
+    expect(await outcome).toMatchObject({ kind: "refused", reason: "limit" });
+    expect(costOf(steps())).toEqual([40, 6]);
+    // Nobody reads on after that.
+    expect(said.findLastIndex(({ kind }) => kind === "step")).toBeLessThan(
+      said.findIndex(({ kind }) => kind === "refused"),
+    );
   });
 
   it("sends no key in a draft, an answer, a call or a result", async () => {

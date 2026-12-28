@@ -18,7 +18,8 @@ export interface OpenAiAnswer {
   code?: string;
   /** A search of OpenAI's own. */
   searched?: string;
-  tokens?: { input: number; output: number };
+  /** Null when OpenAI does not say. */
+  tokens?: { input: number; output: number } | null;
   /** Fails instead. */
   status?: number;
   error?: { code: string; message: string };
@@ -243,7 +244,7 @@ export async function startOpenAi(
       send("response.completed", {
         response: {
           id,
-          usage: {
+          usage: tokens && {
             input_tokens: tokens.input,
             output_tokens: tokens.output,
             total_tokens: tokens.input + tokens.output,

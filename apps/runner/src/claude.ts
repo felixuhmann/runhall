@@ -16,7 +16,6 @@ import type {
 import { MAC, macCall } from "@company/shared";
 import type { DeviceHarness, PlanFailure, TurnBegin } from "@company/shared";
 import { z } from "zod";
-import { hideSignIns } from "./chatgpt.ts";
 import { stateOf, threadIn } from "./folder.ts";
 import {
   CHANGED_NOW,
@@ -32,6 +31,7 @@ import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
 import {
+  hideSignIns,
   macCallOf,
   masked,
   maskedDraft,
@@ -336,6 +336,7 @@ function reading(io: TurnIO, { platform }: Host) {
 
 /** Claude Code of the person, with their own sign-in. `device` is the folder of the device. */
 export function claude(host: Host, device: string): Harness {
+  hideSignIns(device);
   const optionsFor = async (program: string) =>
     ({
       pathToClaudeCodeExecutable: program,
@@ -405,7 +406,6 @@ export function claude(host: Host, device: string): Harness {
     if (!program) {
       throw refused("signed_out");
     }
-    await hideSignIns(device);
     const made = threadIn(device, begin.conversationId);
     await mkdir(made, { recursive: true, mode: 0o700 });
     const folder = await realpath(made);
@@ -552,10 +552,6 @@ export function claude(host: Host, device: string): Harness {
 
     try {
       for await (const message of asking) {
-        if (message.type === "user") {
-          // It has results.
-          await hideSignIns(device);
-        }
         problem = reasonOf(problem, read(message, turn, begin));
         tell(problem);
         // After calls, `goOn` ends it, and what became of them is still said.

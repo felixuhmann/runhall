@@ -289,6 +289,13 @@ export async function beatsIn(folder: string): Promise<"none" | "goes on" | "ove
 
 export const forever = () => Promise.withResolvers<never>().promise;
 
+/** The tokens of these steps together, for input and output. */
+export const costOf = (steps: Array<Pick<Extract<TurnPart, { kind: "step" }>, "tokens">>) =>
+  steps.reduce<[number, number]>(
+    ([input, output], { tokens }) => [input + (tokens.input ?? 0), output + (tokens.output ?? 0)],
+    [0, 0],
+  );
+
 /** All that Runhall hears, in order, without the IDs. Codex makes a step of each call. */
 export const heard = (said: Array<Said>) =>
   said.flatMap((it) =>

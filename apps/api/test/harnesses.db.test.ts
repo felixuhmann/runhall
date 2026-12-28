@@ -338,6 +338,17 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     },
   );
 
+  it("counts an answer that was paid before the plan refused the next one", async () => {
+    const it = await open([
+      { acts: [search("a")], tokens: { input: 40, output: 6 } },
+      ...Array.from({ length: 20 }, (): Same => ({ refuses: "limit" })),
+    ]);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    const { run } = await untilRun(it.mira, target, "paused");
+    expect(run.used).toMatchObject({ tokens: 46 });
+  });
+
   it("waits while its computer is away, and goes on by itself with the whole thread", async () => {
     const it = await desk([text("One."), text("Two.")], { origin, isApart: true });
     const { mira } = it;

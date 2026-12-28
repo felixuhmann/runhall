@@ -740,6 +740,8 @@ test("Codex on one's own computer signs in with ChatGPT and works like Claude", 
   connect,
   baseURL,
 }) => {
+  // It signs in, loses its computer, signs out and changes to another one.
+  test.slow();
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
@@ -845,7 +847,30 @@ test("Codex on one's own computer signs in with ChatGPT and works like Claude", 
   await expect(main.getByText(/^ChatGPT did not accept the sign-in/u)).toBeVisible();
   await expect(page.getByText("Using ChatGPT plan ·")).toHaveCount(0);
   const thread = page.url();
+
+  // That says nothing about another computer where the person is still signed in.
+  const laptop = await connect(
+    `node apps/runner/test/main.ts ${baseURL}`,
+    "Laptop",
+    [],
+    ["--codex", "[]"],
+  );
+  await page.goto(laptop.link);
+  await enter(page, laptop.code);
+  await laptop.away();
+  await laptop.back();
+  const other = device.filter({ hasText: "Laptop" });
+  await expect(other).toContainText("Codex · Using ChatGPT plan");
+  await page.goto(thread);
+  await expect(main.getByText(/^ChatGPT did not accept the sign-in/u)).toBeVisible();
+  await expect(page.getByText("Using ChatGPT plan ·")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Model: /u }).click();
+  await page.getByRole("option", { name: "GPT-6.2 Sol", exact: true }).click();
+  await expect(page.getByText("Using ChatGPT plan ·")).toBeVisible();
   await page.goto(`${workspace}/settings/devices`);
+  await other.getByRole("button", { name: "Disconnect Laptop" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(other).toHaveCount(0);
   await expect(device).toContainText("Codex · not signed in.");
   await device.getByRole("button", { name: "Disconnect Studio" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
