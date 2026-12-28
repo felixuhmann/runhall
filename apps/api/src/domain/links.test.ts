@@ -8,12 +8,12 @@ const CLOSED = "bbbbbbbb-0000-4000-8000-000000000002";
 const BASE = "https://runhall.example.test:8443";
 
 const copied = (text: string, baseUrl = BASE) =>
-  withoutClosedLinks(
-    text,
-    { baseUrl, workspaceId: HERE },
-    (id) => id === OPEN,
-    (id) => id === OPEN || id === CLOSED,
-  );
+  withoutClosedLinks(text, {
+    baseUrl,
+    workspaceId: HERE,
+    isOpen: (id) => id === OPEN,
+    isHere: (id) => id === OPEN || id === CLOSED,
+  });
 const page = (id: string, workspace = HERE) => `/w/${workspace}/brain/${id}`;
 
 describe("a link to a page that the agent cannot open", () => {
@@ -29,6 +29,10 @@ describe("a link to a page that the agent cannot open", () => {
     ["an escaped path", `See [Pay bands](/w/${HERE}/br%61in/${CLOSED}) first.`],
     ["a full address", `See [Pay bands](${BASE}${page(CLOSED)}#pay) first.`],
     ["a bare full address", `See ${BASE}${page(CLOSED)}?x=1 first.`],
+    ["no protocol", `See [Pay bands](runhall.example.test:8443${page(CLOSED)}) first.`],
+    ["two slashes", `See [Pay bands](/${page(CLOSED)}) first.`],
+    ["a protocol without a host", `See [Pay bands](http:${page(CLOSED)}) first.`],
+    ["another host", `See [Pay bands](https://example.com${page(CLOSED)}) first.`],
     [
       "an address without a protocol",
       `See [Pay bands](//runhall.example.test:8443${page(CLOSED)}) first.`,
@@ -49,6 +53,19 @@ describe("a link to a page that the agent cannot open", () => {
     const text = `[Pay bands][a]\n\n> [a]: page:${CLOSED}\n\n[a]: https://example.com`;
     expect(copied(text)).toEqual({
       text: "(link removed)\n\n> \n\n[a]: https://example.com",
+      removed: 1,
+    });
+  });
+
+  it.each([
+    `https://runhall.example.test:9999${page(CLOSED)}`,
+    `runhall.example.test:8443${page(CLOSED)}`,
+    `/${page(CLOSED)}`,
+    `page:${CLOSED.replace("-", "&#45;")}`,
+    `page:${CLOSED.replace("-", "%2D")}`,
+  ])("goes from a reference to %s", (address) => {
+    expect(copied(`See [Pay bands][a].\n\n[a]: ${address}`)).toEqual({
+      text: "See (link removed).\n\n",
       removed: 1,
     });
   });
@@ -74,10 +91,10 @@ describe("a closed address or ID that is no link", () => {
     ["an ID", CLOSED.toUpperCase()],
     ["HTML", `<a href="page:${CLOSED}">Pay bands</a>`],
     ["HTML with a path", `<a href="${page(CLOSED)}">Pay bands</a>`],
-    ["a link without a protocol", `[Pay bands](runhall.example.test:8443${page(CLOSED)})`],
-    ["a link with two slashes", `[Pay bands](/${page(CLOSED)})`],
-    ["a link with a protocol and no host", `[Pay bands](http:${page(CLOSED)})`],
-    ["a link to another host", `[Pay bands](https://example.com${page(CLOSED)})`],
+    ["an ID with an entity", CLOSED.replace("-", "&#45;")],
+    ["an ID with an escape", CLOSED.replaceAll("-", String.raw`\-`)],
+    ["an ID partly in bold", CLOSED.replace("bbbb-", "**bbbb**-")],
+    ["inline code", `\`[Pay bands]( page:${CLOSED} )\``],
     ["an ID behind an open address", `${page(OPEN)}?from=${CLOSED}`],
     ["the words of an open link", `[page:${CLOSED}](page:${OPEN})`],
   ])("takes the paragraph around it along: %s", (_, address) => {
@@ -99,12 +116,22 @@ describe("a closed address or ID that is no link", () => {
       `| a | b |\n| - | - |\n| Pay bands | page:${CLOSED} |\n| c | d |`,
       "| a | b |\n| - | - |\n(link removed)\n| c | d |",
     ],
-    ["code", `Run \`[Pay bands]( page:${CLOSED} )\` now.`, "Run (link removed) now."],
     [
       "a block of code",
       `A\n\n\`\`\`md\n[Pay bands][a]\n\n[a]: page:${CLOSED} "Pay bands"\n\`\`\`\n\nB`,
       "A\n\n(link removed)\n\nB",
     ],
+    [
+      "HTML in a list",
+      `- One\n  - <b title="${CLOSED}">Pay</b>\n  - Two`,
+      "- One\n  - (link removed)\n  - Two",
+    ],
+    [
+      "a block of HTML in a quote",
+      `> <div id="${CLOSED}">Pay</div>\n>\n> - Two`,
+      "> (link removed)\n>\n> - Two",
+    ],
+    ["a footnote", `One[^a].\n\n[^a]: Pay bands ${CLOSED}`, "One[^a].\n\n(link removed)"],
     ["HTML", `A\n\n<div>\nPay bands page:${CLOSED}\n</div>\n\nB`, "A\n\n(link removed)\n\nB"],
   ])("takes %s along", (_, text, left) => {
     expect(copied(text)).toEqual({ text: left, removed: 1 });
@@ -137,6 +164,26 @@ it("removes every other address of this installation", () => {
   }
 });
 
+it.each(["/reset-password?token=secret", "/api/auth/verify-email?token=secret", "", "?token=x"])(
+  "removes an address of this installation that is no page, also in code: %s",
+  (path) => {
+    for (const base of [BASE, BASE.replace("https:", ""), BASE.toUpperCase()]) {
+      expect(copied(`A\n\n\`\`\`\n[Go](${base}${path})\n\`\`\`\n\nB`).text).toBe(
+        "A\n\n(link removed)\n\nB",
+      );
+      expect(copied(`A \`${base}${path}\` B`).text).toBe("(link removed)");
+    }
+    expect(copied(`See [Go](${BASE}${path}).`).text).toBe("See (link removed).");
+  },
+);
+
+it("knows the port of an address without one", () => {
+  const base = "https://runhall.example.test";
+  expect(copied(`\`${base}:443/reset-password\``, base).removed).toBe(1);
+  expect(copied("`runhall.example.test/reset-password`", base).removed).toBe(1);
+  expect(copied(`\`${base}:9000/x\` and me@runhall.example.test`, base).removed).toBe(0);
+});
+
 it("keeps links to pages that the agent can open, to issues and to the web", () => {
   const text = [
     `[Price list](page:${OPEN})`,
@@ -150,6 +197,9 @@ it("keeps links to pages that the agent can open, to issues and to the web", () 
     "[report](report.csv) and /etc/hosts",
     "me@example.com",
     `The number ${ELSEWHERE} is no page.`,
+    `**${BASE}${page(OPEN)}**, \`${BASE}${page(OPEN)}#pay\``,
+    `| ${BASE}${page(OPEN)} | 12 |\n| - | - |\n| ${page(OPEN)} | 3 |`,
+    "The host runhall.example.test:8443 is up, says my-runhall.example.test:8443/x",
     `\`${page(OPEN)}\`, \`page:${OPEN}\` and ${OPEN}`,
   ].join("\n\n");
   expect(copied(text)).toEqual({ text, removed: 0 });
@@ -161,6 +211,18 @@ it("leaves out a text whose links it cannot check in time", () => {
   expect(copied(deep)).toEqual({ text: deep, removed: 0 });
 });
 
-it("finds the IDs in a text", () => {
-  expect(idsIn(`[A](page:${OPEN.toUpperCase()}) ${page(CLOSED)}`)).toEqual([OPEN, HERE, CLOSED]);
+it.each([".", "[", "-", "a.", "//", "page:", "&amp;", `/w/${HERE}`, `${page(OPEN)}/`, `${BASE}/`])(
+  "takes little time for 100,000 characters of %s",
+  (part) => {
+    const long = `${BASE}${page(OPEN)}${part.repeat(100_000 / part.length)}x`;
+    const start = performance.now();
+    copied(long);
+    copied(`\`\`\`\n${long}\n\`\`\``);
+    expect(performance.now() - start).toBeLessThan(1000);
+  },
+);
+
+it("finds the IDs in a text as they are read", () => {
+  const text = `[A](page:${OPEN.toUpperCase()}) ${page(CLOSED).replaceAll("-", "&#45;")}`;
+  expect(new Set(idsIn(text, BASE))).toEqual(new Set([OPEN, HERE, CLOSED]));
 });

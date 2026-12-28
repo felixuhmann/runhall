@@ -16,23 +16,34 @@ export const isUndecided = (decisions: Decisions, { position, text }: Message) =
 export const isIncluded = (decisions: Decisions, message: Message) =>
   !isUndecided(decisions, message) && decisions.get(message.position)?.isIncluded === true;
 
+/** The messages that the copy would have. One without words needs a chosen file. */
+export const publishedIn = (
+  { messages }: SharePreview,
+  decisions: Decisions,
+  files: ReadonlySet<string>,
+) =>
+  messages.filter(
+    (message) =>
+      isIncluded(decisions, message) &&
+      (message.text !== "" || message.files.some(({ id }) => files.has(id))),
+  );
+
 /** What the copy would have, and the name that it gives the new thread. Null when it is empty. */
 export function chosenIn(
-  { messages, review, agent }: SharePreview,
+  preview: SharePreview,
   decisions: Decisions,
   files: ReadonlySet<string>,
 ): (Omit<ShareInput, "id"> & { name: string }) | null {
-  const included = messages.filter((message) => isIncluded(decisions, message));
-  const chosen = included.flatMap((message) => message.files.filter(({ id }) => files.has(id)));
-  const first = included.find(
-    (message) => message.text !== "" || message.files.some(({ id }) => files.has(id)),
-  );
+  const { messages, review, agent } = preview;
+  const published = publishedIn(preview, decisions, files);
+  const chosen = published.flatMap((message) => message.files.filter(({ id }) => files.has(id)));
+  const [first] = published;
   return first
     ? {
         agentId: agent.id,
         review,
         leftOut: messages
-          .filter((message) => !included.includes(message))
+          .filter((message) => !isIncluded(decisions, message))
           .map(({ position }) => position),
         files: [...new Set(chosen.map(({ id }) => id))],
         // PostgreSQL counts whole characters.

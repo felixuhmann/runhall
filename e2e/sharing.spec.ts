@@ -237,12 +237,21 @@ test("three hundred messages leave the buttons in view on a phone, and none is c
       ...preview.messages[position % 2],
       ...(position === 0 && { text: "WWWWWWWWW ".repeat(11).trim() }),
       ...(position === 2 && { text: "Another word ".repeat(40).trim() }),
+      ...(position === 4 && {
+        text: "",
+        files: [{ id: crypto.randomUUID(), name: "plan.txt", size: 3 }],
+      }),
       position,
     }));
     await route.fulfill({ response, json: { ...preview, messages } });
   });
   await choose(page, "Actions for this thread", ITEM);
   await pickAgent(page);
+  // A message with nothing but a file goes along once that file is chosen.
+  await expect(dialog(page).getByRole("status")).toHaveText("299 of 300 messages");
+  await dialog(page)
+    .getByRole("checkbox", { name: /plan\.txt/u })
+    .click();
   await expect(dialog(page).getByRole("status")).toHaveText("300 of 300 messages");
   const isCut = (index: number) =>
     rows(page)

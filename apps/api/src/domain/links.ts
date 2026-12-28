@@ -4,161 +4,140 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-/** Where this installation is, and the workspace that the text is in. */
+/** Where this installation is, the workspace that the text is in, and what leads where. */
 interface Here {
   baseUrl: string;
   workspaceId: string;
+  /** Whether everyone who will read the text can open this page. */
+  isOpen: (id: string) => boolean;
+  /** Whether this is the ID of a page or thread here. */
+  isHere: (id: string) => boolean;
 }
 
 const UUID = String.raw`[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}`;
-const pageAddress = new RegExp(`^page:(${UUID})$`, "iu");
-const issuePath = new RegExp(String.raw`^/w/(${UUID})/issues/\d+/?$`, "iu");
-const brainPath = new RegExp(`^/w/(${UUID})/brain/(${UUID})/?$`, "iu");
-
-const decoded = (path: string) => {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-};
+const ids = new RegExp(UUID, "giu");
 
 /**
- * The page behind an address, or null when it leads anywhere else in this installation. Undefined
- * for an address outside, and for an issue, which everyone here can read.
+ * Says of an address or a text whether anything in it leads into this installation, other than to
+ * an issue or an open page. It looks for the ID of a page or thread, for the host, and for paths
+ * that only exist here.
  */
-function pageAt(address: string, { baseUrl, workspaceId }: Here): string | null | undefined {
-  if (/^page:/iu.test(address)) {
-    return pageAddress.exec(address)?.[1]?.toLowerCase() ?? null;
-  }
-  if (!URL.canParse(address, baseUrl)) {
-    return undefined;
-  }
-  const { host, pathname } = new URL(address, baseUrl);
-  if (host !== new URL(baseUrl).host) {
-    return undefined;
-  }
-  const path = decoded(pathname);
-  const [, workspace, page] = brainPath.exec(path) ?? [];
-  if (page) {
-    return workspace?.toLowerCase() === workspaceId ? page.toLowerCase() : null;
-  }
-  if (issuePath.exec(path)?.[1]?.toLowerCase() === workspaceId) {
-    return undefined;
-  }
-  // `report.csv` is a file somewhere, although it reads like an address here.
-  const isHere = URL.canParse(address) || /^[/\\]/u.test(address);
-  return isHere || /^\/(?:w|join|api)\//u.test(path) ? null : undefined;
+function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
+  const { hostname, port } = new URL(baseUrl);
+  const host =
+    hostname.replaceAll(/[.[\]]/gu, String.raw`\$&`) + (port ? `:${port}` : "(?::(?:80|443))?");
+  const addresses = new RegExp(
+    [
+      `page:(?<named>${UUID})`,
+      `(?:${[
+        String.raw`//${host}(?![\w-]|\.\w|:\d)`,
+        String.raw`(?<![\w.-])${host}(?=[/?#])`,
+        String.raw`(?<![\w-])(?=/?(?:w|join|api/workspaces)/${UUID})`,
+      ].join(
+        "|",
+      )})(?:/?w/(?<workspace>${UUID})/(?:issues/\\d+|brain/(?<page>${UUID}))(?!/?[\\da-z%-]))?`,
+    ].join("|"),
+    "giu",
+  );
+  return (value: string) =>
+    Array.from(value.matchAll(ids)).some(([found]) => {
+      const id = found.toLowerCase();
+      return isHere(id) && !isOpen(id);
+    }) ||
+    Array.from(value.matchAll(addresses)).some(({ groups: { named, workspace, page } = {} }) => {
+      const id = named ?? page;
+      return (
+        (!named && workspace?.toLowerCase() !== workspaceId) ||
+        (id !== undefined && !isOpen(id.toLowerCase()))
+      );
+    });
 }
-
-const REST = String.raw`[^\s<>"'\x60)\]|]`;
-/** What can lead somewhere here, whatever stands around it, also the name of a host. */
-const addresses = new RegExp(`page:${UUID}|/(?:w|join|api/workspaces)/${UUID}${REST}*`, "giu");
-const ids = new RegExp(UUID, "giu");
 
 const parser = unified().use(remarkParse).use(remarkGfm).freeze();
 
-function nodesOf(text: string): Array<Nodes> {
-  const nodes: Array<Nodes> = [parser.parse(text)];
-  for (const node of nodes) {
-    if ("children" in node) {
-      nodes.push(...node.children);
-    }
-  }
-  return nodes;
+const childrenOf = (node: Nodes): Array<Nodes> => ("children" in node ? node.children : []);
+const within = (node: Nodes): Array<Nodes> => [node, ...childrenOf(node).flatMap(within)];
+
+const LEAVES = new Set(["paragraph", "heading", "tableRow", "footnoteDefinition"]);
+/** The smallest blocks of a text, in its order. */
+const leavesOf = (node: Nodes): Array<Nodes> =>
+  "children" in node && !LEAVES.has(node.type) ? node.children.flatMap(leavesOf) : [node];
+
+/** Where a link leads from a page here. What does not begin with a slash is a file somewhere. */
+function targetOf(url: string, baseUrl: string) {
+  const base = /^[/\\]/u.test(url) ? baseUrl : undefined;
+  return URL.canParse(url, base) ? new URL(url, base).href : url;
 }
 
-/** What goes as a whole when a closed address is left in it, because its title may stand beside it. */
-const BLOCKS = new Set(["paragraph", "heading", "tableRow", "code", "inlineCode"]);
+/** Everything that is written in some nodes: their text in one piece, and each value alone. */
+function valuesOf(nodes: Array<Nodes>, baseUrl: string): Array<string> {
+  const read = nodes.map((node) =>
+    "value" in node ? node.value : node.type === "tableCell" || node.type === "break" ? " " : "",
+  );
+  const values = nodes.flatMap(({ type: _, ...node }) =>
+    Object.entries(node).flatMap(([key, value]: [string, unknown]) =>
+      typeof value === "string" ? [key === "url" ? targetOf(value, baseUrl) : value] : [],
+    ),
+  );
+  return [read.join(""), ...values].map((value) =>
+    value.replaceAll(/%[0-7][\da-f]/giu, decodeURIComponent),
+  );
+}
 
 const REMOVED = "(link removed)";
 const TOO_COMPLEX = "(This message was left out, because its links could not be checked.)";
 
-/** The parser does not say where it found some addresses. They are left in the text, so a block goes. */
-const rangeOf = ({ type, position }: Nodes) =>
-  position?.start.offset !== undefined && position.end.offset !== undefined
-    ? [
-        {
-          start: position.start.offset,
-          end: position.end.offset,
-          isShown: type !== "definition",
-        },
-      ]
-    : [];
-const isAt = (index: number, { start, end }: { start: number; end: number }) =>
-  start <= index && index < end;
-
 /**
- * Takes every link into this installation out of a text, with its words, unless it leads to an
- * issue or to a page that `isOpen` lets through. The words are often the title of the page. An
- * address that is no link, or the ID alone of something that `isHere`, takes the block around it
- * along.
+ * Takes every closed link out of a text, with its words, which are often the title of the page. If
+ * something closed is left in a block, the whole block goes, because a title may stand beside it.
  */
-export function withoutClosedLinks(
-  written: string,
-  here: Here,
-  isOpen: (id: string) => boolean,
-  isHere: (id: string) => boolean,
-): { text: string; removed: number } {
+export function withoutClosedLinks(written: string, here: Here): { text: string; removed: number } {
   // The parser counts without it.
   const text = written.replace(/^\u{FEFF}/u, "");
-  const isClosed = (address: string) => {
-    const page = pageAt(address, here);
-    return page === null || (page !== undefined && !isOpen(page));
-  };
-  const closed = [
-    ...Array.from(text.matchAll(addresses)).filter(([address]) =>
-      isClosed(address.replace(/[.,;:!?*_~]+$/u, "")),
-    ),
-    ...Array.from(text.matchAll(ids)).filter(([found]) => {
-      const id = found.toLowerCase();
-      return isHere(id) && !isOpen(id);
-    }),
-  ];
+  const isClosed = closedBy(here);
   if (!isQuickToRender(text)) {
-    return closed.length > 0 ? { text: TOO_COMPLEX, removed: 1 } : { text, removed: 0 };
+    return isClosed(text) ? { text: TOO_COMPLEX, removed: 1 } : { text, removed: 0 };
   }
-  const nodes = nodesOf(text);
-  const definitions = new Set(
-    nodes.flatMap((node) =>
-      node.type === "definition" && isClosed(node.url) ? [node.identifier] : [],
+  const holdsClosed = (nodes: Array<Nodes>) => valuesOf(nodes, here.baseUrl).some(isClosed);
+  const root = parser.parse(text);
+  const labels = new Set(
+    within(root).flatMap((node) =>
+      node.type === "definition" && holdsClosed([node]) ? [node.identifier] : [],
     ),
   );
-  const cuts = nodes
-    .filter((node) =>
-      node.type === "link" || node.type === "image" || node.type === "definition"
-        ? isClosed(node.url)
-        : (node.type === "linkReference" || node.type === "imageReference") &&
-          definitions.has(node.identifier),
-    )
-    .flatMap(rangeOf);
-  // Each level of the text comes after the one around it. The first is the text and what is right in it.
-  const [root] = nodes;
-  const outer = root && "children" in root ? root.children.length : 0;
-  const blocks = nodes
-    .filter(({ type }, index) => index <= outer || BLOCKS.has(type))
-    .flatMap(rangeOf);
-  for (const { index } of closed) {
-    if (!cuts.some((cut) => isAt(index, cut))) {
-      cuts.push(...blocks.filter((block) => isAt(index, block)).slice(-1));
-    }
-  }
+  const isClosedLink = (node: Nodes) =>
+    node.type === "link" || node.type === "image"
+      ? isClosed(targetOf(node.url, here.baseUrl))
+      : (node.type === "linkReference" || node.type === "imageReference") &&
+        labels.has(node.identifier);
+  const cuts = leavesOf(root).flatMap((leaf) => {
+    const links: Array<Nodes> = [];
+    const left = (node: Nodes): Array<Nodes> => {
+      // The parser does not say where it found some addresses.
+      if (node.position && isClosedLink(node)) {
+        links.push(node);
+        return [];
+      }
+      return [node, ...childrenOf(node).flatMap(left)];
+    };
+    return holdsClosed(left(leaf)) ? [leaf] : links;
+  });
   let result = "";
   let at = 0;
   let removed = 0;
-  // Of two that overlap, the wider one is first and covers the other.
-  for (const { start, end, isShown } of cuts.toSorted(
-    (a, b) => a.start - b.start || b.end - a.end,
-  )) {
-    if (start >= at) {
-      result += text.slice(at, start) + (isShown ? REMOVED : "");
-      removed += isShown ? 1 : 0;
-    }
-    at = Math.max(at, end);
+  for (const { type, position } of cuts) {
+    const isShown = type !== "definition";
+    result += text.slice(at, position?.start.offset) + (isShown ? REMOVED : "");
+    at = position?.end.offset ?? text.length;
+    removed += isShown ? 1 : 0;
   }
   return { text: result + text.slice(at), removed };
 }
 
 /** The IDs in a text, of pages, threads and anything else. */
-export const idsIn = (text: string): Array<string> =>
-  Array.from(text.matchAll(ids), ([id]) => id.toLowerCase());
+export function idsIn(text: string, baseUrl: string): Array<string> {
+  const values = isQuickToRender(text)
+    ? leavesOf(parser.parse(text)).flatMap((leaf) => valuesOf(within(leaf), baseUrl))
+    : [text];
+  return values.flatMap((value) => Array.from(value.matchAll(ids), ([id]) => id.toLowerCase()));
+}

@@ -58,11 +58,16 @@ async function prepare(
     throw new Problem("invalid");
   }
   const offered = offeredIn(await runs.events(conversationId), ended, writer);
-  const named = [...new Set(offered.flatMap(({ text }) => idsIn(text)))];
+  const named = [...new Set(offered.flatMap(({ text }) => idsIn(text, baseUrl)))];
   // Everyone who can use the agent can read what it reads in a shared thread.
   const open = await records.actingAs({ agentId }, () => pages.readable(named));
   const known = await pages.here(named);
-  const here = { baseUrl, workspaceId: workspace.id };
+  const here = {
+    baseUrl,
+    workspaceId: workspace.id,
+    isOpen: (id: string) => open.has(id),
+    isHere: (id: string) => known.has(id),
+  };
   const shown: Omit<SharePreview, "review"> = {
     agent: { id: agent.id, name: agent.name, face: agent.face },
     model: pickedModel(agent),
@@ -71,12 +76,7 @@ async function prepare(
       await runs.names(offered.flatMap(({ by, for: person }) => (person ? [by, person] : [by]))),
     ),
     messages: offered.map((message) => {
-      const { text, removed } = withoutClosedLinks(
-        message.text,
-        here,
-        (id) => open.has(id),
-        (id) => known.has(id),
-      );
+      const { text, removed } = withoutClosedLinks(message.text, here);
       return { ...message, text, linksRemoved: removed };
     }),
   };

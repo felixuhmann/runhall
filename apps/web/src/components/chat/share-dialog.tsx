@@ -35,7 +35,7 @@ import { call, codeOf } from "@/lib/api";
 import { conversationPath, writerIn } from "@/lib/conversations";
 import { explain, explainShare, formatInstant, formatNames, formatSize } from "@/lib/messages";
 import { agentsQuery, conversationQuery, sharePreviewQuery, threadsKey } from "@/lib/queries";
-import { chosenIn, decideAll, isIncluded, isUndecided } from "@/lib/sharing";
+import { chosenIn, decideAll, isIncluded, isUndecided, publishedIn } from "@/lib/sharing";
 import type { Decisions } from "@/lib/sharing";
 
 /** Copies an Only me thread into a new Shared one, once its person has looked at what goes along. */
@@ -248,7 +248,7 @@ function Facts({
 }
 
 function Messages({
-  preview: { messages, names },
+  preview,
   decisions,
   files,
   isFixed,
@@ -262,7 +262,8 @@ function Messages({
   onDecide: (decisions: Decisions) => void;
   onFiles: (files: ReadonlySet<string>) => void;
 }) {
-  const count = messages.filter((message) => isIncluded(decisions, message)).length;
+  const { messages, names } = preview;
+  const count = publishedIn(preview, decisions, files).length;
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center gap-2">

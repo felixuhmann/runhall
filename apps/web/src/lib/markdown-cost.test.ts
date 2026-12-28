@@ -42,6 +42,8 @@ describe("text that would freeze or crash the page", () => {
       "thousands of headings": long("a\n=\n"),
       "thousands of quotes": long("> a\n\n"),
       "many short nested lists": ("- ".repeat(50) + "a\n").repeat(900),
+      "an address that ends in dots": "https://a.example/" + ".".repeat(16_000) + "x",
+      "an address that ends in entities": "https://a.example/" + "&amp;".repeat(3200) + "x",
       "marks between spaces that look empty": long("a*\n\u00a0\n"),
     }),
   )("is found before parsing %s", (_, text) => {
