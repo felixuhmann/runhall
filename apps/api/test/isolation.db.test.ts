@@ -91,6 +91,8 @@ const inputs = (
   grantRevision: string,
   helperId: string,
   pluginPart: string,
+  publicAgentId: string,
+  review: string,
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
@@ -197,6 +199,8 @@ const inputs = (
         skills: [{ id: randomUUID(), base: null, path: "" }],
       },
     ],
+    ["sharePreview", { agentId: publicAgentId }],
+    ["share", { id: randomUUID(), agentId: publicAgentId, review, leftOut: [], files: [] }],
     ["stopRun", { runId: randomUUID() }],
     ["conversations", { agentId: helperId, place: "active", after: null }],
     ["organize", { action: "rename", title: "Taken", base: null }],
@@ -308,6 +312,18 @@ async function world() {
       model: { connectionId, model: "works" },
     },
   );
+  const finishedId = randomUUID();
+  const finished = { workspaceId, conversationId: finishedId };
+  await owner.ask(endpoints.ask, finished, {
+    agentId: publicAgentId,
+    shared: false,
+    question: "Pay them",
+    files: [],
+    skills: [],
+    model: { connectionId, model: "works" },
+  });
+  // No worker runs here.
+  await unrestricted((tx) => tx.run.updateMany({ where: finished, data: { status: "complete" } }));
   const [skillId, learnedId, installedId] = [randomUUID(), randomUUID(), randomUUID()];
   await owner.ask(endpoints.createSkill, { workspaceId, skillId }, teamReport);
   const learned = { ...report, name: "learned", audience: { kind: "mine" as const } };
@@ -417,7 +433,10 @@ async function world() {
       },
     }),
   );
+  const { review } = await owner.ask(endpoints.sharePreview, finished, { agentId: publicAgentId });
   return {
+    finishedId,
+    review,
     serverId,
     pluginId: plugin.id,
     pluginPart,
@@ -451,15 +470,22 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-function inputFor(
-  name: string,
-  endpoint: Endpoint,
-  { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart }: World,
-) {
+function inputFor(name: string, endpoint: Endpoint, made: World) {
+  const { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart } = made;
+  const { publicAgentId, review } = made;
   const input =
     endpoint.input.type === "null"
       ? null
-      : inputs(workspaceId, userId, connectionId, grantRevision, helperId, pluginPart).get(name);
+      : inputs(
+          workspaceId,
+          userId,
+          connectionId,
+          grantRevision,
+          helperId,
+          pluginPart,
+          publicAgentId,
+          review,
+        ).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }
@@ -533,6 +559,8 @@ describe.concurrent("from inside", () => {
         ...(name === "setAgentRoles" && { agentId: made.publicAgentId }),
         // Only a shared thread has people who could own it.
         ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
+        // Only a finished Only me thread can be shared.
+        ...((name === "share" || name === "sharePreview") && { conversationId: made.finishedId }),
         ...(name === "undoLesson" && { position: "2" }),
         // The computer that is awake belongs to this agent.
         ...(endpoint.path.includes(":conversationId/computer") && {

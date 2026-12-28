@@ -123,6 +123,7 @@ import { isProblem, Problem } from "../services/problem.ts";
 import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
+import { previewShare, shareThread } from "../services/sharing.ts";
 import { search } from "../services/search.ts";
 import { readOwnUsage, readSpending } from "../services/spending.ts";
 import { listTools, setTool, skillServers } from "../services/tool-rules.ts";
@@ -611,6 +612,12 @@ export function registerRoutes(
     readStepResults(runtime, actor, params, Number(params.position)),
   );
   signedIn(endpoints.say, (actor, { input, params }) => say(runtime, actor, params, input));
+  signedIn(endpoints.sharePreview, (actor, { input, params }) =>
+    previewShare(runtime, actor, params, input),
+  );
+  signedIn(endpoints.share, (actor, { input, params }) =>
+    shareThread(runtime, actor, params, input),
+  );
   signedIn(endpoints.requestContent, (actor, { params }) =>
     readRequestContent(runtime, actor, params),
   );

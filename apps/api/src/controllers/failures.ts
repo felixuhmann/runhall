@@ -17,6 +17,7 @@ const statuses = {
   label_exists: 409,
   not_a_reader: 409,
   still_working: 409,
+  not_finished: 409,
   request_open: 409,
   page_loop: 409,
   wrong_account: 409,

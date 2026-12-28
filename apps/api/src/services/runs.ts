@@ -10,10 +10,10 @@ import {
   LAST_STEP,
   reasonToPause,
   stepsSinceContinue,
-  toMessages,
   withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
+import { messagesWithin } from "../domain/share.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { Delivery, Listener } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
@@ -225,7 +225,13 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
   }
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
-  const inOrder = (rows: typeof kept) => toMessages(rows, last.names, thread.shared);
+  const { contextWindow } = ask;
+  const canReadOn = settingOf(last.allowed.saved.rules, "read_thread")?.rule !== "off";
+  const inOrder = (rows: typeof kept) =>
+    messagesWithin(rows, last.names, thread.shared, {
+      contextWindow,
+      threadId: canReadOn ? claim.conversationId : null,
+    });
   const history = inOrder(kept);
   // Whoever writes next in a shared thread gets the summary too.
   const older = hasNewSummary(saved)
@@ -236,7 +242,6 @@ async function nextRequest(work: Work): Promise<boolean> {
     first && note
       ? withNote(history, first.position, { person: agent.person, text: note.text })
       : history;
-  const { contextWindow } = ask;
   const isFull =
     contextWindow !== null && contextSize(saved, kept, messages) >= contextWindow * CONTEXT_SHARE;
   const toSummarize = work.isTooLong || isFull ? older : null;

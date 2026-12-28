@@ -1,0 +1,40 @@
+import type { ShareInput, SharePreview } from "@company/shared";
+
+type Message = SharePreview["messages"][number];
+
+/** What someone decided about a message, and what it said then. */
+export type Decisions = ReadonlyMap<number, { text: string; isIncluded: boolean }>;
+
+export const decideAll = (messages: Array<Message>, isIncluded: boolean): Decisions =>
+  new Map(messages.map(({ position, text }) => [position, { text, isIncluded }]));
+
+/** Whether a message is new or says something else since. Then it stays out until someone looks. */
+export const isUndecided = (decisions: Decisions, { position, text }: Message) =>
+  decisions.get(position)?.text !== text;
+
+export const isIncluded = (decisions: Decisions, message: Message) =>
+  !isUndecided(decisions, message) && decisions.get(message.position)?.isIncluded === true;
+
+/** What the copy would have, and the name that it gives the new thread. Null when it is empty. */
+export function chosenIn(
+  { messages, review, agent }: SharePreview,
+  decisions: Decisions,
+  files: ReadonlySet<string>,
+): (Omit<ShareInput, "id"> & { name: string }) | null {
+  const included = messages.filter((message) => isIncluded(decisions, message));
+  const chosen = included.flatMap((message) => message.files.filter(({ id }) => files.has(id)));
+  const first = included.find(
+    (message) => message.text !== "" || message.files.some(({ id }) => files.has(id)),
+  );
+  return first
+    ? {
+        agentId: agent.id,
+        review,
+        leftOut: messages
+          .filter((message) => !included.includes(message))
+          .map(({ position }) => position),
+        files: chosen.map(({ id }) => id),
+        name: first.text || (first.files.find(({ id }) => files.has(id))?.name ?? ""),
+      }
+    : null;
+}

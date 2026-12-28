@@ -15,7 +15,7 @@ import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 import { calloutOf } from "@/lib/callouts";
 import { linkedPageId } from "@/lib/pages";
-import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
+import { isQuickToRender, limitDepth } from "@company/shared";
 import { attributesOf, canLink } from "./schema.ts";
 import type { Attributes } from "./schema.ts";
 

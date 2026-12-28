@@ -1,3 +1,4 @@
+import { isQuickToRender, limitDepth } from "@company/shared";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -8,7 +9,6 @@ import { Boundary } from "@/components/boundary";
 import { PageTitle } from "@/components/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { remarkCallouts } from "@/lib/callouts";
-import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
 import type { Named } from "@/lib/comments";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 

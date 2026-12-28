@@ -47,6 +47,8 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   request_open: "A request is still open in this thread. Answer it first.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
+  not_finished:
+    "This thread is still working, waiting or paused. Share it once it is done or stopped.",
   page_loop: "A page cannot go below itself.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
@@ -171,6 +173,20 @@ export function explainInvite(error: unknown): string {
   return codeOf(error) === "mail_failed"
     ? "The invitation was saved, but the email was not sent. Send it again."
     : explain(error);
+}
+
+/** Why a thread was not shared. */
+export function explainShare(error: unknown): string {
+  switch (codeOf(error)) {
+    case undefined:
+      return "No answer came, so it may be shared already. Share it again to find out. That makes no second copy.";
+    case "changed_elsewhere":
+      return "Something here changed since you looked, such as a message, a page or who can read it. Look through it again.";
+    case "file_gone":
+      return "A chosen file is no longer there. Leave it out and share again.";
+    default:
+      return explain(error);
+  }
 }
 
 /** Why a skill was not made. An earlier try can have worked, although its answer got lost. */

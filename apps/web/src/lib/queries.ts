@@ -452,6 +452,19 @@ export const threadPeopleQuery = (workspaceId: string, conversationId: string) =
       call(endpoints.threadPeople, { workspaceId, conversationId }, null, signal),
   });
 
+/**
+ * What sharing a thread with this agent would show. Someone decides about exactly this, so it only
+ * changes when they ask, and nothing of it is kept.
+ */
+export const sharePreviewQuery = (workspaceId: string, conversationId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "share-preview", conversationId, agentId],
+    queryFn: ({ signal }) =>
+      call(endpoints.sharePreview, { workspaceId, conversationId }, { agentId }, signal),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+
 /** Never changes, because a finished step does not. */
 export const stepResultsQuery = (workspaceId: string, conversationId: string, position: number) =>
   queryOptions({

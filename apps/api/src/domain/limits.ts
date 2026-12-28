@@ -4,6 +4,11 @@ export const CLAIM_LIMIT = 5;
 export const REPEATS = { tell: 3, pause: 20 };
 /** The part of a model’s context window that a request may fill before older steps are summarized. */
 export const CONTEXT_SHARE = 0.85;
+/**
+ * The part of it that the messages of a copied thread may fill, and the tokens of the window where an
+ * endpoint does not say.
+ */
+export const COPY = { share: 0.25, window: 64_000 };
 /** An endpoint that asks for a longer wait than this pauses the run. */
 export const LONGEST_WAIT_MS = 5 * 60_000;
 /** Tests shorten these. */

@@ -1,10 +1,9 @@
-import { PAGE_BODY_LENGTH } from "@company/shared";
+import { PAGE_BODY_LENGTH, isQuickToRender } from "@company/shared";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vite-plus/test";
 import { Markdown } from "../components/markdown.tsx";
-import { isQuickToRender } from "./markdown-cost.ts";
 
 const long = (unit: string) => unit.repeat(PAGE_BODY_LENGTH / unit.length);
 const lines = (count: number, line: (index: number) => string) =>

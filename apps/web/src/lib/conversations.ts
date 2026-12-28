@@ -1,4 +1,4 @@
-import { isUnderWay } from "@company/shared";
+import { answerIn, isUnderWay } from "@company/shared";
 import type {
   Change,
   CommandOutcome,
@@ -76,6 +76,8 @@ const beginsRun = (event: ConversationEvent) =>
   event.kind === "results" || event.kind === "decided";
 /** What the agent learned, and who took it back. */
 export type Learned = Extract<ConversationEvent, { kind: "learned" }> & { undoneBy: string | null };
+/** A message of a private thread that someone shared as this one. */
+export type Copied = Extract<ConversationEvent, { kind: "copied" }>;
 type Said = Exclude<ConversationEvent, { kind: "learned" | "undone" }>;
 const isSaid = (event: ConversationEvent): event is Said =>
   event.kind !== "learned" && event.kind !== "undone";
@@ -105,23 +107,10 @@ export function turnsOf({ events, earlier, run }: Conversation) {
   });
 }
 
-/** Can follow an answer without being one of its steps. */
-const later = new Set<ConversationEvent["kind"]>(["note", "decided"]);
-
-function turnOf(
-  happened: Array<ConversationEvent>,
-  { status, reason, draft }: Run,
-  all: Array<ConversationEvent>,
-) {
+function turnOf(happened: Array<ConversationEvent>, run: Run, all: Array<ConversationEvent>) {
   const own = happened.filter(isSaid);
-  // The last step before the limit answers with what it has.
-  const isAnswered =
-    status === "complete" ||
-    (status === "stopped" &&
-      own.some((it) => it.kind === "result") &&
-      own.findLast((it) => !later.has(it.kind))?.kind === "step") ||
-    reason === "too_many_steps";
-  const answer = isAnswered ? own.findLast((event) => event.kind === "step") : undefined;
+  const { draft } = run;
+  const answer = answerIn(own, run);
   const asked = own.find((event) => event.kind === "question" || event.kind === "task");
   const end = answer ?? own.find((event) => event.kind === "stopped");
   const isAfter = (event: Said) =>
@@ -132,6 +121,7 @@ function turnOf(
       event.kind === "task" ||
       (event.kind === "result" && !event.change) ||
       event.kind === "decided" ||
+      event.kind === "copied" ||
       event === answer ||
       isAfter(event)
     ) {
@@ -153,6 +143,8 @@ function turnOf(
   const isDraftWork = draft !== null && draft.lookups.length > 0;
   const command = draft?.command;
   return {
+    /** What came along from a private thread, before anything was said here. */
+    history: own.filter((event) => event.kind === "copied"),
     /** Absent when the thread opened with words for a teammate, and nothing was asked yet. */
     question: asked?.text,
     isReport: own[0] !== undefined && beginsRun(own[0]),
@@ -199,6 +191,8 @@ export type ChatMessage =
       to?: Array<string> | undefined;
       /** The tasks whose results came back here, instead of words. The agent goes on with them. */
       results?: Extract<ConversationEvent, { kind: "results" }> | undefined;
+      /** What was shared from a private thread, instead of words. */
+      history?: Array<Copied> | undefined;
     }
   | {
       id: string;
@@ -215,9 +209,12 @@ export type ChatMessage =
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, question, by, files, skills, after, entries, answer, partial } = turn;
+    const { run, history, question, by, files, skills, after, entries, answer, partial } = turn;
     if (question === undefined && !turn.isReport) {
-      return entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
+      const notes = entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
+      return history.length > 0
+        ? [{ id: `${run.id}-history`, role: "user", text: "", history }, ...notes]
+        : notes;
     }
     const messages: Array<ChatMessage> =
       question === undefined
@@ -286,6 +283,15 @@ export interface Authors {
   me: string;
   names: Record<string, string>;
 }
+
+/** Who wrote a message, also when an agent did for a person. */
+export const writerIn = (
+  names: Record<string, string>,
+  { by, for: person }: { by: string; for: string | null },
+) => {
+  const name = names[by] ?? "Someone";
+  return person ? `${name}, working for ${names[person] ?? "someone"}` : name;
+};
 
 /** Who did something, for one reader. Only a shared thread has names. */
 export const nameFor = (by: string, authors: Authors | undefined) =>
