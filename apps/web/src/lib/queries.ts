@@ -11,6 +11,7 @@ import type {
   IssueSummary,
   Me,
   Objective,
+  PlanPeriod,
   Project,
   SkillSummary,
   SpendingInput,
@@ -97,6 +98,16 @@ export const ownUsageQuery = (workspaceId: string, month: string | null) =>
     queryKey: [...workspaceKey(workspaceId), "usage", month],
     queryFn: ({ signal }) => call(endpoints.ownUsage, { workspaceId }, { month }, signal),
     placeholderData: keepPreviousData,
+  });
+
+/** What the caller used of their own plans. Threads and computers change it while it is open. */
+export const planUsageQuery = (workspaceId: string, period: PlanPeriod) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "plan-usage", period],
+    queryFn: ({ signal }) => call(endpoints.planUsage, { workspaceId }, { period }, signal),
+    placeholderData: keepPreviousData,
+    refetchInterval: ({ state }) =>
+      state.data?.plans.some(({ device }) => device.isReading) ? 1000 : 30_000,
   });
 
 /** The caller’s own. They go offline without telling anyone, so an open list keeps asking. */

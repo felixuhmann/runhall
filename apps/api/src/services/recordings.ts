@@ -1,6 +1,6 @@
 import { recording as taken } from "@company/computer";
 import type { Recording as Taken } from "@company/computer";
-import { draftProblem } from "@company/shared";
+import { draftProblem, isPlanPause } from "@company/shared";
 import type {
   AnswerDraftInput,
   Desktop,
@@ -198,23 +198,23 @@ async function change(
   actor: Actor,
   { workspaceId, recordingId }: Saved,
   work: (
-    recordings: WorkspaceRecords["recordings"],
-    own: { id: string; userId: string },
+    records: WorkspaceRecords,
+    own: { id: string; userId: string; conversationId: string },
   ) => Promise<void>,
 ): Promise<Recording> {
   await database.queue.ready();
-  return enter(
-    database,
-    { userId: actor.id, workspaceId, lock: "shared" },
-    async ({ records: { recordings } }) => {
-      await work(recordings, { id: recordingId, userId: actor.id });
-      const row = await recordings.find(recordingId);
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    const read = async () => {
+      const row = await records.recordings.find(recordingId);
       if (!row) {
         throw new Problem("not_found");
       }
-      return toRecording(row);
-    },
-  );
+      return row;
+    };
+    const { conversationId } = await read();
+    await work(records, { id: recordingId, userId: actor.id, conversationId });
+    return toRecording(await read());
+  });
 }
 
 export const answerDraft = (
@@ -222,10 +222,21 @@ export const answerDraft = (
   actor: Actor,
   target: Saved,
   { answer }: AnswerDraftInput,
-) => change(runtime, actor, target, (recordings, own) => recordings.answer(own, storable(answer)));
+) =>
+  change(runtime, actor, target, ({ recordings }, own) => recordings.answer(own, storable(answer)));
 
+/** After the plan began to cost extra, this is the yes of the person for the whole thread and its tasks. */
 export const retryDraft = (runtime: Runtime, actor: Actor, target: Saved) =>
-  change(runtime, actor, target, (recordings, own) => recordings.tryAgain(own));
+  change(runtime, actor, target, async ({ recordings, turns }, own) => {
+    // First, so that a repeated request sees that the first one has asked already.
+    await turns.holdTree(own.conversationId);
+    const row = await recordings.find(own.id);
+    const problem = draftProblem.nullable().parse(row?.problem ?? null);
+    if (isPlanPause(problem) && problem.because === "extra_usage") {
+      await turns.mayCostExtra(own.conversationId);
+    }
+    await recordings.tryAgain(own);
+  });
 
 /** Adds the skill and deletes the recording, or does neither. */
 export const saveDraft = (

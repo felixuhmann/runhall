@@ -1,18 +1,22 @@
-import { endpoints, isUnderWay, mayChangeModel } from "@company/shared";
+import { endpoints, isPlanPause, isUnderWay, mayChangeModel } from "@company/shared";
 import type { Conversation, Task, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ComputerPanel, ComputerSpace } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
+import { ChatGptPlan } from "@/components/chat-gpt";
 import { Chat } from "@/components/chat/chat";
 import { CompanyButton, ContinueOnCompany } from "@/components/chat/continue-on-company";
 import type { Interrupted } from "@/components/chat/continue-on-company";
 import {
   ModelName,
   ModelPicker,
+  sourceIdOf,
   sourcesOf,
   stillOffered,
+  usesChatGpt,
+  withoutDevices,
   withoutNewCosts,
 } from "@/components/chat/model-picker";
 import { WaitingRequests } from "@/components/chat/waiting-requests";
@@ -76,8 +80,16 @@ export function Thread({
   const [interrupted, setInterrupted] = useState<Interrupted>();
   const isWorking = isUnderWay(run.status);
   // Its device may say that it is signed out, and then offers nothing until Continue tried it again.
-  const isHeld =
-    run.waitsForDevice || (typeof run.reason === "object" && run.reason?.kind === "plan_failed");
+  const refusal = isPlanPause(run.reason) ? run.reason : null;
+  const signedOut =
+    refusal?.because === "signed_out" &&
+    refusal.device === conversation.device &&
+    conversation.model &&
+    "deviceId" in conversation.model &&
+    conversation.model.harness === refusal.harness
+      ? sourceIdOf(conversation.model)
+      : null;
+  const isHeld = run.waitsForDevice || refusal !== null;
   const model = isHeld ? conversation.model : stillOffered(all, conversation.model);
   const { device } = conversation;
   const isBack =
@@ -206,6 +218,12 @@ export function Thread({
                     : conversation.shared
                       ? `Write to ${agent.name}, or use @ for an agent or teammate`
                       : `Write to ${agent.name}`,
+              plan: usesChatGpt(
+                all?.filter(({ id }) => id !== signedOut),
+                picked ?? model,
+              ) ? (
+                <ChatGptPlan />
+              ) : null,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
               model:
                 !all || !sources ? null : model && !(mayPick && sources.length > 0) ? (
@@ -215,8 +233,15 @@ export function Thread({
                     sources={sources}
                     preferred={choices.data.default}
                     value={picked ?? model}
+                    hint={withoutDevices(choices.data, conversation.shared)}
                     onOpen={() => void choices.refetch()}
-                    onChange={setPicked}
+                    onChange={(next) => {
+                      setPicked(next);
+                      // It was about the one before.
+                      if (say.isError) {
+                        say.reset();
+                      }
+                    }}
                   />
                 ),
             }}
@@ -247,7 +272,7 @@ export function Thread({
                   <AlertDescription>
                     {latest?.history.length
                       ? "This thread has no model. "
-                      : "The model of this thread was removed. "}
+                      : "The model of this thread was removed, or its device was disconnected. "}
                     {isNoneLeft
                       ? `${workspace.owner.name} owns this workspace and can add one.`
                       : "Pick one to go on."}
@@ -269,6 +294,7 @@ export function Thread({
                   }
                 : undefined
             }
+            needsModel={!model && !picked}
             leave={mayLeave}
           />
         </ComputerSpace>

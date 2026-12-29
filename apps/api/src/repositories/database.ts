@@ -56,14 +56,15 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
 
     /**
      * Deletes what has been in Trash for more than 30 days, and what was uploaded a day ago without
-     * being sent or recorded a day ago, in every workspace. Also imports that nobody can undo any more, the words that no passage has,
-     * old requests of computers and turns that no worker waits for. Projects and customers go first and alone, so
-     * that nothing else is held while they lock their workspaces.
+     * being sent or recorded a day ago, in every workspace. Also imports that nobody can undo any more,
+     * the words that no passage has, old requests of computers, turns that no worker waits for and what
+     * plans were used for more than 92 days ago. Projects and customers go first and alone, so that
+     * nothing else is held while they lock their workspaces.
      */
     purge: async () => {
       await db.$executeRaw`SELECT purge_expired_projects()`;
       await db.$executeRaw`SELECT purge_expired_customers()`;
-      await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_unsent_files(), purge_sales_imports(), purge_recordings(), purge_device_requests(), purge_turns(), purge_words()`;
+      await db.$executeRaw`SELECT purge_expired_pages(), purge_expired_issues(), purge_unsent_files(), purge_sales_imports(), purge_recordings(), purge_device_requests(), purge_turns(), purge_plan_usage(), purge_words()`;
     },
 
     /**

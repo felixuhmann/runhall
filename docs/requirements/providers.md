@@ -35,6 +35,7 @@ As a founder, I want to see usage by function and limit it for each provider and
 5. The owner and admins can set a weekly budget for each person, in dollars or tokens. It covers all their work and starts again on Monday. When it is used up, that work pauses and says to ask the owner or an admin. Everyone else goes on. Only the person, the owner and admins see the amount.
 6. The owner and admins can see cost and tokens for each of the last 12 calendar months, and by person, role, agent, provider and model. Someone with several roles counts in each of them, and the page says so.
 7. I can see my own usage and what is left of my weekly budget behind my picture, and nobody else’s.
+8. For my own Claude and ChatGPT plans I can see what my work in Runhall would cost through the API, its tokens by model and by day or hour, and what is left of the limits where the provider says so. Nobody else sees it, and it counts in no budget.
 
 ## MODEL-3 Use a personal client
 
@@ -43,7 +44,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#model)
 As a member, I want to use an eligible personal subscription for private work with a company agent on my paired device.
 
 1. Before starting, I can see the workspace, device, model, payer and audience. A supported personal sign-in stays on my device. I can disconnect that device independently.
-2. Only my own eligible requests or expressly authorized personal schedules can use my plan. A teammate’s reply, workspace webhook or shared automation never uses it. No personal provider credentials reach the workspace server.
+2. Only my own eligible requests or expressly authorized personal schedules can use my plan. Tasks that my agent hands to other agents, threads that it starts and drafts of skills for such a request stay on the same device and plan. A teammate’s reply, workspace webhook or shared automation never uses it. No personal provider credentials reach the workspace server.
 3. If the device disconnects or reaches a limit, shared jobs continue independently. The personal job waits for the device and goes on by itself. After a limit, a lost sign-in or paid extra usage it pauses, says why and goes on only when I say so. Using workspace credits requires an explicit choice and reconciliation of any previous side effects.
 4. Personal subscription runs require Only me from creation through termination. Other members cannot discover, watch, join, answer or take over. A local harness connection alone grants no subscription rights.
 5. Where eligible, I can select [Claude Code](../research/t3-claude.md) or [Codex](../research/t3-codex.md) on my paired Mac and stay in Runhall chat. Claude handles its own sign-in. For Codex, I can authorize ChatGPT plan usage separately from signing in to Runhall. If the effective account or billing method is uncertain or changes, tell me before starting or resuming paid work.
@@ -77,7 +78,7 @@ As a member, I want to connect a computer to one workspace so I can run agents o
 
 1. My computer shows a link and a short code. I sign in, choose the workspace, enter the code and allow the computer that the page names. The code only confirms the computer and is never in the link. After ten minutes, after use and after five wrong tries, the link and the code connect nothing.
 2. Only I see my devices. Show availability, eligible providers, access and billing for each one. Connecting alone imports no files, credentials or other workspace data. Connect the same device separately in each workspace.
-3. I can disconnect just that device from that workspace. It stops accepting work, and its runner removes itself, at the latest when the computer is on again. The same happens when I leave the workspace. Other devices and shared workers continue independently.
+3. I can disconnect just that device from that workspace. It stops accepting work, and its runner removes itself, at the latest when the computer is on again. The files of my threads stay, and the question before it says where. The same happens when I leave the workspace. Other devices and shared workers continue independently.
 
 ## MODEL-7 Choose where an agent runs
 
