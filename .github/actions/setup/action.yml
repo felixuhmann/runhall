@@ -12,3 +12,6 @@ runs:
       shell: bash
     - run: pnpm run db:generate
       shell: bash
+    # The sandbox of Codex needs it. Ubuntu switches it off for programs without a profile.
+    - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      shell: bash

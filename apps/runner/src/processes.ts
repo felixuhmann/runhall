@@ -1,6 +1,7 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Host } from "./host.ts";
 
-export interface Process {
+interface Process {
   pid: number;
   parent: number;
   group: number;
@@ -26,7 +27,7 @@ async function all({ run }: Host): Promise<Array<Process>> {
 }
 
 /** A process with everything that it and those below it started. */
-export async function treeOf(host: Host, root: number): Promise<Array<Process>> {
+async function treeOf(host: Host, root: number): Promise<Array<Process>> {
   const now = await all(host);
   const found = now.filter(({ pid }) => pid === root);
   for (const { pid } of found) {
@@ -39,7 +40,7 @@ export async function treeOf(host: Host, root: number): Promise<Array<Process>> 
  * Ends those of `noted` that are still there, each with its group. The first one goes first. A group
  * can outlive the command that led it, and until then no other process gets its number.
  */
-export async function endAll(host: Host, noted: Array<Process>): Promise<void> {
+async function endAll(host: Host, noted: Array<Process>): Promise<void> {
   const list = await all(host);
   const now = new Map(list.map((it) => [it.pid, it]));
   const groups = new Set(list.map(({ group }) => group));
@@ -54,4 +55,29 @@ export async function endAll(host: Host, noted: Array<Process>): Promise<void> {
       }
     }
   }
+}
+
+/**
+ * What the commands below `root` started. One that has ended is no longer the parent of what it left
+ * behind, so this has to look while they run.
+ */
+export function startedBy(host: Host, root: () => number | undefined) {
+  const started = new Map<number, Process>();
+  const note = async () => {
+    const pid = root();
+    for (const it of pid ? await treeOf(host, pid) : []) {
+      started.set(it.pid, it);
+    }
+  };
+  return {
+    note,
+    /** Looks often at first, because most commands are short. */
+    follow: async (isOver: () => boolean) => {
+      for (let wait = 25; !isOver(); wait *= 1.5) {
+        await note();
+        await sleep(Math.min(wait, 2000), undefined, { ref: false });
+      }
+    },
+    end: () => endAll(host, [...started.values()]),
+  };
 }

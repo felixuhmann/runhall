@@ -5,7 +5,14 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { DEVICE_MESSAGE_LIMIT, endpoints, RUNNER_VERSION_HEADER, toDevice } from "@company/shared";
-import type { FromDevice, PickedModel, ThreadModel, ToDevice, TurnPart } from "@company/shared";
+import type {
+  FromDevice,
+  PickedModel,
+  PlanLimits,
+  ThreadModel,
+  ToDevice,
+  TurnPart,
+} from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
@@ -101,6 +108,7 @@ export async function computer(origin: string) {
     programs: [],
     env: {},
     hasDesktop: false,
+    chatGpt: { auth: "", api: "" },
     run: (command, args) => {
       told.push([command, ...args].join(" "));
       return Promise.resolve("");
@@ -236,7 +244,7 @@ export async function bareDevice(
     await next("ping");
     send({ type: "resume", turns });
     /** Says which models the computer has from now on. */
-    const offer = (offered: Array<string>) => {
+    const offer = (offered: Array<string>, limits: PlanLimits | null = null) => {
       const models = offered.map((name) => ({ name, title: name, contextWindow: null }));
       const harnesses = offered.length
         ? [
@@ -245,6 +253,7 @@ export async function bareDevice(
               harness: "scripted" as const,
               pays: "plan" as const,
               plan: null,
+              limits,
               models,
             },
           ]
@@ -404,15 +413,22 @@ export async function startDeviceProcess(
   };
   let runner = await start();
   cleanups.push(() => runner.kill());
-  /** Kills the runner, which loses its turns, and starts it again. */
-  const restart = async () => {
+  /** Kills the runner, which loses its turns. */
+  const away = async () => {
     await runner.kill();
     await untilOnline(who, workspaceId, it.requestId, false);
+  };
+  const back = async () => {
     runner = await start();
   };
   return {
     ...it,
-    restart,
+    away,
+    back,
+    restart: async () => {
+      await away();
+      await back();
+    },
     /** Like a lid that closes, until `wake`. */
     freeze: () => runner.signal("SIGSTOP"),
     wake: () => runner.signal("SIGCONT"),
