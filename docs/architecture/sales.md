@@ -368,7 +368,7 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - Merging is no news for followers.
 - An export has what the table shows, in its order, with all own fields. The description of a deal and its contacts beyond the main one are not in the table, so they are not in the file.
 - A cell that a spreadsheet would run gets a tab before it, and the import takes it away again. German speakers get semicolons and a comma in numbers, because their spreadsheet expects them.
-- An import of 5,000 rows holds the workspace for 2.4 seconds, and undoing it for 0.6. Reading the file comes before. The lists draw 100 rows at a time and the pickers 50 names.
+- An import of 5,000 rows holds the workspace for 2.4 seconds, and undoing it for 0.6. At its end it tells PostgreSQL how much there is now, because plans for the few rows from before made undoing it at once take over 20 seconds. Reading the file comes before. The lists draw 100 rows at a time and the pickers 50 names.
 
 ### Risks
 

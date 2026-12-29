@@ -182,6 +182,8 @@ export function salesImportRecords(tx: Transaction, workspaceId: string) {
       >,
       subjects: Array<Subject>,
     ) => {
+      // PostgreSQL does not know yet how much this adds. It would compare every contact with every company.
+      await tx.$executeRaw`SET LOCAL enable_nestloop = off`;
       const byKind = Map.groupBy(subjects, ({ kind }) => kind);
       const of = (kind: Kind) =>
         json(
@@ -308,6 +310,7 @@ export function salesImportRecords(tx: Transaction, workspaceId: string) {
       await tx.$executeRaw`
         INSERT INTO "sales_import_record" ("workspace_id", "import_id", "company_id", "contact_id", "deal_id", "is_new", "filled")
         SELECT ${workspaceId}::uuid, ${id}::uuid, "companyId", "contactId", "dealId", "isNew", "filled" FROM ${rows}`;
+      await tx.$executeRaw`SELECT count_sales()`;
     },
   };
 }

@@ -126,11 +126,20 @@ CREATE FUNCTION purge_sales_imports() RETURNS void LANGUAGE sql SECURITY DEFINER
     DELETE FROM public."sales_import" WHERE created_at <= now() - interval '30 days';
   END;
 
+-- Tells PostgreSQL how much there is after an import. It would find out by itself within a minute, and
+-- until then plan for few rows and take seconds to add one contact.
+CREATE FUNCTION count_sales() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+  BEGIN
+    ANALYZE public."company", public."contact", public."contact_email", public."deal",
+      public."sales_field_value", public."sales_import_record", public."work_event";
+  END
+$$;
+
 -- The records of an import that somebody changed since, which undoing it leaves alone. One that it
 -- made also counts when something was added to it. It sees what the acting person cannot, such as a
 -- link to a page that is hidden from them.
 CREATE FUNCTION changed_since_import(one uuid) RETURNS TABLE (id uuid)
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' SET enable_nestloop = off AS $$
   WITH record AS MATERIALIZED (
     SELECT r.*, i.created_at AS since
     FROM public."sales_import" i
@@ -183,8 +192,10 @@ $$;
 
 -- Brings back what was before an import, except for what somebody changed since, whose records are
 -- left. All that it added to was empty. Needs the workspace alone.
+-- Where PostgreSQL expects few rows, it would compare every record with every other one, which takes
+-- longer than a request may.
 CREATE FUNCTION undo_sales_import(one uuid) RETURNS void
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET enable_nestloop = off AS $$
   DECLARE
     held uuid := public.scope_workspace();
     undone uuid[];
@@ -201,11 +212,11 @@ CREATE FUNCTION undo_sales_import(one uuid) RETURNS void
     DELETE FROM public."work_event" e USING public."sales_import_record" r
       WHERE r.id = ANY(undone) AND NOT r.is_new AND e.workspace_id = held AND r.workspace_id = held
         AND e.kind = 'imported' AND e.detail->>'importId' = one::text
-        AND (e.company_id = r.company_id OR e.contact_id = r.contact_id OR e.deal_id = r.deal_id);
+        AND coalesce(e.company_id, e.contact_id, e.deal_id) = coalesce(r.company_id, r.contact_id, r.deal_id);
     DELETE FROM public."sales_field_value" v USING public."sales_import_record" r
       WHERE r.id = ANY(undone) AND v.workspace_id = held AND r.workspace_id = held
         AND r.filled->'fieldIds' ? v.field_id::text
-        AND (v.company_id = r.company_id OR v.contact_id = r.contact_id OR v.deal_id = r.deal_id);
+        AND coalesce(v.company_id, v.contact_id, v.deal_id) = coalesce(r.company_id, r.contact_id, r.deal_id);
     DELETE FROM public."company_label" l USING public."sales_import_record" r
       WHERE r.id = ANY(undone) AND l.workspace_id = held AND r.workspace_id = held
         AND l.company_id = r.company_id AND r.filled->'labelIds' ? l.label_id::text;
@@ -382,9 +393,9 @@ CREATE FUNCTION merge_contacts(stays uuid, other uuid, taken uuid[], first_addre
     INSERT INTO public."former_customer" (workspace_id, id, contact_id) VALUES (held, other, stays);
   END
 $$;
-REVOKE EXECUTE ON FUNCTION purge_sales_imports(), changed_since_import(uuid), undo_sales_import(uuid),
+REVOKE EXECUTE ON FUNCTION purge_sales_imports(), count_sales(), changed_since_import(uuid), undo_sales_import(uuid),
   merge_companies(uuid, uuid, uuid[], text), merge_contacts(uuid, uuid, uuid[], text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION purge_sales_imports(), changed_since_import(uuid), undo_sales_import(uuid),
+GRANT EXECUTE ON FUNCTION purge_sales_imports(), count_sales(), changed_since_import(uuid), undo_sales_import(uuid),
   merge_companies(uuid, uuid, uuid[], text), merge_contacts(uuid, uuid, uuid[], text) TO company_app;
 
 -- The words of a comment go with it when its company is merged into another one.
@@ -392,8 +403,8 @@ DROP TRIGGER index_sales_activity ON "sales_activity";
 CREATE TRIGGER index_sales_activity AFTER INSERT OR UPDATE OF "body", "company_id" ON "sales_activity"
   FOR EACH ROW EXECUTE FUNCTION index_sales_activity();
 
--- An import writes thousands at once, so what is new is read once for each statement and not for each
--- row. So are addresses that go, because they go with their contacts.
+-- An import writes thousands at once, so what is new or changed is read once for each statement and not
+-- for each row. So are addresses that go, because they go with their contacts.
 CREATE FUNCTION index_new_customers() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   CASE TG_TABLE_NAME
@@ -403,25 +414,56 @@ BEGIN
   END CASE;
   RETURN NULL;
 END $$;
+CREATE FUNCTION index_changed_customers() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  CASE TG_TABLE_NAME
+    WHEN 'company' THEN
+      PERFORM public.index_companies(n.workspace_id, array_agg(n.id))
+        FROM changed n JOIN before o ON o.workspace_id = n.workspace_id AND o.id = n.id
+        WHERE (n.name, n.domain, n.about) IS DISTINCT FROM (o.name, o.domain, o.about) GROUP BY n.workspace_id;
+      PERFORM public.index_contacts(c.workspace_id, array_agg(c.id))
+        FROM changed n JOIN before o ON o.workspace_id = n.workspace_id AND o.id = n.id
+        JOIN public."contact" c ON c.workspace_id = n.workspace_id AND c.company_id = n.id
+        WHERE n.name <> o.name GROUP BY c.workspace_id;
+      PERFORM public.index_deals(d.workspace_id, array_agg(d.id))
+        FROM changed n JOIN before o ON o.workspace_id = n.workspace_id AND o.id = n.id
+        JOIN public."deal" d ON d.workspace_id = n.workspace_id AND d.company_id = n.id
+        WHERE n.name <> o.name GROUP BY d.workspace_id;
+    WHEN 'contact' THEN
+      PERFORM public.index_contacts(n.workspace_id, array_agg(n.id))
+        FROM changed n JOIN before o ON o.workspace_id = n.workspace_id AND o.id = n.id
+        WHERE (n.name, n.role, n.company_id, n.phone, n.link)
+          IS DISTINCT FROM (o.name, o.role, o.company_id, o.phone, o.link) GROUP BY n.workspace_id;
+    ELSE
+      PERFORM public.index_deals(n.workspace_id, array_agg(n.id))
+        FROM changed n JOIN before o ON o.workspace_id = n.workspace_id AND o.id = n.id
+        WHERE (n.name, n.description, n.company_id) IS DISTINCT FROM (o.name, o.description, o.company_id)
+        GROUP BY n.workspace_id;
+  END CASE;
+  RETURN NULL;
+END $$;
 CREATE FUNCTION index_contact_emails() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM public.index_contacts(c.workspace_id, array_agg(DISTINCT c.contact_id)) FROM changed c GROUP BY c.workspace_id;
   RETURN NULL;
 END $$;
-REVOKE EXECUTE ON FUNCTION index_new_customers(), index_contact_emails() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION index_new_customers(), index_changed_customers(), index_contact_emails() FROM PUBLIC;
 DROP TRIGGER index_company ON "company";
-CREATE TRIGGER index_company AFTER UPDATE OF "name", "domain", "about" ON "company"
-  FOR EACH ROW EXECUTE FUNCTION index_company();
+DROP FUNCTION index_company();
+CREATE TRIGGER index_changed_companies AFTER UPDATE ON "company"
+  REFERENCING OLD TABLE AS before NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION index_changed_customers();
 CREATE TRIGGER index_new_companies AFTER INSERT ON "company"
   REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION index_new_customers();
 DROP TRIGGER index_contact ON "contact";
-CREATE TRIGGER index_contact AFTER UPDATE OF "name", "role", "company_id", "phone", "link" ON "contact"
-  FOR EACH ROW EXECUTE FUNCTION index_contact();
+DROP FUNCTION index_contact();
+CREATE TRIGGER index_changed_contacts AFTER UPDATE ON "contact"
+  REFERENCING OLD TABLE AS before NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION index_changed_customers();
 CREATE TRIGGER index_new_contacts AFTER INSERT ON "contact"
   REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION index_new_customers();
 DROP TRIGGER index_deal ON "deal";
-CREATE TRIGGER index_deal AFTER UPDATE OF "name", "description", "company_id" ON "deal"
-  FOR EACH ROW EXECUTE FUNCTION index_deal();
+DROP FUNCTION index_deal();
+CREATE TRIGGER index_changed_deals AFTER UPDATE ON "deal"
+  REFERENCING OLD TABLE AS before NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION index_changed_customers();
 CREATE TRIGGER index_new_deals AFTER INSERT ON "deal"
   REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION index_new_customers();
 DROP TRIGGER index_contact_email ON "contact_email";

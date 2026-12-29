@@ -489,6 +489,14 @@ describe("who and what", () => {
 });
 
 it("imports 5,000 rows without holding up the others for long", async () => {
+  // As right after an import, when PostgreSQL still plans for the few rows that it saw before.
+  await bringIn(await team(), "contact", csv(clients()));
+  await unrestricted(async (tx) => {
+    for (const table of [...TABLES, "sales_import", "sales_import_record"]) {
+      await tx.$executeRawUnsafe(`ALTER TABLE "${table}" SET (autovacuum_enabled = off)`);
+    }
+    await tx.$executeRaw`ANALYZE`;
+  });
   const workspaceId = await team();
   const many = csv([
     HEADER,
@@ -518,10 +526,20 @@ it("imports 5,000 rows without holding up the others for long", async () => {
     return Math.round(longest);
   };
   const importing = await measured(() => ana.ask(endpoints.importSales, { workspaceId }, request));
+  // The same people once more, who get a phone number.
+  const columns = request.columns.map((to) => (to === "role" ? "phone" : to));
+  const phones = many.replaceAll("Practice manager", "+43 1 234567");
+  const again = await preview(workspaceId, "contact", phones, { columns });
+  expect(again.seen).toMatchObject({ newCount: 0, filledCount: 5000 });
+  const id = randomUUID();
+  const filling = await measured(() =>
+    ana.ask(endpoints.importSales, { workspaceId }, { ...again.input, columns, id }),
+  );
+  const emptying = await measured(() => undo(workspaceId, id));
   const undoing = await measured(() => undo(workspaceId, request.id));
   process.stdout.write(
-    `Others waited ${importing} ms for the import and ${undoing} ms for undoing it.\n`,
+    `Others waited ${importing} ms for the import and ${undoing} ms for undoing it, and ${filling} and ${emptying} ms when all were known.\n`,
   );
   await expect(listCompanies(workspaceId)).resolves.toEqual([]);
-  expect(Math.max(importing, undoing)).toBeLessThan(30_000);
+  expect(Math.max(importing, filling, emptying, undoing)).toBeLessThan(15_000);
 });
