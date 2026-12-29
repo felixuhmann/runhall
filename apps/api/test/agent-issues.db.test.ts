@@ -857,6 +857,7 @@ describe.concurrent("tools for issues", () => {
         { name: "Due", value: "No day" },
         { name: "Labels", value: "Bug" },
         { name: "Project", value: "No project" },
+        { name: "Deal", value: "No deal" },
         { name: "Customer", value: "No customer" },
       ],
     });

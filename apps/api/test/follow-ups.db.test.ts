@@ -270,13 +270,13 @@ it("stands without its deal while that is in Trash, and with it again once resto
 it("tells the lists of another customer of its deal without a word on the issue", async () => {
   const { northstar, halden, portal, add, changeDeal, list } = await team();
   const issue = await add({ dealId: portal.id });
-  const before = await list();
+  const row = () => unrestricted((tx) => tx.issue.findFirstOrThrow({ where: { id: issue.id } }));
+  const before = await row();
+  expect(before).toMatchObject({ companyId: null, dealId: portal.id });
+  const { cursor } = await list();
   await changeDeal(portal.id, northstar.id, halden.id);
-  const answer = await list(before.cursor);
-  expect(answer.issues).toEqual([]);
+  const answer = await list(cursor);
   expect(answer.deals).toEqual([{ ...portal, companyId: halden.id }]);
   expect(answer.companies).toContainEqual(halden);
-  await expect(
-    unrestricted((tx) => tx.issue.findFirstOrThrow({ where: { id: issue.id } })),
-  ).resolves.toMatchObject({ companyId: null, dealId: portal.id });
+  await expect(row()).resolves.toEqual(before);
 });

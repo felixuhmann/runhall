@@ -18,7 +18,7 @@ const migrations = readdirSync(folder)
 const [forma, mira, view, project, objective, northstar] = Array.from({ length: 6 }, () =>
   randomUUID(),
 );
-/** As a view was stored before a filter could ask for a customer. */
+/** As a view was stored before a filter could ask for a customer or a deal. */
 const settings = {
   view: "active",
   status: ["todo"],
@@ -52,14 +52,15 @@ const before = `
 
 beforeAll(async () => {
   await runSql(databaseUrl("postgres"), `CREATE DATABASE "${name}"`);
-  const earlier = migrations.slice(0, migrations.indexOf(MIGRATION));
-  await runSql(url, ...earlier.map(sqlOf), before, sqlOf(MIGRATION));
+  const at = migrations.indexOf(MIGRATION);
+  const [earlier, others] = [migrations.slice(0, at), migrations.slice(at)];
+  await runSql(url, ...earlier.map(sqlOf), before, ...others.map(sqlOf));
 });
 afterAll(() => dropDatabase(url));
 
-it("keeps what a saved view asks for, and lets it ask for a customer", async () => {
+it("keeps what a saved view asks for, and lets it ask for a customer and a deal", async () => {
   const [stored] = await runSql(url, `SELECT "settings", "revision" FROM "saved_view"`);
-  expect(stored).toEqual({ settings: { ...settings, customer: [] }, revision: 3 });
+  expect(stored).toEqual({ settings: { ...settings, customer: [], deal: [] }, revision: 3 });
   expect(viewSettings.parse(stored.settings)).toEqual(stored.settings);
 });
 
