@@ -8,6 +8,7 @@ import { fieldsOf } from "./sales-field-records.ts";
 import {
   customerNames,
   historyOf,
+  idNow,
   lastContactAmong,
   purgeExpired,
   releaseOwned,
@@ -78,13 +79,22 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
     /** Also returns one in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`c."id" = ${id}::uuid`))[0],
 
+    /** As `find`, and also with the ID of one that was merged into it. */
+    now: async (id: string) =>
+      (await rows(Prisma.sql`c."id" = ${idNow(workspaceId, "company", id)}`))[0],
+
     /**
-     * Whoever has the domain, also in Trash. One that is about to be purged goes here, so that nobody
-     * is told about it. Needs the workspace alone.
+     * Whoever has the domain or had it before a merge, also in Trash. One that is about to be purged
+     * goes here, so that nobody is told about it. Needs the workspace alone.
      */
     withDomain: async (domain: string) => {
       await purgeExpired(tx, workspaceId);
-      return (await rows(Prisma.sql`c."domain" = ${domain}`))[0];
+      return (
+        await rows(Prisma.sql`(c."domain" = ${domain} OR c."id" = (
+          SELECT "company_id" FROM "former_customer"
+          WHERE "workspace_id" = ${workspaceId}::uuid AND "domain" = ${domain}
+        ))`)
+      )[0];
     },
 
     /** The last one first. */

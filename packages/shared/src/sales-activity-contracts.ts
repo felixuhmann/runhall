@@ -125,6 +125,8 @@ const days = { from: day.nullable(), to: day.nullable() };
 const amounts = { from: z.int().nullable(), to: z.int().nullable() };
 export const dealActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
+  /** Made or filled from this file. */
+  line.extend({ kind: z.literal("imported"), file: z.string() }),
   line.extend({ kind: z.literal("name"), from: z.string(), to: z.string() }),
   /** Without the text, which can be long. */
   line.extend({ kind: z.literal("description") }),

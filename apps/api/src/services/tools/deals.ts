@@ -399,6 +399,8 @@ export function inWords(change: DealChange, currency: Currency): Field {
       return { name: "Description", value: "changed" };
     case "created":
       return { name: "Deal", value: "created" };
+    case "imported":
+      return { name: "Deal", value: `imported from ${change.file}` };
     case "trashed":
       return { name: "Deal", value: "moved to Trash" };
     case "restored":

@@ -21,7 +21,21 @@ export const ended = (sentence: string) => (/[.!?…]$/u.test(sentence) ? senten
 /** Says that nothing has this name, and which names there are. */
 export function noneCalled(
   given: string,
-  [one, many]: ["member" | "person" | "agent" | "label" | "stage" | "field" | "choice", string],
+  [one, many]: [
+    (
+      | "member"
+      | "person"
+      | "agent"
+      | "label"
+      | "stage"
+      | "field"
+      | "choice"
+      | "file"
+      | "column"
+      | "property"
+    ),
+    string,
+  ],
   names: Array<string>,
 ): string {
   const first = names.length > NAMES ? `The first ${NAMES} ${many} are` : `The ${many} are`;

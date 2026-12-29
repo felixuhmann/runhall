@@ -18,10 +18,14 @@ export const plain = [
   z.object({ kind: z.literal("owner"), detail: actor }),
   z.object({ kind: z.literal("owner_left"), detail: z.object({ userId: uuid }) }),
   z.object({ kind: z.literal("field"), detail: fieldChange }),
+  /** `importId` tells which import to undo. */
+  z.object({ kind: z.literal("imported"), detail: z.object({ importId: uuid, file: z.string() }) }),
   z.object({ kind: z.enum(["created", "trashed", "restored"]), detail: z.object({}) }),
 ] as const;
 const plainEvent = z.discriminatedUnion("kind", plain);
 type PlainEvent = z.infer<typeof plainEvent>;
+/** Of the two names, the one that is gone. */
+const merged = z.object({ kind: z.literal("merged"), detail: z.object({ name: z.string() }) });
 /** What happened, without who did it and when. */
 export type Unsigned<Line> = Line extends unknown ? Omit<Line, "by" | "at" | "thread"> : never;
 type PlainChange = Extract<Unsigned<CompanyActivity>, { kind: PlainEvent["kind"] }>;
@@ -36,6 +40,7 @@ export const companyEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("relationship"), detail: change(relationship) }),
   z.object({ kind: z.literal("mainContact"), detail: change(uuid.nullable()) }),
   z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
+  merged,
 ]);
 export type CompanyEvent = z.infer<typeof companyEvent>;
 export const contactEvent = z.discriminatedUnion("kind", [
@@ -43,6 +48,7 @@ export const contactEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["role", "phone", "link", "email"]), detail: text }),
   z.object({ kind: z.literal("company"), detail: change(uuid.nullable()) }),
   z.object({ kind: z.literal("doNotContact"), detail: change(z.boolean()) }),
+  merged,
 ]);
 export type ContactEvent = z.infer<typeof contactEvent>;
 
@@ -82,6 +88,8 @@ export function toPlain({ kind, detail }: PlainEvent, names: Names): PlainChange
       return { kind, ...detail };
     case "field":
       return { kind, ...detail };
+    case "imported":
+      return { kind, file: detail.file };
     default:
       return { kind };
   }
@@ -105,6 +113,8 @@ export function toCompanyActivity(
       return { kind: event.kind, ...signed, ...event.detail };
     case "label":
       return { kind: event.kind, ...signed, ...event.detail };
+    case "merged":
+      return { kind: event.kind, ...signed, ...event.detail };
     case "website":
     case "about":
       return { kind: event.kind, ...signed, ...event.detail };
@@ -127,6 +137,8 @@ export function toContactActivity(
         from: customer(event.detail.from),
         to: customer(event.detail.to),
       };
+    case "merged":
+      return { kind: event.kind, ...signed, ...event.detail };
     case "doNotContact":
       return { kind: event.kind, ...signed, ...event.detail };
     case "role":

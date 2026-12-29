@@ -28,6 +28,8 @@ import { salesActivityRecords } from "./sales-activity-records.ts";
 import { salesSearchRecords } from "./sales-search-records.ts";
 import { searchRecords } from "./search-records.ts";
 import { salesFieldRecords } from "./sales-field-records.ts";
+import { salesImportRecords } from "./sales-import-records.ts";
+import { salesMergeRecords } from "./sales-merge-records.ts";
 import { stageRecords } from "./stage-records.ts";
 import { taskRecords } from "./task-records.ts";
 import { threadReader } from "./thread-reader.ts";
@@ -108,6 +110,8 @@ export function workspaceRecords(
     stages: stageRecords(tx, workspaceId),
     fields: salesFieldRecords(tx, workspaceId),
     salesActivity: salesActivityRecords(tx, workspaceId),
+    imports: salesImportRecords(tx, workspaceId),
+    merges: salesMergeRecords(tx, workspaceId),
     salesSearch: salesSearchRecords(tx, workspaceId),
     comments: commentRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),

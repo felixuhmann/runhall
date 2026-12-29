@@ -106,6 +106,12 @@ export const readCustomerTool = {
 export const changedCustomer = z.object({ text: z.string(), customer: salesRef });
 export type ChangedCustomer = z.infer<typeof changedCustomer>;
 export const madeLabel = z.object({ text: z.string(), label: z.object({ id: z.string() }) });
+export const importedSales = z.object({
+  did: z.enum(["imported", "undone"]),
+  text: z.string(),
+  importId: z.string(),
+});
+export type ImportedSales = z.infer<typeof importedSales>;
 export const savedSettings = z.object({ text: z.string() });
 export const movedItem = z.object({ text: z.string(), item: trashItem });
 export type MovedItem = z.infer<typeof movedItem>;
@@ -162,6 +168,7 @@ const didToCustomer = {
   change_deal: "changed",
   close_deal: "changed",
   log_activity: "logged",
+  merge_customers: "merged",
 } as const;
 const didWithTrash = { move_to_trash: "trashed", restore: "restored" } as const;
 
@@ -182,6 +189,14 @@ export function customerChange(tool: string, output: unknown): Change | null {
       kind: "salesSettings",
       text: saved?.text ?? String(output),
       isDone: saved !== undefined,
+    };
+  }
+  if (tool === "import_customers") {
+    const { data } = importedSales.safeParse(output);
+    const [said = ""] = String(output).split("\n");
+    return {
+      kind: "salesImport",
+      ...(data ?? { did: "imported", text: said, importId: null }),
     };
   }
   if (tool === "create_label") {

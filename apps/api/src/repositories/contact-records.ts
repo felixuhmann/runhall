@@ -8,6 +8,7 @@ import { fieldsOf } from "./sales-field-records.ts";
 import {
   customerNames,
   historyOf,
+  idNow,
   lastContactAmong,
   purgeExpired,
   releaseOwned,
@@ -52,6 +53,10 @@ export function contactRecords(tx: Transaction, workspaceId: string) {
 
     /** Also returns one in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`k."id" = ${id}::uuid`))[0],
+
+    /** As `find`, and also with the ID of one that was merged into it. */
+    now: async (id: string) =>
+      (await rows(Prisma.sql`k."id" = ${idNow(workspaceId, "contact", id)}`))[0],
 
     /** Of a company that is not in Trash, by name. */
     ofCompany: (companyId: string) =>

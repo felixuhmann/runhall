@@ -136,6 +136,7 @@ model Workspace {
   stages      DealStage[]
   deals       Deal[]
   fields      SalesField[]
+  imports     SalesImport[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -232,6 +233,7 @@ model Actor {
   workEvents   WorkEvent[]
   comments     IssueComment[]
   logged       SalesActivity[]
+  imported     SalesImport[]
   updates      WorkUpdate[]
 
   @@id([workspaceId, id])
@@ -1947,12 +1949,12 @@ model Company {
   /// How many comments and events were news. Each keeps its number, so nobody misses one that waited.
   news          Int          @default(0)
 
-  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration makes this key deferrable.
-  owner       Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owner       Actor?              @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `mainContactId` to null.
-  mainContact Contact?          @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, companyId, id], onDelete: NoAction, onUpdate: NoAction)
-  contacts    Contact[]         @relation("works at")
+  mainContact Contact?            @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  contacts    Contact[]           @relation("works at")
   labels      CompanyLabel[]
   links       SalesLink[]
   events      WorkEvent[]
@@ -1964,6 +1966,8 @@ model Company {
   fields      SalesFieldValue[]
   threads     Conversation[]
   passages    Passage[]
+  imports     SalesImportRecord[]
+  former      FormerCustomer[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, domain])
@@ -2000,6 +2004,8 @@ model Contact {
   activity  SalesActivityContact[]
   fields    SalesFieldValue[]
   passages  Passage[]
+  imports   SalesImportRecord[]
+  former    FormerCustomer[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, companyId, id])
@@ -2127,13 +2133,13 @@ model Deal {
   /// As that of a company.
   news               Int         @default(0)
 
-  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  company     Company           @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  company     Company             @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration makes this key deferrable, as that of the owner.
-  stage       DealStage         @relation(fields: [workspaceId, stageId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  owner       Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  stage       DealStage           @relation(fields: [workspaceId, stageId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owner       Actor?              @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `sentById` to null.
-  sentBy      Contact?          @relation(fields: [workspaceId, sentById], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  sentBy      Contact?            @relation(fields: [workspaceId, sentById], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `mainContactId` to null.
   mainContact DealContact?      @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `projectId` to null.
@@ -2151,6 +2157,7 @@ model Deal {
   followUps   Issue[]
   threads     Conversation[]
   passages    Passage[]
+  imports     SalesImportRecord[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, renewsId])
@@ -2384,4 +2391,83 @@ model SalesFollower {
   @@unique([workspaceId, dealId, userId])
   @@index([workspaceId, userId])
   @@map("sales_follower")
+}
+
+/// What someone brought in from a CSV file. It can be undone for 30 days, and then it is deleted.
+model SalesImport {
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  /// Chosen by whoever imports, so that repeating the request finds it.
+  id           String    @db.Uuid
+  /// What each row of the file was.
+  kind         SalesKind
+  /// The name of the file.
+  file         String
+  actorId      String    @map("actor_id") @db.Uuid
+  /// How many of the kind were new, how many rows had one that was there, and how many were left out.
+  newCount     Int       @map("new_count")
+  knownCount   Int       @map("known_count")
+  leftOutCount Int       @map("left_out_count")
+  /// How many companies the contacts or deals brought along.
+  companyCount Int       @map("company_count")
+  /// The fields that it made.
+  fieldIds     String[]  @map("field_ids") @db.Uuid
+  /// After its last event, so that every later one is a change since.
+  createdAt    DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  undoneAt     DateTime? @map("undone_at") @db.Timestamptz(3)
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration makes this key deferrable.
+  actor     Actor               @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  records   SalesImportRecord[]
+
+  @@id([workspaceId, id])
+  @@map("sales_import")
+}
+
+/// What an import made or added to. Undoing deletes the rows of what it takes back, so that those of
+/// what somebody changed since are left.
+model SalesImportRecord {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  id          String  @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  importId    String  @map("import_id") @db.Uuid
+  companyId   String? @map("company_id") @db.Uuid
+  contactId   String? @map("contact_id") @db.Uuid
+  dealId      String? @map("deal_id") @db.Uuid
+  isNew       Boolean @map("is_new")
+  /// What it added to one that was there, as `Filled` in the domain. All of it was empty before.
+  filled      Json
+
+  import  SalesImport @relation(fields: [workspaceId, importId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  company Company?    @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact Contact?    @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal    Deal?       @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, importId, companyId])
+  @@unique([workspaceId, importId, contactId])
+  @@unique([workspaceId, importId, dealId])
+  @@index([workspaceId, companyId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, dealId])
+  @@map("sales_import_record")
+}
+
+/// A company or a contact that was merged into another one. Its ID leads there.
+model FormerCustomer {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  id          String  @db.Uuid
+  /// One of the two is set: the one that stayed.
+  companyId   String? @map("company_id") @db.Uuid
+  contactId   String? @map("contact_id") @db.Uuid
+  /// That of a company, so that its addresses and websites find the one that stayed.
+  domain      String?
+
+  company Company? @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact Contact? @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, domain])
+  @@index([workspaceId, companyId])
+  @@index([workspaceId, contactId])
+  @@map("former_customer")
 }

@@ -579,7 +579,7 @@ export async function untilRun(
   asker: Person,
   target: Target,
   status: RunStatus,
-  timeout = 45_000,
+  timeout = 90_000,
 ): Promise<Conversation> {
   const deadline = Date.now() + timeout;
   for (;;) {

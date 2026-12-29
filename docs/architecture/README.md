@@ -253,7 +253,7 @@ flowchart LR
 
 ## Customers
 
-The founder approved [customers and sales](sales.md) on 28 December 2026. Of its ten steps these are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals) with their [follow-ups](README.md#follow-ups), [fields of your own](README.md#fields-of-your-own), the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals, [won and lost deals with their renewals](README.md#won-lost-and-renewals), and [reports](README.md#reports). Everyone in the workspace and every agent sees and changes all of them.
+The founder approved [customers and sales](sales.md) on 28 December 2026. All of its ten steps are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals) with their [follow-ups](README.md#follow-ups), [fields of your own](README.md#fields-of-your-own), the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals, [won and lost deals with their renewals](README.md#won-lost-and-renewals), [import, export and merging](README.md#import-export-and-merging), and [reports](README.md#reports) with [saved views](README.md#saved-views) of deals. Everyone in the workspace and every agent sees and changes all of them.
 
 ```mermaid
 flowchart LR
@@ -463,6 +463,31 @@ flowchart LR
 **An agent works on a deal or a company as on an [issue](README.md#an-agent-works-on-an-issue).** When a person names it in something new, also in a call, a meeting or an email, it gets the whole text once. `agent-work.ts` has the part that both share: finding the threads, locking them, and starting or continuing one. `conversation.deal_id` and `company_id` name what a thread is about, with one thread for each of them and agent, and with a private agent one for each person. The page lists the threads below its properties for those who can open them, and the bar of the thread leads back. The thread is told to read the deal or the company first and to answer each message with one comment there, which is mostly a reply. `flag_result` does nothing there, and in Trash the thread is like any other. Changing a text starts nothing, and neither does what an agent writes. There is no agent as a property, because a deal has an owner and its work is in its issues.
 
 **A link is `<company:ID>`, `<contact:ID>` or `<deal:ID>`.** It shows the name as it is now, wherever [`<issue:12>`](README.md#issues) does, and pasting the address of such a page makes one. One in Trash or gone says so. Agents are told to write these too.
+
+## Import, export and merging
+
+```mermaid
+flowchart LR
+  F[CSV file] --> R[Rows and columns]
+  R -->|plan| V[Preview, writes nothing]
+  R -->|same plan, workspace alone| S[Companies, contacts, deals]
+  S --> N[(sales_import_record)]
+  N -->|undo within 30 days| S
+  S -->|rows on the screen| E[CSV file]
+  E --> F
+```
+
+**The preview and the import are one plan.** `domain/sales-import.ts` works out from the file, the columns and what is there which rows are new, known or left out, and why. The preview shows that plan. The import works it out again with the workspace to itself, so a contact that somebody added meanwhile is a known one. The card of an agent is asked again when its numbers are no longer right. The browser chooses the ID of the import, so a repeated request finds it done. `domain/import-columns.ts` guesses where a column goes from its name, in English and German and as HubSpot and Pipedrive write them.
+
+**Known ones get only what they lack.** A contact is known by any of its addresses, a company by its domain or else its name, and a deal by its name and company. So the same file twice changes nothing. Nobody gets news, and the activity of each record has one line that says it was imported.
+
+**Undo brings back what was there.** `sales_import_record` holds each record that came or got something, with what it got. What nobody changed or used since goes, or loses what it got. The rest stays, and the page of the import lists it. After 30 days the hourly job deletes the import with these notes. What it brought stays.
+
+**The browser writes the export** from the rows it shows, with the filter, the order and all own fields. The import reads it again. A cell that a spreadsheet would run as a formula gets a tab before it.
+
+**Merging moves everything to the one that stays.** `merge_companies` and `merge_contacts` in the database move contacts, deals, projects, issues, addresses, labels, own fields, links, activity, followers and threads in one transaction. Where both have a value and differ, someone chooses. `former_customer` keeps the ID and the domain of the other one. So old links lead to the one that stays, and its domain finds it. It cannot be undone.
+
+**Agents have two tools for this.** `import_customers` and `merge_customers` start on [Ask](README.md#questions-and-approvals). `import_customers` takes a file of the thread and looks before it imports, which needs no card. The card has the numbers, the columns and what is left out. It undoes an import too. Downloading an export stays with people.
 
 ## Search
 
