@@ -9,12 +9,14 @@ type Target = Pick<About, "kind" | "id">;
 export interface SalesNewsRow {
   about: About;
   position: number;
-  kind: "comment" | "owner";
+  kind: "comment" | "owner" | "won" | "lost";
   by: { name: string; face: string | null };
   at: Date;
-  /** Null when someone was made the owner. */
+  /** Null when nobody wrote something. */
   body: string | null;
   isMention: boolean;
+  /** Whether they got the project of a won deal to lead. */
+  leads: boolean;
 }
 
 const target = ({ kind, id }: Target) => (kind === "company" ? { companyId: id } : { dealId: id });
@@ -246,8 +248,9 @@ export function salesActivityRecords(tx: Transaction, workspaceId: string) {
 
     /**
      * What others did since this person saw each company and deal, for the `limit` ones with the newest
-     * news. The newest first. Whoever follows hears of comments. Becoming the owner and being named,
-     * also in a call, meeting or email, reach someone also after they stopped following.
+     * news. The newest first. Whoever follows hears of comments and of the end of a deal. Becoming the
+     * owner, getting its project to lead and being named, also in a call, meeting or email, reach
+     * someone also after they stopped following.
      */
     news: async (userId: string, limit: number) => {
       const rows = await tx.$queryRaw<Array<SalesNewsRow>>`
@@ -262,14 +265,16 @@ export function salesActivityRecords(tx: Transaction, workspaceId: string) {
             AND d."trashed_at" IS NULL AND d."news" > f."seen"
           CROSS JOIN LATERAL (
             SELECT a."position", 'comment' AS "kind", a."author_id" AS "by", a."created_at" AS "at", a."body",
-              f."user_id" = ANY(a."named") AS "isMention",
+              f."user_id" = ANY(a."named") AS "isMention", false AS "leads",
               f."user_id" = ANY(a."named") OR (f."following" AND a."kind" = 'comment') AS "isNews"
             FROM "sales_activity" a
             WHERE a."workspace_id" = f."workspace_id" AND (a."company_id" = c."id" OR a."deal_id" = d."id")
               AND a."position" > f."seen" AND a."body" IS NOT NULL
             UNION ALL
-            SELECT e."position", 'owner', e."actor_id", e."created_at", NULL, false,
-              e."detail"->>'to' = f."user_id"::text
+            SELECT e."position", e."kind", e."actor_id", e."created_at", NULL, false,
+              coalesce(e."detail"->>'leadId' = f."user_id"::text, false),
+              CASE WHEN e."kind" = 'owner' THEN e."detail"->>'to' = f."user_id"::text
+                ELSE f."following" OR coalesce(e."detail"->>'leadId' = f."user_id"::text, false) END
             FROM "work_event" e
             WHERE e."workspace_id" = f."workspace_id" AND (e."company_id" = c."id" OR e."deal_id" = d."id")
               AND e."position" > f."seen"
@@ -279,7 +284,7 @@ export function salesActivityRecords(tx: Transaction, workspaceId: string) {
         ), newest AS (
           SELECT "follower" FROM fresh GROUP BY "follower" ORDER BY max("at") DESC, "follower" LIMIT ${limit}
         )
-        SELECT n."about", n."position", n."kind", n."at", n."body", n."isMention",
+        SELECT n."about", n."position", n."kind", n."at", n."body", n."isMention", n."leads",
           json_build_object('name', coalesce(account."name", author."name"), 'face', author."face") AS "by"
         FROM fresh n
         JOIN newest ON newest."follower" = n."follower"

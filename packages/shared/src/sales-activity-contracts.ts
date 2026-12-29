@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { lostReason } from "./closing-contracts.ts";
 import {
   aboutSales,
   activityLine as line,
   customerName,
   day,
+  projectName,
   uuid as id,
   words,
   workPerson,
@@ -119,6 +121,7 @@ export const dealSourceName: Record<DealSource, string> = {
 const named = customerName.extend({ name: z.string().nullable() });
 const both = { from: named.nullable(), to: named.nullable() };
 const person = { from: workPerson.nullable(), to: workPerson.nullable() };
+const days = { from: day.nullable(), to: day.nullable() };
 const amounts = { from: z.int().nullable(), to: z.int().nullable() };
 export const dealActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
@@ -135,7 +138,37 @@ export const dealActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("owner_left"), who: workPerson }),
   line.extend({ kind: z.literal("once"), ...amounts }),
   line.extend({ kind: z.literal("monthly"), ...amounts }),
-  line.extend({ kind: z.literal("closesOn"), from: day.nullable(), to: day.nullable() }),
+  line.extend({ kind: z.literal("closesOn"), ...days }),
+  line.extend({ kind: z.literal("startsOn"), ...days }),
+  line.extend({ kind: z.literal("endsOn"), ...days }),
+  /** With what it was worth then and the name that the project had. */
+  line.extend({
+    kind: z.literal("won"),
+    on: day,
+    once: z.int().nullable(),
+    monthly: z.int().nullable(),
+    startsOn: day.nullable(),
+    endsOn: day.nullable(),
+    project: projectName.nullable(),
+  }),
+  line.extend({
+    kind: z.literal("lost"),
+    on: day,
+    once: z.int().nullable(),
+    monthly: z.int().nullable(),
+    reason: lostReason,
+    note: z.string().nullable(),
+  }),
+  line.extend({ kind: z.literal("reopened") }),
+  /** With the names they had then. */
+  line.extend({
+    kind: z.literal("project"),
+    from: projectName.nullable(),
+    to: projectName.nullable(),
+  }),
+  /** Someone started the deal that renews it, with the name it had then. */
+  line.extend({ kind: z.literal("renewal"), deal: customerName }),
+  line.extend({ kind: z.literal("willRenew"), to: z.boolean() }),
   line.extend({
     kind: z.literal("source"),
     from: dealSource.nullable(),

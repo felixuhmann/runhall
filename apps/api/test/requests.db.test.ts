@@ -606,6 +606,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["browser_look", "on"],
     ["screen_look", "on"],
     ["screen_act", "on"],
+    ["close_deal", "ask"],
     ["move_to_trash", "ask"],
     ["restore", "ask"],
     ["change_sales_settings", "ask"],

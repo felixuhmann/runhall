@@ -1,13 +1,24 @@
 import { TRASH_DAYS, endpoints } from "@company/shared";
 import type { DealStage, DealSummary } from "@company/shared";
-import { ArrowRight, Link2, SquareArrowOutUpRight, Trash2, UserRoundCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Ban,
+  Link2,
+  RotateCcw,
+  SquareArrowOutUpRight,
+  Trash2,
+  Trophy,
+  UserRoundCheck,
+} from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { copyPath } from "@/components/copy-link";
 import { RowMenu } from "@/components/row-menu";
+import { LostDialog } from "@/components/sales/lost-dialog";
 import { stageOptions } from "@/components/sales/pickers";
+import { WonDialog } from "@/components/sales/won-dialog";
 import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
@@ -17,6 +28,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useReopen } from "@/hooks/use-closing";
 import type { DealEdits } from "@/hooks/use-deal-edit";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
@@ -37,34 +49,67 @@ export function DealMenu({
 }) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
-  const [isTrashing, setIsTrashing] = useState(false);
-  const { id, name, stage, owner } = deal;
+  const [open, setOpen] = useState<"won" | "lost" | "trash" | null>(null);
+  const { reopen } = useReopen();
+  const { id, name, state, stage, owner } = deal;
+  const close = () => {
+    setOpen(null);
+  };
   return (
     <>
       <RowMenu name={name}>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <ArrowRight />
-            Move to stage
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup
-              value={stage.id}
-              onValueChange={(to: string) => {
-                if (to !== stage.id) {
-                  void edit(deal, { property: "stage", from: stage.id, to });
-                }
+        {state === "open" ? (
+          <>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ArrowRight />
+                Move to stage
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup
+                  value={stage.id}
+                  onValueChange={(to: string) => {
+                    if (to !== stage.id) {
+                      void edit(deal, { property: "stage", from: stage.id, to });
+                    }
+                  }}
+                >
+                  {stageOptions(stages).map(({ value, label, icon }) => (
+                    <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                      {icon}
+                      <span className="truncate">{label}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem
+              onClick={() => {
+                setOpen("won");
               }}
             >
-              {stageOptions(stages).map(({ value, label, icon }) => (
-                <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-                  {icon}
-                  <span className="truncate">{label}</span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+              <Trophy />
+              Mark as won
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setOpen("lost");
+              }}
+            >
+              <Ban />
+              Mark as lost
+            </DropdownMenuItem>
+          </>
+        ) : (
+          <DropdownMenuItem
+            onClick={() => {
+              reopen(deal);
+            }}
+          >
+            <RotateCcw />
+            Reopen
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           disabled={owner?.userId === me.user.id}
           onClick={() =>
@@ -86,14 +131,16 @@ export function DealMenu({
         <DropdownMenuItem
           variant="destructive"
           onClick={() => {
-            setIsTrashing(true);
+            setOpen("trash");
           }}
         >
           <Trash2 />
           Move to Trash
         </DropdownMenuItem>
       </RowMenu>
-      <TrashDeal deal={deal} isOpen={isTrashing} onOpenChange={setIsTrashing} />
+      {open === "won" ? <WonDialog deal={deal} onClose={close} /> : null}
+      {open === "lost" ? <LostDialog deal={deal} onClose={close} /> : null}
+      <TrashDeal deal={deal} isOpen={open === "trash"} onOpenChange={close} />
     </>
   );
 }

@@ -32,6 +32,7 @@ import { CompanyScreen, ContactScreen } from "@/routes/customer";
 import { DealScreen } from "@/routes/deal";
 import { DealsScreen } from "@/routes/deals";
 import { FollowUpsScreen } from "@/routes/follow-ups";
+import { RenewalsScreen } from "@/routes/renewals";
 import { CompaniesScreen, ContactsScreen, SalesTrash } from "@/routes/sales";
 import { ImportScreen, ImportedScreen } from "@/routes/sales-import";
 import { SalesSettings } from "@/routes/sales-settings";
@@ -141,6 +142,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="deals/import" element={<ImportScreen key="deal" kind="deal" />} />
             <Route path="deals/:dealId" element={<DealScreen />} />
             <Route path="follow-ups" element={<FollowUpsScreen />} />
+            <Route path="renewals" element={<RenewalsScreen />} />
             <Route path="companies" element={<CompaniesScreen />} />
             <Route
               path="companies/import"

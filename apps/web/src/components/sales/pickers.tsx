@@ -3,6 +3,7 @@ import {
   NO_CUSTOMER,
   NO_DEAL,
   NO_OWNER,
+  NO_PROJECT,
   createDealInput,
   dealSource,
   dealSourceName,
@@ -17,10 +18,11 @@ import type {
   DealChoice,
   DealSource,
   DealStage,
+  ProjectName,
   Relationship,
 } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Check, CircleUserRound, Coins, Handshake, Plus, X } from "lucide-react";
+import { Box, Building2, Check, CircleUserRound, Coins, Handshake, Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
@@ -44,9 +46,16 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { newCompany } from "@/lib/customers";
-import { readAmount, writeAmount } from "@/lib/deals";
+import { NO_AMOUNT, readAmount, writeAmount } from "@/lib/deals";
 import { explain } from "@/lib/messages";
-import { companiesQuery, contactsQuery, dealsQuery, peopleQuery, useChange } from "@/lib/queries";
+import {
+  companiesQuery,
+  contactsQuery,
+  dealsQuery,
+  peopleQuery,
+  projectsQuery,
+  useChange,
+} from "@/lib/queries";
 
 export const relationshipOptions = relationship.options.map((value) => ({
   value,
@@ -391,7 +400,6 @@ export function TypedPicker<Value>({
   );
 }
 
-const NO_AMOUNT = "Enter an amount such as 1800 or 1800.50.";
 const amount = createDealInput.shape.once;
 /** Asks for an amount in the currency of the workspace. `label` is what it is for, such as Once. */
 export function AmountPicker(props: PickerProps<number | null> & { label: string }) {
@@ -588,18 +596,48 @@ export function CustomerPicker({
   );
 }
 
+/** The projects that a deal of this company can have: its own ones, and those without a customer. */
+export function DealProjectPicker({
+  companyId,
+  known,
+  ...props
+}: PickerProps<string | null> & {
+  companyId: string;
+  /** What it has now, for as long as the list of projects has not loaded. */
+  known: ProjectName | null;
+}) {
+  const { workspace } = useShell();
+  const { data = [] } = useQuery(projectsQuery(workspace.id));
+  const fitting = [
+    ...data.filter(({ company }) => company?.id === companyId),
+    ...data.filter(({ company }) => company === null),
+  ];
+  const projects =
+    known && !fitting.some(({ id }) => id === known.id) ? [known, ...fitting] : fitting;
+  return (
+    <Picker
+      label="Project"
+      options={[
+        { value: null, label: NO_PROJECT, icon: <Box aria-hidden /> },
+        ...projects.map(({ id, name }) => ({ value: id, label: name, icon: <Box aria-hidden /> })),
+      ]}
+      {...props}
+    />
+  );
+}
+
 /** The deal with this ID. It is gone when somebody moved it to Trash. */
 export function useDeal(dealId: string | null) {
   const { workspace } = useShell();
   const { data } = useQuery(dealsQuery(workspace.id));
   const found = data?.deals.find(({ id }) => id === dealId);
   const deal: DealChoice | null = found
-    ? { id: found.id, name: found.name, companyId: found.company.id }
+    ? { id: found.id, name: found.name, companyId: found.company.id, state: found.state }
     : null;
   return { deal, isGone: dealId !== null && data !== undefined && deal === null };
 }
 
-/** The deal that an issue is a follow-up of, those of one company first. */
+/** The open deal that an issue is a follow-up of, those of one company first. */
 export function DealPicker({
   value,
   known = null,
@@ -619,8 +657,9 @@ export function DealPicker({
   const [seen, setSeen] = useState(value);
   const [text, setText] = useState("");
   const wanted = text.trim().toLowerCase();
-  const fitting = deals.filter(({ name, company }) =>
-    `${name} ${company.name}`.toLowerCase().includes(wanted),
+  const fitting = deals.filter(
+    ({ id, name, company, state }) =>
+      (state === "open" || id === seen) && `${name} ${company.name}`.toLowerCase().includes(wanted),
   );
   const name = (deal ?? (known?.id === value ? known : null))?.name ?? NO_DEAL;
   const choose = (id: string | null) => {

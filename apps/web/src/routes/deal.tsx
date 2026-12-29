@@ -8,6 +8,7 @@ import { CopyLink } from "@/components/copy-link";
 import { IssueLayout } from "@/components/editor/issue-layout";
 import { Neighbours } from "@/components/neighbours";
 import { DealActivity } from "@/components/sales/activity";
+import { CloseButtons, Ending } from "@/components/sales/closing";
 import { DealContacts } from "@/components/sales/deal-contacts";
 import { TrashDeal } from "@/components/sales/deal-menu";
 import { DealProperties } from "@/components/sales/deal-properties";
@@ -31,8 +32,8 @@ import { useDealEdit } from "@/hooks/use-deal-edit";
 import { useDealList } from "@/hooks/use-deal-list";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { customerViewName, salesPath } from "@/lib/customers";
-import { dealPath, dealStartIn, dealsPath } from "@/lib/deals";
+import { salesPath } from "@/lib/customers";
+import { dealListName, dealPath, dealStartIn, dealsPath } from "@/lib/deals";
 import { placeAmong } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { dealQuery } from "@/lib/queries";
@@ -61,7 +62,7 @@ function DealView({ deal }: { deal: Deal }) {
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
         {
-          label: customerViewName.deal[address.view],
+          label: dealListName(address),
           to: dealsPath(workspace.id, address),
         },
       ]}
@@ -79,6 +80,7 @@ function DealView({ deal }: { deal: Deal }) {
       <IssueLayout
         text={
           <>
+            <Ending deal={deal} />
             <DealText deal={deal} />
             <FollowUps deal={deal} />
           </>
@@ -171,6 +173,7 @@ function Actions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <CloseButtons deal={deal} />
       <TrashDeal
         deal={deal}
         isOpen={open === "trash"}

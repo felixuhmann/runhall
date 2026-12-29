@@ -28,6 +28,7 @@ const statuses = {
   issue_loop: 409,
   customer_given: 409,
   two_customers: 409,
+  deal_closed: 409,
   wrong_account: 409,
   mail_failed: 502,
   invite_only: 403,

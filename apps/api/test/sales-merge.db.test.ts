@@ -454,7 +454,7 @@ describe.concurrent("two companies that become one", () => {
     await all.mergeCompanies(stays, other);
     const news = async (who: Person) =>
       (await who.ask(endpoints.inbox, { workspaceId }, null)).sales.flatMap(({ about, items }) =>
-        items.map((item) => [about.id, item.kind === "owner" ? null : item.text]),
+        items.map((item) => [about.id, item.kind === "comment" ? item.text : null]),
       );
     await expect(news(ana)).resolves.toEqual([[stays, "Not seen."]]);
     await expect(news(sam)).resolves.toEqual([]);

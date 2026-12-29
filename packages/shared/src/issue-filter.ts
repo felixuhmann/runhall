@@ -26,7 +26,7 @@ export const issueFilter = z.object({
   agent: z.array(z.union([z.literal(NONE), id])),
   label: z.array(z.union([z.literal(NONE), id])),
   project: z.array(z.union([z.literal(NONE), id])),
-  /** `any` are all follow-ups. */
+  /** `any` are the follow-ups of open deals. */
   deal: z.array(z.union([z.enum(["any", NONE]), id])),
   customer: z.array(z.union([z.literal(NONE), id])),
   due: z.array(z.enum(["overdue", "week", NONE])),
@@ -152,7 +152,7 @@ export function todayIn(timeZone: string, now: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function dayAfter(day: string, days: number): string {
+export function dayAfter(day: string, days: number): string {
   const date = new Date(day);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
@@ -241,7 +241,9 @@ export function matches(
     ) &&
     fits(project, (value) => value === (issue.assignment?.projectId ?? NONE)) &&
     fits(deal, (value) =>
-      value === "any" ? issue.dealId !== null : value === (issue.dealId ?? NONE),
+      value === "any"
+        ? issue.dealId !== null && looker.deals.get(issue.dealId)?.state === "open"
+        : value === (issue.dealId ?? NONE),
     ) &&
     fits(customer, (value) => value === (customerOf(issue, looker) ?? NONE)) &&
     fits(due, (value) => isDue(issue, value, today))

@@ -22,7 +22,7 @@ import { useShell, useToday } from "@/hooks/use-shell";
 import { followUpsAddress, issuePath } from "@/lib/issues";
 
 /** What to do next on a deal: its issues. */
-export function FollowUps({ deal: { id } }: { deal: Deal }) {
+export function FollowUps({ deal: { id, state } }: { deal: Deal }) {
   const { query, followUps, finishedOf } = useFollowUps();
   const { edit, running } = useEdits();
   const open = followUps.get(id) ?? [];
@@ -47,9 +47,9 @@ export function FollowUps({ deal: { id } }: { deal: Deal }) {
             <h2 className="font-semibold">Follow-ups</h2>
             {open.length > 0 ? (
               <span className="text-muted-foreground tabular-nums">{open.length}</span>
-            ) : (
+            ) : state === "open" ? (
               <NextFollowUp next={undefined} />
-            )}
+            ) : null}
           </div>
           {open.length > 0 ? <ul className="divide-y border-t">{open.map(line)}</ul> : null}
           <NewFollowUp dealId={id} />

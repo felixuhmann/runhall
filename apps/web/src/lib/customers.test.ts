@@ -3,6 +3,7 @@ import type {
   ChangeContactInput,
   CompanyActivity,
   ContactActivity,
+  DealSummary,
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
@@ -55,7 +56,7 @@ const contact = (name: string, owner: typeof ana | null) => ({
   lastContact: null,
   fields: {},
 });
-const portal = {
+const portal: DealSummary = {
   id: "portal",
   name: "Customer portal",
   company: { id: "Northstar", name: "Northstar" },
@@ -67,6 +68,17 @@ const portal = {
   source: null,
   sentBy: null,
   mainContact: null,
+  state: "open",
+  closedOn: null,
+  lostReason: null,
+  lostNote: null,
+  startsOn: null,
+  endsOn: null,
+  project: null,
+  renews: null,
+  renewal: null,
+  willRenew: true,
+  addedOn: "2026-12-01",
   labels: [],
   lastContact: null,
   fields: {},
@@ -90,6 +102,13 @@ describe("who looks after a customer", () => {
     expect(describeOwned("Kim is", { companies, contacts: [ren], deals: [portal] }, "kim")).toBe(
       "",
     );
+    expect(
+      describeOwned(
+        "Sam is",
+        { companies: [], contacts: [], deals: [{ ...portal, state: "won" }] },
+        "sam",
+      ),
+    ).toBe("");
     expect(countCustomers({ contact: 2 })).toBe("2 contacts");
   });
 });

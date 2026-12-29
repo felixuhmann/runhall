@@ -148,9 +148,9 @@ const newsFor = async (who: Person, { workspaceId }: Team) =>
     items
       .toReversed()
       .map((item) =>
-        item.kind === "owner"
-          ? `${item.by.name} gave ${about.name}`
-          : `${item.by.name} ${item.isMention ? "mentioned" : "commented"} on ${about.name}: ${item.text}`,
+        item.kind === "comment"
+          ? `${item.by.name} ${item.isMention ? "mentioned" : "commented"} on ${about.name}: ${item.text}`
+          : `${item.by.name} ${item.kind === "owner" ? "gave" : item.kind} ${about.name}`,
       ),
   );
 

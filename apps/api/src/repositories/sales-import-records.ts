@@ -167,8 +167,9 @@ export function salesImportRecords(tx: Transaction, workspaceId: string) {
       { id: actorId, runId }: Signer,
       {
         id,
+        today,
         ...counts
-      }: Pick<
+      }: { today: string } & Pick<
         Prisma.SalesImportCreateManyInput,
         | "id"
         | "kind"
@@ -233,9 +234,9 @@ export function salesImportRecords(tx: Transaction, workspaceId: string) {
         )}) AS t ("id" uuid, "address" text, "place" int)`;
       await tx.$executeRaw`
         INSERT INTO "deal" ("workspace_id", "id", "name", "description", "company_id", "stage_id", "owner_id",
-          "once", "monthly", "closes_on", "source", "sent_by_id")
+          "once", "monthly", "closes_on", "source", "sent_by_id", "added_on")
         SELECT ${workspaceId}::uuid, "id", "name", coalesce("description", ''), "ofCompany", "stageId", "ownerId",
-          "once", "monthly", "closesOn", "source", "sentById"
+          "once", "monthly", "closesOn", "source", "sentById", ${today}::date
         FROM jsonb_to_recordset(${of("deal")}) AS t ("id" uuid, "isNew" boolean, "name" text, "description" text,
           "ofCompany" uuid, "stageId" uuid, "ownerId" uuid, "once" bigint, "monthly" bigint, "closesOn" date,
           "source" "deal_source", "sentById" uuid)

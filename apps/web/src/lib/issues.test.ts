@@ -893,7 +893,9 @@ describe("moving an issue", () => {
   it("says whose the project or the deal is, where nobody can choose a customer", () => {
     const places = {
       projects: byId([choice("app", "northstar"), choice("web", null)]),
-      deals: byId([{ id: "spring", name: "Spring campaign", companyId: "northstar" }]),
+      deals: byId([
+        { id: "spring", name: "Spring campaign", companyId: "northstar", state: "open" as const },
+      ]),
     };
     const why = (projectId: string | null, dealId: string | null = null) =>
       whyGiven(

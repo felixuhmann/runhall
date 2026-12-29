@@ -5,16 +5,22 @@ import {
   NO_VALUE,
   PAGE_BODY_LENGTH,
   closesName,
+  closing,
   currency,
   customerName,
   dealFilter,
   dealOrder,
   dealSource,
   dealSourceName,
+  dealState,
+  dealStateName,
   followUpName,
   formatValue,
   issueStatus,
   lastContact,
+  lostReason,
+  renewalWhen,
+  renewalWhenName,
   searchInput,
 } from "@company/shared";
 import type { Currency, Lookup } from "@company/shared";
@@ -34,6 +40,19 @@ export const aDeal = customerName.extend({
   monthly: amount,
   currency,
   closesOn: z.string().nullable(),
+  state: dealState,
+  /** The day on which it was won or lost. */
+  closedOn: z.string().nullable(),
+  lostReason: lostReason.nullable(),
+  lostNote: z.string().nullable(),
+  startsOn: z.string().nullable(),
+  endsOn: z.string().nullable(),
+  project: customerName.nullable(),
+  /** The deal that it carries on, and the one that carries it on. */
+  renews: customerName.nullable(),
+  renewal: closing.renewal,
+  willRenew: z.boolean(),
+  addedOn: z.string(),
   source: dealSource.nullable(),
   sentBy: customerName.nullable(),
   mainContact: customerName.nullable(),
@@ -57,6 +76,8 @@ export const findDealsTool = {
   /** The filter that people have, with names in place of most IDs. */
   input: z.object({
     words: searchInput.shape.query.optional(),
+    state: dealFilter.shape.state.optional(),
+    renewal: z.array(renewalWhen).optional(),
     owner: z.array(z.string()).optional(),
     stage: z.array(z.string()).optional(),
     customer: z.array(z.string()).optional(),
@@ -111,6 +132,8 @@ export const readDealTool = {
 
 const filterInWords = (
   {
+    state = [],
+    renewal = [],
     owner = [],
     stage = [],
     customer = [],
@@ -122,6 +145,8 @@ const filterInWords = (
   }: z.infer<typeof findDealsTool.input>,
   found: Array<FoundDeal>,
 ) => [
+  ...state.map((value) => dealStateName[value]),
+  ...renewal.map((value) => renewalWhenName[value]),
   ...said(owner, { me: "Me", none: NO_OWNER }),
   ...stage.map((name) => name.trim()),
   ...customer.map(
@@ -163,11 +188,13 @@ const inHundredths = (value: number | null) => (value === null ? null : toHundre
 const valueOf = (value: { once: number | null; monthly: number | null }, of: Currency) =>
   formatValue({ once: inHundredths(value.once), monthly: inHundredths(value.monthly) }, of);
 
+const stands = ({ state, stage }: FoundDeal) => (state === "open" ? stage : dealStateName[state]);
+
 export const dealLine = (deal: FoundDeal, escaped: (text: string) => string) =>
   [
     `- **${escaped(deal.name.replaceAll(/\s+/gu, " "))}**`,
-    ...[deal.customer.name, deal.stage, valueOf(deal, deal.currency), deal.owner].flatMap((part) =>
-      part ? [escaped(part)] : [],
+    ...[deal.customer.name, stands(deal), valueOf(deal, deal.currency), deal.owner].flatMap(
+      (part) => (part ? [escaped(part)] : []),
     ),
   ].join(" · ");
 

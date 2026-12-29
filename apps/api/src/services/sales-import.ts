@@ -23,6 +23,7 @@ import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { alone, together } from "./customers.ts";
+import { todayAt } from "./deals.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -122,11 +123,12 @@ export async function describeImport(
 
 /** Needs the workspace alone and the plan as it is then. */
 export async function savePlan(
-  { imports, fields }: WorkspaceRecords,
+  records: WorkspaceRecords,
   by: Signer,
   { id, kind, file }: { id: string; kind: ImportChoice["kind"]; file: string },
   { preview, subjects, fields: made }: ImportPlan,
 ) {
+  const { imports, fields } = records;
   for (const field of made) {
     await fields.add(field);
   }
@@ -142,6 +144,7 @@ export async function savePlan(
       leftOutCount,
       companyCount,
       fieldIds: made.map((field) => field.id),
+      today: await todayAt(records),
     },
     subjects,
   );

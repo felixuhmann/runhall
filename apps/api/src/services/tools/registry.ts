@@ -12,6 +12,7 @@ import { browserTools } from "./browser.ts";
 import { computerTools } from "./computer.ts";
 import { flagTools } from "./flag.ts";
 import { customerTools } from "./customers.ts";
+import { closingTools } from "./closing.ts";
 import { dealTools } from "./deals.ts";
 import { issueTools } from "./issues.ts";
 import { labelTools } from "./labels.ts";
@@ -76,7 +77,13 @@ registerFamily({
 
 registerFamily({
   rule: "ask",
-  tools: { ...trashTools, ...salesSettingsTools, ...salesMergeTools, ...salesImportTools },
+  tools: {
+    ...closingTools,
+    ...trashTools,
+    ...salesSettingsTools,
+    ...salesMergeTools,
+    ...salesImportTools,
+  },
 });
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */

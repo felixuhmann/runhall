@@ -98,6 +98,7 @@ import {
   restoreContact,
   trashCustomer,
 } from "../services/customers.ts";
+import { closeDeal, renewDeal } from "../services/closing.ts";
 import { changeDeal, createDeal, listDeals, readDeal, restoreDeal } from "../services/deals.ts";
 import { createLabel, deleteLabel, listLabels, renameLabel } from "../services/labels.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
@@ -671,6 +672,12 @@ export function registerRoutes(
   signedIn(endpoints.deal, (actor, { params }) => readDeal(runtime, actor, aDeal(params)));
   signedIn(endpoints.changeDeal, (actor, { input, params }) =>
     changeDeal(runtime, actor, aDeal(params), input),
+  );
+  signedIn(endpoints.closeDeal, (actor, { input, params }) =>
+    closeDeal(runtime, actor, aDeal(params), input),
+  );
+  signedIn(endpoints.startRenewal, (actor, { input, params }) =>
+    renewDeal(runtime, actor, aDeal(params), input),
   );
   signedIn(endpoints.trashDeal, (actor, { params }) =>
     trashCustomer(runtime, actor, aDeal(params)),

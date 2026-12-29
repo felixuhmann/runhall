@@ -142,6 +142,17 @@ describe("a new deal", () => {
       labels: [label],
       lastContact: null,
       fields: {},
+      state: "open",
+      closedOn: null,
+      lostReason: null,
+      lostNote: null,
+      startsOn: null,
+      endsOn: null,
+      project: null,
+      renews: null,
+      renewal: null,
+      willRenew: true,
+      addedOn: deals[0]?.addedOn,
     };
     expect(deals).toEqual([summary]);
     const deal = await readDeal(workspaceId, input.id, sam);

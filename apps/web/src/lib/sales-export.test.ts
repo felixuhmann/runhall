@@ -73,7 +73,7 @@ it.each([true, false])("says of a contact what an import reads again", async (de
   });
 });
 
-it("writes the value of a deal as a number, and its stage and labels by name", () => {
+it("writes the value of a deal as a number, its stage and labels by name, and how it ended", () => {
   const deal: DealSummary = {
     id: "website",
     name: "Website",
@@ -92,8 +92,22 @@ it("writes the value of a deal as a number, and its stage and labels by name", (
     ],
     lastContact: null,
     fields: {},
+    state: "open",
+    closedOn: null,
+    lostReason: null,
+    lostNote: null,
+    startsOn: null,
+    endsOn: null,
+    project: null,
+    renews: null,
+    renewal: null,
+    willRenew: true,
+    addedOn: "2026-12-01",
   };
-  const [header, row] = dealsTable([deal], []);
+  const [header, row, lost] = dealsTable(
+    [deal, { ...deal, state: "lost", closedOn: "2027-02-01", lostReason: "price" }],
+    [],
+  );
   expect(Object.fromEntries((header ?? []).map((name, index) => [name, row?.[index]]))).toEqual({
     Name: "Website",
     Company: "Kestrel",
@@ -101,6 +115,11 @@ it("writes the value of a deal as a number, and its stage and labels by name", (
     "Value once": 128_500.5,
     "Value a month": null,
     "Closing day": "2027-01-29",
+    "Won or lost on": null,
+    Reason: null,
+    Starts: null,
+    Ends: null,
+    Project: null,
     Contacts: "Nadia Farah",
     "Sent by": null,
     Source: "Referral",
@@ -108,4 +127,5 @@ it("writes the value of a deal as a number, and its stage and labels by name", (
     Labels: "Design; Rush",
     "Last contact": null,
   });
+  expect(lost).toEqual(expect.arrayContaining(["Lost", "2027-02-01", "Too expensive"]));
 });

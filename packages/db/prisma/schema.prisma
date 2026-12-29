@@ -1586,6 +1586,7 @@ model Project {
   milestones Milestone[]
   links      ProjectLink[]
   issues     Issue[]
+  deals      Deal[]
   events     WorkEvent[]
   passages   Passage[]
   updates    WorkUpdate[]
@@ -2032,7 +2033,7 @@ model CompanyLabel {
   @@map("company_label")
 }
 
-/// A step of an open deal. Won and lost are none of them.
+/// A step of an open deal. Won and lost are states of the deal and no stages.
 model DealStage {
   workspaceId String @map("workspace_id") @db.Uuid
   /// Chosen by whoever creates it, so that repeating the request finds it.
@@ -2060,6 +2061,25 @@ enum DealSource {
   @@map("deal_source")
 }
 
+enum DealState {
+  open
+  won
+  lost
+
+  @@map("deal_state")
+}
+
+enum LostReason {
+  price
+  timing
+  competitor
+  no_need
+  no_answer
+  other
+
+  @@map("lost_reason")
+}
+
 model Deal {
   workspaceId        String      @map("workspace_id") @db.Uuid
   /// Chosen by whoever creates it, so that repeating the request finds it.
@@ -2081,6 +2101,23 @@ model Deal {
   sentById           String?     @map("sent_by_id") @db.Uuid
   /// Always one of its contacts.
   mainContactId      String?     @map("main_contact_id") @db.Uuid
+  /// The day on which someone added it.
+  addedOn            DateTime    @map("added_on") @db.Date
+  /// A won or lost one keeps the stage that it had.
+  state              DealState   @default(open)
+  /// The day on which it was won or lost.
+  closedOn           DateTime?   @map("closed_on") @db.Date
+  lostReason         LostReason? @map("lost_reason")
+  lostNote           String?     @map("lost_note")
+  /// What was sold runs from this day to that one.
+  startsOn           DateTime?   @map("starts_on") @db.Date
+  endsOn             DateTime?   @map("ends_on") @db.Date
+  /// The project that came of it.
+  projectId          String?     @map("project_id") @db.Uuid
+  /// The deal that this one carries on. A deal has one renewal at most.
+  renewsId           String?     @map("renews_id") @db.Uuid
+  /// False once someone said that nobody will renew it.
+  willRenew          Boolean     @default(true) @map("will_renew")
   trashedAt          DateTime?   @map("trashed_at") @db.Timestamptz(3)
   /// Its company took it along, so restoring the company brings it back.
   trashedWithCompany Boolean     @default(false) @map("trashed_with_company")
@@ -2095,8 +2132,13 @@ model Deal {
   /// The migration sets only `sentById` to null.
   sentBy      Contact?            @relation(fields: [workspaceId, sentById], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `mainContactId` to null.
-  mainContact DealContact?        @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
-  contacts    DealContact[]       @relation("takes part")
+  mainContact DealContact?      @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `projectId` to null.
+  project     Project?          @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `renewsId` to null.
+  renews      Deal?             @relation("renewal", fields: [workspaceId, renewsId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  renewal     Deal?             @relation("renewal")
+  contacts    DealContact[]     @relation("takes part")
   labels      DealLabel[]
   links       SalesLink[]
   events      WorkEvent[]
@@ -2109,10 +2151,12 @@ model Deal {
   imports     SalesImportRecord[]
 
   @@id([workspaceId, id])
+  @@unique([workspaceId, renewsId])
   @@index([workspaceId, companyId])
   @@index([workspaceId, stageId])
   @@index([workspaceId, ownerId])
   @@index([workspaceId, sentById])
+  @@index([workspaceId, projectId])
   @@map("deal")
 }
 

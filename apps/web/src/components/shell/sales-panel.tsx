@@ -1,9 +1,18 @@
-import { customerKind } from "@company/shared";
+import { customerKind, toRenew } from "@company/shared";
 import type { DealSummary, Me, SalesKind, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, CircleUserRound, Handshake, ListTodo, Trash2, Users } from "lucide-react";
+import {
+  Building2,
+  CircleUserRound,
+  Handshake,
+  ListTodo,
+  Repeat,
+  Trash2,
+  Users,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "react-router";
+import { stateIcon } from "@/components/sales/icons";
 import { PanelItem } from "@/components/shell/panel-item";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
 import { useFollowUps } from "@/hooks/use-follow-ups";
@@ -11,10 +20,13 @@ import {
   customerViewName,
   customersIn,
   customersPath,
+  renewalsPath,
   salesTrashPath,
   useCustomerView,
 } from "@/lib/customers";
 import type { View } from "@/lib/customers";
+import { dealListName, dealsPath, endedView, useDealAddress } from "@/lib/deals";
+import { useToday } from "@/hooks/use-shell";
 import { followUpsPath, useIssueAddress } from "@/lib/issues";
 import { companiesQuery, contactsQuery, dealsQuery } from "@/lib/queries";
 
@@ -30,7 +42,11 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
   const { data: { deals: deal } = {} } = useQuery(dealsQuery(workspace.id));
   const shown = useCustomerView();
   const { pathname } = useLocation();
-  const rows = { company, contact, deal };
+  const [dealAddress] = useDealAddress();
+  const today = useToday();
+  const inDeals = pathname.startsWith(customersPath(workspace.id, "deal"));
+  const ended = inDeals ? endedView(dealAddress) : null;
+  const rows = { company, contact, deal: deal?.filter(({ state }) => state === "open") };
   const count = (kind: SalesKind, view: View) => {
     const all: Array<Pick<DealSummary, "owner">> | undefined = rows[kind];
     return all && customersIn(view, all, me.user.id).length;
@@ -47,6 +63,25 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
     },
   ] as const;
   const { address } = useIssueAddress();
+  const endedItems = (["won", "lost"] as const).map((state) => (
+    <PanelItem
+      key={state}
+      label={dealListName({ view: "all", state: [state] })}
+      to={dealsPath(workspace.id, { state: [state] })}
+      icon={stateIcon[state]}
+      isActive={ended === state}
+      count={deal?.filter((each) => each.state === state).length}
+    />
+  ));
+  const renewals = (
+    <PanelItem
+      label="Renewals"
+      to={renewalsPath(workspace.id)}
+      icon={Repeat}
+      isActive={pathname === renewalsPath(workspace.id)}
+      count={deal && toRenew(deal, "due", today).length}
+    />
+  );
   return (
     <>
       <SidebarContent>
@@ -60,7 +95,9 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
                   to={customersPath(workspace.id, kind, view)}
                   icon={icons[kind][view]}
                   isActive={
-                    pathname.startsWith(customersPath(workspace.id, kind)) && shown === view
+                    pathname.startsWith(customersPath(workspace.id, kind)) &&
+                    shown === view &&
+                    ended === null
                   }
                   count={count(kind, view)}
                 />
@@ -77,6 +114,8 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
                     />
                   ))
                 : null}
+              {kind === "deal" ? renewals : null}
+              {kind === "deal" ? endedItems : null}
             </SidebarMenu>
           </SidebarGroup>
         ))}

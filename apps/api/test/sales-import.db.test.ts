@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { endpoints, todayIn } from "@company/shared";
 import type { ImportInput, SalesImportDetail, SalesKind } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { DAY, found, join, outcome, person, problem, unrestricted } from "./harness.ts";
@@ -373,6 +373,8 @@ describe("a file with deals", () => {
         closesOn: "2027-01-29",
         source: "referral",
         mainContact: { id: ren.id },
+        state: "open",
+        addedOn: todayIn("UTC", new Date()),
       },
       { name: "Website", company: { name: "Harbor" }, stage: { name: "Lead" } },
     ]);

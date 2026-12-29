@@ -122,5 +122,9 @@ export function describeNewsItem(item: IssueNewsItem | SalesNewsItem) {
       return `${who} moved it to ${statusName[item.to]}`;
     case "owner":
       return `${who} made you the owner`;
+    case "won":
+      return `${who} won it${item.leads ? ", and you lead the project" : ""}`;
+    case "lost":
+      return `${who} lost it`;
   }
 }

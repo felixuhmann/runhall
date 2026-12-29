@@ -2,7 +2,7 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { ownersIn } from "../domain/customer.ts";
 import { customersOf, dealEvent, toDealActivity } from "../domain/deal.ts";
-import type { DealEvent, DealRow, DealValues } from "../domain/deal.ts";
+import type { ChosenDeal, DealBehind, DealEvent, DealRow, DealValues } from "../domain/deal.ts";
 import { namesOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
 import { fieldsOf } from "./sales-field-records.ts";
@@ -15,12 +15,25 @@ import {
   trashedOf,
 } from "./sales-records.ts";
 
+type Changes = Partial<Omit<DealValues, "addedOn">>;
+const toDay = (day: string | null) => day && new Date(day);
 /** As the database takes it. */
-const toColumns = ({ once, monthly, closesOn, ...values }: Partial<DealValues>) => ({
+const toColumns = ({
+  once,
+  monthly,
+  closesOn,
+  closedOn,
+  startsOn,
+  endsOn,
+  ...values
+}: Changes) => ({
   ...values,
   ...(once !== undefined && { once: once === null ? null : BigInt(once) }),
   ...(monthly !== undefined && { monthly: monthly === null ? null : BigInt(monthly) }),
-  ...(closesOn !== undefined && { closesOn: closesOn && new Date(closesOn) }),
+  ...(closesOn !== undefined && { closesOn: toDay(closesOn) }),
+  ...(closedOn !== undefined && { closedOn: toDay(closedOn) }),
+  ...(startsOn !== undefined && { startsOn: toDay(startsOn) }),
+  ...(endsOn !== undefined && { endsOn: toDay(endsOn) }),
 });
 
 /** The deals of one workspace, inside one transaction. Everyone in it sees all of them. */
@@ -30,6 +43,18 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
     SELECT d."id", d."name", d."description", d."once"::float8 AS "once",
       d."monthly"::float8 AS "monthly", d."source"::text AS "source",
       to_char(d."closes_on", 'YYYY-MM-DD') AS "closesOn", d."trashed_at" AS "trashedAt",
+      d."state"::text AS "state", to_char(d."closed_on", 'YYYY-MM-DD') AS "closedOn",
+      d."lost_reason"::text AS "lostReason", d."lost_note" AS "lostNote",
+      to_char(d."starts_on", 'YYYY-MM-DD') AS "startsOn",
+      to_char(d."ends_on", 'YYYY-MM-DD') AS "endsOn", d."will_renew" AS "willRenew",
+      to_char(d."added_on", 'YYYY-MM-DD') AS "addedOn",
+      CASE WHEN project."id" IS NOT NULL
+        THEN json_build_object('id', project."id", 'name', project."name") END AS "project",
+      CASE WHEN old."id" IS NOT NULL
+        THEN json_build_object('id', old."id", 'name', old."name") END AS "renews",
+      CASE WHEN next."id" IS NOT NULL THEN json_build_object(
+        'id', next."id", 'name', next."name", 'state', next."state", 'stage', next_stage."name"
+      ) END AS "renewal",
       json_build_object('id', c."id", 'name', c."name") AS "company",
       json_build_object('id', s."id", 'name', s."name") AS "stage",
       CASE WHEN d."owner_id" IS NOT NULL
@@ -56,6 +81,14 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
       AND sent."id" = d."sent_by_id" AND sent."trashed_at" IS NULL
     LEFT JOIN "contact" main ON main."workspace_id" = d."workspace_id"
       AND main."id" = d."main_contact_id" AND main."trashed_at" IS NULL
+    LEFT JOIN "project" ON project."workspace_id" = d."workspace_id"
+      AND project."id" = d."project_id" AND project."trashed_at" IS NULL
+    LEFT JOIN "deal" old ON old."workspace_id" = d."workspace_id"
+      AND old."id" = d."renews_id" AND old."trashed_at" IS NULL
+    LEFT JOIN "deal" next ON next."workspace_id" = d."workspace_id"
+      AND next."renews_id" = d."id" AND next."trashed_at" IS NULL
+    LEFT JOIN "deal_stage" next_stage ON next_stage."workspace_id" = next."workspace_id"
+      AND next_stage."id" = next."stage_id"
     WHERE d."workspace_id" = ${workspaceId}::uuid AND ${which}
     ORDER BY lower(d."name"), d."id"`;
   const history = async (which: Prisma.WorkEventWhereInput) => {
@@ -69,10 +102,8 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
     return events.map((event) => ({ dealId: event.dealId, line: toDealActivity(event, names) }));
   };
   /** What an issue says about them, without those in Trash, by name. */
-  const choices = (which: Prisma.Sql) => tx.$queryRaw<
-    Array<{ id: string; name: string; companyId: string }>
-  >`
-    SELECT "id", "name", "company_id" AS "companyId" FROM "deal"
+  const choices = (which: Prisma.Sql) => tx.$queryRaw<Array<ChosenDeal>>`
+    SELECT "id", "name", "company_id" AS "companyId", "state"::text AS "state" FROM "deal"
     WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL AND ${which}
     ORDER BY lower("name"), "id"`;
   return {
@@ -98,6 +129,26 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
     ofCompany: (companyId: string) =>
       rows(Prisma.sql`d."company_id" = ${companyId}::uuid AND d."trashed_at" IS NULL`),
 
+    /** Behind a project, by name, without those in Trash. */
+    ofProject: (projectId: string) => tx.$queryRaw<Array<DealBehind>>`
+      SELECT "id", "name", "state"::text AS "state", "once"::float8 AS "once",
+        "monthly"::float8 AS "monthly" FROM "deal"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "project_id" = ${projectId}::uuid
+        AND "trashed_at" IS NULL
+      ORDER BY lower("name"), "id"`,
+
+    /** A deal in Trash no longer is the renewal, so that another one can be. */
+    releaseRenewal: async (id: string) => {
+      await tx.deal.updateMany({
+        where: { workspaceId, renewsId: id, trashedAt: { not: null } },
+        data: { renewsId: null },
+      });
+    },
+
+    /** What the request with this ID changed, or null when nobody sent it yet. */
+    event: (id: string) =>
+      tx.workEvent.findFirst({ where: { workspaceId, id }, select: { dealId: true } }),
+
     trashed: () => trashedOf(tx, workspaceId, "deal"),
 
     activity: async (dealId: string) => (await history({ dealId })).map(({ line }) => line),
@@ -106,15 +157,30 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
     activityFor: (companyId: string) => history({ deal: { companyId, trashedAt: null } }),
 
     /** Returns false when the ID is taken, also by one that is about to be purged. */
-    create: async ({ once, monthly, closesOn, ...deal }: { id: string } & DealValues) => {
+    create: async ({
+      addedOn,
+      ...deal
+    }: Changes &
+      Pick<DealRow, "id"> &
+      Pick<DealValues, "name" | "description" | "companyId" | "stageId" | "addedOn">) => {
+      const { id, name, description, companyId, stageId } = deal;
       const { count } = await tx.deal.createMany({
-        data: { workspaceId, ...deal, ...toColumns({ once, monthly, closesOn }) },
+        data: {
+          ...toColumns(deal),
+          workspaceId,
+          id,
+          name,
+          description,
+          companyId,
+          stageId,
+          addedOn: new Date(addedOn),
+        },
         skipDuplicates: true,
       });
       return count === 1;
     },
 
-    change: async (id: string, values: Partial<DealValues>) => {
+    change: async (id: string, values: Changes) => {
       await tx.deal.updateMany({ where: { workspaceId, id }, data: toColumns(values) });
     },
 
@@ -126,15 +192,15 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
       });
     },
 
-    /** `position` is its number among the news of the deal. */
+    /** `position` is its number among the news of the deal, and `id` that of the request. */
     record: async (
       { id: actorId, runId }: Signer,
       dealId: string,
       event: DealEvent,
-      position: number | null = null,
+      { position = null, id }: { position?: number | null; id?: string } = {},
     ) => {
       await tx.workEvent.createMany({
-        data: { workspaceId, dealId, actorId, runId, position, ...event },
+        data: { workspaceId, dealId, actorId, runId, position, ...(id && { id }), ...event },
       });
     },
 
