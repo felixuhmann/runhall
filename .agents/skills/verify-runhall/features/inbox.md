@@ -10,7 +10,7 @@ Everyone sees in one place what waits for them in the threads they own: question
 - `later` snoozes the thread where the person asked, for everyone in it. Someone who was only named and cannot open that thread has no `Later`. Its entries come back at the chosen time.
 - `news` shows one row for each thread, the newest first. Opening the thread or `Mark as read` takes it away for that person alone. What came in after the list was shown stays. Settling the thread takes it away for all owners.
 - `issues` are in the news of whoever is assigned or mentioned, and of followers for other comments and closing. Opening the issue or `Mark as read` takes them away for that person alone.
-- `sales` puts comments, mentions and new owners of [deals and companies](sales.md) in the news by the same rules.
+- `sales` puts comments, mentions, new owners and won or lost [deals and companies](sales.md) in the news by the same rules.
 - `count` stands on the inbox in the sidebar and counts what waits, not news.
 - `notifications` are off until `Notify me`. A new request then notifies once, without its content, while Runhall is open and nobody looks at the request in a window of that browser.
 

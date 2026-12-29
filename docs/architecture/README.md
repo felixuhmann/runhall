@@ -235,7 +235,7 @@ flowchart LR
 
 **An issue has one project, and a milestone only of that one.** Both are one value, `assignment`, and are compared as one. Another project clears the milestone. A foreign key over workspace, project and milestone keeps the pair right, and a check refuses a milestone without a project. A new sub-issue starts in the project of its parent, without a milestone. All projects travel with every answer about issues, as labels do, so a new name reaches every list without changing an issue.
 
-**A project has one customer or none,** which is any [company](README.md#customers), and its issues have the same one. In a project without one each issue can have that of its deal or its own. A project and a deal of two customers never share an issue. The project names the main contact below its properties, and the table has a column for the customer. An objective has none, which a check in the database keeps. A new project or issue takes the customer along from the page of a company.
+**A project has one customer or none,** which is any [company](README.md#customers), and its issues have the same one. In a project without one each issue can have that of its deal or its own. A project and a deal of two customers never share an issue. The project names the main contact below its properties, and the table has a column for the customer. An objective has none, which a check in the database keeps. A [won deal](README.md#won-lost-and-renewals) can become a project, and the project shows the deals behind it. A new project or issue takes the customer along from the page of a company.
 
 **A project in Trash takes nothing from its issues.** They stay where they are and show no project. Choosing `No project` for such an issue therefore changes nothing. Changing something else about an issue never writes the two columns, so restoring the project brings its issues back with their milestones, except those that someone put into another one. Meanwhile such an issue has the customer of its deal, or that set on itself, or none. After 30 days the project is deleted for good, and its issues and pages stay.
 
@@ -253,7 +253,7 @@ flowchart LR
 
 ## Customers
 
-The founder approved [customers and sales](sales.md) on 28 December 2026. Of its ten steps these are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals) with their [follow-ups](README.md#follow-ups), [fields of your own](README.md#fields-of-your-own), and the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals. Everyone in the workspace and every agent sees and changes all of them.
+The founder approved [customers and sales](sales.md) on 28 December 2026. Of its ten steps these are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals) with their [follow-ups](README.md#follow-ups), [fields of your own](README.md#fields-of-your-own), the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals, and [won and lost deals with their renewals](README.md#won-lost-and-renewals). Everyone in the workspace and every agent sees and changes all of them.
 
 ```mermaid
 flowchart LR
@@ -290,7 +290,7 @@ flowchart LR
 
 ## Deals
 
-A deal is something a team may sell to a customer. **Sales** opens on them. It is the third of the ten steps of [customers and sales](sales.md). A deal cannot be won or lost yet, so all of them are open.
+A deal is something a team may sell to a customer. **Sales** opens on them. It is the third of the ten steps of [customers and sales](sales.md). It is open, [won or lost](README.md#won-lost-and-renewals).
 
 ```mermaid
 flowchart LR
@@ -299,19 +299,20 @@ flowchart LR
   D -->|main contact, others, who sent it| K[Contacts]
   D --> B[Labels of issues]
   D --> L[Links to pages and web addresses]
+  D -->|one or none| P[Project]
   W[Workspace] -->|one| M[Currency]
   W --> S
 ```
 
-**The board has a column for each stage, and the table a row for each deal.** Both have the same deals, filters, order and sum, and the address of the page keeps them. The sum is of what is visible, and shows once and monthly apart. **Value** orders by the first year, which is once and twelve times monthly. The board shares its columns, dragging and keys with that of issues. A deal has no place of its own in a column, so dragging changes only the stage.
+**The board has a column for each stage, and the table a row for each deal.** Both have the open deals until someone filters, the same ones, filters, order and sum, and the address of the page keeps them. The sum is of what is visible, and shows once and monthly apart. **Value** orders by the first year, which is once and twelve times monthly. The board shares its columns, dragging and keys with that of issues. A deal has no place of its own in a column, so dragging changes only the stage.
 
 **Amounts are whole hundredths in one currency for the workspace.** None is stored as nothing, never as 0. The list of currencies has only those with hundredths. Changing it converts nothing, which the screen says. Agents read and write whole units with up to two decimals.
 
-**Stages belong to the workspace.** A new one gets Lead, Qualified, Proposal and Negotiation. Owners and admins rename, add, order and delete them in Settings, Sales. A name is there once, and never Won or Lost, which will be the ends of every deal. Deleting one with deals asks where they go, takes those in Trash along and writes a line in the activity of each other one. One stage always stays. The activity keeps the names that stages had then.
+**Stages belong to the workspace.** A new one gets Lead, Qualified, Proposal and Negotiation. Owners and admins rename, add, order and delete them in Settings, Sales. A name is there once, and never Won or Lost, which are no stages. Deleting one with deals asks where they go, takes those in Trash along and writes a line in the activity of each other one. One stage always stays. The activity keeps the names that stages had then.
 
 **Changes, repeated requests, Trash and leaving work as for [customers](README.md#customers).** The contacts of a deal can work anywhere. The main one is always among them. A deal belongs to a company, so it goes to Trash and is deleted with it. Its follow-ups stay, as the issues of a project do: they show no deal and get no customer from it until it is restored.
 
-**Agents have four tools for deals and one for the settings.** `find_deals`, `read_deal`, `create_deal` and `change_deal` are On. `find_deals` has the filters and orders of the screen and gives the sum. `change_deal` changes several properties in a call, together or not at all. `change_sales_settings` changes stages, [fields](README.md#fields-of-your-own) and the currency. It starts on [Ask](README.md#questions-and-approvals) and works only for someone who may change them.
+**Agents have five tools for deals and one for the settings.** `find_deals`, `read_deal`, `create_deal` and `change_deal` are On, and `close_deal` starts on Ask. `find_deals` has the filters and orders of the screen and gives the sum. `change_deal` changes several properties in a call, together or not at all. `change_sales_settings` changes stages, [fields](README.md#fields-of-your-own) and the currency. It starts on [Ask](README.md#questions-and-approvals) and works only for someone who may change them.
 
 **The browser loads all deals** and asks again every 5 seconds. It filters, orders and sums by itself, with the code in `deal-filter.ts` that `find_deals` uses too. With 3,009 deals the answer had 1.3 MB, 0.1 MB compressed, and took 50 ms. Another layout took up to 0.35 seconds and another filter up to 0.5 seconds on the development server. A team of 20 has far fewer.
 
@@ -337,6 +338,37 @@ flowchart LR
 **Follow-ups in the panel is the list of issues.** It has the open ones with a deal, grouped by due day, and **My follow-ups** has those of whoever looks. Every filter, order, key and the board work there. The open deals without a follow-up stand at its end, each with **Add follow-up**, until someone filters. An issue that is opened there leads back to it.
 
 **Agents plan with the tools for issues.** `find_issues`, `read_issue`, `create_issue` and `change_issue` know the deal. `find_deals` and `read_deal` give the open follow-ups, the first one in front, and `find_deals` filters for deals without one or with a late one.
+
+### Won, lost and renewals
+
+A deal ends as won or lost, and a won one can become a project. It is the eighth of the ten steps of [customers and sales](sales.md).
+
+```mermaid
+flowchart LR
+  O[Open] -->|day, values, start, end| W[Won]
+  O -->|day and reason| L[Lost]
+  W & L -->|Reopen| O
+  W -->|new, existing or none| P[Project with the same customer]
+  O -->|open follow-ups| F[Done, moved to the project, canceled or left]
+  W -->|monthly value and an end| R[Renewals, from 60 days before]
+  R -->|once| N[New open deal]
+```
+
+**Open, won and lost are the state of a deal, and no stages.** The board, the sums, Follow-ups and **No follow-up** have only open ones. Closed ones keep their stage. They are found with the filter **State**, under **Won deals** and **Lost deals** in the panel, on the page of the company and by agents, always as a table.
+
+**Winning is one transaction.** It saves the values, day, start and end, makes or takes the project, settles each open follow-up and makes the company a customer when someone wants that. It takes the workspace alone, so the second of two people finds the deal won and reads who was faster. The ID of the request is that of the line in the activity, so a request that is sent again changes nothing. A follow-up that someone closed or moved meanwhile stays as it is. One that moves to the project is no longer on the deal.
+
+**The project is an ordinary [project](README.md#projects).** `createWithHome` in `services/projects.ts` makes it for both. It has the customer, a lead and a target day, its home begins with the description of the deal, and it gets the pages and links of the deal. An existing project needs the same customer or none, and one without gets it. The deal and the project show each other, and someone can link another project to the deal later.
+
+**Losing asks for one of six reasons, and a note.** The reasons are fixed, so that they can be counted. **Reopen** needs no confirmation. The project, the start and the end stay, and what was done with the follow-ups stays too.
+
+**Renewals lists won deals with a monthly value and an end,** first those that end within 60 days or have ended, then those that end later. **Start renewal** makes one open deal with the customer, contacts, owner, values and project, and the source Existing customer. `renews_id` is unique, so a second click opens the same one. The old deal stays on the list until the new one is won or lost, and a renewal in Trash no longer counts. **Will not be renewed** takes a deal off the list. `renewal.ts` in `packages/shared` has these rules for the screen and for agents.
+
+**Who follows a deal hears that it is won or lost.** The lead of a new project follows the deal from then on, and hears that they lead the project. Reopening is no news.
+
+**What reports need is kept.** The lines `won` and `lost` in the activity have the day, the values of that day and the reason, and later corrections of the deal leave them. The deal has its state, day, reason, source and the day it was added.
+
+**Agents close deals with `close_deal`.** It takes what the dialogs take. Its card names the values, the project with lead and home page, and what happens to each follow-up. When something it relies on changed since, it asks again. `find_deals` filters by state and by renewal, `create_deal` with `renews` starts a renewal, and `change_deal` changes the start, the end, the project and whether it will be renewed.
 
 ## Fields of your own
 
@@ -390,7 +422,7 @@ flowchart LR
 
 **An email is there once.** `messageId` is the header Message-ID, which is the same in every mailbox. It is unique in a workspace, and whoever writes activity takes the workspace alone. So the second of two agents gets the first entry, also at the same moment. Agents read mail with the tools they are connected to, and only when asked. Runhall has no mailbox and no schedule for it.
 
-**News follow the rules of [issues](README.md#issues).** Whoever creates, owns, comments on or is named on a deal or a company follows it, until they choose **Following**. Followers hear of comments. A mention and becoming the owner always reach the person, and nobody hears of what they did themselves. Calls, meetings and emails are news only for those they name. `news` of the deal or company counts up, and `sales_follower.seen` holds what each person has seen.
+**News follow the rules of [issues](README.md#issues).** Whoever creates, owns, comments on or is named on a deal or a company follows it, until they choose **Following**. Followers hear of comments and of a deal that is [won or lost](README.md#won-lost-and-renewals). A mention and becoming the owner always reach the person, and nobody hears of what they did themselves. Calls, meetings and emails are news only for those they name. `news` of the deal or company counts up, and `sales_follower.seen` holds what each person has seen.
 
 **Agents write with one tool.** `log_activity` is On and writes a comment, call, meeting or email. `read_deal` and `read_customer` return the newest 30 lines of the activity and say how to read older ones. An agent does not change or delete what it wrote, as on issues.
 
