@@ -20,6 +20,8 @@ interface Held {
   device: DeviceOfKey;
   socket: WebSocket;
   hasAnswered: boolean;
+  /** It was asked to report again and has not done so. */
+  isAsked: boolean;
   /**
    * The turns that the computer has, and the number of the last result that went down in each. Null
    * until it said which.
@@ -83,9 +85,15 @@ export function deviceSockets({ database, limits }: Runtime) {
       one.hasAnswered = false;
     }
     const states = await database.devices.hold(asked);
-    for (const [connection, { socket }] of now) {
+    for (const [connection, one] of now) {
+      const { socket, isAsked } = one;
       const state = states.get(connection) ?? "gone";
-      if (state !== "held") {
+      one.isAsked = state === "asked";
+      if (state === "asked") {
+        if (!isAsked) {
+          send(socket, { type: "report" });
+        }
+      } else if (state !== "held") {
         held.delete(connection);
         end(socket, state === "expired" ? RESTART : DEVICE_CLOSED[state]);
       }
@@ -140,6 +148,7 @@ export function deviceSockets({ database, limits }: Runtime) {
           }
         });
         clearTimeout(one.patience);
+        one.isAsked = false;
         return;
       }
       case "part": {
@@ -149,6 +158,19 @@ export function deviceSockets({ database, limits }: Runtime) {
           one.turns?.delete(turnId);
         }
         send(socket, isOpen ? { type: "ack", turnId, number } : { type: "stop", turnId });
+        return;
+      }
+      case "usage": {
+        const { workspaceId, userId, id } = device;
+        const { turnId, models } = message;
+        // It only counts, so its turn and the connection go on without it.
+        await database
+          .inWorkspace({ workspaceId, userId }, ({ planUsage }) =>
+            planUsage.save({ userId, deviceId: id }, turnId, models),
+          )
+          .catch((error: unknown) => {
+            logFailure("Saving what a turn used failed", error);
+          });
         return;
       }
       case "draft": {
@@ -261,6 +283,7 @@ export function deviceSockets({ database, limits }: Runtime) {
         device,
         socket,
         hasAnswered: false,
+        isAsked: false,
         turns: null,
         patience,
         reading: Promise.resolve(),

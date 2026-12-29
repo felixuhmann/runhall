@@ -8,6 +8,8 @@ import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
+import type { PlanPeriod, PlanUsage } from "../packages/shared/src/index.ts";
+import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { linkFor } from "./mail.ts";
 import {
   MODELS,
@@ -33,9 +35,11 @@ interface Computer {
   /** The exit code. */
   ended: Promise<unknown>;
   devices: () => Promise<Array<string>>;
-  /** It loses its power, and later starts its runner again, a scripted one perhaps with another model. */
+  /** Runs another command there and waits for the link that it prints. */
+  open: (command: string) => Promise<{ link: string; said: () => string }>;
+  /** It loses its power, and later starts its runner again. One of the tests can get another last argument. */
   away: () => Promise<void>;
-  back: (model?: string) => Promise<void>;
+  back: (last?: string) => Promise<void>;
   /** The folder of the runner. */
   data: string;
 }
@@ -45,7 +49,12 @@ type Script = Array<{ text?: string; calls?: Array<[tool: string, input: object]
 
 const environment = z.record(z.string(), z.string());
 
-type Connect = (command: string, name: string, script?: Script) => Promise<Computer>;
+type Connect = (
+  command: string,
+  name: string,
+  script?: Script,
+  options?: Array<string>,
+) => Promise<Computer>;
 
 const test = base.extend<{ connect: Connect }>({
   /**
@@ -56,7 +65,7 @@ const test = base.extend<{ connect: Connect }>({
   connect: async ({}, provide) => {
     const home = await mkdtemp(resolve(tmpdir(), "runhall-test-"));
     const stops: Array<() => void> = [];
-    await provide(async (command, name, script = []) => {
+    await provide(async (command, name, script = [], options = []) => {
       const data = resolve(home, name);
       const standIn = spawn(
         // A program of its own, like the other stand-ins.
@@ -73,46 +82,63 @@ const test = base.extend<{ connect: Connect }>({
         ...environment.parse(JSON.parse(printed.toString())),
         HOME: home,
         RUNHALL_HOME: data,
+        // It opens no browser of the person at this computer.
+        SSH_CONNECTION: "1",
         npm_config_cache: resolve(home, "cache"),
         npm_config_update_notifier: "false",
       };
-      let said = "";
       const start = (program: string, args: Array<string>) => {
         // A group of its own, because npx starts others.
-        const runner = spawn(program, args, {
+        const child = spawn(program, args, {
           detached: true,
           env,
           stdio: ["ignore", "pipe", "pipe"],
         });
-        const ended = once(runner, "exit").then(([code]: Array<unknown>) => code);
+        const ended = once(child, "exit").then(([code]: Array<unknown>) => code);
         const kill = async () => {
-          if (runner.exitCode === null && runner.signalCode === null && runner.pid) {
-            process.kill(-runner.pid, "SIGKILL");
+          if (child.exitCode === null && child.signalCode === null && child.pid) {
+            process.kill(-child.pid, "SIGKILL");
             await ended;
           }
         };
         stops.push(() => void kill());
-        for (const output of [runner.stdout, runner.stderr]) {
+        let said = "";
+        for (const output of [child.stdout, child.stderr]) {
           output.on("data", (text: Buffer) => {
             said += text.toString();
           });
         }
-        return { ended, kill };
+        return { ended, kill, said: () => said };
       };
-      const [program = "", ...args] = command.split(" ");
-      const { ended, kill: away } = start(program, [...args, "--foreground", "--name", name]);
-      await expect.poll(() => said, { timeout: 60_000 }).toMatch(/Code\s+\S+/u);
-      const [, link = "", code = ""] = /Open\s+(\S+)\s+Code\s+(\S+)/u.exec(said) ?? [];
+      const open = async (line: string, ...more: Array<string>) => {
+        const [program = "", ...args] = line.split(" ");
+        const it = start(program, [...args, ...more]);
+        await expect.poll(it.said, { timeout: 60_000 }).toMatch(/Open\s+\S+\s/u);
+        const [, link = ""] = /Open\s+(\S+)/u.exec(it.said()) ?? [];
+        return { ...it, link };
+      };
+      const { kill: away, ...runner } = await open(
+        command,
+        "--foreground",
+        "--name",
+        name,
+        ...options,
+      );
+      await expect.poll(runner.said).toMatch(/Code\s+\S+/u);
+      const [, code = ""] = /Code\s+(\S+)/u.exec(runner.said()) ?? [];
       const devices = () => readdir(resolve(data, "devices"));
-      const back = async (model = args.at(-1) ?? "") => {
+      const [program, file = "", , ...rest] = [...command.split(" "), ...options];
+      const back = async (last = rest.at(-1) ?? "") => {
         const [id = ""] = await devices();
         const folder = resolve(data, "devices", id);
-        // The scripted runner is a file of this repository, and the other the program in its folder.
-        const isScripted = program === "node";
-        const file = isScripted ? (args[0] ?? "") : resolve(folder, "runhall.mjs");
-        start("node", [file, "run", folder, ...(isScripted ? [...args.slice(2, -1), model] : [])]);
+        // A runner of the tests is a file of this repository, and the other the program in its folder.
+        const args =
+          program === "node"
+            ? [file, "run", folder, ...rest.slice(0, -1), last]
+            : [resolve(folder, "runhall.mjs"), "run", folder];
+        start("node", args);
       };
-      return { link, code, said: () => said, ended, devices, data, away, back };
+      return { ...runner, code, devices, data, open, away, back };
     });
     for (const stop of stops) {
       stop();
@@ -131,6 +157,44 @@ const devices = (page: Page) => page.getByRole("list", { name: "Devices" }).getB
 async function enter(page: Page, code: string) {
   await page.getByLabel("Code").fill(code);
   await page.getByRole("button", { name: "Allow", exact: true }).click();
+}
+
+async function publicAgent(page: Page, workspace: string) {
+  const workspaceId = workspaceIn(workspace);
+  const agentId = randomUUID();
+  await callApi(
+    page,
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Support",
+      face: "🛟",
+      instructions: "Help.",
+      model: null,
+      skillIds: [],
+      access: { kind: "public", reads: [], edits: [] },
+    },
+  );
+  return agentId;
+}
+
+/** Looks at the card for the offer and allows it. Until then the computer does not have the file. */
+async function allowOffer(page: Page, files: () => Promise<Array<string>>) {
+  const card = page.getByRole("group", { name: /Write offer\.txt/u });
+  await expect(card).toContainText("Nine euros");
+  await expect(card).toContainText(/, in ~\/\S+\/devices\/[\w-]+\/threads\/[\w-]+\./u);
+  await expect(card).toContainText("Parts are hidden");
+  await expect(card).not.toContainText("hunter2000");
+  await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+  await expect(card.getByRole("button", { name: /this thread|always/iu })).toHaveCount(0);
+  await expect(page.getByText("It waits for you.")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 820 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect((await files()).join()).not.toContain("offer.txt");
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("The offer is written.")).toBeVisible();
+  expect((await files()).join()).toContain("offer.txt");
 }
 
 test("a computer becomes a device of the person who allowed it, until they disconnect it", async ({
@@ -168,6 +232,9 @@ test("a computer becomes a device of the person who allowed it, until they disco
   await expect(devices(mira)).toHaveCount(0);
 
   await device.getByRole("button", { name: "Disconnect Studio" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(
+    "Work under way on this computer pauses.",
+  );
   await confirm(page, "Disconnect");
   await expect(device).toHaveCount(0);
   await expect(computer.ended).resolves.toBe(0);
@@ -244,7 +311,7 @@ async function withComputer(
     await page.goto(`${workspace}/agents/${agentId}`);
     await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
     await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
-    await page.getByRole("button", { name: "Pick a model" }).click();
+    await page.getByRole("button", { name: /^(Pick a model$|Model: )/u }).click();
     await page.getByRole("option", { name: model, exact: true }).click();
     await send(page, question);
   };
@@ -271,9 +338,54 @@ async function fits(page: Page) {
   for (const width of [390, 1024]) {
     await page.setViewportSize({ width, height: 820 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const tables = page.locator("[data-slot=table-container]");
+    expect(
+      await tables.evaluateAll((all) =>
+        all.flatMap((it) => (it.scrollWidth > it.clientWidth ? [it.textContent] : [])),
+      ),
+    ).toEqual([]);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
 }
+
+test("whoever connected a computer sees what comes next, and what stays there", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2"),
+  );
+  const main = page.getByRole("main");
+  await expect(main.getByText("Next, start an Only me thread.")).toBeVisible();
+  await fits(page);
+  await main.getByRole("link", { name: "New Only me thread" }).click();
+  const audience = page.getByRole("button", { name: /^Who sees this thread/u });
+  const model = page.getByRole("button", { name: /^(Pick a model$|Model: )/u });
+  const hint = page.getByText("The models of your own computer are only in Only me threads.");
+  const offered = page.getByRole("option", { name: "steps-2", exact: true });
+  await expect(audience).toHaveAccessibleName("Who sees this thread: Only me");
+  await audience.click();
+  await page.getByRole("menuitemradio", { name: /^Shared/u }).click();
+  await model.click();
+  await expect(hint).toBeVisible();
+  await expect(offered).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await audience.click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await model.click();
+  await expect(hint).toHaveCount(0);
+  await offered.click();
+  await send(page, "Look it up");
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
+
+  await page.goto(workspace + "/settings/devices");
+  await page.getByRole("button", { name: "Disconnect Studio" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(
+    /The files of your threads stay there, in ~\/Studio\/devices\/[\w-]+\/threads\./u,
+  );
+  await fits(page);
+});
 
 test("work waits for one's own computer and goes on by itself", async ({
   browser,
@@ -309,6 +421,102 @@ test("work waits for one's own computer and goes on by itself", async ({
   await expect(row).not.toContainText("Waiting");
 });
 
+test("one's own plan shows what its work would cost, its tokens and what is left", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2,steps-0"),
+  );
+  const answer = page.getByRole("region", { name: "Answer" });
+  const main = page.getByRole("main");
+  await choose(page, "Mira Klein", "Your usage");
+  await page.getByRole("tab", { name: "Your plans" }).click();
+  await expect(page.getByText("Nothing used yet")).toBeVisible();
+  await ask("Look it up", "steps-2");
+  await expect(answer).toContainText("Done after 2 steps");
+  await ask("Say hello", "steps-0");
+  await expect(answer).toContainText("Done after 0 steps");
+
+  await choose(page, "Mira Klein", "Your usage");
+  await expect(main.getByRole("table", { name: "Agents" })).toContainText("Nothing was used");
+  await page.getByRole("tab", { name: "Your plans" }).click();
+  await expect(main).toContainText("$1.35What it would cost through the API, not what you pay.");
+  await expect(main).toContainText("Without 25 tokens that have no known price");
+  const models = main.getByRole("table", { name: "Models" }).getByRole("row");
+  await expect(models).toHaveText([/^Name/u, "steps-2$1.3575100%", "steps-0No known price25"]);
+  await expect(page.getByRole("application", { name: "Daily cost" })).toBeVisible();
+  await fits(page);
+
+  await main.getByRole("button", { name: "Tokens" }).click();
+  await main.getByRole("button", { name: "24h" }).click();
+  await expect(main).toContainText("100Tokens processed");
+  await expect(models.last()).toHaveText("steps-0No known price2525%");
+  await expect(main.getByRole("table", { name: "Hours" }).getByRole("row").nth(1)).toContainText(
+    /, \d\d:00/u,
+  );
+  await page.reload();
+  await expect(main).toContainText("100Tokens processed");
+  await fits(page);
+
+  await main.getByRole("button", { name: "Limits" }).click();
+  const left = main.getByRole("list", { name: "What is left" }).getByRole("listitem");
+  await expect(left).toHaveText([
+    /^Session62% left.*Resets in 2h \d+m, (on \w+ \d+ )?at \d\d:\d\d · Slower than even$/u,
+    /^Weekly40% left.*Resets in (5d|4d 23h), on \w+ \d+ at \d\d:\d\d · Faster than even$/u,
+  ]);
+  await expect(main).toContainText("Read on Studio, ");
+  await expect(main.getByRole("button", { name: "24h" })).toHaveCount(0);
+  await fits(page);
+  const workspaceId = workspaceIn(workspace);
+  const usage = (period: PlanPeriod) =>
+    callApi(page, endpoints.planUsage, { workspaceId }, { period });
+  const readAt = async () => (await usage("7d")).plans[0]?.limits?.readAt;
+  const before = await readAt();
+  await main.getByRole("button", { name: "Refresh" }).click();
+  await expect(main.getByRole("button", { name: "Reading" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Refresh" })).toBeVisible();
+  expect(await readAt()).not.toBe(before);
+
+  // Both plans at once make the widest table.
+  await page.route("**/plan-usage", async (route) => {
+    const { rows, ...rest }: PlanUsage = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        ...rest,
+        rows: rows.flatMap((row) => [
+          { ...row, harness: "claude", input: 123_400_000, cost: row.cost && 345.67 },
+          { ...row, harness: "codex", input: 123_400_000, cost: 345.67 },
+        ]),
+      },
+    });
+  });
+  for (const [period, name] of [
+    ["7d", "Days"],
+    ["24h", "Hours"],
+  ] as const) {
+    for (const view of ["cost", "tokens"]) {
+      await page.goto(`${workspace}/settings/usage?tab=plans&view=${view}&period=${period}`);
+      await expect(main.getByRole("table", { name })).toContainText("ChatGPT");
+      await fits(page);
+    }
+  }
+  await page.unroute("**/plan-usage");
+
+  // The admin sees nothing of it, only that they have no plan here themselves.
+  const ana = await newPerson(browser, "Ana Rivera");
+  await invite(page, workspace, ana.email);
+  await joinAsNewAccount(ana, await linkFor(ana.email));
+  const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
+  const userId = members.find(({ name }) => name === "Ana Rivera")?.userId ?? "";
+  await callApi(page, endpoints.changeRole, { workspaceId, userId }, { role: "admin" });
+  await ana.page.goto(workspace + "/settings/usage?tab=plans&view=tokens");
+  await expect(ana.page.getByText("No plan is connected")).toBeVisible();
+  await ana.page.getByRole("main").getByRole("link", { name: "Your devices" }).click();
+  await expect(heading(ana.page, "Your devices")).toBeVisible();
+});
+
 test("each pause of a plan says what to do, and only a choice lets the workspace pay", async ({
   browser,
   connect,
@@ -337,7 +545,9 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await send(page, "Refuse: extra_usage");
   // Also above the composer, because writing there can cost the same.
   await expect(
-    main.getByText(/^The last request may have cost money, and another try may cost again/u),
+    main.getByText(
+      /^The last request may have cost money\. .* Try again or a new message goes on with this thread and all its tasks/u,
+    ),
   ).toHaveCount(2);
   await expect(go).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -382,6 +592,8 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await expect(page.getByText("Offline. Work waits until it is back.")).toBeVisible();
   await page.getByRole("option", { name: "steps-0", exact: true }).click();
   await send(page, "Back home");
+  // The plan there cost extra before, and nobody has said yet that it may do so again.
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(waiting(page)).toBeVisible();
   await computer.back();
   await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
@@ -438,6 +650,93 @@ test("what someone allows while the computer is away says when it happens", asyn
   }
 });
 
+/** What `teammate` does with a message. */
+const calls = (name: string, input: object) => "Calls: " + JSON.stringify([{ name, input }]);
+
+test("tasks of an agent on one's own computer stay there, wait with it and pause with its plan", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "teammate"),
+  );
+  const questions = [{ question: "Which month?", choices: ["May", "June"] }];
+  const tasks = [
+    { title: "Figures", task: calls("ask_person", { questions }) },
+    { title: "Outline", task: "Refuse: limit" },
+  ];
+  // The words that make the plan refuse are for the task alone.
+  await ask(calls("delegate", { tasks }).replace("Refuse:", String.raw`Refuse\u003a`), "teammate");
+  const main = page.getByRole("main");
+  const row = (title: string) =>
+    main.getByRole("listitem").filter({ has: page.getByRole("button", { name: `Stop ${title}` }) });
+  await expect(row("Figures")).toContainText("Waiting for your decision");
+  await expect(row("Outline")).toContainText("is used up");
+
+  // Its own thread says what to do, so nothing is asked of the plan before that.
+  await row("Outline").getByRole("button", { name: "Continue Outline" }).click();
+  const thread = page.getByRole("dialog");
+  await expect(thread.getByRole("button", { name: "Continue on company server" })).toBeVisible();
+  await expect(thread.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await computer.away();
+  await main.getByRole("button", { name: /^May/u }).click();
+  await expect(row("Figures")).toContainText("Waiting for Studio");
+  await fits(page);
+  await computer.back();
+  await expect(main.getByText(/ · Figures/u).first()).toBeVisible();
+  await expect(row("Figures")).toHaveCount(0);
+  await expect(main.getByText("Done ·")).toBeVisible();
+
+  const extra = [{ title: "Extras", task: "Refuse: extra_usage" }];
+  await send(
+    page,
+    calls("delegate", { tasks: extra }).replace("Refuse:", String.raw`Refuse\u003a`),
+  );
+  await row("Extras").getByRole("button", { name: "Try again Extras" }).click();
+  await expect(thread.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("what someone showed in a thread on one's own computer becomes a draft there", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "follows"),
+  );
+  await ask("Begin", "follows");
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(1);
+  const thread = page.url();
+  // As if the computer had been away after Done, without the computer of the agent.
+  const recordingId = randomUUID();
+  await runSql(databaseUrl("runhall_test_e2e"), {
+    text: `INSERT INTO recording (workspace_id, id, conversation_id, user_id, actions, problem)
+      SELECT workspace_id, $1::uuid, id, private_to, $2::jsonb, $3::jsonb FROM conversation WHERE id = $4`,
+    values: [
+      recordingId,
+      JSON.stringify([{ url: "https://shop.example", text: "Click the button “Send”" }]),
+      JSON.stringify("device_away"),
+      thread.split("/").at(-1),
+    ],
+  });
+  await page.goto(`${thread}/drafts/${recordingId}`);
+  await expect(page.getByText("Your computer did not answer.")).toBeVisible();
+  await fits(page);
+  await computer.away();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Waiting for Studio")).toBeVisible();
+  await computer.back();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("send-order-fur-buro", {
+    timeout: 45_000,
+  });
+  await page.goto(workspace + "/settings/spending");
+  await expect(heading(page, "Spending")).toBeVisible();
+  await expect(page.getByText("follows")).toHaveCount(0);
+});
+
 test("work whose computer has its model no more moves to the workspace only in the dialog", async ({
   browser,
   connect,
@@ -454,7 +753,11 @@ test("work whose computer has its model no more moves to the workspace only in t
   await send(page, "Look again");
   await expect(waiting(page)).toBeVisible();
   await computer.back("steps-1");
-  await expect(main.getByText(/^Paused\. The model of this thread was removed\./u)).toBeVisible();
+  await expect(
+    main.getByText(
+      /^Paused\. The model of this thread was removed, or its device was disconnected\./u,
+    ),
+  ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Pick a model" }).click();
   await expect(page.getByRole("option", { name: "steps-1" })).toBeVisible();
@@ -510,20 +813,7 @@ test("a thread of one's own thinks on one's own computer", async ({
   const workspace = await createWorkspace(page, "Forma Studio");
   const workspaceId = workspaceIn(workspace);
   await pickModel(page, workspace, "steps-0");
-  const agentId = randomUUID();
-  await callApi(
-    page,
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Support",
-      face: "🛟",
-      instructions: "Help.",
-      model: null,
-      skillIds: [],
-      access: { kind: "public", reads: [], edits: [] },
-    },
-  );
+  const agentId = await publicAgent(page, workspace);
   const computer = await connect(
     `node apps/runner/test/main.ts ${baseURL} --url ${MODELS}/v1 --models steps-2`,
     "Studio",
@@ -567,7 +857,7 @@ test("a thread of one's own thinks on one's own computer", async ({
 
   // As if this model were the only one, while the computer is away.
   const choices = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
-  const offer = (name: string) =>
+  const offer = (name: string | null, as?: "codex") =>
     page.route("**/model-choices", (route) =>
       route.fulfill({
         json: {
@@ -575,10 +865,11 @@ test("a thread of one's own thinks on one's own computer", async ({
           endpoints: [],
           devices: choices.devices.map((device) => ({
             ...device,
-            isOnline: false,
+            isOnline: as !== undefined,
             harnesses: device.harnesses.map((harness) => ({
               ...harness,
-              models: [{ name, title: name, contextWindow: null }],
+              harness: as ?? harness.harness,
+              models: name === null ? [] : [{ name, title: name, contextWindow: null }],
             })),
           })),
         },
@@ -598,8 +889,60 @@ test("a thread of one's own thinks on one's own computer", async ({
   await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
   await threads.getByRole("link", { name: /Look it up/u }).click();
-  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+
+  // What the API says about a model that is gone counts until another one is picked.
+  const pickOther = async () => {
+    await page.getByRole("button", { name: "Pick a model" }).click();
+    await page.getByRole("option", { name: "other", exact: true }).click();
+  };
+  const refusal = page.getByText("This model is not offered now. Pick another one.");
+  await pickOther();
+  await send(page, "Is it there?");
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toBeVisible();
+  await pickOther();
+  await expect(page.getByRole("button", { name: "Model: other" })).toBeVisible();
+  await expect(refusal).toHaveCount(0);
+
+  // As if nobody could say which models it has. That is no reason to pick another one.
+  await offer(null);
+  await page.reload();
+  await expect(page.getByTitle("steps-2", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toHaveCount(0);
+
+  // A new thread needs one that is offered now. This one was picked in the last thread.
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+  // And this one just before the list was gone.
+  await offer("steps-2");
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "steps-2", exact: true }).click();
+  await offer(null);
+  await page.getByRole("button", { name: "Model: steps-2" }).click();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // The API hears what was picked and decides. Without it, the workspace would pay for the agent's own.
+  const asked = page.waitForRequest((it) => it.url().includes("/conversations/"));
+  await send(page, "Look again");
+  expect((await asked).postDataJSON()).toMatchObject({ model: { model: "steps-2" } });
+
+  // As if OpenAI had not listed its models yet.
+  await offer(null, "codex");
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await expect(page.getByText(/^OpenAI did not say which models your plan has\./u)).toBeVisible();
+  await expect(page.getByText("No model matches.")).toHaveCount(0);
 });
 
 test("Claude on one's own computer changes a file only once someone allows it", async ({
@@ -610,21 +953,7 @@ test("Claude on one's own computer changes a file only once someone allows it", 
   const { page } = mira;
   await signUp(mira);
   const workspace = await createWorkspace(page, "Forma Studio");
-  const workspaceId = workspaceIn(workspace);
-  const agentId = randomUUID();
-  await callApi(
-    page,
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Support",
-      face: "🛟",
-      instructions: "Help.",
-      model: null,
-      skillIds: [],
-      access: { kind: "public", reads: [], edits: [] },
-    },
-  );
+  const agentId = await publicAgent(page, workspace);
   const write: Script[number] = {
     calls: [["Write", { file_path: "offer.txt", content: "Nine euros\npassword=hunter2000" }]],
   };
@@ -648,22 +977,160 @@ test("Claude on one's own computer changes a file only once someone allows it", 
   await page.getByLabel("Message").fill("Write the offer on my Mac");
   await page.getByRole("button", { name: "Send" }).click();
 
-  const card = page.getByRole("group", { name: /Write offer\.txt/u });
-  await expect(card).toContainText("Nine euros");
-  await expect(card).toContainText("Parts are hidden");
-  await expect(card).not.toContainText("hunter2000");
-  await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
-  await expect(card.getByRole("button", { name: /this thread|always/iu })).toHaveCount(0);
-  await expect(page.getByText("It waits for you.")).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 820 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await page.setViewportSize({ width: 1280, height: 800 });
-
   const [id = ""] = await computer.devices();
   const files = () =>
     readdir(resolve(computer.data, "devices", id, "threads"), { recursive: true });
-  expect((await files()).join()).not.toContain("offer.txt");
-  await card.getByRole("button", { name: "Allow once" }).click();
-  await expect(page.getByText("The offer is written.")).toBeVisible();
-  expect((await files()).join()).toContain("offer.txt");
+  await allowOffer(page, files);
+});
+
+test("Codex on one's own computer signs in with ChatGPT and works like Claude", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  // It signs in, loses its computer, signs out and changes to another one.
+  test.slow();
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Forma Studio");
+  const agentId = await publicAgent(page, workspace);
+  const write = { acts: [{ write: "offer.txt", content: "Nine euros\npassword=hunter2000" }] };
+  const answers = [
+    write,
+    { text: "It waits for you." },
+    write,
+    { text: "The offer is written." },
+    { refuses: "limit" },
+    { text: "Here I am again." },
+  ];
+  const computer = await connect(
+    `node apps/runner/test/main.ts ${baseURL}`,
+    "Studio",
+    [],
+    ["--codex", JSON.stringify(answers)],
+  );
+  await page.goto(computer.link);
+  await enter(page, computer.code);
+  const device = devices(page);
+  await expect(device).toContainText("Codex · not signed in.");
+
+  // The program that people get. Nothing asks OpenAI before someone continues.
+  const real = await computer.open(await device.getByText(/^npx /u).innerText());
+  const signIn = await page.context().newPage();
+  await signIn.goto(real.link);
+  await expect(signIn.getByRole("button", { name: "Continue with ChatGPT" })).toBeVisible();
+  expect(real.said()).not.toContain("Warning");
+  const [id = ""] = await computer.devices();
+  const [, openAi = ""] = /OpenAI (\S+)/u.exec(computer.said()) ?? [];
+  const own = await computer.open(`node apps/runner/test/main.ts chatgpt ${id} --openai ${openAi}`);
+  await signIn.goto(own.link);
+  await signIn.getByRole("checkbox").check();
+  await signIn.getByRole("button", { name: "Continue with ChatGPT" }).click();
+  await expect(heading(signIn, "You’re using your ChatGPT plan")).toBeVisible();
+  await expect(device).toContainText("Codex · Using ChatGPT plan");
+  const usage = { name: "Manage usage" };
+  await expect(device.getByRole("button", usage)).toBeVisible();
+
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "GPT-6.2 Sol", exact: true }).click();
+  await expect(page.getByText("Using ChatGPT plan ·")).toBeVisible();
+  await expect(page.getByRole("link", usage)).toBeVisible();
+  await page.getByLabel("Message").fill("Write the offer on my Mac");
+  await page.getByRole("button", { name: "Send" }).click();
+  const files = () =>
+    readdir(resolve(computer.data, "devices", id, "threads"), { recursive: true });
+  await allowOffer(page, files);
+
+  await page.getByLabel("Message").fill("And now?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText(/^ChatGPT takes no more requests/u)).toBeVisible();
+  const main = page.getByRole("main");
+  const leave = main.getByRole("button", { name: "Continue on company server" });
+  await expect(page.getByRole("button", usage)).toBeVisible();
+  await expect(leave).toBeVisible();
+  await fits(page);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Here I am again.")).toBeVisible();
+
+  await computer.away();
+  await send(page, "Still there?");
+  await expect(waiting(page)).toBeVisible();
+  await computer.back(
+    JSON.stringify([
+      { text: "Home again." },
+      { refuses: "limit" },
+      { text: "And back once more." },
+    ]),
+  );
+  await expect(page.getByText("Home again.")).toBeVisible();
+  await expect(waiting(page)).toHaveCount(0);
+
+  await pickModel(page, workspace, "steps-0");
+  await page.reload();
+  await send(page, "One more");
+  await leave.click();
+  const dialog = page.getByRole("dialog", { name: "Continue on company server" });
+  await dialog.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "steps-0" }).click();
+  await dialog.getByRole("button", { name: "Continue on company server" }).click();
+  await expect(main.getByText("You continued on the company server with steps-0.")).toBeVisible();
+  await expect(page.getByText("Using ChatGPT plan ·")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Model: steps-0/u }).click();
+  await page.getByRole("option", { name: /^Studio · Codex/u }).click();
+  await page.getByRole("option", { name: "GPT-6.2 Sol", exact: true }).click();
+  await expect(page.getByText("Using ChatGPT plan ·")).toBeVisible();
+  await send(page, "Back home");
+  await expect(page.getByText("And back once more.")).toBeVisible();
+
+  // Signed out, it uses no plan. Without its computer, someone has to pick a model first.
+  const out = await computer.open(`node apps/runner/test/main.ts chatgpt ${id} --openai ${openAi}`);
+  await signIn.goto(out.link);
+  await signIn.getByRole("button", { name: "Sign out" }).click();
+  await expect(heading(signIn, "You’re signed out")).toBeVisible();
+  await send(page, "And without a sign-in?");
+  await expect(main.getByText(/^ChatGPT did not accept the sign-in/u)).toBeVisible();
+  await expect(page.getByText("Using ChatGPT plan ·")).toHaveCount(0);
+  const thread = page.url();
+
+  // That says nothing about another computer where the person is still signed in.
+  const laptop = await connect(
+    `node apps/runner/test/main.ts ${baseURL}`,
+    "Laptop",
+    [],
+    ["--codex", "[]"],
+  );
+  await page.goto(laptop.link);
+  await enter(page, laptop.code);
+  await laptop.away();
+  await laptop.back();
+  const other = device.filter({ hasText: "Laptop" });
+  await expect(other).toContainText("Codex · Using ChatGPT plan");
+  await page.goto(thread);
+  await expect(main.getByText(/^ChatGPT did not accept the sign-in/u)).toBeVisible();
+  await expect(page.getByText("Using ChatGPT plan ·")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Model: /u }).click();
+  await page.getByRole("option", { name: "GPT-6.2 Sol", exact: true }).click();
+  await expect(page.getByText("Using ChatGPT plan ·")).toBeVisible();
+  await page.goto(`${workspace}/settings/devices`);
+  await other.getByRole("button", { name: "Disconnect Laptop" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(other).toHaveCount(0);
+  await expect(device).toContainText("Codex · not signed in.");
+  await device.getByRole("button", { name: "Disconnect Studio" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(device).toHaveCount(0);
+  await page.goto(thread);
+  const goOn = main.getByRole("button", { name: "Continue", exact: true });
+  await expect(goOn).toBeDisabled();
+  await expect(main.getByText(/Pick a model first\.$/u)).toBeVisible();
+  await fits(page);
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "steps-0" }).click();
+  await expect(main.getByText(/Pick a model first\.$/u)).toHaveCount(0);
+  await goOn.click();
+  await expect(page.getByText("Done after 0 steps")).toHaveCount(2);
 });

@@ -15,7 +15,7 @@ import { namedBy, writerOf } from "../../domain/run.ts";
 import type { Reason } from "../../domain/run.ts";
 import { snippetOf } from "../../domain/search.ts";
 import { nameFrom } from "../../domain/thread.ts";
-import { isOnDevice } from "../../domain/turn.ts";
+import { modelColumns } from "../../repositories/picked-model.ts";
 import { OPEN } from "../../repositories/run-records.ts";
 import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
@@ -23,7 +23,7 @@ import { wantedBy } from "../passages.ts";
 import { transition } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
-import { prepared, reads, writes } from "./tool.ts";
+import { isPlanOut, modelChooser, prepared, reads, refusal, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const LIST_LENGTH = 20;
@@ -152,6 +152,9 @@ const PAUSED = {
 const reasonToWait = (handOffs: number, hasModel: boolean): keyof typeof PAUSED | null =>
   handOffs > HAND_OFFS ? "too_many_hand_offs" : hasModel ? null : "model_removed";
 
+const PLAN_OUT =
+  "Nothing was started, because the plan or key of the person stopped working. Try again later if it is still needed.";
+
 /**
  * Everything is looked up here, for the card and for the call. The card leaves out whether the agent
  * works right now, because that is no reason to ask again.
@@ -177,9 +180,6 @@ async function prepareMessage(
     return "Files can only go to a task that you handed over in this thread. Nothing was sent.";
   }
   const model = (await runs.thread(threadId))?.model ?? null;
-  if (wake && isOnDevice(model)) {
-    return "That thread runs on a device of its person, so only people start work there. Nothing was sent. With wake false you can leave a note.";
-  }
   const { name } = agent;
   const done = (said: string): Outcome => {
     const output: ChangedThread = {
@@ -189,6 +189,9 @@ async function prepareMessage(
     return { output, isDone: true };
   };
   const send = async (): Promise<Outcome> => {
+    if (wake && (await isPlanOut(call))) {
+      return refusal(PLAN_OUT);
+    }
     const thread = { conversationId: threadId, runId: latest.id };
     const ids = files.map((_, index) => fileIdOf(call, 0, index));
     const sent = await sendAsAgent(records, by, threadId, ids);
@@ -252,16 +255,17 @@ const messageThread = writes({
   },
   into: ({ threadId }) => threadId,
   description:
-    "Writes into another thread under your name. wake true gives its agent something to do: it starts, or reads this in its next step. wake false leaves a note that starts nothing, for news, reports and thanks. No answer comes back here. For work whose result you need, use delegate. The agent there sees nothing of this conversation, so write a message that stands alone. To a task that you handed over in this thread, files adds files from your computer, by their paths.",
+    "Writes into another thread under your name. wake true gives its agent something to do: it starts, or reads this in its next step, on the model of that thread. wake false leaves a note that starts nothing, for news, reports and thanks. No answer comes back here. For work whose result you need, use delegate. The agent there sees nothing of this conversation, so write a message that stands alone. To a task that you handed over in this thread, files adds files from your computer, by their paths.",
   input: messageThreadTool.input,
   bring: (context, { files }) => bringFiles(context, [files]),
   ...prepared(prepareMessage),
 });
 
 async function prepareThread(
-  { records, reader, run, agentId: by }: Call,
-  { agentId = by, text }: z.output<typeof startThreadTool.input>,
+  call: Call,
+  { agentId = call.agentId, text }: z.output<typeof startThreadTool.input>,
 ): Promise<Approvable | string> {
+  const { records, reader, run, agentId: by } = call;
   const [agent] = await records.agents.usable(agentId);
   if (!agent) {
     return "You cannot use that agent. No thread was started.";
@@ -269,6 +273,10 @@ async function prepareThread(
   const { runs, threads } = records;
   const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
   const start = async (): Promise<Outcome> => {
+    if (await isPlanOut(call)) {
+      return refusal(PLAN_OUT);
+    }
+    const model = (await modelChooser(call))(agent);
     const [conversationId, runId] = [randomUUID(), randomUUID()];
     await runs.open({
       id: conversationId,
@@ -276,14 +284,13 @@ async function prepareThread(
       agentId: agent.id,
       agentKind: agent.kind,
       startedBy: by,
-      connectionId: agent.connectionId,
-      model: agent.model,
+      ...(model && modelColumns(model)),
     });
     if (!privateTo) {
       await threads.addOwner(conversationId, run.forId);
     }
     const handOffs = run.handOffs + 1;
-    const reason = reasonToWait(handOffs, !!agent.model);
+    const reason = reasonToWait(handOffs, !!model);
     await runs.start(
       { userId: run.forId, version: agent.number },
       { conversationId, runId },
@@ -325,7 +332,7 @@ const startThread = writes({
   },
   agentIds: ({ agentId }) => [agentId ?? null],
   description:
-    "Starts an independent thread that belongs to the person you work for. Use it only when they ask for a new thread. Omit agentId for a thread with yourself. Its agent sees nothing of this conversation, and its answer does not come back here. For part of your own work, use delegate.",
+    "Starts an independent thread that belongs to the person you work for. Use it only when they ask for a new thread. Omit agentId for a thread with yourself. Its agent sees nothing of this conversation, and its answer does not come back here. On a computer of that person it runs there too. For part of your own work, use delegate.",
   input: startThreadTool.input,
   ...prepared(prepareThread),
 });

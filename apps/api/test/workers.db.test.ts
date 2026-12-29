@@ -52,7 +52,7 @@ describe("a worker process", () => {
       const held = holdAfter(question, "step 2");
       const target = await askNew(owner, workspaceId, question);
       await held.entered;
-      frozen.freeze();
+      await frozen.freezeAtRest();
       const second = await startWorkerProcess();
       const complete = await untilRun(owner, target, "complete", 45_000);
       const before = await stored(workspaceId);

@@ -584,6 +584,7 @@ const device = (workspaceId: string, userId: string) => ({
   name: "MacBook",
   platform: "macos" as const,
   keyHash: randomUUID(),
+  folder: "~/.runhall/devices",
 });
 const turnOn = ({ workspaceId, id }: { workspaceId: string; id: string }, runId: string) => ({
   workspaceId,
@@ -592,6 +593,15 @@ const turnOn = ({ workspaceId, id }: { workspaceId: string; id: string }, runId:
   claim: 1,
   deviceId: id,
   begin: { instructions: "Salaries" },
+});
+const planUsed = (workspaceId: string, userId: string, days = 0) => ({
+  workspaceId,
+  turnId: randomUUID(),
+  userId,
+  harness: "claude",
+  at: daysAgo(days),
+  models: [],
+  total: 1,
 });
 const partOf = ({ workspaceId, id }: { workspaceId: string; id: string }) => ({
   workspaceId,
@@ -749,6 +759,7 @@ beforeAll(async () => {
     const turn = turnOn(mac, runId);
     await tx.turn.createMany({ data: turn });
     await tx.turnPart.createMany({ data: partOf(turn) });
+    await tx.planUsage.createMany({ data: planUsed(juniper, jay) });
   });
 });
 afterAll(() => db.$disconnect());
@@ -802,13 +813,16 @@ describe("a function that reads past the policies", () => {
       { name: "is_page_within", callers: ["company_app"] },
       { name: "is_turn_open", callers: null },
       { name: "keep_meanings", callers: ["company_app"] },
+      { name: "may_cost_extra", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
+      { name: "paid_refusal", callers: ["company_app"] },
       { name: "passages_with", callers: ["company_app"] },
       { name: "purge_device_requests", callers: ["company_app"] },
       { name: "purge_expired_customers", callers: ["company_app"] },
       { name: "purge_expired_issues", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "purge_expired_projects", callers: ["company_app"] },
+      { name: "purge_plan_usage", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
@@ -818,6 +832,7 @@ describe("a function that reads past the policies", () => {
       { name: "thread_holds", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
       { name: "threads_above", callers: ["company_app"] },
+      { name: "top_thread", callers: ["company_app"] },
       { name: "turn_news", callers: ["company_app"] },
       { name: "unread_passages", callers: ["company_app"] },
       { name: "usable_agents", callers: ["company_app"] },
@@ -4529,11 +4544,17 @@ describe("a file and a computer", () => {
     await expect(count(inTeam(ana))).resolves.toBe(1);
   });
 
-  it("shows the turns on a device to its person only, and to no agent", async () => {
+  it.each(["run", "draft"])("shows a %s on a device to its person only", async (kind) => {
     const mac = device(team, ana);
-    const turn = turnOn(mac, await conversation(inTeam(ana), payroll));
+    const runId = await conversation(inTeam(ana), payroll);
+    const shown = recording(team, runId, ana);
+    const turn =
+      kind === "run"
+        ? turnOn(mac, runId)
+        : { ...turnOn(mac, runId), claim: -1, runId: null, recordingId: shown.id };
     await inScope(db, inTeam(ana), async (tx) => {
       await tx.device.createMany({ data: mac });
+      await tx.recording.createMany({ data: shown });
       await tx.turn.createMany({ data: turn });
       await tx.turnPart.createMany({ data: partOf(turn) });
     });
@@ -4559,10 +4580,38 @@ describe("a file and a computer", () => {
         inScope(db, scope, (tx) => tx.turnPart.createMany({ data: other })),
       ).rejects.toThrow(/row-level security/u);
       await expect(
-        inScope(db, scope, (tx) => tx.turn.createMany({ data: turnOn(mac, turn.runId) })),
+        inScope(db, scope, (tx) => tx.turn.createMany({ data: { ...turn, id: randomUUID() } })),
       ).rejects.toThrow(/row-level security/u);
     }
     await expect(count(inTeam(ana))).resolves.toEqual([1, 1]);
+  });
+
+  it("shows what plans were used for to their person only, to no agent, and for 92 days", async () => {
+    const mine = planUsed(team, ana);
+    await inScope(db, inTeam(ana), (tx) =>
+      tx.planUsage.createMany({ data: [mine, planUsed(team, ana, 91), planUsed(team, ana, 93)] }),
+    );
+    const count = (scope: Scope) => inScope(db, scope, (tx) => tx.planUsage.count());
+    await expect(count(inTeam(ana))).resolves.toBe(3);
+    for (const scope of [
+      inTeam(mira),
+      inTeam(kim),
+      { userId: ana, workspaceId: forma },
+      asAgent(helpdesk),
+      asAgent(helpdesk, ana),
+      { ...inTeam(ana), actorId: payroll },
+    ]) {
+      await expect(count(scope)).resolves.toBe(0);
+      const { count: changed } = await inScope(db, scope, (tx) =>
+        tx.planUsage.updateMany({ where: { turnId: mine.turnId }, data: { total: 2 } }),
+      );
+      expect(changed).toBe(0);
+      await expect(
+        inScope(db, scope, (tx) => tx.planUsage.createMany({ data: planUsed(team, ana) })),
+      ).rejects.toThrow(/row-level security/u);
+    }
+    await db.$executeRaw`SELECT purge_plan_usage()`;
+    await expect(count(inTeam(ana))).resolves.toBe(2);
   });
 
   it("lets a thread run on a device of its own person only", async () => {
