@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { fieldType, fieldTypeName, salesKind } from "@company/shared";
+import { fieldType, salesKind, usesOf } from "@company/shared";
 import type { ChangeFieldSettings, FieldChoice, SalesField, SalesKind } from "@company/shared";
 import { z } from "zod";
-import { MANY, choiceCalled, fieldCalled } from "../../domain/field-tools.ts";
+import { MANY, choiceCalled, fieldCalled, typeInWords } from "../../domain/field-tools.ts";
 import { listOf } from "../../domain/names.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { Approvable } from "./tool.ts";
@@ -130,9 +130,8 @@ export async function fieldCardOf(
   fields: Array<SalesField>,
 ): Promise<FieldCard> {
   if (data.change === "addField") {
-    const { kind, name, type, choices } = data;
-    const value = [fieldTypeName[type], ...choices.map((choice) => choice.name)].join(" · ");
-    return card(kind, `Add the field “${name}” to ${MANY[kind]}`, ["Type", value], []);
+    const { kind, name } = data;
+    return card(kind, `Add the field “${name}” to ${MANY[kind]}`, ["Type", typeInWords(data)], []);
   }
   if (data.change === "orderFields") {
     const { kind, to } = data;
@@ -146,8 +145,9 @@ export async function fieldCardOf(
   const { kind, choices } = field;
   const whose = `“${field.name}” of ${MANY[kind]}`;
   const usedBy = async (choice: FieldChoice | null): Promise<[string, string]> => {
-    const count = await records.useCount(field, choice);
-    return ["Used by", count === 0 ? "None" : `${count}. Their values go too.`];
+    const { count, inTrash } = usesOf(await records.uses(field), choice);
+    const uses = inTrash === 0 ? String(count) : `${count}, and ${inTrash} in Trash`;
+    return ["Used by", count + inTrash === 0 ? "None" : `${uses}. Their values go too.`];
   };
   switch (data.change) {
     case "renameField":

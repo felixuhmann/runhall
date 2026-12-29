@@ -92,7 +92,8 @@ it.runIf(TASKS_ADDRESS)(
           endsOn: dayAfter(today, days),
           project: { kind: "none" },
           followUps: [],
-          makeCustomer: true,
+          customerFrom: "prospect",
+          saw: { once: null, monthly: 45_000, startsOn: null, endsOn: null, projectId: null },
         },
       );
     }

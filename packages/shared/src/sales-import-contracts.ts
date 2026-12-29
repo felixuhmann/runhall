@@ -152,5 +152,10 @@ export type SalesImport = z.infer<typeof salesImport>;
 export const salesImportDetail = salesImport.extend({
   /** What somebody changed since, by name. Undoing leaves it, or did. */
   changed: z.array(salesRef),
+  /**
+   * The fields that it made and that are still there. Undoing deletes one unless somebody changed it
+   * or something keeps a value in it, also in Trash.
+   */
+  fields: z.array(z.object({ id, name: z.string(), stays: z.boolean() })),
 });
 export type SalesImportDetail = z.infer<typeof salesImportDetail>;

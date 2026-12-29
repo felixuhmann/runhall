@@ -2249,6 +2249,8 @@ model SalesField {
   type        SalesFieldType
   /// Its place among those of the same kind.
   position    Int
+  /// Whether anybody changed it or its choices since it was made. Undoing an import leaves such a field.
+  isChanged   Boolean        @default(false) @map("is_changed")
 
   workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   choices   SalesFieldChoice[]

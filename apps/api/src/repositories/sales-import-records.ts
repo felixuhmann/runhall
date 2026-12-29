@@ -155,6 +155,24 @@ export function salesImportRecords(tx: Transaction, workspaceId: string) {
           AND (i."undone_at" IS NOT NULL OR r."id" IN (SELECT "id" FROM changed_since_import(${id}::uuid)))
         ORDER BY lower(t."name"), t."id"`,
 
+    /** The fields that it made and that are still there, and whether undoing leaves them, or did. */
+    fields: (id: string) =>
+      tx.$queryRaw<Array<{ id: string; name: string; stays: boolean }>>`
+        WITH gone AS MATERIALIZED (
+          SELECT coalesce(r."company_id", r."contact_id", r."deal_id") AS "id" FROM "sales_import_record" r
+          WHERE r."workspace_id" = ${workspaceId}::uuid AND r."import_id" = ${id}::uuid
+            AND r."id" NOT IN (SELECT "id" FROM changed_since_import(${id}::uuid))
+        )
+        SELECT f."id", f."name", i."undone_at" IS NOT NULL OR f."is_changed" OR EXISTS (
+          SELECT 1 FROM "sales_field_value" v
+          WHERE v."workspace_id" = f."workspace_id" AND v."field_id" = f."id"
+            AND coalesce(v."company_id", v."contact_id", v."deal_id") NOT IN (SELECT "id" FROM gone)
+        ) AS "stays"
+        FROM "sales_import" i
+        JOIN "sales_field" f ON f."workspace_id" = i."workspace_id" AND f."id" = ANY(i."field_ids")
+        WHERE i."workspace_id" = ${workspaceId}::uuid AND i."id" = ${id}::uuid
+        ORDER BY f."position", f."id"`,
+
     undo: async (id: string) => {
       await tx.$executeRaw`SELECT undo_sales_import(${id}::uuid)`;
     },

@@ -12,6 +12,7 @@ import {
   lostReasonName,
   noLead,
   relationshipName,
+  sawOf,
 } from "@company/shared";
 import type { CloseDealInput, IssueSummary, Losing, Winning } from "@company/shared";
 import { z } from "zod";
@@ -143,8 +144,11 @@ const followUpFields = (
     };
   });
 
-const runs = ({ startsOn, endsOn }: Winning) =>
+const runs = ({ startsOn, endsOn }: Pick<Winning, "startsOn" | "endsOn">) =>
   [startsOn && `from ${startsOn}`, endsOn && `until ${endsOn}`].filter(Boolean).join(" ");
+/** With what it replaces, so that the card is another one when somebody changed that. */
+const overwriting = (before: string | undefined, now: string) =>
+  before && before !== now ? `${before} → ${now || "None"}` : now;
 
 /** What the card says about the project of a won deal, and what it is called. */
 async function projectFields(
@@ -154,7 +158,10 @@ async function projectFields(
   lead: string | null,
 ): Promise<{ name: string | null; fields: Array<Field> }> {
   if (project.kind === "none") {
-    return { name: null, fields: [{ name: "Project", value: "None" }] };
+    return {
+      name: null,
+      fields: [{ name: "Project", value: overwriting(row.project?.name, "None") }],
+    };
   }
   const links = project.withLinks ? await records.deals.links(row.id) : [];
   const along =
@@ -165,13 +172,14 @@ async function projectFields(
     const known = await records.projects.find(project.id);
     const name = known?.name ?? "";
     const gets = known?.company ? "" : `, which gets the customer ${row.company.name}`;
-    return { name, fields: [{ name: "Project", value: `${name}${gets}` }, ...along] };
+    const value = `${overwriting(row.project?.name, name)}${gets}`;
+    return { name, fields: [{ name: "Project", value }, ...along] };
   }
   const isDescribed = project.withDescription && row.description !== "";
   return {
     name: project.name,
     fields: [
-      { name: "Project", value: `New: ${project.name}` },
+      { name: "Project", value: overwriting(row.project?.name, `New: ${project.name}`) },
       { name: "Lead", value: lead ?? noLead.project },
       ...(project.targetOn ? [{ name: "Target", value: project.targetOn }] : []),
       {
@@ -241,6 +249,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
   }
   const company = await records.companies.find(row.company.id);
   const isNew = company?.relationship === "prospect" || company?.relationship === "former_customer";
+  const isMade = (given.makeCustomer ?? isNew) && company && company.relationship !== "customer";
   const on = given.on ?? (await todayAt(records));
   const { data, error } = closeDealInput.safeParse({
     to: given.to,
@@ -254,7 +263,8 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
           startsOn: given.startsOn === undefined ? (row.startsOn ?? on) : given.startsOn,
           endsOn: given.endsOn === undefined ? row.endsOn : given.endsOn,
           project: project.wanted,
-          makeCustomer: given.makeCustomer ?? isNew,
+          customerFrom: isMade ? company.relationship : null,
+          saw: sawOf(row),
         }
       : { reason: given.reason, note: given.note ?? null }),
   });
@@ -298,8 +308,8 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
       ),
     };
   }
+  const time = overwriting(runs(row), runs(data));
   const place = await projectFields(records, row, data, project.lead?.name ?? null);
-  const isMade = data.makeCustomer && company && company.relationship !== "customer";
   return {
     title: `Mark the deal “${row.name}” as won`,
     content: {
@@ -307,8 +317,11 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
       fields: [
         { name: "Customer", value: row.company.name },
         { name: "Result", value: `Won on ${data.on}` },
-        { name: "Value", value: formatValue(data, currency) },
-        ...(runs(data) === "" ? [] : [{ name: "Runs", value: runs(data) }]),
+        {
+          name: "Value",
+          value: overwriting(formatValue(row, currency), formatValue(data, currency)),
+        },
+        ...(time === "" ? [] : [{ name: "Runs", value: time }]),
         ...place.fields,
         ...followUpFields(open, data, prefix),
         ...(isMade
@@ -325,6 +338,7 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
       ids: [
         ...(project.lead ? [project.lead.userId] : []),
         ...(data.project.kind === "known" ? [data.project.id] : []),
+        ...(row.project ? [row.project.id] : []),
       ],
     },
     run: save(data, `Marked the deal “${row.name}” as won.`, place.name),

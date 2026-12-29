@@ -25,6 +25,23 @@ export const salesField = z.object({
 });
 export type SalesField = z.infer<typeof salesField>;
 
+/** How many have a value of a field. One with choices has a row for each choice that somebody uses. */
+export const fieldUse = z.object({
+  choiceId: id.nullable(),
+  /** Without those in Trash. */
+  count: z.number(),
+  inTrash: z.number(),
+});
+export type FieldUse = z.infer<typeof fieldUse>;
+/** Of the whole field, or only of this choice. */
+export const usesOf = (uses: Array<FieldUse>, choice: FieldChoice | null) => {
+  const counted = choice ? uses.filter(({ choiceId }) => choiceId === choice.id) : uses;
+  return {
+    count: counted.reduce((sum, { count }) => sum + count, 0),
+    inTrash: counted.reduce((sum, { inTrash }) => sum + inTrash, 0),
+  };
+};
+
 /** A text, a number, a day or the ID of a choice. */
 export const fieldValue = z.union([z.string(), z.number()]);
 export type FieldValue = z.infer<typeof fieldValue>;

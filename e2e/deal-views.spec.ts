@@ -56,7 +56,8 @@ async function addFour(page: Page, workspace: string) {
       endsOn: null,
       project: { kind: "none" },
       followUps: [],
-      makeCustomer: true,
+      customerFrom: "prospect",
+      saw: { once: 2_400_000, monthly: null, startsOn: null, endsOn: null, projectId: null },
     },
   );
   await callApi(
@@ -179,7 +180,7 @@ test("a view of deals is renamed and deleted for everyone", async ({
   await expect(link(ana, "Portals")).toHaveCount(0);
 });
 
-test("a view keeps a stage, a customer and a field that are gone, and says so", async ({
+test("a view loses a stage and a field that are deleted, and keeps a customer in Trash", async ({
   solo: { page, workspace },
 }) => {
   const companyId = await addFour(page, workspace);
@@ -212,11 +213,8 @@ test("a view keeps a stage, a customer and a field that are gone, and says so", 
     { workspaceId },
     { change: "deleteStage", id: lead ?? "", to: qualified ?? "" },
   );
-  await expect(page.getByText("No deals match these filters")).toBeVisible();
-  await expect(main(page).getByText("Deleted stage")).toBeVisible();
-  await button(page, "Remove filter Stage").click();
+  await expect(button(page, "Remove filter Stage")).toHaveCount(0);
   await expect(deals(page)).toHaveCount(2);
-  await button(page, "Update view").click();
   await expect(button(page, "Update view")).toHaveCount(0);
   await callApi(page, endpoints.trashCompany, { workspaceId, companyId }, null);
   await expect(main(page).getByText("Customer without deals")).toBeVisible();

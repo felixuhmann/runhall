@@ -1,6 +1,6 @@
 import type { ImportPreview } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { countsOf, goalsOf, importAction } from "./sales-import.ts";
+import { countsOf, goalsOf, importAction, newFieldsInWords } from "./sales-import.ts";
 
 const preview: ImportPreview = {
   file: "Clients and leads.csv",
@@ -46,4 +46,17 @@ it("offers a new field only to those who can make one", () => {
     { value: "new:choice", label: "New field: Status (choice)" },
   ]);
   expect(goals("member")).toEqual([]);
+});
+
+const field = (name: string, stays: boolean) => ({ id: name, name, stays });
+it("says which new fields go when it is undone, and which stay", () => {
+  expect(newFieldsInWords({ fields: [], isUndone: false })).toEqual([]);
+  const fields = [field("Size", false), field("Status", false), field("Region", true)];
+  expect(newFieldsInWords({ fields, isUndone: false })).toEqual([
+    "Undoing deletes the new fields “Size” and “Status”.",
+    "The new field “Region” stays, because somebody changed it or something still has a value there.",
+  ]);
+  expect(newFieldsInWords({ fields: [field("Region", true)], isUndone: true })).toEqual([
+    "The new field “Region” stayed, because somebody changed it or something still has a value there.",
+  ]);
 });

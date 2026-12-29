@@ -51,6 +51,11 @@ export function ReportFigures({ report, listOf }: Part) {
   const { currency } = useShell().workspace;
   const { won, wonMonthly, lost, share, daysToWin } = report;
   const closed = won.deals + lost;
+  const wonDeals = (
+    <TextLink to={listOf({ state: ["won"] })}>
+      {won.deals === 1 ? "1 won deal" : `${won.deals.toLocaleString("en")} won deals`}
+    </TextLink>
+  );
   return (
     <section aria-label="Won and lost" className="@container">
       <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
@@ -60,9 +65,14 @@ export function ReportFigures({ report, listOf }: Part) {
         <Figure
           label="Won monthly"
           note={
-            wonMonthly.deals === 0
-              ? "No new money each month"
-              : `New each month, from ${countDeals(wonMonthly.deals)}. Renewals count only what they add.`
+            won.deals === 0 ? (
+              "No new money each month"
+            ) : (
+              <>
+                {wonMonthly.deals} of {wonDeals} {wonMonthly.deals === 1 ? "brings" : "bring"} new
+                money each month. Renewals count only what they add.
+              </>
+            )
           }
         >
           {formatMoney(wonMonthly.monthly, currency)}
@@ -86,7 +96,15 @@ export function ReportFigures({ report, listOf }: Part) {
         </Figure>
         <Figure
           label="Days to win"
-          note={daysToWin === null ? "Not known yet" : "Half were faster"}
+          note={
+            won.deals === 0 ? (
+              "Not known yet"
+            ) : (
+              <>
+                {daysToWin === null ? "Not known" : "Half were faster"}. {wonDeals}
+              </>
+            )
+          }
         >
           {daysToWin === null ? "–" : String(daysToWin)}
         </Figure>

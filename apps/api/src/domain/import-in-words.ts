@@ -1,6 +1,6 @@
 import { IMPORT_DAYS, fieldTypeName, importProperties, leftOutText } from "@company/shared";
 import type { ImportPreview, SalesField, SalesKind } from "@company/shared";
-import { MANY } from "./field-tools.ts";
+import { MANY, typeInWords } from "./field-tools.ts";
 import { listOf } from "./names.ts";
 
 const inFull = (count: number) => count.toLocaleString("en");
@@ -25,6 +25,7 @@ export function importInWords(
   preview: ImportPreview,
   kind: SalesKind,
   fields: Array<SalesField>,
+  made: Array<SalesField>,
 ): Array<{ name: string; value: string }> {
   const { newCount, knownCount, filledCount, leftOutCount, companyCount, usedCompanyCount } =
     preview;
@@ -61,6 +62,11 @@ export function importInWords(
         .join("\n"),
     ),
     ...line("Columns", used.length > 0, used.join("\n")),
+    ...line(
+      `New fields of ${MANY[kind]}`,
+      made.length > 0,
+      made.map((field) => `${field.name}: ${typeInWords(field)}`).join("\n"),
+    ),
     ...line("Columns left out", unused.length > 0, unused.join(", ")),
     ...line(
       "One company",
@@ -84,7 +90,15 @@ export function importInWords(
 export function previewInWords(
   preview: ImportPreview,
   kind: SalesKind,
-  { fields, stages }: { fields: Array<SalesField>; stages: Array<{ id: string; name: string }> },
+  {
+    fields,
+    made,
+    stages,
+  }: {
+    fields: Array<SalesField>;
+    made: Array<SalesField>;
+    stages: Array<{ id: string; name: string }>;
+  },
 ): string {
   const properties = [
     ...Object.values<string>(importProperties[kind]),
@@ -93,7 +107,7 @@ export function previewInWords(
   const { newCount, knownCount, leftOutCount, rowCount, file } = preview;
   return [
     `Looked at ${file}: ${inFull(rowCount)} rows, ${countOf(newCount, kind)} to add, ${inFull(knownCount)} here already, ${inFull(leftOutCount)} left out. Nothing was imported.`,
-    ...importInWords(preview, kind, fields).map(({ name, value }) => `${name}: ${value}`),
+    ...importInWords(preview, kind, fields, made).map(({ name, value }) => `${name}: ${value}`),
     "What the columns have:",
     ...preview.columns.map(({ name, example, readAs, newFields }) => {
       const types = newFields.length > 0 ? `, fits a new field of ${newFields.join(", ")}` : "";

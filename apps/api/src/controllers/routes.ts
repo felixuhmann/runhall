@@ -176,7 +176,7 @@ import {
   readSalesNews,
 } from "../services/sales-activity.ts";
 import { logActivity } from "../services/sales-work.ts";
-import { listFields } from "../services/sales-fields.ts";
+import { countFieldUses, listFields } from "../services/sales-fields.ts";
 import {
   importSales,
   listImports,
@@ -687,6 +687,9 @@ export function registerRoutes(
   );
   signedIn(endpoints.salesFields, (actor, { params }) =>
     listFields(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.fieldUses, (actor, { params }) =>
+    countFieldUses(runtime, actor, params.workspaceId, params.fieldId),
   );
   signedIn(endpoints.changeSalesSettings, (actor, { input, params }) =>
     changeSalesSettings(runtime, actor, params.workspaceId, input),

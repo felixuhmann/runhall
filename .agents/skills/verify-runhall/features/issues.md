@@ -103,7 +103,7 @@ set_property() { # person, property, choice
 - `In Active` in a saved view is what it began from. Remove it, or choose `Clear filters`, to see closed issues too.
 - The number beside a view counts what it shows to you as it is saved, not with your changes. `Me` and `My issues` mean whoever looks.
 - A new issue in a view starts with what its filters leave no choice about, and never with an agent. So a filter for Ana or Sam assigns nobody, also when Ana adds it.
-- A saved view keeps a filter whose label or project is gone. The filter says so, and `✕` removes it.
+- A deleted label leaves the filter of every saved view. A project in Trash stays there. The filter says so, and `✕` removes it.
 - The Issues tab of a project has no saved views.
 - A label that someone deletes goes from a new issue that is still being written.
 - An assignee who leaves goes from it too, and a line in the dialog says so.

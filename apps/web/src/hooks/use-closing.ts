@@ -10,8 +10,11 @@ import { dealPath, describeClosingRefusal } from "@/lib/deals";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 
-/** Wins, loses or reopens a deal. `problem` says why that did not work. */
-export function useCloseDeal({ id }: Pick<DealSummary, "id">) {
+/**
+ * Wins, loses or reopens a deal. `problem` says why that did not work. `onChanged` gets the deal as it
+ * is when somebody else changed it meanwhile.
+ */
+export function useCloseDeal({ id }: Pick<DealSummary, "id">, onChanged?: (now: Deal) => void) {
   const { workspace } = useShell();
   const target = { workspaceId: workspace.id, dealId: id };
   const [problem, setProblem] = useState<string | null>(null);
@@ -30,6 +33,9 @@ export function useCloseDeal({ id }: Pick<DealSummary, "id">) {
             ? await call(endpoints.deal, target, null).catch(() => null)
             : null;
         setProblem(describeClosingRefusal(error, input, now, workspace.currency));
+        if (now) {
+          onChanged?.(now);
+        }
         return null;
       }
     },

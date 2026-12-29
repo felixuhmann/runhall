@@ -93,22 +93,22 @@ sequenceDiagram
 
 Every pull request ships the tools for what it adds. Rules are the ones each agent has today: **On**, **Ask** or **Off** for each tool, with **Allow in this thread** and **Always allow** on the card. The last column is only the rule before an editor chooses another.
 
-| Tool                                                | What it does                                                                                     | Starts on |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------- |
-| `find_customers`, `read_customer`                   | Companies or contacts by words and filters, and one with its deals, projects and open issues     | On        |
-| `create_customer`, `change_customer`                | All properties, own fields, labels, contacts, pages and links of a company or contact            | On        |
-| `find_deals`, `read_deal`                           | The filters of the board, and one deal with follow-ups, contacts and activity                    | On        |
-| `create_deal`, `change_deal`                        | All properties, also the stage and own fields                                                    | On        |
-| `log_activity`                                      | A comment, call, meeting or email on a deal or a company                                         | On        |
-| `read_sales_report`                                 | The numbers of Reports, for any period and owner                                                 | On        |
-| `create_label`                                      | A new label for issues, companies and deals, which agents cannot do yet                          | On        |
-| `close_deal`                                        | Won, lost or reopened, with the project and the open follow-ups                                  | **Ask**   |
-| `merge_customers`                                   | Makes two companies or contacts one. It cannot be undone                                         | **Ask**   |
-| `import_customers`                                  | Brings in a CSV file from the thread after a preview, and undoes an import                       | **Ask**   |
-| `change_sales_settings`                             | Stages, fields and currency. Only for a person who is an admin                                   | **Ask**   |
-| `move_to_trash`, `restore`                          | Companies, contacts, deals, and also issues, projects and objectives, which agents cannot do yet | **Ask**   |
-| `find_issues`, `create_issue`, `change_issue`       | Exist. They gain `customer` and `deal`, so agents plan and finish follow-ups with them           | as now    |
-| `find_projects`, `create_project`, `change_project` | Exist. They gain `customer`                                                                      | as now    |
+| Tool                                                | What it does                                                                                                                              | Starts on |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `find_customers`, `read_customer`                   | Companies or contacts by words and filters, and one with its deals, projects and open issues                                              | On        |
+| `create_customer`, `change_customer`                | All properties, own fields, labels, contacts, pages and links of a company or contact                                                     | On        |
+| `find_deals`, `read_deal`                           | The filters of the board, and one deal with follow-ups, contacts and activity                                                             | On        |
+| `create_deal`, `change_deal`                        | All properties, also the stage and own fields                                                                                             | On        |
+| `log_activity`                                      | A comment, call, meeting or email on a deal or a company                                                                                  | On        |
+| `read_sales_report`                                 | The numbers of Reports, for any period and owner                                                                                          | On        |
+| `create_label`                                      | A new label for issues, companies and deals, which agents cannot do yet                                                                   | On        |
+| `close_deal`                                        | Won, lost or reopened, with the project and the open follow-ups                                                                           | **Ask**   |
+| `merge_customers`                                   | Makes two companies or contacts one. It cannot be undone                                                                                  | **Ask**   |
+| `import_customers`                                  | Brings in a CSV file from the thread after a preview, and undoes an import. With a new field, `change_sales_settings` has to allow it too | **Ask**   |
+| `change_sales_settings`                             | Stages, fields and currency. Only for a person who is an admin                                                                            | **Ask**   |
+| `move_to_trash`, `restore`                          | Companies, contacts, deals, and also issues, projects and objectives, which agents cannot do yet                                          | **Ask**   |
+| `find_issues`, `create_issue`, `change_issue`       | Exist. They gain `customer` and `deal`, so agents plan and finish follow-ups with them                                                    | as now    |
+| `find_projects`, `create_project`, `change_project` | Exist. They gain `customer`                                                                                                               | as now    |
 
 - **Email and calendar come from connected accounts, as today.** A private agent uses the accounts of its person and a public one [its own](README.md#tool-identity). Nothing is synchronized by itself.
 - **One thread for each deal or customer and agent**, by the rules of [issues](README.md#issues). Whoever cannot open a thread sees only what the agent wrote on the deal.
@@ -377,12 +377,30 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - The period can also be any two days. The picture has only names.
 - The bars of the lists stand below their names, because an amount such as €56,500 + €1,800 a month needs the room.
 - The filter of deals got **Closed** and **Lost because**, and **Closes** got **Before this month** and a period, so that a number can lead to its deals. `find_deals` has them too.
-- **Won monthly** leads to no list, because no filter says which deals bring new money.
+- **Won monthly** leads to all won deals and says how many of them bring new money each month, because no filter can tell which.
 - Someone who logs a deal after winning it would make winning look faster than it was. Such a deal has no days to win.
 - Views of deals share the table, the requests and the screen with those of issues. They stand below **Reports**, under **Views of deals**.
 - My deals narrows a saved view like a filter, and **Clear filters** takes it away, as with issues.
 - **Export** stands in the bar, so that it is visible on a phone. Its file is one table with a row for each number, because a spreadsheet filters and sums that more easily than five small tables. The picture says nothing about the file.
 - When two companies merge, views of deals that filter by the other one follow, as those of issues do. The migration of this step replaces `merge_companies` for that.
+
+**What a review of all steps changed.**
+
+- An import of more than 30 days ago cannot be undone, also before the hourly job deletes it.
+- Undoing an import leaves a new field that somebody renamed, moved or gave other choices, or that has a value, also in Trash. The question names the new fields that go and those that stay.
+- An agent makes a new field with an import only when `change_sales_settings` allows it. The card of the import names the field and is the approval for both.
+- Winning is refused when an amount, the start, the end, the project or the relationship changed since the dialog opened or the card was made. Losing has no such check, because it overwrites nothing that an open deal has.
+- A row with a stage of its own never fills a known deal that is open. Until then a row marked Won did.
+- Deleting a field or a choice says how many in Trash lose their value. Deleted labels, stages, fields and choices leave saved views, of issues too.
+- **Days to win** and **Won monthly** lead to the won deals.
+
+**Known limits.**
+
+- A changed choice also counts as a change of its field, so a field from an import stays after someone added a choice and deleted it again.
+- Deleting a choice writes a line in the activity of each record that had it. So such a record counts as changed and stays when its import is undone.
+- The list behind **Won monthly** and **Days to win** has all won deals of the period, also those that add nothing to the number.
+- An agent sometimes links an issue with its key, such as `<issue:FOR-4>`, although its instructions say the number. The screen does not make a link of that. One of the fifty answers of the real model had it.
+- Won and lost deals cannot be imported, and the tools that find things return one list without pages.
 
 ### Risks
 
@@ -453,4 +471,5 @@ The last checklist of every PR, before it is marked ready.
 - [x] PRs 6 and 7: Inbox and Search in the architecture, the locks in [agent runs](agent-runs.md), BIZ-1, BIZ-2, and `inbox.md` and `agents.md` in the feature map.
 - [x] PRs 8 to 10: Projects in the architecture and `projects.md` in the feature map.
 - [x] Record what the founder approves in a meeting note, and keep older ones and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
+- [x] The ten jobs across sales and work are `work-and-sales-jobs.db.test.ts`. With a real model all ten were right in four of five runs, and nine in the other one.
 - [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed feature files and attach the results. Open differences block the PR. Done for PR 10, except that the results are not attached.

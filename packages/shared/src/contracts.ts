@@ -274,6 +274,15 @@ export type CustomerRef = z.infer<typeof customerRef>;
 export const salesKind = z.enum([...customerKind.options, "deal"]);
 export type SalesKind = z.infer<typeof salesKind>;
 export const salesRef = customerName.extend({ kind: salesKind });
+export const relationship = z.enum(["prospect", "customer", "former_customer", "partner", "other"]);
+export type Relationship = z.infer<typeof relationship>;
+export const relationshipName: Record<Relationship, string> = {
+  prospect: "Prospect",
+  customer: "Customer",
+  former_customer: "Former customer",
+  partner: "Partner",
+  other: "Other",
+};
 export type SalesRef = z.infer<typeof salesRef>;
 /** What people write about and agents work on. A contact has none of its own. */
 export const aboutKind = salesKind.exclude(["contact"]);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { endpoints, sawOf } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
@@ -402,7 +402,8 @@ async function world() {
       endsOn: "2027-12-31",
       project: { kind: "none" },
       followUps: [],
-      makeCustomer: false,
+      customerFrom: null,
+      saw: sawOf({ ...wonDeal, startsOn: null, endsOn: null, project: null }),
     },
   );
   const { id: activityId } = await owner.ask(
@@ -568,6 +569,12 @@ async function world() {
       ],
     });
   });
+  const fieldId = randomUUID();
+  await owner.ask(
+    endpoints.changeSalesSettings,
+    { workspaceId },
+    { change: "addField", id: fieldId, kind: "deal", name: "Pay", type: "number", choices: [] },
+  );
   const serverId = randomUUID();
   await owner.ask(endpoints.addServer, { workspaceId, serverId }, mail);
   await owner.ask(
@@ -666,6 +673,7 @@ async function world() {
     dealId: deal.id,
     wonDealId: wonDeal.id,
     stageId: deal.stageId,
+    fieldId,
     activityId,
     commentId,
   };
@@ -818,6 +826,7 @@ const anyParams = {
   dealId: randomUUID(),
   wonDealId: randomUUID(),
   stageId: randomUUID(),
+  fieldId: randomUUID(),
   activityId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),

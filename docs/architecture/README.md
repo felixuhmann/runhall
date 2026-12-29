@@ -179,7 +179,9 @@ flowchart LR
 
 **An update names the revision it began from.** If someone else saved other settings since, nothing is saved, the screen says so and the changes stay in the address. The same settings count as saved, so sending again after a lost answer is safe. A name has no revision, and the last one wins. The browser chooses the ID, so saving a view twice makes one.
 
-**What a view began from can go like a filter.** It stands as **In Active** or **In My deals** before the filters, and **Clear filters** takes it away too. So an update can also make a view show more. When a label, a project, a person, an agent, a stage or a customer in a filter is gone, the view stays as it is. The filter says that it is gone, and someone can remove it.
+**What a view began from can go like a filter.** It stands as **In Active** or **In My deals** before the filters, and **Clear filters** takes it away too. So an update can also make a view show more.
+
+**What is deleted for good leaves every view.** The trigger `forget_in_views` takes a deleted label, stage, field or choice out of the filters, and orders by closing day when the field was the order. Otherwise the view would hide everything. That is a new revision, so an update that began before is refused. When a project, a person, an agent or a customer in a filter is gone, the view stays as it is, because most of them can come back. The filter says that it is gone, and someone can remove it. An address with changes that nobody saved keeps a deleted label, stage or field too, and says so.
 
 ### An agent works on an issue
 
@@ -358,7 +360,7 @@ flowchart LR
 
 **Open, won and lost are the state of a deal, and no stages.** The board, the sums, Follow-ups and **No follow-up** have only open ones. Closed ones keep their stage. They are found with the filter **State**, under **Won deals** and **Lost deals** in the panel, on the page of the company and by agents, always as a table.
 
-**Winning is one transaction.** It saves the values, day, start and end, makes or takes the project, settles each open follow-up and makes the company a customer when someone wants that. It takes the workspace alone, so the second of two people finds the deal won and reads who was faster. The ID of the request is that of the line in the activity, so a request that is sent again changes nothing. A follow-up that someone closed or moved meanwhile stays as it is. One that moves to the project is no longer on the deal.
+**Winning is one transaction.** It saves the values, day, start and end, makes or takes the project, settles each open follow-up and makes the company a customer when someone wants that. It takes the workspace alone, so the second of two people finds the deal won and reads who was faster. The dialog also sends what it saw of all that winning overwrites: both amounts, start, end, project and the relationship of the company. If one of them is another now and not what the person chose, nothing is saved. The dialog says what changed, keeps what was typed and follows the deal in the rest. The card of an agent shows old and new, and a change before **Allow** makes it void. Losing overwrites nothing that an open deal has. The ID of the request is that of the line in the activity, so a request that is sent again changes nothing. A follow-up that someone closed or moved meanwhile stays as it is. One that moves to the project is no longer on the deal.
 
 **The project is an ordinary [project](README.md#projects).** `createWithHome` in `services/projects.ts` makes it for both. It has the customer, a lead and a target day, its home begins with the description of the deal, and it gets the pages and links of the deal. An existing project needs the same customer or none, and one without gets it. The deal and the project show each other, and someone can link another project to the deal later.
 
@@ -401,7 +403,7 @@ flowchart LR
 
 **Period and owner stand in the address.** The usual period is the last 12 months, which end with this one. **Other days…** takes any two. An owner who has left can be chosen while closed deals keep the name. A period of more than a year begins its months with the first won deal.
 
-**Each number leads to its deals,** with the period and the owner in the filter. **Won monthly** does not, because the filter cannot tell which deals bring new money. The months have a chart, and a table for screen readers that also shows up for whoever gets there by keyboard.
+**Each number leads to its deals,** with the period and the owner in the filter. **Won monthly** and **Days to win** lead to all won deals. No filter can tell which of them bring new money each month, so the screen says how many do. The months have a chart, and a table for screen readers that also shows up for whoever gets there by keyboard.
 
 **Agents read the same with `read_sales_report`.** It is On, takes the period and an owner by name, and returns every number of the screen, and the names of the deals when at most ten were won or lost. `find_deals` finds the others with `closed` and `lostReason`.
 
@@ -422,7 +424,7 @@ flowchart LR
 
 **A value is stored by its type.** `sales_field_value` has a column for each of the four, and the database lets a value use only that of its field, and belong to only one record of the right kind. So 9 stands before 10, days stand as days and choices as in Settings. What has no value comes last. A record has at most one value for a field.
 
-**Owners and admins manage fields in Settings, Sales.** They add, rename, order and delete fields and the choices of one. The type stays. A name is there once for each kind of record, whatever the case. Nobody has to fill in a field. Deleting a field or a choice says first how many records use it, takes the value from all of them and writes a line in the activity of each. The activity keeps the names that a field and a choice had then.
+**Owners and admins manage fields in Settings, Sales.** They add, rename, order and delete fields and the choices of one. The type stays. A name is there once for each kind of record, whatever the case. Nobody has to fill in a field. Deleting a field or a choice says first how many records use it, and how many in Trash. It takes the value from all of them and writes a line in the activity of each that is not in Trash. Saved views [lose it too](README.md#saved-views). The activity keeps the names that a field and a choice had then.
 
 **Everyone fills them in on the page.** They stand last in the properties, and a change works as for every other property: it names the value the person saw, and is refused when someone else was faster.
 
@@ -480,17 +482,17 @@ flowchart LR
   E --> F
 ```
 
-**The preview and the import are one plan.** `domain/sales-import.ts` works out from the file, the columns and what is there which rows are new, known or left out, and why. The preview shows that plan. The import works it out again with the workspace to itself, so a contact that somebody added meanwhile is a known one. The card of an agent is asked again when its numbers are no longer right. The browser chooses the ID of the import, so a repeated request finds it done. `domain/import-columns.ts` guesses where a column goes from its name, in English and German and as HubSpot and Pipedrive write them.
+**The preview and the import are one plan.** `domain/sales-import.ts` works out from the file, the columns and what is there which rows are new, known or left out, and why. The preview shows that plan. The import works it out again with the workspace to itself, so a contact that somebody added meanwhile is a known one. The card of an agent is asked again when its numbers are no longer right. The browser chooses the ID of the import, so a repeated request finds it done. A row whose stage is none of ours is left out until someone chooses one for it, also when its deal is known. `domain/import-columns.ts` guesses where a column goes from its name, in English and German and as HubSpot and Pipedrive write them.
 
 **Known ones get only what they lack.** A contact is known by any of its addresses, a company by its domain or else its name, and a deal by its name and company. So the same file twice changes nothing. Nobody gets news, and the activity of each record has one line that says it was imported.
 
-**Undo brings back what was there.** `sales_import_record` holds each record that came or got something, with what it got. What nobody changed or used since goes, or loses what it got. The rest stays, and the page of the import lists it. After 30 days the hourly job deletes the import with these notes. What it brought stays.
+**Undo brings back what was there.** `sales_import_record` holds each record that came or got something, with what it got. What nobody changed or used since goes, or loses what it got. The rest stays, and the page of the import lists it. A field that the import made goes only when nobody changed it, its place or its choices since, and nothing has a value in it, also not in Trash. The confirmation and the card of an agent name the fields that go and those that stay. After 30 days no import can be undone, and the hourly job deletes it with these notes. What it brought stays.
 
 **The browser writes the export** from the rows it shows, with the filter, the order and all own fields. The import reads it again. A cell that a spreadsheet would run as a formula gets a tab before it.
 
 **Merging moves everything to the one that stays.** `merge_companies` and `merge_contacts` in the database move contacts, deals, projects, issues, addresses, labels, own fields, links, activity, followers and threads in one transaction. A [saved view](README.md#saved-views) that filters by the other company then has the one that stays. Where both have a value and differ, someone chooses. `former_customer` keeps the ID and the domain of the other one. So old links lead to the one that stays, and its domain finds it. It cannot be undone.
 
-**Agents have two tools for this.** `import_customers` and `merge_customers` start on [Ask](README.md#questions-and-approvals). `import_customers` takes a file of the thread and looks before it imports, which needs no card. The card has the numbers, the columns and what is left out. It undoes an import too. Downloading an export stays with people.
+**Agents have two tools for this.** `import_customers` and `merge_customers` start on [Ask](README.md#questions-and-approvals). `import_customers` takes a file of the thread and looks before it imports, which needs no card. The card has the numbers, the columns, each new field and what is left out. An import with a new field also follows the rule of `change_sales_settings`, and the stricter of the two counts. The tool undoes an import too. Downloading an export stays with people.
 
 ## Search
 

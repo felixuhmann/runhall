@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { customerName, day, oneLine, projectName, uuid as id } from "./contracts.ts";
+import { customerName, day, oneLine, projectName, relationship, uuid as id } from "./contracts.ts";
 
 /** Won and lost are the two ends of a deal. It keeps the stage that it had. */
 export const dealState = z.enum(["open", "won", "lost"]);
@@ -74,8 +74,16 @@ export const closeDealInput = z.discriminatedUnion("to", [
       /** What the deal has afterwards. */
       project: projectOfDeal,
       followUps: followUps(z.enum(["done", "move"])),
-      /** Whether its company becomes a customer. */
-      makeCustomer: z.boolean(),
+      /** Its company becomes a customer and was this until then. Null leaves it as it is. */
+      customerFrom: relationship.nullable(),
+      /** What the deal had when the person looked, because all of it is written over. */
+      saw: z.object({
+        once: z.int().nullable(),
+        monthly: z.int().nullable(),
+        startsOn: day.nullable(),
+        endsOn: day.nullable(),
+        projectId: id.nullable(),
+      }),
     })
     .refine(runsWell, { path: ["endsOn"], error: "It cannot end before it starts." })
     .refine(
@@ -95,6 +103,20 @@ export const closeDealInput = z.discriminatedUnion("to", [
 ]);
 export type CloseDealInput = z.infer<typeof closeDealInput>;
 export type Winning = Extract<CloseDealInput, { to: "won" }>;
+/** What winning writes over, as a deal has it. */
+export const sawOf = ({
+  once,
+  monthly,
+  startsOn,
+  endsOn,
+  project,
+}: Omit<Winning["saw"], "projectId"> & { project: { id: string } | null }): Winning["saw"] => ({
+  once,
+  monthly,
+  startsOn,
+  endsOn,
+  projectId: project?.id ?? null,
+});
 export type Losing = Extract<CloseDealInput, { to: "lost" }>;
 
 /** The client picks the ID of the new deal. */

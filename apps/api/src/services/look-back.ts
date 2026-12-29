@@ -225,7 +225,7 @@ async function look({
           write.card &&
           write.run &&
           (await isDue(records)) &&
-          (await ruleFor(call, tool, write)) === "on"
+          (await ruleFor(call, tool, write)).rule === "on"
           ? (await write.run(call)).output
           : REFUSED;
       });

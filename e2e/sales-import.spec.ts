@@ -110,6 +110,9 @@ for (const width of [1280, 390]) {
     await button(ana, "Undo import").click();
     const question = ana.getByRole("alertdialog");
     await expect(question).toContainText("The 2 below stay, because somebody changed");
+    await expect(question).toContainText(
+      "The new field “Status” stays, because somebody changed it",
+    );
     // The company of a contact that stays is still needed.
     await expect(question.getByRole("link", { name: "Firm 16" })).toBeVisible();
     await expect(question.getByRole("link", { name: "Jürgen Größ 180" })).toBeVisible();

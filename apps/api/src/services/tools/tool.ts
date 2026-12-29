@@ -100,6 +100,11 @@ export type Write = {
   /** Another thread that the call writes into. */
   into: string | null;
   /**
+   * Another tool that can do a part of this too. The stricter rule of both holds. `refusal` is the
+   * answer when only that one is switched off.
+   */
+  also?: { tool: string; refusal: string } | undefined;
+  /**
    * Gets what the call needs from a computer, before its card or its transaction. It can happen more
    * than once for one call. A string is an answer for the model, and then the call does nothing.
    */
@@ -220,6 +225,7 @@ export const writes = <Input>({
   setting,
   exclusive,
   into,
+  also,
   agentIds,
   savesAgent = false,
   bring,
@@ -230,6 +236,7 @@ export const writes = <Input>({
   setting: Setting;
   exclusive?: (input: Input) => boolean;
   into?: (input: Input) => string;
+  also?: (input: Input) => Write["also"];
   agentIds?: (input: Input) => Write["agentIds"];
   savesAgent?: boolean;
   bring?: (context: Bringing, input: Input) => Promise<string | null>;
@@ -241,6 +248,7 @@ export const writes = <Input>({
     kind: "write",
     exclusive: exclusive?.(input) ?? false,
     into: into?.(input) ?? null,
+    also: also?.(input),
     agentIds: agentIds?.(input) ?? [],
     savesAgent,
     bring: bring && ((context) => bring(context, input)),

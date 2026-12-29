@@ -22,6 +22,20 @@ export const listFields = (
 ): Promise<Array<SalesField>> =>
   enter(database, { userId: actor.id, workspaceId }, ({ records }) => records.fields.all());
 
+export const countFieldUses = (
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  fieldId: string,
+) =>
+  enter(database, { userId: actor.id, workspaceId }, async ({ records: { fields } }) => {
+    const field = (await fields.all()).find(({ id }) => id === fieldId);
+    if (!field) {
+      throw new Problem("not_found");
+    }
+    return fields.uses(field);
+  });
+
 export interface FieldPlan {
   field: SalesField;
   to: FieldValue | null;
@@ -127,11 +141,11 @@ export async function planFieldSettings(
         return null;
       }
       choices.check(input.id, input.to);
-      return () => fields.renameChoice(input.id, input.to);
+      return () => fields.renameChoice(input.fieldId, input.id, input.to);
     }
     case "orderChoices":
       return isMoved(byName.find(input.fieldId).choices, input.from, input.to)
-        ? () => fields.orderChoices(input.to)
+        ? () => fields.orderChoices(input.fieldId, input.to)
         : null;
     case "deleteChoice": {
       const field = all.find(({ id }) => id === input.fieldId);

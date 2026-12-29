@@ -12,6 +12,7 @@ import {
   isOnlyOpen,
   lostReasonName,
   noDealFilter,
+  sawOf,
   sumOfDeals,
 } from "@company/shared";
 import type {
@@ -27,6 +28,7 @@ import type {
   DealSummary,
   DealViewSettings,
   SavedDealView,
+  Winning,
 } from "@company/shared";
 import {
   createLoader,
@@ -316,11 +318,27 @@ export function describeDealRefusal(
   return (code === "invalid" ? missing[input.property] : undefined) ?? explain(error);
 }
 
-/** Why a deal was not won or lost. `now` is the deal when somebody else closed it before. */
+/** What somebody changed on a deal while someone else was about to win it. */
+function describeChanges(saw: Winning["saw"], now: Deal, currency: Currency): string {
+  const { projectId, ...values } = sawOf(now);
+  const changed = [
+    ...(["once", "monthly", "startsOn", "endsOn"] as const).filter((it) => values[it] !== saw[it]),
+    ...(projectId === saw.projectId ? [] : ["project"]),
+  ];
+  const lines = changed.map((property) => {
+    const line = lastChange(now.activity, { property });
+    return line ? describeDealActivity(line, currency) : "This changed elsewhere";
+  });
+  // Nothing on the deal did, so it was what winning changes on its company.
+  return (lines.length > 0 ? lines : [`Somebody changed the relationship of ${now.company.name}`])
+    .map((line) => `${line}. `)
+    .join("");
+}
+/** Why a deal was not won or lost. `now` is the deal when something changed before. */
 export function describeClosingRefusal(
   error: unknown,
-  { to }: Pick<CloseDealInput, "to">,
-  now: Pick<Deal, "activity"> | null,
+  input: CloseDealInput,
+  now: Deal | null,
   currency: Currency,
 ): string {
   const code = codeOf(error);
@@ -328,6 +346,9 @@ export function describeClosingRefusal(
     return gone("deal");
   }
   if (code === "changed_elsewhere") {
+    if (now?.state === "open" && input.to === "won") {
+      return `${describeChanges(input.saw, now, currency)}The deal is not won yet. Look at what stands here, then mark it as won again.`;
+    }
     const line = now?.activity.findLast(
       (it): it is Extract<DealActivity, { kind: "won" | "lost" }> =>
         it.kind === "won" || it.kind === "lost",
@@ -338,7 +359,7 @@ export function describeClosingRefusal(
   if (clash) {
     return describeDealClash(clash);
   }
-  return code === "invalid" && to === "won"
+  return code === "invalid" && input.to === "won"
     ? "The project or its lead is no longer there. Look at them and try again."
     : explain(error);
 }

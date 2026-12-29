@@ -1,4 +1,4 @@
-import { fieldType, fieldValue, formatNumber, valueIn } from "@company/shared";
+import { fieldType, fieldTypeName, fieldValue, formatNumber, valueIn } from "@company/shared";
 import type {
   FieldFilter,
   FieldType,
@@ -59,6 +59,9 @@ export const MANY: Record<SalesKind, string> = {
   contact: "contacts",
   deal: "deals",
 };
+/** What a new field takes, for a card. */
+export const typeInWords = ({ type, choices }: Pick<SalesField, "type" | "choices">): string =>
+  [fieldTypeName[type], ...choices.map(({ name }) => name)].join(" · ");
 const isCalled = (name: string) => {
   const wanted = name.trim().toLowerCase();
   return (it: { name: string }) => it.name.toLowerCase() === wanted;

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { dayAfter, endpoints, todayIn } from "@company/shared";
-import type { CloseDealInput, CreateDealInput, Winning } from "@company/shared";
+import type { ChangeDealInput, CloseDealInput, CreateDealInput, Winning } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team, untilSaid } from "./cards.ts";
 import { addIssue, addPage, read, untilRun } from "./harness.ts";
@@ -99,6 +99,7 @@ async function desk() {
   };
 }
 
+type ValueChange = Extract<ChangeDealInput, { property: "once" | "endsOn" }>;
 const won = (input: Partial<Winning> = {}): Winning => ({
   to: "won",
   id: randomUUID(),
@@ -109,7 +110,8 @@ const won = (input: Partial<Winning> = {}): Winning => ({
   endsOn: null,
   project: { kind: "none" },
   followUps: [],
-  makeCustomer: false,
+  customerFrom: null,
+  saw: { once: 2_400_000, monthly: 180_000, startsOn: null, endsOn: null, projectId: null },
   ...input,
 });
 
@@ -177,6 +179,80 @@ describe.concurrent("an agent closes deals", () => {
       { status: "done", dealId: deal.id },
       { status: "todo", dealId: null, assignment: { projectId: project.id } },
     ]);
+  });
+
+  it.each<[string, object, ValueChange, string, string]>([
+    [
+      "amount",
+      { once: 10_000 },
+      { property: "once", from: 2_400_000, to: 1_500_000 },
+      "Value",
+      "€24,000 + €1,800 a month → €10,000 + €1,800 a month",
+    ],
+    [
+      "end",
+      { startsOn: null, endsOn: "2028-01-31" },
+      { property: "endsOn", from: null, to: "2030-12-31" },
+      "Runs",
+      "until 2028-01-31",
+    ],
+  ])(
+    "saves nothing when the %s changed while the card waited",
+    async (_, input, change, name, value) => {
+      const { workspaceId, deal, dealNow, start, contentOf } = await desk();
+      const target = await start(close(deal.id, { to: "won", ...input }));
+      const card = await onlyCard(target);
+      await expect(contentOf(card.id)).resolves.toMatchObject({
+        fields: expect.arrayContaining([{ name, value }]),
+      });
+      await owner.ask(endpoints.changeDeal, { workspaceId, dealId: deal.id }, change);
+      await allow(owner, target, card);
+      await untilRun(owner, target, "complete");
+      await expect(dealNow()).resolves.toMatchObject({
+        state: "open",
+        [change.property]: change.to,
+      });
+    },
+  );
+
+  it("saves nothing when a project or relationship came while the card waited", async () => {
+    const { workspaceId, companyId, deal, dealNow, start } = await desk();
+    const win = { to: "won", project: { name: "New portal" }, makeCustomer: true };
+    const target = await start(close(deal.id, win));
+    const card = await onlyCard(target);
+    const projectId = randomUUID();
+    await owner.ask(
+      endpoints.createProject,
+      { workspaceId },
+      {
+        id: projectId,
+        name: "Portal",
+        summary: null,
+        leadId: null,
+        status: "backlog",
+        startOn: null,
+        targetOn: null,
+        companyId,
+      },
+    );
+    await owner.ask(
+      endpoints.changeDeal,
+      { workspaceId, dealId: deal.id },
+      { property: "project", from: null, to: projectId },
+    );
+    await allow(owner, target, card);
+    await untilRun(owner, target, "complete");
+    await expect(dealNow()).resolves.toMatchObject({ state: "open", project: { id: projectId } });
+    const next = await start(close(deal.id, win));
+    const other = await onlyCard(next);
+    await owner.ask(
+      endpoints.changeCompany,
+      { workspaceId, companyId },
+      { property: "relationship", from: "prospect", to: "partner" },
+    );
+    await allow(owner, next, other);
+    await untilRun(owner, next, "complete");
+    await expect(dealNow()).resolves.toMatchObject({ state: "open" });
   });
 
   it("saves nothing when a person won the deal while the card waited", async () => {

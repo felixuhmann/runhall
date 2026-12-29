@@ -333,13 +333,19 @@ test("an issue added in a view belongs there, and what is gone can be removed", 
   await expect(mira.getByText("Project: Unavailable project")).toBeVisible();
   await callApi(mira, endpoints.restoreProject, target, null);
   await expect(numbers(mira)).toHaveCount(1);
+
+  // A deleted label leaves the view, and stays in an address that is no view.
+  await ana.goto(`${workspace}/issues?view=all&label=${bug.id}`);
+  await expect(numbers(ana)).toHaveCount(2);
   await callApi(mira, endpoints.deleteLabel, { workspaceId, labelId: bug.id }, null);
-  await expect(mira.getByText("Label: Deleted label")).toBeVisible();
-  await expect(numbers(mira)).toHaveCount(0);
-  await button(mira, "Remove filter Label").click();
-  await button(mira, "Update view").click();
+  await expect(button(mira, "Remove filter Label")).toHaveCount(0);
+  await expect(button(mira, "Remove filter Project")).toBeVisible();
+  await expect(button(mira, "Update view")).toHaveCount(0);
   await expect(numbers(mira)).toHaveCount(1);
-  await expect(numbers(ana)).toHaveCount(1);
+  await expect(ana.getByText("Label: Deleted label")).toBeVisible();
+  await expect(numbers(ana)).toHaveCount(0);
+  await button(ana, "Remove filter Label").click();
+  await expect(numbers(ana)).toHaveCount(2);
 });
 
 test("a new issue keeps its words when someone changes or deletes the view behind it", async ({

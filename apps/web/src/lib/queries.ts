@@ -181,6 +181,14 @@ export const projectsQuery = (workspaceId: string) =>
     refetchInterval: 5000,
   });
 
+/** Counted again for every question. */
+export const fieldUsesQuery = (workspaceId: string, fieldId: string) =>
+  queryOptions({
+    queryKey: [...salesFieldsKey(workspaceId), fieldId],
+    queryFn: ({ signal }) => call(endpoints.fieldUses, { workspaceId, fieldId }, null, signal),
+    gcTime: 0,
+  });
+
 /** Also asks again after it went to Trash, so that it opens once someone restores it. */
 export const projectQuery = (workspaceId: string, projectId: string) =>
   queryOptions({

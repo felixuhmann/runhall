@@ -773,10 +773,11 @@ export function planImport(
         return false;
       }
       const { isNamed, domain, written } = companyOf(draft);
-      // A deal of a company that is not there is new, and a new one needs a stage.
+      // A deal of a company that is not there is new, and a new one needs a stage. One in a stage that
+      // is none of ours can be won or lost, so it is nothing for an open deal either.
       const reason = !isNamed
         ? "no_company"
-        : book.lookUp(domain, written) || stageOf(draft.stage)
+        : stageOf(draft.stage) || (draft.stage === null && book.lookUp(domain, written))
           ? null
           : "no_stage";
       if (reason) {

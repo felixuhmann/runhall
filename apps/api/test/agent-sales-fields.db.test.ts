@@ -381,5 +381,14 @@ describe.concurrent("the fields themselves", () => {
       kind: "fields",
       fields: [{ name: "Used by", value: "2. Their values go too." }],
     });
+    await owner.ask(endpoints.trashDeal, { workspaceId, dealId: deals[0]! }, null);
+    const again = await onlyCard(
+      await start([settings({ what: "deleteField", of: "deal", field: "hours" })]),
+    );
+    await expect(
+      jay.ask(endpoints.requestContent, { workspaceId, requestId: again.id }, null),
+    ).resolves.toMatchObject({
+      fields: [{ name: "Used by", value: "1, and 1 in Trash. Their values go too." }],
+    });
   });
 });

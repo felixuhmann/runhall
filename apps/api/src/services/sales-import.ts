@@ -118,7 +118,11 @@ export async function describeImport(
   if (!row) {
     throw new Problem("not_found");
   }
-  return { ...toImport(row), changed: await imports.changed(id) };
+  return {
+    ...toImport(row),
+    changed: await imports.changed(id),
+    fields: await imports.fields(id),
+  };
 }
 
 /** Needs the workspace alone and the plan as it is then. */

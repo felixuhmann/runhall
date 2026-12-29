@@ -18,7 +18,7 @@ import {
   createDealInput,
   deal,
 } from "./deal-contracts.ts";
-import { salesField } from "./sales-field-contracts.ts";
+import { fieldUse, salesField } from "./sales-field-contracts.ts";
 import {
   importInput,
   importPreview,
@@ -803,6 +803,13 @@ export const endpoints = {
     path: `${workspacePath}/sales-fields`,
     input: nothing,
     output: z.array(salesField),
+  },
+  /** How many lose their value when somebody deletes the field, or one of its choices. */
+  fieldUses: {
+    method: "GET",
+    path: `${workspacePath}/sales-fields/:fieldId/uses`,
+    input: nothing,
+    output: z.array(fieldUse),
   },
   /**
    * For the owner and admins. Answers `stage_exists`, `field_exists` or `choice_exists` when another

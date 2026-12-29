@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { uuid as id } from "./contracts.ts";
-import { relationship } from "./customer-contracts.ts";
+import { uuid as id, relationship } from "./contracts.ts";
 import type { CompanySummary, ContactSummary } from "./customer-contracts.ts";
 import type { SalesField } from "./sales-field-contracts.ts";
 import { fieldFilter, fieldTexts, fieldsMatch } from "./sales-field-filter.ts";
