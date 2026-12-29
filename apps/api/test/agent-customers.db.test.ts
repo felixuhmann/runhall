@@ -196,10 +196,10 @@ describe.concurrent("tools for customers", () => {
       change("company", id, { property: "page", pageId: prices.id }),
       { name: "read_page", input: { pageId: notes.id } },
     );
-    expect(said).toContain(
+    expect(said[0]).toContain(
       `**Northstar** · Prospect\n\nMaps for hikers · Jay\n\n- **Ren Ito** · Northstar\n- <page:${notes.id}>`,
     );
-    expect(said).toContain("**Ren Ito** · Northstar\n\n+81 3 5550 0100");
+    expect(said[1]).toContain("**Ren Ito** · Northstar\n\n+81 3 5550 0100");
     expect(said).toContain(
       `There is no company with the ID “${ren.id}”. It may be in Trash. Look with find_customers.`,
     );

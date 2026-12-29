@@ -19,6 +19,7 @@ export * from "./mentions.ts";
 export * from "./pages.ts";
 export * from "./project-contracts.ts";
 export * from "./recording-contracts.ts";
+export * from "./sales-activity-contracts.ts";
 export * from "./sales-field-contracts.ts";
 export * from "./sales-field-filter.ts";
 export * from "./search-contracts.ts";

@@ -1,10 +1,13 @@
 import { EMAIL_LIMIT, domainOfEmail, domainOfEmails, domainOfWebsite } from "@company/shared";
 import type {
+  ActivityTarget,
   ChangeCompanyInput,
   ChangeContactInput,
   Company,
+  CompanyLine,
   CompanySummary,
   Contact,
+  ContactLine,
   ContactSummary,
   CreateCompanyInput,
   CreateContactInput,
@@ -25,7 +28,9 @@ import type {
   ContactRow,
   ContactValues,
 } from "../domain/customer.ts";
+import type { DealEvent } from "../domain/deal.ts";
 import { daysLeft } from "../domain/page.ts";
+import { fromElsewhere, inOrder, toLogged, toWritten } from "../domain/sales-activity.ts";
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -65,13 +70,47 @@ async function liveContact({ contacts }: WorkspaceRecords, id: string): Promise<
   return row;
 }
 
-export async function describeCompany(records: WorkspaceRecords, id: string): Promise<Company> {
-  const { companies, contacts } = records;
+/** What happened to a company, its deals and its projects, and what was written about them. */
+export async function activityOfCompany(
+  { companies, deals, projects, salesActivity, workspace }: WorkspaceRecords,
+  id: string,
+): Promise<Array<CompanyLine>> {
+  return inOrder(
+    [
+      ...(await companies.activity(id)),
+      ...toWritten(await salesActivity.of({ kind: "company", id })),
+      ...fromElsewhere(
+        await deals.activityFor(id),
+        await salesActivity.ofDealsFor(id),
+        await deals.ofCompany(id),
+        await projects.updatesFor(id),
+      ),
+    ],
+    (await workspace())?.timeZone ?? "UTC",
+  );
+}
+/** What happened to a contact, with the calls, meetings and emails in which they took part. */
+export const activityOfContact = async (
+  { contacts, salesActivity, workspace }: WorkspaceRecords,
+  id: string,
+): Promise<Array<ContactLine>> =>
+  inOrder(
+    [...(await contacts.activity(id)), ...toLogged(await salesActivity.withContact(id))],
+    (await workspace())?.timeZone ?? "UTC",
+  );
+
+export async function describeCompany(
+  records: WorkspaceRecords,
+  id: string,
+  actor: Actor,
+): Promise<Company> {
+  const { companies, contacts, salesActivity } = records;
   return {
     ...toCompanySummary(await liveCompany(records, id)),
     contacts: (await contacts.ofCompany(id)).map(toContactSummary),
     links: await companies.links(id),
-    activity: await companies.activity(id),
+    activity: await activityOfCompany(records, id),
+    ...(await salesActivity.followed({ kind: "company", id }, actor.id)),
   };
 }
 export async function describeContact(records: WorkspaceRecords, id: string): Promise<Contact> {
@@ -79,7 +118,7 @@ export async function describeContact(records: WorkspaceRecords, id: string): Pr
   return {
     ...toContactSummary(row),
     isMain: row.isMain,
-    activity: await records.contacts.activity(id),
+    activity: await activityOfContact(records, id),
   };
 }
 
@@ -112,7 +151,9 @@ export const readCompany = (
   actor: Actor,
   { workspaceId, id }: Target,
 ): Promise<Company> =>
-  enter(database, together(actor, workspaceId), ({ records }) => describeCompany(records, id));
+  enter(database, together(actor, workspaceId), ({ records }) =>
+    describeCompany(records, id, actor),
+  );
 export const readContact = (
   { database }: Runtime,
   actor: Actor,
@@ -156,6 +197,23 @@ export async function chosenCustomer(
     throw new Problem("invalid");
   }
   return company && { id: company.id, name: company.name };
+}
+
+/**
+ * The number of a change among the news of a company or deal, or null when it is none. Whoever
+ * becomes the owner hears of it and follows from then on. Needs the workspace alone.
+ */
+export async function newsOf(
+  { salesActivity }: WorkspaceRecords,
+  about: ActivityTarget,
+  event: CompanyEvent | DealEvent,
+): Promise<number | null> {
+  if (event.kind !== "owner" || event.detail.to === null) {
+    return null;
+  }
+  const position = await salesActivity.nextNews(about);
+  await salesActivity.follow(about, [event.detail.to], position - 1);
+  return position;
 }
 
 /** Needs the workspace alone, so that nobody chosen here can go in between. */
@@ -238,6 +296,12 @@ export async function addCompany(
     throw new Problem("already_created");
   }
   await companies.record(by, input.id, { kind: "created", detail: {} });
+  const about = { kind: "company", id: input.id } as const;
+  await records.salesActivity.follow(about, [by.id], 0);
+  if (input.ownerId !== null && input.ownerId !== by.id) {
+    const event = { kind: "owner", detail: { from: null, to: input.ownerId } } as const;
+    await companies.record(by, input.id, event, await newsOf(records, about, event));
+  }
   for (const labelId of new Set(labelIds)) {
     await companies.setLabel(input.id, labelId, true);
   }
@@ -250,7 +314,7 @@ export const createCompany = (
 ): Promise<Company> =>
   enter(database, alone(actor, workspaceId), async ({ records }) => {
     await addCompany(records, byPerson(actor), input);
-    return describeCompany(records, input.id);
+    return describeCompany(records, input.id, actor);
   });
 
 /**
@@ -444,15 +508,16 @@ export async function planCompanyChange(
 }
 
 export async function saveCompanyChange(
-  { companies, fields }: WorkspaceRecords,
+  records: WorkspaceRecords,
   by: Signer,
   { row: { id }, values, events, part, field }: CompanyPlan,
 ) {
+  const { companies } = records;
   if (Object.keys(values).length > 0) {
     await companies.change(id, values);
   }
   for (const event of events) {
-    await companies.record(by, id, event);
+    await companies.record(by, id, event, await newsOf(records, { kind: "company", id }, event));
   }
   if (part?.property === "label") {
     await companies.setLabel(id, part.labelId, part.isOn);
@@ -464,7 +529,7 @@ export async function saveCompanyChange(
     await companies.removeLink(id, part.id);
   }
   if (field) {
-    await fields.set(id, field.field, field.to);
+    await records.fields.set(id, field.field, field.to);
   }
 }
 export const changeCompany = (
@@ -478,7 +543,7 @@ export const changeCompany = (
     if (plan) {
       await saveCompanyChange(records, byPerson(actor), plan);
     }
-    return describeCompany(records, id);
+    return describeCompany(records, id, actor);
   });
 
 export interface ContactPlan {
@@ -667,7 +732,7 @@ export const restoreCompany = (
 ): Promise<Company> =>
   enter(database, alone(actor, workspaceId), async ({ records }) => {
     await setCustomerTrashed(records, byPerson(actor), { kind: "company", id }, false);
-    return describeCompany(records, id);
+    return describeCompany(records, id, actor);
   });
 export const restoreContact = (
   { database }: Runtime,

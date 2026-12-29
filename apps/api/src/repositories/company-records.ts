@@ -8,6 +8,7 @@ import { fieldsOf } from "./sales-field-records.ts";
 import {
   customerNames,
   historyOf,
+  lastContactAmong,
   purgeExpired,
   releaseOwned,
   salesLinks,
@@ -39,7 +40,15 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
       ) AS "contactCount", (
         SELECT count(*)::int FROM "deal" d
         WHERE d."workspace_id" = c."workspace_id" AND d."company_id" = c."id" AND d."trashed_at" IS NULL
-      ) AS "dealCount", ${fieldsOf("company", "c")} AS "fields"
+      ) AS "dealCount",
+      ${lastContactAmong(Prisma.sql`
+        SELECT * FROM "sales_activity" WHERE "workspace_id" = c."workspace_id" AND "company_id" = c."id"
+        UNION ALL
+        SELECT s.* FROM "deal" d
+        JOIN "sales_activity" s ON s."workspace_id" = d."workspace_id" AND s."deal_id" = d."id"
+        WHERE d."workspace_id" = c."workspace_id" AND d."company_id" = c."id" AND d."trashed_at" IS NULL
+      `)} AS "lastContact",
+      ${fieldsOf("company", "c")} AS "fields"
     FROM "company" c LEFT JOIN "user" person ON person."id" = c."owner_id"
     LEFT JOIN "contact" main ON main."workspace_id" = c."workspace_id"
       AND main."id" = c."main_contact_id" AND main."trashed_at" IS NULL
@@ -116,8 +125,16 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
       };
     },
 
-    record: async ({ id: actorId, runId }: Signer, companyId: string, event: CompanyEvent) => {
-      await tx.workEvent.createMany({ data: { workspaceId, companyId, actorId, runId, ...event } });
+    /** `position` is its number among the news of the company. */
+    record: async (
+      { id: actorId, runId }: Signer,
+      companyId: string,
+      event: CompanyEvent,
+      position: number | null = null,
+    ) => {
+      await tx.workEvent.createMany({
+        data: { workspaceId, companyId, actorId, runId, position, ...event },
+      });
     },
 
     setLabel: async (companyId: string, labelId: string, isOn: boolean) => {

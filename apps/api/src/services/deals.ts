@@ -2,11 +2,13 @@ import type {
   ChangeDealInput,
   CreateDealInput,
   Deal,
+  DealLine,
   DealList,
   DealSummary,
 } from "@company/shared";
 import { dealEvent } from "../domain/deal.ts";
 import type { DealEvent, DealRow, DealValues } from "../domain/deal.ts";
+import { inOrder, toWritten } from "../domain/sales-activity.ts";
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -16,6 +18,7 @@ import {
   checkOwner,
   isLinked,
   labelEvent,
+  newsOf,
   setCustomerTrashed,
   toContactSummary,
   together,
@@ -42,14 +45,24 @@ async function liveDeal({ deals }: WorkspaceRecords, id: string): Promise<DealRo
   }
   return row;
 }
-async function describeDeal(records: WorkspaceRecords, id: string): Promise<Deal> {
+/** What happened to a deal, and what was written about it. */
+export const activityOfDeal = async (
+  { deals, salesActivity, workspace }: WorkspaceRecords,
+  id: string,
+): Promise<Array<DealLine>> =>
+  inOrder(
+    [...(await deals.activity(id)), ...toWritten(await salesActivity.of({ kind: "deal", id }))],
+    (await workspace())?.timeZone ?? "UTC",
+  );
+async function describeDeal(records: WorkspaceRecords, id: string, actor: Actor): Promise<Deal> {
   const row = await liveDeal(records, id);
   return {
     ...toDealSummary(row),
     description: row.description,
     contacts: (await records.contacts.ofDeal(id)).map(toContactSummary),
     links: await records.deals.links(id),
-    activity: await records.deals.activity(id),
+    activity: await activityOfDeal(records, id),
+    ...(await records.salesActivity.followed({ kind: "deal", id }, actor.id)),
   };
 }
 
@@ -67,7 +80,7 @@ export const readDeal = (
   actor: Actor,
   { workspaceId, id }: Target,
 ): Promise<Deal> =>
-  enter(database, together(actor, workspaceId), ({ records }) => describeDeal(records, id));
+  enter(database, together(actor, workspaceId), ({ records }) => describeDeal(records, id, actor));
 
 /** Needs the workspace alone, as `checkOwner`. */
 async function checkLive(
@@ -119,6 +132,11 @@ export async function addDeal(
     throw new Problem("already_created");
   }
   await deals.record(by, id, { kind: "created", detail: {} });
+  await records.salesActivity.follow({ kind: "deal", id }, [by.id], 0);
+  if (values.ownerId !== null && values.ownerId !== by.id) {
+    const event = { kind: "owner", detail: { from: null, to: values.ownerId } } as const;
+    await deals.record(by, id, event, await newsOf(records, { kind: "deal", id }, event));
+  }
   for (const contactId of contactIds) {
     await deals.setContact(id, contactId, true);
   }
@@ -138,7 +156,7 @@ export const createDeal = (
 ): Promise<Deal> =>
   enter(database, alone(actor, workspaceId), async ({ records }) => {
     await addDeal(records, byPerson(actor), input);
-    return describeDeal(records, input.id);
+    return describeDeal(records, input.id, actor);
   });
 
 type Part = "contact" | "label" | "link" | "unlink";
@@ -250,12 +268,13 @@ export async function planDealChange(
 }
 
 export async function saveDealChange(
-  { deals, fields }: WorkspaceRecords,
+  records: WorkspaceRecords,
   by: Signer,
   { row: { id }, values, events, part, field }: DealPlan,
 ) {
+  const { deals } = records;
   if (field) {
-    await fields.set(id, field.field, field.to);
+    await records.fields.set(id, field.field, field.to);
   }
   // Whoever becomes the main contact takes part.
   if (values.mainContactId) {
@@ -265,7 +284,7 @@ export async function saveDealChange(
     await deals.change(id, values);
   }
   for (const event of events) {
-    await deals.record(by, id, event);
+    await deals.record(by, id, event, await newsOf(records, { kind: "deal", id }, event));
   }
   switch (part?.property) {
     case "contact":
@@ -294,7 +313,7 @@ export const changeDeal = (
     if (plan) {
       await saveDealChange(records, byPerson(actor), plan);
     }
-    return describeDeal(records, id);
+    return describeDeal(records, id, actor);
   });
 
 export const restoreDeal = (
@@ -304,5 +323,5 @@ export const restoreDeal = (
 ): Promise<Deal> =>
   enter(database, alone(actor, workspaceId), async ({ records }) => {
     await setCustomerTrashed(records, byPerson(actor), { kind: "deal", id }, false);
-    return describeDeal(records, id);
+    return describeDeal(records, id, actor);
   });

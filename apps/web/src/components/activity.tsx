@@ -6,11 +6,45 @@ import { Button } from "@/components/ui/button";
 import { formatAgo, formatInstant } from "@/lib/messages";
 
 const FEW = 5;
+interface Changed {
+  at: string;
+  thread: ComponentProps<typeof ThreadLink>["thread"] | null;
+}
+
+/** A change in a few words, with when it was and where an agent made it. */
+export const ChangeLine = ({
+  line: { at, thread },
+  icon,
+  where,
+  children,
+}: {
+  line: Changed;
+  icon: ReactNode;
+  /** Leads to what it is about, if that is not on the screen. */
+  where?: ReactNode;
+  children: string;
+}) => (
+  <div className="flex gap-3">
+    <span className="flex h-5 w-6 shrink-0 items-center justify-center">{icon}</span>
+    <span className="min-w-0 wrap-anywhere">
+      {children}
+      {" · "}
+      <time dateTime={at} title={formatInstant(at)}>
+        {formatAgo(at)}
+      </time>
+      {thread ? (
+        <>
+          {" · "}
+          <ThreadLink thread={thread} />
+        </>
+      ) : null}
+      {where ? <> · {where}</> : null}
+    </span>
+  </div>
+);
 
 /** What happened to a thing itself, the newest at the end. It starts with the last lines only. */
-export function Activity<
-  Line extends { at: string; thread: ComponentProps<typeof ThreadLink>["thread"] | null },
->({
+export function Activity<Line extends Changed>({
   lines,
   icon,
   describe,
@@ -41,21 +75,10 @@ export function Activity<
       <ol className="grid gap-4 text-sm text-muted-foreground">
         {shown.map((line, index) => (
           // oxlint-disable-next-line react/no-array-index-key
-          <li key={lines.length - shown.length + index} className="flex gap-3">
-            <span className="flex h-5 w-6 shrink-0 items-center justify-center">{icon(line)}</span>
-            <span className="min-w-0 wrap-anywhere">
+          <li key={lines.length - shown.length + index}>
+            <ChangeLine line={line} icon={icon(line)}>
               {describe(line)}
-              {" · "}
-              <time dateTime={line.at} title={formatInstant(line.at)}>
-                {formatAgo(line.at)}
-              </time>
-              {line.thread ? (
-                <>
-                  {" · "}
-                  <ThreadLink thread={line.thread} />
-                </>
-              ) : null}
-            </span>
+            </ChangeLine>
           </li>
         ))}
       </ol>

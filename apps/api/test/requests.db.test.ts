@@ -585,6 +585,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["read_deal", "on"],
     ["create_deal", "on"],
     ["change_deal", "on"],
+    ["log_activity", "on"],
     ["create_label", "on"],
     ["delegate", "on"],
     ["write_page", "on"],

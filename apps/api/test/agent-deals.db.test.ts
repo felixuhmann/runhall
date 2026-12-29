@@ -191,7 +191,11 @@ describe.concurrent("tools for deals", () => {
     ]);
     const { activity, description } = await dealNow(workspaceId, deals[1]!.id);
     expect(description).toBe("They need it in spring.");
-    expect(activity).toMatchObject([{ kind: "created", by: { name: "Research" } }]);
+    const by = { name: "Research" };
+    expect(activity).toMatchObject([
+      { kind: "created", by },
+      { kind: "owner", by, to: { name: "Jay" } },
+    ]);
   });
 
   it("change everything that a person can change, all of one call or nothing", async () => {

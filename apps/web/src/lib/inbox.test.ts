@@ -1,13 +1,13 @@
-import type { Inbox, IssueNews } from "@company/shared";
+import type { Inbox, IssueNews, SalesNews } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   describeDecision,
-  describeIssueItem,
+  describeNewsItem,
   nextPath,
   pathsOf,
   wants,
   withoutSeen,
-  withoutSeenIssues,
+  withoutSeenWork,
 } from "./inbox.ts";
 
 const agent = { id: "a", name: "Finance", face: "🧮" };
@@ -45,6 +45,7 @@ const inbox: Inbox = {
   waiting: [waiting("one", "t1"), waiting("two", "t1"), waiting("three", "t2")],
   news: [{ thread: thread("t3"), items: [] }],
   issues: [],
+  sales: [],
 };
 const request = (id: string) => `/w/w/inbox/requests/${id}`;
 
@@ -68,12 +69,17 @@ describe("the next entry", () => {
     expect(nextPath("w", without("two"), request("two"), known)).toBe(request("three"));
     expect(nextPath("w", without("one", "two"), request("one"), known)).toBe(request("three"));
     expect(
-      nextPath("w", { waiting: without("two").waiting, news: [], issues: [] }, news, known),
+      nextPath(
+        "w",
+        { waiting: without("two").waiting, news: [], issues: [], sales: [] },
+        news,
+        known,
+      ),
     ).toBe(request("one"));
   });
 
   it("is the inbox when nothing else is left", () => {
-    const last = { waiting: inbox.waiting.slice(0, 1), news: [], issues: [] };
+    const last = { waiting: inbox.waiting.slice(0, 1), news: [], issues: [], sales: [] };
     expect(nextPath("w", last, request("one"))).toBe("/w/w/inbox");
   });
 });
@@ -100,6 +106,7 @@ describe("the news after a thread was seen", () => {
       { thread: thread("t2"), items: [old] },
     ],
     issues: [],
+    sales: [],
   };
 
   it("leave out what was seen, and keep what came later and what is in other threads", () => {
@@ -122,7 +129,10 @@ const news = (number: number, ...items: IssueNews["items"]): IssueNews => ({
   items,
 });
 
-describe("the news of issues", () => {
+const portal = { kind: "deal" as const, id: "d1", name: "Customer portal" };
+const salesNews = (...items: SalesNews["items"]): SalesNews => ({ about: portal, items });
+
+describe("the news of issues and deals", () => {
   const by = { name: "Ana", face: null };
   const [early, late] = ["2026-12-27T09:00:00.000Z", "2026-12-27T09:00:02.000Z"];
   const comment = { kind: "comment" as const, by, text: "Look", isMention: false };
@@ -133,31 +143,44 @@ describe("the news of issues", () => {
       news(1, { ...comment, position: 3, at: late }, { ...comment, position: 2, at: early }),
       news(2, { ...comment, position: 9, at: early }),
     ],
+    sales: [
+      salesNews(
+        { kind: "owner", by, position: 5, at: "2026-12-27T09:00:01.500Z" },
+        { ...comment, position: 4, at: early },
+      ),
+    ],
   };
 
   it("stand between those of threads by their time", () => {
     expect(pathsOf("w", mixed)).toEqual([
       "/w/w/inbox/issues/1",
+      "/w/w/inbox/deals/d1",
       "/w/w/inbox/news/t1",
       "/w/w/inbox/issues/2",
     ]);
   });
 
   it("leave out what was seen, item by item, and nothing of other issues or threads", () => {
-    const seen = (through: number) => withoutSeenIssues(mixed, { i1: through });
+    const seen = (through: number) => withoutSeenWork(mixed, { i1: through });
     expect(seen(2)).toEqual({
       ...mixed,
       issues: [news(1, { ...comment, position: 3, at: late }), mixed.issues[1]],
     });
     expect(seen(3).issues).toEqual([mixed.issues[1]]);
     expect(seen(0)).toEqual(mixed);
+    expect(withoutSeenWork(mixed, { d1: 4 })).toEqual({
+      ...mixed,
+      sales: [salesNews({ kind: "owner", by, position: 5, at: "2026-12-27T09:00:01.500Z" })],
+    });
+    expect(withoutSeenWork(mixed, { d1: 5 }).sales).toEqual([]);
   });
 
   it("say who did what", () => {
     const base = { by, at: early, position: 1 };
-    expect(describeIssueItem({ ...base, ...comment, isMention: true })).toBe("Ana mentioned you");
-    expect(describeIssueItem({ ...base, ...comment })).toBe("Ana commented");
-    expect(describeIssueItem({ ...base, kind: "assigned" })).toBe("Ana assigned it to you");
-    expect(describeIssueItem({ ...base, kind: "closed", to: "done" })).toBe("Ana moved it to Done");
+    expect(describeNewsItem({ ...base, ...comment, isMention: true })).toBe("Ana mentioned you");
+    expect(describeNewsItem({ ...base, ...comment })).toBe("Ana commented");
+    expect(describeNewsItem({ ...base, kind: "assigned" })).toBe("Ana assigned it to you");
+    expect(describeNewsItem({ ...base, kind: "closed", to: "done" })).toBe("Ana moved it to Done");
+    expect(describeNewsItem({ ...base, kind: "owner" })).toBe("Ana made you the owner");
   });
 });

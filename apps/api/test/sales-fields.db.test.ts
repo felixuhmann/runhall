@@ -276,7 +276,14 @@ describe("the values of fields", () => {
       { ...first, fieldId: size.id, to: 0 },
     );
     expect(company.fields).toEqual({ [size.id]: 0 });
-    expect(company.activity.at(-1)).toMatchObject({ kind: "field", to: 0 });
+    expect(company.activity.slice(-2)).toMatchObject([
+      {
+        kind: "deal",
+        deal: { name: "Customer portal" },
+        line: { kind: "field", field: { name: "Hours" }, from: 7.5, to: null },
+      },
+      { kind: "field", to: 0 },
+    ]);
     const contact = await ana.ask(
       endpoints.changeContact,
       { workspaceId, contactId },

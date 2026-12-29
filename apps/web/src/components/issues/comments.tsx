@@ -1,5 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { IssueComment } from "@company/shared";
+import { useMutation } from "@tanstack/react-query";
 import { Pencil, Reply, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -13,13 +13,12 @@ import { AuthorFace, ThreadLink } from "@/components/author";
 import { RowMenu } from "@/components/row-menu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import type { CommentPlace } from "@/hooks/use-comment-place";
 import { useMentionables } from "@/hooks/use-mentionables";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api";
 import { toTyped, withAddresses } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { explain, formatAgo, formatInstant } from "@/lib/messages";
-import { useIssueSave } from "@/lib/queries";
 
 /** A box that someone opened below a comment or in its place. */
 export interface OpenBox {
@@ -30,7 +29,7 @@ export interface OpenBox {
 
 /** What each comment needs to know about the boxes. */
 export interface Boxes {
-  number: number;
+  place: CommentPlace;
   drafts: CommentDrafts;
   saveText: SaveText;
   open: Array<OpenBox>;
@@ -43,7 +42,7 @@ const isSame = (one: OpenBox, other: OpenBox) =>
   one.kind === other.kind && one.comment.id === other.comment.id;
 
 export function Box({
-  number,
+  place,
   drafts,
   saveText,
   setOpen,
@@ -52,14 +51,13 @@ export function Box({
 }: Omit<Boxes, "open" | "onDeleted"> & { box: OpenBox; onClosed?: () => void }) {
   const { workspace } = useShell();
   const { data: all, error, refetch } = useMentionables();
-  const target = { workspaceId: workspace.id, number: String(number) };
   const { kind, comment } = box;
   const { id, by } = comment;
   const close = () => {
     setOpen((open) => open.filter((it) => !isSame(it, box)));
     onClosed?.();
   };
-  const shared = { number, drafts, name: `${kind} ${id}`, onSent: close, onCancel: close };
+  const shared = { place, drafts, name: `${kind} ${id}`, onSent: close, onCancel: close };
   if (kind === "reply") {
     return (
       <CommentBox
@@ -69,9 +67,7 @@ export function Box({
         label={`Reply to ${by.name}`}
         icon={Reply}
         action="Reply"
-        send={(replyId, words) =>
-          call(endpoints.createComment, target, { id: replyId, parentId: id, body: words })
-        }
+        send={(replyId, words) => place.add({ id: replyId, parentId: id, body: words })}
       />
     );
   }
@@ -108,9 +104,7 @@ export function Box({
       label="Your comment"
       icon={Save}
       action="Save"
-      send={(_, words) =>
-        call(endpoints.editComment, { ...target, commentId: id }, { body: words })
-      }
+      send={(_, words) => place.edit(id, words)}
     />
   );
 }
@@ -118,35 +112,39 @@ export function Box({
 export function Comment({
   comment,
   boxes,
+  where,
   children,
 }: {
   comment: IssueComment;
-  boxes: Boxes;
+  /** Null where it can only be read. */
+  boxes: Boxes | null;
+  /** Leads to what it is about, if that is not on the screen. */
+  where?: ReactNode;
   /** Its replies. Absent for a reply, which has none. */
   children?: ReactNode;
 }) {
   const { me, workspace } = useShell();
   const article = useRef<HTMLElement>(null);
   const { by, at, body, editedAt, mentions, thread } = comment;
-  const { open, setOpen } = boxes;
   const boxOf = (kind: OpenBox["kind"]) =>
-    open.find((box) => box.kind === kind && box.comment.id === comment.id);
+    boxes?.open.find((box) => box.kind === kind && box.comment.id === comment.id);
   const begin = (kind: OpenBox["kind"]) => {
-    setOpen((others) => [
+    boxes?.setOpen((others) => [
       ...others.filter((box) => !isSame(box, { kind, comment })),
       { kind, comment },
     ]);
   };
   const [editing, replying] = [boxOf("edit"), boxOf("reply")];
-  const box = (opened: OpenBox) => (
-    <Box
-      {...boxes}
-      box={opened}
-      onClosed={() => {
-        article.current?.focus();
-      }}
-    />
-  );
+  const box = (opened: OpenBox) =>
+    boxes && (
+      <Box
+        {...boxes}
+        box={opened}
+        onClosed={() => {
+          article.current?.focus();
+        }}
+      />
+    );
   return (
     <article
       ref={article}
@@ -174,11 +172,14 @@ export function Comment({
                   <ThreadLink thread={thread} />
                 </>
               ) : null}
+              {where ? <> · {where}</> : null}
             </p>
-            {comment.authorId === me.user.id && !editing ? (
+            {boxes && comment.authorId === me.user.id && !editing ? (
               <OwnMenu
-                number={boxes.number}
-                comment={comment}
+                what="comment"
+                note="Replies to it stay."
+                scope={boxes.place.scope}
+                remove={() => boxes.place.remove(comment.id)}
                 onDeleted={boxes.onDeleted}
                 onEdit={() => {
                   begin("edit");
@@ -197,7 +198,7 @@ export function Comment({
         {children}
         {replying ? (
           box(replying)
-        ) : children === undefined || body === null ? null : (
+        ) : boxes === null || children === undefined || body === null ? null : (
           <Button
             variant="ghost"
             size="sm"
@@ -215,28 +216,29 @@ export function Comment({
   );
 }
 
-function OwnMenu({
-  number,
-  comment: { id },
+/** For whoever wrote something. `what` is such as a comment, and `note` is what else deleting does. */
+export function OwnMenu({
+  what,
+  note = "",
+  scope,
+  remove,
   onDeleted,
   onEdit,
 }: {
-  number: number;
-  comment: IssueComment;
+  what: string;
+  note?: string;
+  scope: string;
+  remove: () => Promise<void>;
   onDeleted: () => void;
   onEdit: () => void;
 }) {
-  const { workspace } = useShell();
   const [isDeleting, setIsDeleting] = useState(false);
   const isEditing = useRef(false);
-  const target = { workspaceId: workspace.id, number: String(number), commentId: id };
-  const remove = useIssueSave<void>(workspace.id, number, () =>
-    call(endpoints.deleteComment, target, null),
-  );
+  const removal = useMutation({ mutationFn: remove, scope: { id: scope } });
   return (
     <>
       {/* The box takes the focus, so the menu must not give it back. */}
-      <RowMenu name="your comment" finalFocus={() => !isEditing.current}>
+      <RowMenu name={`your ${what}`} finalFocus={() => !isEditing.current}>
         <DropdownMenuItem
           onClick={() => {
             isEditing.current = true;
@@ -260,10 +262,10 @@ function OwnMenu({
         isOpen={isDeleting}
         onOpenChange={setIsDeleting}
         icon={Trash2}
-        title="Delete this comment?"
-        body="Its words are gone for good. Replies to it stay."
-        action="Delete comment"
-        mutation={remove}
+        title={`Delete this ${what}?`}
+        body={`Its words are gone for good. ${note}`.trim()}
+        action={`Delete ${what}`}
+        mutation={removal}
         onDone={onDeleted}
       />
     </>

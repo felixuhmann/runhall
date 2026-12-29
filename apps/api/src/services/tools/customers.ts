@@ -17,9 +17,11 @@ import {
   currency,
   customerKind,
   customerOf,
+  customersInOrder,
   domainOfEmail,
   domainOfEmails,
   fieldValue,
+  healthName,
   isOpen,
   issueKey,
   nameOfDomain,
@@ -28,9 +30,14 @@ import {
   uuid,
 } from "@company/shared";
 import type {
+  CompanyActivity,
+  CompanyLine,
   CompanySummary,
+  ContactActivity,
   ContactSummary,
+  Currency,
   CustomerKind,
+  FieldChange,
   RequestContent,
   SalesField,
   SalesKind,
@@ -63,10 +70,14 @@ import {
   listOf,
   noCustomerCalled,
 } from "../../domain/names.ts";
+import { newestOf, toldOf } from "../../domain/sales-activity-tools.ts";
+import type { ToldLine } from "../../domain/sales-activity-tools.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
 import {
+  activityOfCompany,
+  activityOfContact,
   addCompany,
   addContact,
   checkCompany,
@@ -79,7 +90,7 @@ import {
 import type { CompanyPlan, ContactPlan } from "../customers.ts";
 import { enterAs } from "../gate.ts";
 import { isProblem } from "../problem.ts";
-import { dealForModel } from "./deals.ts";
+import { dealForModel, inOneLine, inWords } from "./deals.ts";
 import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
 import { projectForModel } from "./projects.ts";
@@ -105,6 +116,7 @@ const companyForModel = (
     mainContact,
     contactCount,
     dealCount,
+    lastContact,
     fields,
   }: CompanySummary,
   own: Array<SalesField>,
@@ -121,11 +133,24 @@ const companyForModel = (
   mainContact,
   contactCount,
   dealCount,
+  lastContact,
   fields: describeValues(fields, own),
 });
 /** `own` are the fields of contacts. */
 const contactForModel = (
-  { id, name, role, company, emails, phone, link, owner, doNotContact, fields }: ContactSummary,
+  {
+    id,
+    name,
+    role,
+    company,
+    emails,
+    phone,
+    link,
+    owner,
+    doNotContact,
+    lastContact,
+    fields,
+  }: ContactSummary,
   own: Array<SalesField>,
 ) => ({
   kind: "contact" as const,
@@ -138,11 +163,12 @@ const contactForModel = (
   link,
   owner: owner?.name ?? null,
   doNotContact,
+  lastContact,
   fields: describeValues(fields, own),
 });
 
 /** The company or the contact with this ID, or why there is none. */
-async function withId<Row extends { trashedAt: Date | null }>(
+export async function withId<Row extends { trashedAt: Date | null }>(
   records: { find: (id: string) => Promise<Row | undefined> },
   kind: CustomerKind,
   given: string,
@@ -171,10 +197,10 @@ const answer = (found: Array<FoundCustomer>, own: Array<SalesField>) => ({
   ownFields: describeFields(own),
   customers: found.slice(0, SEARCH_LIMIT),
 });
-/** The same filter as in the tables of people. It comes before the limit. */
+/** The same filter and order as in the tables of people. They come before the limit. */
 function findCustomers(
   { runtime, reader, job: { workspaceId } }: RunContext,
-  { kind, words = "", ...given }: z.output<typeof findCustomersTool.input>,
+  { kind, words = "", order = "name", ...given }: z.output<typeof findCustomersTool.input>,
 ): Promise<z.output<typeof findCustomersTool.output> | string> {
   return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
     const me = "userId" in reader ? reader.userId : reader.privateTo;
@@ -206,7 +232,7 @@ function findCustomers(
           ? []
           : [given.doNotContact ? ("never" as const) : ("allowed" as const)];
       return answer(
-        (await records.contacts.live())
+        customersInOrder(await records.contacts.live(), order)
           .filter((row) => contactMatches(row, { owner, contact, fields }, me))
           .filter((row) => contactHasWords(row, words, own))
           .toSorted(compare)
@@ -225,7 +251,7 @@ function findCustomers(
     const wanted = words.replaceAll(/\S+@\S+/gu, (address) => domainOfEmail(address) ?? address);
     const filter = { owner, label, relationship: given.relationship ?? [], fields };
     return answer(
-      (await records.companies.live())
+      customersInOrder(await records.companies.live(), order)
         .filter((row) => companyMatches(row, filter, me))
         .filter((row) => companyHasWords(row, wanted, own))
         .toSorted(compare)
@@ -553,6 +579,10 @@ const say = (value: string | boolean | null) =>
 const line = (name: string, from: string | boolean | null, to: string | boolean | null) => [
   { name, value: `${say(from)} → ${say(to)}` },
 ];
+const fieldLine = ({ field, from, to }: FieldChange) => {
+  const shown = (value: typeof from) => (value === null ? null : fieldInWords(value));
+  return line(field.name, shown(from), shown(to));
+};
 /** What a card says about a change. `names` are those of the people and customers in it, by ID. */
 function fieldsOf(
   events: CompanyPlan["events"] | ContactPlan["events"],
@@ -571,10 +601,8 @@ function fieldsOf(
       case "mainContact":
       case "company":
         return line(PROPERTY[kind], named(detail.from), named(detail.to));
-      case "field": {
-        const shown = (value: typeof detail.from) => (value === null ? null : fieldInWords(value));
-        return line(detail.field.name, shown(detail.from), shown(detail.to));
-      }
+      case "field":
+        return fieldLine(detail);
       case "created":
       case "trashed":
       case "restored":
@@ -584,6 +612,52 @@ function fieldsOf(
         return line(PROPERTY[kind], detail.from, detail.to);
     }
   });
+}
+
+const called = (other: { name: string | null } | null) => other && (other.name ?? "deleted");
+
+/** What happened to a company or a contact, as its activity says it. */
+function sayChange(change: CompanyActivity | ContactActivity): string {
+  switch (change.kind) {
+    case "created":
+      return "Created";
+    case "trashed":
+      return "Moved to Trash";
+    case "restored":
+      return "Restored";
+    case "owner_left":
+      return `Owner ${change.who.name} left the workspace`;
+    case "label":
+      return `${change.added ? "Adds" : "Removes"} the label ${change.label.name}`;
+    case "owner":
+    case "mainContact":
+    case "company":
+      return line(PROPERTY[change.kind], called(change.from), called(change.to))
+        .map(inOneLine)
+        .join("");
+    case "relationship":
+      return line(PROPERTY[change.kind], relationshipName[change.from], relationshipName[change.to])
+        .map(inOneLine)
+        .join("");
+    case "field":
+      return fieldLine(change).map(inOneLine).join("");
+    default:
+      return line(PROPERTY[change.kind], change.from, change.to).map(inOneLine).join("");
+  }
+}
+function toldOfCompany(it: CompanyLine, currencyNow: Currency): Array<ToldLine> {
+  if (it.kind === "deal") {
+    return toldOf(it.line, (change) => inOneLine(inWords(change, currencyNow)), {
+      kind: "deal",
+      ...it.deal,
+    });
+  }
+  if (it.kind === "update") {
+    const { at, by, project, health, body } = it;
+    const what = `Update of the project ${project.name}, ${healthName[health]}`;
+    return [{ at, by: by.name, what, text: body }];
+  }
+  return toldOf(it, sayChange);
 }
 
 type Member = { userId: string; name: string } | null;
@@ -805,7 +879,7 @@ export const customerTools = {
       title: "Find companies and contacts",
       about: "Finds them by words, owner, relationship, labels and own fields.",
     },
-    description: `Finds companies, or the contacts who work there, by name. total says how many there are, and at most 20 come. words must all be somewhere in one: its name, website, line about it, labels or main contact, or the role, company, addresses, phone and link of a contact, or an own field. An email address finds its contact, or with kind company the company of its domain. owner has names of members, me for the one person you work for, or none. relationship and label, by name or none, are of companies, and doNotContact is of contacts. Nobody may write to a contact with doNotContact. ${OWN_FIELDS} ${FIND_FIELDS}`,
+    description: `Finds companies, or the contacts who work there, by name. total says how many there are, and at most 20 come. words must all be somewhere in one: its name, website, line about it, labels or main contact, or the role, company, addresses, phone and link of a contact, or an own field. An email address finds its contact, or with kind company the company of its domain. owner has names of members, me for the one person you work for, or none. relationship and label, by name or none, are of companies, and doNotContact is of contacts. lastContact is the newest call, meeting or email. order is name, or lastContact with the newest first and those without one last. Nobody may write to a contact with doNotContact. ${OWN_FIELDS} ${FIND_FIELDS}`,
     input: findCustomersTool.input,
     run: findCustomers,
   }),
@@ -813,12 +887,12 @@ export const customerTools = {
     setting: {
       title: "Read companies and contacts",
       about:
-        "Opens one with its properties, contacts, deals, projects, open issues, pages and links.",
+        "Opens one with its properties, contacts, deals, projects, open issues, pages, links and activity.",
     },
     description:
-      "Returns a company with its contacts, deals, projects, open issues, pages and links, or a contact. Of the open issues the newest 20 of total come, and find_issues with customer finds the rest. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
+      "Returns a company with its contacts, deals, projects, open issues, pages and links, or a contact, and the activity, the newest first. That is what happened, and the comments, calls, meetings and emails that people and agents wrote down, with their id. A company also has those of its deals and the updates of its projects, and a contact the calls, meetings and emails in which they took part. about says which deal or company a line belongs to, if it is another. lastContact is the newest call, meeting or email. Much activity comes in parts. Of the open issues the newest 20 of total come, and find_issues with customer finds the rest. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
     input: readCustomerTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
+    run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given, olderActivity }) =>
       enterAs(
         runtime.database,
         workspaceId,
@@ -833,18 +907,27 @@ export const customerTools = {
           const own = ownOf(kind);
           if (kind === "contact") {
             const row = await withId(contacts, kind, given);
-            return typeof row === "string"
-              ? row
-              : {
-                  ...contactForModel(row, own),
-                  ownFields: describeFields(own),
-                  isMain: row.isMain,
-                };
+            if (typeof row === "string") {
+              return row;
+            }
+            const activity = (await activityOfContact(records, row.id)).flatMap((it) =>
+              it.kind === "logged" ? toldOf(it, sayChange, it.about) : toldOf(it, sayChange),
+            );
+            return {
+              ...contactForModel(row, own),
+              ownFields: describeFields(own),
+              isMain: row.isMain,
+              ...newestOf(activity, workspace.timeZone, olderActivity),
+            };
           }
           const row = await withId(companies, kind, given);
           if (typeof row === "string") {
             return row;
           }
+          const inUse = currency.parse(workspace.currency);
+          const activity = (await activityOfCompany(records, row.id)).flatMap((it) =>
+            toldOfCompany(it, inUse),
+          );
           return {
             ...companyForModel(row, own),
             ownFields: describeFields(own),
@@ -852,7 +935,7 @@ export const customerTools = {
               contactForModel(contact, ownOf("contact")),
             ),
             deals: (await records.deals.ofCompany(row.id)).map((deal) =>
-              dealForModel(deal, currency.parse(workspace.currency), ownOf("deal")),
+              dealForModel(deal, inUse, ownOf("deal")),
             ),
             ...(await workFor(records, row.id)),
             links: (await companies.links(row.id)).map(({ id, title, ...link }) =>
@@ -860,6 +943,7 @@ export const customerTools = {
                 ? { id, title, pageId: link.pageId }
                 : { id, title, url: link.url },
             ),
+            ...newestOf(activity, workspace.timeZone, olderActivity),
           };
         },
       ),

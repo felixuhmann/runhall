@@ -238,7 +238,7 @@ export function resultOf(output: unknown, tool?: string): string {
   const work =
     projectsInWords(output, { escaped, oneLine }) ??
     customersInWords(output, { escaped, oneLine }) ??
-    dealsInWords(output, escaped);
+    dealsInWords(output, { escaped, oneLine });
   if (work !== null) {
     return work;
   }

@@ -26,6 +26,7 @@ const deal = (once: number | null, monthly: number | null): DealSummary => ({
   sentBy: null,
   mainContact: null,
   labels: [],
+  lastContact: null,
   fields: {},
 });
 

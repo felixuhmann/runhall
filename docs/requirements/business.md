@@ -17,7 +17,7 @@ Draft · Next · [Source](../meetings/2026-12-24/decisions.md#biz)
 
 As a relationship owner, I want one timeline per person, company and opportunity so follow-ups have context.
 
-1. A workspace meeting and explicitly linked email for a known contact attach to one timeline with owner, stage and next action.
+1. A meeting, call or email that someone or an agent logs for a known contact stands in one timeline of the deal and its company, beside owner, stage and next action. One email is there once, also when two mailboxes have it.
 2. Two contacts with one domain stay distinct.
 3. An external CRM conflict preserves both values and identifies the authoritative record.
 

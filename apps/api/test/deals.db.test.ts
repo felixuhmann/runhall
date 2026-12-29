@@ -140,13 +140,17 @@ describe("a new deal", () => {
       sentBy: { id: kai.id, name: "Kai Brandt" },
       mainContact: { id: ren.id, name: "Ren Ito" },
       labels: [label],
+      lastContact: null,
       fields: {},
     };
     expect(deals).toEqual([summary]);
     const deal = await readDeal(workspaceId, input.id, sam);
     expect(deal).toMatchObject({ ...summary, description: input.description });
     expect(deal.contacts.map(({ name }) => name)).toEqual(["Kai Brandt", "Ren Ito"]);
-    expect(said(deal.activity)).toEqual([{ kind: "created", by: "Ana" }]);
+    expect(said(deal.activity)).toEqual([
+      { kind: "created", by: "Ana" },
+      { kind: "owner", by: "Ana", from: null, to: { userId: sam.id, name: "Sam" } },
+    ]);
     await expect(ana.ask(endpoints.companies, { workspaceId }, null)).resolves.toMatchObject([
       { dealCount: 1 },
     ]);

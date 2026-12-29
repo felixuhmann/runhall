@@ -1,5 +1,5 @@
 import { NO_COMPANY, NO_OWNER, relationshipName } from "@company/shared";
-import type { CompanySummary, ContactSummary, SalesField } from "@company/shared";
+import type { CompanySummary, ContactSummary, LastContact, SalesField } from "@company/shared";
 import { MessageSquareOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -18,8 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useShell } from "@/hooks/use-shell";
-import { customerPath } from "@/lib/customers";
+import { useShell, useToday } from "@/hooks/use-shell";
+import { customerPath, describeLastContact } from "@/lib/customers";
 
 export const DoNotContactBadge = () => (
   <Badge variant="destructive">
@@ -48,6 +48,7 @@ export const CompanyTable = ({ rows, fields }: Props<CompanySummary>) => (
           <TableHead className="hidden text-right @4xl:table-cell">Contacts</TableHead>
           <TableHead className="hidden @4xl:table-cell">Labels</TableHead>
           <TableHead className="hidden @2xl:table-cell">Owner</TableHead>
+          <TableHead className="hidden @2xl:table-cell">Last contact</TableHead>
           <FieldHeads fields={fields} />
         </TableRow>
       </TableHeader>
@@ -64,11 +65,14 @@ function CompanyRow({
   company,
   fields,
 }: Pick<Props<never>, "fields"> & { company: CompanySummary }) {
-  const { about, domain, relationship, mainContact, contactCount, labels, owner } = company;
+  const today = useToday();
+  const { about, domain, relationship, mainContact, contactCount, labels, owner, lastContact } =
+    company;
   const below = [
     owner?.name ?? NO_OWNER,
     mainContact?.name ?? countContacts(contactCount),
     ...labels.map(({ name }) => name),
+    ...(lastContact ? [describeLastContact(lastContact, today)] : []),
   ];
   return (
     <TableRow>
@@ -101,6 +105,7 @@ function CompanyRow({
         </span>
       </TableCell>
       <OwnerCell owner={owner} />
+      <LastContactCell last={lastContact} />
       <FieldCells fields={fields}>
         {(field) => <FieldText field={field} values={company.fields} />}
       </FieldCells>
@@ -118,6 +123,7 @@ export const ContactTable = ({ rows, fields }: Props<ContactSummary>) => (
           <TableHead className="hidden @lg:table-cell">Company</TableHead>
           <TableHead className="hidden @2xl:table-cell">Email</TableHead>
           <TableHead className="hidden @2xl:table-cell">Owner</TableHead>
+          <TableHead className="hidden @2xl:table-cell">Last contact</TableHead>
           <FieldHeads fields={fields} />
         </TableRow>
       </TableHeader>
@@ -134,9 +140,15 @@ function ContactRow({
   contact,
   fields,
 }: Pick<Props<never>, "fields"> & { contact: ContactSummary }) {
-  const { role, company, emails, doNotContact, owner } = contact;
+  const today = useToday();
+  const { role, company, emails, doNotContact, owner, lastContact } = contact;
   const [email] = emails;
-  const below = [company?.name ?? NO_COMPANY, ...(email ? [email] : []), owner?.name ?? NO_OWNER];
+  const below = [
+    company?.name ?? NO_COMPANY,
+    ...(email ? [email] : []),
+    owner?.name ?? NO_OWNER,
+    ...(lastContact ? [describeLastContact(lastContact, today)] : []),
+  ];
   return (
     <TableRow>
       <NameCell
@@ -168,6 +180,7 @@ function ContactRow({
         </span>
       </TableCell>
       <OwnerCell owner={owner} />
+      <LastContactCell last={lastContact} />
       <FieldCells fields={fields}>
         {(field) => <FieldText field={field} values={contact.fields} />}
       </FieldCells>
@@ -225,6 +238,17 @@ const OwnerCell = ({ owner }: Pick<CompanySummary, "owner">) => (
     </span>
   </TableCell>
 );
+
+const LastContactCell = ({ last }: { last: LastContact | null }) => {
+  const today = useToday();
+  return (
+    <TableCell className="hidden @2xl:table-cell">
+      <span className="whitespace-nowrap text-muted-foreground">
+        {last ? describeLastContact(last, today) : "–"}
+      </span>
+    </TableCell>
+  );
+};
 
 export function CustomerLink({
   name,

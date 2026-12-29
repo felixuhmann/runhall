@@ -33,7 +33,7 @@ const onIssue = <T>(
   });
 
 /** Needs either workspace lock, so that nobody named here can go in between. */
-async function checkPeople(records: WorkspaceRecords, named: Array<string>) {
+export async function checkPeople(records: WorkspaceRecords, named: Array<string>) {
   const members = new Set((await records.members()).map(({ userId }) => userId));
   if (!named.every((id) => members.has(id))) {
     throw new Problem("invalid");

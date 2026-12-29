@@ -234,8 +234,8 @@ describe.concurrent("tools for the customer of work", () => {
     await add("Own", { companyId: northstar });
     await add("Plain");
     const [said] = await run(openCompany(northstar));
-    expect(said).toBe(
-      "**Northstar** · Customer\n\n- **Pilot** · Backlog · 1 of 2 issues\n- FOR-3 Own · To do · No priority\n- FOR-1 Placed · To do · No priority",
+    expect(said).toContain(
+      "**Northstar** · Customer\n\n- **Pilot** · Backlog · 1 of 2 issues\n- FOR-3 Own · To do · No priority\n- FOR-1 Placed · To do · No priority\n\n",
     );
   });
 

@@ -24,6 +24,7 @@ import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
 import { recordingRecords } from "./recording-records.ts";
 import { requestRecords } from "./request-records.ts";
+import { salesActivityRecords } from "./sales-activity-records.ts";
 import { searchRecords } from "./search-records.ts";
 import { salesFieldRecords } from "./sales-field-records.ts";
 import { stageRecords } from "./stage-records.ts";
@@ -105,6 +106,7 @@ export function workspaceRecords(
     deals: dealRecords(tx, workspaceId),
     stages: stageRecords(tx, workspaceId),
     fields: salesFieldRecords(tx, workspaceId),
+    salesActivity: salesActivityRecords(tx, workspaceId),
     comments: commentRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     connections,

@@ -401,12 +401,12 @@ export function summaryOf(work: Array<Work>): string {
       );
       return size > 0 && `${verb} ${size === 1 ? `1 ${of}` : `${size} ${of}s`}`;
     });
-  const didToCustomers = (did: "created" | "changed") =>
+  const didToCustomers = (did: "created" | "changed" | "logged", verb: string = did) =>
     customersIn(
       changes.flatMap((it) =>
         it.kind === "customer" && it.did === did && it.customer ? [it.customer] : [],
       ),
-      did,
+      verb,
     );
   const inTrash = (did: "trashed" | "restored") =>
     changes.filter((it) => it.kind === "trash" && it.did === did && it.item).length;
@@ -452,6 +452,7 @@ export function summaryOf(work: Array<Work>): string {
     ...didToProjects("posted", "posted an update on"),
     ...didToCustomers("created"),
     ...didToCustomers("changed"),
+    ...didToCustomers("logged", "wrote on"),
     labels > 0 && `created ${labels === 1 ? "1 label" : `${labels} labels`}`,
     changes.some((it) => it.kind === "salesSettings" && it.isDone) &&
       "changed the settings of Sales",

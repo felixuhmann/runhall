@@ -171,6 +171,7 @@ model Membership {
   planUsage   PlanUsage[]
   budget      PersonBudget?
   follows     IssueFollower[]
+  watches     SalesFollower[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -230,6 +231,7 @@ model Actor {
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
+  logged       SalesActivity[]
   updates      WorkUpdate[]
 
   @@id([workspaceId, id])
@@ -762,6 +764,7 @@ model Run {
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
+  logged       SalesActivity[]
   updates      WorkUpdate[]
   requests     Request[]
   skills       RunSkill[]
@@ -1491,7 +1494,7 @@ model WorkEvent {
   actorId     String   @map("actor_id") @db.Uuid
   kind        String
   detail      Json
-  /// Its number among the news of the issue, or null for what is never news.
+  /// Its number among the news of the issue, company or deal, or null for what is never news.
   position    Int?
   /// The moment of the statement, because one transaction can add two.
   createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
@@ -1909,6 +1912,8 @@ model Company {
   /// Always a contact of this company.
   mainContactId String?      @map("main_contact_id") @db.Uuid
   trashedAt     DateTime?    @map("trashed_at") @db.Timestamptz(3)
+  /// How many comments and events were news. Each keeps its number, so nobody misses one that waited.
+  news          Int          @default(0)
 
   workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration makes this key deferrable.
@@ -1922,6 +1927,8 @@ model Company {
   projects    Project[]
   issues      Issue[]
   deals       Deal[]
+  activity    SalesActivity[]
+  followers   SalesFollower[]
   fields      SalesFieldValue[]
 
   @@id([workspaceId, id])
@@ -1946,16 +1953,17 @@ model Contact {
   /// Its company took it along, so restoring the company brings it back.
   trashedWithCompany Boolean   @default(false) @map("trashed_with_company")
 
-  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration sets only `companyId` to null.
-  company   Company?          @relation("works at", fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  company   Company?               @relation("works at", fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration makes this key deferrable.
-  owner     Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  mainOf    Company[]         @relation("main")
+  owner     Actor?                 @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  mainOf    Company[]              @relation("main")
   emails    ContactEmail[]
   events    WorkEvent[]
   deals     DealContact[]
   sent      Deal[]
+  activity  SalesActivityContact[]
   fields    SalesFieldValue[]
 
   @@id([workspaceId, id])
@@ -2045,6 +2053,8 @@ model Deal {
   trashedAt          DateTime?   @map("trashed_at") @db.Timestamptz(3)
   /// Its company took it along, so restoring the company brings it back.
   trashedWithCompany Boolean     @default(false) @map("trashed_with_company")
+  /// As that of a company.
+  news               Int         @default(0)
 
   workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   company     Company           @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
@@ -2059,6 +2069,8 @@ model Deal {
   labels      DealLabel[]
   links       SalesLink[]
   events      WorkEvent[]
+  activity    SalesActivity[]
+  followers   SalesFollower[]
   fields      SalesFieldValue[]
 
   @@id([workspaceId, id])
@@ -2200,4 +2212,94 @@ model SalesFieldValue {
   @@unique([workspaceId, dealId, fieldId])
   @@index([workspaceId, fieldId, choiceId])
   @@map("sales_field_value")
+}
+
+enum SalesActivityKind {
+  comment
+  call
+  meeting
+  email
+
+  @@map("sales_activity_kind")
+}
+
+/// What someone wrote about a company or a deal: a comment, or a call, meeting or email that took
+/// place. The migration checks which columns are set.
+model SalesActivity {
+  workspaceId String            @map("workspace_id") @db.Uuid
+  /// Chosen by whoever writes it, so that repeating the request finds it.
+  id          String            @db.Uuid
+  companyId   String?           @map("company_id") @db.Uuid
+  dealId      String?           @map("deal_id") @db.Uuid
+  kind        SalesActivityKind
+  /// Set for a reply to a comment. A reply has none itself.
+  parentId    String?           @map("parent_id") @db.Uuid
+  authorId    String            @map("author_id") @db.Uuid
+  /// Markdown that names people as `<person:ID>`. Null once deleted.
+  body        String?
+  /// Whom it named when it was written. They hear of it, and an edit tells nobody.
+  named       String[]          @db.Uuid
+  /// When it took place. A comment has none.
+  day         DateTime?         @db.Date
+  /// The Message-ID of an email without its brackets, which is the same in every mailbox. Deleting the
+  /// email frees it.
+  messageId   String?           @map("message_id")
+  /// Its number among the news of the company or deal.
+  position    Int
+  createdAt   DateTime          @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  editedAt    DateTime?         @map("edited_at") @db.Timestamptz(3)
+  /// The run in which an agent wrote it. Null for a person, and once its thread is deleted.
+  runId       String?           @map("run_id") @db.Uuid
+
+  company  Company?               @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal     Deal?                  @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration makes this key deferrable.
+  author   Actor                  @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  parent   SalesActivity?         @relation("replies", fields: [workspaceId, parentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  replies  SalesActivity[]        @relation("replies")
+  /// The migration sets only `runId` to null.
+  run      Run?                   @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  contacts SalesActivityContact[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, messageId])
+  @@index([workspaceId, companyId, position])
+  @@index([workspaceId, dealId, position])
+  @@index([workspaceId, runId])
+  @@map("sales_activity")
+}
+
+/// Someone who took part in a call, meeting or email. It goes with the contact, and the rest stays.
+model SalesActivityContact {
+  workspaceId String @map("workspace_id") @db.Uuid
+  activityId  String @map("activity_id") @db.Uuid
+  contactId   String @map("contact_id") @db.Uuid
+
+  activity SalesActivity @relation(fields: [workspaceId, activityId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact  Contact       @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, activityId, contactId])
+  @@index([workspaceId, contactId])
+  @@map("sales_activity_contact")
+}
+
+/// Whether someone follows a company or a deal, as `IssueFollower`.
+model SalesFollower {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  id          String  @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String? @map("company_id") @db.Uuid
+  dealId      String? @map("deal_id") @db.Uuid
+  userId      String  @map("user_id") @db.Uuid
+  following   Boolean
+  seen        Int
+
+  company Company?   @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal    Deal?      @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member  Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, userId])
+  @@unique([workspaceId, dealId, userId])
+  @@index([workspaceId, userId])
+  @@map("sales_follower")
 }

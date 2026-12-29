@@ -28,6 +28,7 @@ const deal = (name: string, values: Partial<DealSummary> = {}): DealSummary => (
   sentBy: null,
   mainContact: null,
   labels: [],
+  lastContact: null,
   fields: {},
   ...values,
 });

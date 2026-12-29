@@ -1,20 +1,22 @@
 import { z } from "zod";
-import { author, inboxNews, inboxRequest, instant, uuid as id } from "./contracts.ts";
+import { author, inboxNews, inboxRequest, instant, salesRef, uuid as id } from "./contracts.ts";
 import { issueStatus } from "./issue-contracts.ts";
+import { activityTarget } from "./sales-activity-contracts.ts";
 
-/** `position` is its number among the news of the issue. */
-const newsOfIssue = z.object({ by: author, at: instant, position: z.int() });
+/** `position` is its number among the news of the issue, company or deal. */
+const numbered = z.object({ by: author, at: instant, position: z.int() });
+const said = numbered.extend({
+  kind: z.literal("comment"),
+  /** How it begins, with names instead of IDs. */
+  text: z.string(),
+  /** Whether it names the caller. */
+  isMention: z.boolean(),
+});
 const issueNewsItem = z.discriminatedUnion("kind", [
-  newsOfIssue.extend({
-    kind: z.literal("comment"),
-    /** How it begins, with names instead of IDs. */
-    text: z.string(),
-    /** Whether it names the caller. */
-    isMention: z.boolean(),
-  }),
+  said,
   /** The caller was assigned. */
-  newsOfIssue.extend({ kind: z.literal("assigned") }),
-  newsOfIssue.extend({ kind: z.literal("closed"), to: issueStatus }),
+  numbered.extend({ kind: z.literal("assigned") }),
+  numbered.extend({ kind: z.literal("closed"), to: issueStatus }),
 ]);
 export type IssueNewsItem = z.infer<typeof issueNewsItem>;
 /** What others did about one issue since the caller last saw it, newest first. */
@@ -24,6 +26,20 @@ export const issueNews = z.object({
 });
 export type IssueNews = z.infer<typeof issueNews>;
 
+const salesNewsItem = z.discriminatedUnion("kind", [
+  /** Also a call, meeting or email that names the caller. */
+  said,
+  /** The caller was made the owner. */
+  numbered.extend({ kind: z.literal("owner") }),
+]);
+export type SalesNewsItem = z.infer<typeof salesNewsItem>;
+/** The same about one company or deal. */
+export const salesNews = z.object({
+  about: salesRef.extend({ kind: activityTarget.shape.kind }),
+  items: z.array(salesNewsItem).min(1),
+});
+export type SalesNews = z.infer<typeof salesNews>;
+
 export const inbox = z.object({
   /** Oldest first. */
   waiting: z.array(inboxRequest),
@@ -31,5 +47,7 @@ export const inbox = z.object({
   news: z.array(inboxNews),
   /** The newest `NEWS_LIMIT` issues. */
   issues: z.array(issueNews),
+  /** The newest `NEWS_LIMIT` companies and deals. */
+  sales: z.array(salesNews),
 });
 export type Inbox = z.infer<typeof inbox>;

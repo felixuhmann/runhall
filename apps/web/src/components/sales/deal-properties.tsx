@@ -5,6 +5,7 @@ import { LabelPicker } from "@/components/issues/labels";
 import { DayPicker } from "@/components/issues/pickers";
 import { PropertyRow } from "@/components/property-row";
 import { rowOf } from "@/components/sales/fields";
+import { LastContactFact } from "@/components/sales/last-contact";
 import {
   AmountPicker,
   CompanyProperty,
@@ -133,6 +134,7 @@ export function DealProperties({ deal }: { deal: Deal }) {
       >
         {(props) => <LabelPicker {...props} labels={labels} />}
       </Row>
+      <LastContactFact last={deal.lastContact} />
       {fields.map((field) => (
         <Row key={field.id} deal={deal} {...rowOf(field, deal.fields)} />
       ))}

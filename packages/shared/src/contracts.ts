@@ -753,7 +753,7 @@ export const change = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("customer"),
-    did: z.enum(["created", "changed"]),
+    did: z.enum(["created", "changed", "logged"]),
     text: z.string(),
     customer: salesRef.nullable(),
   }),

@@ -15,7 +15,6 @@ import {
   issueKey,
   issuePriority,
   issueStatus,
-  mentionedIn,
   pageTextInput,
   priorityName,
   progressOf,
@@ -53,7 +52,6 @@ import {
   listOf,
   noCustomerCalled,
   noProjectCalled,
-  namingIn,
   projectCalled,
 } from "../../domain/names.ts";
 import { PART_LENGTH, partOf } from "../../domain/part.ts";
@@ -76,7 +74,7 @@ import {
 import type { IssueRow } from "../issues.ts";
 import { wantedBy } from "../passages.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
-import { memberCalled, membersOf } from "./people.ts";
+import { memberCalled, textNaming } from "./people.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
 
@@ -609,14 +607,12 @@ async function planComment(
   if (typeof row === "string") {
     return refused(row);
   }
-  const members = await membersOf(call);
-  const { body: written, unclear } = namingIn(text, members);
-  if (unclear.length > 0) {
-    return refused(
-      `Several members are called “${unclear[0]}”. Write the full name, or leave out the @.`,
-    );
+  const written = await textNaming(call, text);
+  if (typeof written === "string") {
+    return refused(written);
   }
-  const { data: body, error } = createCommentInput.shape.body.safeParse(written);
+  const { ids, names, nameOf: memberName } = written;
+  const { data: body, error } = createCommentInput.shape.body.safeParse(written.body);
   if (error) {
     return refused(problemsIn(error));
   }
@@ -626,13 +622,6 @@ async function planComment(
   const first = comments.find(({ id }) => id === (answered?.parentId ?? replyTo));
   if (replyTo !== undefined && !(answered?.body && first?.body)) {
     return refused("The comment in replyTo is not there. Read the issue again.");
-  }
-  const people = mentionedIn(body).map(({ id }) => id);
-  const memberName = (id: string) => members.find(({ userId }) => userId === id)?.name;
-  const names = people.flatMap((id) => memberName(id) ?? []);
-  // The ID of nobody, or of an agent. Only a person brings another agent to an issue.
-  if (names.length < people.length) {
-    return refused("Name people with @ and their name, not with an ID.");
   }
   const { number, key, title } = row;
   return {
@@ -646,7 +635,7 @@ async function planComment(
         { name: "Comment", value: withNames(body, memberName) },
       ],
     },
-    plan: { ids: people },
+    plan: { ids },
     run: async () => {
       await addComment(records, signerOf(call), row.id, {
         id: randomUUID(),

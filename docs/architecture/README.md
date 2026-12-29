@@ -253,7 +253,7 @@ flowchart LR
 
 ## Customers
 
-The founder approved [customers and sales](sales.md) on 28 December 2026. The first four of its ten steps are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals), and [fields of your own](README.md#fields-of-your-own). Everyone in the workspace and every agent sees and changes all of them.
+The founder approved [customers and sales](sales.md) on 28 December 2026. Of its ten steps these are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals), [fields of your own](README.md#fields-of-your-own), and the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals. Everyone in the workspace and every agent sees and changes all of them.
 
 ```mermaid
 flowchart LR
@@ -290,7 +290,7 @@ flowchart LR
 
 ## Deals
 
-A deal is something a team may sell to a customer. **Sales** opens on them. It is the third of the ten steps of [customers and sales](sales.md). A deal cannot be won or lost yet, and has no follow-ups or comments.
+A deal is something a team may sell to a customer. **Sales** opens on them. It is the third of the ten steps of [customers and sales](sales.md). A deal cannot be won or lost yet, and has no follow-ups.
 
 ```mermaid
 flowchart LR
@@ -341,6 +341,33 @@ flowchart LR
 **Agents use the names.** `read_deal`, `find_deals`, `read_customer` and `find_customers` give the values and say which fields there are. The last one of each pair filters and orders by them. `create_deal`, `change_deal`, `create_customer` and `change_customer` set and clear them. A name, a choice or a type that does not fit changes nothing, and the answer lists what exists. `change_sales_settings` manages the fields.
 
 **The browser loads all fields** and asks again every 5 seconds. The code in `sales-field-filter.ts` filters and orders for the browser and the tools.
+
+## Activity of Sales
+
+People write what was said on the deal or the company it is about. It is the sixth of the ten steps of [customers and sales](sales.md).
+
+```mermaid
+flowchart LR
+  T[Comment with replies] --> A[Activity of a deal or a company]
+  L[Call, meeting or email with day and contacts] --> A
+  A -->|that of its deals| O[Page of the company]
+  U[Updates of its projects] --> O
+  L -->|the newest day| Z[Last contact]
+  T -->|followers and who is named| N[News in the inbox]
+  L -->|only who is named| N
+```
+
+**Comments are those of issues.** The box, the replies, `@` for teammates and the rule that only the author changes or deletes one are the same code, with `use-comment-place.ts` saying where it is saved. They have a table of their own, `sales_activity`, because the key of a comment of an issue contains the issue. An agent cannot be named there yet.
+
+**A call, a meeting or an email has a day, contacts and a short text.** The day cannot be one to come, counted in the time zone of the workspace. The activity shows the newest first, and these stand at their day, so one that is logged late does not look new. What someone wrote belongs to a deal or to a company, never to both, and goes to Trash and is deleted with it. A contact who is deleted for good leaves the entry without the name.
+
+**Last contact is worked out, not stored.** It is the day of the newest call, meeting or email that is neither deleted nor in Trash. A company counts those of its deals, a contact those it took part in. The tables of companies and contacts show it and can be ordered by it.
+
+**An email is there once.** `messageId` is the header Message-ID, which is the same in every mailbox. It is unique in a workspace, and whoever writes activity takes the workspace alone. So the second of two agents gets the first entry, also at the same moment. Agents read mail with the tools they are connected to, and only when asked. Runhall has no mailbox and no schedule for it.
+
+**News follow the rules of [issues](README.md#issues).** Whoever creates, owns, comments on or is named on a deal or a company follows it, until they choose **Following**. Followers hear of comments. A mention and becoming the owner always reach the person, and nobody hears of what they did themselves. Calls, meetings and emails are news only for those they name. `news` of the deal or company counts up, and `sales_follower.seen` holds what each person has seen.
+
+**Agents write with one tool.** `log_activity` is On and writes a comment, call, meeting or email. `read_deal` and `read_customer` return the newest 30 lines of the activity and say how to read older ones. An agent does not change or delete what it wrote, as on issues.
 
 ## Search
 
@@ -962,9 +989,10 @@ flowchart LR
     F[Results an agent flagged] --> N[News, newest first]
     P[Paused work] --> N
     I[Comments, mentions, assignments and closed issues] --> N
+    D[Comments, mentions and new owners in Sales] --> N
     W -->|decide, here or in the chat| X[Gone for every owner]
     W -->|Later| S[Back when the snooze ends]
-    N -->|thread or issue was open, or Mark as read| Y[Gone for this person, up to what they saw]
+    N -->|it was open, or Mark as read| Y[Gone for this person, up to what they saw]
 ```
 
 **The inbox is a query, not a copy.** One statement in `inbox-records.ts` reads the open rows of `request`, the paused runs and the results of `flag_result` in `event`. So a card that someone decides in the chat is gone from every inbox at once, and nothing has to be kept in step. The transaction sees one moment of the database, so a card that is decided while the list loads is either open in it or absent.
@@ -978,6 +1006,8 @@ flowchart LR
 **News need no answer.** An agent flags a result with one line of at most 140 characters, and the last one of each answer counts. The tool has no rule, because it only reaches people who can read the thread anyway. In a task it does nothing, because the answer goes back to the agent that asked. Every paused run below a thread is an item of its own, where the person asked, with its reason, the agent that is stuck and the time in `run.paused_at`. News go for a person once they had the thread open, and for everyone once a person settles it. `conversation.news_until` keeps that when new words bring the thread back, and Undo takes it back. A thread that its own agent settles stays in the news, so an agent can finish quietly and still be read. The list has the 50 newest threads.
 
 **News of issues are a second list.** The query for threads is unchanged. `comment-records.ts` reads what is new for this person in the 50 issues where something happened last, and the browser puts both lists in one order by time. An entry shows who did what, with **Open issue**, **Mark as read** and **Next**. There is no **Later**, because an issue has no snooze. News leave with an issue that goes to Trash and return with it. [Issues](README.md#issues) says who hears of what.
+
+**News of Sales are a third list, made the same way.** `sales-activity-records.ts` reads them from the 50 companies and deals where something happened last. An entry has **Open deal** or **Open company** in the place of **Open issue**. [Activity of Sales](README.md#activity-of-sales) says who hears of what.
 
 **Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, for the inbox and the lists of threads. Partial indexes find open cards, paused runs and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful and for no thread that anyone has read.
 

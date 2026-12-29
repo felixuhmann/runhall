@@ -7,6 +7,8 @@ import {
   contactFilter,
   contactHasWords,
   contactMatches,
+  customerOrder,
+  customersInOrder,
   noCompanyFilter,
   noContactFilter,
   relationship,
@@ -70,6 +72,7 @@ import {
 import { useFields } from "@/hooks/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import {
+  customerOrderName,
   customerViewName,
   customersIn,
   customersPath,
@@ -211,7 +214,7 @@ interface Listed {
   order: string;
   fields: Array<FieldFilter>;
 }
-function CustomerList<Row extends Pick<CompanySummary, "owner" | "fields">>({
+function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" | "fields">>({
   kind,
   address: { view, find, order, fields: filters },
   change,
@@ -240,6 +243,7 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "fields">>({
   const names = customerViewName[kind];
   const { query: fieldsQuery, fields } = useFields(kind);
   const orderField = fields.find(({ id }) => id === order) ?? null;
+  const usualOrder = customerOrder.safeParse(order).data ?? "name";
   const ownFilters = useFieldFilters(fields, filters, (next) => {
     change({ fields: next });
   });
@@ -289,18 +293,16 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "fields">>({
             </DropdownMenuContent>
           </DropdownMenu>
           {ownFilters.dialog}
-          {fields.length > 0 ? (
-            <Choose
-              label="Order"
-              icon={ArrowUpDown}
-              options={["name", ...fields.map(({ id }) => id)]}
-              names={{ name: "Name", ...nameById(fields) }}
-              value={orderField?.id ?? "name"}
-              onChange={(next) => {
-                change({ order: next });
-              }}
-            />
-          ) : null}
+          <Choose
+            label="Order"
+            icon={ArrowUpDown}
+            options={[...customerOrder.options, ...fields.map(({ id }) => id)]}
+            names={{ ...customerOrderName, ...nameById(fields) }}
+            value={orderField?.id ?? usualOrder}
+            onChange={(next) => {
+              change({ order: next });
+            }}
+          />
           {hasFilter ? (
             <div
               role="group"
@@ -324,8 +326,9 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "fields">>({
             {(rows) => {
               const all = customersIn(view, rows, me.user.id);
               const shown = all.filter(match);
-              // Without a field they stay in the order of their names.
-              const inOrder = orderField ? shown.toSorted(byField(orderField)) : shown;
+              const inOrder = orderField
+                ? shown.toSorted(byField(orderField))
+                : customersInOrder(shown, usualOrder);
               if (shown.length > 0) {
                 return (
                   <div className="h-full overflow-y-auto border-t px-4 pb-16">

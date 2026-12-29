@@ -27,6 +27,7 @@ describe.each(["company", "contact"] as const)("a call about a %s", (kind: Custo
     const saved = { text: "Saved.", customer: { ...customer, kind } };
     expect(by("create_customer", saved)).toEqual({ kind: "customer", did: "created", ...saved });
     expect(by("change_customer", saved)).toEqual({ kind: "customer", did: "changed", ...saved });
+    expect(by("log_activity", saved)).toEqual({ kind: "customer", did: "logged", ...saved });
     expect(by("change_customer", "Enter a name.")).toEqual({
       kind: "customer",
       did: "changed",

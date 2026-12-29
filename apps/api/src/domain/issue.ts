@@ -161,10 +161,12 @@ function ofEvent(
 /** Whom a comment names. Nobody once it is deleted. */
 export const namedIn = ({ body }: { body: string | null }) => mentionedIn(body ?? "");
 
-type CommentLine = IssueComment & { parentId: string | null };
+export type CommentLine = IssueComment & { parentId: string | null };
 
 /** Deleted ones are left out, except above replies that are still there. */
-function ofComments(comments: Array<CommentLine>): Array<IssueActivity> {
+export function ofComments(
+  comments: Array<CommentLine>,
+): Array<Extract<IssueActivity, { kind: "comment" }>> {
   const repliesTo = Map.groupBy(
     comments.filter(({ parentId, body }) => parentId !== null && body !== null),
     ({ parentId }) => parentId,

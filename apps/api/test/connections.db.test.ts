@@ -13,6 +13,7 @@ import {
   vi,
   onTestFinished,
 } from "vite-plus/test";
+import { z } from "zod";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 import { changing, doing, lessonsIn, loading, undo } from "./learning-harness.ts";
 import { addSkill, upload } from "./skill-harness.ts";
@@ -37,6 +38,9 @@ import {
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
+const toModel = z.object({
+  messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+});
 const caller = openToolCaller(options);
 type AgentWork = Parameters<typeof caller.prepare>[0];
 afterAll(caller.close);
@@ -1420,13 +1424,17 @@ describe("connected tools in an agent run", () => {
         change: expect.objectContaining({ kind: "connected" }),
       }),
     );
-    const body = JSON.stringify(requestsAbout("Use mail read").at(-1)?.body);
-    expect(body).toContain(expected);
+    const sent = requestsAbout("Use mail read").at(-1)?.body;
+    const told = JSON.stringify(
+      toModel.parse(sent).messages.find(({ role }) => role === "tool")?.content,
+    );
+    expect(told).toContain(expected);
     expect(result.events.at(-1)).toMatchObject({
       text: expect.stringContaining(answer === "large" ? "Response cut short" : expected),
     });
-    expect(body.length).toBeLessThan(80_000);
-    expect(body).not.toContain("team-key");
+    // A long result comes in parts, whatever else the request has.
+    expect(told.length).toBeLessThan(21_000);
+    expect(JSON.stringify(sent)).not.toContain("team-key");
     expect(fixture.calls).toHaveLength(1);
   });
 

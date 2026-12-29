@@ -63,6 +63,20 @@ export const contactMatches = (
   fits(filter.contact, doNotContact ? "never" : "allowed") &&
   fieldsMatch(fields, filter.fields);
 
+export const customerOrder = z.enum(["name", "lastContact"]);
+export type CustomerOrder = z.infer<typeof customerOrder>;
+/** The newest contact first, and those without one last. They come by name, and so stay in one day. */
+export const customersInOrder = <Row extends Pick<CompanySummary, "lastContact">>(
+  rows: Array<Row>,
+  order: CustomerOrder,
+): Array<Row> =>
+  order === "name"
+    ? rows
+    : rows.toSorted((one, other) => {
+        const [day, otherDay] = [one.lastContact?.day ?? "", other.lastContact?.day ?? ""];
+        return day > otherDay ? -1 : day < otherDay ? 1 : 0;
+      });
+
 /** Whether every word is somewhere in it, also in what `own` fields say. */
 export const companyHasWords = (
   { name, website, domain, about, labels, mainContact, fields }: CompanySummary,
