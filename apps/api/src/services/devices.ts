@@ -112,21 +112,37 @@ export function listDevices(
   workspaceId: string,
   runnerVersion: string,
 ): Promise<Output<"devices">> {
+  const program = `npx --yes --package=${baseUrl}${runnerFile(runnerVersion, "tgz")} runhall`;
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => ({
     devices: (await records.devices.all()).map(({ seenAt, ...device }) => ({
       ...device,
       seenAt: seenAt?.toISOString() ?? null,
     })),
-    command: `npx --yes --package=${baseUrl}${runnerFile(runnerVersion, "tgz")} runhall connect ${baseUrl}`,
+    command: `${program} connect ${baseUrl}`,
+    chatGptCommand: `${program} chatgpt`,
   }));
 }
 
+/** Has it read again what it offers and what is left of its plans. */
+export const refreshDevice = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, deviceId }: { workspaceId: string; deviceId: string },
+): Promise<null> =>
+  enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    if (!(await records.devices.askReport(deviceId))) {
+      throw new Problem("not_found");
+    }
+    return null;
+  });
+
 /** Whoever holds its connection notices within a second. */
-export function disconnectDevice(
+export async function disconnectDevice(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, deviceId }: { workspaceId: string; deviceId: string },
 ): Promise<null> {
+  await database.queue.ready();
   // For itself, because threads on the device change with it.
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
     const waiting = await records.runs.waitingOn(deviceId);

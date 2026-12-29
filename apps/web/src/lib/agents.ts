@@ -7,6 +7,10 @@ export const agentsPath = (workspaceId: string) => `/w/${workspaceId}/agents`;
 export const agentPath = (workspaceId: string, agentId: string) =>
   `${agentsPath(workspaceId)}/${agentId}`;
 
+/** Opens on a new message in a thread that only its person sees. */
+export const onlyMePath = (workspaceId: string, agentId: string) =>
+  agentPath(workspaceId, agentId) + "?for=me";
+
 export const agentSettingsPath = (workspaceId: string, agentId: string) =>
   `${agentPath(workspaceId, agentId)}/settings`;
 

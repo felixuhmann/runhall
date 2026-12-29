@@ -29,6 +29,7 @@ export function Composer({
   placeholder,
   offer,
   model,
+  plan,
   audience,
   uploads,
   sendFiles,
@@ -43,6 +44,8 @@ export function Composer({
   placeholder: string;
   offer: Offer;
   model?: ReactNode;
+  /** Says whose plan pays, where the provider asks for it. */
+  plan?: ReactNode;
   /** Who sees the thread, where that is a choice. */
   audience?: ReactNode;
   uploads: Uploads;
@@ -267,6 +270,7 @@ export function Composer({
             </Button>
           ) : null}
         </div>
+        {plan}
       </fieldset>
     </ComposerPrimitive.Root>
   );

@@ -16,6 +16,7 @@ import { labelRecords } from "./label-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
+import { planUsageRecords } from "./plan-usage-records.ts";
 import { pluginRecords } from "./plugin-records.ts";
 import { projectRecords } from "./project-records.ts";
 import type { Queue } from "./queue.ts";
@@ -124,6 +125,7 @@ export function workspaceRecords(
     recordings: recordingRecords(tx, workspaceId, queue),
     devices: deviceRecords(tx, workspaceId),
     turns: turnRecords(tx, workspaceId),
+    planUsage: planUsageRecords(tx, workspaceId),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an

@@ -9,6 +9,8 @@ export interface DeviceRequest {
   platform: "macos" | "linux";
   keyHash: string;
   codeHash: string;
+  /** Where the computer keeps its devices. */
+  folder: string;
 }
 export type DeviceOfKey = NonNullable<
   Awaited<ReturnType<ReturnType<typeof deviceLookups>["ofKey"]>>
@@ -21,8 +23,8 @@ export type HeldTurns = Array<{
   turns: Array<{ turnId: string; heard: number }>;
 }>;
 
-/** `expired` has not answered for too long. */
-export type ConnectionState = "held" | "replaced" | "expired";
+/** `asked` is held too, and should report again. `expired` has not answered for too long. */
+export type ConnectionState = "held" | "asked" | "replaced" | "expired";
 
 /** Only whoever connected a device sees it, and none of their agents does. */
 export function deviceRecords(tx: Transaction, workspaceId: string) {
@@ -34,12 +36,16 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
         name: string;
         platform: DeviceRequest["platform"];
         isOnline: boolean;
+        isReading: boolean;
         seenAt: Date | null;
         harnesses: unknown;
+        threadsFolder: string;
       }>
     >`
-      SELECT "id"::text, "name", "platform"::text, "seen_at" AS "seenAt", "harnesses",
-        "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline"
+      SELECT "id"::text, "name", "platform"::text, "folder" || '/' || "id" || '/threads' AS "threadsFolder",
+        "seen_at" AS "seenAt", "harnesses",
+        "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline",
+        "connection" IS NOT NULL AND is_recent("seen_at") AND is_recent("asked_at") AS "isReading"
       FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`;
     return rows.map((row) => ({ ...row, harnesses: readHarnesses(row.harnesses) }));
   };
@@ -72,18 +78,27 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
       const offered = storable({ harnesses });
       const count = await tx.$executeRaw`
         UPDATE "device" SET "harnesses" = ${JSON.stringify(offered)}::jsonb->'harnesses',
-          "reported_by" = "connection"
+          "reported_by" = "connection", "asked_at" = NULL
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
           AND "connection" = ${connection}::uuid`;
       return count > 0;
     },
+
+    /**
+     * Whoever holds its connection notices within a second. This ends with its next report, or after 30
+     * seconds without one. Returns false when the device is gone.
+     */
+    askReport: async (id: string) =>
+      (await tx.$executeRaw`
+        UPDATE "device" SET "asked_at" = now()
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid`) > 0,
 
     /** Two tries at once wait for each other here. Null when the request is over by then. */
     lockRequest: async (id: string, tries: number) => {
       await tx.$queryRaw`SELECT 1 FROM "device_request" WHERE "id" = ${id}::uuid FOR UPDATE`;
       const [request] = await tx.$queryRaw<Array<DeviceRequest & { wrongTries: number }>>`
         SELECT "id"::text, "name", "platform"::text, "key_hash" AS "keyHash",
-          "code_hash" AS "codeHash", "wrong_tries" AS "wrongTries"
+          "code_hash" AS "codeHash", "folder", "wrong_tries" AS "wrongTries"
         FROM "device_request" WHERE "id" = ${id}::uuid
           AND "expires_at" > clock_timestamp() AND "wrong_tries" < ${tries}`;
       return request ?? null;
@@ -93,9 +108,11 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
       tx.deviceRequest.updateMany({ where: { id }, data: { wrongTries: { increment: 1 } } }),
 
     /** Uses the request up. */
-    add: async ({ id, name, platform, keyHash }: DeviceRequest, userId: string) => {
+    add: async ({ id, name, platform, keyHash, folder }: DeviceRequest, userId: string) => {
       await tx.deviceRequest.deleteMany({ where: { id } });
-      await tx.device.createMany({ data: { workspaceId, id, userId, name, platform, keyHash } });
+      await tx.device.createMany({
+        data: { workspaceId, id, userId, name, platform, keyHash, folder },
+      });
     },
 
     /** Returns false when it is gone. */
@@ -119,12 +136,12 @@ export function deviceLookups(db: Database) {
   return {
     /** Returns false when `most` requests are open. A race can let a few more in. */
     addRequest: async (
-      { id, name, platform, keyHash, codeHash }: DeviceRequest,
+      { id, name, platform, keyHash, codeHash, folder }: DeviceRequest,
       { minutes, most }: { minutes: number; most: number },
     ) =>
       (await db.$executeRaw`
-        INSERT INTO "device_request" ("id", "name", "platform", "key_hash", "code_hash", "expires_at")
-        SELECT ${id}::uuid, ${name}, ${platform}::"device_platform", ${keyHash}, ${codeHash},
+        INSERT INTO "device_request" ("id", "name", "platform", "key_hash", "code_hash", "folder", "expires_at")
+        SELECT ${id}::uuid, ${name}, ${platform}::"device_platform", ${keyHash}, ${codeHash}, ${folder},
           now() + make_interval(mins => ${minutes}::int)
         WHERE (SELECT count(*) FROM "device_request" WHERE "expires_at" > now()) < ${most}`) > 0,
 

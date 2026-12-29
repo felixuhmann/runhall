@@ -1,13 +1,14 @@
 import { ANSWER_LENGTH, answerDraftInput, endpoints } from "@company/shared";
 import type { Audience, DraftProblem, Recording } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare, RotateCcw, Save, Send, SkipForward, Trash2 } from "lucide-react";
+import { Laptop, MessageSquare, RotateCcw, Save, Send, SkipForward, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
+import { ManageUsage } from "@/components/chat-gpt";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { AudienceField } from "@/components/audience-field";
@@ -23,8 +24,14 @@ import { agentPath, agentsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import { formDraft } from "@/lib/leaving";
-import { explainDraft, explain, formatInstant } from "@/lib/messages";
-import { agentQuery, recordingQuery, useChange } from "@/lib/queries";
+import { explainDraft, explain, formatInstant, isAboutUsage } from "@/lib/messages";
+import {
+  agentQuery,
+  conversationQuery,
+  devicesQuery,
+  recordingQuery,
+  useChange,
+} from "@/lib/queries";
 import { encodeText, isChosen, isSameSkill, skillPath } from "@/lib/skills";
 import type { AudienceChoice, SkillValues } from "@/lib/skills";
 
@@ -117,10 +124,7 @@ function DraftState({
     case "writing":
       return (
         <>
-          <p role="status" className="flex items-center gap-2">
-            <Spinner aria-hidden />
-            Writing a draft from what you did…
-          </p>
+          <Writing conversationId={recording.conversationId} />
           <Buttons>
             <Discard recording={recording} thread={thread} />
           </Buttons>
@@ -141,6 +145,30 @@ function DraftState({
         />
       );
   }
+}
+
+/** The draft is written where its thread runs, so it waits for that computer too. */
+function Writing({ conversationId }: { conversationId: string }) {
+  const { workspace } = useShell();
+  const { data: thread } = useQuery(conversationQuery(workspace.id, conversationId));
+  const deviceId = thread?.model && "deviceId" in thread.model ? thread.model.deviceId : null;
+  const { data } = useQuery({ ...devicesQuery(workspace.id), enabled: deviceId !== null });
+  const device = data?.devices.find(({ id }) => id === deviceId);
+  return (
+    <p role="status" className="flex items-center gap-2 wrap-anywhere">
+      {device && !device.isOnline ? (
+        <>
+          <Laptop aria-hidden className="size-4 shrink-0" />
+          Waiting for {device.name}
+        </>
+      ) : (
+        <>
+          <Spinner aria-hidden />
+          Writing a draft from what you did…
+        </>
+      )}
+    </p>
+  );
 }
 
 const Buttons = ({ children }: { children: ReactNode }) => (
@@ -185,6 +213,7 @@ function Failed({
         >
           Try again
         </PendingButton>
+        {isAboutUsage(problem) ? <ManageUsage /> : null}
         <Discard recording={recording} thread={thread} />
       </Buttons>
     </>

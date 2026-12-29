@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { signInTo } from "./chatgpt-sign-in.ts";
+import { tokenFor } from "./chatgpt.ts";
 import { claude } from "./claude.ts";
+import { codex } from "./codex.ts";
 import { connect, readOrigin } from "./connect.ts";
 import { thisHost } from "./host.ts";
 import { keepRunning, run, versionOf } from "./run.ts";
@@ -11,17 +14,31 @@ const say = (line: string) => {
   process.stdout.write(line + "\n");
 };
 
+// A person in a terminal can do nothing about what Node thinks of its own SQLite.
+process.removeAllListeners("warning");
+
+/** The first one with SQLite. */
+const NODE = "22.13";
+
 async function main(): Promise<number> {
-  if (Number.parseInt(process.versions.node, 10) < 22) {
-    throw new Error("Runhall needs Node 22 or newer. This is " + process.versions.node + ".");
+  if (process.versions.node.localeCompare(NODE, "en", { numeric: true }) < 0) {
+    throw new Error(`Runhall needs Node ${NODE} or newer. This is ${process.versions.node}.`);
   }
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: { name: { type: "string" }, foreground: { type: "boolean", default: false } },
   });
-  const [command, target] = positionals;
-  if (!target || (command !== "connect" && command !== "run")) {
+  const [command = "", target, turn, account] = positionals;
+  if (!target || !["connect", "run", "chatgpt", "token"].includes(command)) {
     throw new Error("Use the command from Your devices in Runhall.");
+  }
+  // Codex runs this. It keeps what is printed to itself.
+  if (command === "token") {
+    const token = turn && account && (await tokenFor(target, turn, account));
+    if (token) {
+      say(token);
+    }
+    return token ? 0 : 1;
   }
   const stop = new AbortController();
   // `npx` passes Ctrl-C on, so it comes twice, and the second one may not end the cleaning up.
@@ -32,12 +49,16 @@ async function main(): Promise<number> {
   }
   const { signal } = stop;
   const host = thisHost();
+  if (command === "chatgpt") {
+    await signInTo(host, target, { say, signal });
+    return 0;
+  }
   const program = await readFile(import.meta.filename);
   if (command === "run") {
     return run(host, target, versionOf(program), {
       say,
       signal,
-      harnesses: [claude(host, target)],
+      harnesses: [claude(host, target), codex(host, target)],
     });
   }
   const { foreground, name } = values;

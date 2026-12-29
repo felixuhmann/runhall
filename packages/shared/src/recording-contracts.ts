@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { planPause } from "./device-contracts.ts";
 import { createSkillInput } from "./skill-contracts.ts";
 
 const id = z.uuid().toLowerCase();
@@ -16,8 +17,9 @@ export const budgetUsedUp = z.discriminatedUnion("kind", [
 ]);
 /** Why no draft was written. */
 export const draftProblem = z.union([
-  z.enum(["model_removed", "on_device", "model_failed", "too_long"]),
+  z.enum(["model_removed", "device_away", "model_failed", "too_long"]),
   budgetUsedUp,
+  planPause,
 ]);
 
 export const ANSWER_LENGTH = 2000;

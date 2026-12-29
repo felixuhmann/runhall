@@ -9,6 +9,7 @@ import { isUnderWay } from "@company/shared";
 import { Check, CirclePause, Copy, Laptop, Play, RotateCcw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ManageUsage } from "@/components/chat-gpt";
 import { SentFiles } from "@/components/chat/files";
 import { LearnedLine } from "@/components/chat/learned";
 import { Requests } from "@/components/chat/request-card";
@@ -20,7 +21,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useShell } from "@/hooks/use-shell";
 import { attachedIn, interruptionOf, mayCostAgain, nameFor } from "@/lib/conversations";
 import type { Authors, ChatMessage, Turn } from "@/lib/conversations";
-import { describeUsed, pauseText } from "@/lib/messages";
+import { describeUsed, isAboutUsage, pauseText } from "@/lib/messages";
 
 /** `message` is absent for the moment between sending and the first news about the answer. */
 export function AssistantMessage({
@@ -30,6 +31,7 @@ export function AssistantMessage({
   authors,
   isLatest,
   resume,
+  needsModel,
   leave,
 }: {
   message: Extract<ChatMessage, { role: "assistant" }> | undefined;
@@ -40,6 +42,8 @@ export function AssistantMessage({
   authors: Authors | undefined;
   isLatest: boolean;
   resume: (() => void) | undefined;
+  /** It cannot continue before someone picks one. */
+  needsModel: boolean;
   /** A way to go on without the computer. */
   leave: ReactNode;
 }) {
@@ -84,6 +88,7 @@ export function AssistantMessage({
           isLatest={isLatest}
           hasText={message.text !== ""}
           resume={isLatest ? resume : undefined}
+          needsModel={needsModel}
           leave={isLatest ? leave : undefined}
         />
       ) : null}
@@ -102,12 +107,14 @@ function Ending({
   isLatest,
   hasText,
   resume,
+  needsModel,
   leave,
 }: {
   turn: Turn;
   isLatest: boolean;
   hasText: boolean;
   resume: (() => void) | undefined;
+  needsModel: boolean;
   leave: ReactNode;
 }) {
   const used = turn.run.used && describeUsed(turn.run.used);
@@ -120,8 +127,9 @@ function Ending({
           title={interruption.title}
           actions={
             <>
+              {isAboutUsage(turn.run.reason) ? <ManageUsage /> : null}
               {resume ? (
-                <Button size="sm" variant="outline" onClick={resume}>
+                <Button size="sm" variant="outline" disabled={needsModel} onClick={resume}>
                   <Icon aria-hidden data-icon="inline-start" />
                   {again}
                 </Button>
@@ -131,6 +139,7 @@ function Ending({
           }
         >
           {interruption.text}
+          {resume && needsModel ? " Pick a model first." : null}
         </Interruption>
       ) : null}
       <div
@@ -172,7 +181,7 @@ function Interruption({
   return (
     <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed px-3 py-2 text-sm">
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-48 flex-1">
+      <div className="flex-1 basis-[min(20rem,calc(100%-2rem))]">
         <p className="font-medium">{title}</p>
         <p className="wrap-anywhere text-muted-foreground empty:hidden">{children}</p>
       </div>

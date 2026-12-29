@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { onTestFinished } from "vite-plus/test";
 import { env, modelServer, unrestricted } from "./harness.ts";
 
@@ -9,6 +11,7 @@ export const noticeLostWorkersAfter = (seconds: number) =>
 
 export async function startWorkerProcess(preload?: string) {
   const imports = preload ? ["--import", preload] : [];
+  const name = `worker ${randomUUID()}`;
   const worker = spawn(process.execPath, ["--import", "tsx", ...imports, "src/worker.ts"], {
     cwd: resolve(import.meta.dirname, ".."),
     env: {
@@ -16,6 +19,7 @@ export async function startWorkerProcess(preload?: string) {
       DATABASE_URL: env.DATABASE_URL,
       BASE_URL: env.BASE_URL,
       NODE_ENV: "development",
+      PGAPPNAME: name,
       PRIVATE_MODEL_ORIGINS: modelServer.origin,
       TEST_TOOL_PORT: new URL(modelServer.origin).port,
       // No Docker is there, so a computer is only where its row says.
@@ -44,6 +48,8 @@ export async function startWorkerProcess(preload?: string) {
       fail(new Error("The worker stopped. " + printed));
     });
   });
+  const freeze = () => worker.kill("SIGSTOP");
+  const wake = () => worker.kill("SIGCONT");
   return {
     printed: () => printed,
     /** Resolves with its exit code, which is null after SIGKILL. */
@@ -51,8 +57,24 @@ export async function startWorkerProcess(preload?: string) {
       worker.kill(signal);
       return exit;
     },
-    freeze: () => worker.kill("SIGSTOP"),
-    wake: () => worker.kill("SIGCONT"),
+    freeze,
+    /** Not in the middle of a transaction, which would keep its locks until the worker dies. */
+    freezeAtRest: async () => {
+      for (;;) {
+        freeze();
+        const [open] = await unrestricted(
+          (tx) => tx.$queryRaw<[{ count: number }]>`
+            SELECT count(*)::int AS "count" FROM pg_stat_activity
+            WHERE "application_name" = ${name} AND "xact_start" IS NOT NULL`,
+        );
+        if (open.count === 0) {
+          return;
+        }
+        wake();
+        await sleep(20);
+      }
+    },
+    wake,
   };
 }
 export type WorkerProcess = Awaited<ReturnType<typeof startWorkerProcess>>;

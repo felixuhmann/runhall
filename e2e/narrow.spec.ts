@@ -119,7 +119,12 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     page,
     endpoints.requestDevice,
     {},
-    { name: LONG.slice(0, 60), platform: "macos", keyHash: "0".repeat(64) },
+    {
+      name: LONG.slice(0, 60),
+      platform: "macos",
+      keyHash: "0".repeat(64),
+      folder: "~/.runhall/devices",
+    },
   );
   const screens = {
     "/workspaces": "Your workspaces",
