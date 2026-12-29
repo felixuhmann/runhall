@@ -360,6 +360,7 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - Someone who logs a deal after winning it would make winning look faster than it was. Such a deal has no days to win.
 - Views of deals share the table, the requests and the screen with those of issues. They stand below **Reports**, under **Views of deals**.
 - My deals narrows a saved view like a filter, and **Clear filters** takes it away, as with issues.
+- **Export** on Reports is still missing. It writes its CSV with what step 9 brings, so it waits for that step.
 
 ### Risks
 
