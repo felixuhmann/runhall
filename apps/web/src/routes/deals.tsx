@@ -1,6 +1,5 @@
-import { noDealFilter } from "@company/shared";
-import type { DealSummary } from "@company/shared";
-import { Handshake, Layers, ListFilter, Plus, X } from "lucide-react";
+import type { DealSummary, KeptView } from "@company/shared";
+import { Bookmark, Handshake, Layers, ListFilter, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { LinkButton } from "@/components/buttons";
 import { EmptyState, Loaded } from "@/components/feedback";
@@ -16,6 +15,7 @@ import { ImportButton, ListMenu } from "@/components/sales/list-menu";
 import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
+import { SaveViewDialog, ViewActions } from "@/components/view-actions";
 import { useDealEdits } from "@/hooks/use-deal-edit";
 import { dealsIn, useDealList } from "@/hooks/use-deal-list";
 import type { DealGroup } from "@/hooks/use-deal-list";
@@ -29,6 +29,7 @@ import {
   dealsPath,
   endedView,
   hasDealFilter,
+  withoutDealFilters,
 } from "@/lib/deals";
 import { fieldsInTable } from "@/lib/fields";
 import { useKeys } from "@/lib/keys";
@@ -48,6 +49,8 @@ export function DealsScreen() {
     fields,
     order,
     address,
+    isThere,
+    savedView,
     isBoard,
     change,
     groups,
@@ -60,6 +63,7 @@ export function DealsScreen() {
   const edits = useDealEdits();
   const [adding, setAdding] = useState<{ stageId: string | null } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [saving, setSaving] = useState<KeptView | null>(null);
   const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100, noneFar);
   const { main, move } = useFocused(groups, dealsIn, ({ key }, index) => {
     shown.reveal(key, index);
@@ -102,7 +106,7 @@ export function DealsScreen() {
       New deal
     </Button>
   );
-  const title = dealListName(address);
+  const title = dealListName(address, savedView);
   const start = dealStartIn(address, me.user.id);
   return (
     <Screen
@@ -128,7 +132,18 @@ export function DealsScreen() {
           </Hint>
         </>
       }
-      tools={<DealToolbar list={list} isFilterOpen={isFilterOpen} onFilterOpen={setIsFilterOpen} />}
+      tools={
+        isThere ? (
+          <DealToolbar list={list} isFilterOpen={isFilterOpen} onFilterOpen={setIsFilterOpen}>
+            <ViewActions
+              list={list}
+              onSave={() => {
+                setSaving(list.keep());
+              }}
+            />
+          </DealToolbar>
+        ) : null
+      }
     >
       <div className="h-full" {...main}>
         <Loaded query={fieldsQuery}>
@@ -137,7 +152,17 @@ export function DealsScreen() {
               {() => (
                 <Loaded query={query}>
                   {() =>
-                    deals.length > 0 ? (
+                    !isThere ? (
+                      <EmptyState
+                        icon={Bookmark}
+                        title="This view is unavailable"
+                        body="Someone may have deleted it. Its deals are still in the other lists."
+                      >
+                        <LinkButton icon={Handshake} to={dealsPath(workspace.id)}>
+                          Open Deals
+                        </LinkButton>
+                      </EmptyState>
+                    ) : deals.length > 0 ? (
                       isBoard ? (
                         <DealBoard
                           groups={groups}
@@ -191,7 +216,7 @@ export function DealsScreen() {
                         <Button
                           variant="outline"
                           onClick={() => {
-                            change(noDealFilter);
+                            change(withoutDealFilters(address));
                           }}
                         >
                           <X aria-hidden data-icon="inline-start" />
@@ -231,6 +256,14 @@ export function DealsScreen() {
           pathOf={pathOf}
           onClose={() => {
             setAdding(null);
+          }}
+        />
+      ) : null}
+      {saving ? (
+        <SaveViewDialog
+          kept={saving}
+          onClose={() => {
+            setSaving(null);
           }}
         />
       ) : null}

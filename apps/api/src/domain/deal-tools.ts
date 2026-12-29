@@ -4,7 +4,7 @@ import {
   NO_OWNER,
   NO_VALUE,
   PAGE_BODY_LENGTH,
-  closesName,
+  closesInWords,
   closing,
   currency,
   customerName,
@@ -19,6 +19,8 @@ import {
   issueStatus,
   lastContact,
   lostReason,
+  lostReasonName,
+  periodInWords,
   renewalWhen,
   renewalWhenName,
   searchInput,
@@ -84,6 +86,8 @@ export const findDealsTool = {
     source: dealFilter.shape.source.optional(),
     label: z.array(z.string()).optional(),
     closes: dealFilter.shape.closes.optional(),
+    closed: dealFilter.shape.closed.optional(),
+    lostReason: dealFilter.shape.lostReason.optional(),
     followUp: dealFilter.shape.followUp.optional(),
     fields: givenFilters.optional(),
     order: dealOrder.optional(),
@@ -140,6 +144,8 @@ const filterInWords = (
     source = [],
     label = [],
     closes = [],
+    closed = [],
+    lostReason: reasons = [],
     followUp = [],
     fields = [],
   }: z.infer<typeof findDealsTool.input>,
@@ -154,7 +160,9 @@ const filterInWords = (
   ),
   ...source.map((value) => (value === "none" ? "No source" : dealSourceName[value])),
   ...said(label, { none: NO_LABEL }),
-  ...closes.map((value) => (isNone(value) ? closesName[value] : `Closes: ${closesName[value]}`)),
+  ...closes.map((value) => `${isNone(value) ? "" : "Closes: "}${closesInWords(value)}`),
+  ...closed.map((value) => `Closed: ${periodInWords(value)}`),
+  ...reasons.map((value) => lostReasonName[value]),
   ...followUp.map((value) => (isNone(value) ? NO_FOLLOW_UP : `Follow-up: ${followUpName[value]}`)),
   ...filtersInWords(fields),
 ];
@@ -185,7 +193,7 @@ export function dealLookup(toolName: string, input: unknown, output?: unknown): 
 
 export const toHundredths = (value: number) => Math.round(value * 100);
 const inHundredths = (value: number | null) => (value === null ? null : toHundredths(value));
-const valueOf = (value: { once: number | null; monthly: number | null }, of: Currency) =>
+export const valueOf = (value: { once: number | null; monthly: number | null }, of: Currency) =>
   formatValue({ once: inHundredths(value.once), monthly: inHundredths(value.monthly) }, of);
 
 const stands = ({ state, stage }: FoundDeal) => (state === "open" ? stage : dealStateName[state]);

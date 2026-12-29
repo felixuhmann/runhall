@@ -1,22 +1,12 @@
-import { VIEW_FILTER, byId, matchesAll, viewSettings } from "@company/shared";
-import type { IssueFilter, IssueView, Me, ViewSettings, Workspace } from "@company/shared";
+import { VIEW_FILTER, byId, matchesAll } from "@company/shared";
+import type { IssueFilter, IssueView, Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Bookmark, CircleDashed, CircleUserRound, Layers, Plus, Trash2, Zap } from "lucide-react";
+import { CircleDashed, CircleUserRound, Layers, Trash2, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link } from "react-router";
-import { SaveViewDialog } from "@/components/issues/view-actions";
-import {
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupAction,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@/components/ui/sidebar";
+import { useMemo } from "react";
+import { PanelItem } from "@/components/shell/panel-item";
+import { ViewsGroup } from "@/components/shell/views-group";
+import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
 import {
   arrangementOf,
   isWithin,
@@ -37,8 +27,7 @@ const views: Array<{ view: IssueView; icon: LucideIcon }> = [
 
 export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
   const { data, dataUpdatedAt } = useQuery(issuesQuery(workspace.id));
-  const { address, isThere } = useIssueAddress(data?.views);
-  const [saving, setSaving] = useState<ViewSettings | null>(null);
+  const { address, isThere, keep } = useIssueAddress(data?.views);
   const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
   const counts = useMemo(() => {
     const looker = {
@@ -59,7 +48,7 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
   const { group, order, layout, saved } = address;
   /** Another view keeps how issues are shown and lets go of the filters. */
   const link = (view: IssueAddress["view"]) => ({
-    name: viewName[view],
+    label: viewName[view],
     to: issuesPath(workspace.id, { view, group, order, layout }),
     isActive: address.view === view && saved === null && !isWithin(address),
   });
@@ -69,80 +58,24 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
         <SidebarGroup className="py-1">
           <SidebarMenu>
             {views.map(({ view, icon }) => (
-              <ViewItem key={view} {...link(view)} icon={icon} count={counts.get(view)} />
+              <PanelItem key={view} {...link(view)} icon={icon} count={counts.get(view)} />
             ))}
           </SidebarMenu>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Views</SidebarGroupLabel>
-          {isThere && !isWithin(address) && address.view !== "trash" ? (
-            <SidebarGroupAction
-              title="Save view"
-              aria-label="Save view"
-              onClick={() => {
-                setSaving(viewSettings.parse(address));
-              }}
-            >
-              <Plus aria-hidden />
-            </SidebarGroupAction>
-          ) : null}
-          <SidebarMenu aria-label="Views">
-            {data?.views.map(({ id, name }) => (
-              <ViewItem
-                key={id}
-                name={name}
-                to={issuesPath(workspace.id, { saved: id })}
-                isActive={saved === id}
-                icon={Bookmark}
-                count={counts.get(id)}
-              />
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        <ViewsGroup
+          title="Views"
+          views={data?.views ?? []}
+          open={saved}
+          pathOf={(id) => issuesPath(workspace.id, { saved: id })}
+          countOf={(id) => counts.get(id)}
+          keep={isThere && !isWithin(address) && address.view !== "trash" ? keep : null}
+        />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <ViewItem {...link("trash")} icon={Trash2} />
+          <PanelItem {...link("trash")} icon={Trash2} />
         </SidebarMenu>
       </SidebarFooter>
-      {saving ? (
-        <SaveViewDialog
-          settings={saving}
-          onClose={() => {
-            setSaving(null);
-          }}
-        />
-      ) : null}
     </>
-  );
-}
-
-/** Stays marked while an issue is open that someone found in it. */
-function ViewItem({
-  name,
-  to,
-  isActive,
-  icon: Icon,
-  count,
-}: {
-  name: string;
-  to: string;
-  isActive: boolean;
-  icon: LucideIcon;
-  count?: number | undefined;
-}) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        isActive={isActive}
-        className="pr-10"
-        title={name}
-        render={<Link to={to} aria-current={isActive ? "page" : undefined} />}
-      >
-        <Icon aria-hidden />
-        <span>{name}</span>
-      </SidebarMenuButton>
-      {count === undefined ? null : <SidebarMenuBadge>{count}</SidebarMenuBadge>}
-    </SidebarMenuItem>
   );
 }

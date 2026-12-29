@@ -310,6 +310,13 @@ describe("the activity", () => {
     }
   });
 
+  it("names the report that it reads by its period and owner", () => {
+    const report = { kind: "report" as const, filter: ["This quarter", "Jay"], isDone: false };
+    expect(at({ ...empty, lookups: [report] })).toBe(
+      "Reading the sales report · This quarter, Jay",
+    );
+  });
+
   it("says when the model does not answer and when earlier steps are summarized", () => {
     expect(at(empty, "retrying")).toBe("The model is not answering. Trying again");
     expect(at(empty, "summarizing")).toBe("Summarizing earlier steps");
@@ -591,6 +598,8 @@ describe("the messages of a conversation", () => {
     expect(summaryOf([before, step(3, { lookups: [read] }), organized])).toBe(
       "Searched once, read 1 page, and organized a thread",
     );
+    const report = { kind: "report" as const, filter: ["This quarter"], isDone: true };
+    expect(summaryOf([step(2, { lookups: [report, report] })])).toBe("Read the sales report");
     const issue = { number: 12, key: "FOR-12", title: "Checkout is late" };
     const looked = [
       { kind: "issues" as const, query: "checkout", filter: [], found: 1 },

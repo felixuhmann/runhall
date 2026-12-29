@@ -1,6 +1,6 @@
 # BIZ-1, BIZ-2, BIZ-9, BIZ-10 · Customers and sales
 
-**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/sales.md). Steps 1 to 4, [companies and contacts](README.md#customers), the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals), and [fields of your own](README.md#fields-of-your-own), step 5, [follow-ups](README.md#follow-ups), step 6, [comments, calls, meetings and emails](README.md#activity-of-sales), step 7, [search](README.md#search), links in text and [agents on a deal or a company](README.md#activity-of-sales), step 8, [won and lost deals and their renewals](README.md#won-lost-and-renewals), and step 9, [import, export and merging](README.md#import-export-and-merging), are built.** The founder asked for a normal CRM and sales system for teams and agencies under 20 people, closely tied to issues and projects. It has no AI features of its own. The agents that exist do the work with tools, under the usual rules. [What such teams need](../research/crm.md) is the research behind it. The [prototype screens](../../design/Sales.figcraft) show how it looks, on the page Sales · Screens.
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/sales.md). All ten steps are built: steps 1 to 4, [companies and contacts](README.md#customers), the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals), and [fields of your own](README.md#fields-of-your-own), step 5, [follow-ups](README.md#follow-ups), step 6, [comments, calls, meetings and emails](README.md#activity-of-sales), step 7, [search](README.md#search), links in text and [agents on a deal or a company](README.md#activity-of-sales), step 8, [won and lost deals and their renewals](README.md#won-lost-and-renewals), step 9, [import, export and merging](README.md#import-export-and-merging), and step 10, [reports](README.md#reports) and [saved views](README.md#saved-views) of deals.** The founder asked for a normal CRM and sales system for teams and agencies under 20 people, closely tied to issues and projects. It has no AI features of its own. The agents that exist do the work with tools, under the usual rules. [What such teams need](../research/crm.md) is the research behind it. The [prototype screens](../../design/Sales.figcraft) show how it looks, on the page Sales · Screens.
 
 ```mermaid
 flowchart TB
@@ -201,7 +201,7 @@ erDiagram
 | **Contacts**       | Table with company, role, email, owner and last contact. Import and export, as in Companies and Deals                                | [Import](../../design/sales/11-import.png)                                                |
 | **Renewals**       | What ends within 60 days, and what comes later                                                                                       | [Renewals](../../design/sales/10-renewals.png)                                            |
 | Settings, Sales    | Fields, stages and currency, for admins                                                                                              | [Settings](../../design/sales/14-settings.png)                                            |
-| **Reports**        | Won, share of deals won, days to win, open deals by month, sources, reasons for losing                                               | [Reports](../../design/sales/12-reports.png)                                              |
+| **Reports**        | Won once and monthly, share of deals won, days to win, open deals by month, sources, reasons for losing. Each leads to its deals     | [Reports](../../design/sales/12-reports.png)                                              |
 
 Keys are those of issues: `C` for a new deal, `F` for the filter, `J` and `K` to move, `V` for board or table.
 
@@ -247,7 +247,7 @@ The customer of a project comes second, so it is useful before there is a pipeli
 | 7   | Search by words and meaning, the three links in pages and answers, and `@` for agents on a deal and a company with their threads                                                         | New: a migration, `services/sales-work.ts`, `sales-search.ts` and `agent-work.ts`, `sales-search-records.ts`, `lib/live-links.ts`, `live-name.tsx`, `components/sales/customer-name.tsx`. `components/work-threads.tsx` came from `components/issues/`. Reused: the part for threads of `issue-work.ts`, now in `agent-work.ts`. Changed: `passages.ts`, `services/search.ts`, `tools/pages.ts`, `tools/flag.ts`, `model-request.ts`, `search-menu.tsx`, `live-links.tsx`, `schema.ts`, `paste.ts`, `markdown.tsx`, `comments.ts`, `conversations.ts`, `thread-bar.tsx`, `routes/deal.tsx`, `routes/customer.tsx`                                                                  |
 | 8   | Won with the project and follow-ups, lost with a reason, reopen, renewals                                                                                                                | New: a migration, `closing-contracts.ts` and `renewal.ts` in shared, `services/closing.ts`, `project-of-deal.ts`, `tools/closing.ts`, `components/sales/won-dialog.tsx`, `lost-dialog.tsx`, `closing.tsx`, `closing-fields.tsx`, `renewal.tsx`, `components/projects/deals.tsx`, `use-closing.ts`, `routes/renewals.tsx`. Reused: creating a project in `services/projects.ts`, split so that it can join a transaction. Changed: `deal-filter.ts`, `services/deals.ts`, `deal-records.ts`, `sales-activity-records.ts`, `tools/deals.ts`, `tools/projects.ts`, `sales-panel.tsx`, `deal-table.tsx`, `deal-properties.tsx`, `routes/deals.tsx`, `deal.tsx`, `project.tsx`          |
 | 9   | Import of companies, contacts and deals from CSV with a preview and **Undo import** for 30 days. Export as CSV. Merge two companies or contacts                                          | New: a migration, `csv.ts`, `sales-import-contracts.ts` and `sales-merge-contracts.ts` in `packages/shared`, `domain/import-columns.ts`, `import-in-words.ts`, `sales-import.ts` and `sales-merge.ts`, `services/sales-import.ts` and `sales-merge.ts` with their records and tools, `routes/sales-import.tsx`, `merge-dialog.tsx`, `list-menu.tsx`, `first-options.tsx`, `lib/sales-import.ts` and `sales-export.ts`. Reused: `customer-domain.ts`, the filters and tables of the lists. Changed: `services/customers.ts`, `customer-name.tsx`, `pickers.tsx`, `filters.tsx`, `change-dialog.tsx`, `routes/sales.tsx`, `routes/deals.tsx`, `routes/customer.tsx`, `work-done.tsx` |
-| 10  | Reports, and saved views of deals                                                                                                                                                        | New: a migration, `services/sales-reports.ts`, `routes/sales-reports.tsx`. Reused: `chart.tsx` as in Spending, `services/views.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 10  | Reports, and saved views of deals                                                                                                                                                        | New: a migration, `period.ts`, `sales-report.ts` and `view-contracts.ts` in shared, `services/tools/sales-report.ts`, `routes/sales-reports.tsx`, `components/sales/report-cards.tsx` and `report-choices.tsx`, `lib/views.ts`, `components/shell/views-group.tsx`. Changed: `issue-filter.ts`, `deal-filter.ts`, `view-records.ts`, `services/views.ts`, `components/view-actions.tsx`. Reused: `chart.tsx` as in Spending                                                                                                                                                                                                                                                        |
 
 **What turned out different in step 1.**
 
@@ -370,9 +370,23 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - A cell that a spreadsheet would run gets a tab before it, and the import takes it away again. German speakers get semicolons and a comma in numbers, because their spreadsheet expects them.
 - An import of 5,000 rows holds the workspace for 2.4 seconds, and undoing it for 0.6. At its end it tells PostgreSQL how much there is now, because plans for the few rows from before made undoing it at once take over 20 seconds. Reading the file comes before. The lists draw 100 rows at a time and the pickers 50 names.
 
+**What turned out different in step 10.**
+
+- The browser has all deals, so Reports needs no endpoint and no service. One function in `packages/shared` counts for the screen and for `read_sales_report`. The [architecture](README.md#reports) says what each number means.
+- Period and owner stand in a row below the bar, as filters do elsewhere, so that both are visible on a phone.
+- The period can also be any two days. The picture has only names.
+- The bars of the lists stand below their names, because an amount such as €56,500 + €1,800 a month needs the room.
+- The filter of deals got **Closed** and **Lost because**, and **Closes** got **Before this month** and a period, so that a number can lead to its deals. `find_deals` has them too.
+- **Won monthly** leads to no list, because no filter says which deals bring new money.
+- Someone who logs a deal after winning it would make winning look faster than it was. Such a deal has no days to win.
+- Views of deals share the table, the requests and the screen with those of issues. They stand below **Reports**, under **Views of deals**.
+- My deals narrows a saved view like a filter, and **Clear filters** takes it away, as with issues.
+- **Export** stands in the bar, so that it is visible on a phone. Its file is one table with a row for each number, because a spreadsheet filters and sums that more easily than five small tables. The picture says nothing about the file.
+- When two companies merge, views of deals that filter by the other one follow, as those of issues do. The migration of this step replaces `merge_companies` for that.
+
 ### Risks
 
-- **Saved views are stored (PRs 2 and 5).** A new filter changes their format, so each migration changes `saved_view.settings` too, as the comment in `issue-filter.ts` demands.
+- **Saved views are stored (PRs 2, 5 and 10).** A new filter changes their format, so each migration changes `saved_view.settings` too, as the comment in `issue-filter.ts` demands.
 - **The list of issues grows (PRs 2 and 5).** It is asked for every 5 seconds. It gets only the customers and deals that its issues and projects use, and the pickers load the rest. `test:speed` has to stay within its limits.
 - **Sales in the lists of developers (PR 5).** Follow-ups are issues and so appear in Active. With ten open deals that is about ten rows, and the filter **Deal: none** hides them, also in a saved view. If this annoys people, Active leaves them out.
 - **Issues that change hands (PR 5).** Moving a follow-up to a project with another customer is refused, also for agents and when several are changed at once.
@@ -423,8 +437,8 @@ Mira owns Forma, Ana is an admin, and Jay and Sam are members. Cleo is a public 
 | All | Real model         | Ten jobs across sales and work, such as “which customers have a late project and a renewal soon?”   | Read all ten. At least nine are right                                                                              |
 | All | Nothing else moved | The existing tests of issues, projects, threads, inbox and search                                   | They pass without a changed expectation, except where a customer, a deal or a tool is new                          |
 
-- [ ] Run `pnpm run catalog` and `pnpm run verify` in every PR, `pnpm run test:db` and `pnpm run test:e2e` in all, `pnpm run test:speed` alone in 2, 3 and 5, and `pnpm run test:crashes` in 1, 7 and 8.
-- [ ] Drive each changed screen with verify-runhall as two people, also at 390 pixels. Attach pictures, and a recording of PR 8.
+- [x] Run `pnpm run catalog` and `pnpm run verify` in every PR, `pnpm run test:db` and `pnpm run test:e2e` in all, `pnpm run test:speed` alone in 2, 3 and 5, and `pnpm run test:crashes` in 1, 7 and 8. The full suites ran on GitHub. `test:speed` in 5 was over its limit on a busy computer, and passed in 9.
+- [ ] Drive each changed screen with verify-runhall as two people, also at 390 pixels. Attach pictures, and a recording of PR 8. Driven in all of them. The pictures and the recording are not attached.
 
 **Not verified yet.** That follow-ups in the lists of issues help more than they disturb, that seventeen more tools do not make agents choose worse, and that the connected mail tools show the Message-ID. No team has tried the screens.
 
@@ -432,11 +446,11 @@ Mira owns Forma, Ana is an admin, and Jay and Sam are members. Cleo is a public 
 
 The last checklist of every PR, before it is marked ready.
 
-- [ ] Compare the diff and what you saw with all documentation. Search for `CRM`, `sales`, `deal`, `customer`, `contact`, `follow-up`, `project`, `issue`, `passage`, `inbox` and `Trash`.
-- [ ] PR 1: a section for customers in the [architecture](README.md) and [direction](../DIRECTION.md), `AGENTS.md`, the root README and a new `sales.md` in the feature map of verify-runhall. Bring [BIZ-9](../requirements/business.md#biz-9-browse-companies-and-contacts) in line.
-- [ ] PRs 2 and 5: Issues, Saved views and Projects in the architecture, [WORK-6 to WORK-11](../requirements/work.md), and `issues.md` and `projects.md` in the feature map.
-- [ ] PRs 3 and 4: Screens in the architecture and [BIZ-10](../requirements/business.md#biz-10-manage-deals-in-a-sales-table).
-- [ ] PRs 6 and 7: Inbox and Search in the architecture, the locks in [agent runs](agent-runs.md), BIZ-1, BIZ-2, and `inbox.md` and `agents.md` in the feature map.
-- [ ] PRs 8 to 10: Projects in the architecture and `projects.md` in the feature map.
-- [ ] Record what the founder approves in a meeting note, and keep older ones and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
-- [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed feature files and attach the results. Open differences block the PR.
+- [x] Compare the diff and what you saw with all documentation. Search for `CRM`, `sales`, `deal`, `customer`, `contact`, `follow-up`, `project`, `issue`, `passage`, `inbox` and `Trash`.
+- [x] PR 1: a section for customers in the [architecture](README.md) and [direction](../DIRECTION.md), `AGENTS.md`, the root README and a new `sales.md` in the feature map of verify-runhall. Bring [BIZ-9](../requirements/business.md#biz-9-browse-companies-and-contacts) in line.
+- [x] PRs 2 and 5: Issues, Saved views and Projects in the architecture, [WORK-6 to WORK-11](../requirements/work.md), and `issues.md` and `projects.md` in the feature map.
+- [x] PRs 3 and 4: Screens in the architecture and [BIZ-10](../requirements/business.md#biz-10-manage-deals-in-a-sales-table).
+- [x] PRs 6 and 7: Inbox and Search in the architecture, the locks in [agent runs](agent-runs.md), BIZ-1, BIZ-2, and `inbox.md` and `agents.md` in the feature map.
+- [x] PRs 8 to 10: Projects in the architecture and `projects.md` in the feature map.
+- [x] Record what the founder approves in a meeting note, and keep older ones and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
+- [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed feature files and attach the results. Open differences block the PR. Done for PR 10, except that the results are not attached.

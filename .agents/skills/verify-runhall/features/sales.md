@@ -26,6 +26,8 @@ Sales has the companies a team works with, the contacts who work there and the d
 - `won` closes a deal with its values, days, a new, existing or no project, and what happens to each open follow-up. `lost` asks for a reason. `Reopen` brings either back.
 - `closed` deals are in no board, sum or `Follow-ups`. `Won deals`, `Lost deals`, the filter `State` and the page of the company have them.
 - `renewals` lists won deals with a monthly value and an end, first those that end within 60 days, and starts one new deal for each.
+- `reports` counts what was won and lost in a period and what is open, for everyone or one owner. Each number leads to its deals.
+- `saved-views` of deals work as those of [issues](issues.md) and stand under `Views of deals`.
 - `labels` are those of issues. The question before deleting one counts issues, companies and deals.
 - `text-links` show the name of a company, a contact or a deal as it is now, on pages, in comments and in answers. Pasting the address of its page makes one.
 - `search` finds companies, contacts and deals by their words, by what they mean and by what was written about them, and makes new ones.
@@ -40,13 +42,15 @@ Sales has the companies a team works with, the contacts who work there and the d
 
 ## How to get to it (user POV)
 
-- Choose `Sales` in the sidebar. It opens on `Deals`. `My deals`, `Follow-ups`, `My follow-ups`, `Renewals`, `Won deals`, `Lost deals`, `Companies`, `My companies`, `Contacts` and `My contacts` stand below, and `Trash` is at the bottom.
+- Choose `Sales` in the sidebar. It opens on `Deals`. `My deals`, `Follow-ups`, `My follow-ups`, `Renewals`, `Won deals`, `Lost deals`, `Companies`, `My companies`, `Contacts`, `My contacts` and `Reports` stand below, then `Views of deals`, and `Trash` is at the bottom.
 - `New company` and `New contact` are at the top. `Add contact` on a company adds one who works there.
 - `New deal` is above the deals, on the page of a company and as `+` in a column. `C` opens it too, `F` the filter, `J` and `K` move, and `V` changes between board and table.
 - `What to do next` with a day and `Add` stands in `Follow-ups` on a deal. The checkbox of a line finishes it, and `1 finished` opens those. `Filter` above the deals has `Follow-up`, and `Order` too.
 - `Lost` and `Won` are at the top of an open deal and in its `…`, and `Reopen` is there for a closed one. `Start renewal` and `Will not be renewed` stand beside a deal in `Renewals` and in the properties of a won one with an end.
 - `New follow-up` is above `Follow-ups`, and `Add follow-up` beside each deal below them.
 - `Comment`, `Call`, `Meeting` and `Email` stand above the box of the activity on a deal and on the `Overview` of a company. `Follow` is beside `Activity`.
+- `Period` and `Owner` are at the top of `Reports`. `Other days…` in `Period` takes two days.
+- `Save view` stands beside `Filter` above the deals, and `+` beside `Views of deals` does the same. `…` beside it has `Rename view` and `Delete view`.
 - Fields, stages and the currency are in `Settings`, `Sales`. `Choices` in the `…` of a field opens the list of its choices, and `All fields` leads back.
 - `Filter` and `Order` are above each list, and the box to find something for companies and contacts.
 - The pencil changes the name, the description or role, and the website, phone and link. Relationship, owner, labels and the company of a contact open a menu.
@@ -89,6 +93,9 @@ add_contact() { # person, name, address
 - **An existing project.** In the dialog choose `Existing`: the list has no project of another customer. One without a customer gets that of the deal.
 - **Renewals.** `app as ana goto "$WORK/sales/renewals"` has the deal below `Ends within 60 days`. Choose `Start renewal` as Mira and Ana at once: there is one new deal, on the board, and both rows lead to it. `Will not be renewed` in `…` takes another one off the list, and `Undo` brings it back.
 - **Lost.** Choose `Lost` on a deal with a follow-up, then `Mark as lost`: it says `Choose the reason.` With one it is saved, the follow-up is canceled, and `Lost deals` has the deal. `Reopen` puts it back on the board in the stage it had.
+- **Reports.** Win a deal of €24,000 once and €1,800 a month and lose one as `Too expensive`. `app as ana goto "$WORK/sales/reports?period=year"` has `€24,000`, `€1,800` and `50 %`. Choose `2 closed deals`: the list has both. Go back and choose the number beside `Too expensive`: it has one. Start a renewal of the won one, set `Monthly` to `2000` and win it: `Won monthly` grows by €200 only. `Owner` with `No owner` counts only deals without one, also after a reload.
+- **Export of a report.** On `Reports` choose `This year` and an owner, then `Export`. The file has both in its name, and the same numbers as the screen, one in each row.
+- **A saved view of deals.** As Mira, choose `Closed` and `This year` in `Filter`, then `Save view`. Ana sees it under `Views of deals` within 5 seconds with the count of its deals. What Ana changes in it stays hers until `Update view`.
 - **Two customers.** Give a follow-up of `Customer portal` a project of another company, with `Project`, by dragging on `$WORK/issues?group=project&layout=board` and with `Shift+P` for two issues. Each time a sentence names both, and only what fits is saved.
 - **Trash of a deal.** Move the deal to Trash. Its follow-ups have `No deal` and `No customer` until it is restored.
 - **Last contact.** Open the deal as Mira. Choose `Call`, fill `Day` with `2027-01-03`, keep Ren, write `They want the board first.` and choose `Log call`. `Last contact` says that day on the deal, on `$COMPANY`, on Ren and in both tables. Write a comment: it stays.
@@ -111,15 +118,16 @@ add_contact() { # person, name, address
 - **Follow-ups of an agent.** `create_issue` and `change_issue` take `"deal":"<ID>"`, `find_issues` takes `{"deal":["any"]}`, and `find_deals` takes `{"followUp":["none"]}`. A project of another customer answers with the sentence of the screen, and nothing changes.
 - **Fields of an agent.** `change_deal` takes `{"id":"<ID>","fields":[{"name":"Type of work","value":"Website"}]}`. With `"Hours"` and `"many"` it answers `Hours takes a number`, with a choice that is not there it lists those that are, and nothing changes. `find_deals` takes `{"fields":[{"name":"Hours","from":10}],"orderField":"Hours"}`.
 - **An agent closes a deal.** `tell mira 'Calls: [[{"name":"close_deal","input":{"id":"<ID>","to":"won","project":{"name":"Shop","lead":"Ana"},"followUps":[{"key":"FOR-1","then":"move"}]}}]]'`. The card has the values, the project, its lead and every open follow-up, and nothing is saved before `Allow once`. Win it as a person first: allowing it then changes nothing and says so. `{"to":"lost","reason":"price"}` and `{"to":"open"}` ask too. `find_deals` takes `{"state":["won"],"renewal":["due"]}`, and `create_deal` takes `{"renews":"<ID>"}`.
+- **The report of an agent.** `tell mira 'Calls: [[{"name":"read_sales_report","input":{"period":"year","owner":"Ana"}}]]'`. Open `Read the sales report`, then the line `Read the sales report · This year, Ana`: it has the numbers of the screen for the same period and owner.
 - **Activity of an agent.** `tell mira 'Calls: [[{"name":"log_activity","input":{"on":"deal","id":"<ID>","kind":"email","day":"2027-01-04","contacts":["<ID>"],"text":"Ren asked for the price.","messageId":"<a1@northstar.example>"}}]]'`. The deal has it with the name of the agent and `Open thread`. The same call again answers that it is there already, and the activity has one.
 - **Work of an agent.** With `use_model follows`, comment `@Cleo Calls: [[{"name":"log_activity","input":{"on":"deal","id":"<ID>","kind":"comment","text":"The offer is ready."}}]]` on the deal. The comment of Cleo stands there and is in the inbox of whoever asked. `{"name":"search_pages","input":{"query":"too expensive"}}` finds the deal by what was said in a call.
 - **Trash by an agent.** `tell mira 'Calls: [[{"name":"move_to_trash","input":{"kind":"issue","id":"FOR-1"}},{"name":"move_to_trash","input":{"kind":"company","id":"<ID>"}}]]'`. Two cards open, and the one of the company names its contacts. Ana still finds both. After `Allow once` on each, both are in Trash. `restore` with the same input asks again and brings them back.
 - **Import.** Write a file with `Name,Email,Company,Badge` and rows for Ren, for two people at `Quill Labs` and an empty one. Open `$WORK/sales/contacts/import` as Mira and choose the file. The preview says 2 new, 1 known and 1 left out, and `Badge` is left out. Choose `New field: Badge (number)` for it, then import. Ana sees both within 5 seconds, each with one line in the activity. The same file again says that everything is here already.
 - **Undo an import.** Change the role of one as Ana. On the page of the import choose `Undo import` as Mira. The other one is gone, and the changed one stays with `Quill Labs` and is listed.
 - **Export.** Filter the companies, choose `Export these N as CSV` in `…` and open the file: it has these rows, in this order, with all fields. The import reads it and finds nothing new.
-- **Merge.** Give two companies a project, an issue, a deal and a contact each, and different websites. On the first choose `Merge with another company`, pick the second, choose its website and merge. The first has all of it. Ana, who has the second open, is led to the first and stays on her tab. The website of the first still finds it when someone adds a company.
+- **Merge.** Give two companies a project, an issue, a deal and a contact each, and different websites. On the first choose `Merge with another company`, pick the second, choose its website and merge. The first has all of it. Ana, who has the second open, is led to the first and stays on her tab. The website of the first still finds it when someone adds a company. A saved view of deals with the second as `Customer` has the first now.
 - **Import by an agent.** With `use_model follows`, send a file with `Calls: [[{"name":"import_customers","input":{"action":{"what":"import","file":"<name>","kind":"contact"}}}]]`. The card has the numbers, and nothing is there before `Allow once`. `"what":"look"` needs no card. `{"name":"merge_customers","input":{"kind":"company","stays":"<ID>","other":"<ID>","take":["Website"]}}` asks too.
-- **Proof.** Run `app proof mira sales/company`, `app proof mira sales/deals` and `app proof ana sales/trash`.
+- **Proof.** Run `app proof mira sales/company`, `app proof mira sales/deals`, `app proof mira sales/reports` and `app proof ana sales/trash`.
 
 ## Gotchas
 
@@ -132,6 +140,8 @@ add_contact() { # person, name, address
 - The activity says nothing of links, and nothing of a project or an issue that gets or loses the company.
 - `Issues` of a company has no saved views and no filter `Customer`.
 - A deal is restored only after its company.
+- A deal counts in `Reports` by the day it was won or lost, not by the day someone said so.
+- `Won monthly` leads to no list. The chart of months leads there by its bars, and by keyboard as a table.
 - `Follow-ups` has no saved views, and no deals at its end while someone filters.
 - A day that is `Today` or late in a list follows the time zone of the workspace.
 - Values that change after winning leave the line in the activity as it was.

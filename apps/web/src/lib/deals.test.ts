@@ -5,13 +5,17 @@ import {
   dealListName,
   dealPath,
   dealStartIn,
+  dealViews,
   dealsPath,
   describeDealActivity,
   describeDealRefusal,
   describeEnd,
+  hasDealFilter,
   isBoardOf,
   readAmount,
+  readDealAddress,
   sumInWords,
+  withoutDealFilters,
   writeAmount,
 } from "./deals.ts";
 import type { DealAddress } from "./deals.ts";
@@ -89,10 +93,14 @@ const usual: DealAddress = {
   source: [],
   label: [],
   closes: [],
+  closed: [],
+  lostReason: [],
   followUp: [],
   fields: [],
   order: "closes",
   layout: "board",
+  saved: null,
+  edit: null,
 };
 
 describe("the address of deals", () => {
@@ -104,15 +112,43 @@ describe("the address of deals", () => {
   });
 
   it("shows won and lost deals in a table with a name of its own", () => {
-    expect([usual, { ...usual, view: "mine" as const }].map(dealListName)).toEqual([
-      "Deals",
-      "My deals",
-    ]);
+    expect(dealListName(usual)).toBe("Deals");
+    expect(dealListName({ ...usual, view: "mine" })).toBe("My deals");
     expect(dealListName({ ...usual, state: ["won"] })).toBe("Won deals");
     expect(dealListName({ ...usual, state: ["won", "lost"] })).toBe("Deals");
     expect(isBoardOf(usual)).toBe(true);
     expect(isBoardOf({ ...usual, state: ["open"] })).toBe(true);
     expect(isBoardOf({ ...usual, state: ["open", "lost"] })).toBe(false);
+    expect(isBoardOf({ ...usual, closed: ["month"] })).toBe(false);
+    expect(isBoardOf({ ...usual, lostReason: ["price"] })).toBe(false);
+  });
+
+  it("is a saved view by its ID alone until someone changes it", () => {
+    const id = "0b7c1f7e-6d0c-4b53-9d0a-0a4f5d3c2b1a";
+    const written = readDealAddress("?view=mine&state=won&closed=quarter&order=value");
+    const view = { id, name: "Our quarter", revision: 3, ...dealViews.keep(written) };
+    const short = readDealAddress(`?saved=${id}&source=event`);
+    const shown = dealViews.resolve(short, [view]) ?? usual;
+    expect(shown).toEqual({ ...written, saved: id });
+    expect(dealViews.resolve(short, [])).toBeNull();
+    expect(dealsPath("w", shown)).toBe(`/w/w/sales/deals?saved=${id}`);
+    expect(dealPath("w", "portal", shown)).toBe(`/w/w/sales/deals/portal?saved=${id}`);
+    expect([dealListName(shown, view), dealListName(shown)]).toEqual(["Our quarter", "Saved view"]);
+
+    const changed = { ...shown, ...dealViews.changeOf(shown, { closed: [] }, view) };
+    expect(dealsPath("w", changed)).toBe(
+      `/w/w/sales/deals?view=mine&state=won&order=value&saved=${id}&edit=3`,
+    );
+    expect(hasDealFilter(changed)).toBe(true);
+    // My deals narrows a view like a filter.
+    const wide = { ...changed, ...withoutDealFilters(changed) };
+    expect([wide.view, hasDealFilter(wide)]).toEqual(["all", false]);
+  });
+
+  it("drops an order and days that do not exist", () => {
+    expect(
+      readDealAddress("?order=loud&closed=month,week,2026-03-31..2026-03-01&closes=earlier,soon"),
+    ).toMatchObject({ order: "closes", closed: ["month"], closes: ["earlier"] });
   });
 
   it("says what a deal starts with that is added there", () => {

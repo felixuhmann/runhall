@@ -81,6 +81,7 @@ export const listDeals = (
   enter(database, together(actor, workspaceId), async ({ records }) => ({
     stages: await records.stages.all(),
     deals: (await records.deals.live()).map(toDealSummary),
+    views: await records.views.all("deal"),
   }));
 export const readDeal = (
   { database }: Runtime,

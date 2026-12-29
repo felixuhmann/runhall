@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { viewSettings } from "../packages/shared/src/index.ts";
+import { issueViewSettings } from "../packages/shared/src/index.ts";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { databaseUrl, dropDatabase, runSql } from "./fresh-database.mjs";
 
@@ -61,7 +61,7 @@ afterAll(() => dropDatabase(url));
 it("keeps what a saved view asks for, and lets it ask for a customer and a deal", async () => {
   const [stored] = await runSql(url, `SELECT "settings", "revision" FROM "saved_view"`);
   expect(stored).toEqual({ settings: { ...settings, customer: [], deal: [] }, revision: 3 });
-  expect(viewSettings.parse(stored.settings)).toEqual(stored.settings);
+  expect(issueViewSettings.parse(stored.settings)).toEqual(stored.settings);
 });
 
 const give = (id) =>

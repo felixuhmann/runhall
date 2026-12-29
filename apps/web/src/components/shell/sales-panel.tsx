@@ -1,8 +1,9 @@
-import { customerKind, toRenew } from "@company/shared";
+import { customerKind, dealsInOrder, toRenew } from "@company/shared";
 import type { DealSummary, Me, SalesKind, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
+  ChartColumn,
   CircleUserRound,
   Handshake,
   ListTodo,
@@ -14,6 +15,7 @@ import type { LucideIcon } from "lucide-react";
 import { useLocation } from "react-router";
 import { stateIcon } from "@/components/sales/icons";
 import { PanelItem } from "@/components/shell/panel-item";
+import { ViewsGroup } from "@/components/shell/views-group";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
 import { useFollowUps } from "@/hooks/use-follow-ups";
 import {
@@ -21,11 +23,12 @@ import {
   customersIn,
   customersPath,
   renewalsPath,
+  reportsPath,
   salesTrashPath,
   useCustomerView,
 } from "@/lib/customers";
 import type { View } from "@/lib/customers";
-import { dealListName, dealsPath, endedView, useDealAddress } from "@/lib/deals";
+import { dealFiltersOf, dealListName, dealsPath, endedView, useDealAddress } from "@/lib/deals";
 import { useToday } from "@/hooks/use-shell";
 import { followUpsPath, useIssueAddress } from "@/lib/issues";
 import { companiesQuery, contactsQuery, dealsQuery } from "@/lib/queries";
@@ -39,13 +42,14 @@ const icons: Record<SalesKind, Record<View, LucideIcon>> = {
 export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
   const { data: company } = useQuery(companiesQuery(workspace.id));
   const { data: contact } = useQuery(contactsQuery(workspace.id));
-  const { data: { deals: deal } = {} } = useQuery(dealsQuery(workspace.id));
+  const { data: { deals: deal, views } = {} } = useQuery(dealsQuery(workspace.id));
   const shown = useCustomerView();
   const { pathname } = useLocation();
-  const [dealAddress] = useDealAddress();
+  const { address: dealAddress, isThere, keep } = useDealAddress(views);
   const today = useToday();
   const inDeals = pathname.startsWith(customersPath(workspace.id, "deal"));
-  const ended = inDeals ? endedView(dealAddress) : null;
+  const saved = inDeals ? dealAddress.saved : null;
+  const ended = inDeals && saved === null ? endedView(dealAddress) : null;
   const rows = { company, contact, deal: deal?.filter(({ state }) => state === "open") };
   const count = (kind: SalesKind, view: View) => {
     const all: Array<Pick<DealSummary, "owner">> | undefined = rows[kind];
@@ -62,11 +66,23 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
       issues: open.filter(({ assignee }) => assignee?.userId === me.user.id),
     },
   ] as const;
+  const countIn = (id: string) => {
+    const view = views?.find((each) => each.id === id);
+    return (
+      deal &&
+      view &&
+      dealsInOrder(deal, dealFiltersOf(view.settings), "name", {
+        me: me.user.id,
+        today,
+        followUps,
+      }).length
+    );
+  };
   const { address } = useIssueAddress();
   const endedItems = (["won", "lost"] as const).map((state) => (
     <PanelItem
       key={state}
-      label={dealListName({ view: "all", state: [state] })}
+      label={dealListName({ view: "all", state: [state], saved: null })}
       to={dealsPath(workspace.id, { state: [state] })}
       icon={stateIcon[state]}
       isActive={ended === state}
@@ -97,7 +113,7 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
                   isActive={
                     pathname.startsWith(customersPath(workspace.id, kind)) &&
                     shown === view &&
-                    ended === null
+                    (kind !== "deal" || (ended === null && saved === null))
                   }
                   count={count(kind, view)}
                 />
@@ -119,6 +135,26 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
             </SidebarMenu>
           </SidebarGroup>
         ))}
+        <SidebarGroup className="py-1">
+          <SidebarMenu>
+            <PanelItem
+              label="Reports"
+              to={reportsPath(workspace.id)}
+              icon={ChartColumn}
+              isActive={pathname === reportsPath(workspace.id)}
+            />
+          </SidebarMenu>
+        </SidebarGroup>
+        {inDeals || (views && views.length > 0) ? (
+          <ViewsGroup
+            title="Views of deals"
+            views={views ?? []}
+            open={saved}
+            pathOf={(id) => dealsPath(workspace.id, { saved: id })}
+            countOf={countIn}
+            keep={inDeals && isThere ? keep : null}
+          />
+        ) : null}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

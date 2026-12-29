@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { customerName, uuid as id } from "./contracts.ts";
+import { customerName, savedViewOf, uuid as id } from "./contracts.ts";
 import {
   customerOf,
   dealChoice,
@@ -86,24 +86,15 @@ export const VIEW_FILTER: Record<IssueView, IssueFilter> = {
  * How a view shows issues. `view` is the one it began from, and an issue has to fit both.
  * It is stored, so a change to it or to a filter needs a migration of `saved_view.settings`.
  */
-export const viewSettings = issueFilter.extend({
+export const issueViewSettings = issueFilter.extend({
   view: issueView,
   group: issueGroup,
   order: issueOrder,
   layout: issueLayout,
 });
-export type ViewSettings = z.infer<typeof viewSettings>;
-const savedName = z.string().trim().min(1, "Enter a name.").max(80, "Use 80 characters or fewer.");
-/** The client picks the ID, so that repeating the request makes no second view. */
-export const createViewInput = z.object({ id, name: savedName, settings: viewSettings });
-export type CreateViewInput = z.infer<typeof createViewInput>;
-/** `revision` counts how often the settings were saved. A new name does not count. */
-export const savedView = createViewInput.extend({ revision: z.int().positive() });
-export type SavedView = z.infer<typeof savedView>;
-export const renameViewInput = createViewInput.pick({ name: true });
-/** With the revision that the person saw. */
-export const updateViewInput = savedView.pick({ settings: true, revision: true });
-export type UpdateViewInput = z.infer<typeof updateViewInput>;
+export type IssueViewSettings = z.infer<typeof issueViewSettings>;
+export const savedIssueView = savedViewOf("issue", issueViewSettings);
+export type SavedIssueView = z.infer<typeof savedIssueView>;
 
 /** Where a list ends, for asking what changed after it. Digits that always fit the database. */
 const cursor = z.string().regex(/^\d{1,18}$/u);
@@ -126,7 +117,7 @@ export const issueList = z.object({
   /** Always those that these projects, these deals or an issue have as customer, by name, without those in Trash. */
   companies: z.array(customerName),
   /** Always all of the workspace, by name. */
-  views: z.array(savedView),
+  views: z.array(savedIssueView),
 });
 export type IssueList = z.infer<typeof issueList>;
 /** Whoever looks, when, and what an issue alone does not say. */

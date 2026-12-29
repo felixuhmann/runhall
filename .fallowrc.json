@@ -12,7 +12,7 @@
       {
         "name": "shared",
         "patterns": ["packages/shared/**"],
-        "publicFiles": ["packages/shared/src/index.ts"]
+        "publicFiles": ["packages/shared/src/index.ts", "packages/shared/src/forty-deals.ts"]
       },
       {
         "name": "db",

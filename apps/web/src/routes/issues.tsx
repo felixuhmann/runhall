@@ -1,5 +1,5 @@
-import { TRASH_DAYS, dayIn, dueGroup, flat, issueKey, viewSettings } from "@company/shared";
-import type { ArrangedGroup, IssueSummary, TrashedIssue, ViewSettings } from "@company/shared";
+import { TRASH_DAYS, dayIn, dueGroup, flat, issueKey } from "@company/shared";
+import type { ArrangedGroup, IssueSummary, KeptView, TrashedIssue } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Bookmark, CalendarClock, CircleDot, ListFilter, Plus, Trash2, X, Zap } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +19,6 @@ import { SelectionBar } from "@/components/issues/selection-bar";
 import { Toolbar } from "@/components/issues/toolbar";
 import { useDrag } from "@/components/issues/use-drag";
 import { useShown } from "@/components/issues/use-shown";
-import { SaveViewDialog, ViewActions } from "@/components/issues/view-actions";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { SaveViewDialog, ViewActions } from "@/components/view-actions";
 import { useEdits } from "@/hooks/use-edits";
 import { useFocused } from "@/hooks/use-focused";
 import { useIssueList } from "@/hooks/use-issue-list";
@@ -97,7 +97,7 @@ export function IssueView({
   const { edit, running } = useEdits();
   const [adding, setAdding] = useState<{ within?: Within; dealId?: string } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [saving, setSaving] = useState<ViewSettings | null>(null);
+  const [saving, setSaving] = useState<KeptView | null>(null);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<IssueSummary> } | null>(null);
   const [trashing, setTrashing] = useState<Array<IssueSummary>>([]);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -310,11 +310,9 @@ export function IssueView({
               >
                 {isWithin(address) ? null : (
                   <ViewActions
-                    // An error goes with the changes it was about.
-                    key={String(address.edit === null)}
                     list={list}
                     onSave={() => {
-                      setSaving(viewSettings.parse(address));
+                      setSaving(list.keep());
                     }}
                   />
                 )}
@@ -398,7 +396,7 @@ export function IssueView({
       ) : null}
       {saving ? (
         <SaveViewDialog
-          settings={saving}
+          kept={saving}
           onClose={() => {
             setSaving(null);
           }}

@@ -6,6 +6,7 @@ import {
   Blocks,
   Box,
   CircleDot,
+  ChartColumn,
   ChevronRight,
   FilePen,
   FileText,
@@ -273,6 +274,7 @@ const icons = {
   project: Box,
   customers: Search,
   customer: Handshake,
+  report: ChartColumn,
   skill: Blocks,
   skills: Blocks,
 };
@@ -343,6 +345,8 @@ function labelOf(lookup: Lookup): string {
         : lookup.isDone
           ? `Tried a ${lookup.of} that is not there`
           : `Opening a ${lookup.of}`;
+    case "report":
+      return withFilter(`${lookup.isDone ? "Read" : "Reading"} the sales report`, lookup.filter);
     case "skill": {
       const { name, file, skill, isDone } = lookup;
       if (!skill) {

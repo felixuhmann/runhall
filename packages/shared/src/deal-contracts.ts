@@ -96,13 +96,6 @@ export const dealSummary = customerName.extend({
   fields: fieldValues,
 });
 export type DealSummary = z.infer<typeof dealSummary>;
-export const dealList = z.object({
-  /** From left to right. */
-  stages: z.array(dealStage),
-  /** Without those in Trash, by name. */
-  deals: z.array(dealSummary),
-});
-export type DealList = z.infer<typeof dealList>;
 
 export const deal = dealSummary.extend({
   description: z.string(),

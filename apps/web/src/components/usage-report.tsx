@@ -88,7 +88,7 @@ export function Figure({
   children,
 }: {
   label: string;
-  note?: string | null;
+  note?: ReactNode;
   children: string;
 }) {
   return (
@@ -101,7 +101,7 @@ export function Figure({
       </CardHeader>
       {note ? (
         <CardContent>
-          <p className="text-muted-foreground">{note}</p>
+          <p className="text-muted-foreground tabular-nums">{note}</p>
         </CardContent>
       ) : null}
     </Card>

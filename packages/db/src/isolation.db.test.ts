@@ -2587,7 +2587,7 @@ async function savedView(scope: { userId: string; workspaceId: string }) {
   const id = randomUUID();
   await inScope(db, scope, (tx) =>
     tx.savedView.createMany({
-      data: { workspaceId: scope.workspaceId, id, name: "Now", settings },
+      data: { workspaceId: scope.workspaceId, id, kind: "issue", name: "Now", settings },
     }),
   );
   return id;
@@ -2607,7 +2607,7 @@ describe("a saved view", () => {
     await expect(
       inScope(db, inForma(mira), (tx) =>
         tx.savedView.createMany({
-          data: { workspaceId: juniper, id: randomUUID(), name: "Taken", settings },
+          data: { workspaceId: juniper, id: randomUUID(), kind: "issue", name: "Taken", settings },
         }),
       ),
     ).rejects.toThrow(/row-level security/u);
@@ -2617,6 +2617,15 @@ describe("a saved view", () => {
       await tx.savedView.deleteMany({ where }),
     ]);
     expect(changed).toEqual([{ count: 0 }, { count: 0 }]);
+  });
+
+  it("stays of its kind", async () => {
+    const id = await savedView(inForma(mira));
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.savedView.updateMany({ where: { id }, data: { kind: "deal" } }),
+      ),
+    ).rejects.toThrow(/permission denied/u);
   });
 });
 

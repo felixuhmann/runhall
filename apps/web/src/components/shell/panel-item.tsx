@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 
-/** A list of an area, and how much is in it. */
+/** A list of an area, and how much is in it. It stays marked while something from it is open. */
 export function PanelItem({
   label,
   to,
@@ -20,6 +20,8 @@ export function PanelItem({
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={isActive}
+        className="pr-10"
+        title={label}
         render={<Link to={to} aria-current={isActive ? "page" : undefined} />}
       >
         <Icon aria-hidden />

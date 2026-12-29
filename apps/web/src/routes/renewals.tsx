@@ -53,14 +53,15 @@ export function RenewalsScreen() {
   const { me, workspace } = useShell();
   const today = useToday();
   const query = useDeals();
-  const [address, setAddress] = useDealAddress();
+  const { address, change } = useDealAddress();
   const { owner, company } = address;
   const isFiltered = owner.length + company.length > 0;
   const renewing = useRenewal();
   const all = query.data?.deals ?? [];
-  const fields = [useOwnerField(), customerField(all)];
-  const set = (field: Field, values: Array<string>) =>
-    void setAddress({ [field]: values } satisfies Partial<Record<Field, Array<string>>>);
+  const fields = [useOwnerField(all), customerField(all)];
+  const set = (field: Field, values: Array<string>) => {
+    change({ [field]: values } satisfies Partial<Record<Field, Array<string>>>);
+  };
   const filter: DealFilter = { ...noDealFilter, state: ["won"], owner, company };
   const shown = dealsInOrder(all, [filter], "closes", {
     me: me.user.id,
@@ -96,7 +97,7 @@ export function RenewalsScreen() {
               variant="ghost"
               size="xs"
               onClick={() => {
-                void setAddress(none);
+                change(none);
               }}
             >
               <X aria-hidden data-icon="inline-start" />
@@ -125,7 +126,7 @@ export function RenewalsScreen() {
               <Button
                 variant="outline"
                 onClick={() => {
-                  void setAddress(none);
+                  change(none);
                 }}
               >
                 <X aria-hidden data-icon="inline-start" />
