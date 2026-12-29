@@ -160,7 +160,8 @@ for (const [width, shown] of [
     const care = await addDeal(mira, workspace, { companyId, name: "Care plan" });
     await addDeal(mira, workspace, { companyId, name: "Audit" });
     await setField(ana, workspace, care.id, hours.id, 9);
-    await setField(ana, workspace, care.id, work.id, work.choices[0]?.id ?? "");
+    const website = work.choices[0]?.id ?? "";
+    await setField(ana, workspace, care.id, work.id, website);
 
     await mira.setViewportSize({ width, height: 820 });
     await mira.goto(`${workspace}/sales/deals/${portal.id}`);
@@ -198,6 +199,8 @@ for (const [width, shown] of [
     await mira.keyboard.press("Escape");
     await mira.keyboard.press("Escape");
     await expect(rowsOf(mira)).toHaveText([/Audit/u, /Care plan/u]);
+    // The address follows a moment after the list.
+    await expect(mira).toHaveURL(new RegExp(website, "u"));
     await mira.reload();
     await expect(rowsOf(mira)).toHaveText([/Audit/u, /Care plan/u]);
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
