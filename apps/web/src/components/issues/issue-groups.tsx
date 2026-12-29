@@ -142,7 +142,10 @@ function ListGroup({
 }
 
 export const IssueBoard = ({ groups, ...rest }: Props) => (
-  <div className="flex h-full gap-3 overflow-x-auto px-4 pb-4 max-sm:snap-x max-sm:snap-mandatory">
+  <div
+    data-board
+    className="flex h-full gap-3 overflow-x-auto px-4 pb-4 max-sm:snap-x max-sm:snap-mandatory"
+  >
     {groups.map((group) => (
       <Column key={group.key} group={group} {...rest} />
     ))}
@@ -177,6 +180,7 @@ function Column({ group, ...rest }: Omit<Props, "groups"> & { group: ArrangedGro
         {group.issues.length > count ? (
           <ShowMore
             key={count}
+            within={count === 0 ? "[data-board]" : "[data-scroller]"}
             onMore={() => {
               shown.more(group.key);
             }}

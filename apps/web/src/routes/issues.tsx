@@ -58,6 +58,9 @@ export function IssuesScreen() {
 
 const nothing: Array<ArrangedGroup> = [];
 
+/** So many columns of a board fill a wide screen. Those after them draw their cards as they come near. */
+const NEAR = 8;
+
 /** The issues of a view. `frame` stands around those of a project or a company instead. */
 export function IssueView({
   list,
@@ -99,7 +102,8 @@ export function IssueView({
   }
 
   const isBoard = address.layout === "board";
-  const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100);
+  const far = new Set(isBoard ? groups.slice(NEAR).map(({ key }) => key) : []);
+  const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100, far);
   const { main, focused, move } = useFocusedIssue(groups, (group, index, above) => {
     if (isBoard) {
       shown.reveal(group.key, index);
