@@ -113,7 +113,7 @@ export function FewDeals({ company }: { company: Company }) {
 /** The tab with everything about them. */
 export function CompanyDeals({ company }: { company: Company }) {
   const { currency } = useShell().workspace;
-  const { query, issuesQuery, stages, deals, pathOf } = useCompanyDeals(company);
+  const { query, issuesQuery, followUps, stages, deals, pathOf } = useCompanyDeals(company);
   const { fields } = useFields("deal");
   const edits = useDealEdits();
   return (
@@ -129,6 +129,7 @@ export function CompanyDeals({ company }: { company: Company }) {
                 <DealTable
                   deals={deals}
                   stages={stages}
+                  followUps={followUps}
                   fields={fieldsInTable(fields, null)}
                   pathOf={pathOf}
                   isOfCompany

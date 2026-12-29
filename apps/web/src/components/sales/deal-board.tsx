@@ -1,5 +1,5 @@
 import { NO_OWNER, NO_VALUE, formatValue, sumOfDeals } from "@company/shared";
-import type { DealStage, DealSummary, SalesField } from "@company/shared";
+import type { DealLooker, DealStage, DealSummary, SalesField } from "@company/shared";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
@@ -12,6 +12,7 @@ import type { Shown } from "@/components/issues/use-shown";
 import { DealMenu } from "@/components/sales/deal-menu";
 import { FieldsBelow } from "@/components/sales/fields";
 import { StageIcon } from "@/components/sales/icons";
+import { NextFollowUp } from "@/components/sales/next-follow-up";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { DealEdits } from "@/hooks/use-deal-edit";
@@ -23,6 +24,7 @@ interface Props extends DealEdits {
   stages: Array<DealStage>;
   /** The field that orders the board. Each card shows its value. */
   field: SalesField | null;
+  followUps: DealLooker["followUps"];
   drag: Dragging<DealSummary, DealGroup>;
   shown: Shown;
   pathOf: (deal: DealSummary) => string;
@@ -103,6 +105,7 @@ function DealCard({
   from,
   stages,
   field,
+  followUps,
   running,
   drag,
   edit,
@@ -156,6 +159,9 @@ function DealCard({
                 ) : null}
               </span>
             ) : null}
+            <span className="mt-2 flex min-w-0 border-t pt-3">
+              <NextFollowUp next={followUps.get(id)?.[0]} />
+            </span>
           </Link>
         </CardContent>
       </Card>

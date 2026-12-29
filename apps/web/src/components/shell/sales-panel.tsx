@@ -1,11 +1,12 @@
 import { customerKind } from "@company/shared";
 import type { DealSummary, Me, SalesKind, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, CircleUserRound, Handshake, Trash2, Users } from "lucide-react";
+import { Building2, CircleUserRound, Handshake, ListTodo, Trash2, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "react-router";
 import { PanelItem } from "@/components/shell/panel-item";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
+import { useFollowUps } from "@/hooks/use-follow-ups";
 import {
   customerViewName,
   customersIn,
@@ -14,6 +15,7 @@ import {
   useCustomerView,
 } from "@/lib/customers";
 import type { View } from "@/lib/customers";
+import { followUpsPath, useIssueAddress } from "@/lib/issues";
 import { companiesQuery, contactsQuery, dealsQuery } from "@/lib/queries";
 
 const icons: Record<SalesKind, Record<View, LucideIcon>> = {
@@ -33,6 +35,18 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
     const all: Array<Pick<DealSummary, "owner">> | undefined = rows[kind];
     return all && customersIn(view, all, me.user.id).length;
   };
+  const { followUps } = useFollowUps();
+  const open = [...followUps.values()].flat();
+  const followUpViews = [
+    { view: "all", label: "Follow-ups", icon: ListTodo, issues: open },
+    {
+      view: "mine",
+      label: "My follow-ups",
+      icon: CircleUserRound,
+      issues: open.filter(({ assignee }) => assignee?.userId === me.user.id),
+    },
+  ] as const;
+  const { address } = useIssueAddress();
   return (
     <>
       <SidebarContent>
@@ -51,6 +65,18 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
                   count={count(kind, view)}
                 />
               ))}
+              {kind === "deal"
+                ? followUpViews.map(({ view, label, icon, issues }) => (
+                    <PanelItem
+                      key={label}
+                      label={label}
+                      to={followUpsPath(workspace.id, view)}
+                      icon={icon}
+                      isActive={address.fromSales && address.view === view}
+                      count={issues.length}
+                    />
+                  ))
+                : null}
             </SidebarMenu>
           </SidebarGroup>
         ))}

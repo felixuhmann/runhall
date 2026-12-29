@@ -1,6 +1,15 @@
-import { closesName, dealFilter, dealOrder, noDealFilter } from "@company/shared";
+import { closesName, dealFilter, dealOrder, followUpName, noDealFilter } from "@company/shared";
 import type { DealFilter } from "@company/shared";
-import { ArrowUpDown, Building2, CalendarClock, Columns3, List, ListFilter, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  Building2,
+  CalendarClock,
+  Columns3,
+  List,
+  ListFilter,
+  ListTodo,
+  X,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { FilterChips, FilterChoices } from "@/components/filters";
@@ -75,6 +84,16 @@ export function DealToolbar({
       choices: dealFilter.shape.closes.element.options.map((value) => ({
         value,
         name: closesName[value],
+      })),
+      gone: "",
+    },
+    {
+      field: "followUp",
+      name: "Follow-up",
+      icon: <ListTodo aria-hidden />,
+      choices: dealFilter.shape.followUp.element.options.map((value) => ({
+        value,
+        name: followUpName[value],
       })),
       gone: "",
     },

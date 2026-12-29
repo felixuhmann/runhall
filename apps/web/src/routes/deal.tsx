@@ -12,6 +12,7 @@ import { DealContacts } from "@/components/sales/deal-contacts";
 import { TrashDeal } from "@/components/sales/deal-menu";
 import { DealProperties } from "@/components/sales/deal-properties";
 import { DealText } from "@/components/sales/deal-text";
+import { FollowUps } from "@/components/sales/follow-ups";
 import { MissingCustomer } from "@/components/sales/missing-customer";
 import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Screen } from "@/components/screen";
@@ -75,7 +76,12 @@ function DealView({ deal }: { deal: Deal }) {
       }
     >
       <IssueLayout
-        text={<DealText deal={deal} />}
+        text={
+          <>
+            <DealText deal={deal} />
+            <FollowUps deal={deal} />
+          </>
+        }
         properties={
           <>
             <DealProperties deal={deal} />
