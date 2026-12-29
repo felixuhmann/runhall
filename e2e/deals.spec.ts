@@ -187,7 +187,7 @@ test("everything about a deal is changed on its page", async ({
   await mira.keyboard.press("Escape");
   await button(mira, "Customer: Northstar").click();
   await mira.getByRole("combobox", { name: "Companies" }).fill("Blue Heron");
-  await mira.keyboard.press("Enter");
+  await mira.getByRole("option", { name: "Create company “Blue Heron”" }).click();
   await expect(button(ana, "Customer: Blue Heron")).toBeVisible();
 
   const contacts = mira.getByRole("region", { name: "Contacts" });
@@ -289,6 +289,7 @@ test("a company shows its deals and takes them to Trash", async ({
   await expect(mira.getByText("€9,500 once in 2 deals")).toBeVisible();
   await mira.getByRole("tab", { name: "Contacts" }).click();
   await expect(row(mira, "Ren Ito")).toBeVisible();
+  await mira.getByRole("tab", { name: "Overview" }).click();
   await choose(mira, "More actions", "Move to Trash");
   await expect(mira.getByRole("alertdialog")).toContainText("1 contact and 2 deals go along.");
   await confirm(mira, "Move to Trash");
