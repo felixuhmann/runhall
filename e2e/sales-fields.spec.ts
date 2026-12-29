@@ -174,6 +174,8 @@ for (const [width, shown] of [
     await expect(button(mira, "Decides: Ren and the board")).toBeVisible();
     await expect(activity(mira)).toContainText("Mira Klein set Type of work to App");
     await expect(activity(mira)).toContainText("Mira Klein set Hours to 10");
+    await mira.goto(`${workspace}/sales/companies/${companyId}`);
+    await expect(activity(mira)).toContainText("Mira Klein set Hours to 10");
 
     await mira.goto(`${workspace}/sales/deals?layout=table`);
     await expect(rowsOf(mira)).toHaveCount(3);
@@ -264,24 +266,41 @@ test("an agent fills in a field, and asks before it adds one", async ({
   await expect(button(ana, "Hours: None")).toBeVisible();
 });
 
-test("companies and contacts have fields of their own", async ({ team: { mira, workspace } }) => {
+test("companies and contacts have fields of their own beside the last contact", async ({
+  team: { mira, workspace },
+}) => {
   await addField(mira, workspace, "Employees", "number", { kind: "company" });
   await addField(mira, workspace, "Language", "choice", {
     kind: "contact",
     choices: ["German", "English"],
   });
   const northstar = await addCompany(mira, workspace);
-  await addCompany(mira, workspace, { name: "Harbor" });
+  const harbor = await addCompany(mira, workspace, { name: "Harbor" });
   const ren = await addContact(mira, workspace);
+  await callApi(
+    mira,
+    endpoints.logActivity,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      kind: "call",
+      id: randomUUID(),
+      about: { kind: "company", id: harbor.id },
+      day: "2025-01-03",
+      contactIds: [ren.id],
+      body: "They want an offer.",
+    },
+  );
   await addContact(mira, workspace, { name: "Ada Lund" });
 
   await mira.goto(`${workspace}/sales/companies/${northstar.id}`);
   await type(mira, "Employees", "None", "1200");
   await expect(activity(mira)).toContainText("Mira Klein set Employees to 1,200");
   await mira.goto(`${workspace}/sales/companies`);
-  await expect(rowsOf(mira)).toHaveText([/Harbor/u, /Northstar.*1,200/u]);
+  await expect(rowsOf(mira)).toHaveText([/Harbor.*Call, 3 Jan 2025/u, /Northstar.*1,200/u]);
   await orderBy(mira, "Employees");
   await expect(rowsOf(mira)).toHaveText([/Northstar/u, /Harbor/u]);
+  await orderBy(mira, "Last contact");
+  await expect(rowsOf(mira)).toHaveText([/Harbor/u, /Northstar/u]);
 
   await mira.goto(`${workspace}/sales/contacts/${ren.id}`);
   await pickIn(mira, "Language", "None", "German");

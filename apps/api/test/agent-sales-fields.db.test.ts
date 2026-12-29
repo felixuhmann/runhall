@@ -236,6 +236,33 @@ describe.concurrent("tools for fields of your own", () => {
     ]);
   });
 
+  it("stand in the activity of a deal and of its company, and order beside the last contact", async () => {
+    const { companyId, addDeal, addField, run } = await desk();
+    await addField("Size", "number", [], "company");
+    const id = await addDeal("Customer portal");
+    await run(
+      changeDeal(id, { fields: [{ name: "Type of work", value: "App" }] }),
+      changeCustomer("company", companyId, "Size", 400),
+      { name: "create_customer", input: { kind: "company", name: "Halden" } },
+      { name: "create_customer", input: { kind: "company", name: "Arbor" } },
+      {
+        name: "log_activity",
+        input: { kind: "call", on: "deal", id, day: "2026-12-03", text: "Asks for a pilot." },
+      },
+    );
+    const [deal, company, byContact, byField] = await run(
+      { name: "read_deal", input: { id } },
+      { name: "read_customer", input: { kind: "company", id: companyId } },
+      findCompanies({ order: "lastContact" }),
+      findCompanies({ orderField: "Size" }),
+    );
+    expect(deal).toContain("Research: Type of work None → App");
+    expect(company).toContain("Research: Customer portal: Type of work None → App");
+    expect(company).toContain("Research: Size None → 400");
+    const order = "- **Northstar** · Prospect\n- **Arbor** · Prospect\n- **Halden** · Prospect";
+    expect([byContact, byField]).toEqual([order, order]);
+  });
+
   it("go with a new deal, company and contact, and read back", async () => {
     const { workspaceId, companyId, addField, run, valuesOf } = await desk();
     await addField("Size", "number", [], "company");
