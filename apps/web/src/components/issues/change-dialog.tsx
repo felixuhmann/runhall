@@ -183,7 +183,11 @@ export function ChangeDialog({
           <p className="px-3 pt-3 text-sm text-muted-foreground">
             {first && issues.length === 1
               ? whyGiven(first, projects, names)
-              : `${given === issues.length ? "These issues have" : given === 1 ? "1 of these issues keeps" : `${given} of these issues keep`} the customer of their project. You can change it there.`}
+              : given === issues.length
+                ? "These issues have the customer of their project. You can change it there."
+                : given === 1
+                  ? "1 of these issues keeps the customer of its project. You can change it there."
+                  : `${given} of these issues keep the customer of their project. You can change it there.`}
           </p>
         ) : null}
         {free.length > 0 ? (
