@@ -410,6 +410,26 @@ describe.concurrent("two companies that become one", () => {
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
+  it("keeps a domain that a company took back after a merge", async () => {
+    const all = await team();
+    const { workspaceId } = all;
+    const [stays, other, last] = [
+      await all.addCompany("Kestrel", { website: "https://kestrel.example" }),
+      await all.addCompany("Falcon", { website: "https://falcon.example" }),
+      await all.addCompany("Osprey", { website: "https://osprey.example" }),
+    ];
+    await all.mergeCompanies(stays, other);
+    await ana.ask(
+      endpoints.changeCompany,
+      { workspaceId, companyId: stays },
+      { property: "website", from: "https://kestrel.example", to: "https://falcon.example" },
+    );
+    await all.mergeCompanies(last, stays);
+    const company = { kind: "new", id: randomUUID(), name: "Another" } as const;
+    const id = await all.addContact("Ren", { emails: ["ren@falcon.example"], company });
+    await expect(all.contact(id)).resolves.toMatchObject({ company: { id: last } });
+  });
+
   it("needs two that are there, for someone who is there", async () => {
     const all = await team();
     const elsewhere = await team();

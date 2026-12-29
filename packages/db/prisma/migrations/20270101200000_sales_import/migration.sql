@@ -333,6 +333,8 @@ CREATE FUNCTION merge_companies(stays uuid, other uuid, taken uuid[], lost_domai
       )) WHERE v.workspace_id = held AND v.settings->'customer' ? other::text;
     UPDATE public."former_customer" SET company_id = stays WHERE workspace_id = held AND company_id = other;
     DELETE FROM public."company" WHERE workspace_id = held AND id = other;
+    -- It may have lost this domain once before and taken it back.
+    UPDATE public."former_customer" SET domain = NULL WHERE workspace_id = held AND domain = lost_domain;
     INSERT INTO public."former_customer" (workspace_id, id, company_id, domain) VALUES (held, other, stays, lost_domain);
   END
 $$;
