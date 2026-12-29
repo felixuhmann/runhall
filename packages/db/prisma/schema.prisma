@@ -1316,6 +1316,7 @@ model Recording {
 
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   person       Membership   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  turn         Turn?
 
   @@id([workspaceId, id])
   @@index([workspaceId, conversationId])
@@ -1782,9 +1783,11 @@ model Device {
 model Turn {
   workspaceId String   @map("workspace_id") @db.Uuid
   id          String   @default(uuid()) @db.Uuid
-  runId       String   @map("run_id") @db.Uuid
+  /// What it is for: a run, or the draft of a recording.
+  runId       String?  @map("run_id") @db.Uuid
+  recordingId String?  @map("recording_id") @db.Uuid
   /// The claim of the worker that began it, or the negative number of the look back. Another worker
-  /// begins its own.
+  /// begins its own. It is -1 for a draft.
   claim       Int
   deviceId    String   @map("device_id") @db.Uuid
   /// Everything that the harness needs to begin.
@@ -1793,12 +1796,14 @@ model Turn {
   draft       Json?
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  run    Run        @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  device Device     @relation(fields: [workspaceId, deviceId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  parts  TurnPart[]
+  run       Run?       @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  recording Recording? @relation(fields: [workspaceId, recordingId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  device    Device     @relation(fields: [workspaceId, deviceId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  parts     TurnPart[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, runId])
+  @@unique([workspaceId, recordingId])
   @@index([workspaceId, deviceId])
   @@map("turn")
 }

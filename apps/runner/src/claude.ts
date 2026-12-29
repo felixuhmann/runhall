@@ -360,8 +360,10 @@ function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof coun
         }
       }
     },
-    /** Whether the last answer is complete and calls nothing. */
+    /** Whether the last answer calls nothing. */
     hasAnswer: () => open === null && held !== null,
+    /** Whether Claude Code would ask again, because the model did not finish that answer. */
+    isCutOff: () => open === null && held !== null && held.stopReason !== "end_turn",
     /** Whether a call of its own has a result. */
     isDone: (id: string) => done.has(id),
     /** Sends the answer that came before a failure. It may have cost something. */
@@ -608,7 +610,9 @@ export function claude(host: Host, device: string): Harness {
         tell(problem);
         // After calls, `goOn` ends it, and what became of them is still said.
         const isRetry = message.type === "system" && message.subtype === "api_retry";
-        if (problem && (isRetry || (problem.part.reason === "extra_usage" && turn.hasAnswer()))) {
+        if (problem && (isRetry || (problem.part.reason === "extra_usage" && turn.isCutOff()))) {
+          // Leaving the loop first would cut off Claude Code, which then goes on asking for a while.
+          await ending.stop();
           throw problem;
         }
         if (message.type === "result") {
@@ -618,7 +622,8 @@ export function claude(host: Host, device: string): Harness {
           ) {
             return false;
           }
-          if (problem) {
+          // An answer that was paid as extra usage stands. Runhall has heard of the cost by now.
+          if (problem && !(problem.part.reason === "extra_usage" && turn.hasAnswer())) {
             throw problem;
           }
           if (message.subtype !== "success" || message.is_error) {

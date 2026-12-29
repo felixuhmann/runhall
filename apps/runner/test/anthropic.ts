@@ -27,6 +27,8 @@ export interface Answer {
   tokens?: Tokens;
   /** Its connection breaks after its text and calls. */
   isLost?: boolean;
+  /** The answer reached the limit of its length. */
+  isCut?: boolean;
   /** Fails instead, or says something about the plan. */
   status?: number;
   error?: { type: string; message: string };
@@ -55,6 +57,7 @@ export async function startAnthropic(next: (asked: Asked) => Answer | Promise<An
         text: words = [],
         calls: wanted = [],
         tokens = { input: 10, output: 5 },
+        isCut = false,
         status = 200,
         error,
         headers = {},
@@ -117,8 +120,9 @@ export async function startAnthropic(next: (asked: Asked) => Answer | Promise<An
         res.destroy();
         return;
       }
+      const reason = wanted.length > 0 ? "tool_use" : "end_turn";
       send("message_delta", {
-        delta: { stop_reason: wanted.length > 0 ? "tool_use" : "end_turn", stop_sequence: null },
+        delta: { stop_reason: isCut ? "max_tokens" : reason, stop_sequence: null },
         usage: { output_tokens: tokens.output },
       });
       send("message_stop");

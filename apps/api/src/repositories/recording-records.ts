@@ -15,31 +15,21 @@ interface Recording {
 
 /** Row-level security shows only what the acting person recorded in the last day. */
 export function recordingRecords(tx: Transaction, workspaceId: string, queue: Queue) {
-  /**
-   * What says that a draft is being written. A thread on a device gets none, and no job either, because
-   * that could still wait when its person goes on with a model of the workspace.
-   */
-  const attemptIn = async (conversationId: string) => {
-    const isOnDevice = await tx.conversation.count({
-      where: { workspaceId, id: conversationId, deviceId: { not: null } },
-    });
-    return isOnDevice
-      ? { drafting: null, problem: "on_device" satisfies Failure }
-      : { drafting: randomUUID(), problem: Prisma.DbNull };
-  };
   /** Has another draft written when `where` holds. Repeating it adds no job. */
   const beginDraft = async (
-    { id, userId, conversationId }: Recording,
+    { id, userId }: Recording,
     where: Prisma.RecordingWhereInput,
     data: Prisma.RecordingUpdateManyMutationInput,
   ) => {
-    const attempt = await attemptIn(conversationId);
+    const attempt = randomUUID();
     const { count } = await tx.recording.updateMany({
       where: { workspaceId, id, drafting: null, ...where },
-      data: { ...data, ...attempt },
+      data: { ...data, drafting: attempt, problem: Prisma.DbNull },
     });
-    if (count === 1 && attempt.drafting) {
-      await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt: attempt.drafting });
+    if (count === 1) {
+      // What a computer said in an attempt that was lost does not count for this one.
+      await tx.turn.deleteMany({ where: { workspaceId, recordingId: id } });
+      await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
     }
   };
   const ofAttempt = (id: string, attempt: string) => ({ workspaceId, id, drafting: attempt });
@@ -53,19 +43,14 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       actions: Lines;
       page: string | null;
     }) => {
-      const attempt = await attemptIn(recording.conversationId);
+      const attempt = randomUUID();
       const { count } = await tx.recording.createMany({
-        data: { workspaceId, ...recording, ...attempt },
+        data: { workspaceId, ...recording, drafting: attempt },
         skipDuplicates: true,
       });
-      if (count === 1 && attempt.drafting) {
+      if (count === 1) {
         const { id, userId } = recording;
-        await queue.addDraft(tx, {
-          workspaceId,
-          userId,
-          recordingId: id,
-          attempt: attempt.drafting,
-        });
+        await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
       }
     },
 

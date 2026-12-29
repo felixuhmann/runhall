@@ -1,8 +1,8 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
-import { PATIENCE_SECONDS, readPart } from "../domain/turn.ts";
-import type { Begin, Part, Refusal, Result } from "../domain/turn.ts";
+import { PATIENCE_SECONDS, readPart, readPause } from "../domain/turn.ts";
+import type { Begin, Part, Pause, Result } from "../domain/turn.ts";
 import type { Claim, RunKey } from "./run-records.ts";
 import { storable } from "./storable.ts";
 
@@ -14,20 +14,26 @@ export interface DownPart {
   result: Result;
 }
 
-/** Whether it says nothing about extra costs, which the thread at the top keeps. */
-const isFree = (part: Part) => part.kind !== "refused" || part.reason !== "extra_usage";
+/** What a turn is for: a claim of a run, a look back at one, or the draft from a recording. */
+export type TurnOf = Claim | DraftKey;
+interface DraftKey {
+  conversationId: string;
+  recordingId: string;
+}
+const ofWhat = (its: RunKey | DraftKey) =>
+  "runId" in its ? { runId: its.runId } : { recordingId: its.recordingId };
 
 const draft = z.object({ number: z.int(), text: z.string() });
 
 /**
- * What a worker and a device tell each other about a run. Whoever acts has to be the person of the
+ * What a worker and a device tell each other about their work. Whoever acts has to be the person of the
  * device, because nobody else sees any of it.
  */
 export function turnRecords(tx: Transaction, workspaceId: string) {
-  /** What the device has said in the turn of a run. */
-  const left = async (runId: string) => {
+  /** What the device has said in the turn that there is. */
+  const left = async (its: RunKey | DraftKey) => {
     const rows = await tx.turnPart.findMany({
-      where: { workspaceId, turn: { runId }, direction: "up" },
+      where: { workspaceId, turn: ofWhat(its), direction: "up" },
       orderBy: { number: "asc" },
     });
     return rows.flatMap(({ content }): Part | Array<Part> => readPart(content) ?? []);
@@ -37,19 +43,30 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     Prisma.sql`top_thread(${workspaceId}::uuid, ${conversationId}::uuid)`;
 
   /**
-   * Why no turn may begin now: the plan or key failed in the turn of this run, or it began to cost extra
-   * anywhere from the thread at the top down. Needs the lock on the run, so that no part comes after it.
+   * Why no turn may begin now: the plan or key failed in the turn that there is, or it began to cost
+   * extra anywhere from the thread at the top down. It names the coding tool and the computer that said
+   * so, because the thread can have moved to another since. Needs the lock on the run, so that no part
+   * comes after it.
    */
-  const refusal = async ({ conversationId, runId }: RunKey): Promise<Refusal | null> => {
-    const [paid] = await tx.$queryRaw<Array<{ refused: unknown }>>`
-      SELECT paid_refusal(c."id") AS "refused" FROM "conversation" c
-      WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
-        AND c."device_id" IS NOT NULL`;
-    return (
-      [...(await left(runId)).filter(isFree), readPart(paid?.refused ?? null)].findLast(
-        (part) => part?.kind === "refused",
-      ) ?? null
-    );
+  const refusal = async (its: RunKey | DraftKey): Promise<Pause | null> => {
+    const which =
+      "runId" in its
+        ? Prisma.sql`t."run_id" = ${its.runId}::uuid`
+        : Prisma.sql`t."recording_id" = ${its.recordingId}::uuid`;
+    const [found] = await tx.$queryRaw<Array<{ pause: unknown }>>`
+      SELECT coalesce((
+        SELECT paid_refusal(c."id") FROM "conversation" c
+        WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${its.conversationId}::uuid
+          AND c."device_id" IS NOT NULL
+      ), (
+        SELECT plan_pause(p."content", t."begin", d."name") FROM "turn" t
+        JOIN "device" d ON d."workspace_id" = t."workspace_id" AND d."id" = t."device_id"
+        JOIN "turn_part" p ON p."workspace_id" = t."workspace_id" AND p."turn_id" = t."id"
+        WHERE t."workspace_id" = ${workspaceId}::uuid AND ${which} AND p."direction" = 'up'
+          AND p."content"->>'kind' = 'refused' AND p."content"->>'reason' <> 'extra_usage'
+        ORDER BY p."number" DESC LIMIT 1
+      )) AS "pause"`;
+    return readPause(found?.pause ?? null);
   };
 
   return {
@@ -83,21 +100,22 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       tx.$executeRaw`SELECT may_cost_extra(${conversationId}::uuid)`,
 
     /**
-     * Takes the place of the turn that the run had. When the plan or key of the person has just failed
+     * Takes the place of the turn that there was. When the plan or key of the person has just failed
      * there, it says so and begins none. Needs `holdTree` and the lock on the run, so that no part of this
      * or another task comes in between.
      */
     begin: async (
-      { conversationId, runId, claim }: Claim,
+      its: TurnOf,
       { id, deviceId, begin }: { id: string; deviceId: string; begin: Begin },
-    ): Promise<Refusal | null> => {
-      const refused = await refusal({ conversationId, runId });
+    ): Promise<Pause | null> => {
+      const refused = await refusal(its);
       if (refused) {
         return refused;
       }
-      await tx.turn.deleteMany({ where: { workspaceId, runId } });
+      const claim = "runId" in its ? its.claim : -1;
+      await tx.turn.deleteMany({ where: { workspaceId, ...ofWhat(its) } });
       await tx.turn.createMany({
-        data: { workspaceId, id, runId, claim, deviceId, begin: storable(begin) },
+        data: { workspaceId, id, ...ofWhat(its), claim, deviceId, begin: storable(begin) },
       });
       return null;
     },
@@ -106,7 +124,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
      * Returns false when the turn is gone, or when another one said that the plan costs extra. The one
      * that said so still hears what its last calls gave, and the device ends it then.
      */
-    answer: async ({ conversationId }: Claim, turnId: string, parts: Array<DownPart>) => {
+    answer: async ({ conversationId }: TurnOf, turnId: string, parts: Array<DownPart>) => {
       const [turn] = await tx.$queryRaw<Array<unknown>>`
         SELECT 1 FROM "turn" t WHERE t."workspace_id" = ${workspaceId}::uuid AND t."id" = ${turnId}::uuid
           AND (paid_refusal(${conversationId}::uuid) IS NULL OR EXISTS (
@@ -162,9 +180,13 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** A run also removes what a worker before had. It never touches a look back, nor the other way. */
-    end: ({ runId, claim }: Claim) =>
+    end: (its: TurnOf) =>
       tx.turn.deleteMany({
-        where: { workspaceId, runId, claim: claim < 0 ? claim : { gt: 0, lte: claim } },
+        where: {
+          workspaceId,
+          ...ofWhat(its),
+          ...("claim" in its && { claim: its.claim < 0 ? its.claim : { gt: 0, lte: its.claim } }),
+        },
       }),
   };
 }

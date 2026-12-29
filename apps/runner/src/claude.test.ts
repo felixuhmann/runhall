@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { Answer } from "../test/anthropic.ts";
 import { claudeDesk, onPlan } from "../test/desk.ts";
@@ -332,18 +333,28 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
     },
   );
 
-  it("stops after the first answer that cost more than the plan", async () => {
+  it("ends with a finished answer that cost more than the plan, and says so", async () => {
     const { turn, api } = await claudeDesk(() => ({ text: "Paid", headers: paid }), {
       settings: plan,
     });
-    const { steps, outcome } = turn();
-    expect(await outcome).toEqual({
-      kind: "refused",
-      reason: "extra_usage",
-      resetsAt,
-      isOver: true,
-    });
-    expect(steps()).toMatchObject([{ text: "Paid", isLast: false, session: null }]);
+    const { said, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(said.filter(({ kind }) => kind !== "draft")).toMatchObject([
+      { kind: "refused", reason: "extra_usage", resetsAt, isOver: false },
+      { kind: "step", text: "Paid", isLast: true, session: expect.any(String) as unknown },
+    ]);
     expect(api.asked).toHaveLength(1);
+  });
+
+  it("does not take an answer for finished that was cut off when it cost more than the plan", async () => {
+    const { turn, api } = await claudeDesk(
+      () => ({ text: "The first", isCut: true, headers: paid, until: sleep(1000) }),
+      { settings: plan },
+    );
+    const { steps, outcome } = turn();
+    expect(await outcome).toMatchObject({ kind: "refused", reason: "extra_usage", isOver: true });
+    expect(steps()).toMatchObject([{ text: "The first", isLast: false, session: null }]);
+    // Claude Code goes on with such an answer by itself. Only the request already on its way is left.
+    expect(api.asked.length).toBeLessThanOrEqual(2);
   });
 });

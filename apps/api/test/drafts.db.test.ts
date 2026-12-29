@@ -3,7 +3,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { giveComputer } from "./control-server.ts";
-import { bareDevice, listen } from "./devices.ts";
 import {
   askNew,
   modelServer,
@@ -12,9 +11,9 @@ import {
   setBudget,
   setPersonBudget,
   stored,
+  unrestricted,
   usedUp,
   usedUpBy,
-  unrestricted,
   untilRun,
   work,
   join,
@@ -155,41 +154,6 @@ it("says why there is no draft when the model or the budget is gone", async () =
   await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
     problem: "model_removed",
   });
-});
-
-it("does not use the key of the company for what someone showed in a thread on a device", async () => {
-  const place = await quietShop();
-  const { owner, take, thread, workspaceId, before } = place;
-  const { origin } = await listen();
-  const device = await bareDevice(owner, workspaceId, { origin, model: "bare" });
-  await device.dial();
-  await vi.waitFor(async () => {
-    const { devices } = await owner.ask(endpoints.modelChoices, { workspaceId }, null);
-    expect(devices).toHaveLength(1);
-  });
-  await unrestricted((tx) =>
-    tx.conversation.updateMany({
-      where: { id: thread.conversationId },
-      data: { connectionId: null, deviceId: device.requestId, harness: "scripted", model: "bare" },
-    }),
-  );
-  const customer = "Jay " + randomUUID();
-  await teach(place, customer);
-  const refused = { draft: { state: "failed", problem: "on_device" } };
-  // At once, so nothing is left that a model of the workspace could still take.
-  expect(await owner.ask(endpoints.recording, take, null)).toMatchObject(refused);
-  expect(await owner.ask(endpoints.retryDraft, take, null)).toMatchObject(refused);
-  await unrestricted((tx) =>
-    tx.recording.updateMany({ where: { id: take.recordingId }, data: { question: "For whom?" } }),
-  );
-  expect(await owner.ask(endpoints.answerDraft, take, { answer: "Jay" })).toMatchObject(refused);
-  const jobs = await unrestricted(
-    (tx) => tx.$queryRaw<Array<unknown>>`
-      SELECT 1 FROM pgboss.job WHERE name = 'drafts' AND data->>'recordingId' = ${take.recordingId}`,
-  );
-  expect(jobs).toEqual([]);
-  expect(requestsAbout(customer)).toHaveLength(0);
-  await expect(tokensUsed(workspaceId)).resolves.toBe(before);
 });
 
 it("ends the request and keeps nothing when its person discards the recording", async () => {

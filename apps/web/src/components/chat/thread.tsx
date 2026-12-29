@@ -81,7 +81,11 @@ export function Thread({
   // Its device may say that it is signed out, and then offers nothing until Continue tried it again.
   const refusal = isPlanPause(run.reason) ? run.reason : null;
   const signedOut =
-    refusal?.because === "signed_out" && conversation.model && "deviceId" in conversation.model
+    refusal?.because === "signed_out" &&
+    refusal.device === conversation.device &&
+    conversation.model &&
+    "deviceId" in conversation.model &&
+    conversation.model.harness === refusal.harness
       ? sourceIdOf(conversation.model)
       : null;
   const isHeld = run.waitsForDevice || refusal !== null;
@@ -266,7 +270,7 @@ export function Thread({
                   <AlertDescription>
                     {latest?.history.length
                       ? "This thread has no model. "
-                      : "The model of this thread was removed. "}
+                      : "The model of this thread was removed, or its device was disconnected. "}
                     {isNoneLeft
                       ? `${workspace.owner.name} owns this workspace and can add one.`
                       : "Pick one to go on."}

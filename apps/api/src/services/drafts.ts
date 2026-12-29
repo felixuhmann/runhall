@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { DraftProblem } from "@company/shared";
+import type { ThreadModel } from "@company/shared";
 import { tool } from "ai";
-import type { Tool } from "ai";
+import type { ModelMessage, Tool } from "ai";
 import {
   DRAFT_INSTRUCTIONS,
   DRAFT_TOOL,
@@ -9,9 +9,12 @@ import {
   draftPrompt,
   readDraft,
 } from "../domain/draft.ts";
+import type { Failure } from "../domain/draft.ts";
 import { LONGEST_WAIT_MS } from "../domain/limits.ts";
+import { openCalls } from "../domain/run.ts";
 import type { DraftJob, Listener } from "../repositories/queue.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { deviceTurns } from "./device-turns.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
 import { requestModel, TICK_MS } from "./model-request.ts";
@@ -30,7 +33,8 @@ const tools = { [DRAFT_TOOL]: saves };
 
 /**
  * Asks the model of the thread for a draft until it gives one, the tries are over or the recording is
- * gone. A worker that takes the job over asks again, and only one of them can save.
+ * gone. A worker that takes the job over asks again, and only one of them can save. On a device it is a
+ * session of its own, beside whatever the thread does there.
  */
 async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) {
   const { workspaceId, userId, recordingId, attempt } = job;
@@ -40,10 +44,31 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
     );
   const isWanted = () =>
     inWorkspace(({ recordings }) => recordings.isDrafting(recordingId, attempt));
-  const fail = (problem: DraftProblem) =>
-    inWorkspace(({ recordings }) => recordings.saveProblem(recordingId, attempt, problem));
+  const begun = await inWorkspace(({ recordings }) => recordings.find(recordingId));
+  if (!begun) {
+    return;
+  }
+  const turns = deviceTurns({
+    runtime,
+    workspaceId,
+    reader: { userId },
+    claim: { conversationId: begun.conversationId, recordingId },
+    isHeld: ({ recordings }) => recordings.isDrafting(recordingId, attempt),
+  });
+  const save = async (records: WorkspaceRecords, saved: Promise<{ count: number }>) => {
+    if ((await saved).count === 1) {
+      await turns.end(records);
+    }
+  };
+  const fail = (problem: Failure) =>
+    inWorkspace((records) =>
+      save(records, records.recordings.saveProblem(recordingId, attempt, problem)),
+    );
 
-  for (let tries = 0; !signal.aborted; tries += 1) {
+  let tries = 0;
+  /** What a device said before its call, in the turn under way. */
+  let said: Array<ModelMessage> = [];
+  while (!signal.aborted) {
     const work = await inWorkspace(async ({ recordings, runs }) => {
       const row = await recordings.find(recordingId);
       const thread = row && (await runs.thread(row.conversationId));
@@ -62,16 +87,13 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
       await fail(found.refusal);
       return;
     }
-    const { ask } = found;
-    if (!("model" in ask)) {
-      await fail("on_device");
-      return;
-    }
+    const ask =
+      "model" in found.ask ? found.ask : turns.ask(found.ask, () => ({ own: false, from: null }));
     const lost = new AbortController();
-    const outcome = await requestModel({
+    const outcome = await requestModel<ThreadModel>({
       ask,
       instructions: DRAFT_INSTRUCTIONS,
-      messages: [{ role: "user", content: draftPrompt(row) }],
+      messages: [{ role: "user", content: draftPrompt(row) }, ...said],
       tools,
       signal: AbortSignal.any([signal, lost.signal]),
       onProgress: async () => {
@@ -82,13 +104,14 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
     });
     const written = outcome.kind === "done" ? readDraft(outcome.messages) : null;
     const spent = "spent" in outcome ? outcome.spent : undefined;
-    await inWorkspace(async ({ recordings, models }) => {
+    const isRefused = await inWorkspace(async (records) => {
+      const { recordings, models } = records;
       if (written) {
         // An answered draft asks nothing any more, whatever the model says.
-        await recordings.saveDraft(recordingId, attempt, written);
+        await save(records, recordings.saveDraft(recordingId, attempt, written));
       }
-      // It cost something, also when the recording is gone by now.
-      if (spent) {
+      // It cost something, also when the recording is gone by now. A plan pays for itself.
+      if (spent && "connectionId" in spent && "provider" in ask) {
         const spender = {
           personId: userId,
           agentId: thread.agent.id,
@@ -96,10 +119,24 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
         };
         await models.addUsage(spender, spent);
       }
+      // Another try could cost its person money, so only they begin one.
+      const refusal =
+        !written && outcome.kind !== "cancelled" && turns.isRefused()
+          ? await turns.readRefusal(records)
+          : null;
+      if (refusal) {
+        await save(records, recordings.saveProblem(recordingId, attempt, refusal));
+      }
+      return refusal !== null;
     });
-    if (written || outcome.kind === "cancelled") {
+    if (written || isRefused || outcome.kind === "cancelled") {
       return;
     }
+    if (outcome.kind === "done" && turns.openOn() && openCalls(outcome.messages).length === 0) {
+      said.push(...outcome.messages);
+      continue;
+    }
+    said = [];
     if (outcome.kind === "too_long" || outcome.kind === "failed") {
       await fail(outcome.kind === "failed" ? "model_failed" : "too_long");
       return;
@@ -109,9 +146,14 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
       outcome.kind === "retry" ? outcome.after : 0,
     );
     if (wait > LONGEST_WAIT_MS) {
-      await fail("model_failed");
+      const isAway = await inWorkspace(
+        async ({ devices }) =>
+          "deviceId" in ask.picked && (await devices.lockReady(ask.picked.deviceId)) === false,
+      );
+      await fail(isAway ? "device_away" : "model_failed");
       return;
     }
+    tries += 1;
     const until = Date.now() + wait;
     while (!signal.aborted && Date.now() < until && (await isWanted())) {
       await sleep(Math.min(TICK_MS, Math.max(until - Date.now(), 0)), undefined, { signal }).catch(

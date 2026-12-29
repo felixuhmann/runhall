@@ -176,10 +176,11 @@ describe.concurrent("the tools of Runhall", { timeout: 120_000 }, () => {
 
 describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, () => {
   it("pauses once Anthropic charges for more than the plan", async () => {
-    const it = await desk([bash("touch made"), text("It waits."), extra], plan);
+    const it = await desk([bash("touch made"), extra], plan);
     const { target, folder } = await it.newThread();
     await it.ask(target);
-    await untilAnswer(it, target, "It waits.");
+    // A complete answer stands, and the next request asks first.
+    await untilAnswer(it, target, "Paid.");
     await say(it.mira, target, "And now?");
     const { run } = await untilRun(it.mira, target, "paused");
     expect(run.reason).toEqual({
@@ -200,6 +201,14 @@ describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, ()
     await untilAnswer(it, target, "Done.");
     expect(existsSync(resolve(folder, "made"))).toBe(true);
     expect((await stored(target.workspaceId)).usage).toEqual([]);
+  });
+
+  it("pauses when the paid answer was cut off", async () => {
+    const it = await desk([{ ...extra, isCut: true }], plan);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    const { run } = await untilRun(it.mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
   });
 
   it("shows on the page of devices and in the choice of models who pays", async () => {

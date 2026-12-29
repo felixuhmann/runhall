@@ -173,6 +173,18 @@ const count = z.int().nonnegative().nullable();
 /** Why a plan or a key does not work now. Another request would fail too, or cost money. */
 export const planFailure = z.enum(["signed_out", "limit", "extra_usage", "third_party"]);
 export type PlanFailure = z.infer<typeof planFailure>;
+/**
+ * The plan or key of the person does not work now on `device`, which is the name of the computer.
+ * `resetsAt` is when a used up plan works again.
+ */
+export const planPause = z.object({
+  kind: z.literal("plan_failed"),
+  because: planFailure,
+  harness: harnessName,
+  device: z.string(),
+  resetsAt: instant.nullable(),
+});
+export type PlanPause = z.infer<typeof planPause>;
 /** What a device adds to a turn. Its parts count from 1. */
 export const turnPart = z.discriminatedUnion("kind", [
   /** The first one. The harness starts only after it arrived. */
