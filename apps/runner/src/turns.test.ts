@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { FromDevice, TurnBegin } from "@company/shared";
+import type { DeviceHarness, FromDevice, TurnBegin } from "@company/shared";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { failed, HarnessFailure } from "./harness.ts";
 import type { TurnIO } from "./harness.ts";
@@ -280,4 +280,29 @@ it("says again what a turn used over the next connection, also when it was given
   turns.take({ type: "stop", turnId });
   io?.usage(used(3));
   expect(usages(await line())).toEqual([used(3)]);
+});
+
+it("sends only the report that began last, also when an older one ends after it", async () => {
+  const readings = [Promise.withResolvers<string>(), Promise.withResolvers<string>()] as const;
+  const read = vi.fn(async (): Promise<DeviceHarness> => {
+    const version = await readings[read.mock.calls.length === 1 ? 0 : 1].promise;
+    return { state: "outdated", harness: "scripted", version, needs: "3" };
+  });
+  const turns = openTurns([{ name: "scripted", report: read, run: vi.fn() }], {
+    say: vi.fn(),
+    stayAwake: () => vi.fn(),
+  });
+  const sent: Array<FromDevice> = [];
+  const older = turns.connected((message) => {
+    sent.push(message);
+  });
+  const newer = turns.report();
+  readings[1].resolve("newer");
+  await newer;
+  readings[0].resolve("older");
+  await older;
+  turns.end();
+  expect(sent.filter(({ type }) => type === "report")).toMatchObject([
+    { harnesses: [{ version: "newer" }] },
+  ]);
 });

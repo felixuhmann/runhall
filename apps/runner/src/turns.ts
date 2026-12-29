@@ -58,6 +58,7 @@ export function openTurns(
   let send: Send | null = null;
   let sleep: (() => void) | null = null;
   let reports: NodeJS.Timeout | undefined;
+  let newest = 0;
   let reported: Array<DeviceHarness> = [];
   /** By the clock on the wall, because the time that the computer slept counts too. */
   let heardAt = Date.now();
@@ -130,10 +131,12 @@ export function openTurns(
 
   async function report() {
     const to = send;
+    newest += 1;
+    const number = newest;
     clearTimeout(reports);
     const offers = await Promise.all(harnesses.map((harness) => harness.report()));
-    // Another connection has begun meanwhile, and reports for itself.
-    if (to && send === to) {
+    // One that began later knows better, also on another connection.
+    if (to && send === to && number === newest) {
       to({ type: "report", harnesses: offers });
       reported = offers;
       clearTimeout(reports);
