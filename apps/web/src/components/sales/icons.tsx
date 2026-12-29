@@ -1,17 +1,28 @@
-import type { DealSource, DealStage, IssueStatus, Relationship, SalesKind } from "@company/shared";
+import type {
+  DealSource,
+  DealStage,
+  FieldType,
+  IssueStatus,
+  Relationship,
+  SalesKind,
+} from "@company/shared";
 import {
   Building2,
+  Calendar,
   Circle,
   CircleDashed,
   CircleUserRound,
   Ellipsis,
   Handshake,
+  Hash,
   Inbox,
+  List,
   Repeat,
   Send,
   Star,
   StarOff,
   Ticket,
+  Type,
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -45,6 +56,17 @@ const sources: Record<DealSource, LucideIcon> = {
 };
 export function SourceIcon({ source }: { source: DealSource | null }) {
   const Icon = source ? sources[source] : CircleDashed;
+  return <Icon aria-hidden className="size-4 shrink-0" />;
+}
+
+const fieldTypes: Record<FieldType, LucideIcon> = {
+  text: Type,
+  number: Hash,
+  date: Calendar,
+  choice: List,
+};
+export function FieldIcon({ type }: { type: FieldType }) {
+  const Icon = fieldTypes[type];
   return <Icon aria-hidden className="size-4 shrink-0" />;
 }
 

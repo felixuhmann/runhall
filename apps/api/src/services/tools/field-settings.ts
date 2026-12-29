@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto";
+import { fieldType, fieldTypeName, salesKind } from "@company/shared";
+import type { ChangeFieldSettings, FieldChoice, SalesField, SalesKind } from "@company/shared";
+import { z } from "zod";
+import { MANY, choiceCalled, fieldCalled } from "../../domain/field-tools.ts";
+import { listOf } from "../../domain/names.ts";
+import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
+import type { Approvable } from "./tool.ts";
+
+const of = salesKind;
+const field = z.string();
+/** The changes of fields as a model names them. */
+export const fieldSettings = [
+  z.object({
+    what: z.literal("addField"),
+    of,
+    name: z.string(),
+    type: fieldType,
+    choices: z.array(z.string()).optional(),
+  }),
+  z.object({ what: z.literal("renameField"), of, field, to: z.string() }),
+  z.object({ what: z.literal("orderFields"), of, fields: z.array(field) }),
+  z.object({ what: z.literal("deleteField"), of, field }),
+  z.object({ what: z.literal("addChoice"), of, field, name: z.string() }),
+  z.object({ what: z.literal("renameChoice"), of, field, choice: z.string(), to: z.string() }),
+  z.object({ what: z.literal("orderChoices"), of, field, choices: z.array(z.string()) }),
+  z.object({ what: z.literal("deleteChoice"), of, field, choice: z.string() }),
+] as const;
+export type GivenFieldSettings = z.output<(typeof fieldSettings)[number]>;
+
+const idsOf = (rows: Array<{ id: string }>) => rows.map(({ id }) => id);
+/** What was found for all these names, or why one is not there. */
+function allCalled<Row extends object>(names: Array<string>, find: (name: string) => Row | string) {
+  const found: Array<Row> = [];
+  for (const name of names) {
+    const row = find(name);
+    if (typeof row === "string") {
+      return row;
+    }
+    found.push(row);
+  }
+  return found;
+}
+
+/** The same change by IDs, or why a field or a choice is not there. */
+export function fieldChangeOf(
+  given: GivenFieldSettings,
+  fields: Array<SalesField>,
+): ChangeFieldSettings | string {
+  if (given.what === "addField") {
+    const { what: change, of: kind, name, type, choices = [] } = given;
+    const id = randomUUID();
+    const named = choices.map((choice) => ({ id: randomUUID(), name: choice }));
+    return { change, id, kind, name, type, choices: named };
+  }
+  if (given.what === "orderFields") {
+    const to = allCalled(given.fields, (name) => fieldCalled(fields, given.of, name));
+    const from = idsOf(fields.filter(({ kind }) => kind === given.of));
+    return typeof to === "string"
+      ? to
+      : { change: given.what, kind: given.of, from, to: idsOf(to) };
+  }
+  const found = fieldCalled(fields, given.of, given.field);
+  if (typeof found === "string") {
+    return found;
+  }
+  const { id: fieldId, name, type, choices } = found;
+  switch (given.what) {
+    case "renameField":
+      return { change: given.what, id: fieldId, from: name, to: given.to };
+    case "deleteField":
+      return { change: given.what, id: fieldId };
+    default:
+  }
+  if (type !== "choice") {
+    return `${name} is a ${type}, and only a choice has choices.`;
+  }
+  if (given.what === "addChoice") {
+    return { change: given.what, fieldId, id: randomUUID(), name: given.name };
+  }
+  if (given.what === "orderChoices") {
+    const to = allCalled(given.choices, (choice) => choiceCalled(found, choice));
+    return typeof to === "string"
+      ? to
+      : { change: given.what, fieldId, from: idsOf(choices), to: idsOf(to) };
+  }
+  const choice = choiceCalled(found, given.choice);
+  if (typeof choice === "string") {
+    return choice;
+  }
+  return given.what === "renameChoice"
+    ? { change: given.what, fieldId, id: choice.id, from: choice.name, to: given.to }
+    : { change: given.what, fieldId, id: choice.id };
+}
+
+export interface FieldCard extends Pick<Approvable, "title" | "content"> {
+  kind: SalesKind;
+  /** The fields and choices that the call names by name. */
+  ids: Array<string>;
+}
+const card = (
+  kind: SalesKind,
+  title: string,
+  [name, value]: [string, string],
+  ids: Array<string>,
+): FieldCard => ({
+  title,
+  content: { kind: "fields", fields: [{ name, value }] },
+  kind,
+  ids,
+});
+const inOrder = (rows: Array<{ id: string; name: string }>, ids: Array<string>) =>
+  ids.map((one) => rows.find((row) => row.id === one)?.name ?? "").join(", ");
+/** What people see before they decide. */
+export async function fieldCardOf(
+  { fields: records }: WorkspaceRecords,
+  data: ChangeFieldSettings,
+  fields: Array<SalesField>,
+): Promise<FieldCard> {
+  if (data.change === "addField") {
+    const { kind, name, type, choices } = data;
+    const value = [fieldTypeName[type], ...choices.map((choice) => choice.name)].join(" · ");
+    return card(kind, `Add the field “${name}” to ${MANY[kind]}`, ["Type", value], []);
+  }
+  if (data.change === "orderFields") {
+    const { kind, to } = data;
+    return card(kind, `Order the fields of ${MANY[kind]}`, ["Fields", inOrder(fields, to)], to);
+  }
+  const id = "fieldId" in data ? data.fieldId : data.id;
+  const field = fields.find((it) => it.id === id);
+  if (!field) {
+    throw new Error("The field was there a moment ago");
+  }
+  const { kind, choices } = field;
+  const whose = `“${field.name}” of ${MANY[kind]}`;
+  const usedBy = async (choice: FieldChoice | null): Promise<[string, string]> => {
+    const count = await records.useCount(field, choice);
+    return ["Used by", count === 0 ? "None" : `${count}. Their values go too.`];
+  };
+  switch (data.change) {
+    case "renameField":
+      return card(kind, `Rename the field ${whose}`, ["Name", `${data.from} → ${data.to}`], [id]);
+    case "deleteField":
+      return card(kind, `Delete the field ${whose}`, await usedBy(null), [id]);
+    case "addChoice":
+      return card(kind, `Add a choice to ${whose}`, ["Choice", data.name], [id]);
+    case "renameChoice":
+      return card(
+        kind,
+        `Rename a choice of ${whose}`,
+        ["Choice", `${data.from} → ${data.to}`],
+        [id, data.id],
+      );
+    case "orderChoices":
+      return card(
+        kind,
+        `Order the choices of ${whose}`,
+        ["Choices", inOrder(choices, data.to)],
+        [id, ...data.to],
+      );
+    case "deleteChoice": {
+      const choice = choices.find((it) => it.id === data.id) ?? null;
+      const title = `Delete the choice “${choice?.name}” of ${whose}`;
+      return card(kind, title, await usedBy(choice), [id, data.id]);
+    }
+  }
+}
+
+/** What there is after a change. */
+export function fieldsInWords(kind: SalesKind, fields: Array<SalesField>): string {
+  const own = fields.filter((field) => field.kind === kind);
+  return own.length === 0
+    ? `There are no more fields of ${MANY[kind]}.`
+    : `The fields of ${MANY[kind]} are ${listOf(
+        own.map(
+          ({ name, type, choices }) =>
+            `${name} (${type === "choice" ? choices.map((choice) => choice.name).join(", ") : type})`,
+        ),
+      )}.`;
+}

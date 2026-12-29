@@ -5,11 +5,13 @@ import { useId } from "react";
 import type { ComponentProps } from "react";
 import { LabelPicker } from "@/components/issues/labels";
 import { Fact, PropertyRow } from "@/components/property-row";
+import { rowOf } from "@/components/sales/fields";
 import { CompanyProperty, OwnerPicker, RelationshipPicker } from "@/components/sales/pickers";
 import { Outside, TextProperty } from "@/components/sales/text-property";
 import { Switch } from "@/components/ui/switch";
 import { useCompanyEdit, useContactEdit } from "@/hooks/use-customer-edit";
 import { savesText } from "@/hooks/use-edit";
+import { useFields } from "@/hooks/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { shortAddress, typedAddress } from "@/lib/customers";
 import { labelsQuery } from "@/lib/queries";
@@ -23,6 +25,7 @@ export function CompanyProperties({ company }: { company: Company }) {
     ...known,
     ...company.labels.filter(({ id }) => !known.some((label) => label.id === id)),
   ];
+  const { fields } = useFields("company");
   const website = useCompanyEdit(company);
   const { domain } = company;
   return (
@@ -82,6 +85,9 @@ export function CompanyProperties({ company }: { company: Company }) {
       >
         {(props) => <LabelPicker {...props} labels={labels} />}
       </CompanyRow>
+      {fields.map((field) => (
+        <CompanyRow key={field.id} company={company} {...rowOf(field, company.fields)} />
+      ))}
     </section>
   );
 }
@@ -97,6 +103,7 @@ function CompanyRow<Value>({
 
 /** Each choice applies at once. */
 export function ContactProperties({ contact }: { contact: Contact }) {
+  const { fields } = useFields("contact");
   const phone = useContactEdit(contact);
   const link = useContactEdit(contact);
   return (
@@ -142,6 +149,9 @@ export function ContactProperties({ contact }: { contact: Contact }) {
           (now) => now.link,
         )}
       />
+      {fields.map((field) => (
+        <ContactRow key={field.id} contact={contact} {...rowOf(field, contact.fields)} />
+      ))}
       <DoNotContact contact={contact} />
     </section>
   );

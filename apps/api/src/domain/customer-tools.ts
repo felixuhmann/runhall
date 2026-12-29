@@ -18,6 +18,7 @@ import {
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { aDeal, dealLine } from "./deal-tools.ts";
+import { filtersInWords, givenFilters, ownFields, ownValues, valuesLine } from "./field-tools.ts";
 import { said } from "./names.ts";
 import { aProject } from "./project-tools.ts";
 
@@ -33,6 +34,7 @@ const aCompany = customerName.extend({
   /** How many work there. */
   contactCount: z.int(),
   dealCount: z.int(),
+  fields: ownValues,
 });
 const aContact = customerName.extend({
   kind: z.literal("contact"),
@@ -44,6 +46,7 @@ const aContact = customerName.extend({
   link: z.string().nullable(),
   owner: z.string().nullable(),
   doNotContact: z.boolean(),
+  fields: ownValues,
 });
 const anIssue = issueName.extend({
   status: issueStatus,
@@ -59,10 +62,14 @@ export const findCustomersTool = {
     relationship: z.array(relationship).optional(),
     label: z.array(z.string()).optional(),
     doNotContact: z.boolean().optional(),
+    fields: givenFilters.optional(),
+    orderField: z.string().optional(),
   }),
   output: z.object({
     /** How many fit, also those that are not here. */
     total: z.int(),
+    /** What the team wants to know about every one of this kind. */
+    ownFields,
     customers: z.array(z.discriminatedUnion("kind", [aCompany, aContact])),
   }),
 };
@@ -71,6 +78,7 @@ export const readCustomerTool = {
   input: z.object({ kind: customerKind, id: z.string() }),
   output: z.discriminatedUnion("kind", [
     aCompany.extend({
+      ownFields,
       contacts: z.array(aContact),
       projects: z.array(aProject.omit({ customer: true })),
       /** Of its projects too. `total` counts also those that are not here. */
@@ -84,7 +92,7 @@ export const readCustomerTool = {
         ]),
       ),
     }),
-    aContact.extend({ isMain: z.boolean() }),
+    aContact.extend({ ownFields, isMain: z.boolean() }),
   ]),
 };
 /** What a tool that saves a company, a contact or a deal gives back. */
@@ -95,14 +103,21 @@ export const savedSettings = z.object({ text: z.string() });
 export const movedItem = z.object({ text: z.string(), item: trashItem });
 export type MovedItem = z.infer<typeof movedItem>;
 
-type Filter = Omit<z.infer<typeof findCustomersTool.input>, "kind" | "words">;
-const inWords = ({ owner = [], relationship: values = [], label = [], doNotContact }: Filter) => [
+type Filter = Omit<z.infer<typeof findCustomersTool.input>, "kind" | "words" | "orderField">;
+const inWords = ({
+  owner = [],
+  relationship: values = [],
+  label = [],
+  doNotContact,
+  fields = [],
+}: Filter) => [
   ...values.map((value) => relationshipName[value]),
   ...said(owner, { me: "Me", none: NO_OWNER }),
   ...said(label, { none: NO_LABEL }),
   ...(doNotContact === undefined
     ? []
     : [doNotContact ? "Do not contact" : "Without do not contact"]),
+  ...filtersInWords(fields),
 ];
 
 export function customerLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
@@ -224,7 +239,9 @@ export function customersInWords(
       : [];
   return [
     line(customer).slice(2),
-    details.flatMap((detail) => (detail ? [escaped(detail)] : [])).join(" · "),
+    [...details, ...valuesLine(customer.fields)]
+      .flatMap((detail) => (detail ? [escaped(detail)] : []))
+      .join(" · "),
     parts.join("\n"),
   ]
     .filter((part) => part !== "")

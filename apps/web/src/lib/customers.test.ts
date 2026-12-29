@@ -38,6 +38,7 @@ const company = (name: string, owner: typeof ana | null) => ({
   mainContact: null,
   contactCount: 0,
   dealCount: 0,
+  fields: {},
 });
 const contact = (name: string, owner: typeof ana | null) => ({
   id: name,
@@ -49,6 +50,7 @@ const contact = (name: string, owner: typeof ana | null) => ({
   link: null,
   owner,
   doNotContact: false,
+  fields: {},
 });
 const portal = {
   id: "portal",
@@ -63,6 +65,7 @@ const portal = {
   sentBy: null,
   mainContact: null,
   labels: [],
+  fields: {},
 };
 const companies = [company("Northstar", ana), company("Harbor", sam), company("Pier", null)];
 

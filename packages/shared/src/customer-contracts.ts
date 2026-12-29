@@ -10,6 +10,7 @@ import {
 } from "./contracts.ts";
 import { label } from "./issue-contracts.ts";
 import { linkTarget, webUrl, workLink } from "./link-contracts.ts";
+import { changeFieldInput, fieldActivity, fieldValues } from "./sales-field-contracts.ts";
 
 export const relationship = z.enum(["prospect", "customer", "former_customer", "partner", "other"]);
 export type Relationship = z.infer<typeof relationship>;
@@ -53,6 +54,7 @@ export const changeCompanyInput = z.discriminatedUnion("property", [
   z.object({ property: z.literal("label"), labelId: id, isOn: z.boolean() }),
   z.object({ property: z.literal("link"), to: linkTarget }),
   z.object({ property: z.literal("unlink"), id }),
+  changeFieldInput,
 ]);
 export type ChangeCompanyInput = z.infer<typeof changeCompanyInput>;
 
@@ -100,6 +102,7 @@ export const changeContactInput = z.discriminatedUnion("property", [
     from: emailAddress.nullable(),
     to: emailAddress.nullable(),
   }),
+  changeFieldInput,
 ]);
 export type ChangeContactInput = z.infer<typeof changeContactInput>;
 
@@ -115,6 +118,7 @@ export const companySummary = customerName.extend({
   mainContact: customerName.nullable(),
   contactCount: z.int(),
   dealCount: z.int(),
+  fields: fieldValues,
 });
 export type CompanySummary = z.infer<typeof companySummary>;
 export const contactSummary = customerName.extend({
@@ -127,6 +131,7 @@ export const contactSummary = customerName.extend({
   link: z.string().nullable(),
   owner: workPerson.nullable(),
   doNotContact: z.boolean(),
+  fields: fieldValues,
 });
 export type ContactSummary = z.infer<typeof contactSummary>;
 
@@ -140,6 +145,7 @@ const plain = [
   line.extend({ kind: z.literal("owner"), ...person }),
   /** `who` owned it and left the workspace. */
   line.extend({ kind: z.literal("owner_left"), who: workPerson }),
+  fieldActivity,
   line.extend({ kind: z.literal("trashed") }),
   line.extend({ kind: z.literal("restored") }),
 ] as const;

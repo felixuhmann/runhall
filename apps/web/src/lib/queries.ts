@@ -254,6 +254,15 @@ export const dealsQuery = (workspaceId: string) =>
     refetchInterval: 5000,
   });
 
+const salesFieldsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "sales fields"];
+/** The fields that the team made for its companies, contacts and deals. */
+export const salesFieldsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: salesFieldsKey(workspaceId),
+    queryFn: ({ signal }) => call(endpoints.salesFields, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
 /** Also asks again after it went to Trash, so that it opens once someone restores it. */
 export const dealQuery = (workspaceId: string, dealId: string) =>
   queryOptions({

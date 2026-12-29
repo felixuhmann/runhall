@@ -225,18 +225,20 @@ export const DuePicker = (props: PickerProps<string | null>) => (
   <DayPicker {...props} label="Due" />
 );
 
-/** `label` is what the day is, such as Due. */
+/** `label` is what the day is, such as Due. `question` asks for it, and `none` stands for no day. */
 export function DayPicker({
   label,
+  question = `${label} day`,
+  none = `No ${label.toLowerCase()} day`,
   value,
   onChange,
   isPlain = false,
   onOpen,
-}: PickerProps<string | null> & { label: string }) {
+}: PickerProps<string | null> & { label: string; question?: string; none?: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [seen, setSeen] = useState(value);
   const [day, setDay] = useState("");
-  const name = value ? formatDay(value, true) : `No ${label.toLowerCase()} day`;
+  const name = value ? formatDay(value, true) : none;
   const choose = (next: string | null) => {
     setIsOpen(false);
     if (next !== seen) {
@@ -269,7 +271,7 @@ export function DayPicker({
             choose(day || null);
           }}
         >
-          <FormField label={`${label} day`}>
+          <FormField label={question}>
             {(control) => (
               <Input
                 {...control}

@@ -28,6 +28,7 @@ const deal = (name: string, values: Partial<DealSummary> = {}): DealSummary => (
   sentBy: null,
   mainContact: null,
   labels: [],
+  fields: {},
   ...values,
 });
 const portal = deal("Customer portal", {
@@ -102,8 +103,8 @@ it("says a value in words", () => {
 });
 
 it("finds a deal by its customer and whoever sent it", () => {
-  expect(dealHasWords(portal, "northstar KAI portal")).toBe(true);
-  expect(dealHasWords(portal, "halden")).toBe(false);
+  expect(dealHasWords(portal, "northstar KAI portal", [])).toBe(true);
+  expect(dealHasWords(portal, "halden", [])).toBe(false);
 });
 
 it("takes amounts in whole hundredths above 0", () => {

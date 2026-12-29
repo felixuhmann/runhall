@@ -1,10 +1,11 @@
 import { formatValue } from "@company/shared";
-import type { ChangeDealInput, DealStage, DealSummary } from "@company/shared";
+import type { ChangeDealInput, DealStage, DealSummary, SalesField } from "@company/shared";
 import { cn } from "cn";
 import { Link } from "react-router";
 import { LabelChips } from "@/components/issues/labels";
 import { DayPicker } from "@/components/issues/pickers";
 import { DealMenu } from "@/components/sales/deal-menu";
+import { FieldCell, FieldCells, FieldHeads, FieldsBelow } from "@/components/sales/fields";
 import { AmountPicker, OwnerPicker, StagePicker } from "@/components/sales/pickers";
 import {
   Table,
@@ -20,6 +21,8 @@ import { formatDay } from "@/lib/issues";
 
 interface Props extends DealEdits {
   stages: Array<DealStage>;
+  /** Those that the table shows. */
+  fields: Array<SalesField>;
   pathOf: (deal: DealSummary) => string;
   /** On the page of a company nobody has to read who the customer is. */
   isOfCompany?: boolean;
@@ -47,6 +50,7 @@ export const DealTable = ({ deals, ...rest }: Props & { deals: Array<DealSummary
           <TableHead className="hidden @4xl:table-cell">
             <span className="pl-3">Owner</span>
           </TableHead>
+          <FieldHeads isInset fields={rest.fields} />
           <TableHead>
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -64,6 +68,7 @@ export const DealTable = ({ deals, ...rest }: Props & { deals: Array<DealSummary
 function DealRow({
   deal,
   stages,
+  fields,
   running,
   edit,
   pathOf,
@@ -107,6 +112,7 @@ function DealRow({
         <p className="text-xs wrap-anywhere whitespace-normal text-muted-foreground @2xl:hidden">
           {below.join(" · ")}
         </p>
+        <FieldsBelow fields={fields} values={deal.fields} />
       </TableCell>
       <TableCell className="max-w-40">
         <StagePicker
@@ -158,6 +164,9 @@ function DealRow({
           }}
         />
       </TableCell>
+      <FieldCells fields={fields}>
+        {(field) => <FieldCell field={field} values={deal.fields} onChange={change} />}
+      </FieldCells>
       <TableCell>
         <DealMenu deal={deal} stages={stages} path={path} edit={edit} />
       </TableCell>

@@ -25,7 +25,7 @@ export function PropertyRow<Value, Input>({
   return (
     <div className="grid gap-1">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="w-20 shrink-0 text-sm text-muted-foreground">{label}</span>
+        <span className="w-20 shrink-0 text-sm wrap-anywhere text-muted-foreground">{label}</span>
         {children({
           value: isPending ? chosen : value,
           onChange: (to, from) => {

@@ -31,6 +31,7 @@ const common = {
   name: Pencil,
   owner: UserRound,
   owner_left: UserMinus,
+  field: Pencil,
   trashed: Trash2,
   restored: Undo2,
 };

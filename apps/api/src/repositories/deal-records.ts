@@ -5,6 +5,7 @@ import { customersOf, dealEvent, toDealActivity } from "../domain/deal.ts";
 import type { DealEvent, DealRow, DealValues } from "../domain/deal.ts";
 import { namesOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
+import { fieldsOf } from "./sales-field-records.ts";
 import { customerNames, historyOf, releaseOwned, salesLinks, trashedOf } from "./sales-records.ts";
 
 /** As the database takes it. */
@@ -35,7 +36,7 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
         ), '[]') FROM "deal_label" dl
         JOIN "label" l ON l."workspace_id" = dl."workspace_id" AND l."id" = dl."label_id"
         WHERE dl."workspace_id" = d."workspace_id" AND dl."deal_id" = d."id"
-      ) AS "labels"
+      ) AS "labels", ${fieldsOf("deal", "d")} AS "fields"
     FROM "deal" d
     JOIN "company" c ON c."workspace_id" = d."workspace_id" AND c."id" = d."company_id"
     JOIN "deal_stage" s ON s."workspace_id" = d."workspace_id" AND s."id" = d."stage_id"

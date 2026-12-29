@@ -1,5 +1,5 @@
 import { NO_OWNER, NO_VALUE, formatValue, sumOfDeals } from "@company/shared";
-import type { DealStage, DealSummary } from "@company/shared";
+import type { DealStage, DealSummary, SalesField } from "@company/shared";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
@@ -10,6 +10,7 @@ import { LabelChips } from "@/components/issues/labels";
 import type { Dragging } from "@/components/issues/use-drag";
 import type { Shown } from "@/components/issues/use-shown";
 import { DealMenu } from "@/components/sales/deal-menu";
+import { FieldsBelow } from "@/components/sales/fields";
 import { StageIcon } from "@/components/sales/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,6 +21,8 @@ import { formatDay } from "@/lib/issues";
 
 interface Props extends DealEdits {
   stages: Array<DealStage>;
+  /** The field that orders the board. Each card shows its value. */
+  field: SalesField | null;
   drag: Dragging<DealSummary, DealGroup>;
   shown: Shown;
   pathOf: (deal: DealSummary) => string;
@@ -99,6 +102,7 @@ function DealCard({
   deal,
   from,
   stages,
+  field,
   running,
   drag,
   edit,
@@ -141,6 +145,7 @@ function DealCard({
             </span>
             <span className="line-clamp-2 wrap-anywhere">{name}</span>
             <span className="tabular-nums wrap-anywhere">{formatValue(deal, currency)}</span>
+            {field ? <FieldsBelow fields={[field]} values={deal.fields} /> : null}
             {closesOn || labels.length > 0 ? (
               <span className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
                 <LabelChips names={labels.map((label) => label.name)} most={2} />

@@ -1,4 +1,4 @@
-import { label, relationship, uuid } from "@company/shared";
+import { fieldChange, label, relationship, uuid } from "@company/shared";
 import type {
   CompanyActivity,
   CompanySummary,
@@ -17,6 +17,7 @@ export const plain = [
   z.object({ kind: z.literal("name"), detail: change(z.string()) }),
   z.object({ kind: z.literal("owner"), detail: actor }),
   z.object({ kind: z.literal("owner_left"), detail: z.object({ userId: uuid }) }),
+  z.object({ kind: z.literal("field"), detail: fieldChange }),
   z.object({ kind: z.enum(["created", "trashed", "restored"]), detail: z.object({}) }),
 ] as const;
 const plainEvent = z.discriminatedUnion("kind", plain);
@@ -78,6 +79,8 @@ export function toPlain({ kind, detail }: PlainEvent, names: Names): PlainChange
     case "owner_left":
       return { kind, who: { userId: detail.userId, name: names.person(detail.userId) } };
     case "name":
+      return { kind, ...detail };
+    case "field":
       return { kind, ...detail };
     default:
       return { kind };

@@ -1,11 +1,12 @@
 import { NO_COMPANY, NO_OWNER, relationshipName } from "@company/shared";
-import type { CompanySummary, ContactSummary } from "@company/shared";
+import type { CompanySummary, ContactSummary, SalesField } from "@company/shared";
 import { MessageSquareOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { AssigneeIcon } from "@/components/issues/icons";
 import { LabelChips } from "@/components/issues/labels";
+import { FieldCells, FieldHeads, FieldText, FieldsBelow } from "@/components/sales/fields";
 import { RelationshipIcon, customerIcon } from "@/components/sales/icons";
 import { Outside } from "@/components/sales/text-property";
 import { Badge } from "@/components/ui/badge";
@@ -29,8 +30,14 @@ export const DoNotContactBadge = () => (
 
 const countContacts = (count: number) => `${count} ${count === 1 ? "contact" : "contacts"}`;
 
+interface Props<Row> {
+  rows: Array<Row>;
+  /** Those that the table shows. */
+  fields: Array<SalesField>;
+}
+
 /** What finds no column stands below the name. */
-export const CompanyTable = ({ rows }: { rows: Array<CompanySummary> }) => (
+export const CompanyTable = ({ rows, fields }: Props<CompanySummary>) => (
   <div className="@container">
     <Table>
       <TableHeader>
@@ -41,18 +48,22 @@ export const CompanyTable = ({ rows }: { rows: Array<CompanySummary> }) => (
           <TableHead className="hidden text-right @4xl:table-cell">Contacts</TableHead>
           <TableHead className="hidden @4xl:table-cell">Labels</TableHead>
           <TableHead className="hidden @2xl:table-cell">Owner</TableHead>
+          <FieldHeads fields={fields} />
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((company) => (
-          <CompanyRow key={company.id} company={company} />
+          <CompanyRow key={company.id} company={company} fields={fields} />
         ))}
       </TableBody>
     </Table>
   </div>
 );
 
-function CompanyRow({ company }: { company: CompanySummary }) {
+function CompanyRow({
+  company,
+  fields,
+}: Pick<Props<never>, "fields"> & { company: CompanySummary }) {
   const { about, domain, relationship, mainContact, contactCount, labels, owner } = company;
   const below = [
     owner?.name ?? NO_OWNER,
@@ -68,6 +79,7 @@ function CompanyRow({ company }: { company: CompanySummary }) {
         note={[domain, about].flatMap((part) => part ?? []).join(" · ")}
       >
         <Below>{below.join(" · ")}</Below>
+        <FieldsBelow fields={fields} values={company.fields} className="pl-7" />
       </NameCell>
       <TableCell>
         <span title={relationshipName[relationship]} className="flex items-center gap-2">
@@ -89,12 +101,15 @@ function CompanyRow({ company }: { company: CompanySummary }) {
         </span>
       </TableCell>
       <OwnerCell owner={owner} />
+      <FieldCells fields={fields}>
+        {(field) => <FieldText field={field} values={company.fields} />}
+      </FieldCells>
     </TableRow>
   );
 }
 
 /** What finds no column stands below the name. */
-export const ContactTable = ({ rows }: { rows: Array<ContactSummary> }) => (
+export const ContactTable = ({ rows, fields }: Props<ContactSummary>) => (
   <div className="@container">
     <Table>
       <TableHeader>
@@ -103,18 +118,22 @@ export const ContactTable = ({ rows }: { rows: Array<ContactSummary> }) => (
           <TableHead className="hidden @lg:table-cell">Company</TableHead>
           <TableHead className="hidden @2xl:table-cell">Email</TableHead>
           <TableHead className="hidden @2xl:table-cell">Owner</TableHead>
+          <FieldHeads fields={fields} />
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((contact) => (
-          <ContactRow key={contact.id} contact={contact} />
+          <ContactRow key={contact.id} contact={contact} fields={fields} />
         ))}
       </TableBody>
     </Table>
   </div>
 );
 
-function ContactRow({ contact }: { contact: ContactSummary }) {
+function ContactRow({
+  contact,
+  fields,
+}: Pick<Props<never>, "fields"> & { contact: ContactSummary }) {
   const { role, company, emails, doNotContact, owner } = contact;
   const [email] = emails;
   const below = [company?.name ?? NO_COMPANY, ...(email ? [email] : []), owner?.name ?? NO_OWNER];
@@ -132,6 +151,7 @@ function ContactRow({ contact }: { contact: ContactSummary }) {
           </div>
         ) : null}
         <Below>{below.join(" · ")}</Below>
+        <FieldsBelow fields={fields} values={contact.fields} className="pl-7" />
       </NameCell>
       <TableCell className="hidden @lg:table-cell">
         {company ? <CustomerLink kind="company" {...company} /> : "–"}
@@ -148,6 +168,9 @@ function ContactRow({ contact }: { contact: ContactSummary }) {
         </span>
       </TableCell>
       <OwnerCell owner={owner} />
+      <FieldCells fields={fields}>
+        {(field) => <FieldText field={field} values={contact.fields} />}
+      </FieldCells>
     </TableRow>
   );
 }

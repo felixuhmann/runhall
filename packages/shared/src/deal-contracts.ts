@@ -13,6 +13,12 @@ import type { Currency } from "./contracts.ts";
 import { contactSummary } from "./customer-contracts.ts";
 import { label } from "./issue-contracts.ts";
 import { linkTarget, workLink } from "./link-contracts.ts";
+import {
+  changeFieldInput,
+  changeFieldSettings,
+  fieldActivity,
+  fieldValues,
+} from "./sales-field-contracts.ts";
 
 export const dealSource = z.enum([
   "referral",
@@ -93,6 +99,7 @@ export const changeDealInput = z.discriminatedUnion("property", [
   z.object({ property: z.literal("label"), labelId: id, isOn: z.boolean() }),
   z.object({ property: z.literal("link"), to: linkTarget }),
   z.object({ property: z.literal("unlink"), id }),
+  changeFieldInput,
 ]);
 export type ChangeDealInput = z.infer<typeof changeDealInput>;
 
@@ -108,6 +115,7 @@ export const dealSummary = customerName.extend({
   mainContact: customerName.nullable(),
   /** By name. */
   labels: z.array(label),
+  fields: fieldValues,
 });
 export type DealSummary = z.infer<typeof dealSummary>;
 export const dealList = z.object({
@@ -143,6 +151,7 @@ export const dealActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("contact"), contact: named, added: z.boolean() }),
   /** With the name it had then. */
   line.extend({ kind: z.literal("label"), label, added: z.boolean() }),
+  fieldActivity,
   line.extend({ kind: z.literal("trashed") }),
   line.extend({ kind: z.literal("restored") }),
 ]);
@@ -168,6 +177,7 @@ export const changeSalesSettingsInput = z.discriminatedUnion("change", [
   z.object({ change: z.literal("orderStages"), from: z.array(id), to: z.array(id) }),
   /** `to` is the stage that gets its deals. Null when it has none. */
   z.object({ change: z.literal("deleteStage"), id, to: id.nullable() }),
+  ...changeFieldSettings,
 ]);
 export type ChangeSalesSettingsInput = z.infer<typeof changeSalesSettingsInput>;
 

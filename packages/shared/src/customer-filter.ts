@@ -2,6 +2,9 @@ import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
 import { relationship } from "./customer-contracts.ts";
 import type { CompanySummary, ContactSummary } from "./customer-contracts.ts";
+import type { SalesField } from "./sales-field-contracts.ts";
+import { fieldFilter, fieldTexts, fieldsMatch } from "./sales-field-filter.ts";
+import { hasWords } from "./text.ts";
 
 const NONE = "none";
 export const ownerFilter = z.array(z.union([z.enum(["me", NONE]), id]));
@@ -12,16 +15,23 @@ export const companyFilter = z.object({
   /** `me` is whoever looks. */
   owner: ownerFilter,
   label: z.array(z.union([z.literal(NONE), id])),
+  fields: z.array(fieldFilter),
 });
 export type CompanyFilter = z.infer<typeof companyFilter>;
-export const noCompanyFilter: CompanyFilter = { relationship: [], owner: [], label: [] };
+export const noCompanyFilter: CompanyFilter = {
+  relationship: [],
+  owner: [],
+  label: [],
+  fields: [],
+};
 
 export const contactFilter = z.object({
   owner: ownerFilter,
   contact: z.array(z.enum(["allowed", "never"])),
+  fields: z.array(fieldFilter),
 });
 export type ContactFilter = z.infer<typeof contactFilter>;
-export const noContactFilter: ContactFilter = { owner: [], contact: [] };
+export const noContactFilter: ContactFilter = { owner: [], contact: [], fields: [] };
 
 export const fits = <Value>(allowed: Array<Value>, value: Value) =>
   allowed.length === 0 || allowed.includes(value);
@@ -33,7 +43,7 @@ export const isOwned = (
 
 /** `me` is null when nobody is `me`. */
 export const companyMatches = (
-  { relationship: now, owner, labels }: CompanySummary,
+  { relationship: now, owner, labels, fields }: CompanySummary,
   filter: CompanyFilter,
   me: string | null,
 ) =>
@@ -41,37 +51,42 @@ export const companyMatches = (
   isOwned(filter.owner, owner, me) &&
   (labels.length === 0
     ? fits(filter.label, NONE)
-    : labels.some((label) => fits(filter.label, label.id)));
+    : labels.some((label) => fits(filter.label, label.id))) &&
+  fieldsMatch(fields, filter.fields);
 
 export const contactMatches = (
-  { owner, doNotContact }: ContactSummary,
+  { owner, doNotContact, fields }: ContactSummary,
   filter: ContactFilter,
   me: string | null,
-) => isOwned(filter.owner, owner, me) && fits(filter.contact, doNotContact ? "never" : "allowed");
+) =>
+  isOwned(filter.owner, owner, me) &&
+  fits(filter.contact, doNotContact ? "never" : "allowed") &&
+  fieldsMatch(fields, filter.fields);
 
-/** For comparing words. Accents, capitals and quotation marks do not count, and models like to add the last. */
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replaceAll(/[\p{M}"'“”„‘’]/gu, "")
-    .toLowerCase();
-export const hasWords = (texts: Array<string | null>, words: string) => {
-  const text = plain(texts.filter((part) => part !== null).join("\n"));
-  return plain(words)
-    .split(/\s+/u)
-    .every((word) => text.includes(word));
-};
-
-/** Whether every word is somewhere in it. */
+/** Whether every word is somewhere in it, also in what `own` fields say. */
 export const companyHasWords = (
-  { name, website, domain, about, labels, mainContact }: CompanySummary,
+  { name, website, domain, about, labels, mainContact, fields }: CompanySummary,
   words: string,
+  own: Array<SalesField>,
 ) =>
   hasWords(
-    [name, website, domain, about, mainContact?.name ?? null, ...labels.map((label) => label.name)],
+    [
+      name,
+      website,
+      domain,
+      about,
+      mainContact?.name ?? null,
+      ...labels.map((label) => label.name),
+      ...fieldTexts(fields, own),
+    ],
     words,
   );
 export const contactHasWords = (
-  { name, role, company, emails, phone, link }: ContactSummary,
+  { name, role, company, emails, phone, link, fields }: ContactSummary,
   words: string,
-) => hasWords([name, role, company?.name ?? null, phone, link, ...emails], words);
+  own: Array<SalesField>,
+) =>
+  hasWords(
+    [name, role, company?.name ?? null, phone, link, ...emails, ...fieldTexts(fields, own)],
+    words,
+  );

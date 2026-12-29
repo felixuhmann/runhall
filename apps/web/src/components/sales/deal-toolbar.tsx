@@ -7,6 +7,7 @@ import { FilterChips, FilterChoices } from "@/components/filters";
 import type { FilterField } from "@/components/filters";
 import { Hint } from "@/components/issues/hint";
 import { Choose, Words } from "@/components/issues/toolbar";
+import { useFieldFilters } from "@/components/sales/field-filters";
 import { useLabelField, useOwnerField } from "@/components/sales/filter-fields";
 import { SourceIcon, StageIcon } from "@/components/sales/icons";
 import { NO_SOURCE, sourceOptions, stageOptions } from "@/components/sales/pickers";
@@ -21,11 +22,14 @@ import type { ShownDeals } from "@/hooks/use-deal-list";
 import { useShell } from "@/hooks/use-shell";
 import { dealLayout, dealOrderName, hasDealFilter, sumInWords } from "@/lib/deals";
 import type { DealLayout } from "@/lib/deals";
+import { nameById } from "@/lib/fields";
 
 const layouts: Record<DealLayout, { name: string; icon: LucideIcon }> = {
   table: { name: "Table", icon: List },
   board: { name: "Board", icon: Columns3 },
 };
+
+type Field = Exclude<keyof DealFilter, "fields">;
 
 const named = ({ value, label, icon }: { value: string; label: string; icon: ReactNode }) => ({
   value,
@@ -34,7 +38,7 @@ const named = ({ value, label, icon }: { value: string; label: string; icon: Rea
 });
 
 export function DealToolbar({
-  list: { query, address, change, deals },
+  list: { query, fields: own, order, address, change, deals },
   isFilterOpen,
   onFilterOpen,
 }: {
@@ -45,7 +49,7 @@ export function DealToolbar({
   const { currency } = useShell().workspace;
   const { stages = [], deals: all = [] } = query.data ?? {};
   const companies = [...new Map(all.map(({ company }) => [company.id, company.name]))];
-  const fields: Array<FilterField<keyof DealFilter>> = [
+  const fields: Array<FilterField<Field>> = [
     useOwnerField(),
     {
       field: "stage",
@@ -86,8 +90,11 @@ export function DealToolbar({
     },
     useLabelField(),
   ];
+  const ownFilters = useFieldFilters(own, address.fields, (filters) => {
+    change({ fields: filters });
+  });
   // Every value comes from the choices of its own field, or stands in the address already.
-  const set = (field: keyof DealFilter, values: Array<string>) => {
+  const set = (field: Field, values: Array<string>) => {
     change({ [field]: dealFilter.shape[field].parse(values) });
   };
   return (
@@ -103,16 +110,18 @@ export function DealToolbar({
         </Hint>
         <DropdownMenuContent className="w-48">
           <FilterChoices fields={fields} values={address} onChange={set} />
+          {ownFilters.choices}
         </DropdownMenuContent>
       </DropdownMenu>
+      {ownFilters.dialog}
       <Choose
         label="Order"
         icon={ArrowUpDown}
-        options={dealOrder.options}
-        names={dealOrderName}
-        value={address.order}
-        onChange={(order) => {
-          change({ order });
+        options={[...dealOrder.options, ...own.map(({ id }) => id)]}
+        names={{ ...dealOrderName, ...nameById(own) }}
+        value={typeof order === "string" ? order : order.id}
+        onChange={(next) => {
+          change({ order: next });
         }}
       />
       {deals.length > 0 ? (
@@ -150,6 +159,7 @@ export function DealToolbar({
       {hasDealFilter(address) ? (
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
           <FilterChips fields={fields} values={address} onChange={set} />
+          {ownFilters.chips}
           <Button
             variant="ghost"
             size="xs"

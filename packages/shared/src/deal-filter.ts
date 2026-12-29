@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
-import { fits, hasWords, isOwned, ownerFilter } from "./customer-filter.ts";
+import { fits, isOwned, ownerFilter } from "./customer-filter.ts";
 import { dealSource } from "./deal-contracts.ts";
 import type { DealStage, DealSummary } from "./deal-contracts.ts";
 import type { Looker } from "./issue-filter.ts";
+import type { SalesField } from "./sales-field-contracts.ts";
+import { byField, fieldFilter, fieldTexts, fieldsMatch } from "./sales-field-filter.ts";
+import { hasWords } from "./text.ts";
 
 const NONE = "none";
 
@@ -16,6 +19,7 @@ export const dealFilter = z.object({
   source: z.array(z.union([dealSource, z.literal(NONE)])),
   label: z.array(z.union([z.literal(NONE), id])),
   closes: z.array(z.enum(["overdue", "month", NONE])),
+  fields: z.array(fieldFilter),
 });
 export type DealFilter = z.infer<typeof dealFilter>;
 export const noDealFilter: DealFilter = {
@@ -25,6 +29,7 @@ export const noDealFilter: DealFilter = {
   source: [],
   label: [],
   closes: [],
+  fields: [],
 };
 export const closesName: Record<DealFilter["closes"][number], string> = {
   overdue: "Overdue",
@@ -45,7 +50,7 @@ const closes = (
     : day !== null && (when === "overdue" ? day < today : day.slice(0, 7) === today.slice(0, 7));
 
 const matches = (
-  { owner, stage, company, source, labels, closesOn }: DealSummary,
+  { owner, stage, company, source, labels, closesOn, fields }: DealSummary,
   filter: DealFilter,
   looker: Pick<Looker, "me" | "today">,
 ) =>
@@ -56,7 +61,8 @@ const matches = (
   (labels.length === 0
     ? fits(filter.label, NONE)
     : labels.some((label) => fits(filter.label, label.id))) &&
-  (filter.closes.length === 0 || filter.closes.some((when) => closes(closesOn, when, looker)));
+  (filter.closes.length === 0 || filter.closes.some((when) => closes(closesOn, when, looker))) &&
+  fieldsMatch(fields, filter.fields);
 
 /** What a deal brings in its first year. */
 const firstYear = ({ once, monthly }: DealSummary) => (once ?? 0) + 12 * (monthly ?? 0);
@@ -71,21 +77,23 @@ const ORDERS: Record<DealOrder, (one: DealSummary, other: DealSummary) => number
 };
 const alphabet = new Intl.Collator("en");
 
-/** The deals that fit all filters, in their order. */
+/** The deals that fit all filters, in their order, which can be that of a field. */
 export const dealsInOrder = (
   deals: Array<DealSummary>,
   filters: Array<DealFilter>,
-  order: DealOrder,
+  order: DealOrder | SalesField,
   looker: Pick<Looker, "me" | "today">,
-): Array<DealSummary> =>
-  deals
+): Array<DealSummary> => {
+  const compare = typeof order === "string" ? ORDERS[order] : byField(order);
+  return deals
     .filter((deal) => filters.every((filter) => matches(deal, filter, looker)))
     .toSorted(
       (one, other) =>
-        ORDERS[order](one, other) ||
+        compare(one, other) ||
         alphabet.compare(one.name, other.name) ||
         (one.id < other.id ? -1 : 1),
     );
+};
 
 export interface StageOfDeals {
   stage: DealStage;
@@ -109,10 +117,11 @@ export const sumOfDeals = (deals: Array<Pick<DealSummary, "once" | "monthly">>) 
   monthly: deals.reduce((sum, { monthly }) => sum + (monthly ?? 0), 0),
 });
 
-/** Whether every word is somewhere in it. */
+/** Whether every word is somewhere in it, also in what `own` fields say. */
 export const dealHasWords = (
-  { name, company, stage, sentBy, mainContact, labels }: DealSummary,
+  { name, company, stage, sentBy, mainContact, labels, fields }: DealSummary,
   words: string,
+  own: Array<SalesField>,
 ) =>
   hasWords(
     [
@@ -122,6 +131,7 @@ export const dealHasWords = (
       sentBy?.name ?? null,
       mainContact?.name ?? null,
       ...labels.map((label) => label.name),
+      ...fieldTexts(fields, own),
     ],
     words,
   );

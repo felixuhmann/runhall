@@ -1,7 +1,8 @@
-import { dealsByStage, dealsInOrder } from "@company/shared";
+import { dealOrder, dealsByStage, dealsInOrder } from "@company/shared";
 import type { DealStage, DealSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useFields } from "@/hooks/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { dealFiltersOf, useDealAddress } from "@/lib/deals";
 import { lookerAt } from "@/lib/issues";
@@ -28,6 +29,12 @@ export function useDealList() {
   const { me, workspace } = useShell();
   const [address, setAddress] = useDealAddress();
   const query = useDeals();
+  const { query: fieldsQuery, fields } = useFields("deal");
+  // A field can be deleted while an address still names it.
+  const order =
+    fields.find(({ id }) => id === address.order) ??
+    dealOrder.safeParse(address.order).data ??
+    "closes";
   const { data, dataUpdatedAt } = query;
   const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
   const groups = useMemo((): Array<DealGroup> => {
@@ -35,16 +42,19 @@ export function useDealList() {
       return [];
     }
     const filters = dealFiltersOf(address);
-    const deals = dealsInOrder(data.deals, filters, address.order, { me: userId, today });
+    const deals = dealsInOrder(data.deals, filters, order, { me: userId, today });
     return address.layout === "board"
       ? dealsByStage(deals, data.stages, filters).map((column) => ({
           key: column.stage.id,
           ...column,
         }))
       : [{ key: "table", stage: null, deals }];
-  }, [data, address, userId, today]);
+  }, [data, address, order, userId, today]);
   return {
     query,
+    fieldsQuery,
+    fields,
+    order,
     address,
     change: (next: Partial<typeof address>) => void setAddress(next),
     groups,

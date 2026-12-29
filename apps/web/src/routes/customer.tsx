@@ -35,6 +35,7 @@ import {
 import { WorkLinks } from "@/components/work-links";
 import { useCompanyEdit } from "@/hooks/use-customer-edit";
 import { useIssueList } from "@/hooks/use-issue-list";
+import { useFields } from "@/hooks/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import {
@@ -44,6 +45,7 @@ import {
   customersPath,
   salesPath,
 } from "@/lib/customers";
+import { fieldsInTable } from "@/lib/fields";
 import { companyQuery, contactQuery, projectsQuery, useChange } from "@/lib/queries";
 import { IssueView } from "@/routes/issues";
 
@@ -59,6 +61,7 @@ const tabs: Array<{ value: Tab; label: string }> = [
 export function CompanyScreen({ tab }: { tab: Tab }) {
   const { workspace } = useShell();
   const { companyId = "" } = useParams();
+  const { fields } = useFields("contact");
   return (
     <Shown
       missing={<MissingCustomer kind="company" id={companyId} />}
@@ -93,7 +96,7 @@ export function CompanyScreen({ tab }: { tab: Tab }) {
             add={<AddContact company={company} />}
           >
             {company.contacts.length > 0 ? (
-              <ContactTable rows={company.contacts} />
+              <ContactTable rows={company.contacts} fields={fieldsInTable(fields, null)} />
             ) : (
               <EmptyState
                 icon={Users}

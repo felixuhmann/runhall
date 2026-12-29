@@ -4,6 +4,7 @@ import { contactEvent, customersIn, ownersIn, toContactActivity } from "../domai
 import type { ContactEvent, ContactRow, ContactValues } from "../domain/customer.ts";
 import { namesOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
+import { fieldsOf } from "./sales-field-records.ts";
 import {
   customerNames,
   historyOf,
@@ -25,7 +26,7 @@ export function contactRecords(tx: Transaction, workspaceId: string) {
         SELECT coalesce(json_agg(e."address" ORDER BY e."created_at", e."address"), '[]')
         FROM "contact_email" e
         WHERE e."workspace_id" = k."workspace_id" AND e."contact_id" = k."id"
-      ) AS "emails"
+      ) AS "emails", ${fieldsOf("contact", "k")} AS "fields"
     FROM "contact" k LEFT JOIN "user" person ON person."id" = k."owner_id"
     LEFT JOIN "company" c ON c."workspace_id" = k."workspace_id" AND c."id" = k."company_id"
       AND c."trashed_at" IS NULL

@@ -15,6 +15,7 @@ import {
 } from "@company/shared";
 import type { Currency, Lookup } from "@company/shared";
 import { z } from "zod";
+import { filtersInWords, givenFilters, ownFields, ownValues, valuesLine } from "./field-tools.ts";
 import { isNone, said } from "./names.ts";
 
 /** Amounts are in the currency itself, such as 1800.5, because that is how a model reads them. */
@@ -32,6 +33,7 @@ export const aDeal = customerName.extend({
   sentBy: customerName.nullable(),
   mainContact: customerName.nullable(),
   labels: z.array(z.string()),
+  fields: ownValues,
 });
 type FoundDeal = z.infer<typeof aDeal>;
 
@@ -45,7 +47,9 @@ export const findDealsTool = {
     source: dealFilter.shape.source.optional(),
     label: z.array(z.string()).optional(),
     closes: dealFilter.shape.closes.optional(),
+    fields: givenFilters.optional(),
     order: dealOrder.optional(),
+    orderField: z.string().optional(),
   }),
   output: z.object({
     /** How many fit, also those that are not here. */
@@ -54,6 +58,8 @@ export const findDealsTool = {
     sum: z.object({ once: z.number(), monthly: z.number(), currency }),
     /** All there are, from left to right. */
     stages: z.array(z.string()),
+    /** What the team wants to know about every deal. */
+    ownFields,
     deals: z.array(aDeal),
   }),
 };
@@ -63,6 +69,7 @@ export const readDealTool = {
     from: z.int().min(0).max(PAGE_BODY_LENGTH).optional(),
   }),
   output: aDeal.extend({
+    ownFields,
     text: z.string(),
     more: z.string().optional(),
     contacts: z.array(
@@ -93,6 +100,7 @@ const filterInWords = (
     source = [],
     label = [],
     closes = [],
+    fields = [],
   }: z.infer<typeof findDealsTool.input>,
   found: Array<FoundDeal>,
 ) => [
@@ -104,6 +112,7 @@ const filterInWords = (
   ...source.map((value) => (value === "none" ? "No source" : dealSourceName[value])),
   ...said(label, { none: NO_LABEL }),
   ...closes.map((value) => (isNone(value) ? closesName[value] : `Closes: ${closesName[value]}`)),
+  ...filtersInWords(fields),
 ];
 
 export function dealLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
@@ -165,6 +174,9 @@ export function dealsInWords(output: unknown, escaped: (text: string) => string)
   }
   return [
     dealLine(deal, escaped).slice(2),
+    valuesLine(deal.fields)
+      .map((value) => escaped(value))
+      .join(" · "),
     deal.text,
     [
       ...deal.contacts.map(({ name, role }) =>
