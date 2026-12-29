@@ -102,10 +102,16 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       return null;
     },
 
-    /** Returns false when the turn is gone. */
-    answer: async (turnId: string, parts: Array<DownPart>) => {
+    /**
+     * Returns false when the turn is gone, or when another one said that the plan costs extra. The one
+     * that said so still hears what its last calls gave, and the device ends it then.
+     */
+    answer: async ({ conversationId }: Claim, turnId: string, parts: Array<DownPart>) => {
       const [turn] = await tx.$queryRaw<Array<unknown>>`
-        SELECT 1 FROM "turn" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${turnId}::uuid`;
+        SELECT 1 FROM "turn" t WHERE t."workspace_id" = ${workspaceId}::uuid AND t."id" = ${turnId}::uuid
+          AND (paid_refusal(${conversationId}::uuid) IS NULL OR EXISTS (
+            SELECT 1 FROM "turn_part" p WHERE p."workspace_id" = t."workspace_id" AND p."turn_id" = t."id"
+              AND p."direction" = 'up' AND p."content"->>'kind' = 'refused'))`;
       if (turn) {
         await tx.turnPart.createMany({
           data: parts.map(({ number, result }) => ({

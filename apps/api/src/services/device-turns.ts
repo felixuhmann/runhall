@@ -207,7 +207,7 @@ export function deviceTurns({
       number: open.told + index + 1,
       result: turnResult.parse({ callId, output }),
     }));
-    if (await whileHeld((turns) => turns.answer(open.id, parts))) {
+    if (await whileHeld((turns) => turns.answer(claim, open.id, parts))) {
       open.told += parts.length;
       for (const [callId] of results) {
         open.waiting.delete(callId);
@@ -533,8 +533,9 @@ export function deviceTurns({
         return false;
       }
       const part = { number: open.told + 1, result: { callId, ...verdict } };
-      const isTold = await actingAs(personId, () => turns.answer(open.id, [part]));
+      const isTold = await actingAs(personId, () => turns.answer(claim, open.id, [part]));
       open.told += isTold ? 1 : 0;
+      turn = isTold ? open : null;
       return isTold;
     },
 

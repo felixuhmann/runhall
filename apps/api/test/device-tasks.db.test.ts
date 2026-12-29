@@ -153,6 +153,37 @@ async function holdingUp(
   );
 }
 
+/** Two tasks at work on the device. */
+const atWork = async () => {
+  const it = await desk();
+  const { threads } = await handedOver(it, ["May", "June"]);
+  const turns = [await it.line.begin(), await it.line.begin()];
+  const [may, june] = threads.map((thread) => {
+    const turn = turns.find(({ begin }) => begin.conversationId === thread.conversationId);
+    return { ...thread, tell: turn!.say };
+  });
+  return { ...it, may: may!, june: june! };
+};
+
+const command = {
+  tool: "mac",
+  input: {
+    tool: "Bash",
+    input: { command: "touch made" },
+    platform: "macos",
+    isMasked: false,
+    isCut: false,
+  },
+};
+
+const asks = (callId: string) => ({
+  kind: "asks" as const,
+  callId,
+  sha: "a".repeat(64),
+  stamp: null,
+  folder: null,
+});
+
 /** The connection breaks, and Runhall has not heard from the computer for a minute. */
 async function loses({ deviceId, line }: Desk) {
   await line.hangUp();
@@ -649,6 +680,44 @@ describe("a plan that begins to cost extra while others work", () => {
       );
     },
   );
+
+  it("gives a task at work no result to go on with", { timeout: 60_000 }, async () => {
+    const { mira, line, may, june } = await atWork();
+    may.tell(2, paid);
+    await untilPaused(mira, may);
+    june.tell(2, stepOf("", { callId: "look", tool: "tasks", input: { action: "list" } }));
+    await untilPaused(mira, june);
+    expect(line.heard.filter(({ type }) => type === "result")).toEqual([]);
+    expect(begunOn(line)).toEqual([]);
+    await say(mira, june, null);
+    const next = [await line.begin(), await line.begin()];
+    const again = next.find(({ begin }) => begin.conversationId === june.conversationId);
+    expect(JSON.stringify(again?.begin.prompt)).toContain("look");
+  });
+
+  it("lets a task at work run no command that was allowed", { timeout: 60_000 }, async () => {
+    const { mira, workspaceId, line, may, june } = await atWork();
+    june.tell(2, stepOf("", { ...command, callId: "first" }));
+    june.tell(3, asks("first"));
+    await line.next("result");
+    june.tell(4, stepOf("I wait."));
+    await untilRun(mira, june, "complete");
+    const [card] = (await read(mira, june)).requests;
+    await mira.ask(
+      endpoints.decide,
+      { workspaceId, requestId: card!.id },
+      { decision: "allow", allowance: "once" },
+    );
+    const back = await turnOf(line, june);
+    back.say(2, stepOf("", { ...command, callId: "second" }));
+    may.tell(2, paid);
+    await untilPaused(mira, may);
+    back.say(3, asks("second"));
+    await untilPaused(mira, june);
+    expect(line.heard.filter(({ type }) => type === "result")).toEqual([]);
+    expect((await stored(workspaceId)).log.filter(({ kind }) => kind === "sent")).toEqual([]);
+    expect(begunOn(line)).toEqual([]);
+  });
 
   it(
     "begins no turn between the check and what another task says",
