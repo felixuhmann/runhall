@@ -581,7 +581,8 @@ test("what someone showed in a thread on one's own computer becomes a draft ther
   await fits(page);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("send-order-fur-buro");
-  await page.goto(workspace + "/spending");
+  await page.goto(workspace + "/settings/spending");
+  await expect(heading(page, "Spending")).toBeVisible();
   await expect(page.getByText("follows")).toHaveCount(0);
 });
 

@@ -168,7 +168,7 @@ export const commandProblems: Record<ComputerProblem, string> = {
 const draftProblems: Record<Extract<DraftProblem, string>, string> = {
   model_removed:
     "The model of this thread was removed, or its device was disconnected. Pick another one in the thread and send a message, then try again.",
-  device_away: "Your computer did not answer. Open Runhall on it, then try again.",
+  device_away: "Your computer did not answer. Turn it on or wake it, then try again.",
   model_failed: "The model did not write a draft. Try again.",
   too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
