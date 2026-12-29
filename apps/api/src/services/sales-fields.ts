@@ -127,11 +127,11 @@ export async function planFieldSettings(
         return null;
       }
       choices.check(input.id, input.to);
-      return () => fields.renameChoice(input.id, input.to);
+      return () => fields.renameChoice(input.fieldId, input.id, input.to);
     }
     case "orderChoices":
       return isMoved(byName.find(input.fieldId).choices, input.from, input.to)
-        ? () => fields.orderChoices(input.to)
+        ? () => fields.orderChoices(input.fieldId, input.to)
         : null;
     case "deleteChoice": {
       const field = all.find(({ id }) => id === input.fieldId);

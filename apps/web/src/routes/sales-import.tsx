@@ -76,7 +76,7 @@ import {
   importsQuery,
   useChange,
 } from "@/lib/queries";
-import { LEFT_OUT, countsOf, goalsOf, importAction } from "@/lib/sales-import";
+import { LEFT_OUT, countsOf, goalsOf, importAction, newFieldsInWords } from "@/lib/sales-import";
 import type { Goal } from "@/lib/sales-import";
 
 const inFull = (count: number) => count.toLocaleString("en");
@@ -688,6 +688,7 @@ function Imported({ imported }: { imported: SalesImportDetail }) {
   const { workspace } = useShell();
   const { id, kind, file, by, at, isUndone, daysLeft, changed } = imported;
   const many = manyCustomers[kind];
+  const newFields = newFieldsInWords(imported);
   return (
     <Screen
       title="Import"
@@ -710,6 +711,14 @@ function Imported({ imported }: { imported: SalesImportDetail }) {
           Import another file
         </LinkButton>
       </div>
+      {newFields.length > 0 ? (
+        <section aria-labelledby={`${id}-fields`} className="grid gap-2">
+          <h3 id={`${id}-fields`} className="text-sm font-medium">
+            New fields
+          </h3>
+          <p className="text-sm text-muted-foreground wrap-anywhere">{newFields.join(" ")}</p>
+        </section>
+      ) : null}
       {changed.length > 0 ? (
         <section aria-labelledby={`${id}-changed`} className="grid gap-2">
           <h3 id={`${id}-changed`} className="text-sm font-medium">
@@ -776,7 +785,15 @@ function UndoImport({ imported }: { imported: SalesImportDetail }) {
         onOpenChange={setIsOpen}
         icon={Undo2}
         title={`Undo the import of ${imported.file}?`}
-        body={`${gone ? `This deletes the new ${gone} for good, and what` : "What"} the import filled in elsewhere is empty again.${kept > 0 ? ` ${kept === 1 ? "The one below stays" : `The ${inFull(kept)} below stay`}, because somebody changed or used ${kept === 1 ? "it" : "them"} since.` : ""}`}
+        body={[
+          `${gone ? `This deletes the new ${gone} for good, and what` : "What"} the import filled in elsewhere is empty again.`,
+          ...newFieldsInWords(data),
+          ...(kept > 0
+            ? [
+                `${kept === 1 ? "The one below stays" : `The ${inFull(kept)} below stay`}, because somebody changed or used ${kept === 1 ? "it" : "them"} since.`,
+              ]
+            : []),
+        ].join(" ")}
         details={kept > 0 ? <Changed changed={data.changed} /> : undefined}
         isIncomplete={isFetching}
         action="Undo import"

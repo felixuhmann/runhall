@@ -83,7 +83,15 @@ async function desk() {
     jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
   return {
     workspaceId,
-    setRule: (tool: string) => setRule("on", "ask", agentId, tool),
+    setRule: (tool: string, rule: "on" | "off" = "on") => setRule(rule, "ask", agentId, tool),
+    askFirst: (tool: string) => setRule("ask", "on", agentId, tool),
+    addField: (name: string) =>
+      owner.ask(
+        endpoints.changeSalesSettings,
+        { workspaceId },
+        { change: "addField", id: randomUUID(), kind: "contact", name, type: "text", choices: [] },
+      ),
+    fields: () => owner.ask(endpoints.salesFields, { workspaceId }, null),
     start,
     run,
     addCompany,
@@ -129,6 +137,7 @@ describe.concurrent("an agent that imports a file", () => {
           value:
             "Name → Name\nE-Mail → Email\nCompany → Company\nPosition → Role\nBadge → a new field, number",
         },
+        { name: "New fields of contacts", value: "Badge: Number" },
         { name: "One company", value: "Kestrel and Kestrel Health (kestrel.example)" },
         { name: "Undo", value: "Anyone can undo it for 30 days." },
       ],
@@ -145,6 +154,13 @@ describe.concurrent("an agent that imports a file", () => {
     const back = await start([], [undoing(done!.id)]);
     const question = await onlyCard(back);
     expect(question.title).toBe("Undo the import of “Trade fair.csv”");
+    await expect(contentOf(question.id)).resolves.toEqual({
+      kind: "fields",
+      fields: [
+        { name: "Goes", value: "2 contacts, 1 company and what others got from this file" },
+        { name: "New fields that go", value: "Badge" },
+      ],
+    });
     await allow(jay, back, question);
     await untilSaid(back, "Undid the import");
     await expect(names()).resolves.toEqual({ companies: [], contacts: [] });
@@ -176,6 +192,75 @@ describe.concurrent("an agent that imports a file", () => {
     await expect(
       owner.ask(endpoints.contact, { workspaceId, contactId }, null),
     ).resolves.toMatchObject({ name: "Ren", role: "Buyer" });
+  });
+
+  it("asks for new fields by the rule for the settings of Sales", async () => {
+    const { start, run, setRule, names, fields, contentOf } = await desk();
+    await setRule("import_customers");
+    const columns = [
+      { column: "Badge", newField: "choice" },
+      { column: "Position", newField: "text" },
+    ];
+    const target = await start(ROWS, [importing("import", { columns })]);
+    const card = await onlyCard(target);
+    const made = {
+      name: "New fields of contacts",
+      value: "Position: Text\nBadge: Choice · 12 · 14",
+    };
+    await expect(contentOf(card.id)).resolves.toMatchObject({
+      fields: expect.arrayContaining([made]),
+    });
+    await expect(fields()).resolves.toEqual([]);
+
+    // The card was allowed too late, and the next call hears why at once.
+    await setRule("change_sales_settings", "off");
+    await allow(jay, target, card);
+    const refusal =
+      "“Change the settings of Sales” is switched off for you, so you cannot add fields. Leave out the columns with newField, or ask the owner or an admin to add these fields first. Nothing was changed.";
+    await untilRun(owner, target, "complete");
+    expect(JSON.stringify((await read(owner, target)).events)).toContain(refusal);
+    await expect(run(ROWS, [importing("import", { columns })])).resolves.toEqual([refusal]);
+    await expect(names()).resolves.toEqual({ companies: [], contacts: [] });
+    await expect(fields()).resolves.toEqual([]);
+
+    // Looking makes none, and neither does an import without them.
+    const [seen, done] = await run(ROWS, [importing("look", { columns }), importing("import")]);
+    expect(seen).toContain("Looked at Trade fair.csv");
+    expect(done).toContain("Imported Trade fair.csv");
+  });
+
+  it("imports new fields at once when both rules are on, and says which stay", async () => {
+    const { start, run, setRule, askFirst, addField, fields, contentOf, workspaceId } =
+      await desk();
+    await setRule("import_customers");
+    await setRule("change_sales_settings");
+    const columns = [
+      { column: "Badge", newField: "number" },
+      { column: "Position", newField: "text" },
+    ];
+    const [done] = await run(ROWS, [importing("import", { columns })]);
+    expect(done).toContain("Imported Trade fair.csv");
+    const [, badge] = await fields();
+    await addField("Seat");
+    await owner.ask(
+      endpoints.changeSalesSettings,
+      { workspaceId },
+      { change: "renameField", id: badge!.id, from: "Badge", to: "Ticket" },
+    );
+    await askFirst("import_customers");
+    const [last] = await jay.ask(endpoints.salesImports, { workspaceId }, null);
+    const target = await start([], [undoing(last!.id)]);
+    const card = await onlyCard(target);
+    await expect(contentOf(card.id)).resolves.toMatchObject({
+      fields: [
+        { name: "Goes" },
+        { name: "New fields that go", value: "Position" },
+        { name: "New fields that stay, changed or in use", value: "Ticket" },
+      ],
+    });
+    await allow(jay, target, card);
+    await untilSaid(target, "New fields that are still there: Ticket.");
+    expect((await fields()).map(({ name }) => name)).toEqual(["Ticket", "Seat"]);
   });
 
   it("says why it cannot, and changes nothing", async () => {

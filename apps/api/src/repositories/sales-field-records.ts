@@ -31,11 +31,9 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
       FROM "sales_field_choice"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "field_id" = ${fieldId}::uuid`;
   };
-  const order = async (table: "sales_field" | "sales_field_choice", ids: Array<string>) => {
-    await tx.$executeRaw`
-      UPDATE ${Prisma.raw(`"${table}"`)} t SET "position" = o."position"
-      FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS o ("id", "position")
-      WHERE t."workspace_id" = ${workspaceId}::uuid AND t."id" = o."id"`;
+  /** Undoing the import that made this field leaves it from now on. */
+  const markChanged = async (id: string) => {
+    await tx.salesField.updateMany({ where: { workspaceId, id }, data: { isChanged: true } });
   };
   /** The values of this field, or only those with this choice, on what is not in Trash. */
   const usesOf = ({ id, kind }: FieldRow, choice: ChoiceRow | null) => Prisma.sql`
@@ -69,16 +67,37 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
       }
     },
     rename: async (id: string, name: string) => {
-      await tx.salesField.updateMany({ where: { workspaceId, id }, data: { name } });
+      await tx.salesField.updateMany({
+        where: { workspaceId, id },
+        data: { name, isChanged: true },
+      });
     },
-    order: (ids: Array<string>) => order("sales_field", ids),
+    order: async (ids: Array<string>) => {
+      await tx.$executeRaw`
+        UPDATE "sales_field" f SET "position" = o."place", "is_changed" = f."is_changed" OR o."place" <> w."place"
+        FROM (
+          SELECT "id", row_number() OVER (ORDER BY "position", "id") AS "place" FROM "sales_field"
+          WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])
+        ) w JOIN unnest(${ids}::uuid[]) WITH ORDINALITY AS o ("id", "place") ON o."id" = w."id"
+        WHERE f."workspace_id" = ${workspaceId}::uuid AND f."id" = o."id"`;
+    },
 
     /** After the others of its field. */
-    addChoice,
-    renameChoice: async (id: string, name: string) => {
-      await tx.salesFieldChoice.updateMany({ where: { workspaceId, id }, data: { name } });
+    addChoice: async (fieldId: string, choice: ChoiceRow) => {
+      await addChoice(fieldId, choice);
+      await markChanged(fieldId);
     },
-    orderChoices: (ids: Array<string>) => order("sales_field_choice", ids),
+    renameChoice: async (fieldId: string, id: string, name: string) => {
+      await tx.salesFieldChoice.updateMany({ where: { workspaceId, id }, data: { name } });
+      await markChanged(fieldId);
+    },
+    orderChoices: async (fieldId: string, ids: Array<string>) => {
+      await tx.$executeRaw`
+        UPDATE "sales_field_choice" c SET "position" = o."position"
+        FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS o ("id", "position")
+        WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = o."id"`;
+      await markChanged(fieldId);
+    },
 
     /** How many use it that are not in Trash. */
     useCount: async (field: FieldRow, choice: ChoiceRow | null) => {
@@ -97,9 +116,12 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
           'field', ${JSON.stringify({ id, name, type })}::jsonb,
           'from', ${valueWith(Prisma.sql`c."name"`)}, 'to', NULL
         ) ${usesOf(field, choice)}`;
-      await (choice
-        ? tx.salesFieldChoice.deleteMany({ where: { workspaceId, id: choice.id } })
-        : tx.salesField.deleteMany({ where: { workspaceId, id } }));
+      if (choice) {
+        await tx.salesFieldChoice.deleteMany({ where: { workspaceId, id: choice.id } });
+        await markChanged(id);
+      } else {
+        await tx.salesField.deleteMany({ where: { workspaceId, id } });
+      }
     },
 
     /** Null takes the value away. */

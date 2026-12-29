@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { endpoints, todayIn } from "@company/shared";
-import type { ImportInput, SalesImportDetail, SalesKind } from "@company/shared";
+import type {
+  ChangeFieldSettings,
+  ImportInput,
+  SalesImportDetail,
+  SalesKind,
+} from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { DAY, found, join, outcome, person, problem, unrestricted } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -155,6 +160,7 @@ describe("a file with contacts", () => {
       isUndone: false,
       daysLeft: 30,
       changed: [],
+      fields: [{ name: "Status", stays: false }],
     });
     const contacts = await listContacts(workspaceId);
     expect(contacts).toHaveLength(204);
@@ -191,7 +197,10 @@ describe("a file with contacts", () => {
     await expect(everything(workspaceId)).resolves.toEqual(before);
     await expect(undo(workspaceId, done.id)).resolves.toEqual(undone);
     await expect(ana.ask(endpoints.salesImports, { workspaceId }, null)).resolves.toEqual(
-      [again.done, done].map(({ changed: _, ...it }) => ({ ...it, isUndone: true })),
+      [again.done, done].map(({ changed: _, fields: _fields, ...it }) => ({
+        ...it,
+        isUndone: true,
+      })),
     );
   });
 
@@ -379,7 +388,13 @@ describe("a file with deals", () => {
       { name: "Website", company: { name: "Harbor" }, stage: { name: "Lead" } },
     ]);
     const again = await bringIn(workspaceId, "deal", csv(deals));
-    expect(again.seen).toMatchObject({ newCount: 0, knownCount: 2, filledCount: 0 });
+    // Nobody says this time what “won” means, so that row is nothing for the open deal.
+    expect(again.seen).toMatchObject({
+      newCount: 0,
+      knownCount: 1,
+      filledCount: 0,
+      leftOut: [{ reason: "no_stage", count: 1, rows: [3] }],
+    });
     await undo(workspaceId, done.id);
     await expect(everything(workspaceId)).resolves.toEqual(before);
   });
@@ -405,6 +420,166 @@ describe("a file with deals", () => {
     });
     await undo(workspaceId, done.id);
     await expect(everything(workspaceId)).resolves.toEqual(before);
+  });
+});
+
+/** A file whose two last columns become fields, of a company that is here and of a new one. */
+async function withFields() {
+  const workspaceId = await team();
+  const { id: knownId } = await ana.ask(
+    endpoints.createCompany,
+    { workspaceId },
+    {
+      id: randomUUID(),
+      name: "Harbor",
+      website: null,
+      about: null,
+      relationship: "prospect",
+      ownerId: null,
+      labelIds: [],
+    },
+  );
+  const { done } = await bringIn(
+    workspaceId,
+    "company",
+    csv([
+      ["Name", "Size", "Status"],
+      ["Harbor", "12", "warm"],
+      ["Kestrel", "14", "cold"],
+    ]),
+    { columns: ["name", "new:number", "new:choice"] },
+  );
+  const target = { workspaceId, importId: done.id };
+  const [size, status] = await ana.ask(endpoints.salesFields, { workspaceId }, null);
+  return {
+    workspaceId,
+    knownId,
+    size: size!,
+    status: status!,
+    settings: (input: ChangeFieldSettings) =>
+      ana.ask(endpoints.changeSalesSettings, { workspaceId }, input),
+    fields: async () => (await ana.ask(endpoints.salesImport, target, null)).fields,
+    undo: () => undo(workspaceId, done.id),
+    left: async () =>
+      (await ana.ask(endpoints.salesFields, { workspaceId }, null)).map(({ name }) => name),
+  };
+}
+type Made = Awaited<ReturnType<typeof withFields>>;
+
+describe("the new fields of an import", () => {
+  it("go when it is undone and nobody touched them", async () => {
+    const { size, status, fields, undo: takeBack, left } = await withFields();
+    await expect(fields()).resolves.toEqual([
+      { id: size.id, name: "Size", stays: false },
+      { id: status.id, name: "Status", stays: false },
+    ]);
+    await expect(takeBack()).resolves.toMatchObject({ changed: [], fields: [] });
+    await expect(left()).resolves.toEqual([]);
+  });
+
+  it.each<[string, Array<string>, (made: Made) => ChangeFieldSettings]>([
+    [
+      "has another name",
+      ["Seats"],
+      ({ size }) => ({ change: "renameField", id: size.id, from: "Size", to: "Seats" }),
+    ],
+    [
+      "has one more choice",
+      ["Status"],
+      ({ status }) => ({
+        change: "addChoice",
+        fieldId: status.id,
+        id: randomUUID(),
+        name: "hot",
+      }),
+    ],
+    [
+      "has a choice with another name",
+      ["Status"],
+      ({ status: { id: fieldId, choices } }) => ({
+        change: "renameChoice",
+        fieldId,
+        id: choices[0]!.id,
+        from: "warm",
+        to: "Hot",
+      }),
+    ],
+    [
+      "has its choices in another order",
+      ["Status"],
+      ({ status: { id: fieldId, choices } }) => {
+        const from = choices.map(({ id }) => id);
+        return { change: "orderChoices", fieldId, from, to: from.toReversed() };
+      },
+    ],
+    [
+      "has one choice less",
+      // Kestrel lost its value by that, so it was changed since and keeps its size.
+      ["Size", "Status"],
+      ({ status: { id: fieldId, choices } }) => ({
+        change: "deleteChoice",
+        fieldId,
+        id: choices[1]!.id,
+      }),
+    ],
+  ])("stay when one %s", async (_, staying, change) => {
+    const made = await withFields();
+    await made.settings(change(made));
+    const stay = staying.map((name) => ({ name, stays: true }));
+    expect((await made.fields()).filter(({ stays }) => stays)).toMatchObject(stay);
+    expect((await made.undo()).fields).toMatchObject(stay);
+    await expect(made.left()).resolves.toEqual(staying);
+  });
+
+  it("stay when somebody ordered them, and those that did not move go", async () => {
+    const {
+      workspaceId,
+      size,
+      status,
+      settings,
+      fields,
+      left,
+      undo: takeBack,
+    } = await withFields();
+    await settings({
+      change: "addField",
+      id: randomUUID(),
+      kind: "company",
+      name: "Region",
+      type: "text",
+      choices: [],
+    });
+    const from = (await ana.ask(endpoints.salesFields, { workspaceId }, null)).map(({ id }) => id);
+    const to = [size.id, from[2]!, status.id];
+    await settings({ change: "orderFields", kind: "company", from, to });
+    await expect(fields()).resolves.toMatchObject([
+      { name: "Size", stays: false },
+      { name: "Status", stays: true },
+    ]);
+    await takeBack();
+    await expect(left()).resolves.toEqual(["Region", "Status"]);
+  });
+
+  it("stay when something still has a value, also in Trash", async () => {
+    const { workspaceId, knownId, size, fields, left, undo: takeBack } = await withFields();
+    const target = { workspaceId, companyId: knownId };
+    await ana.ask(endpoints.changeCompany, target, {
+      property: "field",
+      fieldId: size.id,
+      from: 12,
+      to: 13,
+    });
+    // The value that the file gave it for Status stays with it too.
+    await ana.ask(endpoints.trashCompany, target, null);
+    await expect(fields()).resolves.toMatchObject([
+      { name: "Size", stays: true },
+      { name: "Status", stays: true },
+    ]);
+    await takeBack();
+    await expect(left()).resolves.toEqual(["Size", "Status"]);
+    await ana.ask(endpoints.restoreCompany, target, null);
+    const { fields: values } = await ana.ask(endpoints.company, target, null);
+    expect(values).toMatchObject({ [size.id]: 13 });
   });
 });
 
@@ -476,12 +651,24 @@ describe("who and what", () => {
     await expect(
       outcome(other.call(endpoints.undoImport, { ...target, workspaceId: elsewhere }, null)),
     ).resolves.toEqual(missing);
-    await unrestricted((tx) =>
-      tx.salesImport.updateMany({
-        where: { id: done.id },
-        data: { createdAt: new Date(Date.now() - 30 * DAY) },
-      }),
-    );
+    // Its events are as old as it is. Every later one would count as a change since.
+    const changed = await unrestricted(async (tx) => {
+      const back = `${30 * DAY} milliseconds`;
+      await tx.$executeRaw`
+        UPDATE "sales_import" SET "created_at" = "created_at" - ${back}::interval WHERE "id" = ${done.id}::uuid`;
+      await tx.$executeRaw`
+        UPDATE "work_event" SET "created_at" = "created_at" - ${back}::interval WHERE "workspace_id" = ${workspaceId}::uuid`;
+      const [contact] = await tx.contact.findMany({ where: { workspaceId } });
+      await tx.workEvent.create({
+        data: { workspaceId, contactId: contact!.id, actorId: ana.id, kind: "role", detail: {} },
+      });
+      await tx.$executeRaw`SELECT set_config('app.workspace_id', ${workspaceId}, true)`;
+      const rows = await tx.$queryRaw<Array<object>>`
+        SELECT * FROM changed_since_import(${done.id}::uuid)`;
+      await tx.workEvent.deleteMany({ where: { workspaceId, kind: "role" } });
+      return rows;
+    });
+    expect(changed).toEqual([]);
     await expect(outcome(ana.call(endpoints.undoImport, target, null))).resolves.toEqual(missing);
     await expect(ana.ask(endpoints.salesImports, { workspaceId }, null)).resolves.toEqual([]);
     await expect(listContacts(workspaceId)).resolves.toHaveLength(1);

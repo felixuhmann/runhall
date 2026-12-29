@@ -64,14 +64,16 @@ export async function ruleFor(
   }
   await records.toolRules.lockShared(agentId);
   const saved = await records.toolRules.of(agentId);
-  const rule = ruleOf(
-    saved,
-    tool,
-    await placeOf(records, reader, job.conversationId),
-    connected && defaultRule(connected.readOnly),
-  );
+  const place = await placeOf(records, reader, job.conversationId);
+  const own = ruleOf(saved, tool, place, connected && defaultRule(connected.readOnly));
+  const also = write?.kind === "write" ? write.also : undefined;
+  const other = also ? ruleOf(saved, also.tool, place) : "on";
+  if (own === "off" || other === "off") {
+    return { rule: "off", refusal: own === "off" || !also ? SWITCHED_OFF : also.refusal } as const;
+  }
   const isOnlyMe = "agentId" in reader && reader.privateTo !== null;
-  return rule === "on" && isOnlyMe && asksEachTime.has(tool) ? "ask" : rule;
+  const asks = own === "ask" || other === "ask" || (isOnlyMe && asksEachTime.has(tool));
+  return { rule: asks ? "ask" : "on" } as const;
 }
 
 interface Settled {
@@ -96,9 +98,9 @@ async function settle(
   if (!write) {
     return told(unavailable);
   }
-  const rule = await ruleFor(context, tool, write, connected);
+  const { rule, refusal } = await ruleFor(context, tool, write, connected);
   if (rule === "off") {
-    return told(SWITCHED_OFF);
+    return told(refusal);
   }
   if (!write.card) {
     return write.kind === "outside" ? write : told(await write.run(context));
@@ -191,8 +193,9 @@ async function runDue(
   due: Due,
   write: Write | Outside | null,
 ): Promise<Answer | Outside> {
-  if ((await ruleFor(call, due.tool, write)) === "off") {
-    return refuse(SWITCHED_OFF);
+  const { rule, refusal } = await ruleFor(call, due.tool, write);
+  if (rule === "off") {
+    return refuse(refusal);
   }
   if (!write?.card || (write.kind === "write" && !write.run)) {
     return refuse(unavailable);

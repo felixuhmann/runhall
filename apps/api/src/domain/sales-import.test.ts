@@ -282,6 +282,24 @@ it("puts deals into companies and stages, and finds the same ones again", () => 
   expect(again.subjects.map(said)[0]).not.toHaveProperty("once");
 });
 
+it("leaves out a row whose stage is none of ours, also when the deal is known", () => {
+  const rows = [
+    ["Deal Name", "Associated Company", "Deal Stage", "Amount"],
+    ["Portal", "Kestrel Health", "Closed won", "500"],
+    ["Portal", "Kestrel Health", "", "900"],
+  ];
+  const there = {
+    companies: [KESTREL],
+    deals: [known("portal", "Portal", { companyId: "kestrel" })],
+  };
+  const { preview, subjects } = plan("deal", rows, there);
+  expect(preview).toMatchObject({ knownCount: 1, filledCount: 1, newCount: 0 });
+  expect(preview.leftOut).toEqual([{ reason: "no_stage", count: 1, rows: [2] }]);
+  expect(subjects.map(said)).toMatchObject([{ id: "portal", once: 90_000 }]);
+  const mapped = plan("deal", rows, there, { stages: { "closed won": LEAD.id } });
+  expect(mapped.subjects.map(said)[0]).toMatchObject({ id: "portal", once: 50_000 });
+});
+
 it("makes a new field with the choices of the column", () => {
   const rows = [
     ["Name", "Status"],

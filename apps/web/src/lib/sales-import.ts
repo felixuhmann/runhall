@@ -6,8 +6,16 @@ import {
   leftOutText,
   newFieldTarget,
 } from "@company/shared";
-import type { ImportPreview, Role, SalesField, SalesImport, SalesKind } from "@company/shared";
+import type {
+  ImportPreview,
+  Role,
+  SalesField,
+  SalesImport,
+  SalesImportDetail,
+  SalesKind,
+} from "@company/shared";
 import { countRecords } from "./customers.ts";
+import { formatNames } from "./messages.ts";
 
 type Column = ImportPreview["columns"][number];
 export interface Goal {
@@ -97,5 +105,28 @@ export function countsOf(
           )
           .join(" · ") ?? "",
     },
+  ];
+}
+
+const namesOf = (fields: Array<{ name: string }>) =>
+  `${fields.length === 1 ? "field" : "fields"} ${formatNames(fields.map(({ name }) => `“${name}”`))}`;
+/** What undoing does with the new fields, one sentence for those that go and one for the others. */
+export function newFieldsInWords({
+  fields,
+  isUndone,
+}: Pick<SalesImportDetail, "fields" | "isUndone">): Array<string> {
+  const [going, staying] = [
+    fields.filter(({ stays }) => !stays),
+    fields.filter(({ stays }) => stays),
+  ];
+  const one = staying.length === 1;
+  const stay = isUndone ? "stayed" : one ? "stays" : "stay";
+  return [
+    ...(going.length > 0 ? [`Undoing deletes the new ${namesOf(going)}.`] : []),
+    ...(staying.length > 0
+      ? [
+          `The new ${namesOf(staying)} ${stay}, because somebody changed ${one ? "it" : "them"} or something still has a value there.`,
+        ]
+      : []),
   ];
 }
