@@ -76,7 +76,7 @@ describe.concurrent("search", () => {
     const workspaceId = await found(ana);
     const add = async (name: string, summary: string | null) => {
       const projectId = randomUUID();
-      const days = { startOn: null, targetOn: null };
+      const days = { startOn: null, targetOn: null, companyId: null };
       await ana.ask(
         endpoints.createProject,
         { workspaceId },

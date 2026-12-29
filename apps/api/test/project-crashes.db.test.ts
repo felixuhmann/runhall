@@ -35,7 +35,7 @@ it(
       },
     );
     const projectId = randomUUID();
-    const values = { summary: null, leadId: null, startOn: null, targetOn: null };
+    const values = { summary: null, leadId: null, startOn: null, targetOn: null, companyId: null };
     await owner.ask(
       endpoints.createProject,
       { workspaceId },

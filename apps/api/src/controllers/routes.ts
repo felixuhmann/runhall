@@ -560,7 +560,7 @@ export function registerRoutes(
     createProject(runtime, actor, { ...params, kind: "project" }, input),
   );
   signedIn(endpoints.createObjective, (actor, { input, params }) =>
-    createProject(runtime, actor, { ...params, kind: "objective" }, input),
+    createProject(runtime, actor, { ...params, kind: "objective" }, { ...input, companyId: null }),
   );
   signedIn(endpoints.project, (actor, { params }) => readProject(runtime, actor, aProject(params)));
   signedIn(endpoints.objective, (actor, { params }) =>

@@ -37,11 +37,13 @@ import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import {
   hasFilter,
+  isWithin,
   issuesPath,
   moveIssue,
   startIn,
   titleOf,
   viewName,
+  whyGiven,
   withoutFilters,
 } from "@/lib/issues";
 import type { Within } from "@/lib/issues";
@@ -57,7 +59,10 @@ export function IssuesScreen() {
 
 const nothing: Array<ArrangedGroup> = [];
 
-/** The issues of a view. `frame` stands around those of a project instead. */
+/** So many columns of a board fill a wide screen. Those after them draw their cards as they come near. */
+const NEAR = 8;
+
+/** The issues of a view. `frame` stands around those of a project or a company instead. */
 export function IssueView({
   list,
   frame,
@@ -77,6 +82,7 @@ export function IssueView({
     agents,
     labels,
     projects,
+    companies,
     names,
     ties,
     pathOf,
@@ -97,7 +103,8 @@ export function IssueView({
   }
 
   const isBoard = address.layout === "board";
-  const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100);
+  const far = new Set(isBoard ? groups.slice(NEAR).map(({ key }) => key) : []);
+  const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100, far);
   const { main, focused, move } = useFocusedIssue(groups, (group, index, above) => {
     if (isBoard) {
       shown.reveal(group.key, index);
@@ -122,6 +129,12 @@ export function IssueView({
       key !== "none" &&
       !members.some(({ userId }) => userId === key));
   const place = (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => {
+    const why =
+      address.group === "customer" && from !== to.key ? whyGiven(issue, projects, names) : null;
+    if (why) {
+      toast.info(why);
+      return;
+    }
     const input = moveIssue(address, issue, from, to, index);
     if (input) {
       void change([issue], [{ issue, input }]);
@@ -272,8 +285,9 @@ export function IssueView({
                 agents={agents}
                 labels={labels}
                 projects={projects}
+                companies={companies}
               >
-                {address.fromProject ? null : (
+                {isWithin(address) ? null : (
                   <ViewActions
                     // An error goes with the changes it was about.
                     key={String(address.edit === null)}
@@ -368,6 +382,7 @@ export function IssueView({
           members={members}
           labels={labels}
           projects={projects}
+          names={names}
           onClose={() => {
             setAsking(null);
           }}

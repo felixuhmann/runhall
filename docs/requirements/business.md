@@ -99,7 +99,7 @@ As a teammate, I want Sales to have a table of companies with a separate contact
 
 1. Company rows show relationship, main contact, owner, labels and last contact. I can filter by relationship, owner and label, see only my companies or add a company.
 2. Contact rows show name, company, role, email, owner and whether nobody may write to them. Two contacts at Northstar can be opened independently.
-3. A record links to related people and deals. Activity is available inside a record and stays out of the default table.
+3. A record links to related people, deals, projects and open issues. Activity is available inside a record and stays out of the default table.
 4. Two contacts with addresses at northstar.example share one company. Adding the address or the domain again opens the record that is there, also from Trash, where I can restore it. An address at a mail provider makes no company.
 5. A company takes its contacts to Trash and brings the same ones back within 30 days. A contact who asks for it is deleted at once, also from history.
 6. An agent can do all of this except deleting a contact at once. Moving anything to Trash asks first until an editor chooses otherwise.

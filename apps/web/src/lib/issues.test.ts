@@ -21,6 +21,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   afterUpdate,
   arrangementOf,
+  assignmentTo,
   changeOf,
   describeActivity,
   describeLeaving,
@@ -40,6 +41,7 @@ import {
   sinceOf,
   startIn,
   titleOf,
+  whyGiven,
   withoutFilters,
 } from "./issues.ts";
 import type { IssueAddress } from "./issues.ts";
@@ -57,6 +59,7 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   pointsTo: [],
   labelIds: [],
   assignment: null,
+  companyId: null,
   position: null,
   ...rest,
 });
@@ -71,7 +74,7 @@ const to = (key: string, issues: Array<IssueSummary> = []): ArrangedGroup => ({
   name: null,
   issues,
 });
-const looker = { me: "mira", today: "2027-01-05" };
+const looker = { me: "mira", today: "2027-01-05", projects: new Map() };
 const opened = (path: string) => readAddress(new URL(path, "http://runhall.test"));
 const answer = (rest: Partial<IssueList>): IssueList => ({
   cursor: "20",
@@ -82,6 +85,7 @@ const answer = (rest: Partial<IssueList>): IssueList => ({
   labels: [],
   agents: [],
   projects: [],
+  companies: [],
   views: [],
   ...rest,
 });
@@ -93,10 +97,19 @@ describe("the list", () => {
       name: "App",
       status: "backlog" as const,
       leadId: null,
+      companyId: null,
       milestones: [],
     };
     const known = answer({ all: true, issues: [issue(1)], projects: [app] });
     expect(mergeIssues(known, answer({})).projects).toEqual([]);
+  });
+
+  it("replaces all companies, also with none", () => {
+    const northstar = { id: "northstar", name: "Northstar" };
+    const known = answer({ all: true, issues: [issue(1)], companies: [northstar] });
+    const renamed = { ...northstar, name: "Northstar GmbH" };
+    expect(mergeIssues(known, answer({ companies: [renamed] })).companies).toEqual([renamed]);
+    expect(mergeIssues(known, answer({})).companies).toEqual([]);
   });
 
   it("replaces all views, also with none", () => {
@@ -195,6 +208,7 @@ describe("a view", () => {
       assigneeId: null,
       labelIds: [],
       assignment: null,
+      companyId: null,
       parent: null,
     };
     expect(start("all")).toEqual(plain);
@@ -213,6 +227,21 @@ describe("a view", () => {
     expect(within("project", "app")).toMatchObject({
       assignment: { projectId: "app", milestoneId: null },
     });
+    expect(within("customer", "northstar")).toMatchObject({ companyId: "northstar" });
+    expect(within("customer", "none")).toMatchObject({ companyId: null });
+  });
+
+  it("gives an issue the customer it is added for, also in a project", () => {
+    const northstar = { customer: ["northstar"] };
+    const both = {
+      assignment: { projectId: "app", milestoneId: null },
+      companyId: "northstar",
+    };
+    expect(start("all", northstar)).toMatchObject({ assignment: null, companyId: "northstar" });
+    expect(start("all", { ...northstar, project: ["app"] })).toMatchObject(both);
+    expect(within("project", "app", northstar)).toMatchObject(both);
+    expect(within("customer", "northstar", { project: ["app"] })).toMatchObject(both);
+    expect(within("customer", "halden", northstar)).toMatchObject({ companyId: "halden" });
   });
 
   it("gives an issue only what all filters leave no choice about", () => {
@@ -228,6 +257,7 @@ describe("a view", () => {
       assigneeId: null,
       labelIds: ["bug"],
       assignment: { projectId: "app", milestoneId: null },
+      companyId: null,
       parent: null,
     });
     // Several values are a choice, and so are values that exclude each other.
@@ -251,6 +281,7 @@ describe("a view", () => {
     expect(start("all", { label: ["none"], project: ["none"] })).toMatchObject({
       labelIds: [],
       assignment: null,
+      companyId: null,
     });
     // The group wins, except that an issue can have both labels.
     const bugs = { priority: ["high" as const], label: ["bug"] };
@@ -274,6 +305,7 @@ describe("a view", () => {
       name: "App",
       status,
       leadId: "mira",
+      companyId: null,
       milestones: [],
     }));
     expect(describeLeaving("Mira is", answer({ projects }), [], "mira")).toBe(
@@ -331,6 +363,10 @@ it("says what a property was, if it was anything", () => {
     { id: "app", name: "App" },
     { id: "web", name: "Web" },
   ];
+  const [northstar, halden] = [
+    { id: "northstar", name: "Northstar" },
+    { id: "halden", name: "Halden Studio" },
+  ];
   const beta = { project: app, milestone: { id: "beta", name: "Beta" } };
   const now = new Date().getFullYear();
   const lines = [
@@ -381,6 +417,9 @@ it("says what a property was, if it was anything", () => {
       to: beta,
     },
     { ...line("Mira"), kind: "project" as const, from: beta, to: null },
+    { ...line("Mira"), kind: "customer" as const, from: null, to: northstar },
+    { ...line("Mira"), kind: "customer" as const, from: northstar, to: halden },
+    { ...line("Mira"), kind: "customer" as const, from: halden, to: null },
   ];
   expect(lines.map((each) => describeActivity(each, "FOR"))).toEqual([
     "Mira moved it from To do to Done",
@@ -404,6 +443,9 @@ it("says what a property was, if it was anything", () => {
     "Mira took it out of the milestone Beta",
     "Mira moved it from the project Web to App, milestone Beta",
     "Mira took it out of the project App",
+    "Mira set the customer to Northstar",
+    "Mira changed the customer from Northstar to Halden Studio",
+    "Mira removed the customer Halden Studio",
   ]);
 });
 
@@ -499,6 +541,13 @@ describe("a change that is refused", () => {
         "FOR",
       ),
     ).toBe("That project or milestone is no longer there. Your change was not saved.");
+    const customer = { property: "customer", from: null, to: "northstar" } as const;
+    expect(describeRefusal(refusal("invalid"), customer, [], "FOR")).toBe(
+      "This company is no longer there. Your change was not saved.",
+    );
+    expect(describeRefusal(refusal("customer_of_project"), customer, [], "FOR")).toBe(
+      "Its project belongs to a customer, and so do all its issues. Your change was not saved.",
+    );
   });
 
   it("names what a relation or a parent met", () => {
@@ -562,17 +611,19 @@ describe("the address of a list", () => {
       agent: [uuid],
       label: [uuid, "none"],
       project: ["none", uuid],
+      customer: [uuid],
       due: ["overdue"],
       group: "assignee",
       order: "manual",
       layout: "board",
       fromProject: null,
+      fromCompany: null,
       saved: null,
       edit: null,
     };
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(
-      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&agent=${uuid}&label=${uuid},none&project=none,${uuid}&due=overdue&group=assignee&order=manual&layout=board`,
+      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&agent=${uuid}&label=${uuid},none&project=none,${uuid}&customer=${uuid}&due=overdue&group=assignee&order=manual&layout=board`,
     );
     expect(opened(path)).toEqual(shown);
   });
@@ -605,6 +656,20 @@ describe("the address of a list", () => {
     });
     expect(hasFilter({ ...shown, ...noFilter })).toBe(false);
     expect(opened("/x?fromProject=app").fromProject).toBeNull();
+  });
+
+  it("stays with the company whose issues are open, whatever else is filtered", () => {
+    const shown = opened(`/x?fromCompany=${uuid}&priority=high`);
+    expect(arrangementOf(shown).filters).toEqual([
+      { ...noFilter, customer: [uuid] },
+      { ...noFilter, priority: ["high"] },
+    ]);
+    expect(issuesPath("w1", shown)).toBe(`/w/w1/sales/companies/${uuid}/issues?priority=high`);
+    const path = issuePath("w1", 3, shown);
+    expect(path).toBe(`/w/w1/issues/3?priority=high&fromCompany=${uuid}`);
+    expect(opened(path)).toEqual(shown);
+    expect(startIn(shown, "mira")).toMatchObject({ assignment: null, companyId: uuid });
+    expect(hasFilter({ ...shown, ...noFilter })).toBe(false);
   });
 
   it("knows whether someone filters", () => {
@@ -715,6 +780,15 @@ describe("a saved view", () => {
   });
 });
 
+const choice = (id: string, companyId: string | null) => ({
+  id,
+  name: id,
+  status: "backlog" as const,
+  leadId: null,
+  companyId,
+  milestones: [],
+});
+
 describe("moving an issue", () => {
   const labelled = issue(3, { assignee: mira, labelIds: ["bug", "idea"] });
   const move = (group: IssueGroup, from: string, key: string) =>
@@ -753,6 +827,27 @@ describe("moving an issue", () => {
     });
     expect(place("app", "none")).toMatchObject({ from: assignment, to: null });
     expect(place("app", "app")).toBeNull();
+    expect(move("customer", "none", "northstar")).toEqual({
+      property: "customer",
+      from: null,
+      to: "northstar",
+    });
+    expect(move("customer", "northstar", "none")).toMatchObject({ from: "northstar", to: null });
+  });
+
+  it("says whose the project is, where nobody can choose a customer", () => {
+    const projects = [choice("app", "northstar"), choice("web", null)];
+    const why = (projectId: string | null) =>
+      whyGiven(
+        { assignment: assignmentTo(projectId) },
+        projects,
+        new Map([["northstar", "Northstar"]]),
+      );
+    expect(why("app")).toBe(
+      "The project app belongs to Northstar, and so do all its issues. You can change its customer there.",
+    );
+    expect(why("web")).toBeNull();
+    expect(why(null)).toBeNull();
   });
 
   it("by hand puts it exactly there, together with the change", () => {
@@ -773,7 +868,6 @@ describe("moving an issue", () => {
           { ...all, filters: [] },
           looker,
           new Map(),
-          [],
         ),
       ).map(({ number }) => number);
     };

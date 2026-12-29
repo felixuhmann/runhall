@@ -614,9 +614,12 @@ export function nameOf(lookup: Lookup): string {
     case "issue":
       return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
     case "projects":
-      return lookup.query === null
-        ? `Looking through ${lookup.of}s`
-        : `Searching ${lookup.of}s for “${lookup.query}”`;
+      return withFilter(
+        lookup.query === null
+          ? `Looking through ${lookup.of}s`
+          : `Searching ${lookup.of}s for “${lookup.query}”`,
+        lookup.filter,
+      );
     case "project":
       return lookup.project ? `Opening “${lookup.project.name}”` : `Opening ${aKind[lookup.of]}`;
     case "customers":

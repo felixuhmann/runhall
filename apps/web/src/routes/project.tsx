@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen, MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
@@ -20,7 +20,9 @@ import { RestoreProject } from "@/components/projects/restore-project";
 import { ObjectiveProgress, ServedBy } from "@/components/projects/served-by";
 import { ProjectTitle } from "@/components/projects/title";
 import { LatestUpdate, Updates, WriteUpdate } from "@/components/projects/updates";
+import { MainContact } from "@/components/sales/company-contacts";
 import { Screen } from "@/components/screen";
+import { ScreenTabs } from "@/components/screen-tabs";
 import { Shown, useKept } from "@/components/shown";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +31,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIssueList } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
@@ -67,6 +68,7 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
               project={project}
               properties={
                 <>
+                  {project.company ? <MainContact company={project.company} /> : null}
                   <ProjectMilestones project={project} />
                   <ProjectLinks project={project} />
                 </>
@@ -146,22 +148,8 @@ const tabs: Record<ProjectKind, Array<{ value: Tab; label: string }>> = {
 
 function ProjectTabs({ project, tab }: { project: It; tab: Tab }) {
   const { workspace } = useShell();
-  const base = projectPath(workspace.id, project);
   return (
-    <Tabs value={tab} className="mx-4 mb-3">
-      <TabsList>
-        {tabs[project.kind].map(({ value, label }) => (
-          <TabsTrigger
-            key={value}
-            value={value}
-            nativeButton={false}
-            render={<Link to={value === "overview" ? base : `${base}/${value}`} />}
-          >
-            {label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <ScreenTabs base={projectPath(workspace.id, project)} tab={tab} tabs={tabs[project.kind]} />
   );
 }
 

@@ -10,11 +10,15 @@ import {
   companyMatches,
   contactHasWords,
   contactMatches,
+  byId,
   createCompanyInput,
   createContactInput,
   customerKind,
+  customerOf,
   domainOfEmail,
   domainOfEmails,
+  isOpen,
+  issueKey,
   nameOfDomain,
   relationship,
   relationshipName,
@@ -27,6 +31,7 @@ import { findCustomersTool, readCustomerTool } from "../../domain/customer-tools
 import type { ChangedCustomer, FoundCustomer } from "../../domain/customer-tools.ts";
 import { NOT_FOUND } from "../../domain/lookup.ts";
 import {
+  ended,
   filterOfLabels,
   filterOfPeople,
   labelsCalled,
@@ -34,6 +39,7 @@ import {
   noCustomerCalled,
 } from "../../domain/names.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
+import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
 import {
   addCompany,
@@ -50,6 +56,7 @@ import { enterAs } from "../gate.ts";
 import { isProblem } from "../problem.ts";
 import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
+import { projectForModel } from "./projects.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
 
@@ -499,7 +506,7 @@ const approvable = (
     await save();
     const what = fields.map((field) => `${field.name.toLowerCase()} ${field.value}`).join(", ");
     return saved({
-      text: `Changed the ${kind} “${name}”: ${what}.`,
+      text: ended(`Changed the ${kind} “${name}”: ${what}`),
       customer: { kind, id, name: next },
     });
   },
@@ -647,6 +654,31 @@ async function planChange(
     : planContactPart(call, id, change, owner);
 }
 
+/** The work for a company: its projects, and the open issues that have it as customer, the newest first. */
+async function workFor({ projects, issues }: WorkspaceRecords, companyId: string) {
+  const inside = byId(await projects.choices());
+  const open = (await issues.changed(null)).rows.filter(
+    (issue) => isOpen(issue.status) && customerOf(issue, inside) === companyId,
+  );
+  const prefix = await issues.prefix();
+  return {
+    projects: (await projects.live())
+      .filter(({ company }) => company?.id === companyId)
+      .map(projectForModel),
+    openIssues: {
+      total: open.length,
+      issues: open.slice(0, SEARCH_LIMIT).map(({ number, title, status, priority, assignee }) => ({
+        key: issueKey(prefix, number),
+        number,
+        title,
+        status,
+        priority,
+        assignee: assignee?.name ?? null,
+      })),
+    },
+  };
+}
+
 /** Everyone in a workspace can see and change its companies and contacts, and so can every agent. */
 export const customerTools = {
   find_customers: reads({
@@ -662,10 +694,10 @@ export const customerTools = {
   read_customer: reads({
     setting: {
       title: "Read companies and contacts",
-      about: "Opens one with its properties, contacts, pages and links.",
+      about: "Opens one with its properties, contacts, projects, open issues, pages and links.",
     },
     description:
-      "Returns a company with its contacts, pages and links, or a contact. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
+      "Returns a company with its contacts, projects, open issues, pages and links, or a contact. Of the open issues the newest 20 of total come, and find_issues with customer finds the rest. id comes from find_customers. The first of the addresses is the one to write to. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
     input: readCustomerTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
       enterAs(
@@ -685,6 +717,7 @@ export const customerTools = {
           return {
             ...companyForModel(row),
             contacts: (await contacts.ofCompany(row.id)).map(contactForModel),
+            ...(await workFor(records, row.id)),
             links: (await companies.links(row.id)).map(({ id, title, ...link }) =>
               link.kind === "page"
                 ? { id, title, pageId: link.pageId }

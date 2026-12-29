@@ -80,6 +80,7 @@ const newIssue = () => ({
   parent: null,
   labelIds: [],
   assignment: null,
+  companyId: null,
 });
 
 const newProject = () => ({
@@ -90,6 +91,7 @@ const newProject = () => ({
   status: "backlog" as const,
   startOn: null,
   targetOn: null,
+  companyId: null,
 });
 
 const newUpdate = () => ({ id: randomUUID(), health: "at_risk" as const, body: "Taken" });

@@ -34,7 +34,9 @@ export function projectRecords(tx: Transaction, workspaceId: string, kind: Kind)
       CASE WHEN p."lead_id" IS NOT NULL THEN json_build_object(
         'userId', p."lead_id", 'name', person."name"
       ) END AS "lead", p."status"::text AS "status", to_char(p."start_on", 'YYYY-MM-DD') AS "startOn",
-      to_char(p."target_on", 'YYYY-MM-DD') AS "targetOn", p."trashed_at" AS "trashedAt", (
+      to_char(p."target_on", 'YYYY-MM-DD') AS "targetOn", p."trashed_at" AS "trashedAt",
+      p."company_id" AS "companyId", CASE WHEN company."id" IS NOT NULL
+        THEN json_build_object('id', company."id", 'name', company."name") END AS "company", (
         SELECT coalesce(json_agg(json_build_object(
           'id', m."id", 'name', m."name", 'dueOn', to_char(m."due_on", 'YYYY-MM-DD')
         ) ORDER BY m."due_on", m."name", m."id"), '[]') FROM "milestone" m
@@ -60,6 +62,8 @@ export function projectRecords(tx: Transaction, workspaceId: string, kind: Kind)
         'by', json_build_object('name', coalesce(account."name", author."name"), 'face', author."face")
       ) END AS "latest"
     FROM "project" p LEFT JOIN "user" person ON person."id" = p."lead_id"
+    LEFT JOIN "company" ON company."workspace_id" = p."workspace_id"
+      AND company."id" = p."company_id" AND company."trashed_at" IS NULL
     LEFT JOIN LATERAL (
       SELECT u."health", u."created_at", u."author_id" FROM "work_update" u
       WHERE u."workspace_id" = p."workspace_id" AND u."project_id" = p."id"
@@ -79,27 +83,35 @@ export function projectRecords(tx: Transaction, workspaceId: string, kind: Kind)
     /** What an issue can be put into, by name. Milestones come in the order of their days. */
     choices: () => tx.$queryRaw<
       Array<
-        Named & { status: ProjectValues["status"]; leadId: string | null; milestones: Array<Named> }
+        Named &
+          Pick<ProjectValues, "status" | "leadId" | "companyId"> & { milestones: Array<Named> }
       >
     >`
-      SELECT p."id", p."name", p."status"::text AS "status", p."lead_id" AS "leadId", (
+      SELECT p."id", p."name", p."status"::text AS "status", p."lead_id" AS "leadId",
+        company."id" AS "companyId", (
         SELECT coalesce(json_agg(
           json_build_object('id', m."id", 'name', m."name") ORDER BY m."due_on", m."name", m."id"
         ), '[]') FROM "milestone" m
         WHERE m."workspace_id" = p."workspace_id" AND m."project_id" = p."id"
       ) AS "milestones"
-      FROM "project" p WHERE p."workspace_id" = ${workspaceId}::uuid
+      FROM "project" p LEFT JOIN "company" ON company."workspace_id" = p."workspace_id"
+        AND company."id" = p."company_id" AND company."trashed_at" IS NULL
+      WHERE p."workspace_id" = ${workspaceId}::uuid
         AND p."kind" = ${kind}::project_kind AND p."trashed_at" IS NULL
       ORDER BY lower(p."name"), p."id"`,
 
-    /** Those that fit best by name and summary, without those in Trash. `total` counts all that fit. */
-    search: async (wanted: Wanted, limit: number) => {
+    /**
+     * Those that fit best by name and summary, without those in Trash. `total` counts all that fit.
+     * With `among`, only these can fit.
+     */
+    search: async (wanted: Wanted, limit: number, among: Array<string> | null) => {
       const found = await rankedBy(
         tx,
         () => tx.$queryRaw<Array<Named & { summary: string | null; total: number }>>`
         WITH ${ranked(wanted, {
           seen: Prisma.sql`SELECT "id" FROM "project" WHERE "workspace_id" = ${workspaceId}::uuid
-            AND "kind" = ${kind}::project_kind AND "trashed_at" IS NULL`,
+            AND "kind" = ${kind}::project_kind AND "trashed_at" IS NULL
+              ${among ? Prisma.sql`AND "id" = ANY(${among}::uuid[])` : Prisma.empty}`,
           of: "project_id",
         })}
         SELECT p."id", p."name", p."summary", count(*) OVER ()::int AS "total" FROM best

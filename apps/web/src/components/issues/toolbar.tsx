@@ -1,6 +1,7 @@
 import {
   NOBODY,
   NO_AGENT,
+  NO_CUSTOMER,
   NO_LABEL,
   NO_PROJECT,
   dueName,
@@ -12,6 +13,7 @@ import {
   statusName,
 } from "@company/shared";
 import type {
+  CustomerName,
   IssueFilter,
   IssueLayout,
   Label,
@@ -23,6 +25,7 @@ import {
   ArrowUpDown,
   Bot,
   Box,
+  Building2,
   CalendarClock,
   Columns3,
   Layers,
@@ -66,6 +69,7 @@ function fieldsOf(
   agents: ReadonlyMap<string, NamedAgent>,
   labels: Array<Label>,
   projects: Array<ProjectChoice>,
+  companies: Array<CustomerName>,
 ): Array<FilterField<keyof IssueFilter>> {
   return [
     {
@@ -140,6 +144,17 @@ function fieldsOf(
       gone: "Unavailable project",
     },
     {
+      field: "customer",
+      name: "Customer",
+      icon: <Building2 aria-hidden />,
+      choices: [
+        { value: "none", name: NO_CUSTOMER },
+        ...companies.map(({ id, name }) => ({ value: id, name })),
+      ],
+      gone: "Unavailable company",
+      search: "Find a company…",
+    },
+    {
       field: "due",
       name: "Due",
       icon: <CalendarClock aria-hidden />,
@@ -201,6 +216,7 @@ export function Toolbar({
   agents,
   labels,
   projects,
+  companies,
   children,
 }: {
   address: IssueAddress;
@@ -211,11 +227,13 @@ export function Toolbar({
   agents: ReadonlyMap<string, NamedAgent>;
   labels: Array<Label>;
   projects: Array<ProjectChoice>;
+  /** Those that have an issue or a project here. */
+  companies: Array<CustomerName>;
   /** What can be done with the view. */
   children: ReactNode;
 }) {
-  const fields = fieldsOf(members, agents, labels, projects).filter(
-    ({ field }) => field !== "project" || !address.fromProject,
+  const fields = fieldsOf(members, agents, labels, projects, companies).filter(({ field }) =>
+    field === "project" ? !address.fromProject : field !== "customer" || !address.fromCompany,
   );
   // Every value comes from the choices of its own field, or stands in the address already.
   const set = (field: keyof IssueFilter, values: Array<string>) => {

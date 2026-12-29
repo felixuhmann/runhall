@@ -1,6 +1,8 @@
 import {
   VIEW_FILTER,
+  byId,
   flat,
+  givenCustomerOf,
   isOpen,
   isOpenProject,
   issueFilter,
@@ -25,6 +27,7 @@ import type {
   Assignment,
   ChangeIssueInput,
   CreateIssueInput,
+  CustomerName,
   GroupChange,
   IssueActivity,
   IssueArrangement,
@@ -40,6 +43,7 @@ import type {
   Looker,
   Me,
   Placement,
+  ProjectChoice,
   SavedView,
   ViewSettings,
   Workspace,
@@ -76,6 +80,7 @@ export const groupByName: Record<IssueGroup, string> = {
   agent: "Agent",
   label: "Label",
   project: "Project",
+  customer: "Customer",
 };
 
 export const orderName: Record<IssueOrder, string> = {
@@ -98,6 +103,11 @@ export const listOf = <Value extends string>(schema: {
     }),
   ).withDefault([]);
 
+const parseAsId = createParser<string | null>({
+  parse: (text) => uuid.safeParse(text).data ?? null,
+  serialize: String,
+});
+
 /** The list that is open, or the one that an open issue was found in. A default is left out. */
 const address = {
   view: parseAsStringLiteral([...issueView.options, "trash"]).withDefault("active"),
@@ -107,20 +117,17 @@ const address = {
   agent: listOf(issueFilter.shape.agent.element),
   label: listOf(issueFilter.shape.label.element),
   project: listOf(issueFilter.shape.project.element),
+  customer: listOf(issueFilter.shape.customer.element),
   due: listOf(issueFilter.shape.due.element),
   group: parseAsStringLiteral(issueGroup.options).withDefault("status"),
   order: parseAsStringLiteral(issueOrder.options).withDefault("priority"),
   layout: parseAsStringLiteral(issueLayout.options).withDefault("list"),
   /** The project whose issues are open. It is not a filter, so clearing those keeps it. */
-  fromProject: createParser<string | null>({
-    parse: (text) => uuid.safeParse(text).data ?? null,
-    serialize: String,
-  }),
+  fromProject: parseAsId,
+  /** The company whose issues are open, in the same way. */
+  fromCompany: parseAsId,
   /** The ID of a saved view. Alone it stands for the view as it is now. */
-  saved: createParser<string | null>({
-    parse: (text) => uuid.safeParse(text).data ?? null,
-    serialize: String,
-  }),
+  saved: parseAsId,
   /** The revision that someone began to change. Then everything else here is what they chose. */
   edit: parseAsInteger,
 };
@@ -165,17 +172,27 @@ export const afterUpdate = (
 
 const noViews: Array<SavedView> = [];
 
+/** Whether these are the issues of a project or a company, where there are no views. */
+export const isWithin = ({
+  fromProject,
+  fromCompany,
+}: Partial<Pick<IssueAddress, "fromProject" | "fromCompany">>) =>
+  Boolean(fromProject ?? fromCompany);
+
 /**
- * The list that the address names, with the saved views there are. Within a project its own address
- * says which one, and there are no views.
+ * The list that the address names, with the saved views there are. Within a project or a company its
+ * own address says which one.
  */
 export function useIssueAddress(views = noViews) {
-  const { projectId } = useParams();
+  const { projectId, companyId } = useParams();
   const [query, setQuery] = useQueryStates(address);
   const written = useMemo((): IssueAddress => {
-    const fromProject = projectId ?? query.fromProject;
-    return fromProject ? { ...query, view: "all", fromProject } : query;
-  }, [projectId, query]);
+    const from = {
+      fromProject: projectId ?? query.fromProject,
+      fromCompany: companyId ?? query.fromCompany,
+    };
+    return isWithin(from) ? { ...query, ...from, view: "all" } : query;
+  }, [projectId, companyId, query]);
   const shown = useMemo(() => resolveAddress(written, views), [written, views]);
   const savedView = views.find(({ id }) => id === written.saved);
   return {
@@ -201,20 +218,25 @@ export function useIssueAddress(views = noViews) {
 const linked = (shown: Partial<IssueAddress>): Partial<IssueAddress> =>
   shown.saved && !shown.edit ? { saved: shown.saved } : shown;
 
-export const issuesPath = (workspaceId: string, shown: Partial<IssueAddress> = {}) =>
-  shown.fromProject
-    ? withAddress(`/w/${workspaceId}/projects/${shown.fromProject}/issues`, {
-        ...shown,
-        view: null,
-        fromProject: null,
-      })
-    : withAddress(`/w/${workspaceId}/issues`, linked(shown));
+export function issuesPath(workspaceId: string, shown: Partial<IssueAddress> = {}) {
+  const { fromProject, fromCompany } = shown;
+  if (!isWithin(shown)) {
+    return withAddress(`/w/${workspaceId}/issues`, linked(shown));
+  }
+  const whose = fromProject ? `projects/${fromProject}` : `sales/companies/${fromCompany}`;
+  return withAddress(`/w/${workspaceId}/${whose}/issues`, {
+    ...shown,
+    view: null,
+    fromProject: null,
+    fromCompany: null,
+  });
+}
 
 /** Only the number, so that a link outlives a change of the prefix. */
 export const issuePath = (workspaceId: string, number: number, shown: Partial<IssueAddress> = {}) =>
   withAddress(`/w/${workspaceId}/issues/${number}`, {
     ...linked(shown),
-    ...(shown.fromProject ? { view: null } : null),
+    ...(isWithin(shown) ? { view: null } : null),
   });
 
 const issueLink = /^issue:([1-9]\d{0,8})$/iu;
@@ -237,17 +259,24 @@ export const titleOf = ({ view, saved }: IssueAddress, savedView: SavedView | un
   saved === null ? viewName[view] : (savedView?.name ?? "Saved view");
 
 /** An address, or what a saved view keeps of one. */
-type Shown = Omit<IssueAddress, "fromProject" | "saved" | "edit"> &
-  Partial<Pick<IssueAddress, "fromProject">>;
+type Shown = Omit<IssueAddress, "fromProject" | "fromCompany" | "saved" | "edit"> &
+  Partial<Pick<IssueAddress, "fromProject" | "fromCompany">>;
 
-/** What stands before the filters someone chose: that of the view, or the project that is open. */
+/** What stands before the filters someone chose: the project or company that is open, or the view. */
 const scopeOf = (shown: Shown): IssueFilter =>
-  shown.fromProject ? { ...noFilter, project: [shown.fromProject] } : VIEW_FILTER[viewOf(shown)];
+  isWithin(shown)
+    ? {
+        ...noFilter,
+        project: shown.fromProject ? [shown.fromProject] : [],
+        customer: shown.fromCompany ? [shown.fromCompany] : [],
+      }
+    : VIEW_FILTER[viewOf(shown)];
 
 export function arrangementOf(shown: Shown): IssueArrangement {
-  const { status, priority, assignee, agent, label, project, due, group, order, layout } = shown;
+  const { status, priority, assignee, agent, label, project, customer, due } = shown;
+  const { group, order, layout } = shown;
   return {
-    filters: [scopeOf(shown), { status, priority, assignee, agent, label, project, due }],
+    filters: [scopeOf(shown), { status, priority, assignee, agent, label, project, customer, due }],
     group,
     order,
     layout,
@@ -262,7 +291,11 @@ export const withoutFilters = ({ saved }: IssueAddress): Partial<IssueAddress> =
   saved === null ? noFilter : { ...noFilter, view: "all" };
 
 /** The day is that of the last answer, so that an open list notices midnight. */
-export const lookerAt = (me: Me, { timeZone }: Workspace, answeredAt: number): Looker => ({
+export const lookerAt = (
+  me: Me,
+  { timeZone }: Workspace,
+  answeredAt: number,
+): Pick<Looker, "me" | "today"> => ({
   me: me.user.id,
   today: todayIn(timeZone, new Date(answeredAt)),
 });
@@ -270,7 +303,7 @@ export const lookerAt = (me: Me, { timeZone }: Workspace, answeredAt: number): L
 /** What someone already knows about an issue that they add. */
 export type IssueStart = Pick<
   CreateIssueInput,
-  "status" | "priority" | "assigneeId" | "labelIds" | "assignment" | "parent"
+  "status" | "priority" | "assigneeId" | "labelIds" | "assignment" | "companyId" | "parent"
 >;
 
 /**
@@ -300,6 +333,7 @@ export function startIn(shown: Shown, userId: string, within?: Within): IssueSta
   );
   const label = only(allowedBy(filters.map((filter) => filter.label))) ?? "none";
   const project = only(allowedBy(filters.map((filter) => filter.project))) ?? "none";
+  const customer = only(allowedBy(filters.map((filter) => filter.customer))) ?? "none";
   const labelIds = label === "none" ? [] : [label];
   const start: IssueStart = {
     status: only(allowedBy(filters.map(({ status }) => status))) ?? "todo",
@@ -307,6 +341,7 @@ export function startIn(shown: Shown, userId: string, within?: Within): IssueSta
     assigneeId: idOf(only(allowedBy(assignees)) ?? "none"),
     labelIds,
     assignment: assignmentTo(idOf(project)),
+    companyId: idOf(customer),
     parent: null,
   };
   if (!within) {
@@ -324,6 +359,8 @@ export function startIn(shown: Shown, userId: string, within?: Within): IssueSta
       return { ...start, labelIds: key === "none" ? [] : [...new Set([key, ...labelIds])] };
     case "project":
       return { ...start, assignment: assignmentTo(idOf(key)) };
+    case "customer":
+      return { ...start, companyId: idOf(key) };
     // An agent starts to work as soon as it gets an issue, so nobody adds one there in passing.
     case "agent":
       return start;
@@ -362,6 +399,8 @@ function groupChange(
       return null;
     case "project":
       return { property: "project", from: issue.assignment, to: assignmentTo(idOf(to)) };
+    case "customer":
+      return { property: "customer", from: idOf(from), to: idOf(to) };
   }
 }
 
@@ -434,6 +473,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
     labels: answer.labels,
     agents: answer.agents,
     projects: answer.projects,
+    companies: answer.companies,
     views: answer.views,
   };
 }
@@ -494,6 +534,20 @@ export function matchingIssues(issues: Array<IssueSummary>, prefix: string, text
   return [...found.filter(isNamed), ...found.filter((issue) => !isNamed(issue))];
 }
 
+/** Why nobody can set a customer on this issue, or null when somebody can. */
+export function whyGiven(
+  issue: Pick<IssueSummary, "assignment">,
+  projects: Array<ProjectChoice>,
+  names: ReadonlyMap<string, string>,
+): string | null {
+  const inside = byId(projects);
+  const customer = givenCustomerOf(issue, inside);
+  const project = issue.assignment && inside.get(issue.assignment.projectId);
+  return customer && project
+    ? `The project ${project.name} belongs to ${names.get(customer) ?? "a customer"}, and so do all its issues. You can change its customer there.`
+    : null;
+}
+
 /** Everything in the activity except comments, which stand there with their own words. */
 export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
 
@@ -521,6 +575,18 @@ function describePlace(from: Placement, to: Placement, isShort: boolean): string
     ? `moved it to the project ${place}`
     : `moved it from the project ${from.project.name} to ${place}`;
 }
+
+/** What somebody did with the customer of a project or an issue. */
+export const describeCustomer = (
+  from: CustomerName | null,
+  to: CustomerName | null,
+  isShort = false,
+) =>
+  !to
+    ? `removed the customer ${from?.name ?? ""}`
+    : isShort || !from
+      ? `set the customer to ${to.name}`
+      : `changed the customer from ${from.name} to ${to.name}`;
 
 /** With `isShort` only what a property became, and not what it was. */
 export function describeActivity(line: IssueEvent, prefix: string, isShort = false): string {
@@ -570,6 +636,8 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
       return `${who} ${line.added ? "added" : "removed"} the label ${line.label.name}`;
     case "project":
       return `${who} ${describePlace(line.from, line.to, isShort)}`;
+    case "customer":
+      return `${who} ${describeCustomer(line.from, line.to, isShort)}`;
     case "assignee_left":
       return `${line.who.name} left the workspace, so this issue has no assignee`;
     case "relation":
@@ -580,6 +648,8 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
       return `${who} restored it from Trash`;
   }
 }
+
+export const CUSTOMER_GONE = "This company is no longer there. Your change was not saved.";
 
 /** Why an agent cannot start. */
 export const NO_MODEL =
@@ -624,6 +694,12 @@ export function describeRefusal(
   }
   if (code === "invalid" && change?.property === "project") {
     return "That project or milestone is no longer there. Your change was not saved.";
+  }
+  if (code === "invalid" && change?.property === "customer") {
+    return CUSTOMER_GONE;
+  }
+  if (code === "customer_of_project") {
+    return "Its project belongs to a customer, and so do all its issues. Your change was not saved.";
   }
   if (code === "invalid" && change?.property === "agent") {
     return "You can’t use this agent any more. Your change was not saved.";

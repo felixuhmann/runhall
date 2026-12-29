@@ -121,7 +121,7 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     await mira.ask(
       endpoints.createProject,
       { workspaceId },
-      { id: projectId, name: "App", ...values },
+      { id: projectId, name: "App", companyId: null, ...values },
     );
     const changes = [
       { property: "status", to: "completed" },

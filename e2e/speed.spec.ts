@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 import { endpoints, issuePriority } from "../packages/shared/src/index.ts";
-import { addIssue, callApi, test, workspaceIn } from "./person.ts";
+import { addCompany, addIssue, addProject, callApi, test, workspaceIn } from "./person.ts";
 
 const ISSUES = 5000;
 const AT_ONCE = 20;
@@ -10,7 +10,11 @@ const ROUNDS = 20;
 const STATUSES = ["in_review", "in_progress", "todo", "backlog", "done"] as const;
 /** So many issues have sub-issues. The rest are those. */
 const PARENTS = 500;
+const PROJECTS = 200;
+const COMPANIES = 1000;
 const EACH = ISSUES / STATUSES.length;
+/** The issues of the first customer by name, which are those of its project. */
+const OF_FIRST = 3 * Math.ceil(ISSUES / (4 * PROJECTS));
 
 declare global {
   interface Window {
@@ -46,6 +50,14 @@ const press = (target: Locator, layout: "List" | "Board", count: number) =>
     { layout, count },
   );
 
+/** Three of four issues are in a project. The others have a customer of their own, or none. */
+const placeOf = (index: number, projects: Array<string>, companies: Array<string>) => {
+  const projectId = projects[Math.floor(index / 4) % PROJECTS];
+  return index % 4 && projectId
+    ? { assignment: { projectId, milestoneId: null }, companyId: null }
+    : { assignment: null, companyId: index % 8 ? (companies[index % COMPANIES] ?? null) : null };
+};
+
 /** Does some work for each number, a few at a time. */
 async function each(from: number, to: number, work: (index: number) => Promise<void>) {
   const indexes = Array.from({ length: to - from }, (_, index) => from + index).values();
@@ -58,10 +70,10 @@ async function each(from: number, to: number, work: (index: number) => Promise<v
   );
 }
 
-test("5,000 issues open, change their layout and are filtered in time", async ({
+test("5,000 issues open, change their layout and group and are filtered in time", async ({
   solo: { page, workspace },
 }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(900_000);
   const workspaceId = workspaceIn(workspace);
   const { user } = await callApi(page, endpoints.me, {}, null);
   const labels = await Promise.all(
@@ -69,6 +81,18 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
       callApi(page, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name }),
     ),
   );
+  const companies = Array.from({ length: COMPANIES }, () => randomUUID());
+  const projects = Array.from({ length: PROJECTS }, () => randomUUID());
+  await each(0, COMPANIES, async (index) => {
+    await addCompany(page, workspace, { id: companies[index] ?? "", name: `Company ${index}` });
+  });
+  await each(0, PROJECTS, async (index) => {
+    await addProject(page, workspace, {
+      id: projects[index] ?? "",
+      name: `Project ${index}`,
+      companyId: companies[index * 2] ?? null,
+    });
+  });
   const add = async (index: number) => {
     const label = labels[index % 4];
     await addIssue(page, workspace, {
@@ -77,7 +101,7 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
       priority: issuePriority.options[Math.floor(index / STATUSES.length) % 5] ?? "none",
       assigneeId: index % 2 ? user.id : null,
       labelIds: label ? [label.id] : [],
-      assignment: null,
+      ...placeOf(index, projects, companies),
       parent: index < PARENTS ? null : (index % PARENTS) + 1,
     });
   };
@@ -109,11 +133,15 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
       look();
     });
   });
-  const times = { open: [], layout: [], filter: [] } as Record<
-    "open" | "layout" | "filter",
+  const times = { open: [], layout: [], filter: [], group: [] } as Record<
+    "open" | "layout" | "filter" | "group",
     Array<number>
   >;
   const layout = (name: string) => page.getByRole("button", { name, exact: true });
+  const regroup = async (name: string, count: number) => {
+    await page.getByRole("button", { name: /^Group: /u }).click();
+    return press(page.getByRole("menuitemradio", { name, exact: true }), "List", count);
+  };
   const measure = async () => {
     await page.goto(`${workspace}/issues?view=all`);
     const open = await page.evaluate(() => window.firstRow);
@@ -130,7 +158,18 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     filter.push(await press(layout("Remove filter Priority"), "List", EACH));
-    return { open, layout: Math.max(...change), filter: Math.max(...filter) };
+    const group = [
+      await regroup("Customer", OF_FIRST),
+      await press(layout("Board"), "Board", OF_FIRST),
+      await press(layout("List"), "List", OF_FIRST),
+      await regroup("Status", EACH),
+    ];
+    return {
+      open,
+      layout: Math.max(...change),
+      filter: Math.max(...filter),
+      group: Math.max(...group),
+    };
   };
   // Fills the caches.
   await measure();
@@ -139,6 +178,7 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
     times.open.push(taken.open);
     times.layout.push(taken.layout);
     times.filter.push(taken.filter);
+    times.group.push(taken.group);
   }
   const sorted = Object.fromEntries(
     Object.entries(times).map(([name, all]) => [
@@ -146,10 +186,27 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
       all.map(Math.round).toSorted((one, other) => one - other),
     ]),
   );
+  const answer = async (since: string | null) => {
+    const start = performance.now();
+    const list = await callApi(page, endpoints.issues, { workspaceId }, { since });
+    return { list, took: performance.now() - start };
+  };
+  const { list } = await answer(null);
+  sorted.whole = [];
+  sorted.poll = [];
+  for (let round = 0; round < ROUNDS; round += 1) {
+    sorted.whole.push(Math.round((await answer(null)).took));
+    sorted.poll.push(Math.round((await answer(list.cursor)).took));
+  }
+  sorted.kilobytes = [
+    Math.round(JSON.stringify(list).length / 1024),
+    Math.round(JSON.stringify((await answer(list.cursor)).list).length / 1024),
+  ];
   // The numbers are what this test is for, also when it passes.
   // oxlint-disable-next-line no-console
   console.log(JSON.stringify(sorted));
   expect(sorted.open?.[ROUNDS - 2]).toBeLessThanOrEqual(1500);
   expect(sorted.layout?.[ROUNDS - 2]).toBeLessThanOrEqual(500);
   expect(sorted.filter?.[ROUNDS - 2]).toBeLessThanOrEqual(500);
+  expect(sorted.group?.[ROUNDS - 2]).toBeLessThanOrEqual(500);
 });

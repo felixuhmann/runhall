@@ -50,6 +50,7 @@ const add = (workspaceId: string, labelIds: Array<string> = []) =>
       parent: null,
       labelIds,
       assignment: null,
+      companyId: null,
     },
   );
 const at = (workspaceId: string, number: number) => ({ workspaceId, number: String(number) });

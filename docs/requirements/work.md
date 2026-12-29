@@ -77,7 +77,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 As a project lead, I want to see the customer, context and work in one place so my team can move between them without copying records.
 
 1. Open Projects directly from the workspace sidebar. The same project opens from a linked customer or issue. A project can exist before its first issue.
-2. Show the lead, status, summary, milestones, linked pages, meetings and issues. A customer project can include a contact and deal. An internal project needs no customer.
+2. Show the lead, status, summary, milestones, linked pages, meetings and issues. A customer project can include a contact and deal. An internal project needs no customer. The table of projects and the page of the company show which projects belong to it.
 3. Overview has the project home and links to original records and web addresses. Removing a link leaves the original record intact. A private page cannot leak through a project title, preview, link or count.
 4. Each project opens on Overview with health, lead, latest update, milestones and target date. Open Updates or the project’s Issues tab without losing the project. Its filtered board and the main Issues view open the same issue IDs.
 
@@ -113,6 +113,7 @@ As a teammate, I want to put an issue into the project it belongs to, and move i
 2. Give BIL-42 a milestone of Billing v2. An issue can only have a milestone of its own project, and moving it to Northstar clears the milestone.
 3. Grouping shows the issue once, under its project or No project. An issue that contributes to another project points to it through a related issue.
 4. Changing or clearing the project preserves the issue ID, history, agent sessions and meeting evidence. A project of another workspace is refused. A project in Trash gives its issues back when it is restored.
+5. An issue has the customer of its project. If the project has none, or there is no project, it can have one of its own. Another customer for the project is that of all its issues at once, without a line in their activity. The project only covers the customer that is set on an issue, which counts again when the project has none or the issue leaves it. When somebody moves an issue and its customer changes with that, its activity says so.
 
 ## WORK-10 Filter and group the issue view
 
@@ -120,8 +121,8 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 
 As a teammate, I want to compare work by status or project without losing my selection when I change layouts.
 
-1. From Issues, select Group by → Project. The board uses project columns and the list uses project sections. Switching back to Status restores status groups.
-2. Filter by a project, High priority or My issues. Switching layouts preserves the filter, grouping and exact set of issue IDs. Clearing a filter keeps the grouping.
+1. From Issues, select Group by → Project or Customer. The board uses a column for each and the list a section. Switching back to Status restores status groups.
+2. Filter by a project, a customer, High priority or My issues. Switching layouts preserves the filter, grouping and exact set of issue IDs. Clearing a filter keeps the grouping.
 3. Open the board from a project’s Issues tab with that project selected. A filter with no matches shows an empty state and a way to clear it.
 4. F opens the filter menu and the layout shortcut switches views outside editable fields. Pointer controls provide the same actions.
 5. Save the filters, grouping, order and layout under a name. Everyone in the workspace finds the view in the panel with its count, and “Me” and “My issues” in it mean whoever looks. What someone changes while it is open is theirs until they choose Update view. When two people update it, the second one is told and keeps their changes.

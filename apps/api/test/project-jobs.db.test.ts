@@ -30,6 +30,7 @@ async function projectOffice() {
         status: "in_progress",
         startOn: null,
         targetOn: null,
+        companyId: null,
         ...input,
       },
     );

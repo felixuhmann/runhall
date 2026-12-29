@@ -6,6 +6,8 @@ import { Link } from "react-router";
 import { DayPicker } from "@/components/issues/pickers";
 import { LeadPicker, ProjectStatusPicker } from "@/components/projects/pickers";
 import { Fact, PropertyRow } from "@/components/property-row";
+import { OpenCompany } from "@/components/sales/open-company";
+import { CustomerPicker } from "@/components/sales/pickers";
 import { useProjectEdit } from "@/hooks/use-project-edit";
 import type { ProjectChange } from "@/hooks/use-project-edit";
 import { useShell } from "@/hooks/use-shell";
@@ -32,6 +34,21 @@ export function ProjectProperties({ project }: { project: Project | Objective })
       >
         {(props) => <LeadPicker {...props} kind={kind} former={project.lead} />}
       </Property>
+      {project.kind === "project" ? (
+        <Property
+          label="Customer"
+          project={project}
+          value={project.company?.id ?? null}
+          change={(from, to) => ({ property: "customer", from, to })}
+        >
+          {(props) => (
+            <>
+              <CustomerPicker {...props} known={project.company} />
+              {project.company ? <OpenCompany company={project.company} /> : null}
+            </>
+          )}
+        </Property>
+      ) : null}
       <Property
         label="Start"
         project={project}

@@ -71,6 +71,7 @@ const addView = (
         agent: [],
         label: [],
         project: [],
+        customer: [],
         due: [],
         group: "status",
         order: "priority",

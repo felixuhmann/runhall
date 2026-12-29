@@ -39,6 +39,8 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   labelIds: Array<string>;
   /** Null while the project is in Trash, although the row keeps both. */
   assignment: Assignment;
+  /** The customer that somebody set on it. Null while that is in Trash. */
+  companyId: string | null;
   position: string | null;
   id: string;
   number: number;
@@ -95,14 +97,16 @@ const summary = Prisma.sql`${short}, i."priority"::text AS "priority", i."agent_
     WHERE il."workspace_id" = i."workspace_id" AND il."issue_id" = i."id" ORDER BY 1
   ) AS "labelIds", CASE WHEN project."id" IS NOT NULL THEN json_build_object(
     'projectId', i."project_id", 'milestoneId', i."milestone_id"
-  ) END AS "assignment"`;
+  ) END AS "assignment", company."id" AS "companyId"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
     ON r."workspace_id" = i."workspace_id" AND r."issue_id" = i."id" AND r."number" = i."revision"
   LEFT JOIN "user" person ON person."id" = i."assignee_id"
   LEFT JOIN "project" ON project."workspace_id" = i."workspace_id" AND project."id" = i."project_id"
-    AND project."trashed_at" IS NULL`;
+    AND project."trashed_at" IS NULL
+  LEFT JOIN "company" ON company."workspace_id" = i."workspace_id" AND company."id" = i."company_id"
+    AND company."trashed_at" IS NULL`;
 
 const asAgent = Prisma.sql`
   json_build_object('id', agent."id", 'name', agent."name", 'face', agent."face")`;
@@ -290,7 +294,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         dueOn,
         labelIds,
         assignment,
-      }: { id: string; labelIds: Array<string>; assignment: Assignment } & Text & Properties,
+        companyId,
+      }: Pick<SummaryRow, "id" | "labelIds" | "assignment" | "companyId"> & Text & Properties,
     ) => {
       const { last: number } = await tx.issueCounter.upsert({
         where: { workspaceId },
@@ -307,6 +312,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           priority,
           assigneeId,
           dueOn: dueOn && new Date(dueOn),
+          companyId,
           ...assignment,
         },
       });
@@ -345,8 +351,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Without an assignment the row keeps the one it has. The project can be in Trash, and nobody
-     * would know that it is lost.
+     * Without an assignment or a customer the row keeps the one it has. The project or the company can
+     * be in Trash, and nobody would know that it is lost.
      */
     change: async (
       id: string,
@@ -354,7 +360,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         dueOn,
         assignment,
         ...values
-      }: Properties & Pick<SummaryRow, "agentId" | "position"> & { assignment?: Assignment },
+      }: Properties &
+        Pick<SummaryRow, "agentId" | "position"> &
+        Partial<Pick<SummaryRow, "assignment" | "companyId">>,
     ) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
@@ -376,6 +384,15 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         UPDATE "issue" SET "revision" = "revision"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])`;
     },
+
+    /** Those on which somebody set this customer. */
+    ofCompany: async (companyId: string) =>
+      (
+        await tx.issue.findMany({
+          where: { workspaceId, companyId, trashedAt: null },
+          select: { id: true },
+        })
+      ).map(({ id }) => id),
 
     relate: async (relation: Relation) => {
       await tx.issueRelation.createMany({ data: { workspaceId, ...relation } });

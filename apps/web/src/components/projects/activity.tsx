@@ -1,5 +1,15 @@
 import type { Objective, Project, ProjectActivity as Line } from "@company/shared";
-import { Calendar, Flag, Pencil, Plus, Trash2, Undo2, UserMinus, UserRound } from "lucide-react";
+import {
+  Building2,
+  Calendar,
+  Flag,
+  Pencil,
+  Plus,
+  Trash2,
+  Undo2,
+  UserMinus,
+  UserRound,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Activity } from "@/components/activity";
 import { ProjectStatusIcon } from "@/components/projects/project-status";
@@ -12,6 +22,7 @@ const icons: Record<Exclude<Line["kind"], "status">, LucideIcon> = {
   lead: UserRound,
   lead_left: UserMinus,
   start: Calendar,
+  customer: Building2,
   target: Flag,
   trashed: Trash2,
   restored: Undo2,

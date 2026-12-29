@@ -1,5 +1,6 @@
-import { arrange, matchesAll, namesIn } from "@company/shared";
+import { arrange, byId, matchesAll, namesIn } from "@company/shared";
 import type {
+  CustomerName,
   IssueSummary,
   Label,
   Looker,
@@ -17,6 +18,7 @@ import { tiesIn } from "@/lib/relations";
 const noMembers: Array<Member> = [];
 const noLabels: Array<Label> = [];
 const noProjects: Array<ProjectChoice> = [];
+const noCompanies: Array<CustomerName> = [];
 
 /** The list that the address names, for its own screen and for an issue that was opened from it. */
 export function useIssueList() {
@@ -27,6 +29,7 @@ export function useIssueList() {
   const members = useQuery(peopleQuery(workspace.id)).data?.members ?? noMembers;
   const labels = query.data?.labels ?? noLabels;
   const projects = query.data?.projects ?? noProjects;
+  const companies = query.data?.companies ?? noCompanies;
   // As often as the issues, so that nobody is offered an agent that is gone.
   const usable = useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 }).data;
   const { data, dataUpdatedAt } = query;
@@ -42,18 +45,29 @@ export function useIssueList() {
     [data, usable],
   );
   const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
-  const looker = useMemo<Looker>(() => ({ me: userId, today }), [userId, today]);
+  const looker = useMemo<Looker>(
+    () => ({
+      me: userId,
+      today,
+      projects: byId(projects),
+    }),
+    [userId, today, projects],
+  );
   const names = useMemo(
-    () => namesIn(data?.issues ?? [], members, [...agents.values()], labels, projects),
-    [data, members, agents, labels, projects],
+    () =>
+      namesIn(
+        data?.issues ?? [],
+        members,
+        [...agents.values()],
+        [...labels, ...projects, ...companies],
+      ),
+    [data, members, agents, labels, projects, companies],
   );
   const ties = useMemo(() => tiesIn(data?.issues ?? []), [data]);
   const groups = useMemo(
     () =>
-      data && isThere
-        ? arrange(data.issues, arrangementOf(address), looker, names, projects)
-        : undefined,
-    [data, isThere, address, looker, names, projects],
+      data && isThere ? arrange(data.issues, arrangementOf(address), looker, names) : undefined,
+    [data, isThere, address, looker, names],
   );
   /** Opens an issue with the way back to this list, if it stands in it. */
   const pathOf = (issue: IssueSummary) =>
@@ -70,6 +84,7 @@ export function useIssueList() {
     agents,
     labels,
     projects,
+    companies,
     names,
     ties,
     pathOf,

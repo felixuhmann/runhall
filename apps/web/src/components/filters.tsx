@@ -1,6 +1,15 @@
 import { X } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuSub,
@@ -20,6 +29,8 @@ export interface FilterField<Name extends string> {
   choices: Array<Choice>;
   /** What a value is called that is no longer among the choices. */
   gone: string;
+  /** What stands in the box to search them, for a field that can have hundreds. */
+  search?: string;
 }
 interface Props<Name extends string> {
   fields: Array<FilterField<Name>>;
@@ -28,36 +39,107 @@ interface Props<Name extends string> {
   onChange: (field: Name, values: Array<string>) => void;
 }
 
+/** Values that somebody searches by name. Escape, and to the left without any text, goes back. */
+function SearchedChoices({
+  name,
+  search,
+  choices,
+  chosen,
+  onToggle,
+}: {
+  name: string;
+  search: string;
+  choices: Array<Choice>;
+  chosen: Array<string>;
+  onToggle: (value: string, isOn: boolean) => void;
+}) {
+  const [text, setText] = useState("");
+  const wanted = text.trim().toLowerCase();
+  return (
+    <Command
+      shouldFilter={false}
+      label={name}
+      onKeyDown={(event) => {
+        // All other keys are for the search, and the menu around it would take them.
+        if (event.key !== "Escape" && !(event.key === "ArrowLeft" && text === "")) {
+          event.stopPropagation();
+        }
+      }}
+    >
+      <CommandInput autoFocus value={text} onValueChange={setText} placeholder={search} />
+      <CommandList>
+        <CommandEmpty>Nothing has this name.</CommandEmpty>
+        <CommandGroup>
+          {choices
+            .filter((choice) => choice.name.toLowerCase().includes(wanted))
+            .map((choice) => {
+              const isOn = chosen.includes(choice.value);
+              return (
+                <CommandItem
+                  key={choice.value}
+                  value={choice.value}
+                  aria-checked={isOn}
+                  data-checked={isOn}
+                  onSelect={() => {
+                    onToggle(choice.value, !isOn);
+                  }}
+                >
+                  {choice.icon}
+                  <span className="truncate">{choice.name}</span>
+                </CommandItem>
+              );
+            })}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+}
+
 /** A menu of fields, each with a menu of its values. */
 export const FilterChoices = <Name extends string>({ fields, values, onChange }: Props<Name>) => (
   <>
-    {fields.map(({ field, name, icon, choices }) => (
-      <DropdownMenuSub key={field}>
-        <DropdownMenuSubTrigger>
-          {icon}
-          {name}
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="max-h-96 max-w-64 overflow-y-auto">
-          {choices.map((choice) => (
-            <DropdownMenuCheckboxItem
-              key={choice.value}
-              checked={values[field].includes(choice.value)}
-              onCheckedChange={(isOn) => {
-                onChange(
-                  field,
-                  isOn
-                    ? [...values[field], choice.value]
-                    : values[field].filter((value) => value !== choice.value),
-                );
-              }}
-            >
-              {choice.icon}
-              <span className="truncate">{choice.name}</span>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
-    ))}
+    {fields.map(({ field, name, icon, choices, search }) => {
+      const toggle = (value: string, isOn: boolean) => {
+        onChange(
+          field,
+          isOn ? [...values[field], value] : values[field].filter((each) => each !== value),
+        );
+      };
+      return (
+        <DropdownMenuSub key={field}>
+          <DropdownMenuSubTrigger>
+            {icon}
+            {name}
+          </DropdownMenuSubTrigger>
+          {search ? (
+            <DropdownMenuSubContent className="w-64">
+              <SearchedChoices
+                name={name}
+                search={search}
+                choices={choices}
+                chosen={values[field]}
+                onToggle={toggle}
+              />
+            </DropdownMenuSubContent>
+          ) : (
+            <DropdownMenuSubContent className="max-h-96 max-w-64 overflow-y-auto">
+              {choices.map((choice) => (
+                <DropdownMenuCheckboxItem
+                  key={choice.value}
+                  checked={values[field].includes(choice.value)}
+                  onCheckedChange={(isOn) => {
+                    toggle(choice.value, isOn);
+                  }}
+                >
+                  {choice.icon}
+                  <span className="truncate">{choice.name}</span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuSubContent>
+          )}
+        </DropdownMenuSub>
+      );
+    })}
   </>
 );
 

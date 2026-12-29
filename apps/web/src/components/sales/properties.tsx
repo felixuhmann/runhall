@@ -6,12 +6,11 @@ import {
 } from "@company/shared";
 import type { ChangeCompanyInput, ChangeContactInput, Company, Contact } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight } from "lucide-react";
 import { useId } from "react";
 import type { ComponentProps } from "react";
-import { LinkButton } from "@/components/buttons";
 import { LabelPicker } from "@/components/issues/labels";
 import { Fact, PropertyRow } from "@/components/property-row";
+import { OpenCompany } from "@/components/sales/open-company";
 import { CompanyPicker, OwnerPicker, RelationshipPicker } from "@/components/sales/pickers";
 import { Outside, TextProperty } from "@/components/sales/text-property";
 import { Switch } from "@/components/ui/switch";
@@ -19,7 +18,7 @@ import { useCompanyEdit, useContactEdit } from "@/hooks/use-customer-edit";
 import { savesText } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { customerPath, newCompany, shortAddress, typedAddress } from "@/lib/customers";
+import { newCompany, shortAddress, typedAddress } from "@/lib/customers";
 import { explain } from "@/lib/messages";
 import { labelsQuery, useChange } from "@/lib/queries";
 
@@ -197,17 +196,7 @@ function WorksAt({ contact }: { contact: Contact }) {
                 });
               }}
             />
-            {company ? (
-              <LinkButton
-                icon={ArrowUpRight}
-                variant="ghost"
-                size="icon-sm"
-                title={`Open ${company.name}`}
-                to={customerPath(workspace.id, { kind: "company", id: company.id })}
-              >
-                <span className="sr-only">Open {company.name}</span>
-              </LinkButton>
-            ) : null}
+            {company ? <OpenCompany company={company} /> : null}
           </>
         )}
       </ContactRow>

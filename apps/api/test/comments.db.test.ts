@@ -55,6 +55,7 @@ async function add(
       parent: null,
       labelIds: [],
       assignment: null,
+      companyId: null,
       ...input,
     },
   );

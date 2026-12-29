@@ -1992,6 +1992,28 @@ describe("a customer", () => {
     ).resolves.toMatchObject({ companyId: null });
   });
 
+  it("is that of work in its own workspace only", async () => {
+    const [own, foreign] = [await customer(inForma(mira)), secretCustomer];
+    const [issueId, { id: projectId }] = [await issue(inForma(mira)), await project(inForma(mira))];
+    const give = (companyId: string) =>
+      Promise.allSettled([
+        inScope(db, inForma(mira), (tx) =>
+          tx.issue.updateMany({ where: { id: issueId }, data: { companyId } }),
+        ),
+        inScope(db, inForma(mira), (tx) =>
+          tx.project.updateMany({ where: { id: projectId }, data: { companyId } }),
+        ),
+      ]);
+    expect((await give(foreign.companyId)).map(({ status }) => status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+    expect((await give(own.companyId)).map(({ status }) => status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+    ]);
+  });
+
   it("disappears 30 days after it went to Trash", async () => {
     const [old, recent] = [await customer(inForma(mira)), await customer(inForma(mira))];
     await trashCustomer(old, 30.01);

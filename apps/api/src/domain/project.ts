@@ -1,6 +1,15 @@
-import { day, isOpen, isOpenProject, progressOf, projectStatus, uuid } from "@company/shared";
+import {
+  customerName,
+  day,
+  isOpen,
+  isOpenProject,
+  progressOf,
+  projectStatus,
+  uuid,
+} from "@company/shared";
 import type {
   CreateProjectInput,
+  CustomerName,
   IssueStatus,
   Progress,
   ProjectActivity,
@@ -21,6 +30,8 @@ export const projectEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("status"), detail: change(projectStatus) }),
   z.object({ kind: z.literal("start"), detail: change(day.nullable()) }),
   z.object({ kind: z.literal("target"), detail: change(day.nullable()) }),
+  /** The companies as they were called then. */
+  z.object({ kind: z.literal("customer"), detail: change(customerName.nullable()) }),
   z.object({ kind: z.literal("lead_left"), detail: z.object({ userId: uuid }) }),
   z.object({ kind: z.enum(["created", "trashed", "restored"]), detail: z.object({}) }),
 ]);
@@ -51,6 +62,8 @@ export function toProjectActivity(
       return { kind, ...signed, ...detail };
     case "name":
       return { kind, ...signed, ...detail };
+    case "customer":
+      return { kind, ...signed, ...detail };
     case "summary":
     case "start":
     case "target":
@@ -72,6 +85,8 @@ export interface CountedProject {
 /** A project or an objective as it is stored, with what is counted from it. */
 export interface ProjectRow extends ProjectName, ProjectValues, CountedProject {
   lead: { userId: string; name: string } | null;
+  /** Null while the company is in Trash, although `companyId` stays. */
+  company: CustomerName | null;
   trashedAt: Date | null;
   /** Those that it serves, by name, without those in Trash. */
   objectives: Array<ProjectName>;

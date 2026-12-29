@@ -426,7 +426,7 @@ describe.concurrent("an agent on an issue", () => {
     const cleo = await create(mira, "Cleo");
     const project = async (name: string) => {
       const id = randomUUID();
-      const rest = { summary: null, leadId: null, startOn: null, targetOn: null };
+      const rest = { summary: null, leadId: null, startOn: null, targetOn: null, companyId: null };
       await mira.ask(
         endpoints.createProject,
         { workspaceId },

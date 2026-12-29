@@ -1,7 +1,7 @@
 import { TRASH_DAYS, endpoints } from "@company/shared";
 import type { Company, Contact, CustomerKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { MoreHorizontal, Trash2, UserX } from "lucide-react";
+import { Box, MoreHorizontal, Plus, Trash2, UserX } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -9,16 +9,20 @@ import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { CopyLink } from "@/components/copy-link";
 import { IssueLayout } from "@/components/editor/issue-layout";
-import { EmptyState, Loading, Unavailable } from "@/components/feedback";
+import { EmptyState, Loaded, Loading, Unavailable } from "@/components/feedback";
 import { Heading } from "@/components/heading";
+import { NewProjectDialog } from "@/components/projects/new-project-dialog";
+import { ProjectTable } from "@/components/projects/project-table";
 import { CompanyActivity, ContactActivity } from "@/components/sales/activity";
 import { Addresses } from "@/components/sales/addresses";
 import { CompanyContacts } from "@/components/sales/company-contacts";
+import { CompanyWork } from "@/components/sales/company-work";
 import { DeleteContact } from "@/components/sales/delete-contact";
 import { CompanyProperties, ContactProperties } from "@/components/sales/properties";
 import { RestoreCustomer } from "@/components/sales/restore-customer";
 import { CompanyTitle, ContactTitle } from "@/components/sales/title";
 import { Screen } from "@/components/screen";
+import { ScreenTabs } from "@/components/screen-tabs";
 import { Shown, useKept } from "@/components/shown";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,12 +33,27 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { WorkLinks } from "@/components/work-links";
 import { useCompanyEdit } from "@/hooks/use-customer-edit";
+import { useIssueList } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { customerPath, customerViewName, customersPath, salesPath } from "@/lib/customers";
-import { companyQuery, contactQuery, trashedCustomersQuery, useChange } from "@/lib/queries";
+import {
+  companyQuery,
+  contactQuery,
+  projectsQuery,
+  trashedCustomersQuery,
+  useChange,
+} from "@/lib/queries";
+import { IssueView } from "@/routes/issues";
 
-export function CompanyScreen() {
+type Tab = "overview" | "projects" | "issues";
+const tabs: Array<{ value: Tab; label: string }> = [
+  { value: "overview", label: "Overview" },
+  { value: "projects", label: "Projects" },
+  { value: "issues", label: "Issues" },
+];
+
+export function CompanyScreen({ tab }: { tab: Tab }) {
   const { workspace } = useShell();
   const { companyId = "" } = useParams();
   return (
@@ -42,22 +61,107 @@ export function CompanyScreen() {
       missing={<Missing kind="company" id={companyId} />}
       query={useKept(useQuery(companyQuery(workspace.id, companyId)))}
     >
-      {(company) => (
-        <Frame key={company.id} kind="company" customer={company}>
-          <IssueLayout
-            text={<CompanyTitle company={company} />}
-            properties={
-              <>
-                <CompanyProperties company={company} />
-                <CompanyContacts company={company} />
-                <CompanyLinks company={company} />
-              </>
-            }
-            activity={<CompanyActivity company={company} />}
+      {(company) => {
+        const shown = (
+          <ScreenTabs
+            base={customerPath(workspace.id, { kind: "company", id: company.id })}
+            tab={tab}
+            tabs={tabs}
           />
-        </Frame>
-      )}
+        );
+        return tab === "issues" ? (
+          <CompanyIssues key={company.id} company={company} tabs={shown} />
+        ) : tab === "projects" ? (
+          <CompanyProjects key={company.id} company={company} tabs={shown} />
+        ) : (
+          <Frame key={company.id} kind="company" customer={company} tools={shown}>
+            <IssueLayout
+              text={
+                <>
+                  <CompanyTitle company={company} />
+                  <CompanyWork company={company} />
+                </>
+              }
+              properties={
+                <>
+                  <CompanyProperties company={company} />
+                  <CompanyContacts company={company} />
+                  <CompanyLinks company={company} />
+                </>
+              }
+              activity={<CompanyActivity company={company} />}
+            />
+          </Frame>
+        );
+      }}
     </Shown>
+  );
+}
+
+interface InTab {
+  company: Company;
+  tabs: ReactNode;
+}
+
+function CompanyIssues({ company, tabs: shown }: InTab) {
+  const { workspace } = useShell();
+  return (
+    <IssueView
+      list={useIssueList()}
+      frame={{ title: company.name, trail: trailTo(workspace.id, "company"), tabs: shown }}
+    />
+  );
+}
+
+function CompanyProjects({ company, tabs: shown }: InTab) {
+  const { workspace } = useShell();
+  const [isAdding, setIsAdding] = useState(false);
+  const add = (
+    <Button
+      size="sm"
+      onClick={() => {
+        setIsAdding(true);
+      }}
+    >
+      <Plus aria-hidden data-icon="inline-start" />
+      New project
+    </Button>
+  );
+  return (
+    <Screen
+      isFilled
+      title={company.name}
+      workspace={workspace.name}
+      trail={trailTo(workspace.id, "company")}
+      actions={add}
+      tools={shown}
+    >
+      <Loaded query={useQuery(projectsQuery(workspace.id))}>
+        {(projects) => {
+          const own = projects.filter((project) => project.company?.id === company.id);
+          return own.length > 0 ? (
+            <div className="h-full overflow-y-auto border-t px-4 pb-16">
+              <ProjectTable kind="project" rows={own} isOfCompany />
+            </div>
+          ) : (
+            <EmptyState
+              icon={Box}
+              title="No projects yet"
+              body={`Projects show up here when ${company.name} is their customer.`}
+            />
+          );
+        }}
+      </Loaded>
+      {isAdding ? (
+        <NewProjectDialog
+          kind="project"
+          companyId={company.id}
+          onClose={() => {
+            setIsAdding(false);
+          }}
+        />
+      ) : null}
+    </Screen>
   );
 }
 
@@ -118,7 +222,7 @@ function Missing({ kind, id }: { kind: CustomerKind; id: string }) {
           title={<Heading title={`${trashed.name} is in Trash`} />}
           body={
             kind === "company"
-              ? "The contacts that went along come back with it."
+              ? "The contacts that went along come back with it, and its projects and issues have it as customer again."
               : "Everything about this contact is still there."
           }
         >
@@ -138,18 +242,26 @@ interface Named {
   customer: Company | Contact;
 }
 
-function Frame({ kind, customer, children }: Named & { children: ReactNode }) {
+const trailTo = (workspaceId: string, kind: CustomerKind) => [
+  { label: "Sales", to: salesPath(workspaceId) },
+  { label: customerViewName[kind].all, to: customersPath(workspaceId, kind) },
+];
+
+function Frame({
+  kind,
+  customer,
+  tools,
+  children,
+}: Named & { tools?: ReactNode; children: ReactNode }) {
   const { workspace } = useShell();
   return (
     <Screen
       isFilled
       title={customer.name}
       workspace={workspace.name}
-      trail={[
-        { label: "Sales", to: salesPath(workspace.id) },
-        { label: customerViewName[kind].all, to: customersPath(workspace.id, kind) },
-      ]}
+      trail={trailTo(workspace.id, kind)}
       actions={<Actions kind={kind} customer={customer} />}
+      tools={tools}
     >
       {children}
     </Screen>
@@ -170,6 +282,10 @@ function Actions({ kind, customer }: Named) {
   const leave = () => void navigate(customersPath(workspace.id, kind), { replace: true });
   const along =
     count === 0 ? "" : `Its ${count === 1 ? "contact goes" : `${count} contacts go`} along. `;
+  const stays =
+    kind === "company"
+      ? "Its projects and issues stay, without this customer until it is restored. "
+      : "";
   return (
     <>
       <CopyLink path={customerPath(workspace.id, { kind, id })} />
@@ -209,7 +325,7 @@ function Actions({ kind, customer }: Named) {
         }}
         icon={Trash2}
         title={`Move ${name} to Trash?`}
-        body={`${along}You can restore the ${kind} for ${TRASH_DAYS} days.`}
+        body={`${along}${stays}You can restore the ${kind} for ${TRASH_DAYS} days.`}
         action="Move to Trash"
         mutation={trash}
         onDone={() => {

@@ -9,6 +9,7 @@ import type {
   CreateCompanyInput,
   CreateContactInput,
   CustomerKind,
+  CustomerName,
   TrashedCustomer,
 } from "@company/shared";
 import { companyEvent, contactEvent } from "../domain/customer.ts";
@@ -135,6 +136,18 @@ export const listTrashedCustomers = (
   workspaceId: string,
 ): Promise<Array<TrashedCustomer>> =>
   enter(database, together(actor, workspaceId), ({ records }) => trashedCustomers(records));
+
+/** The company that someone chose as a customer. Needs either workspace lock, so that it stays. */
+export async function chosenCustomer(
+  { companies }: WorkspaceRecords,
+  id: string | null,
+): Promise<CustomerName | null> {
+  const company = id === null ? null : await companies.find(id);
+  if (company === undefined || company?.trashedAt) {
+    throw new Problem("invalid");
+  }
+  return company && { id: company.id, name: company.name };
+}
 
 /** Needs the workspace alone, so that nobody chosen here can go in between. */
 async function checkOwner(records: WorkspaceRecords, userId: string | null) {
@@ -584,10 +597,11 @@ export const changeContact = (
 
 /**
  * Doing either twice changes nothing the second time. A company takes along its contacts that are
- * not in Trash yet, and brings back exactly those. Needs the workspace alone.
+ * not in Trash yet, and brings back exactly those. Its projects and issues stay and show it as their
+ * customer only while it is not in Trash. Needs the workspace alone.
  */
 export async function setCustomerTrashed(
-  { companies, contacts }: WorkspaceRecords,
+  { companies, contacts, issues }: WorkspaceRecords,
   by: Signer,
   { kind, id }: { kind: CustomerKind; id: string },
   isTrashed: boolean,
@@ -608,6 +622,7 @@ export async function setCustomerTrashed(
   }
   const along = await companies.setTrashedAt(id, trashedAt);
   await companies.record(by, id, event);
+  await issues.touch(await issues.ofCompany(id));
   for (const contactId of along) {
     await contacts.record(by, contactId, event);
   }
