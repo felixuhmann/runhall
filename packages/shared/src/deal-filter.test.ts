@@ -8,7 +8,9 @@ import {
   noDealFilter,
   sumOfDeals,
 } from "./deal-filter.ts";
-import type { DealFilter } from "./deal-filter.ts";
+import type { DealFilter, DealOrder } from "./deal-filter.ts";
+import type { IssueSummary } from "./issue-contracts.ts";
+import { followUpsIn } from "./issue-filter.ts";
 
 const [jay, mira] = ["jay", "mira"];
 const [lead, proposal] = [
@@ -48,8 +50,31 @@ const care = deal("Care plan");
 const all = [website, care, portal, audit];
 
 const today = "2027-01-05";
+const followUp = (number: number, dealId: string, dueOn: string | null): IssueSummary => ({
+  id: `id-${number}`,
+  number,
+  title: "Call",
+  status: "todo",
+  priority: "none",
+  assignee: null,
+  agentId: null,
+  dueOn,
+  labelIds: [],
+  assignment: null,
+  dealId,
+  companyId: null,
+  parent: null,
+  pointsTo: [],
+  position: null,
+});
+const followUps = followUpsIn([
+  followUp(4, "Website", "2027-01-20"),
+  followUp(3, "Website", "2027-01-06"),
+  followUp(2, "Customer portal", "2027-01-04"),
+  followUp(1, "Audit", null),
+]);
 const names = (filter: Partial<DealFilter>, me: string | null = jay) =>
-  dealsInOrder(all, [{ ...noDealFilter, ...filter }], "name", { me, today }).map(
+  dealsInOrder(all, [{ ...noDealFilter, ...filter }], "name", { me, today, followUps }).map(
     ({ name }) => name,
   );
 
@@ -72,10 +97,18 @@ it("knows what is overdue and what closes this month", () => {
   expect(names({ closes: ["none"] })).toEqual(["Care plan"]);
 });
 
-const inOrder = (order: "closes" | "value") =>
-  dealsInOrder(all, [], order, { me: null, today }).map(({ name }) => name);
+it("finds deals without a follow-up and those with a late one", () => {
+  expect(names({ followUp: ["none"] })).toEqual(["Care plan"]);
+  expect(names({ followUp: ["overdue"] })).toEqual(["Customer portal"]);
+  expect(names({ followUp: ["overdue", "none"], owner: ["me"] })).toEqual(["Customer portal"]);
+});
+
+const inOrder = (order: DealOrder) =>
+  dealsInOrder(all, [], order, { me: null, today, followUps }).map(({ name }) => name);
 it("orders by closing day and by what the first year brings, and then by name", () => {
   expect(inOrder("closes")).toEqual(["Website", "Customer portal", "Audit", "Care plan"]);
+  // No follow-up comes after one without a day.
+  expect(inOrder("followUp")).toEqual(["Customer portal", "Website", "Audit", "Care plan"]);
   // 24,000 and twelve times 1,800 are more than 40,000.
   expect(inOrder("value")).toEqual(["Customer portal", "Website", "Audit", "Care plan"]);
 });

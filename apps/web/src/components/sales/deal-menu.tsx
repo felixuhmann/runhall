@@ -119,7 +119,7 @@ export function TrashDeal({
       onOpenChange={onOpenChange}
       icon={Trash2}
       title={`Move ${name} to Trash?`}
-      body={`It leaves every list right away. You can restore the deal for ${TRASH_DAYS} days.`}
+      body={`It leaves every list right away. Its follow-ups stay, without this deal until it is restored. You can restore the deal for ${TRASH_DAYS} days.`}
       action="Move to Trash"
       mutation={trash}
       onDone={() => {

@@ -4,6 +4,7 @@ import {
   addCompany,
   addContact,
   addDeal,
+  addIssue,
   addPage,
   addProject,
   callApi,
@@ -77,6 +78,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
       companyId: null,
     },
   );
@@ -118,6 +120,8 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     contactIds: [contact.id],
     sentById: contact.id,
   });
+  await addIssue(page, workspace, { title: LONG, dealId: deal.id, dueOn: "2031-03-05" });
+  await addDeal(page, workspace, { name: LONG, companyId: company.id });
   const { id: goneId } = await addContact(page, workspace, { name: LONG });
   await callApi(
     page,
@@ -155,6 +159,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [workspace + "/sales/deals"]: "Deals",
     [workspace + "/sales/deals?layout=table"]: "Deals",
     [`${workspace}/sales/deals/${deal.id}`]: LONG,
+    [workspace + "/sales/follow-ups?view=all&group=due"]: "Follow-ups",
     [workspace + "/sales/contacts"]: "Contacts",
     [`${workspace}/sales/contacts/${contact.id}`]: LONG,
     [workspace + "/sales/trash"]: "Trash",

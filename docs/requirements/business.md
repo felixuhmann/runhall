@@ -110,9 +110,9 @@ Draft · Next · [Source](../meetings/2026-12-28/sales.md#biz)
 
 As a sales lead, I want to scan the pipeline and change a deal without navigating through automation settings.
 
-1. Sales opens to the open deals, on a board by stage or in a table with one row each. Both show stage, value once and monthly, owner, expected close date and next action.
+1. Sales opens to the open deals, on a board by stage or in a table with one row each. Both show stage, value once and monthly, owner, expected close date and next action, which is the open follow-up that is due first. A late one looks late, and a deal without one says so.
 2. I can filter to my deals, sort by value or close date and see a total for the visible deals in the same currency. Board and table show the same deals and the same total.
-3. I can add a deal, change a stage inline, drag it to another stage or open a record to review the related contact and follow-up. Editing a stage is separate from initiating an email.
+3. I can add a deal, change a stage inline, drag it to another stage or open a record to review the related contact and follow-ups, add one with a title and a day, and finish it there. Editing a stage is separate from initiating an email.
 4. When someone else changed the same property first, I see their value and who set it, and mine is not saved.
 5. Owners and admins rename, add, order and delete stages and choose the currency. Deleting a stage with deals asks where they go, and none is lost.
 6. Owners and admins add fields of the type text, number, date or choice to companies, contacts and deals. They rename, order and delete them, and deleting says first how many records use one. Everyone fills them in, and can filter and order by them. Nobody has to.

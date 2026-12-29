@@ -12,6 +12,7 @@ const described = {
   labels: [],
   project: null,
   milestone: null,
+  deal: null,
   customer: null,
 };
 

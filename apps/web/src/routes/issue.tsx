@@ -25,6 +25,7 @@ import { SubIssues } from "@/components/issues/sub-issues";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Markdown } from "@/components/markdown";
 import { Neighbours } from "@/components/neighbours";
+import { ContactRow } from "@/components/sales/contact-row";
 import { Screen } from "@/components/screen";
 import { SeeNews } from "@/components/see-news";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -42,12 +43,18 @@ import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { CommentDrafts } from "@/lib/comments";
-import { issuePath, issuesPath, placeIn, startIn, titleOf, viewOf } from "@/lib/issues";
+import { issuePath, issuesPath, placeIn, placesOf, startIn, titleOf, viewOf } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
-import { customersPath } from "@/lib/customers";
+import { customersPath, salesPath } from "@/lib/customers";
 import { useKeys } from "@/lib/keys";
 import { projectsPath } from "@/lib/projects";
-import { companyQuery, issueQuery, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
+import {
+  companyQuery,
+  dealQuery,
+  issueQuery,
+  trashedIssuesQuery,
+  useTrashIssue,
+} from "@/lib/queries";
 import { LoadedScreen } from "@/routes/shell";
 
 const IssueEditor = lazy(() => import("@/components/editor/issue-editor"));
@@ -166,7 +173,9 @@ function IssueView({
           ? { label: "Projects", to: projectsPath(workspace.id) }
           : company
             ? { label: "Companies", to: customersPath(workspace.id, "company") }
-            : { label: "Issues", to: issuesPath(workspace.id) },
+            : address.fromSales
+              ? { label: "Sales", to: salesPath(workspace.id) }
+              : { label: "Issues", to: issuesPath(workspace.id) },
         {
           label: (project ?? company)?.name ?? titleOf(address, list.savedView),
           to: issuesPath(workspace.id, address),
@@ -214,6 +223,7 @@ function IssueView({
         properties={
           <>
             <Properties issue={issue} saveText={autosave?.flush} />
+            {issue.dealId ? <ContactsOfDeal dealId={issue.dealId} /> : null}
             <Relations issue={issue} />
             <IssueThreads threads={issue.threads} />
           </>
@@ -222,6 +232,24 @@ function IssueView({
       />
     </Screen>
   );
+}
+
+/** Whoever follows up has them at hand. */
+function ContactsOfDeal({ dealId }: { dealId: string }) {
+  const { workspace } = useShell();
+  const { data: { contacts, mainContact } = { contacts: [], mainContact: null } } = useQuery(
+    dealQuery(workspace.id, dealId),
+  );
+  return contacts.length > 0 ? (
+    <section aria-label="Contacts of the deal" className="mt-6 grid content-start gap-1 text-sm">
+      <h2 className="text-muted-foreground">Contacts of the deal</h2>
+      <ul className="grid gap-1">
+        {contacts.map((contact) => (
+          <ContactRow key={contact.id} contact={contact} isMain={contact.id === mainContact?.id} />
+        ))}
+      </ul>
+    </section>
+  ) : null;
 }
 
 function Actions({
@@ -332,7 +360,8 @@ function Actions({
       {/* What a saved view asks for comes with the list. */}
       {isAdding && (list.isThere || list.query.data) ? (
         <NewIssueDialog
-          start={startIn(address, me.user.id)}
+          start={startIn(address, { me: me.user.id, today: list.looker.today })}
+          isFollowUp={address.fromSales}
           labels={issue.labels}
           projects={issue.projects}
           pathOf={list.pathOf}
@@ -349,6 +378,7 @@ function Actions({
           members={list.members}
           labels={issue.labels}
           projects={issue.projects}
+          places={placesOf(issue)}
           names={list.names}
           onClose={() => {
             setAsking(null);

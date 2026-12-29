@@ -345,6 +345,7 @@ export const addIssue = (
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
       companyId: null,
       ...input,
     },

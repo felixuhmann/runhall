@@ -68,6 +68,11 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
         UNION
         SELECT "company_id" FROM "issue"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL
+        UNION
+        SELECT d."company_id" FROM "issue" i
+        JOIN "deal" d ON d."workspace_id" = i."workspace_id" AND d."id" = i."deal_id"
+        WHERE i."workspace_id" = ${workspaceId}::uuid AND i."trashed_at" IS NULL
+          AND d."trashed_at" IS NULL
       ) ORDER BY lower("name"), "id"`,
 
     /** Also returns one in Trash. */

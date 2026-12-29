@@ -1,4 +1,4 @@
-import { CONNECTION_LIMIT, FILE_SIZE_LIMIT, MODEL_LIMIT } from "@company/shared";
+import { CONNECTION_LIMIT, FILE_SIZE_LIMIT, MODEL_LIMIT, describeClash } from "@company/shared";
 import type {
   Budget,
   BudgetUsedUp,
@@ -22,6 +22,7 @@ import type {
 } from "@company/shared";
 import {
   agentsOf,
+  clashIn,
   codeOf,
   detailOf,
   knownIn,
@@ -115,7 +116,8 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
     "This thread is still working, waiting or paused. Share it once it is done or stopped.",
   page_loop: "A page cannot go below itself.",
   issue_loop: "This would link an issue back to itself.",
-  customer_of_project: "The project of this issue belongs to a customer, and so do all its issues.",
+  customer_given: "This issue has the customer of its project or its deal.",
+  two_customers: "The project and the deal belong to two customers, so an issue cannot be in both.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",
@@ -206,6 +208,10 @@ export function explain(error: unknown): string {
   if (known) {
     const what = known.kind === "company" ? "domain" : "email address";
     return `${known.name}${known.isTrashed ? " is in Trash and" : ""} already has this ${what}.`;
+  }
+  const clash = clashIn(error);
+  if (clash) {
+    return describeClash(clash);
   }
   const people = peopleOf(error);
   if (codeOf(error) === "not_a_reader" && people.length > 0) {

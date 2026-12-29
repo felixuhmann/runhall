@@ -39,6 +39,8 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   labelIds: Array<string>;
   /** Null while the project is in Trash, although the row keeps both. */
   assignment: Assignment;
+  /** Null while the deal is in Trash, although the row keeps it. */
+  dealId: string | null;
   /** The customer that somebody set on it. Null while that is in Trash. */
   companyId: string | null;
   position: string | null;
@@ -97,7 +99,7 @@ const summary = Prisma.sql`${short}, i."priority"::text AS "priority", i."agent_
     WHERE il."workspace_id" = i."workspace_id" AND il."issue_id" = i."id" ORDER BY 1
   ) AS "labelIds", CASE WHEN project."id" IS NOT NULL THEN json_build_object(
     'projectId', i."project_id", 'milestoneId', i."milestone_id"
-  ) END AS "assignment", company."id" AS "companyId"`;
+  ) END AS "assignment", deal."id" AS "dealId", company."id" AS "companyId"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
@@ -105,6 +107,8 @@ const current = Prisma.sql`
   LEFT JOIN "user" person ON person."id" = i."assignee_id"
   LEFT JOIN "project" ON project."workspace_id" = i."workspace_id" AND project."id" = i."project_id"
     AND project."trashed_at" IS NULL
+  LEFT JOIN "deal" ON deal."workspace_id" = i."workspace_id" AND deal."id" = i."deal_id"
+    AND deal."trashed_at" IS NULL
   LEFT JOIN "company" ON company."workspace_id" = i."workspace_id" AND company."id" = i."company_id"
     AND company."trashed_at" IS NULL`;
 
@@ -294,8 +298,11 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         dueOn,
         labelIds,
         assignment,
+        dealId,
         companyId,
-      }: Pick<SummaryRow, "id" | "labelIds" | "assignment" | "companyId"> & Text & Properties,
+      }: Pick<SummaryRow, "id" | "labelIds" | "assignment" | "dealId" | "companyId"> &
+        Text &
+        Properties,
     ) => {
       const { last: number } = await tx.issueCounter.upsert({
         where: { workspaceId },
@@ -312,6 +319,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           priority,
           assigneeId,
           dueOn: dueOn && new Date(dueOn),
+          dealId,
           companyId,
           ...assignment,
         },
@@ -351,8 +359,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Without an assignment or a customer the row keeps the one it has. The project or the company can
-     * be in Trash, and nobody would know that it is lost.
+     * Without an assignment, a deal or a customer the row keeps the one it has. Each of them can be in
+     * Trash, and nobody would know that it is lost.
      */
     change: async (
       id: string,
@@ -362,7 +370,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         ...values
       }: Properties &
         Pick<SummaryRow, "agentId" | "position"> &
-        Partial<Pick<SummaryRow, "assignment" | "companyId">>,
+        Partial<Pick<SummaryRow, "assignment" | "dealId" | "companyId">>,
     ) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
@@ -385,11 +393,15 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])`;
     },
 
-    /** Those on which somebody set this customer. */
-    ofCompany: async (companyId: string) =>
+    /** Those on which somebody set this customer or this deal, or a deal of this customer. */
+    ofCustomer: async (which: { companyId: string } | { dealId: string }) =>
       (
         await tx.issue.findMany({
-          where: { workspaceId, companyId, trashedAt: null },
+          where: {
+            workspaceId,
+            trashedAt: null,
+            OR: "dealId" in which ? [which] : [which, { deal: which }],
+          },
           select: { id: true },
         })
       ).map(({ id }) => id),

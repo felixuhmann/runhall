@@ -30,7 +30,18 @@ const noneFar: ReadonlySet<string> = new Set();
 export function DealsScreen() {
   const { me, workspace } = useShell();
   const list = useDealList();
-  const { query, fieldsQuery, fields, order, address, change, groups, deals } = list;
+  const {
+    query,
+    fieldsQuery,
+    issuesQuery,
+    followUps,
+    fields,
+    order,
+    address,
+    change,
+    groups,
+    deals,
+  } = list;
   const orderField = typeof order === "string" ? null : order;
   const { view } = address;
   const isBoard = address.layout === "board";
@@ -101,75 +112,81 @@ export function DealsScreen() {
       <div className="h-full" {...main}>
         <Loaded query={fieldsQuery}>
           {() => (
-            <Loaded query={query}>
-              {() =>
-                deals.length > 0 ? (
-                  isBoard ? (
-                    <DealBoard
-                      groups={groups}
-                      stages={stages}
-                      field={orderField}
-                      drag={drag}
-                      shown={shown}
-                      pathOf={pathOf}
-                      onAdd={add}
-                      {...edits}
-                    />
-                  ) : (
-                    <div data-scroller className="h-full overflow-y-auto border-t px-4 pb-16">
-                      <DealTable
-                        deals={deals.slice(0, shown.countIn("table"))}
-                        stages={stages}
-                        fields={fieldsInTable(fields, orderField)}
-                        pathOf={pathOf}
-                        {...edits}
-                      />
-                      {deals.length > shown.countIn("table") ? (
-                        <ShowMore
-                          key={shown.countIn("table")}
-                          onMore={() => {
-                            shown.more("table");
-                          }}
+            <Loaded query={issuesQuery}>
+              {() => (
+                <Loaded query={query}>
+                  {() =>
+                    deals.length > 0 ? (
+                      isBoard ? (
+                        <DealBoard
+                          groups={groups}
+                          stages={stages}
+                          field={orderField}
+                          followUps={followUps}
+                          drag={drag}
+                          shown={shown}
+                          pathOf={pathOf}
+                          onAdd={add}
+                          {...edits}
                         />
-                      ) : null}
-                    </div>
-                  )
-                ) : hasDealFilter(address) ? (
-                  <EmptyState
-                    icon={ListFilter}
-                    title="No deals match these filters"
-                    body="Other deals in this list are hidden by them."
-                  >
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        change(noDealFilter);
-                      }}
-                    >
-                      <X aria-hidden data-icon="inline-start" />
-                      Clear filters
-                    </Button>
-                  </EmptyState>
-                ) : view === "all" ? (
-                  <EmptyState
-                    icon={Handshake}
-                    title="No deals yet"
-                    body="A deal is something you may sell to a customer. It moves from stage to stage."
-                  >
-                    {create}
-                  </EmptyState>
-                ) : (
-                  <EmptyState
-                    icon={Handshake}
-                    title="You own no deal"
-                    body="Deals with you as their owner show up here."
-                  >
-                    <LinkButton icon={Layers} variant="outline" to={dealsPath(workspace.id)}>
-                      All deals
-                    </LinkButton>
-                  </EmptyState>
-                )
-              }
+                      ) : (
+                        <div data-scroller className="h-full overflow-y-auto border-t px-4 pb-16">
+                          <DealTable
+                            deals={deals.slice(0, shown.countIn("table"))}
+                            stages={stages}
+                            followUps={followUps}
+                            fields={fieldsInTable(fields, orderField)}
+                            pathOf={pathOf}
+                            {...edits}
+                          />
+                          {deals.length > shown.countIn("table") ? (
+                            <ShowMore
+                              key={shown.countIn("table")}
+                              onMore={() => {
+                                shown.more("table");
+                              }}
+                            />
+                          ) : null}
+                        </div>
+                      )
+                    ) : hasDealFilter(address) ? (
+                      <EmptyState
+                        icon={ListFilter}
+                        title="No deals match these filters"
+                        body="Other deals in this list are hidden by them."
+                      >
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            change(noDealFilter);
+                          }}
+                        >
+                          <X aria-hidden data-icon="inline-start" />
+                          Clear filters
+                        </Button>
+                      </EmptyState>
+                    ) : view === "all" ? (
+                      <EmptyState
+                        icon={Handshake}
+                        title="No deals yet"
+                        body="A deal is something you may sell to a customer. It moves from stage to stage."
+                      >
+                        {create}
+                      </EmptyState>
+                    ) : (
+                      <EmptyState
+                        icon={Handshake}
+                        title="You own no deal"
+                        body="Deals with you as their owner show up here."
+                      >
+                        <LinkButton icon={Layers} variant="outline" to={dealsPath(workspace.id)}>
+                          All deals
+                        </LinkButton>
+                      </EmptyState>
+                    )
+                  }
+                </Loaded>
+              )}
             </Loaded>
           )}
         </Loaded>

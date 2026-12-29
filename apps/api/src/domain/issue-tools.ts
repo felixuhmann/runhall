@@ -2,6 +2,7 @@ import {
   NOBODY,
   NO_AGENT,
   NO_CUSTOMER,
+  NO_DEAL,
   NO_LABEL,
   NO_PROJECT,
   PAGE_BODY_LENGTH,
@@ -19,7 +20,7 @@ import {
 } from "@company/shared";
 import type { Lookup } from "@company/shared";
 import { z } from "zod";
-import { idsInWords } from "./names.ts";
+import { idsInWords, isAny } from "./names.ts";
 
 const described = issueName.extend({
   status: issueStatus,
@@ -31,6 +32,7 @@ const described = issueName.extend({
   labels: z.array(z.string()),
   project: z.string().nullable(),
   milestone: z.string().nullable(),
+  deal: z.string().nullable(),
   /** That of `customerOf`. */
   customer: z.string().nullable(),
 });
@@ -42,6 +44,7 @@ const namedFilter = issueFilter
     agent: z.array(z.string()),
     label: z.array(z.string()),
     project: z.array(z.string()),
+    deal: z.array(z.string()),
     customer: z.array(z.string()),
   })
   .partial();
@@ -63,6 +66,7 @@ export const readIssueTool = {
   output: described.extend({
     project: projectName.nullable(),
     milestone: projectName.nullable(),
+    deal: customerName.nullable(),
     customer: customerName.nullable(),
     /** None of these are in Trash. */
     parent: related.nullable(),
@@ -91,7 +95,7 @@ export type ChangedIssue = z.infer<typeof changedIssue>;
 
 const said = (names: Array<string>, own: Record<string, string>) =>
   names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
-/** A filter as people read it above their own list. The names of its projects and customers come from what was found. */
+/** A filter as people read it above their own list. The names of its projects, deals and customers come from what was found. */
 const filterInWords = (
   {
     status = [],
@@ -100,10 +104,11 @@ const filterInWords = (
     agent = [],
     label = [],
     project = [],
+    deal = [],
     customer = [],
     due = [],
   }: NamedFilter,
-  found: Array<{ project: string | null; customer: string | null }>,
+  found: Array<{ project: string | null; deal: string | null; customer: string | null }>,
 ) => [
   ...status.map((value) => statusName[value]),
   ...priority.map((value) => priorityName[value]),
@@ -114,6 +119,12 @@ const filterInWords = (
     project,
     found.map((it) => it.project),
     { one: "A project", none: NO_PROJECT },
+  ),
+  ...(deal.some(isAny) ? ["Any deal"] : []),
+  ...idsInWords(
+    deal.filter((value) => !isAny(value)),
+    found.map((it) => it.deal),
+    { one: "A deal", none: NO_DEAL },
   ),
   ...idsInWords(
     customer,

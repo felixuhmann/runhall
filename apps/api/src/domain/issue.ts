@@ -77,6 +77,8 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("project"), detail: change(placement) }),
   /** The companies as they were called then. */
   z.object({ kind: z.literal("customer"), detail: change(customerName.nullable()) }),
+  /** The deals as they were called then. */
+  z.object({ kind: z.literal("deal"), detail: change(customerName.nullable()) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
   z.object({
     kind: z.literal("relation"),
@@ -150,6 +152,8 @@ function ofEvent(
     case "project":
       return { kind, ...signed, ...detail };
     case "customer":
+      return { kind, ...signed, ...detail };
+    case "deal":
       return { kind, ...signed, ...detail };
     case "relation":
       return { kind, ...signed, ...detail };

@@ -1,11 +1,18 @@
 import { formatValue } from "@company/shared";
-import type { ChangeDealInput, DealStage, DealSummary, SalesField } from "@company/shared";
+import type {
+  ChangeDealInput,
+  DealLooker,
+  DealStage,
+  DealSummary,
+  SalesField,
+} from "@company/shared";
 import { cn } from "cn";
 import { Link } from "react-router";
 import { LabelChips } from "@/components/issues/labels";
 import { DayPicker } from "@/components/issues/pickers";
 import { DealMenu } from "@/components/sales/deal-menu";
 import { FieldCell, FieldCells, FieldHeads, FieldsBelow } from "@/components/sales/fields";
+import { NextFollowUp } from "@/components/sales/next-follow-up";
 import { AmountPicker, OwnerPicker, StagePicker } from "@/components/sales/pickers";
 import {
   Table,
@@ -23,6 +30,7 @@ interface Props extends DealEdits {
   stages: Array<DealStage>;
   /** Those that the table shows. */
   fields: Array<SalesField>;
+  followUps: DealLooker["followUps"];
   pathOf: (deal: DealSummary) => string;
   /** On the page of a company nobody has to read who the customer is. */
   isOfCompany?: boolean;
@@ -50,6 +58,7 @@ export const DealTable = ({ deals, ...rest }: Props & { deals: Array<DealSummary
           <TableHead className="hidden @4xl:table-cell">
             <span className="pl-3">Owner</span>
           </TableHead>
+          <TableHead className="hidden @4xl:table-cell">Follow-up</TableHead>
           <FieldHeads isInset fields={rest.fields} />
           <TableHead>
             <span className="sr-only">Actions</span>
@@ -69,6 +78,7 @@ function DealRow({
   deal,
   stages,
   fields,
+  followUps,
   running,
   edit,
   pathOf,
@@ -77,6 +87,7 @@ function DealRow({
   const { currency } = useShell().workspace;
   const { id, name, company, stage, once, monthly, closesOn, owner, labels } = deal;
   const isBusy = running.has(id);
+  const next = <NextFollowUp next={followUps.get(id)?.[0]} />;
   const path = pathOf(deal);
   const change = (input: ChangeDealInput) => void edit(deal, input);
   const below = [
@@ -112,6 +123,7 @@ function DealRow({
         <p className="text-xs wrap-anywhere whitespace-normal text-muted-foreground @2xl:hidden">
           {below.join(" · ")}
         </p>
+        <div className="mt-1 flex min-w-0 text-xs @4xl:hidden">{next}</div>
         <FieldsBelow fields={fields} values={deal.fields} />
       </TableCell>
       <TableCell className="max-w-40">
@@ -163,6 +175,9 @@ function DealRow({
             change({ property: "owner", from, to });
           }}
         />
+      </TableCell>
+      <TableCell className="hidden max-w-60 @4xl:table-cell">
+        <div className="flex min-w-0">{next}</div>
       </TableCell>
       <FieldCells fields={fields}>
         {(field) => <FieldCell field={field} values={deal.fields} onChange={change} />}

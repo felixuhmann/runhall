@@ -1,5 +1,12 @@
 import { endpoints, FILE_NAME_HEADER, problem } from "@company/shared";
-import type { Blocked, KnownCustomer, PathParam, ProblemCode, ThreadFile } from "@company/shared";
+import type {
+  Blocked,
+  Clash,
+  KnownCustomer,
+  PathParam,
+  ProblemCode,
+  ThreadFile,
+} from "@company/shared";
 import { z } from "zod";
 
 interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
@@ -15,7 +22,8 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
  * thread of words for them, or the one who has used their budget. `requests` has the titles of the
  * cards that keep a thread from settling. `detail` says what is wrong with a skill, and `provider`
  * whose budget is used up. `blocked` is the thread below a task that needs another model, and
- * `triesLeft` how often a wrong code can still be entered. `known` is who has a domain or an address.
+ * `triesLeft` how often a wrong code can still be entered. `known` is who has a domain or an address,
+ * and `clash` the project and the deal of two customers.
  */
 export class Refusal extends Error {
   readonly error: string;
@@ -27,6 +35,7 @@ export class Refusal extends Error {
   readonly blocked: Blocked | undefined;
   readonly triesLeft: number | undefined;
   readonly known: KnownCustomer | undefined;
+  readonly clash: Clash | undefined;
 
   constructor(
     error: string,
@@ -39,6 +48,7 @@ export class Refusal extends Error {
       blocked,
       triesLeft,
       known,
+      clash,
     }: Named = {},
   ) {
     super(error);
@@ -51,6 +61,7 @@ export class Refusal extends Error {
     this.blocked = blocked;
     this.triesLeft = triesLeft;
     this.known = known;
+    this.clash = clash;
   }
 }
 
@@ -63,6 +74,7 @@ interface Named {
   blocked?: Blocked | undefined;
   triesLeft?: number | undefined;
   known?: KnownCustomer | undefined;
+  clash?: Clash | undefined;
 }
 
 const contractBody = problem;
@@ -107,6 +119,11 @@ export function triesLeftIn(error: unknown): number | undefined {
 /** Who already has the domain or the address, when that is why the server refused. */
 export function knownIn(error: unknown): KnownCustomer | undefined {
   return problem.safeParse(error).data?.known;
+}
+
+/** The project and the deal that an issue cannot both have, when that is why the server refused. */
+export function clashIn(error: unknown): Clash | undefined {
+  return problem.safeParse(error).data?.clash;
 }
 
 export function reasonOf(error: unknown): string | undefined {

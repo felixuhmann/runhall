@@ -9,7 +9,9 @@ import {
   dealSource,
   dealSourceName,
   dealsInOrder,
+  followUpsIn,
   formatMoney,
+  issueKey,
   sumOfDeals,
   todayIn,
   uuid,
@@ -18,7 +20,9 @@ import type {
   ChangeDealInput,
   Currency,
   DealStage,
+  DealLooker,
   DealSummary,
+  IssueSummary,
   SalesField,
 } from "@company/shared";
 import { z } from "zod";
@@ -59,6 +63,8 @@ import { problemsIn } from "../agent-pages.ts";
 import { activityOfDeal, addDeal, planDealChange, saveDealChange } from "../deals.ts";
 import type { DealPlan } from "../deals.ts";
 import { enterAs } from "../gate.ts";
+import type { Entry } from "../gate.ts";
+import { allIssues } from "../issues.ts";
 import { isProblem } from "../problem.ts";
 import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
@@ -74,8 +80,30 @@ interface Field {
 }
 
 const inCurrency = (hundredths: number | null) => (hundredths === null ? null : hundredths / 100);
-/** `own` are the fields of deals. */
-export const dealForModel = (deal: DealSummary, currency: Currency, own: Array<SalesField>) => ({
+/** What a deal alone does not say. */
+interface AboutDeals {
+  currency: Currency;
+  /** The fields of deals. */
+  own: Array<SalesField>;
+  followUps: DealLooker["followUps"];
+  /** Of the keys of issues. */
+  prefix: string;
+}
+export async function aboutDeals(
+  { records, workspace }: Pick<Entry, "records" | "workspace">,
+  issues: Array<IssueSummary>,
+): Promise<AboutDeals> {
+  return {
+    currency: currencies.parse(workspace.currency),
+    own: (await records.fields.all()).filter(({ kind }) => kind === "deal"),
+    followUps: followUpsIn(issues),
+    prefix: workspace.issuePrefix,
+  };
+}
+export const dealForModel = (
+  deal: DealSummary,
+  { currency, own, followUps, prefix }: AboutDeals,
+) => ({
   kind: "deal" as const,
   id: deal.id,
   name: deal.name,
@@ -92,6 +120,13 @@ export const dealForModel = (deal: DealSummary, currency: Currency, own: Array<S
   labels: deal.labels.map(({ name }) => name),
   lastContact: deal.lastContact,
   fields: describeValues(deal.fields, own),
+  followUps: (followUps.get(deal.id) ?? []).map(({ number, title, status, assignee, dueOn }) => ({
+    key: issueKey(prefix, number),
+    title,
+    status,
+    assignee: assignee?.name ?? null,
+    due: dueOn,
+  })),
 });
 
 /** The stage with this name, or why it is not there. */
@@ -122,7 +157,8 @@ function findDeals(
   { runtime, reader, job: { workspaceId } }: RunContext,
   { words = "", order = "closes", ...given }: z.output<typeof findDealsTool.input>,
 ): Promise<z.output<typeof findDealsTool.output> | string> {
-  return enterAs(runtime.database, workspaceId, reader, async ({ records, workspace }) => {
+  return enterAs(runtime.database, workspaceId, reader, async (entry) => {
+    const { records, workspace } = entry;
     const me = "userId" in reader ? reader.userId : reader.privateTo;
     const people = (await records.members()).map(({ userId, user }) => ({
       userId,
@@ -147,8 +183,9 @@ function findDeals(
     if (unknown !== undefined) {
       return noCustomerCalled(unknown, "company");
     }
-    const { source = [], closes = [] } = given;
-    const own = (await records.fields.all()).filter(({ kind }) => kind === "deal");
+    const { source = [], closes = [], followUp = [] } = given;
+    const about = await aboutDeals(entry, await allIssues(records));
+    const { own, currency, followUps } = about;
     const fields = filtersCalled(own, "deal", given.fields ?? []);
     if (typeof fields === "string") {
       return fields;
@@ -160,18 +197,28 @@ function findDeals(
     }
     const found = dealsInOrder(
       await records.deals.live(),
-      [{ owner, stage: stage.map(({ id }) => id), company, source, label, closes, fields }],
+      [
+        {
+          owner,
+          stage: stage.map(({ id }) => id),
+          company,
+          source,
+          label,
+          closes,
+          followUp,
+          fields,
+        },
+      ],
       field ?? order,
-      { me, today: todayIn(workspace.timeZone, new Date()) },
+      { me, today: todayIn(workspace.timeZone, new Date()), followUps },
     ).filter((deal) => dealHasWords(deal, words, own));
-    const currency = currencies.parse(workspace.currency);
     const { once, monthly } = sumOfDeals(found);
     return {
       total: found.length,
       sum: { once: once / 100, monthly: monthly / 100, currency },
       stages: stages.map(({ name }) => name),
       ownFields: describeFields(own),
-      deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, currency, own)),
+      deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, about)),
     };
   });
 }
@@ -611,9 +658,9 @@ export const dealTools = {
     setting: {
       title: "Find deals",
       about:
-        "Finds deals by words, stage, owner, customer, source, label, closing day and own fields.",
+        "Finds deals by words, stage, owner, customer, source, label, closing day, follow-up and own fields.",
     },
-    description: `Finds deals, what the team wants to sell and to whom. total says how many there are, sum what all of them are worth together, once and each month, and at most 20 come. So for a question such as how much is in Negotiation, give the filter and take sum. stages are all stages there are, from the first to the last. words must all be somewhere in one: its name, customer, stage, contact, whoever sent it, labels or own fields. Everything else is a filter: a deal has to fit one value of each that you give. owner has names of members, me for the one person you work for, or none. stage has names of stages. customer has IDs of companies from find_customers. source is referral, existing_customer, inbound, outreach, event, other or none. label has names of labels, or none. closes is overdue, month for this month, or none. order is closes with the next day first, value with the most in the first year first, or name. ${OWN_FIELDS} ${FIND_FIELDS}`,
+    description: `Finds deals, what the team wants to sell and to whom. total says how many there are, sum what all of them are worth together, once and each month, and at most 20 come. So for a question such as how much is in Negotiation, give the filter and take sum. stages are all stages there are, from the first to the last. words must all be somewhere in one: its name, customer, stage, contact, whoever sent it, labels or own fields. Everything else is a filter: a deal has to fit one value of each that you give. owner has names of members, me for the one person you work for, or none. stage has names of stages. customer has IDs of companies from find_customers. source is referral, existing_customer, inbound, outreach, event, other or none. label has names of labels, or none. closes is overdue, month for this month, or none. followUps are the open issues on a deal, the next thing to do first, and followUp is overdue, or none for deals without an open one. order is closes with the next day first, followUp with the one due first, value with the most in the first year first, or name. ${OWN_FIELDS} ${FIND_FIELDS}`,
     input: findDealsTool.input,
     run: findDeals,
   }),
@@ -623,26 +670,26 @@ export const dealTools = {
       about: "Opens a deal with its description, contacts, pages, links and activity.",
     },
     description:
-      "Returns a deal: its customer, stage, owner, what it is worth once and each month, the day it should close, source, who sent it, labels, own fields, its description as text, the contacts who take part, pages and links, and its activity, the newest first: what happened to it, and the comments, calls, meetings and emails that people and agents wrote down, with their id. lastContact is the newest call, meeting or email. id comes from find_deals or read_customer. A long description and much activity come in parts. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
+      "Returns a deal: its customer, stage, owner, what it is worth once and each month, the day it should close, source, who sent it, labels, own fields, its open follow-ups, the one due first at the beginning, its description as text, the contacts who take part, pages and links, and its activity, the newest first: what happened to it, and the comments, calls, meetings and emails that people and agents wrote down, with their id. lastContact is the newest call, meeting or email. id comes from find_deals or read_customer. A long description and much activity come in parts. Never write to a contact with doNotContact. Open a page with read_page and a follow-up, which is an issue, with read_issue. create_issue with deal adds one. Pages that you cannot open are left out.",
     input: readDealTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { id: given, from, olderActivity }) =>
       enterAs(
         runtime.database,
         workspaceId,
         reader,
-        async ({ records, workspace }): Promise<z.output<typeof readDealTool.output> | string> => {
+        async (entry): Promise<z.output<typeof readDealTool.output> | string> => {
+          const { records, workspace } = entry;
           const row = await dealWith(records, given);
           if (typeof row === "string") {
             return row;
           }
-          const currency = currencies.parse(workspace.currency);
-          const own = (await records.fields.all()).filter(({ kind }) => kind === "deal");
+          const about = await aboutDeals(entry, await allIssues(records));
           const activity = (await activityOfDeal(records, row.id)).flatMap((it) =>
-            toldOf(it, (change) => inOneLine(inWords(change, currency))),
+            toldOf(it, (change) => inOneLine(inWords(change, about.currency))),
           );
           return {
-            ...dealForModel(row, currency, own),
-            ownFields: describeFields(own),
+            ...dealForModel(row, about),
+            ownFields: describeFields(about.own),
             ...partOf(row.description, from),
             contacts: (await records.contacts.ofDeal(row.id)).map(
               ({ id, name, role, company, emails, doNotContact }) => ({

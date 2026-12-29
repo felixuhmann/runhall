@@ -14,6 +14,8 @@ Sales has the companies a team works with, the contacts who work there and the d
 - `links` lead to pages and web addresses. A page names the companies it is linked to, and one that someone may not open is not there for them.
 - `deals` stand on a board by stage or in a table, with filter, order and the sum of what is visible.
 - `deal` has a description, stage, customer, value once and monthly, closing day, owner, source, who sent it, labels, contacts with a main one, links and the activity.
+- `follow-ups` of a deal are its [issues](issues.md). The page of the deal lists them, the card and the row show the open one that is due first, and `No follow-up` marks a deal without one.
+- `follow-up-list` has the open ones of all deals by due day, with the deals that have none at its end.
 - `comments` on a company and a deal have replies and `@` for teammates, as on issues. Followers get them in the [inbox](inbox.md).
 - `logged` calls, meetings and emails have a day, contacts and a text. Whoever wrote one changes or deletes it.
 - `last-contact` is the day of the newest call, meeting or email, on all three and in the lists of companies and contacts.
@@ -28,9 +30,11 @@ Sales has the companies a team works with, the contacts who work there and the d
 
 ## How to get to it (user POV)
 
-- Choose `Sales` in the sidebar. It opens on `Deals`. `My deals`, `Companies`, `My companies`, `Contacts` and `My contacts` stand below, and `Trash` is at the bottom.
+- Choose `Sales` in the sidebar. It opens on `Deals`. `My deals`, `Follow-ups`, `My follow-ups`, `Companies`, `My companies`, `Contacts` and `My contacts` stand below, and `Trash` is at the bottom.
 - `New company` and `New contact` are at the top. `Add contact` on a company adds one who works there.
 - `New deal` is above the deals, on the page of a company and as `+` in a column. `C` opens it too, `F` the filter, `J` and `K` move, and `V` changes between board and table.
+- `What to do next` with a day and `Add` stands in `Follow-ups` on a deal. The checkbox of a line finishes it, and `1 finished` opens those. `Filter` above the deals has `Follow-up`, and `Order` too.
+- `New follow-up` is above `Follow-ups`, and `Add follow-up` beside each deal below them.
 - `Comment`, `Call`, `Meeting` and `Email` stand above the box of the activity on a deal and on the `Overview` of a company. `Follow` is beside `Activity`.
 - Fields, stages and the currency are in `Settings`, `Sales`. `Choices` in the `…` of a field opens the list of its choices, and `All fields` leads back.
 - `Filter` and `Order` are above each list, and the box to find something for companies and contacts.
@@ -66,6 +70,10 @@ add_contact() { # person, name, address
 - **A deal.** `app as mira goto "$COMPANY/deals"`, choose `New deal`, fill `Name` with `Customer portal` and create it. Open it with `Open` in the notice as both. Choose `Once: None`, fill `Once in EUR` with `24000` and press Enter. Ana sees `€24,000` within 5 seconds.
 - **Two at one deal.** Open `Stage` as Ana, run `set_property mira Stage Proposal`, then choose `Negotiation` as Ana. She reads `Mira Klein moved it from Lead to Proposal. Your change was not saved.`, and the activity has one line about it.
 - **Board and table.** Add two more deals with values. Run `app as ana goto "$WORK/sales/deals?owner=me&order=value"`, then the same with `&layout=table`. Both have the same deals and the same sum, which equals one added by hand. Drag a card to another column: only its stage changes.
+- **A follow-up.** Open the deal as Mira and `$WORK/sales/deals` as Ana, where its card says `No follow-up`. Run `app as mira fill "getByLabel('What to do next')" "Send the contract"`, `app as mira fill "getByLabel('Due day')" 2027-01-08` and `app as mira press Enter`. `app see ana "Send the contract"` finds it on the card. `$WORK/issues?view=mine` of Mira has it with `Northstar · Customer portal`, and so has `My follow-ups` in Sales. Add one for the 14th: the card stays. Add one for the 7th: the card shows that. Finish all three from the page of an issue, the checkbox and a selection: the card says `No follow-up`.
+- **By day.** Run `app as ana goto "$WORK/sales/follow-ups?view=all&group=due&order=due"`. A deal without one stands at the end. `Add follow-up` opens the dialog with the deal, its customer and Ana. On the `Board`, drag a card to `Tomorrow`: its day changes. A drop on `Later` does nothing.
+- **Two customers.** Give a follow-up of `Customer portal` a project of another company, with `Project`, by dragging on `$WORK/issues?group=project&layout=board` and with `Shift+P` for two issues. Each time a sentence names both, and only what fits is saved.
+- **Trash of a deal.** Move the deal to Trash. Its follow-ups have `No deal` and `No customer` until it is restored.
 - **Last contact.** Open the deal as Mira. Choose `Call`, fill `Day` with `2027-01-03`, keep Ren, write `They want the board first.` and choose `Log call`. `Last contact` says that day on the deal, on `$COMPANY`, on Ren and in both tables. Write a comment: it stays.
 - **Mention on a deal.** As Ana, comment `Can you look, @Sam` with the menu. `app see sam "Ana Rivera mentioned you"` finds it in the inbox with `Open deal`, and Ana has nothing. Sam replies, and Ana gets that.
 - **One activity.** `$COMPANY` shows the call and the comment, each with a link to `Customer portal`, and an update of `Northstar pilot`. Answering is only on the deal.
@@ -80,6 +88,7 @@ add_contact() { # person, name, address
 - **Another workspace.** As Ana, create a second workspace and open the company with its ID there: `This item is unavailable`, without its name.
 - **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"create_customer","input":{"kind":"contact","name":"Ada Noor","emails":["ada@cobalt.example"]}}],[{"name":"find_customers","input":{"kind":"company","words":"cobalt"}}]]'`. Open `Searched once and created 1 contact`, then the line `Created the contact “Ada Noor” at the new company “Cobalt”.` and `Open Ada Noor`. A change has the shape `{"kind":"company","id":"<ID>","change":{"property":"relationship","to":"partner"}}` and goes to `change_customer`. The activity names the agent and has `Open thread`.
 - **Deals of an agent.** `tell mira 'Calls: [[{"name":"create_deal","input":{"name":"Shop","customer":"<ID>","once":12000}}],[{"name":"find_deals","input":{"owner":["Mira Klein"],"order":"value"}}]]'`. The deal has `€12,000`. `change_deal` takes several properties at once, such as `{"id":"<ID>","stage":"Proposal","monthly":450}`. `{"name":"change_sales_settings","input":{"change":{"what":"addStage","name":"Contract"}}}` asks first, and for Sam it is refused.
+- **Follow-ups of an agent.** `create_issue` and `change_issue` take `"deal":"<ID>"`, `find_issues` takes `{"deal":["any"]}`, and `find_deals` takes `{"followUp":["none"]}`. A project of another customer answers with the sentence of the screen, and nothing changes.
 - **Fields of an agent.** `change_deal` takes `{"id":"<ID>","fields":[{"name":"Type of work","value":"Website"}]}`. With `"Hours"` and `"many"` it answers `Hours takes a number`, with a choice that is not there it lists those that are, and nothing changes. `find_deals` takes `{"fields":[{"name":"Hours","from":10}],"orderField":"Hours"}`.
 - **Activity of an agent.** `tell mira 'Calls: [[{"name":"log_activity","input":{"on":"deal","id":"<ID>","kind":"email","day":"2027-01-04","contacts":["<ID>"],"text":"Ren asked for the price.","messageId":"<a1@northstar.example>"}}]]'`. The deal has it with the name of the agent and `Open thread`. The same call again answers that it is there already, and the activity has one.
 - **Trash by an agent.** `tell mira 'Calls: [[{"name":"move_to_trash","input":{"kind":"issue","id":"FOR-1"}},{"name":"move_to_trash","input":{"kind":"company","id":"<ID>"}}]]'`. Two cards open, and the one of the company names its contacts. Ana still finds both. After `Allow once` on each, both are in Trash. `restore` with the same input asks again and brings them back.
@@ -96,6 +105,8 @@ add_contact() { # person, name, address
 - The activity says nothing of links, and nothing of a project or an issue that gets or loses the company.
 - `Issues` of a company has no saved views and no filter `Customer`.
 - A deal is restored only after its company.
+- `Follow-ups` has no saved views, and no deals at its end while someone filters.
+- A day that is `Today` or late in a list follows the time zone of the workspace.
 - A new deal stays in the list where it was made. The notice opens it.
 - An amount is above 0 or none.
 - A new field stands on every page within 5 seconds. A fourth one is in a table only while it orders it.

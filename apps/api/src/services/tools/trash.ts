@@ -79,6 +79,8 @@ async function find(records: WorkspaceRecords, kind: Kind, given: string): Promi
   const isCustomerOfWork =
     kind === "company" && (await companies.ofWork()).some((company) => company.id === id);
   const deal = kind === "deal" ? await deals.find(id) : undefined;
+  const hasFollowUps =
+    deal !== undefined && (await records.issues.ofCustomer({ dealId: deal.id })).length > 0;
   const customer = deal && (await companies.find(deal.company.id));
   return {
     item: { kind, id, name: row.name },
@@ -86,7 +88,9 @@ async function find(records: WorkspaceRecords, kind: Kind, given: string): Promi
     along: along.map(({ id: otherId, name }) => ({ id: otherId, name })),
     stays: isCustomerOfWork
       ? "Its projects and issues, without this customer until it is restored"
-      : (STAYS[kind] ?? null),
+      : hasFollowUps
+        ? "Its follow-ups, without this deal until it is restored"
+        : (STAYS[kind] ?? null),
     first: customer?.trashedAt ? customer : null,
     move: (by, to) =>
       isCustomer

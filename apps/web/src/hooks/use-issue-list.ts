@@ -1,6 +1,7 @@
 import { arrange, byId, matchesAll, namesIn } from "@company/shared";
 import type {
   CustomerName,
+  DealChoice,
   IssueSummary,
   Label,
   Looker,
@@ -18,6 +19,7 @@ import { tiesIn } from "@/lib/relations";
 const noMembers: Array<Member> = [];
 const noLabels: Array<Label> = [];
 const noProjects: Array<ProjectChoice> = [];
+const noDeals: Array<DealChoice> = [];
 const noCompanies: Array<CustomerName> = [];
 
 /** The list that the address names, for its own screen and for an issue that was opened from it. */
@@ -29,6 +31,7 @@ export function useIssueList() {
   const members = useQuery(peopleQuery(workspace.id)).data?.members ?? noMembers;
   const labels = query.data?.labels ?? noLabels;
   const projects = query.data?.projects ?? noProjects;
+  const deals = query.data?.deals ?? noDeals;
   const companies = query.data?.companies ?? noCompanies;
   // As often as the issues, so that nobody is offered an agent that is gone.
   const usable = useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 }).data;
@@ -50,8 +53,9 @@ export function useIssueList() {
       me: userId,
       today,
       projects: byId(projects),
+      deals: byId(deals),
     }),
-    [userId, today, projects],
+    [userId, today, projects, deals],
   );
   const names = useMemo(
     () =>
@@ -59,9 +63,9 @@ export function useIssueList() {
         data?.issues ?? [],
         members,
         [...agents.values()],
-        [...labels, ...projects, ...companies],
+        [...labels, ...projects, ...deals, ...companies],
       ),
-    [data, members, agents, labels, projects, companies],
+    [data, members, agents, labels, projects, deals, companies],
   );
   const ties = useMemo(() => tiesIn(data?.issues ?? []), [data]);
   const groups = useMemo(
@@ -84,7 +88,9 @@ export function useIssueList() {
     agents,
     labels,
     projects,
+    deals,
     companies,
+    looker,
     names,
     ties,
     pathOf,

@@ -3,19 +3,21 @@ import { ArrowUpRight } from "lucide-react";
 import { LinkButton } from "@/components/buttons";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
+import { dealPath } from "@/lib/deals";
+
+const Open = ({ name, to }: { name: string; to: string }) => (
+  <LinkButton icon={ArrowUpRight} variant="ghost" size="icon-sm" title={`Open ${name}`} to={to}>
+    <span className="sr-only">Open {name}</span>
+  </LinkButton>
+);
 
 /** Stands beside the picker of a company, whose name opens the menu. */
 export function OpenCompany({ company: { id, name } }: { company: CustomerName }) {
   const { workspace } = useShell();
-  return (
-    <LinkButton
-      icon={ArrowUpRight}
-      variant="ghost"
-      size="icon-sm"
-      title={`Open ${name}`}
-      to={customerPath(workspace.id, { kind: "company", id })}
-    >
-      <span className="sr-only">Open {name}</span>
-    </LinkButton>
-  );
+  return <Open name={name} to={customerPath(workspace.id, { kind: "company", id })} />;
+}
+
+export function OpenDeal({ deal: { id, name } }: { deal: CustomerName }) {
+  const { workspace } = useShell();
+  return <Open name={name} to={dealPath(workspace.id, id)} />;
 }

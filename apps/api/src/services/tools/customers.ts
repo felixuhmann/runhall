@@ -14,7 +14,6 @@ import {
   byId,
   createCompanyInput,
   createContactInput,
-  currency,
   customerKind,
   customerOf,
   customersInOrder,
@@ -39,6 +38,7 @@ import type {
   CustomerKind,
   FieldChange,
   RequestContent,
+  IssueSummary,
   SalesField,
   SalesKind,
 } from "@company/shared";
@@ -89,8 +89,9 @@ import {
 } from "../customers.ts";
 import type { CompanyPlan, ContactPlan } from "../customers.ts";
 import { enterAs } from "../gate.ts";
+import { allIssues } from "../issues.ts";
 import { isProblem } from "../problem.ts";
-import { dealForModel, inOneLine, inWords } from "./deals.ts";
+import { aboutDeals, dealForModel, inOneLine, inWords } from "./deals.ts";
 import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
 import { projectForModel } from "./projects.ts";
@@ -848,10 +849,14 @@ async function planChange(
 }
 
 /** The work for a company: its projects, and the open issues that have it as customer, the newest first. */
-async function workFor({ projects, issues }: WorkspaceRecords, companyId: string) {
-  const inside = byId(await projects.choices());
-  const open = (await issues.changed(null)).rows.filter(
-    (issue) => isOpen(issue.status) && customerOf(issue, inside) === companyId,
+async function workFor(
+  { projects, deals, issues }: WorkspaceRecords,
+  companyId: string,
+  all: Array<IssueSummary>,
+) {
+  const places = { projects: byId(await projects.choices()), deals: byId(await deals.choices()) };
+  const open = all.filter(
+    (issue) => isOpen(issue.status) && customerOf(issue, places) === companyId,
   );
   const prefix = await issues.prefix();
   return {
@@ -897,10 +902,8 @@ export const customerTools = {
         runtime.database,
         workspaceId,
         reader,
-        async ({
-          records,
-          workspace,
-        }): Promise<z.output<typeof readCustomerTool.output> | string> => {
+        async (entry): Promise<z.output<typeof readCustomerTool.output> | string> => {
+          const { records, workspace } = entry;
           const { companies, contacts } = records;
           const fields = await records.fields.all();
           const ownOf = (of: SalesKind) => fields.filter((field) => field.kind === of);
@@ -924,9 +927,10 @@ export const customerTools = {
           if (typeof row === "string") {
             return row;
           }
-          const inUse = currency.parse(workspace.currency);
+          const issues = await allIssues(records);
+          const about = await aboutDeals(entry, issues);
           const activity = (await activityOfCompany(records, row.id)).flatMap((it) =>
-            toldOfCompany(it, inUse),
+            toldOfCompany(it, about.currency),
           );
           return {
             ...companyForModel(row, own),
@@ -934,10 +938,8 @@ export const customerTools = {
             contacts: (await contacts.ofCompany(row.id)).map((contact) =>
               contactForModel(contact, ownOf("contact")),
             ),
-            deals: (await records.deals.ofCompany(row.id)).map((deal) =>
-              dealForModel(deal, inUse, ownOf("deal")),
-            ),
-            ...(await workFor(records, row.id)),
+            deals: (await records.deals.ofCompany(row.id)).map((deal) => dealForModel(deal, about)),
+            ...(await workFor(records, row.id, issues)),
             links: (await companies.links(row.id)).map(({ id, title, ...link }) =>
               link.kind === "page"
                 ? { id, title, pageId: link.pageId }

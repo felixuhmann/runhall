@@ -16,6 +16,7 @@ const changeIssue = (issue: number, input: object): Call => ({
   name: "change_issue",
   input: { issue: String(issue), ...input },
 });
+const findDeals = (input: object): Call => ({ name: "find_deals", input });
 const findProjects = (input: object): Call => ({
   name: "find_projects",
   input: { kind: "project", ...input },
@@ -85,6 +86,29 @@ async function desk() {
     return id;
   };
   const pilot = await project("Pilot", northstar);
+  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const deal = async (name: string, companyId: string) => {
+    const { id } = await owner.ask(
+      endpoints.createDeal,
+      { workspaceId },
+      {
+        id: randomUUID(),
+        name,
+        description: "",
+        companyId,
+        stageId: stages[0]!.id,
+        ownerId: null,
+        once: null,
+        monthly: null,
+        closesOn: null,
+        source: null,
+        sentById: null,
+        contactIds: [],
+        labelIds: [],
+      },
+    );
+    return id;
+  };
   const add = async (title: string, input: Partial<CreateIssueInput> = {}) =>
     (await addIssue(owner, workspaceId, { title, ...input })).number;
   const start = async (...tools: Array<Call>) => {
@@ -107,8 +131,10 @@ async function desk() {
     ...rest,
     northstar,
     halden,
+    company,
     pilot,
     project,
+    deal,
     add,
     start,
     run: async (...tools: Array<Call>) => results(await start(...tools)),
@@ -124,6 +150,8 @@ const namesIn = (list: string) =>
   [...list.matchAll(/^- (?:\[\S+ ([^\]]+)\]|\*\*([^*]+)\*\*)/gmu)]
     .map(([, title, name]) => title ?? name)
     .toSorted((one, other) => one!.localeCompare(other!));
+const namesInOrder = (list: string) =>
+  [...list.matchAll(/^- \*\*([^*]+)\*\*/gmu)].map(([, name]) => name);
 const ofProject =
   "The project “Pilot” belongs to Northstar, and so do all its issues. Change its customer with change_project, or take the issue out of the project. Nothing was saved.";
 const unknown = (id: string) =>
@@ -202,6 +230,92 @@ describe.concurrent("tools for the customer of work", () => {
     await expect(issueNow(own)).resolves.toMatchObject({ customer: { name: "Northstar" } });
   });
 
+  it("give an issue a deal, and refuse one of another customer than that of its project", async () => {
+    const { workspaceId, northstar, halden, pilot, deal, add, run, issueNow } = await desk();
+    const website = await deal("Website", halden);
+    const parent = await add("Parent", { dealId: website });
+    const [plain, placed] = [
+      await add("Plain"),
+      await add("Placed", { assignment: within(pilot) }),
+    ];
+    const missing = randomUUID();
+    const clash =
+      "The project Pilot belongs to Northstar and the deal Website to Halden Inc., so an issue cannot be in both. Nothing was saved.";
+    const said = await run(
+      changeIssue(plain, { deal: website, due: "2027-01-08" }),
+      changeIssue(plain, { deal: missing }),
+      changeIssue(plain, { project: pilot }),
+      changeIssue(placed, { deal: website }),
+      changeIssue(parent, { customer: northstar }),
+      createIssue({ title: "Refused", project: pilot, deal: website }),
+      createIssue({ title: "Call", deal: website, due: "2027-01-07" }),
+      createIssue({ title: "Below", parent: String(parent) }),
+      createIssue({ title: "Below placed", project: pilot, parent: String(parent) }),
+      createIssue({ title: "Below other", customer: northstar, parent: String(parent) }),
+      createIssue({ title: "Below without", deal: null, parent: String(parent) }),
+    );
+    const [ofWebsite, withoutDay, taken] = [
+      ...(await run(findIssues({ deal: [website] }), findIssues({ deal: ["any"], due: ["none"] }))),
+      ...(await run(changeIssue(plain, { deal: null }))),
+    ];
+    expect(said[0]).toMatch(
+      /: due No day → 2027-01-08, deal No deal → Website, customer No customer → Halden Inc\.$/u,
+    );
+    expect(said[1]).toBe(
+      `There is no deal with the ID “${missing}”. It may be in Trash. Look with find_deals. Nothing was saved.`,
+    );
+    expect(said[4]).toBe(
+      "The deal “Website” belongs to Halden Inc., and so do all its issues. Change its customer with change_deal, or take the issue out of the deal. Nothing was saved.",
+    );
+    expect([said[2], said[3], said[5]]).toEqual([clash, clash, clash]);
+    expect(namesIn(ofWebsite!)).toEqual(["Below", "Call", "Parent", "Plain"]);
+    expect(namesIn(withoutDay!)).toEqual(["Below", "Parent"]);
+    expect(taken).toMatch(/: deal Website → No deal, customer Halden Inc\. → No customer\.$/u);
+    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    expect(
+      new Map(issues.map(({ title, dealId, companyId }) => [title, [dealId, companyId]])),
+    ).toEqual(
+      new Map([
+        ["Parent", [website, null]],
+        ["Plain", [null, null]],
+        ["Placed", [null, null]],
+        ["Call", [website, null]],
+        ["Below", [website, null]],
+        ["Below placed", [null, null]],
+        ["Below other", [null, northstar]],
+        ["Below without", [null, halden]],
+      ]),
+    );
+    await expect(issueNow(placed)).resolves.toMatchObject({ customer: { name: "Northstar" } });
+  });
+
+  it("find deals by their follow-ups, and read those that are open", async () => {
+    const { halden, deal, add, run } = await desk();
+    const [website, shop] = [await deal("Website", halden), await deal("Shop", halden)];
+    await deal("Audit", halden);
+    await add("Send the contract", { dealId: website, dueOn: "2027-01-14" });
+    await add("Call Tom", { dealId: website, dueOn: "2020-01-07" });
+    await add("Sent the offer", { dealId: website, status: "done", dueOn: "2020-01-02" });
+    await add("Ask for the logo", { dealId: shop });
+    const said = await run(
+      findDeals({ followUp: ["none"] }),
+      findDeals({ followUp: ["overdue"] }),
+      findDeals({ order: "followUp" }),
+      { name: "read_deal", input: { id: website } },
+      openCompany(halden),
+    );
+    expect(said.slice(0, 3).map(namesInOrder)).toEqual([
+      ["Audit"],
+      ["Website"],
+      ["Website", "Shop", "Audit"],
+    ]);
+    expect(said[3]).toContain(
+      "- FOR-2 Call Tom · 2020-01-07\n- FOR-1 Send the contract · 2027-01-14\n\n",
+    );
+    expect(said[3]).not.toContain("Sent the offer");
+    expect(said[4]).toContain("- FOR-1 Send the contract · To do");
+  });
+
   it("give a project a customer, find it by that, and never give one to an objective", async () => {
     const { northstar, halden, pilot, run, project, projectNow } = await desk();
     const plain = await project("Plain", null);
@@ -266,7 +380,8 @@ describe.concurrent("tools for the customer of work", () => {
   });
 
   it("say on the card for Trash what stays, only where something does", async () => {
-    const { northstar, halden, add, start, cardOf } = await desk();
+    const { northstar, halden, company, deal, add, start, cardOf } = await desk();
+    const other = await company("Fernway");
     const parent = await add("Parent");
     await add("Below", { parent });
     const forAMonth = { name: "In Trash", value: "30 days. Anyone can restore it there." };
@@ -285,7 +400,20 @@ describe.concurrent("tools for the customer of work", () => {
         forAMonth,
       ],
     });
-    await expect(fieldsOf(trash("company", halden))).resolves.toEqual({
+    const website = await deal("Website", halden);
+    await expect(fieldsOf(trash("deal", website))).resolves.toEqual({
+      kind: "fields",
+      fields: [forAMonth],
+    });
+    await add("Call", { dealId: website });
+    await expect(fieldsOf(trash("deal", website))).resolves.toEqual({
+      kind: "fields",
+      fields: [
+        { name: "Stays", value: "Its follow-ups, without this deal until it is restored" },
+        forAMonth,
+      ],
+    });
+    await expect(fieldsOf(trash("company", other))).resolves.toEqual({
       kind: "fields",
       fields: [forAMonth],
     });

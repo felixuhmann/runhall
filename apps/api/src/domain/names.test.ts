@@ -59,12 +59,13 @@ const projects = [
 ];
 
 const companies = [{ id: "c1", name: "Northstar" }];
+const deals = new Map([["d1", { id: "d1", name: "Portal", companyId: "c1" }]]);
 
 it("reads the names in a filter, where one name can stand for several people", () => {
   const people = ["Jay Park", "Jay Fox", "Ana"].map((name) => ({ userId: name, name }));
   const agents = ["Cleo", "Cleo", "Scout"].map((name, index) => ({ id: `${name} ${index}`, name }));
   const read = (named: object, me: string | null = "Ana") =>
-    filterCalled(named, { people, agents, labels, projects, companies, me });
+    filterCalled(named, { people, agents, labels, projects, deals, companies, me });
   const nothing = {
     status: [],
     priority: [],
@@ -72,6 +73,7 @@ it("reads the names in a filter, where one name can stand for several people", (
     agent: [],
     label: [],
     project: [],
+    deal: [],
     customer: [],
     due: [],
   };
@@ -84,7 +86,7 @@ it("reads the names in a filter, where one name can stand for several people", (
   expect(
     filterCalled(
       { label: ["none"] },
-      { people, agents, labels: [{ id: "N", name: "None" }], projects, companies, me: null },
+      { people, agents, labels: [{ id: "N", name: "None" }], projects, deals, companies, me: null },
     ),
   ).toEqual({ ...nothing, label: ["N"] });
   expect(read({ assignee: ["Kim"] })).toBe(
@@ -100,6 +102,11 @@ it("reads the names in a filter, where one name can stand for several people", (
   expect(read({ label: ["Kim"] })).toContain("There is no label called “Kim”.");
   expect(read({ project: ["A1", "None"] })).toEqual({ ...nothing, project: ["a1", "none"] });
   expect(read({ project: ["Mobile"] })).toContain("There is no project with the ID “Mobile”.");
+  expect(read({ deal: ["Any", "D1", "None"] })).toEqual({
+    ...nothing,
+    deal: ["any", "d1", "none"],
+  });
+  expect(read({ deal: ["Portal"] })).toContain("There is no deal with the ID “Portal”.");
   expect(read({ customer: ["C1", "None"] })).toEqual({ ...nothing, customer: ["c1", "none"] });
   expect(read({ customer: ["Northstar"] })).toContain(
     "There is no company with the ID “Northstar”.",

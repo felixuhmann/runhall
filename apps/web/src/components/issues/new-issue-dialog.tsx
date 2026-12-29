@@ -1,11 +1,4 @@
-import {
-  byId,
-  createIssueInput,
-  endpoints,
-  givenCustomerOf,
-  isSameAssignment,
-  issueKey,
-} from "@company/shared";
+import { byId, givenCustomerOf, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
@@ -27,23 +20,24 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import { LeaveGuard } from "@/components/leave-guard";
-import { CustomerPicker, useCustomer } from "@/components/sales/pickers";
+import { CustomerPicker, DealPicker, useCustomer, useDeal } from "@/components/sales/pickers";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { call, codeOf } from "@/lib/api";
 import type { IssueStart } from "@/lib/issues";
 import { formDraft } from "@/lib/leaving";
-import { explain } from "@/lib/messages";
-import { peopleQuery, useChange } from "@/lib/queries";
+import { peopleQuery } from "@/lib/queries";
+import { useCreateIssue } from "@/hooks/use-create-issue";
 import { useShell } from "@/hooks/use-shell";
 
 interface Props {
   start: IssueStart;
   labels: Array<IssueLabel>;
   projects: Array<ProjectChoice>;
+  /** Whether it has to belong to a deal. */
+  isFollowUp?: boolean;
   /** Where the new issue opens. */
   pathOf: (made: Issue) => string;
   /** Stands above the form. */
@@ -54,14 +48,16 @@ interface Props {
 }
 
 export function NewIssueDialog({ notice, ...form }: Props) {
-  const { start, onClose } = form;
+  const { start, isFollowUp = false, onClose } = form;
   const { workspace } = useShell();
   return (
     <FormDialog onClose={onClose} className="sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>
           {start.parent === null
-            ? "New issue"
+            ? isFollowUp
+              ? "New follow-up"
+              : "New issue"
             : `New sub-issue of ${issueKey(workspace.issuePrefix, start.parent)}`}
         </DialogTitle>
         <DialogDescription className="sr-only">
@@ -76,37 +72,19 @@ export function NewIssueDialog({ notice, ...form }: Props) {
 
 const empty = { title: "", body: "" };
 
-/** Whether an earlier try, whose answer got lost, already made the issue as it is asked for now. */
-const isAsSent = (made: Issue, sent: CreateIssueInput) =>
-  made.title === sent.title &&
-  made.body === sent.body &&
-  made.status === sent.status &&
-  made.priority === sent.priority &&
-  (made.assignee?.userId ?? null) === sent.assigneeId &&
-  made.dueOn === sent.dueOn &&
-  made.parent === sent.parent &&
-  made.companyId === sent.companyId &&
-  isSameAssignment(made.assignment, sent.assignment) &&
-  made.labelIds.length === sent.labelIds.length &&
-  made.labelIds.every((id) => sent.labelIds.includes(id));
-
 function NewIssueForm({
   start,
   labels,
   projects,
+  isFollowUp = false,
   pathOf,
   onDraft,
   onClose,
 }: Omit<Props, "notice">) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer makes one.
-  const [id, setId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState(empty);
-  const [chosen, setChosen] = useState<Omit<CreateIssueInput, "id" | "title" | "body">>({
-    ...start,
-    dueOn: null,
-  });
+  const [chosen, setChosen] = useState<Omit<CreateIssueInput, "id" | "title" | "body">>(start);
   // Someone can delete a label while this is open.
   const labelIds = chosen.labelIds.filter((label) => labels.some((known) => known.id === label));
   // Someone can leave as well.
@@ -122,8 +100,13 @@ function NewIssueForm({
   );
   const assignment = project ? { projectId: project.id, milestoneId: milestone?.id ?? null } : null;
   const own = useCustomer(chosen.companyId);
-  const given = givenCustomerOf({ assignment }, byId(projects));
-  const ofProject = useCustomer(given);
+  const { deal, isGone: isDealGone } = useDeal(chosen.dealId);
+  const dealId = isDealGone ? null : chosen.dealId;
+  const given = givenCustomerOf(
+    { assignment, dealId },
+    { projects: byId(projects), deals: byId(deal ? [deal] : []) },
+  );
+  const { company: givenCompany } = useCustomer(given?.companyId ?? null);
   const companyId = own.isGone ? null : chosen.companyId;
   const lost = [
     hasLeft
@@ -134,6 +117,9 @@ function NewIssueForm({
       : chosen.assignment?.milestoneId && !milestone
         ? "Someone deleted the milestone. Choose another one, or create the issue without a milestone."
         : "",
+    isDealGone
+      ? "Someone moved the deal to Trash. Choose another one, or create the issue without a deal."
+      : "",
     own.isGone && given === null
       ? "Someone moved the customer to Trash. Choose another one, or create the issue without a customer."
       : "",
@@ -141,7 +127,7 @@ function NewIssueForm({
     .filter(Boolean)
     .join(" ");
   const [isAnother, setIsAnother] = useState(false);
-  const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
+  const action = isFollowUp ? "Create follow-up" : "Create issue";
   const titleBox = useRef<HTMLInputElement>(null);
   const switchId = useId();
   const [draft] = useState(() => formDraft(onDraft));
@@ -154,24 +140,9 @@ function NewIssueForm({
     },
     [draft],
   );
-  const create = useChange(workspace.id, (input: CreateIssueInput) =>
-    call(endpoints.createIssue, { workspaceId: workspace.id }, input),
-  );
-  useEffect(() => {
-    draft.setSaving(create.isPending);
-  }, [draft, create.isPending]);
-
-  const finish = (made: Issue, sent: CreateIssueInput) => {
-    const key = issueKey(workspace.issuePrefix, made.number);
-    setId(crypto.randomUUID());
-    if (!isAsSent(made, sent)) {
-      setProblem({
-        form: `An earlier try already created ${key}, before you changed this. Create issue adds this one too.`,
-      });
-      return;
-    }
+  const create = useCreateIssue(action, (made) => {
     const path = pathOf(made);
-    toast.success(`${key} created`, {
+    toast.success(`${issueKey(workspace.issuePrefix, made.number)} created`, {
       action: {
         label: "Open",
         onClick: () => void navigate(path),
@@ -184,39 +155,28 @@ function NewIssueForm({
     } else {
       onClose();
     }
-  };
+  });
+  const { problem } = create;
+  useEffect(() => {
+    draft.setSaving(create.isPending);
+  }, [draft, create.isPending]);
+
   const submit = () => {
-    const known = { assigneeId, labelIds, assignment, companyId };
-    const input = createIssueInput.safeParse({
-      id,
+    if (isFollowUp && dealId === null) {
+      create.setProblem({ form: "Choose the deal that this follows up." });
+      return;
+    }
+    const known = { assigneeId, labelIds, assignment, dealId, companyId };
+    const isSent = create.send({
       ...text,
       ...chosen,
       ...known,
       companyId: given === null ? companyId : null,
     });
-    if (!input.success) {
-      const [issue] = input.error.issues;
-      setProblem(
-        issue?.path[0] === "title" ? { title: issue.message } : { form: issue?.message ?? "" },
-      );
-      return;
-    }
-    setProblem({});
     // Whoever creates it has read what is lost.
-    setChosen({ ...chosen, ...known });
-    create.mutate(input.data, {
-      onSuccess: finish,
-      onError: (error) => {
-        if (codeOf(error) === "already_created") {
-          setId(crypto.randomUUID());
-          setProblem({
-            form: "An earlier try already created this issue, and it is in Trash now. Create issue adds it again.",
-          });
-        } else {
-          setProblem({ form: explain(error) });
-        }
-      },
-    });
+    if (isSent) {
+      setChosen({ ...chosen, ...known });
+    }
   };
 
   return (
@@ -306,13 +266,20 @@ function NewIssueForm({
             }}
           />
         ) : null}
-        {given !== null ? (
+        <DealPicker
+          value={dealId}
+          companyId={given?.companyId ?? companyId}
+          onChange={(next) => {
+            setChosen({ ...chosen, dealId: next });
+          }}
+        />
+        {given ? (
           <span
-            title="The customer of its project"
+            title={`The customer of its ${given.by}`}
             className="flex h-7 min-w-0 items-center gap-1.5 px-2.5 text-sm text-muted-foreground"
           >
             <Building2 aria-hidden className="size-4 shrink-0" />
-            <span className="truncate">{ofProject.company?.name}</span>
+            <span className="truncate">{givenCompany?.name}</span>
           </span>
         ) : (
           <CustomerPicker
@@ -336,7 +303,7 @@ function NewIssueForm({
           <Label htmlFor={switchId}>Create another</Label>
         </div>
         <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          Create issue
+          {action}
         </PendingButton>
       </DialogFooter>
     </form>

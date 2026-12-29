@@ -1,4 +1,5 @@
 import {
+  NO_FOLLOW_UP,
   NO_LABEL,
   NO_OWNER,
   NO_VALUE,
@@ -10,7 +11,9 @@ import {
   dealOrder,
   dealSource,
   dealSourceName,
+  followUpName,
   formatValue,
+  issueStatus,
   lastContact,
   searchInput,
 } from "@company/shared";
@@ -37,6 +40,16 @@ export const aDeal = customerName.extend({
   labels: z.array(z.string()),
   lastContact: lastContact.nullable(),
   fields: ownValues,
+  /** The open ones, first the one that is due first. */
+  followUps: z.array(
+    z.object({
+      key: z.string(),
+      title: z.string(),
+      status: issueStatus,
+      assignee: z.string().nullable(),
+      due: z.string().nullable(),
+    }),
+  ),
 });
 type FoundDeal = z.infer<typeof aDeal>;
 
@@ -50,6 +63,7 @@ export const findDealsTool = {
     source: dealFilter.shape.source.optional(),
     label: z.array(z.string()).optional(),
     closes: dealFilter.shape.closes.optional(),
+    followUp: dealFilter.shape.followUp.optional(),
     fields: givenFilters.optional(),
     order: dealOrder.optional(),
     orderField: z.string().optional(),
@@ -103,6 +117,7 @@ const filterInWords = (
     source = [],
     label = [],
     closes = [],
+    followUp = [],
     fields = [],
   }: z.infer<typeof findDealsTool.input>,
   found: Array<FoundDeal>,
@@ -115,6 +130,7 @@ const filterInWords = (
   ...source.map((value) => (value === "none" ? "No source" : dealSourceName[value])),
   ...said(label, { none: NO_LABEL }),
   ...closes.map((value) => (isNone(value) ? closesName[value] : `Closes: ${closesName[value]}`)),
+  ...followUp.map((value) => (isNone(value) ? NO_FOLLOW_UP : `Follow-up: ${followUpName[value]}`)),
   ...filtersInWords(fields),
 ];
 
@@ -185,6 +201,11 @@ export function dealsInWords(
       .map((value) => escaped(value))
       .join(" · "),
     deal.text,
+    deal.followUps
+      .map(({ key, title, due }) =>
+        [`- ${key} ${escaped(title)}`, ...(due ? [due] : [])].join(" · "),
+      )
+      .join("\n"),
     [
       ...deal.contacts.map(({ name, role }) =>
         [`- **${escaped(name)}**`, ...(role ? [escaped(role)] : [])].join(" · "),

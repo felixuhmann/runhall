@@ -312,6 +312,7 @@ export async function addIssue(
       dueOn: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
       companyId: null,
       parent: null,
       ...more,

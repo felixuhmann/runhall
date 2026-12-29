@@ -31,6 +31,7 @@ import { ObjectivesScreen, ProjectsScreen } from "@/routes/projects";
 import { CompanyScreen, ContactScreen } from "@/routes/customer";
 import { DealScreen } from "@/routes/deal";
 import { DealsScreen } from "@/routes/deals";
+import { FollowUpsScreen } from "@/routes/follow-ups";
 import { CompaniesScreen, ContactsScreen, SalesTrash } from "@/routes/sales";
 import { SalesSettings } from "@/routes/sales-settings";
 import { Join } from "@/routes/join";
@@ -137,6 +138,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<Navigate to="deals" replace />} />
             <Route path="deals" element={<DealsScreen />} />
             <Route path="deals/:dealId" element={<DealScreen />} />
+            <Route path="follow-ups" element={<FollowUpsScreen />} />
             <Route path="companies" element={<CompaniesScreen />} />
             <Route path="companies/:companyId" element={<CompanyScreen tab="overview" />} />
             <Route path="companies/:companyId/deals" element={<CompanyScreen tab="deals" />} />

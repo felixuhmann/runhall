@@ -64,6 +64,7 @@ it("deletes an issue 30 days after it went to Trash, with its history", async ()
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
       companyId: null,
     };
     const { number } = await owner.ask(endpoints.createIssue, { workspaceId }, issue);
@@ -105,6 +106,7 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
       companyId: null,
     },
   );
@@ -135,7 +137,7 @@ it("deletes a company, its deal and a contact 30 days after they went to Trash, 
   const workspaceId = await found(owner);
   const issue = await addIssue(owner, workspaceId);
   const trashedAt = new Date(Date.now() - 30.01 * DAY);
-  const companyId = randomUUID();
+  const [companyId, dealId] = [randomUUID(), randomUUID()];
   await unrestricted(async (tx) => {
     await tx.company.createMany({
       data: { workspaceId, id: companyId, name: "Old", relationship: "other", trashedAt },
@@ -144,7 +146,7 @@ it("deletes a company, its deal and a contact 30 days after they went to Trash, 
     await tx.deal.createMany({
       data: {
         workspaceId,
-        id: randomUUID(),
+        id: dealId,
         name: "Old",
         description: "",
         companyId,
@@ -163,7 +165,7 @@ it("deletes a company, its deal and a contact 30 days after they went to Trash, 
         companyId,
       },
     });
-    await tx.issue.updateMany({ where: { id: issue.id }, data: { companyId } });
+    await tx.issue.updateMany({ where: { id: issue.id }, data: { companyId, dealId } });
     await tx.contact.createMany({
       data: { workspaceId, id: randomUUID(), name: "Old", doNotContact: false, trashedAt },
     });
@@ -181,9 +183,12 @@ it("deletes a company, its deal and a contact 30 days after they went to Trash, 
   await expect(
     unrestricted(async (tx) => [
       await tx.project.findMany({ where: { workspaceId }, select: { companyId: true } }),
-      await tx.issue.findMany({ where: { workspaceId }, select: { companyId: true } }),
+      await tx.issue.findMany({
+        where: { workspaceId },
+        select: { companyId: true, dealId: true },
+      }),
     ]),
-  ).resolves.toEqual([[{ companyId: null }], [{ companyId: null }]]);
+  ).resolves.toEqual([[{ companyId: null }], [{ companyId: null, dealId: null }]]);
   await stop();
 });
 

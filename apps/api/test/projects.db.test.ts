@@ -469,6 +469,7 @@ const issueDraft = (input: Partial<CreateIssueInput>): CreateIssueInput => ({
   parent: null,
   labelIds: [],
   assignment: null,
+  dealId: null,
   companyId: null,
   ...input,
 });
