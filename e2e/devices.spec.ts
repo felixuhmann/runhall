@@ -230,6 +230,9 @@ test("a computer becomes a device of the person who allowed it, until they disco
   await expect(devices(mira)).toHaveCount(0);
 
   await device.getByRole("button", { name: "Disconnect Studio" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(
+    "Work under way on this computer pauses.",
+  );
   await confirm(page, "Disconnect");
   await expect(device).toHaveCount(0);
   await expect(computer.ended).resolves.toBe(0);
@@ -558,7 +561,7 @@ test("what someone showed in a thread on one's own computer becomes a draft ther
   connect,
   baseURL,
 }) => {
-  const { page, workspace, ask } = await withComputer({ browser, connect }, () =>
+  const { page, workspace, computer, ask } = await withComputer({ browser, connect }, () =>
     scriptedOn(baseURL, "follows"),
   );
   await ask("Begin", "follows");
@@ -579,8 +582,13 @@ test("what someone showed in a thread on one's own computer becomes a draft ther
   await page.goto(`${thread}/drafts/${recordingId}`);
   await expect(page.getByText("Your computer did not answer.")).toBeVisible();
   await fits(page);
+  await computer.away();
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("send-order-fur-buro");
+  await expect(page.getByText("Waiting for Studio")).toBeVisible();
+  await computer.back();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("send-order-fur-buro", {
+    timeout: 45_000,
+  });
   await page.goto(workspace + "/settings/spending");
   await expect(heading(page, "Spending")).toBeVisible();
   await expect(page.getByText("follows")).toHaveCount(0);
