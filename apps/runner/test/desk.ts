@@ -142,6 +142,8 @@ export type Act =
   | { search: string }
   /** Writes a page of the workspace with this title. */
   | { page: string }
+  /** Any other tool of Runhall. */
+  | { tool: string; input: object }
   | { read: string }
   | { run: string; reads?: Array<string>; writes?: Array<string> }
   | { write: string; content: string }
@@ -159,12 +161,21 @@ export interface Same {
 }
 
 const pageOf = (title: string) => ({ title, body: "Costs fell.", readers: "everyone" });
-const claudeCall = (act: Act): [string, object] => {
-  if ("search" in act) {
-    return ["mcp__runhall__search_pages", { query: act.search }];
+type Ours = Extract<Act, { search: string } | { page: string } | { tool: string }>;
+const isOurs = (act: Act): act is Ours => "search" in act || "page" in act || "tool" in act;
+/** The name and input of a tool of Runhall. */
+const ourCall = (act: Ours): [string, object] => {
+  if ("tool" in act) {
+    return [act.tool, act.input];
   }
-  if ("page" in act) {
-    return ["mcp__runhall__write_page", pageOf(act.page)];
+  return "search" in act
+    ? ["search_pages", { query: act.search }]
+    : ["write_page", pageOf(act.page)];
+};
+const claudeCall = (act: Act): [string, object] => {
+  if (isOurs(act)) {
+    const [name, input] = ourCall(act);
+    return ["mcp__runhall__" + name, input];
   }
   if ("read" in act) {
     return ["Read", { file_path: act.read }];
@@ -234,11 +245,9 @@ const patiently = (code: string) =>
   `// @exec: ${JSON.stringify({ yield_time_ms: PATIENCE_MS })}\n${code}`;
 
 const codexCall = (act: Act) => {
-  if ("search" in act) {
-    return `tools.search_pages(${JSON.stringify({ query: act.search })})`;
-  }
-  if ("page" in act) {
-    return `tools.write_page(${JSON.stringify(pageOf(act.page))})`;
+  if (isOurs(act)) {
+    const [name, input] = ourCall(act);
+    return `tools.${name}(${JSON.stringify(input)})`;
   }
   if ("read" in act) {
     return command("cat " + act.read);
@@ -264,7 +273,13 @@ const codexRefusals: Record<Refuses, OpenAiAnswer> = {
 export const asCodex = ({ acts = [], refuses, ...rest }: Same): OpenAiAnswer =>
   refuses
     ? codexRefusals[refuses]
-    : { ...rest, ...(acts.length > 0 && { code: patiently(script(...acts.map(codexCall))) }) };
+    : {
+        ...rest,
+        ...(acts.length > 0 && {
+          code: patiently(script(...acts.map(codexCall))),
+          calls: acts.map((act) => (isOurs(act) ? ourCall(act) : ["exec_command", act])),
+        }),
+      };
 
 /** Both harnesses, for all that has to be the same. */
 export const harnesses = {

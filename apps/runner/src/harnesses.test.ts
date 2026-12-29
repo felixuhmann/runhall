@@ -1,6 +1,6 @@
 import childProcess from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -147,10 +147,43 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     expect(whole).toContain("Sure?");
   });
 
+  it("works with the tools of Runhall alone, beside the next turn, and leaves nothing behind", async () => {
+    const answered = Promise.withResolvers<void>();
+    const { turn, api, home, folder } = await desk([
+      { acts: [{ search: "a" }], until: answered.promise },
+      { text: "Meanwhile" },
+      { text: "Nothing to save." },
+    ]);
+    const saved = async () => {
+      const all = await readdir(resolve(home, name === "claude" ? ".claude/projects" : "codex"), {
+        recursive: true,
+      }).catch(() => []);
+      return all.filter((it) => it.endsWith(".jsonl"));
+    };
+    const alone = turn({ own: false });
+    await expect.poll(() => api.asked.length, { timeout: 15_000 }).toBe(1);
+    expect(existsSync(folder)).toBe(false);
+    expect(await turn().outcome).toBeNull();
+    const before = await saved();
+    expect(before).toHaveLength(1);
+    answered.resolve();
+    expect(await alone.outcome).toBeNull();
+    const offered = JSON.stringify(api.asked[0]).matchAll(/"name":"(\w+)","description"/gu);
+    expect([...offered].map(([, tool]) => tool)).toEqual(
+      // Claude Code also names a placeholder that no model can call, and Codex a group for all of them.
+      name === "claude"
+        ? ["DeferredToolPlaceholder", "mcp__runhall__search_pages"]
+        : ["functions", "search_pages"],
+    );
+    expect(heard(alone.said)).toEqual(["calls search_pages", "Nothing to save."]);
+    expect(alone.steps().at(-1)).toMatchObject({ isLast: true, session: null });
+    expect(await saved()).toEqual(before);
+  });
+
   it("has no tool at all without those of Runhall", async () => {
     const { turn, api } = await desk([{ text: "A summary" }]);
     expect(await turn({ own: false, tools: [] }).outcome).toBeNull();
-    expect(JSON.stringify(api.asked[0])).not.toMatch(/search_pages|exec_command|"Bash"/u);
+    expect(JSON.stringify(api.asked[0])).not.toMatch(/search_pages|exec_command|"(?:exec|Bash)"/u);
   });
 
   const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz";

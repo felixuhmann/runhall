@@ -310,7 +310,8 @@ export function codex(host: Host, device: string): Harness {
     if (!program || !account) {
       throw refused("signed_out");
     }
-    const made = threadIn(device, begin.conversationId);
+    // Without tools of its own it needs no folder, and leaves that of the thread to the next turn.
+    const made = begin.own ? threadIn(device, begin.conversationId) : device;
     await mkdir(made, { recursive: true, mode: 0o700 });
     await mkdir(homeIn(device), { recursive: true, mode: 0o700 });
     const folder = await realpath(made);
@@ -660,7 +661,7 @@ export function codex(host: Host, device: string): Harness {
         calls: [],
         tokens,
         isLast: true,
-        session: begin.tools.length > 0 ? `${threadId}:${turnId}:${termsOf(begin)}` : null,
+        session: begin.own ? `${threadId}:${turnId}:${termsOf(begin)}` : null,
       });
     } catch (error) {
       void ending.stop();
@@ -689,7 +690,7 @@ export function codex(host: Host, device: string): Harness {
         capabilities: { experimentalApi: true },
       });
       server.notify("initialized");
-      const { model, instructions, prompt, tools, resume } = begin;
+      const { model, instructions, prompt, tools, own, resume } = begin;
       const [oldThread, lastTurnId, terms] = resume?.session.split(":") ?? [];
       const common = { model, cwd: folder };
       // The session that it goes on from stays as it is, for the case that this turn is lost.
@@ -709,15 +710,9 @@ export function codex(host: Host, device: string): Harness {
         forked ??
         (await server.request("thread/start", {
           ...common,
-          ...(tools.length > 0
-            ? {
-                developerInstructions: instructions,
-                dynamicTools: tools.map((tool) => ({
-                  type: "function",
-                  ...tool,
-                  deferLoading: false,
-                })),
-              }
+          dynamicTools: tools.map((tool) => ({ type: "function", ...tool, deferLoading: false })),
+          ...(own
+            ? { developerInstructions: instructions }
             : {
                 baseInstructions: instructions,
                 developerInstructions: "",
