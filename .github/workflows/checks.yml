@@ -82,11 +82,11 @@ jobs:
     name: Browser journeys
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # Each part takes half of the tests.
+    # Each part takes a third of the tests.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,7 +98,7 @@ jobs:
           key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
       - run: pnpm run stack
       - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm run test:e2e --shard=${{ matrix.part }}/2
+      - run: pnpm run test:e2e --shard=${{ matrix.part }}/3
       - name: Keep the traces of failed tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
