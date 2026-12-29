@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 import { endpoints, issuePriority } from "../packages/shared/src/index.ts";
-import { addCompany, addIssue, addProject, callApi, test, workspaceIn } from "./person.ts";
+import { addCompany, addDeal, addIssue, addProject, callApi, test, workspaceIn } from "./person.ts";
 
 const ISSUES = 5000;
 const AT_ONCE = 20;
@@ -11,6 +11,7 @@ const STATUSES = ["in_review", "in_progress", "todo", "backlog", "done"] as cons
 /** So many issues have sub-issues. The rest are those. */
 const PARENTS = 500;
 const PROJECTS = 200;
+const DEALS = 200;
 const COMPANIES = 1000;
 const EACH = ISSUES / STATUSES.length;
 /** The issues of the first customer by name, which are those of its project. */
@@ -50,12 +51,18 @@ const press = (target: Locator, layout: "List" | "Board", count: number) =>
     { layout, count },
   );
 
-/** Three of four issues are in a project. The others have a customer of their own, or none. */
-const placeOf = (index: number, projects: Array<string>, companies: Array<string>) => {
+/** Three of four issues are in a project. The others have a customer of their own, or a deal. */
+const placeOf = (
+  index: number,
+  { projects, deals, companies }: Record<"projects" | "deals" | "companies", Array<string>>,
+) => {
   const projectId = projects[Math.floor(index / 4) % PROJECTS];
-  return index % 4 && projectId
-    ? { assignment: { projectId, milestoneId: null }, companyId: null }
-    : { assignment: null, companyId: index % 8 ? (companies[index % COMPANIES] ?? null) : null };
+  if (index % 4 && projectId) {
+    return { assignment: { projectId, milestoneId: null } };
+  }
+  return index % 8
+    ? { companyId: companies[index % COMPANIES] ?? null }
+    : { dealId: deals[(index / 8) % DEALS] ?? null };
 };
 
 /** Does some work for each number, a few at a time. */
@@ -83,6 +90,7 @@ test("5,000 issues open, change their layout and group and are filtered in time"
   );
   const companies = Array.from({ length: COMPANIES }, () => randomUUID());
   const projects = Array.from({ length: PROJECTS }, () => randomUUID());
+  const deals = Array.from({ length: DEALS }, () => randomUUID());
   await each(0, COMPANIES, async (index) => {
     await addCompany(page, workspace, { id: companies[index] ?? "", name: `Company ${index}` });
   });
@@ -93,6 +101,13 @@ test("5,000 issues open, change their layout and group and are filtered in time"
       companyId: companies[index * 2] ?? null,
     });
   });
+  await each(0, DEALS, async (index) => {
+    await addDeal(page, workspace, {
+      id: deals[index] ?? "",
+      name: `Deal ${index}`,
+      companyId: companies[index * 2 + 1] ?? "",
+    });
+  });
   const add = async (index: number) => {
     const label = labels[index % 4];
     await addIssue(page, workspace, {
@@ -101,7 +116,7 @@ test("5,000 issues open, change their layout and group and are filtered in time"
       priority: issuePriority.options[Math.floor(index / STATUSES.length) % 5] ?? "none",
       assigneeId: index % 2 ? user.id : null,
       labelIds: label ? [label.id] : [],
-      ...placeOf(index, projects, companies),
+      ...placeOf(index, { projects, deals, companies }),
       parent: index < PARENTS ? null : (index % PARENTS) + 1,
     });
   };

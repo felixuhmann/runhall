@@ -199,15 +199,44 @@ it("is refused with both names when the project and the deal have two customers"
 });
 
 it("keeps both when one of them gets another customer later, and the project decides", async () => {
-  const { northstar, halden, portal, pilot, add, read, change, give, move, changeDeal } =
-    await team();
+  const {
+    workspaceId,
+    northstar,
+    halden,
+    portal,
+    pilot,
+    add,
+    read,
+    change,
+    give,
+    move,
+    changeDeal,
+  } = await team();
   const issue = await add({ dealId: portal.id, assignment: within(pilot) });
+  const milestoneId = randomUUID();
+  await ana.ask(
+    endpoints.changeProject,
+    { workspaceId, projectId: pilot },
+    {
+      property: "milestone",
+      id: milestoneId,
+      from: null,
+      to: { name: "Beta", dueOn: "2027-01-08" },
+    },
+  );
   await changeDeal(portal.id, northstar.id, halden.id);
   const after = await read(issue);
   expect(after).toMatchObject({ dealId: portal.id, customer: northstar });
   expect(after.activity).toEqual(issue.activity);
   // It can still be worked on, and leave either of them.
   expect((await change(issue, { property: "status", from: "todo", to: "done" })).status).toBe(200);
+  const atBeta = { projectId: pilot, milestoneId };
+  for (const [from, to] of [
+    [within(pilot), atBeta],
+    [atBeta, within(pilot)],
+  ] as const) {
+    expect((await change(issue, { property: "project", from, to })).status).toBe(200);
+  }
   expect((await move(issue, pilot, null)).status).toBe(200);
   expect(shown(await read(issue))).toBe("Halden Studio");
   expect((await move(issue, null, pilot)).status).toBe(409);
