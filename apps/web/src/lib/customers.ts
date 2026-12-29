@@ -42,6 +42,7 @@ export const countRecords = (kind: SalesKind, count: number) =>
 
 export const salesPath = (workspaceId: string) => `/w/${workspaceId}/sales`;
 export const renewalsPath = (workspaceId: string) => `${salesPath(workspaceId)}/renewals`;
+export const reportsPath = (workspaceId: string) => `${salesPath(workspaceId)}/reports`;
 export const salesTrashPath = (workspaceId: string) => `${salesPath(workspaceId)}/trash`;
 export const customersPath = (workspaceId: string, kind: SalesKind, view: View = "all") =>
   `${salesPath(workspaceId)}/${manyCustomers[kind]}${view === "all" ? "" : `?view=${view}`}`;

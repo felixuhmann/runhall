@@ -691,6 +691,8 @@ export const lookup = z.discriminatedUnion("kind", [
     customer: customerName.nullable(),
     isDone: z.boolean(),
   }),
+  /** That of Sales. `filter` is as for issues. */
+  z.object({ kind: z.literal("report"), filter: z.array(z.string()), isDone: z.boolean() }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
   z.object({
     kind: z.literal("skill"),

@@ -34,6 +34,7 @@ import { DealsScreen } from "@/routes/deals";
 import { FollowUpsScreen } from "@/routes/follow-ups";
 import { RenewalsScreen } from "@/routes/renewals";
 import { CompaniesScreen, ContactsScreen, SalesTrash } from "@/routes/sales";
+import { SalesReportsScreen } from "@/routes/sales-reports";
 import { SalesSettings } from "@/routes/sales-settings";
 import { Join } from "@/routes/join";
 import { McpServers } from "@/routes/mcp-servers";
@@ -141,6 +142,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="deals/:dealId" element={<DealScreen />} />
             <Route path="follow-ups" element={<FollowUpsScreen />} />
             <Route path="renewals" element={<RenewalsScreen />} />
+            <Route path="reports" element={<SalesReportsScreen />} />
             <Route path="companies" element={<CompaniesScreen />} />
             <Route path="companies/:companyId" element={<CompanyScreen tab="overview" />} />
             <Route path="companies/:companyId/deals" element={<CompanyScreen tab="deals" />} />

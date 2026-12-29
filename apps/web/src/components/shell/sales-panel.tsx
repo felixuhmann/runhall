@@ -3,6 +3,7 @@ import type { DealSummary, Me, SalesKind, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
+  ChartColumn,
   CircleUserRound,
   Handshake,
   ListTodo,
@@ -22,6 +23,7 @@ import {
   customersIn,
   customersPath,
   renewalsPath,
+  reportsPath,
   salesTrashPath,
   useCustomerView,
 } from "@/lib/customers";
@@ -133,6 +135,16 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
             </SidebarMenu>
           </SidebarGroup>
         ))}
+        <SidebarGroup className="py-1">
+          <SidebarMenu>
+            <PanelItem
+              label="Reports"
+              to={reportsPath(workspace.id)}
+              icon={ChartColumn}
+              isActive={pathname === reportsPath(workspace.id)}
+            />
+          </SidebarMenu>
+        </SidebarGroup>
         {inDeals || (views && views.length > 0) ? (
           <ViewsGroup
             title="Views of deals"

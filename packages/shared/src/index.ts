@@ -25,6 +25,7 @@ export * from "./renewal.ts";
 export * from "./sales-activity-contracts.ts";
 export * from "./sales-field-contracts.ts";
 export * from "./sales-field-filter.ts";
+export * from "./sales-report.ts";
 export * from "./search-contracts.ts";
 export * from "./skill-contracts.ts";
 export * from "./spending-contracts.ts";

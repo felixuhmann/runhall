@@ -24,6 +24,7 @@ import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
 import { projectTools } from "./projects.ts";
 import { salesActivityTools } from "./sales-activity.ts";
+import { salesReportTools } from "./sales-report.ts";
 import { salesSettingsTools } from "./sales-settings.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
@@ -60,6 +61,7 @@ registerFamily({
     ...customerTools,
     ...dealTools,
     ...salesActivityTools,
+    ...salesReportTools,
     ...labelTools,
     ...agentTools,
     ...writingTools,
