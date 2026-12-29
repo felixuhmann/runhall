@@ -151,15 +151,22 @@ describe.concurrent("the draft of a skill on a device", () => {
 });
 
 it.each(Object.entries(macDesks))(
-  "is written by %s beside a turn of the same thread, which goes on",
+  "is written by %s beside a turn of the same thread, which goes on, and both count",
   { timeout: 120_000 },
-  async (_, open) => {
+  async (harness, open) => {
     const drafted = Promise.withResolvers<void>();
     const it = await open(
       [
-        { acts: [{ search: "a" }], until: drafted.promise },
-        { acts: [{ tool: "save_draft", input: savedDraft }] },
-        { text: "Done." },
+        {
+          acts: [{ search: "a" }],
+          until: drafted.promise,
+          tokens: { input: 1000, output: 1 },
+        },
+        {
+          acts: [{ tool: "save_draft", input: savedDraft }],
+          tokens: { input: 200, cacheRead: 40, output: 20 },
+        },
+        { text: "Done.", tokens: { input: 3, output: 300 } },
       ],
       { origin, settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } } },
     );
@@ -178,5 +185,12 @@ it.each(Object.entries(macDesks))(
     expect(it.begun.map(({ own }) => own)).toEqual([true, false]);
     expect(it.api.asked).toHaveLength(3);
     expect(await leftOf(workspaceId)).toEqual([]);
+    // One row for the turn of the thread and one for the draft.
+    await vi.waitFor(async () => {
+      const rows = await unrestricted((tx) => tx.planUsage.findMany({ where: { workspaceId } }));
+      expect(rows.map(({ total }) => Number(total)).toSorted((a, b) => a - b)).toEqual([260, 1304]);
+    }, 20_000);
+    const { rows } = await mira.ask(endpoints.planUsage, { workspaceId }, { period: "7d" });
+    expect(rows).toMatchObject([{ harness, input: 1203, cacheRead: 40, output: 321 }]);
   },
 );

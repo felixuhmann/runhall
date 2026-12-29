@@ -2,11 +2,12 @@ import { can } from "@company/shared";
 import type { OwnUsage, Spending as SpendingData, SpendingInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert, Wallet } from "lucide-react";
-import { parseAsString, useQueryState } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 import { PersonBudgetDialog } from "@/components/budget-dialog";
 import { Loaded, Loading } from "@/components/feedback";
 import { PersonAvatar } from "@/components/names";
+import { PlanUsageView } from "@/components/plan-usage";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   BudgetLeft,
   isUsedUp,
@@ -39,6 +41,7 @@ import { formatMonth, parseAsWhose, readWhose, writeWhose } from "@/lib/spending
 import { UnknownScreen } from "@/routes/shell";
 
 type Whose = SpendingInput["whose"];
+const tabs = ["company", "plans"] as const;
 
 /** What everyone uses, for the owner and admins. */
 export function Spending() {
@@ -239,44 +242,72 @@ function RolesTable({ spending: { roles, withoutRole, report } }: { spending: Sp
   ) : null;
 }
 
-/** What the person who looks uses, for everyone. */
+/** What the person who looks uses, for everyone: what the company pays for, and their own plans. */
 export function YourUsage() {
+  const { workspace } = useShell();
+  const [tab, setTab] = useQueryState("tab", parseAsStringLiteral(tabs).withDefault("company"));
+  return (
+    <Screen title="Your usage" workspace={workspace.name}>
+      <Tabs
+        value={tab}
+        onValueChange={(next: (typeof tabs)[number]) => {
+          void setTab(next);
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="company">Company</TabsTrigger>
+          <TabsTrigger value="plans">Your plans</TabsTrigger>
+        </TabsList>
+        <TabsContent value="company" className="mt-4">
+          <div className="grid grid-cols-1 gap-6">
+            <CompanyUsage />
+          </div>
+        </TabsContent>
+        <TabsContent value="plans" className="mt-4">
+          <div className="grid grid-cols-1 gap-6">
+            <PlanUsageView workspaceId={workspace.id} />
+          </div>
+        </TabsContent>
+      </Tabs>
+    </Screen>
+  );
+}
+
+function CompanyUsage() {
   const { workspace } = useShell();
   const [month, setMonth] = useQueryState("month", parseAsString);
   const query = useQuery(ownUsageQuery(workspace.id, month));
   return (
-    <Screen title="Your usage" workspace={workspace.name}>
-      <Loaded query={query}>
-        {({ report, week, usedUp }) => (
-          <>
-            <OwnBudget week={week} />
-            {usedUp.map((provider) => (
-              <Alert key={provider} role="note">
-                <TriangleAlert />
-                <AlertDescription className="wrap-anywhere">
-                  {pauseText({ kind: "budget_used_up", provider })} Work with its models pauses.
-                </AlertDescription>
-              </Alert>
-            ))}
-            <div className="flex">
-              <MonthSelect
-                months={report.months}
-                month={month}
-                onChange={(next) => void setMonth(next)}
-              />
-            </div>
-            {query.isPlaceholderData ? (
-              <Loading />
-            ) : (
-              <>
-                <UsageSummary report={report} />
-                <UsageSplits report={report} />
-              </>
-            )}
-          </>
-        )}
-      </Loaded>
-    </Screen>
+    <Loaded query={query}>
+      {({ report, week, usedUp }) => (
+        <>
+          <OwnBudget week={week} />
+          {usedUp.map((provider) => (
+            <Alert key={provider} role="note">
+              <TriangleAlert />
+              <AlertDescription className="wrap-anywhere">
+                {pauseText({ kind: "budget_used_up", provider })} Work with its models pauses.
+              </AlertDescription>
+            </Alert>
+          ))}
+          <div className="flex">
+            <MonthSelect
+              months={report.months}
+              month={month}
+              onChange={(next) => void setMonth(next)}
+            />
+          </div>
+          {query.isPlaceholderData ? (
+            <Loading />
+          ) : (
+            <>
+              <UsageSummary report={report} />
+              <UsageSplits report={report} />
+            </>
+          )}
+        </>
+      )}
+    </Loaded>
   );
 }
 

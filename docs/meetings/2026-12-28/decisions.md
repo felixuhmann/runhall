@@ -19,3 +19,4 @@ The founder decided this while planning devices and personal plans, and approved
 - A new **Only me** thread starts with the model or device that the person chose last for this agent.
 - **Continue on company server** stays in the same thread.
 - Claude Code on one’s own plan is merged without waiting for an answer from Anthropic. Anthropic has not confirmed that our reading of its rules is right. The [risks](../../architecture/devices.md) stay as the plan describes them.
+- Your usage gets a view of one’s own plans with Cost, Tokens and Limits, like the usage screen of T3 Code. It counts only work in Runhall. ChatGPT shows no limits, because OpenAI does not tell apps about them, and links to its own page instead.

@@ -14,7 +14,7 @@ import type {
   SDKRateLimitInfo,
 } from "@anthropic-ai/claude-agent-sdk";
 import { MAC, macCall } from "@company/shared";
-import type { DeviceHarness, PlanFailure, TurnBegin } from "@company/shared";
+import type { DeviceHarness, PlanFailure, TokenCounts, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { stateOf, threadIn } from "./folder.ts";
 import {
@@ -30,6 +30,7 @@ import {
 import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
+import { limitsOf } from "./limits.ts";
 import {
   hideSignIns,
   macCallOf,
@@ -44,11 +45,15 @@ import { startedBy } from "./processes.ts";
 import { asText } from "./render.ts";
 import { payerOf, signInOf } from "./sign-in.ts";
 import { runhallTools, TOOL_PREFIX } from "./tools.ts";
+import { countingUsage } from "./usage.ts";
 
 /** The first version that all of this was tried with. */
 export const LOWEST_VERSION = "2.1.358";
 /** How long Claude Code may take to end what it does. */
 const STOP_MS = 5000;
+
+/** How long it may take to say what is left of a plan. */
+const LIMITS_MS = 5000;
 
 /** What cannot work here. Everything else of Claude Code stays on and asks as it always does. */
 export const DISALLOWED = [
@@ -133,24 +138,59 @@ function failureOf(error: SDKAssistantMessageError, text: string): HarnessFailur
 
 /** One answer of the model while it arrives. */
 interface Response {
+  id: string;
+  /** The one that answers, whatever name the turn asked for. */
+  model: string;
   text: string;
   calls: Array<{ id: string; name: string; json: string }>;
-  input: number;
-  output: number;
+  usage: Used;
   stopReason: string | null;
 }
 
+/** What is left of the plan. Asks no model. Null when Claude Code does not say, which changes nothing. */
+async function readLimits(asking: ReturnType<typeof query>) {
+  try {
+    const said = await Promise.race([
+      asking.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
+      sleep(LIMITS_MS, null, { ref: false }),
+    ]);
+    return limitsOf(said, new Date());
+  } catch {
+    // A later SDK may not even have it.
+    return null;
+  }
+}
+
 /** The kinds of events that a response consists of. The SDK does not export their types. */
-const usage = z
-  .object({
-    input_tokens: z.number().nullish(),
-    cache_creation_input_tokens: z.number().nullish(),
-    cache_read_input_tokens: z.number().nullish(),
-    output_tokens: z.number().nullish(),
-  })
-  .loose();
+const usage = z.object({
+  input_tokens: z.number().nullish(),
+  cache_creation_input_tokens: z.number().nullish(),
+  /** What of the field above stays for an hour. */
+  cache_creation: z.object({ ephemeral_1h_input_tokens: z.number().nullish() }).nullish(),
+  cache_read_input_tokens: z.number().nullish(),
+  output_tokens: z.number().nullish(),
+});
+type Used = z.infer<typeof usage>;
+/** Each word about an answer has its whole usage so far, but only in the fields that it names. */
+const newest = (before: Used, now: Used): Used => ({
+  ...before,
+  ...Object.fromEntries(Object.entries(now).filter(([, value]) => (value ?? null) !== null)),
+});
+function countsOf(used: Used): TokenCounts {
+  const cacheWriteHour = used.cache_creation?.ephemeral_1h_input_tokens ?? 0;
+  return {
+    input: used.input_tokens ?? 0,
+    cacheRead: used.cache_read_input_tokens ?? 0,
+    cacheWrite: Math.max(0, (used.cache_creation_input_tokens ?? 0) - cacheWriteHour),
+    cacheWriteHour,
+    output: used.output_tokens ?? 0,
+  };
+}
 const streamed = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("message_start"), message: z.object({ usage }) }),
+  z.object({
+    type: z.literal("message_start"),
+    message: z.object({ id: z.string(), model: z.string(), usage }),
+  }),
   z.object({
     type: z.literal("content_block_start"),
     content_block: z.union([
@@ -188,8 +228,11 @@ const toolResults = z.array(
 );
 const inputOf = (json: string) => macCall.shape.input.parse(JSON.parse(json || "{}"));
 
-/** Takes the messages of Claude Code apart into the steps and calls of a turn. */
-function reading(io: TurnIO, { platform }: Host) {
+/**
+ * Takes the messages of Claude Code apart into the steps and calls of a turn. `onUsage` hears what an
+ * answer used so far.
+ */
+function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof countingUsage>) {
   const calls = new Map<string, PromiseWithResolvers<boolean>>();
   /** Calls that Runhall refused already. */
   const refusals = new Set<string>();
@@ -213,10 +256,12 @@ function reading(io: TurnIO, { platform }: Host) {
   };
 
   function send(
-    { text, calls: made, input, output }: Response,
+    { text, calls: made, usage: used }: Response,
     { isLast = false, session = null }: { isLast?: boolean; session?: string | null } = {},
   ) {
     const shown = made.filter(({ name }) => name !== "ToolSearch");
+    const { output, ...read } = countsOf(used);
+    const input = Object.values(read).reduce((sum, it) => sum + it, 0);
     const tokens = { input: spent.input + input, output: spent.output + output };
     const isNothing = made.length > 0 && shown.length === 0 && !text.trim();
     spent = isNothing ? tokens : { input: 0, output: 0 };
@@ -252,18 +297,16 @@ function reading(io: TurnIO, { platform }: Host) {
       for (const { id } of open?.calls ?? []) {
         known(id).resolve(false);
       }
-      open = { text: "", calls: [], input: 0, output: 0, stopReason: null };
+      const { id, model } = event.message;
+      open = { id, model, text: "", calls: [], usage: {}, stopReason: null };
     }
     if (!open) {
       return;
     }
     if (event.type === "message_start" || event.type === "message_delta") {
       const now = event.type === "message_start" ? event.message.usage : event.usage;
-      const read = [now.input_tokens, now.cache_creation_input_tokens, now.cache_read_input_tokens];
-      if (read.some((it) => typeof it === "number")) {
-        open.input = read.reduce<number>((sum, it) => sum + (it ?? 0), 0);
-      }
-      open.output = now.output_tokens ?? open.output;
+      open.usage = newest(open.usage, now);
+      onUsage(open.id, open.model, countsOf(open.usage));
     }
     if (event.type === "message_delta") {
       open.stopReason = event.delta.stop_reason ?? open.stopReason;
@@ -390,6 +433,7 @@ export function claude(host: Host, device: string): Harness {
             state: "ready",
             harness,
             ...payer,
+            limits: payer.pays === "plan" ? await readLimits(asking) : null,
             models: models.map(({ value, displayName }) => ({
               name: value,
               title: maskedHere(displayName),
@@ -416,7 +460,9 @@ export function claude(host: Host, device: string): Harness {
     const made = begin.own ? threadIn(device, begin.conversationId) : device;
     await mkdir(made, { recursive: true, mode: 0o700 });
     const folder = await realpath(made);
-    const turn = reading(io, host);
+    /** Only for a plan. What pays is known before anything is asked. */
+    let count: ReturnType<typeof countingUsage> | null = null;
+    const turn = reading(io, host, (...used) => count?.(...used));
     let child: ChildProcessByStdio<Writable, Readable, null> | undefined;
     let problem: HarnessFailure | null = null;
     const tell = tellRefusal(io);
@@ -531,6 +577,9 @@ export function claude(host: Host, device: string): Harness {
     // `asking` itself says why it did not start.
     void asking
       .initializationResult()
+      .then(({ account }) => {
+        count = payerOf(account)?.pays === "plan" ? countingUsage(io.usage) : null;
+      })
       .catch(() => undefined)
       .then(() => {
         ready.resolve();

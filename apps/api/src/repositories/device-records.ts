@@ -21,8 +21,8 @@ export type HeldTurns = Array<{
   turns: Array<{ turnId: string; heard: number }>;
 }>;
 
-/** `expired` has not answered for too long. */
-export type ConnectionState = "held" | "replaced" | "expired";
+/** `asked` is held too, and should report again. `expired` has not answered for too long. */
+export type ConnectionState = "held" | "asked" | "replaced" | "expired";
 
 /** Only whoever connected a device sees it, and none of their agents does. */
 export function deviceRecords(tx: Transaction, workspaceId: string) {
@@ -34,12 +34,14 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
         name: string;
         platform: DeviceRequest["platform"];
         isOnline: boolean;
+        isReading: boolean;
         seenAt: Date | null;
         harnesses: unknown;
       }>
     >`
       SELECT "id"::text, "name", "platform"::text, "seen_at" AS "seenAt", "harnesses",
-        "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline"
+        "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline",
+        "connection" IS NOT NULL AND is_recent("seen_at") AND is_recent("asked_at") AS "isReading"
       FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`;
     return rows.map((row) => ({ ...row, harnesses: readHarnesses(row.harnesses) }));
   };
@@ -72,11 +74,20 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
       const offered = storable({ harnesses });
       const count = await tx.$executeRaw`
         UPDATE "device" SET "harnesses" = ${JSON.stringify(offered)}::jsonb->'harnesses',
-          "reported_by" = "connection"
+          "reported_by" = "connection", "asked_at" = NULL
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
           AND "connection" = ${connection}::uuid`;
       return count > 0;
     },
+
+    /**
+     * Whoever holds its connection notices within a second. This ends with its next report, or after 30
+     * seconds without one. Returns false when the device is gone.
+     */
+    askReport: async (id: string) =>
+      (await tx.$executeRaw`
+        UPDATE "device" SET "asked_at" = now()
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid`) > 0,
 
     /** Two tries at once wait for each other here. Null when the request is over by then. */
     lockRequest: async (id: string, tries: number) => {

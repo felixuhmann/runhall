@@ -42,16 +42,36 @@ export const allowDeviceInput = z.object({
 /** The coding tools that Runhall can run on a computer. `scripted` is for its own tests. */
 export const harnessName = z.enum(["claude", "codex", "scripted"]);
 export type HarnessName = z.infer<typeof harnessName>;
-const deviceModelName = z.string().min(1).max(200);
+export const MODEL_NAME_LIMIT = 200;
+const deviceModelName = z.string().min(1).max(MODEL_NAME_LIMIT);
 /** Who pays for what a harness does: a plan of the person, or their own key or cloud account. */
 export const payer = z.enum(["plan", "api_key", "cloud"]);
 export type Payer = z.infer<typeof payer>;
+/** What is used of a plan, by all that its person does with it. */
+const planLimits = z.object({
+  readAt: instant,
+  windows: z
+    .array(
+      z.object({
+        label: z.string().max(100),
+        /** How long it lasts. Null when nobody says. */
+        minutes: z.int().positive().nullable(),
+        /** In percent. */
+        used: z.number().nonnegative(),
+        resetsAt: instant.nullable(),
+      }),
+    )
+    .max(20),
+});
+export type PlanLimits = z.infer<typeof planLimits>;
 export const readyHarness = z.object({
   state: z.literal("ready"),
   harness: harnessName,
   pays: payer,
   /** The name of the plan, such as Max. */
   plan: z.string().max(100).nullable(),
+  /** Null when it does not say. */
+  limits: planLimits.nullable(),
   models: z
     .array(
       z.object({
@@ -231,6 +251,23 @@ export const turnResult = z.union([
 ]);
 export type TurnResult = z.infer<typeof turnResult>;
 
+const spent = z.int().nonnegative();
+/** Tokens at the prices that they have. None is in two of these. */
+export const tokenCounts = z.object({
+  /** Neither read from the cache nor written to it. */
+  input: spent,
+  cacheRead: spent,
+  /** Into the cache, for a few minutes and for an hour. */
+  cacheWrite: spent,
+  cacheWriteHour: spent,
+  /** With what the model thought. */
+  output: spent,
+});
+export type TokenCounts = z.infer<typeof tokenCounts>;
+/** What a turn has used so far of each model. */
+export const turnUsage = z.array(tokenCounts.extend({ model: deviceModelName })).max(32);
+export type TurnUsage = z.infer<typeof turnUsage>;
+
 /** The largest message on the WebSocket of someone who controls a computer, in bytes. */
 export const SOCKET_MESSAGE_LIMIT = 300_000;
 /** The same on that of a device. A whole turn has to fit when it begins. */
@@ -240,6 +277,8 @@ const number = z.int().positive();
 /** What the API sends to a computer that is connected, as JSON. */
 export const toDevice = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping") }),
+  /** Its person wants to know now what the computer offers. It answers with `report`. */
+  z.object({ type: z.literal("report") }),
   z.object({ type: z.literal("begin"), turnId, begin: turnBegin }),
   z.object({ type: z.literal("result"), turnId, number, result: turnResult }),
   /** A part is saved. Until then the computer keeps it and sends it again after a new connection. */
@@ -264,6 +303,11 @@ export const fromDevice = z.discriminatedUnion("type", [
   z.object({ type: z.literal("part"), turnId, number, part: turnPart }),
   /** The whole text so far of the step that `number` will be. */
   z.object({ type: z.literal("draft"), turnId, number, text: z.string().max(STEP_LIMIT) }),
+  /**
+   * What a turn that a plan pays has used so far, whenever that grew and again after a new connection.
+   * It can come after the turn is over. Nothing answers it.
+   */
+  z.object({ type: z.literal("usage"), turnId, models: turnUsage }),
 ]);
 export type FromDevice = z.infer<typeof fromDevice>;
 export const DEVICE_PING_SECONDS = 10;
@@ -279,3 +323,43 @@ export const RUNNER_VERSION_HEADER = "x-runhall-runner";
 export const DEVICE_HEADER = "x-runhall-device";
 /** The codes that end a connection for good. After any other, the runner connects again. */
 export const DEVICE_CLOSED = { gone: 4401, replaced: 4409 } as const;
+
+/** The last 24 hours, or so many days until today. */
+export const planPeriod = z.enum(["24h", "7d", "30d", "90d"]);
+export type PlanPeriod = z.infer<typeof planPeriod>;
+export const planUsageInput = z.object({ period: planPeriod });
+/** What the caller used of their own plans in Runhall. */
+export const planUsage = z.object({
+  /** When each bar begins, oldest first: hours for 24h and otherwise days, in UTC. */
+  starts: z.array(instant),
+  /** Empty bars have none. */
+  rows: z.array(
+    tokenCounts.extend({
+      start: instant,
+      harness: harnessName,
+      model: z.string(),
+      /** In US dollars, what it would cost through the API. Null without a known price. */
+      cost: z.number().nullable(),
+      /** How much more it would cost without a cache. */
+      saved: z.number().nullable(),
+    }),
+  ),
+  /** False when nobody could get the list of prices. */
+  hasPrices: z.boolean(),
+  /** The coding tools that a plan pays now, on each computer. */
+  plans: z.array(
+    z.object({
+      harness: harnessName,
+      plan: z.string().nullable(),
+      limits: planLimits.nullable(),
+      device: z.object({
+        id,
+        name: z.string(),
+        isOnline: z.boolean(),
+        /** Someone chose Refresh, and it has not answered yet. */
+        isReading: z.boolean(),
+      }),
+    }),
+  ),
+});
+export type PlanUsage = z.infer<typeof planUsage>;

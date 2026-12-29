@@ -2,7 +2,8 @@ import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 
-// Speaks like `codex app-server`, and asks more than once about the same command.
+// Speaks like `codex app-server`, asks more than once about the same command, and answers with another
+// model than it was asked for.
 const message = z.object({
   id: z.union([z.string(), z.number()]).optional(),
   method: z.string().optional(),
@@ -31,7 +32,16 @@ const command = (more: object = {}) => ({
   },
 });
 
+const tokens = {
+  inputTokens: 10,
+  cachedInputTokens: 0,
+  cacheWriteInputTokens: 0,
+  outputTokens: 5,
+};
+
 async function work() {
+  const its = { threadId: "thread", turnId: "turn" };
+  say({ method: "model/rerouted", params: { ...its, fromModel: "asked", toModel: "another" } });
   say({ method: "item/started", params: command() });
   await ask("first");
   await ask("child", { approvalId: "a" });
@@ -44,6 +54,10 @@ async function work() {
     method: "item/completed",
     params: { item: { type: "agentMessage", text: "Done", phase: "final_answer" } },
   });
+  say({
+    method: "thread/tokenUsage/updated",
+    params: { ...its, tokenUsage: { total: tokens, last: tokens } },
+  });
   say({ method: "turn/completed", params: { turn: { id: "turn", status: "completed" } } });
 }
 
@@ -53,7 +67,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     answers[String(id)] = result?.decision ?? "error";
     waiting.get(String(id))?.();
   } else if (id !== undefined) {
-    say({ id, result: { thread: { id: "thread" }, turn: { id: "turn" } } });
+    say({ id, result: { thread: { id: "thread" }, model: "asked", turn: { id: "turn" } } });
     if (method === "turn/start") {
       void work();
     }

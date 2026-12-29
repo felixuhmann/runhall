@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { macCall } from "@company/shared";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { signedIn } from "../test/codex.ts";
-import { BEATS, beatsIn, costOf, forever, harnesses, heard } from "../test/desk.ts";
+import { BEATS, beatsIn, costOf, forever, harnesses, heard, onPlan } from "../test/desk.ts";
 import type { Act, Same, Verdict } from "../test/desk.ts";
 import { startOpenAi } from "../test/openai.ts";
 import { changeLogin } from "./chatgpt.ts";
@@ -281,15 +281,61 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
         // Claude Code can ask more than once.
         ...Array.from({ length: 20 }, (): Same => ({ refuses: "limit" })),
       ],
-      { settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } } },
+      { settings: onPlan },
     );
-    const { said, steps, outcome } = turn();
+    const { said, steps, usages, outcome } = turn();
     expect(await outcome).toMatchObject({ kind: "refused", reason: "limit" });
     expect(costOf(steps())).toEqual([40, 6]);
+    expect(usages.at(-1)).toMatchObject([{ input: 40, output: 6 }]);
     // Nobody reads on after that.
     expect(said.findLastIndex(({ kind }) => kind === "step")).toBeLessThan(
       said.findIndex(({ kind }) => kind === "refused"),
     );
+  });
+
+  it("says what each turn used of the plan, and never the same twice", async () => {
+    const { turn, begin, api } = await desk(
+      [
+        {
+          acts: [{ search: "a" }, { search: "b" }],
+          tokens: { input: 100, cacheRead: 30, cacheWrite: 20, output: 5 },
+        },
+        { text: "Done", tokens: { input: 7, cacheRead: 150, output: 3 } },
+        // Two answers can use exactly the same.
+        { acts: [{ search: "c" }], tokens: { input: 9, cacheRead: 160, output: 2 } },
+        { text: "Again", tokens: { input: 9, cacheRead: 160, output: 2 } },
+      ],
+      { settings: onPlan },
+    );
+    const first = turn();
+    expect(await first.outcome).toBeNull();
+    // The coding tool says the whole name of a model that the turn named in short.
+    const model = api.asked[0]?.model;
+    expect(first.usages[0]).toEqual([]);
+    expect(first.usages.at(-1)).toEqual([
+      { model, input: 107, cacheRead: 180, cacheWrite: 20, cacheWriteHour: 0, output: 8 },
+    ]);
+    expect(costOf(first.steps())).toEqual([307, 8]);
+    // What the session used before is no part of a turn that goes on with it.
+    const second = turn({
+      resume: { session: first.steps().at(-1)?.session ?? "", from: begin.prompt.length - 1 },
+    });
+    expect(await second.outcome).toBeNull();
+    expect(second.usages.at(-1)).toEqual([
+      { model, input: 18, cacheRead: 320, cacheWrite: 0, cacheWriteHour: 0, output: 4 },
+    ]);
+  });
+
+  it("still says what an answer used when its call was stopped", async () => {
+    const { turn, folder } = await desk(
+      [{ acts: [{ run: BEATS, writes: ["."] }], tokens: { input: 40, output: 6 } }],
+      { settings: onPlan, verdict: () => "allow" },
+    );
+    const { usages, outcome, stop } = turn();
+    await vi.waitFor(async () => expect(await beatsIn(folder)).toBe("goes on"), 20_000);
+    stop.abort();
+    await outcome;
+    expect(usages.at(-1)).toMatchObject([{ input: 40, output: 6 }]);
   });
 
   it("sends no key in a draft, an answer, a call or a result", async () => {

@@ -349,7 +349,7 @@ This began as the third part of [Ask](ask.md). A question can take hundreds of s
 
 **Usage is saved by day, person, agent, provider and model.** `model_usage` has one row for each, with the reported cost, tokens in, tokens out, and the tokens of requests without a reported charge. The person is the one whose words began the work, also with a public agent, in its tasks and when it looks back. Help with writing counts for the writer and has no agent. A request adds to its row once, in the transaction that saves its step. The owner and admins can read all rows, everyone else their own, and a public agent those of its own work. Rows stay when an agent, a person or a provider goes. The person and the agent keep their names as `actor`, and the row keeps the name of the provider and the model.
 
-**Spending and Your usage show the same report.** The owner and admins open **Spending** in Settings, and everyone finds **Your usage** behind their picture. The report has cost and tokens of a month, the last 12 months as bars, and the month by agent, provider and model. Spending adds people and roles, and one filter narrows it down to a person or a role. `spending` asks for the action `spending.read`. `ownUsage` takes no person and answers about the caller alone, also for the owner. Months are calendar months in UTC, and one in which nothing was used stays in the list.
+**Spending and Your usage show the same report.** The owner and admins open **Spending** in Settings, and everyone finds **Your usage** behind their picture, there under **Company**. The other tab is about [your own plans](README.md#what-your-own-plans-did). The report has cost and tokens of a month, the last 12 months as bars, and the month by agent, provider and model. Spending adds people and roles, and one filter narrows it down to a person or a role. `spending` asks for the action `spending.read`. `ownUsage` takes no person and answers about the caller alone, also for the owner. Months are calendar months in UTC, and one in which nothing was used stays in the list.
 
 **Budgets there are for now, whatever month someone looks at.** A month of usage and what is left of a week are never one number. The table of people has a column of its own for this week, and the budgets of providers have a table of their own for the current month. The dialog from Teammates sets a person’s budget there too.
 
@@ -976,9 +976,36 @@ flowchart LR
 - A pause for the limit names no time and can come from too many requests at once, because OpenAI does not say which it was. In each pause of its plan, **Manage usage** comes before **Continue**.
 - A pause for the sign-in can also mean that Runhall may not use the plan any more, because OpenAI answers the same.
 - Runhall cannot see whether credits that someone bought pay for a request, so a turn of Codex never pauses a thread or its tasks for paid extra usage. ChatGPT shows it.
+- **Your usage** has no limits of a ChatGPT plan, because OpenAI does not tell apps about them.
 - Codex searches the web without asking, at OpenAI. Some models have no such search.
 - Codex shows its model about 10,000 tokens of a long result, unless the model asks for more.
 - After a change to the instructions or skills of the agent, the next turn begins a new session with the history from Runhall.
+
+### What your own plans did
+
+**Your usage has a tab for one’s own plans, with Cost, Tokens and Limits.** It works like the usage screen of T3 Code. Cost is what the same work would cost through the API, and not what the person pays. Only the person sees it, and nothing of it counts in Spending or in a budget.
+
+```mermaid
+flowchart LR
+    H[Claude Code or Codex] -->|tokens of each answer| R[Runner]
+    R -->|total of the turn so far, by model| S[Runhall server]
+    S --> D[(plan_usage, one row for each turn)]
+    L[Public price list] -->|at most once a day| S
+    D --> V[Cost and Tokens]
+    H -->|limits, Claude only| R
+    R -->|with each report| K[(device)]
+    K --> Y[Limits]
+```
+
+**The runner says the whole of a turn, never the difference.** `usage` has the tokens so far for each model: new input, input from the cache, input written to it for five minutes and for an hour, and output. The runner says it whenever it changed, and again on a new connection. The server keeps the largest, so a message that comes twice, late or out of order changes nothing. It also counts after **Stop** and once the turn is gone. The draft of a skill and a look back count like any other turn. A new attempt is a turn of its own. A turn that an API key or a cloud account pays for says nothing.
+
+**Each harness is counted from what its answers say.** Claude Code names the tokens of each answer while it streams, so one that broke off counts too. Its closing sum can hold older turns of a resumed session, so it is not used. Codex says a total for the whole thread, and the runner takes how much that grew.
+
+**Prices come from the public list of [LiteLLM](https://github.com/BerriAI/litellm).** The API gets it from GitHub when someone opens the view and the last copy is older than a day. The request says nothing about anyone. A model counts only under its exact name at Anthropic or OpenAI. Without a price it says **No known price** and never $0. When the list cannot be had, the tokens stay and the last list goes on. The view waits for it at most three seconds, and after a failure the API asks again only after five minutes. Rates are the normal ones, without the higher ones for very long contexts.
+
+**Limits come from Claude Code on the device.** The runner asks for them with each report, which asks no model. The screen shows what is left of every window that Claude Code names, when it resets in the time zone of the person, and whether that is faster or slower than even spending. **Refresh** has an online computer report again. It marks the device, and the process that holds the connection sees that within a second, asks the runner once and ends the mark with its report. Without a report the mark ends after 30 seconds, and the last limits stay with their age. They cover all use of the plan, also outside Runhall. Several computers can share a plan, so there is one card, and one chooses the computer it was read on. ChatGPT does not tell apps the limits, so its card says that and has **Manage usage**.
+
+**Rows are gone after 92 days or when the person leaves.** `plan_usage` belongs to the person alone. A policy hides it from the owner, admins and every agent, also their own.
 
 ### Tool identity
 

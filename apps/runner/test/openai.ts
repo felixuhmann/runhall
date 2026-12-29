@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
 import { z } from "zod";
 import type { ChatGptEndpoints } from "../src/chatgpt.ts";
+import type { Tokens } from "./anthropic.ts";
 
 const request = z
   .object({ model: z.string(), instructions: z.string().default(""), input: z.array(z.json()) })
@@ -21,7 +22,7 @@ export interface OpenAiAnswer {
   /** A search of OpenAI's own. */
   searched?: string;
   /** Null when OpenAI does not say. */
-  tokens?: { input: number; output: number } | null;
+  tokens?: Tokens | null;
   /** Fails instead. */
   status?: number;
   error?: { code: string; message: string };
@@ -260,6 +261,9 @@ export async function startOpenAi(
       res.destroy();
       return;
     }
+    const read = tokens?.cacheRead ?? 0;
+    const wrote = tokens?.cacheWrite ?? 0;
+    const input = (tokens?.input ?? 0) + read + wrote;
     if (gaveUp) {
       send("response.failed", { response: { id, status: "failed", error: gaveUp } });
     } else if (!isCut) {
@@ -267,9 +271,10 @@ export async function startOpenAi(
         response: {
           id,
           usage: tokens && {
-            input_tokens: tokens.input,
+            input_tokens: input,
+            input_tokens_details: { cached_tokens: read, cache_write_tokens: wrote },
             output_tokens: tokens.output,
-            total_tokens: tokens.input + tokens.output,
+            total_tokens: input + tokens.output,
           },
         },
       });

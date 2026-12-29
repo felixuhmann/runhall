@@ -45,6 +45,7 @@ import {
 } from "./mask.ts";
 import { startedBy } from "./processes.ts";
 import { asText, outputText } from "./render.ts";
+import { countingUsage } from "./usage.ts";
 
 /** The first version that all of this was tried with. */
 export const LOWEST_VERSION = "0.180.0";
@@ -150,7 +151,8 @@ const settingsFor = (
   "features.image_generation": false,
 });
 
-const started = z.object({ thread: z.object({ id: z.string() }) });
+const started = z.object({ thread: z.object({ id: z.string() }), model: z.string() });
+const rerouted = z.object({ threadId: z.string(), toModel: z.string() });
 const turnStarted = z.object({ turn: z.object({ id: z.string() }) });
 const delta = z.object({ delta: z.string() });
 const written = z.object({
@@ -300,7 +302,8 @@ export function codex(host: Host, device: string): Harness {
       return report();
     }
     const models = listed?.account === account ? listed.models : [];
-    return { state: "ready", harness, pays: "plan", plan: null, models };
+    // OpenAI does not tell an app what is left of the plan.
+    return { state: "ready", harness, pays: "plan", plan: null, limits: null, models };
   }
 
   async function work(begin: TurnBegin, io: TurnIO): Promise<void> {
@@ -333,6 +336,10 @@ export function codex(host: Host, device: string): Harness {
     /** What no step says yet. */
     let tokens = { input: 0, output: 0 };
     const count = counting();
+    const addUsage = countingUsage(io.usage);
+    let answers = 0;
+    /** The one that answers. OpenAI can take another one. */
+    let answering = begin.model;
     let turnId = "";
     let threadId = "";
     let isOver = false;
@@ -601,13 +608,21 @@ export function codex(host: Host, device: string): Harness {
           // A thread that goes on first says its total, under the turn of before. That can come together
           // with the thread itself, before its ID is known here.
           if (!threadId || its.threadId === threadId) {
-            const { input, output } = count(tokenUsage);
+            const used = count(tokenUsage);
             if (its.turnId === turnId) {
+              const input = used.input + used.cacheRead + used.cacheWrite;
+              answers += 1;
+              addUsage(String(answers), answering, used);
               answer = isAnswerOver ? "" : answer;
               isAnswerOver = true;
-              tokens = { input: tokens.input + input, output: tokens.output + output };
+              tokens = { input: tokens.input + input, output: tokens.output + used.output };
             }
           }
+          break;
+        }
+        case "model/rerouted": {
+          const its = rerouted.parse(params);
+          answering = its.threadId === threadId ? its.toModel : answering;
           break;
         }
         case "turn/completed": {
@@ -721,7 +736,10 @@ export function codex(host: Host, device: string): Harness {
                 environments: [],
               }),
         }));
-      threadId = started.parse(thread).thread.id;
+      ({
+        thread: { id: threadId },
+        model: answering,
+      } = started.parse(thread));
       const news = asText(prompt.slice(forked ? (resume?.from ?? 0) : 0));
       // A thread that goes on keeps its first instructions, with the time of that turn.
       const now = forked ? clockIn(instructions) : [];

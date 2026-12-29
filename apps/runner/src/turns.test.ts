@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { FromDevice, TurnBegin } from "@company/shared";
+import type { DeviceHarness, FromDevice, TurnBegin } from "@company/shared";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { failed, HarnessFailure } from "./harness.ts";
 import type { TurnIO } from "./harness.ts";
@@ -246,4 +246,63 @@ it("says at once that a plan is used up, and still what became of the calls", as
       [4, { kind: "refused", ...refusal, isOver: true }],
     ]);
   });
+});
+
+const used = (input: number) => [
+  { model: "works", input, cacheRead: 0, cacheWrite: 0, cacheWriteHour: 0, output: 1 },
+];
+const usages = (sent: Array<FromDevice>) =>
+  sent.flatMap((message) => (message.type === "usage" ? [message.models] : []));
+
+it("says again what a turn used over the next connection, also when it was given up", async () => {
+  let io: TurnIO | undefined;
+  const { turns, turnId, sent, line, ack } = await desk((its) => {
+    io = its;
+    its.usage(used(1));
+    return Promise.withResolvers<never>().promise;
+  });
+  ack(1);
+  expect(usages(sent)).toEqual([used(1)]);
+  turns.disconnected();
+  io?.usage(used(2));
+  expect(usages(await line())).toEqual([used(2)]);
+  turns.disconnected();
+  vi.useFakeTimers({ now: Date.now() + 90_000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  // Runhall has given the turn up by now, and it still cost that.
+  const third = await line();
+  expect(third).toContainEqual({ type: "resume", turns: [] });
+  expect(usages(third)).toEqual([used(2)]);
+  expect(usages(await line())).toEqual([]);
+  // The harness can say it only once it was stopped.
+  turns.take({ type: "stop", turnId });
+  io?.usage(used(3));
+  expect(usages(await line())).toEqual([used(3)]);
+});
+
+it("sends only the report that began last, also when an older one ends after it", async () => {
+  const readings = [Promise.withResolvers<string>(), Promise.withResolvers<string>()] as const;
+  const read = vi.fn(async (): Promise<DeviceHarness> => {
+    const version = await readings[read.mock.calls.length === 1 ? 0 : 1].promise;
+    return { state: "outdated", harness: "scripted", version, needs: "3" };
+  });
+  const turns = openTurns([{ name: "scripted", report: read, run: vi.fn() }], {
+    say: vi.fn(),
+    stayAwake: () => vi.fn(),
+  });
+  const sent: Array<FromDevice> = [];
+  const older = turns.connected((message) => {
+    sent.push(message);
+  });
+  const newer = turns.report();
+  readings[1].resolve("newer");
+  await newer;
+  readings[0].resolve("older");
+  await older;
+  turns.end();
+  expect(sent.filter(({ type }) => type === "report")).toMatchObject([
+    { harnesses: [{ version: "newer" }] },
+  ]);
 });
