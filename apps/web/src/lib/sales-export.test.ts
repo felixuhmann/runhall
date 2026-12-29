@@ -1,7 +1,8 @@
-import { readCsv, writeCsv } from "@company/shared";
+import { readCsv, salesReport, writeCsv } from "@company/shared";
 import type { ContactSummary, DealSummary, SalesField } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { contactsTable, dealsTable } from "./sales-export.ts";
+import { YEAR_2026, fortyDeals } from "../../../../packages/shared/src/forty-deals.ts";
+import { contactsTable, dealsTable, reportTable } from "./sales-export.ts";
 
 const field = (id: string, name: string, type: SalesField["type"]): SalesField => ({
   id,
@@ -128,4 +129,67 @@ it("writes the value of a deal as a number, its stage and labels by name, and ho
     "Last contact": null,
   });
   expect(lost).toEqual(expect.arrayContaining(["Lost", "2027-02-01", "Too expensive"]));
+});
+
+/** Counted by hand, as `COUNTED` in the forty deals. */
+it("writes the numbers of the forty deals as Reports shows them", () => {
+  const today = "2027-01-05";
+  const report = (owner: Array<string>) =>
+    reportTable(
+      salesReport(fortyDeals(today), { period: YEAR_2026, owner }, { me: "jay", today }),
+      "EUR",
+    );
+  const expected = "Open deals, by expected month";
+  const source = "Where won deals came from";
+  expect(report([])).toEqual([
+    [
+      "Part",
+      "Name",
+      "Deals",
+      "Closed deals",
+      "Once in EUR",
+      "Monthly in EUR",
+      "Percent won",
+      "Days to win",
+    ],
+    ["Won and lost", "Won once", 14, null, 209_250.5, null, null, null],
+    ["Won and lost", "Won monthly", 7, null, null, 4980, null, null],
+    ["Won and lost", "Deals won", 14, 30, null, null, 47, null],
+    ["Won and lost", "Days to win", null, null, null, null, null, 25],
+    ["Won once, by month", "January 2026", 1, null, 12_000, null, null, null],
+    ["Won once, by month", "February 2026", 2, null, 18_500, null, null, null],
+    ["Won once, by month", "March 2026", 0, null, 0, null, null, null],
+    ["Won once, by month", "April 2026", 2, null, 43_200.5, null, null, null],
+    ["Won once, by month", "May 2026", 1, null, 0, null, null, null],
+    ["Won once, by month", "June 2026", 2, null, 73_800, null, null, null],
+    ["Won once, by month", "July 2026", 0, null, 0, null, null, null],
+    ["Won once, by month", "August 2026", 0, null, 0, null, null, null],
+    ["Won once, by month", "September 2026", 2, null, 1500, null, null, null],
+    ["Won once, by month", "October 2026", 1, null, 22_000, null, null, null],
+    ["Won once, by month", "November 2026", 1, null, 7250, null, null, null],
+    ["Won once, by month", "December 2026", 2, null, 31_000, null, null, null],
+    [expected, "All", 8, null, 154_000, 2650, null, null],
+    [expected, "Before this month", 2, null, 25_500, 200, null, null],
+    [expected, "January 2027", 2, null, 56_500, 1800, null, null],
+    [expected, "February 2027", 2, null, 60_000, 650, null, null],
+    [expected, "No closing day", 2, null, 12_000, 0, null, null],
+    [source, "Referral", 5, 8, null, null, null, null],
+    [source, "Existing customer", 4, 4, null, null, null, null],
+    [source, "Inbound", 2, 9, null, null, null, null],
+    [source, "Outreach", 1, 5, null, null, null, null],
+    [source, "Event", 1, 2, null, null, null, null],
+    [source, "No source", 1, 2, null, null, null, null],
+    ["Why we lost", "All", 16, null, null, null, null, null],
+    ["Why we lost", "No answer", 6, null, null, null, null, null],
+    ["Why we lost", "Bad timing", 4, null, null, null, null, null],
+    ["Why we lost", "Too expensive", 3, null, null, null, null, null],
+    ["Why we lost", "Chose someone else", 2, null, null, null, null, null],
+    ["Why we lost", "Other", 1, null, null, null, null, null],
+  ]);
+  expect(report(["jay"]).slice(1, 5)).toEqual([
+    ["Won and lost", "Won once", 6, null, 59_750, null, null, null],
+    ["Won and lost", "Won monthly", 3, null, null, 780, null, null],
+    ["Won and lost", "Deals won", 6, 11, null, null, 55, null],
+    ["Won and lost", "Days to win", null, null, null, null, null, 21],
+  ]);
 });

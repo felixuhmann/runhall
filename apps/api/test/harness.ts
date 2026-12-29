@@ -7,13 +7,13 @@ import type {
   Blocked,
   Conversation,
   CreateIssueInput,
+  IssueViewSettings,
   MemberRole,
   PageAccessInput,
   PickedModel,
   ThreadModel,
   ProblemCode,
   RunStatus,
-  ViewSettings,
 } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import type { z } from "zod";
@@ -201,7 +201,7 @@ export function browser(target = app, address = newAddress()) {
   };
 }
 
-export const viewOf = (more: Partial<ViewSettings> = {}): ViewSettings => ({
+export const viewOf = (more: Partial<IssueViewSettings> = {}): IssueViewSettings => ({
   ...noFilter,
   view: "active",
   group: "status",
@@ -209,7 +209,12 @@ export const viewOf = (more: Partial<ViewSettings> = {}): ViewSettings => ({
   layout: "list",
   ...more,
 });
-export const newView = () => ({ id: randomUUID(), name: "Urgent work", settings: viewOf() });
+export const newView = () => ({
+  id: randomUUID(),
+  kind: "issue" as const,
+  name: "Urgent work",
+  settings: viewOf(),
+});
 
 export const newEmail = () => randomUUID() + "@example.test";
 export const PASSWORD = "correct horse battery";

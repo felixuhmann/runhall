@@ -10,7 +10,7 @@ import {
   placement,
   uuid,
 } from "@company/shared";
-import type { CreateViewInput, IssueActivity, IssueComment, IssueSide } from "@company/shared";
+import type { IssueActivity, IssueComment, IssueSide } from "@company/shared";
 import { z } from "zod";
 
 /** What stands before the numbers of a new workspace: the first letters of its name. */
@@ -23,8 +23,6 @@ export function prefixFor(name: string): string {
 }
 
 export const OPEN_STATUSES = issueStatus.options.filter(isOpen);
-
-export type ViewValues = Omit<CreateViewInput, "id">;
 
 const SIDES = {
   parent: ["parent", "child"],

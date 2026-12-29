@@ -116,4 +116,6 @@ As a sales lead, I want to scan the pipeline and change a deal without navigatin
 4. When someone else changed the same property first, I see their value and who set it, and mine is not saved.
 5. Owners and admins rename, add, order and delete stages and choose the currency. Deleting a stage with deals asks where they go, and none is lost.
 6. Owners and admins add fields of the type text, number, date or choice to companies, contacts and deals. They rename, order and delete them, and deleting says first how many records use one. Everyone fills them in, and can filter and order by them. Nobody has to.
-7. An agent can do all of this. Changing stages, fields or the currency asks first until an editor chooses otherwise, and works only for someone who may change them.
+7. I can keep a filter, an order and a layout under a name. Everyone opens the same view, and what someone changes in it stays theirs until they update it for all.
+8. For any period and owner I see what was won once and each month, the share of deals won, the days to win, where won deals came from, why deals were lost and which open deals are expected when. Each number leads to its deals, except new money each month and the days to win. A CSV file has the same numbers.
+9. An agent can do all of this but keep views. Changing stages, fields or the currency asks first until an editor chooses otherwise, and works only for someone who may change them.

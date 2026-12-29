@@ -18,6 +18,7 @@ import { changedIssue, findIssuesTool, issueLookup, readIssueTool } from "./issu
 import { customerChange, customerLookup, customersInWords } from "./customer-tools.ts";
 import { dealLookup, dealsInWords } from "./deal-tools.ts";
 import { projectChange, projectLookup, projectsInWords } from "./project-tools.ts";
+import { reportInWords, reportLookup } from "./sales-report-tools.ts";
 import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
 import { macResult } from "./mac.ts";
@@ -247,7 +248,8 @@ export function resultOf(output: unknown, tool?: string): string {
   const work =
     projectsInWords(output, { escaped, oneLine }) ??
     customersInWords(output, { escaped, oneLine }) ??
-    dealsInWords(output, { escaped, oneLine });
+    dealsInWords(output, { escaped, oneLine }) ??
+    reportInWords(output);
   if (work !== null) {
     return work;
   }
@@ -331,6 +333,7 @@ export function lookupOf(
         projectLookup(toolName, input, output) ??
         customerLookup(toolName, input, output) ??
         dealLookup(toolName, input, output) ??
+        reportLookup(toolName, input, output) ??
         skillLookup(toolName, input, output));
 }
 

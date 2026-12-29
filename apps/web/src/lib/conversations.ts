@@ -433,12 +433,14 @@ export function summaryOf(work: Array<Work>): string {
   const failed = commands.filter(({ outcome }) => outcome.kind === "not_run").length;
   const attached = attachedIn(work).length;
   const unattached = changes.filter(({ kind }) => kind === "file_failed").length;
+  const hasReport = lookups.some(({ kind }) => kind === "report");
   const parts = [
     skills > 0 && `used ${skills === 1 ? "1 skill" : `${skills} skills`}`,
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
     read > 0 && `read ${read === 1 ? "1 thread" : `${read} threads`}`,
     issues > 0 && `read ${issues === 1 ? "1 issue" : `${issues} issues`}`,
+    hasReport && "read the sales report",
     projects > 0 && `read ${projects === 1 ? "1 project" : `${projects} projects`}`,
     objectives > 0 && `read ${objectives === 1 ? "1 objective" : `${objectives} objectives`}`,
     ...readCustomers,
@@ -642,6 +644,8 @@ export function nameOf(lookup: Lookup): string {
       );
     case "customer":
       return lookup.customer ? `Opening “${lookup.customer.name}”` : `Opening a ${lookup.of}`;
+    case "report":
+      return withFilter("Reading the sales report", lookup.filter);
     case "skill":
       return lookup.file
         ? `Reading ${lookup.file} of the skill “${lookup.name}”`

@@ -1,6 +1,8 @@
 import {
+  closesInWords,
   dealSourceName,
   dealStateName,
+  formatMonthOf,
   importProperties,
   lostReasonName,
   relationshipName,
@@ -10,9 +12,11 @@ import {
 import type {
   CompanySummary,
   ContactSummary,
+  Currency,
   DealSummary,
   FieldValues,
   SalesField,
+  SalesReport,
 } from "@company/shared";
 
 type Cell = string | number | null;
@@ -83,6 +87,80 @@ export const dealsTable = tableOf<DealSummary>([
   [ofDeal.label, labelsOf],
   [LAST_CONTACT, ({ lastContact }) => lastContact?.day ?? null],
 ]);
+
+interface ReportRow {
+  part: string;
+  name: string;
+  deals?: number;
+  closed?: number;
+  once?: number;
+  monthly?: number;
+  percent?: number | null;
+  days?: number | null;
+}
+/** What Reports shows, with a row for each number or bar. */
+export function reportTable(report: SalesReport, currency: Currency): Table {
+  const { won, wonMonthly, lost, share, daysToWin, months, open, sources, reasons } = report;
+  const figures = "Won and lost";
+  const expected = "Open deals, by expected month";
+  const whyLost = "Why we lost";
+  const rows: Array<ReportRow> = [
+    { part: figures, name: "Won once", ...won },
+    { part: figures, name: "Won monthly", ...wonMonthly },
+    {
+      part: figures,
+      name: "Deals won",
+      deals: won.deals,
+      closed: won.deals + lost,
+      percent: share,
+    },
+    { part: figures, name: "Days to win", days: daysToWin },
+    ...months.map(({ month, deals, once }) => ({
+      part: "Won once, by month",
+      name: formatMonthOf(month),
+      deals,
+      once,
+    })),
+    { part: expected, name: "All", deals: open.deals, once: open.once, monthly: open.monthly },
+    ...open.months.map(({ closes, deals, once, monthly }) => ({
+      part: expected,
+      name: closesInWords(closes),
+      deals,
+      once,
+      monthly,
+    })),
+    ...sources.map(({ source, won: deals, closed }) => ({
+      part: "Where won deals came from",
+      name: source ? dealSourceName[source] : "No source",
+      deals,
+      closed,
+    })),
+    { part: whyLost, name: "All", deals: lost },
+    ...reasons.map(({ reason, deals }) => ({ part: whyLost, name: lostReasonName[reason], deals })),
+  ];
+  return [
+    [
+      "Part",
+      "Name",
+      "Deals",
+      "Closed deals",
+      `Once in ${currency}`,
+      `Monthly in ${currency}`,
+      "Percent won",
+      "Days to win",
+    ],
+    ...rows.map(({ part, name, deals, closed, once, monthly, percent, days }) => [
+      part,
+      name,
+      deals ?? null,
+      closed ?? null,
+      units(once ?? null),
+      units(monthly ?? null),
+      percent ?? null,
+      days ?? null,
+    ]),
+  ];
+}
 
 /** Saves it as a file that the spreadsheet of this person opens. */
 export function download(name: string, table: Table) {

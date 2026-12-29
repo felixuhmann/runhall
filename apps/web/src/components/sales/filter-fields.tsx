@@ -7,9 +7,16 @@ import { AssigneeIcon } from "@/components/issues/icons";
 import { useShell } from "@/hooks/use-shell";
 import { labelsQuery, peopleQuery } from "@/lib/queries";
 
-export function useOwnerField(): FilterField<"owner"> {
+const noDeals: Array<DealSummary> = [];
+/** Members, and whoever has left and still owns one of these deals because it is won or lost. */
+export function useOwnerField(deals = noDeals): FilterField<"owner"> {
   const { workspace } = useShell();
   const { data } = useQuery(peopleQuery(workspace.id));
+  const people = new Map(
+    [...(data?.members ?? []), ...deals.flatMap(({ owner }) => owner ?? [])].map(
+      ({ userId, name }) => [userId, name],
+    ),
+  );
   return {
     field: "owner",
     name: "Owner",
@@ -17,7 +24,7 @@ export function useOwnerField(): FilterField<"owner"> {
     choices: [
       { value: "me", name: "Me", icon: <UserRound aria-hidden /> },
       { value: "none", name: NO_OWNER, icon: <AssigneeIcon name={undefined} /> },
-      ...(data?.members ?? []).map(({ userId, name }) => ({
+      ...[...people].map(([userId, name]) => ({
         value: userId,
         name,
         icon: <AssigneeIcon name={name} />,

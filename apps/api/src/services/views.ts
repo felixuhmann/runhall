@@ -46,7 +46,7 @@ export function updateView(
 ): Promise<SavedView> {
   return enter(database, sharing(actor, workspaceId), async ({ records: { views } }) => {
     const view = (await views.update(viewId, input)) ?? (await views.find(viewId));
-    if (!view) {
+    if (view?.kind !== input.kind) {
       throw new Problem("not_found");
     }
     if (!isDeepStrictEqual(view.settings, input.settings)) {

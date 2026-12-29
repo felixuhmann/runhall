@@ -1,12 +1,15 @@
 import {
   NO_VALUE,
   dealFilter,
+  dealLayout,
   dealSourceName,
   dealState,
   dealStateName,
+  dealViewSettings,
   describeDealClash,
   formatMoney,
   formatValue,
+  isOnlyOpen,
   lostReasonName,
   noDealFilter,
   sumOfDeals,
@@ -22,8 +25,16 @@ import type {
   DealOrder,
   DealState,
   DealSummary,
+  DealViewSettings,
+  SavedDealView,
 } from "@company/shared";
-import { createSerializer, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import {
+  createLoader,
+  createParser,
+  createSerializer,
+  parseAsStringLiteral,
+  useQueryStates,
+} from "nuqs";
 import type { inferParserType } from "nuqs";
 import { clashIn, codeOf } from "./api.ts";
 import {
@@ -44,10 +55,10 @@ import {
 import { fieldFilters } from "./fields.ts";
 import { formatDay, listOf } from "./issues.ts";
 import { explain } from "./messages.ts";
+import { linked, useViews, viewAddress, viewsOf } from "./views.ts";
 
-const { state, owner, stage, company, source, label, closes, followUp } = dealFilter.shape;
-export const dealLayout = ["table", "board"] as const;
-export type DealLayout = (typeof dealLayout)[number];
+const { state, owner, stage, company, source, label, closes, closed, lostReason, followUp } =
+  dealFilter.shape;
 /** The list that is open, or the one that an open deal was found in. A default is left out. */
 const address = {
   view: parseAsStringLiteral(views).withDefault("all"),
@@ -59,33 +70,55 @@ const address = {
   source: listOf(source.element),
   label: listOf(label.element),
   closes: listOf(closes.element),
+  closed: listOf(closed.element),
+  lostReason: listOf(lostReason.element),
   followUp: listOf(followUp.element),
   fields: fieldFilters,
   /** One of `dealOrder`, or the ID of a field. */
-  order: parseAsString.withDefault("closes"),
-  layout: parseAsStringLiteral(dealLayout).withDefault("board"),
+  order: createParser({
+    parse: (text) => dealViewSettings.shape.order.safeParse(text).data ?? null,
+    serialize: String,
+  }).withDefault("closes"),
+  layout: parseAsStringLiteral(dealLayout.options).withDefault("board"),
+  ...viewAddress,
 };
 export type DealAddress = inferParserType<typeof address>;
-export const useDealAddress = () => useQueryStates(address);
+export const readDealAddress = createLoader(address);
 const withAddress = createSerializer(address);
+export const dealViews = viewsOf<DealAddress, SavedDealView>(readDealAddress(""), (shown) => ({
+  kind: "deal",
+  settings: dealViewSettings.parse(shown),
+}));
+const noViews: Array<SavedDealView> = [];
+/** The list that the address names, with the saved views there are. */
+export function useDealAddress(saved = noViews) {
+  const [written, setWritten] = useQueryStates(address);
+  return useViews(dealViews, written, setWritten, saved);
+}
 
 export const dealsPath = (workspaceId: string, shown: Partial<DealAddress> = {}) =>
-  withAddress(customersPath(workspaceId, "deal"), shown);
+  withAddress(customersPath(workspaceId, "deal"), linked(shown));
 export const dealPath = (workspaceId: string, id: string, shown: Partial<DealAddress> = {}) =>
-  withAddress(customerPath(workspaceId, { kind: "deal", id }), shown);
+  withAddress(customerPath(workspaceId, { kind: "deal", id }), linked(shown));
 
 /** The board shows the way of open deals, so a list with others is a table. */
-export const isBoardOf = ({ layout, state: states }: Pick<DealAddress, "layout" | "state">) =>
-  layout === "board" && states.every((each) => each === "open");
+export const isBoardOf = (shown: Pick<DealAddress, "layout" | "state" | "closed" | "lostReason">) =>
+  shown.layout === "board" && isOnlyOpen(shown);
 /** The lists of the panel that hold deals of one kind. */
 export const endedView = ({ state: [first, ...others] }: Pick<DealAddress, "state">) =>
   first === undefined || first === "open" || others.length > 0 ? null : first;
-export const dealListName = (shown: Pick<DealAddress, "view" | "state">) => {
+/** Someone who changes a view that is gone keeps their list, but not its name. */
+export function dealListName(
+  shown: Pick<DealAddress, "view" | "state" | "saved">,
+  savedView?: SavedDealView,
+) {
   const ended = endedView(shown);
-  return ended && shown.view === "all"
-    ? `${dealStateName[ended]} deals`
-    : customerViewName.deal[shown.view];
-};
+  return shown.saved !== null
+    ? (savedView?.name ?? "Saved view")
+    : ended && shown.view === "all"
+      ? `${dealStateName[ended]} deals`
+      : customerViewName.deal[shown.view];
+}
 export const ALL_STATES: Array<DealState> = dealState.options;
 
 export const dealOrderName: Record<DealOrder, string> = {
@@ -95,10 +128,14 @@ export const dealOrderName: Record<DealOrder, string> = {
   name: "Name",
 };
 
+/** What a saved view began from narrows it like a filter, and goes like one. */
+export const hasDealScope = ({ saved, view }: DealAddress) => saved !== null && view === "mine";
 export const hasDealFilter = (shown: DealAddress) =>
-  dealFilter.keyof().options.some((field) => shown[field].length > 0);
+  hasDealScope(shown) || dealFilter.keyof().options.some((field) => shown[field].length > 0);
+export const withoutDealFilters = ({ saved }: DealAddress): Partial<DealAddress> =>
+  saved === null ? noDealFilter : { ...noDealFilter, view: "all" };
 /** That of the view, and those someone chose. */
-export const dealFiltersOf = (shown: DealAddress): Array<DealFilter> => [
+export const dealFiltersOf = (shown: DealViewSettings): Array<DealFilter> => [
   shown.view === "mine" ? { ...noDealFilter, owner: ["me"] } : noDealFilter,
   dealFilter.parse(shown),
 ];

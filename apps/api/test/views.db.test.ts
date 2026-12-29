@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
-import type { SavedView, ViewSettings } from "@company/shared";
+import { endpoints, noDealFilter } from "@company/shared";
+import type { DealViewSettings, IssueViewSettings, SavedView } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   db,
   found,
   join,
+  newView,
   outcome,
   person,
   problem,
@@ -35,12 +36,12 @@ const low = viewOf({ priority: ["low"] });
 const create = (
   author: Person,
   workspaceId: string,
-  input: { id?: string; name?: string; settings?: ViewSettings } = {},
+  input: { id?: string; name?: string; settings?: IssueViewSettings } = {},
 ) =>
   author.call(
     endpoints.createView,
     { workspaceId },
-    { id: randomUUID(), name: "Urgent work", settings: high, ...input },
+    { id: randomUUID(), kind: "issue", name: "Urgent work", settings: high, ...input },
   );
 const add = async (workspaceId: string, name?: string): Promise<SavedView> =>
   endpoints.createView.output.parse(
@@ -53,8 +54,13 @@ const update = (
   workspaceId: string,
   viewId: string,
   revision: number,
-  next: ViewSettings,
-) => author.call(endpoints.updateView, { workspaceId, viewId }, { revision, settings: next });
+  next: IssueViewSettings,
+) =>
+  author.call(
+    endpoints.updateView,
+    { workspaceId, viewId },
+    { kind: "issue", revision, settings: next },
+  );
 const remove = (author: Person, workspaceId: string, viewId: string) =>
   author.call(endpoints.deleteView, { workspaceId, viewId }, null);
 const list = (workspaceId: string, since: string | null = null) =>
@@ -88,7 +94,13 @@ describe("the saved views of a workspace", () => {
     const workspaceId = await team();
     const { cursor } = await list(workspaceId);
     const [second, first] = [await add(workspaceId, "Zebra"), await add(workspaceId, " apple ")];
-    expect(first).toEqual({ id: first.id, name: "apple", settings: high, revision: 1 });
+    expect(first).toEqual({
+      id: first.id,
+      kind: "issue",
+      name: "apple",
+      settings: high,
+      revision: 1,
+    });
     await expect(list(workspaceId, cursor)).resolves.toMatchObject({
       all: false,
       issues: [],
@@ -108,7 +120,7 @@ describe("the saved views of a workspace", () => {
     expect(statuses(responses)).toEqual([200, 200]);
     await rename(sam, workspaceId, id, "Fires");
     await update(sam, workspaceId, id, 1, low);
-    const now = { id, name: "Fires", settings: low, revision: 2 };
+    const now = { id, kind: "issue", name: "Fires", settings: low, revision: 2 };
     await expect((await create(ana, workspaceId, { id })).json()).resolves.toEqual(now);
     await expect(views(workspaceId)).resolves.toEqual([now]);
     // Two views can have one name.
@@ -133,7 +145,7 @@ describe("the saved views of a workspace", () => {
       );
     }
     const { method } = endpoints.createView;
-    const trash = { id: randomUUID(), name: "Trash", settings: { ...high, view: "trash" } };
+    const trash = { ...newView(), settings: { ...high, view: "trash" } };
     await expect(
       outcome(ana.send(method, `/api/workspaces/${workspaceId}/views`, trash)),
     ).resolves.toEqual(problem(400, "invalid"));
@@ -158,6 +170,63 @@ describe("the saved views of a workspace", () => {
   });
 });
 
+const dealViews = async (workspaceId: string) =>
+  (await sam.ask(endpoints.deals, { workspaceId }, null)).views;
+
+describe("saved views of deals", () => {
+  const ours: DealViewSettings = {
+    ...noDealFilter,
+    view: "all",
+    state: ["won"],
+    closed: ["quarter", "2026-01-01..2026-03-31"],
+    order: "value",
+    layout: "table",
+  };
+
+  it("reach everyone with the deals, and those of issues with the issues", async () => {
+    const workspaceId = await team();
+    const issues = await add(workspaceId);
+    const input = { id: randomUUID(), kind: "deal" as const, name: "Our quarter", settings: ours };
+    const view = await ana.ask(endpoints.createView, { workspaceId }, input);
+    expect(view).toEqual({ ...input, revision: 1 });
+    await expect(dealViews(workspaceId)).resolves.toEqual([view]);
+    await expect(views(workspaceId)).resolves.toEqual([issues]);
+
+    const settings = { ...ours, lostReason: ["price" as const] };
+    await sam.ask(
+      endpoints.updateView,
+      { workspaceId, viewId: view.id },
+      { kind: "deal", revision: 1, settings },
+    );
+    await rename(sam, workspaceId, view.id, "Won");
+    await expect(dealViews(workspaceId)).resolves.toEqual([
+      { ...view, name: "Won", settings, revision: 2 },
+    ]);
+    await remove(ana, workspaceId, view.id);
+    await expect(dealViews(workspaceId)).resolves.toEqual([]);
+  });
+
+  it("keep only settings of their kind", async () => {
+    const workspaceId = await team();
+    const id = randomUUID();
+    await ana.ask(
+      endpoints.createView,
+      { workspaceId },
+      { id, kind: "deal", name: "Won", settings: ours },
+    );
+    await expect(outcome(update(ana, workspaceId, id, 1, low))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
+    const mixed = { ...newView(), kind: "deal" };
+    await expect(
+      outcome(ana.send(endpoints.createView.method, `/api/workspaces/${workspaceId}/views`, mixed)),
+    ).resolves.toEqual(problem(400, "invalid"));
+    await expect(dealViews(workspaceId)).resolves.toMatchObject([
+      { id, settings: ours, revision: 1 },
+    ]);
+  });
+});
+
 describe("two people who change a view", () => {
   it("save one of two settings that began from the same", async () => {
     const workspaceId = await team();
@@ -169,7 +238,7 @@ describe("two people who change a view", () => {
     await expect(outcome(update(sam, workspaceId, id, 1, low))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
-    const now = { id, name: "Urgent work", settings: viewOf(), revision: 2 };
+    const now = { id, kind: "issue", name: "Urgent work", settings: viewOf(), revision: 2 };
     await expect(views(workspaceId)).resolves.toEqual([now]);
     // A request whose answer got lost finds what it saved.
     await expect((await mine()).json()).resolves.toEqual(now);
@@ -196,7 +265,7 @@ describe("two people who change a view", () => {
       ),
     ).resolves.toEqual([200, 200]);
     await expect(views(workspaceId)).resolves.toEqual([
-      { id, name: "Last", settings: low, revision: 2 },
+      { id, kind: "issue", name: "Last", settings: low, revision: 2 },
     ]);
   });
 

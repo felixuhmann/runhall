@@ -28,9 +28,10 @@ export function useDeals() {
 /** The deals that the address names, for their own screen and for a deal that was opened from it. */
 export function useDealList() {
   const { me, workspace } = useShell();
-  const [address, setAddress] = useDealAddress();
-  const isBoard = isBoardOf(address);
   const query = useDeals();
+  const opened = useDealAddress(query.data?.views);
+  const { address, isThere } = opened;
+  const isBoard = isBoardOf(address);
   const { query: fieldsQuery, fields } = useFields("deal");
   const { query: issuesQuery, followUps } = useFollowUps();
   // A field can be deleted while an address still names it.
@@ -41,7 +42,7 @@ export function useDealList() {
   const { data, dataUpdatedAt } = query;
   const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
   const groups = useMemo((): Array<DealGroup> => {
-    if (!data) {
+    if (!data || !isThere) {
       return [];
     }
     const filters = dealFiltersOf(address);
@@ -52,18 +53,21 @@ export function useDealList() {
           ...column,
         }))
       : [{ key: "table", stage: null, deals }];
-  }, [data, address, isBoard, order, userId, today, followUps]);
+  }, [data, isThere, address, isBoard, order, userId, today, followUps]);
   return {
+    ...opened,
     query,
     fieldsQuery,
     issuesQuery,
     followUps,
     fields,
     order,
-    address,
     isBoard,
-    change: (next: Partial<typeof address>) =>
-      void setAddress(next.layout === "board" ? { ...next, state: [] } : next),
+    change: (next: Partial<typeof address>) => {
+      opened.change(
+        next.layout === "board" ? { ...next, state: [], closed: [], lostReason: [] } : next,
+      );
+    },
     groups,
     /** As they are seen, column by column. */
     deals: useMemo(() => groups.flatMap(dealsIn), [groups]),

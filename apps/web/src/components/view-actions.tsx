@@ -1,5 +1,12 @@
-import { createViewInput, endpoints, viewSettings } from "@company/shared";
-import type { CreateViewInput, SavedView, UpdateViewInput, ViewSettings } from "@company/shared";
+import { endpoints, renameViewInput } from "@company/shared";
+import type {
+  CreateViewInput,
+  KeptView,
+  SavedView,
+  UpdateViewInput,
+  ViewKind,
+  Workspace,
+} from "@company/shared";
 import {
   Bookmark,
   BookmarkPlus,
@@ -24,23 +31,34 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
+import { dealsPath } from "@/lib/deals";
 import { issuesPath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { useListChange } from "@/lib/queries";
 
-const readName = (name: string) => createViewInput.shape.name.safeParse(name);
+const readName = (name: string) => renameViewInput.shape.name.safeParse(name);
+
+const kinds: Record<
+  ViewKind,
+  { path: (workspaceId: Workspace["id"], saved?: string) => string; mine: string; stay: string }
+> = {
+  issue: {
+    path: (workspaceId, saved = undefined) => issuesPath(workspaceId, saved ? { saved } : {}),
+    mine: "My issues",
+    stay: "The issues in it stay as they are.",
+  },
+  deal: {
+    path: (workspaceId, saved = undefined) => dealsPath(workspaceId, saved ? { saved } : {}),
+    mine: "My deals",
+    stay: "The deals in it stay as they are.",
+  },
+};
 
 /** Saves a list as it was when someone asked for it, and opens what became of it. */
-export function SaveViewDialog({
-  settings,
-  onClose,
-}: {
-  settings: ViewSettings;
-  onClose: () => void;
-}) {
+export function SaveViewDialog({ kept, onClose }: { kept: KeptView; onClose: () => void }) {
+  const { path, mine } = kinds[kept.kind];
   const { workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
@@ -52,7 +70,7 @@ export function SaveViewDialog({
   return (
     <TextDialog
       title="Save view"
-      description="Everyone in this workspace can open and change it. “Me” and “My issues” mean whoever looks."
+      description={`Everyone in this workspace can open and change it. “Me” and “${mine}” mean whoever looks.`}
       label="Name"
       start=""
       icon={BookmarkPlus}
@@ -67,7 +85,7 @@ export function SaveViewDialog({
       }}
       save={async (name) => {
         try {
-          const made = await mutateAsync({ id, name, settings });
+          const made = await mutateAsync({ ...kept, id, name });
           if (made.name === name) {
             return { isSaved: true };
           }
@@ -80,7 +98,7 @@ export function SaveViewDialog({
         }
         return { isSaved: false, now: null };
       }}
-      onSaved={() => void navigate(issuesPath(workspace.id, { saved: id }))}
+      onSaved={() => void navigate(path(workspace.id, id))}
       onClose={onClose}
     />
   );
@@ -114,11 +132,20 @@ function RenameDialog({ view: { id, name }, onClose }: { view: SavedView; onClos
   );
 }
 
+interface Listed {
+  address: { saved: string | null; edit: number | null };
+  savedView: SavedView | undefined;
+  keep: () => KeptView;
+  reset: () => void;
+  finishUpdate: (revision: number) => void;
+}
 /** Keeps the list as a view, or changes the one that is open for everyone. */
-export function ViewActions({ list, onSave }: { list: ShownIssues; onSave: () => void }) {
+export function ViewActions({ list, onSave }: { list: Listed; onSave: () => void }) {
   const { address, savedView } = list;
   if (savedView) {
-    return <SavedViewActions view={savedView} list={list} onSave={onSave} />;
+    // An error goes with the changes it was about.
+    const key = String(address.edit === null);
+    return <SavedViewActions key={key} view={savedView} list={list} onSave={onSave} />;
   }
   return (
     <>
@@ -135,13 +162,14 @@ export function ViewActions({ list, onSave }: { list: ShownIssues; onSave: () =>
 
 function SavedViewActions({
   view,
-  list: { address, reset, finishUpdate },
+  list: { address, keep, reset, finishUpdate },
   onSave,
 }: {
   view: SavedView;
-  list: ShownIssues;
+  list: Listed;
   onSave: () => void;
 }) {
+  const { path, stay } = kinds[view.kind];
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [open, setOpen] = useState<"rename" | "delete" | null>(null);
@@ -193,12 +221,11 @@ function SavedViewActions({
             title="Everyone sees the view as you changed it"
             pending={update.isPending}
             onClick={() => {
-              const settings = viewSettings.parse(address);
               update.mutate(
-                { settings, revision: edit },
+                { ...keep(), revision: edit },
                 {
                   onSuccess: ({ revision }) => {
-                    finishUpdate(settings, revision);
+                    finishUpdate(revision);
                     toast.success("Everyone sees the view like this now.");
                   },
                 },
@@ -237,10 +264,10 @@ function SavedViewActions({
         }}
         icon={Trash2}
         title={`Delete the view ${view.name}?`}
-        body="It goes away for everyone, and this cannot be undone. The issues in it stay as they are."
+        body={`It goes away for everyone, and this cannot be undone. ${stay}`}
         action="Delete view"
         mutation={remove}
-        onDone={() => void navigate(issuesPath(workspace.id), { replace: true })}
+        onDone={() => void navigate(path(workspace.id), { replace: true })}
       />
     </>
   );
