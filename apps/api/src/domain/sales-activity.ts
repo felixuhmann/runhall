@@ -1,19 +1,20 @@
 import { todayIn } from "@company/shared";
 import type {
-  ActivityTarget,
+  AboutSales,
   CompanyLine,
   DealActivity,
   DealLine,
   LoggedKind,
   LoggedLine,
-  SalesRef,
   WorkUpdate,
   WrittenLine,
 } from "@company/shared";
 import { ofComments } from "./issue.ts";
 import type { CommentLine } from "./issue.ts";
 
-export type About = SalesRef & ActivityTarget;
+/** A company or a deal by its name of now. */
+export type About = AboutSales;
+
 /** Something written about a company or a deal, also once it was deleted. */
 export type WrittenRow = CommentLine & {
   about: About;

@@ -1,18 +1,18 @@
 import { z } from "zod";
 import {
+  aboutSales,
   activityLine as line,
   customerName,
   day,
-  salesRef,
   uuid as id,
   words,
   workPerson,
+  workThread,
 } from "./contracts.ts";
 import { comment, label } from "./issue-contracts.ts";
 import { fieldActivity } from "./sales-field-contracts.ts";
 
-/** What people and agents write about. A contact has none of its own. */
-export const activityTarget = z.object({ kind: z.enum(["company", "deal"]), id });
+export const activityTarget = aboutSales.pick({ kind: true, id: true });
 export type ActivityTarget = z.infer<typeof activityTarget>;
 
 export const loggedKind = z.enum(["call", "meeting", "email"]);
@@ -69,7 +69,7 @@ export const readSalesInput = z.object({
 export type ReadSalesInput = z.infer<typeof readSalesInput>;
 
 /** What someone wrote, and where. */
-export const loggedActivity = z.object({ id, about: salesRef });
+export const loggedActivity = z.object({ id, about: aboutSales });
 export type LoggedActivity = z.infer<typeof loggedActivity>;
 
 /** A deleted one is only here while it has replies. They are the oldest first. */
@@ -86,8 +86,10 @@ export type LoggedLine = z.infer<typeof loggedLine>;
 export const writtenLines = [commentLine, loggedLine] as const;
 export type WrittenLine = z.infer<typeof commentLine> | LoggedLine;
 
-/** What a company and a deal say about their news. */
+/** What a company and a deal say about their news and the work on them. */
 export const followed = {
+  /** Those that the caller can open. The latest activity first. */
+  threads: z.array(workThread),
   /** The number of the newest news. */
   news: z.int(),
   following: z.boolean(),

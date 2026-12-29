@@ -104,12 +104,13 @@ export async function describeCompany(
   id: string,
   actor: Actor,
 ): Promise<Company> {
-  const { companies, contacts, salesActivity } = records;
+  const { companies, contacts, salesActivity, threads } = records;
   return {
     ...toCompanySummary(await liveCompany(records, id)),
     contacts: (await contacts.ofCompany(id)).map(toContactSummary),
     links: await companies.links(id),
     activity: await activityOfCompany(records, id),
+    threads: await threads.workOn({ kind: "company", id }),
     ...(await salesActivity.followed({ kind: "company", id }, actor.id)),
   };
 }

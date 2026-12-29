@@ -1,21 +1,17 @@
 import { issueKey, mentionedIn, withNames } from "@company/shared";
 import type { ChangeIssueInput, CreateCommentInput, Issue } from "@company/shared";
 import { byPerson } from "../repositories/actor-records.ts";
+import { reachAgents } from "./agent-work.ts";
 import { addComment } from "./comments.ts";
-import { sendOnIssue } from "./conversations.ts";
-import type { HeldRun } from "./conversations.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { changeProperty, describeNow, liveIssue } from "./issues.ts";
 import type { Target } from "./issues.ts";
 import type { Actor, Runtime } from "./runtime.ts";
-import { holdThread } from "./threads.ts";
 
 /**
- * Lets a person give work to these agents, in one transaction with what they change on the issue.
- * Comes right after the workspace. Whoever does that takes turns on the threads of the issue, so the
- * second finds the thread that the first began. Then come the locks that everyone takes: threads,
- * agents and, by whoever calls this, the issue.
+ * Comes right after the workspace. Whoever gives work on an issue to an agent takes turns on its
+ * threads. Then come the locks that everyone takes and, by whoever calls this, the issue.
  */
 async function reach(
   runtime: Runtime,
@@ -24,24 +20,13 @@ async function reach(
   number: number,
   agentIds: Array<string>,
 ) {
-  const { issues, threads, agents } = entry.records;
-  const held = new Map<string, { conversationId: string; run: HeldRun }>();
   if (agentIds.length > 0) {
-    await issues.lockThreads(number);
-    for (const { id, agentId } of await threads.onIssue(number, agentIds)) {
-      held.set(agentId, { conversationId: id, run: await holdThread(entry.records, id) });
-    }
-    await agents.lockShared(agentIds);
+    await entry.records.issues.lockThreads(number);
   }
   const key = issueKey(entry.workspace.issuePrefix, number);
-  return (agentId: string, textFor: (key: string) => string) =>
-    sendOnIssue(
-      runtime,
-      entry,
-      actor,
-      { agentId, text: textFor(key), issueNumber: number, title: `Work on ${key}` },
-      held.get(agentId),
-    );
+  const about = { on: { kind: "issue" as const, number }, title: `Work on ${key}` };
+  const send = await reachAgents(runtime, entry, actor, about, agentIds);
+  return (agentId: string, textFor: (key: string) => string) => send(agentId, textFor(key));
 }
 
 /** Choosing an agent tells it to work. Repeating the choice, or taking the agent away, tells nobody. */

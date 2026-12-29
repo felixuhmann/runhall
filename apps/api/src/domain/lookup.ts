@@ -7,6 +7,7 @@ import {
   MAC,
   PAGE_BODY_LENGTH,
   readerNames,
+  salesRef,
   searchInput,
   threadPlace,
 } from "@company/shared";
@@ -30,6 +31,7 @@ export const searchPagesTool = {
   input: z.object({ query: z.string() }),
   output: z.object({
     pages: z.array(z.object({ id: z.string(), title: z.string(), snippet: z.string() })),
+    sales: z.array(salesRef.extend({ company: z.string().nullable(), snippet: z.string() })),
   }),
 };
 const pageName = z.object({ id: z.string(), title: z.string() });
@@ -215,9 +217,16 @@ export function resultOf(output: unknown, tool?: string): string {
   const { data: found } = searchPagesTool.output.safeParse(output);
   if (found) {
     return (
-      found.pages
-        .map(({ id, title, snippet }) => `- [${escaped(title)}](page:${id}) ${oneLine(snippet)}`)
-        .join("\n") || "It found no pages."
+      [
+        ...found.pages.map(({ id, title, snippet }) => ({ to: `page:${id}`, title, snippet })),
+        ...found.sales.map(({ kind, id, name, company, snippet }) => ({
+          to: `${kind}:${id}`,
+          title: [name, ...(company === null ? [] : [company])].join(" · "),
+          snippet,
+        })),
+      ]
+        .map(({ to, title, snippet }) => `- [${escaped(title)}](${to}) ${oneLine(snippet)}`)
+        .join("\n") || "It found nothing."
     );
   }
   const { data: issues } = findIssuesTool.output.safeParse(output);
@@ -289,6 +298,7 @@ export function lookupOf(
         kind: "search",
         query: call.query,
         found: isDone ? (result?.pages.length ?? 0) : null,
+        inSales: result?.sales.length ?? 0,
       }) ??
       null
     );

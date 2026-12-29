@@ -21,6 +21,7 @@ import type {
 } from "@company/shared";
 import { jobOf } from "../domain/agent.ts";
 import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
+import type { WorkOn } from "../domain/thread.ts";
 import { isOnDevice } from "../domain/turn.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor, checkAgent } from "./agents.ts";
@@ -481,19 +482,15 @@ export async function say(
 }
 
 /**
- * Gives an agent a message in its thread for an issue. `held` is that thread, or undefined before
- * there is one. Whoever calls this saves what the message is about in the same transaction, so a
- * refusal here takes that back too.
+ * Gives an agent a message in its thread for an issue, a company or a deal. `held` is that thread, or
+ * undefined before there is one. Whoever calls this saves what the message is about in the same
+ * transaction, so a refusal here takes that back too.
  */
-export async function sendOnIssue(
+export async function sendOnWork(
   runtime: Runtime,
   entry: Entry,
   actor: Actor,
-  {
-    agentId,
-    text,
-    ...issue
-  }: { agentId: string; text: string; issueNumber: number; title: string },
+  { agentId, text, about }: { agentId: string; text: string; about: { on: WorkOn; title: string } },
   held: { conversationId: string; run: HeldRun } | undefined,
 ) {
   await checkAgent(entry, agentId);
@@ -525,7 +522,7 @@ export async function sendOnIssue(
       question: text,
       note: null,
       picked: found.ask.picked,
-      issue,
+      about,
       ...plain,
     },
   );

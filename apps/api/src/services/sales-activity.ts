@@ -7,7 +7,6 @@ import type {
   LoggedActivity,
   ReadSalesInput,
 } from "@company/shared";
-import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { checkPeople } from "./comments.ts";
@@ -22,11 +21,12 @@ interface Place {
 }
 
 /** One in Trash gives the same answer as one that is missing. */
-async function checkTarget(records: WorkspaceRecords, { kind, id }: ActivityTarget) {
+export async function liveTarget(records: WorkspaceRecords, { kind, id }: ActivityTarget) {
   const row = await (kind === "company" ? records.companies : records.deals).find(id);
   if (!row || row.trashedAt) {
     throw new Problem("not_found");
   }
+  return row;
 }
 
 /** A day to come is refused, because a last contact lies behind. Those in `known` can be in Trash. */
@@ -64,28 +64,28 @@ async function checkParent(
 /**
  * Adds what someone wrote, whom its author and whoever it names follow from then on. A repeated
  * request, and an email whose Message-ID is there already, give the first entry and write nothing.
- * The former comes before every check, because what it names can have gone since. Needs the workspace
- * alone.
+ * The former comes before every check, because what it names can have gone since. `told` are the agents
+ * that something new names, who do not hear of it here. Needs the workspace alone.
  */
 export async function addActivity(
   records: WorkspaceRecords,
   by: Signer,
   input: LogActivityInput,
-): Promise<LoggedActivity> {
+): Promise<{ activity: LoggedActivity; told: Array<string> }> {
   const { salesActivity } = records;
   const { id, kind, about, body } = input;
   const known = await salesActivity.find(id);
   if (known?.authorId === by.id) {
-    return { id, about: known.about };
+    return { activity: { id, about: known.about }, told: [] };
   }
   if (known) {
     throw new Problem("already_created");
   }
-  await checkTarget(records, about);
+  await liveTarget(records, about);
   const messageId = kind === "email" ? input.messageId : null;
   const first = messageId === null ? null : await salesActivity.withMessageId(messageId);
   if (first) {
-    return { id: first.id, about: first.about };
+    return { activity: { id: first.id, about: first.about }, told: [] };
   }
   const parentId = kind === "comment" ? input.parentId : null;
   if (parentId !== null) {
@@ -94,8 +94,8 @@ export async function addActivity(
   if (kind !== "comment") {
     await checkLogged(records, input);
   }
-  const named = mentionedIn(body).map((it) => it.id);
-  // An agent is no member, so nobody can ask one here.
+  const { person = [], agent = [] } = Object.groupBy(mentionedIn(body), (it) => it.kind);
+  const named = person.map((it) => it.id);
   await checkPeople(records, named);
   const position = await salesActivity.nextNews(about);
   const isAdded = await salesActivity.add({
@@ -120,17 +120,8 @@ export async function addActivity(
   if (!written) {
     throw new Problem("not_found");
   }
-  return { id, about: written.about };
+  return { activity: { id, about: written.about }, told: agent.map((it) => it.id) };
 }
-export const logActivity = (
-  { database }: Runtime,
-  actor: Actor,
-  workspaceId: string,
-  input: LogActivityInput,
-): Promise<LoggedActivity> =>
-  enter(database, alone(actor, workspaceId), ({ records }) =>
-    addActivity(records, byPerson(actor), input),
-  );
 
 async function ownActivity(records: WorkspaceRecords, actor: Actor, id: string) {
   const activity = await records.salesActivity.find(id);
@@ -140,7 +131,7 @@ async function ownActivity(records: WorkspaceRecords, actor: Actor, id: string) 
   if (activity.authorId !== actor.id) {
     throw new Problem("forbidden");
   }
-  await checkTarget(records, activity.about);
+  await liveTarget(records, activity.about);
   return activity;
 }
 
@@ -195,7 +186,7 @@ export const followSales = (
   { about, following }: FollowSalesInput,
 ): Promise<null> =>
   enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
-    await checkTarget(records, about);
+    await liveTarget(records, about);
     const { news } = await records.salesActivity.followed(about, actor.id);
     await records.salesActivity.setFollowing(about, actor.id, following, news);
     return null;
@@ -208,7 +199,7 @@ export const readSalesNews = (
   { about, through }: ReadSalesInput,
 ): Promise<null> =>
   enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
-    await checkTarget(records, about);
+    await liveTarget(records, about);
     const { news } = await records.salesActivity.followed(about, actor.id);
     await records.salesActivity.read(about, actor.id, Math.min(through, news));
     return null;
