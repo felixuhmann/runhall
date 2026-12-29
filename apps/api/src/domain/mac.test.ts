@@ -15,6 +15,14 @@ const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}
   ...more,
 });
 
+const patch = (changes: Array<Record<string, string>>) => call("apply_patch", { changes });
+
+const HERE = "~/.runhall/devices/1/threads/2";
+const card = (input: MacCall["input"], folder: string | null = null) =>
+  macCard({ ...call("exec_command", input), folder }, HERE).content;
+const patchCard = (changes: Array<Record<string, string>>) =>
+  macCard({ ...patch(changes), folder: null }, HERE).content;
+
 describe("a call on the computer of the person", () => {
   it.each<[MacCall, string]>([
     [call("Bash", { command: "git status" }), "Run git status"],
@@ -27,6 +35,13 @@ describe("a call on the computer of the person", () => {
     [call("Write", { file_path: "notes.md", content: "" }), "Write notes.md"],
     [call("WebSearch", { query: "rust" }), "Search the web for “rust”"],
     [call("NewTool", {}), "Use NewTool"],
+    [call("exec_command", { command: "git status" }), "Run git status"],
+    [call("view_image", { file_path: "dot.png" }), "Read dot.png"],
+    [call("web_search", { query: "rust" }), "Search the web for “rust”"],
+    [patch([{ change: "update", file_path: "/tmp/offer.txt", diff: "" }]), "Change offer.txt"],
+    [patch([{ change: "add", file_path: "notes.md", diff: "" }]), "Write notes.md"],
+    [patch([{ change: "delete", file_path: "notes.md", diff: "" }]), "Delete notes.md"],
+    [patch(["a", "b"].map((it) => ({ change: "add", file_path: it, diff: "" }))), "Change 2 files"],
   ])("says in words what %o does", (made, title) => {
     expect(macTitle(made)).toBe(title);
   });
@@ -39,34 +54,119 @@ describe("a call on the computer of the person", () => {
       new_string: "nine",
       replace_all: true,
     };
-    const { title, content } = macCard({ ...call("Edit", input, { isCut: true }), folder: null });
+    const { title, content } = macCard(
+      { ...call("Edit", input, { isCut: true }), folder: null },
+      HERE,
+    );
     expect(title).toBe("On your Mac: Change offer.txt");
     expect(content).toEqual({
       kind: "mac",
       platform: "macos",
-      folder: null,
+      folder: HERE,
       hasPath: true,
-      fields: [
-        { name: "File", value: "/Users/mira/offer.txt" },
-        { name: "Every place where it stands", value: "true" },
-        { name: "new_field", value: '{"deep":1}' },
+      parts: [
+        {
+          fields: [
+            { name: "File", value: "/Users/mira/offer.txt" },
+            { name: "Every place where it stands", value: "true" },
+            { name: "new_field", value: '{"deep":1}' },
+          ],
+          edits: [{ old: "ten", new: "nine" }],
+        },
       ],
-      edits: [{ old: "ten", new: "nine" }],
       isMasked: false,
       isCut: true,
     });
   });
 
-  it("gives characters that nobody can see a name", () => {
-    const { title, content } = macCard({
-      ...call("Bash", { command: "rm \u202Ea\u200B\tb\nc" }),
-      folder: "/tmp/\u202Ea",
+  it("shows a patch like an edit, with one part for each file", () => {
+    const diff =
+      "@@ -1,3 +1,3 @@\n one\n-two\n+zwei\n three\n@@ -9,2 +9,3 @@\n nine\n+ten\n end\n\\ No newline at end of file\n";
+    const update = { change: "update", file_path: "a", diff };
+    const edits = [
+      { old: "two", new: "zwei" },
+      { old: "nine", new: "nine\nten" },
+    ];
+    const moved = {
+      fields: [
+        { name: "File", value: "a" },
+        { name: "Moved to", value: "b" },
+      ],
+      edits,
+    };
+    expect(patchCard([{ ...update, moved_to: "b" }])).toMatchObject({
+      hasPath: false,
+      parts: [moved],
     });
+    expect(patchCard([{ change: "add", file_path: "/tmp/c", diff: "new\n" }])).toMatchObject({
+      hasPath: true,
+      parts: [
+        {
+          fields: [
+            { name: "File", value: "/tmp/c" },
+            { name: "Text", value: "new\n" },
+          ],
+          edits: [],
+        },
+      ],
+    });
+    expect(patchCard([{ change: "delete", file_path: "d", diff: "old\n" }])).toMatchObject({
+      parts: [
+        { fields: [{ name: "Removed file", value: "d" }], edits: [{ old: "old\n", new: "" }] },
+      ],
+    });
+    expect(
+      patchCard([
+        { ...update, moved_to: "b" },
+        { change: "add", file_path: "c", diff: "new\n" },
+        { change: "delete", file_path: "d", diff: "old\n" },
+        // Something at the start has no line before it.
+        { ...update, file_path: "e", diff: "@@ -1,1 +1,2 @@\n+zero\n one\n" },
+      ]),
+    ).toMatchObject({
+      hasPath: false,
+      parts: [
+        moved,
+        {
+          fields: [
+            { name: "New file", value: "c" },
+            { name: "Text", value: "new\n" },
+          ],
+          edits: [],
+        },
+        { fields: [{ name: "Removed file", value: "d" }], edits: [{ old: "old\n", new: "" }] },
+        {
+          fields: [{ name: "File", value: "e" }],
+          edits: [{ old: "one", new: "zero\none" }],
+        },
+      ],
+    });
+  });
+
+  it("gives characters that nobody can see a name", () => {
+    const { title, content } = macCard(
+      { ...call("Bash", { command: "rm \u202Ea\u200B\tb\nc" }), folder: "/tmp/\u202Ea" },
+      HERE,
+    );
     expect(title).toBe("On your Mac: Run rm \\u{202e}a\\u{200b}\tb…");
     expect(content).toMatchObject({
       folder: String.raw`/tmp/\u{202e}a`,
       hasPath: false,
-      fields: [{ value: "rm \\u{202e}a\\u{200b}\tb\nc" }],
+      parts: [{ fields: [{ value: "rm \\u{202e}a\\u{200b}\tb\nc" }] }],
+    });
+  });
+
+  it("does not say that a command stays in the folder when it asks for another place", () => {
+    expect(card({ command: "ls", write: ".\nsub" })).toMatchObject({
+      hasPath: false,
+      folder: HERE,
+      parts: [{ fields: [{}, { name: "May change", value: "The folder of this thread\nsub" }] }],
+    });
+    expect(card({ command: "cat /a", read: ".\n/a" })).toMatchObject({ hasPath: true });
+    // Where it runs still counts when that is another folder.
+    expect(card({ command: "cat /a", read: "/a" }, "/b")).toMatchObject({
+      hasPath: false,
+      folder: "/b",
     });
   });
 

@@ -149,8 +149,8 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
               <ul className="grid list-disc gap-1 pl-5">
                 <li>What it reads goes to your own account at the provider.</li>
                 <li>
-                  The thread keeps what Claude reads and changes on this computer, on the server of
-                  this Runhall.
+                  The thread keeps what it reads and changes on this computer, on the server of this
+                  Runhall.
                 </li>
                 <li>This Runhall can update the runner on your computer.</li>
               </ul>

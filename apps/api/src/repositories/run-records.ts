@@ -6,7 +6,7 @@ import { MAC_TOOL } from "../domain/mac.ts";
 import { openCalls, readEvent, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
-import type { Draft, Reason, RunEvent, Step, Summary, Waited } from "../domain/run.ts";
+import type { Cost, Draft, Reason, RunEvent, Step, Summary, Waited } from "../domain/run.ts";
 import { noteRecords } from "./note-records.ts";
 import type { NoteKey } from "./note-records.ts";
 import { modelColumns, threadModel, unlessModelRemoved } from "./picked-model.ts";
@@ -79,7 +79,7 @@ type RunStatus = Prisma.RunModel["status"];
 /** What people add to a thread, which wakes it for everyone. An agent can write the same. */
 const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued", "company"]);
 
-const isWaiting = ({ status }: { status: RunStatus }, jobId: string | null) =>
+export const isWaiting = ({ status }: { status: RunStatus }, jobId: string | null) =>
   status === "queued" && jobId === null;
 
 /** What goes on, or could be continued. */
@@ -122,6 +122,11 @@ export function runRecords(
       _max: { position: true },
     });
     await insert({ conversationId, runId }, (last.position ?? 0) + 1, [event]);
+    // Ends a look back that has begun, also when its worker is gone.
+    await tx.run.updateMany({
+      where: { workspaceId, conversationId, lookBack: { gt: 0 } },
+      data: { lookBack: null },
+    });
     if (WAKING.has(event.kind)) {
       const isFromAgent = "for" in event.content && event.content.for !== null;
       await (isFromAgent ? threads.stir(conversationId) : threads.wake(conversationId));
@@ -286,7 +291,6 @@ export function runRecords(
   /**
    * Whether this run was longer work that nobody has looked back at, and the last word in its thread.
    * Not while a card waits, because the work goes on after it.
-   * Not on a device, because the workspace would pay for it.
    * Not in a task, where the caller has the result, and not in an Only me thread of a public agent,
    * because everyone who can use the agent can read what it learns.
    */
@@ -297,7 +301,6 @@ export function runRecords(
       JOIN "run" r ON r."workspace_id" = c."workspace_id" AND r."conversation_id" = c."id" AND r."id" = ${runId}::uuid
       WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
         AND r."status" = 'complete' AND (c."agent_kind" = 'private' OR c."private_to" IS NULL)
-        AND c."device_id" IS NULL
         AND NOT EXISTS (SELECT 1 FROM "run" later WHERE later."workspace_id" = c."workspace_id"
           AND later."conversation_id" = c."id" AND later."created_at" > r."created_at")
         AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id"
@@ -1073,6 +1076,8 @@ export function runRecords(
       await append(claim, isCleared ? withoutNote(event) : event);
       return !isComplete;
     },
+
+    saveCost: (claim: Claim, cost: Cost) => append(claim, { kind: "spent", content: cost }),
 
     saveSummary: async (claim: Claim, summary: Summary) => {
       const isHeld = await finishStep(claim);
