@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, todayIn } from "@company/shared";
+import { endpoints, noDealFilter, todayIn } from "@company/shared";
 import type {
   ChangeFieldSettings,
   ImportInput,
@@ -558,6 +558,32 @@ describe("the new fields of an import", () => {
     ]);
     await takeBack();
     await expect(left()).resolves.toEqual(["Region", "Status"]);
+  });
+
+  it("leave the saved views of deals when they go", async () => {
+    const workspaceId = await team();
+    const { done } = await bringIn(
+      workspaceId,
+      "deal",
+      csv([
+        ["Name", "Company", "Stage", "Hours"],
+        ["Portal", "Northstar", "Lead", "12"],
+      ]),
+      { columns: ["name", "company", "stage", "new:number"] },
+    );
+    const [hours] = await ana.ask(endpoints.salesFields, { workspaceId }, null);
+    const fields = [{ by: "range" as const, fieldId: hours!.id, from: 10, to: null }];
+    const settings = { ...noDealFilter, view: "all" as const, layout: "table" as const };
+    const view = { id: randomUUID(), kind: "deal" as const, name: "Large" };
+    await ana.ask(
+      endpoints.createView,
+      { workspaceId },
+      { ...view, settings: { ...settings, fields, order: hours!.id } },
+    );
+    await undo(workspaceId, done.id);
+    expect((await listDeals(workspaceId)).views).toEqual([
+      { ...view, settings: { ...settings, order: "closes" }, revision: 2 },
+    ]);
   });
 
   it("stay when something still has a value, also in Trash", async () => {

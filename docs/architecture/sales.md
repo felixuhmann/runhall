@@ -399,6 +399,7 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - A changed choice also counts as a change of its field, so a field from an import stays after someone added a choice and deleted it again.
 - Deleting a choice writes a line in the activity of each record that had it. So such a record counts as changed and stays when its import is undone.
 - The list behind **Won monthly** and **Days to win** has all won deals of the period, also those that add nothing to the number.
+- An agent sometimes links an issue with its key, such as `<issue:FOR-4>`, although its instructions say the number. The screen does not make a link of that. One of the fifty answers of the real model had it.
 - Won and lost deals cannot be imported, and the tools that find things return one list without pages.
 
 ### Risks
@@ -470,4 +471,5 @@ The last checklist of every PR, before it is marked ready.
 - [x] PRs 6 and 7: Inbox and Search in the architecture, the locks in [agent runs](agent-runs.md), BIZ-1, BIZ-2, and `inbox.md` and `agents.md` in the feature map.
 - [x] PRs 8 to 10: Projects in the architecture and `projects.md` in the feature map.
 - [x] Record what the founder approves in a meeting note, and keep older ones and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
+- [x] The ten jobs across sales and work are `work-and-sales-jobs.db.test.ts`. With a real model all ten were right in four of five runs, and nine in the other one.
 - [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed feature files and attach the results. Open differences block the PR. Done for PR 10, except that the results are not attached.

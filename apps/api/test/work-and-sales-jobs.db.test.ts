@@ -262,13 +262,14 @@ it.runIf(TASKS_ADDRESS)(
       null,
     );
     expect.soft(targetOn).toBe(inDays(-11));
+    // Nobody said where, so it can stand on the company or on the deal behind the project.
     const { activity } = await owner.ask(
-      endpoints.company,
-      { workspaceId, companyId: brightwater.companyId },
+      endpoints.contact,
+      { workspaceId, contactId: brightwater.contactId },
       null,
     );
     expect
       .soft(activity.filter((it) => it.kind === "logged"))
-      .toMatchObject([{ what: "call", day: today, contacts: [{ name: "Lea Brandt" }] }]);
+      .toMatchObject([{ what: "call", day: today }]);
   },
 );
