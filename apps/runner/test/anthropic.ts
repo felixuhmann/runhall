@@ -12,11 +12,23 @@ const request = z.object({
 export type Asked = z.infer<typeof request>;
 
 type Call = [tool: string, input: object];
+/** What an answer uses. No field holds what is in another one. */
+export interface Tokens {
+  input: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  cacheWriteHour?: number;
+  output: number;
+}
 export interface Answer {
   /** In pieces, as the model writes it. */
   text?: string | Array<string>;
   calls?: Array<Call>;
-  tokens?: { input: number; output: number };
+  tokens?: Tokens;
+  /** Its connection breaks after its text and calls. */
+  isLost?: boolean;
+  /** The answer reached the limit of its length. */
+  isCut?: boolean;
   /** Fails instead, or says something about the plan. */
   status?: number;
   error?: { type: string; message: string };
@@ -45,10 +57,12 @@ export async function startAnthropic(next: (asked: Asked) => Answer | Promise<An
         text: words = [],
         calls: wanted = [],
         tokens = { input: 10, output: 5 },
+        isCut = false,
         status = 200,
         error,
         headers = {},
         until,
+        isLost = false,
       } = await next(question);
       if (error) {
         res.writeHead(status, { "content-type": "application/json", ...headers });
@@ -67,7 +81,16 @@ export async function startAnthropic(next: (asked: Asked) => Answer | Promise<An
           content: [],
           stop_reason: null,
           stop_sequence: null,
-          usage: { input_tokens: tokens.input, output_tokens: 1 },
+          usage: {
+            input_tokens: tokens.input,
+            cache_read_input_tokens: tokens.cacheRead ?? 0,
+            cache_creation_input_tokens: (tokens.cacheWrite ?? 0) + (tokens.cacheWriteHour ?? 0),
+            cache_creation: {
+              ephemeral_5m_input_tokens: tokens.cacheWrite ?? 0,
+              ephemeral_1h_input_tokens: tokens.cacheWriteHour ?? 0,
+            },
+            output_tokens: 1,
+          },
         },
       });
       const pieces = [words].flat();
@@ -93,8 +116,13 @@ export async function startAnthropic(next: (asked: Asked) => Answer | Promise<An
         ]);
       }
       await until;
+      if (isLost) {
+        res.destroy();
+        return;
+      }
+      const reason = wanted.length > 0 ? "tool_use" : "end_turn";
       send("message_delta", {
-        delta: { stop_reason: wanted.length > 0 ? "tool_use" : "end_turn", stop_sequence: null },
+        delta: { stop_reason: isCut ? "max_tokens" : reason, stop_sequence: null },
         usage: { output_tokens: tokens.output },
       });
       send("message_stop");

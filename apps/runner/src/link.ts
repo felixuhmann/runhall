@@ -74,6 +74,10 @@ function once(
       }
       listen();
       turns.heard();
+      if (message.type === "report") {
+        void turns.report();
+        return;
+      }
       if (message.type !== "ping") {
         turns.take(message);
         return;

@@ -10,6 +10,7 @@ The founder decided this while planning devices and personal plans, and approved
 - Work may wait while a laptop is closed. The same runner can run on an always-on computer.
 - The login of a person never goes into the computer of an agent.
 - Claude Code stays as close to the original as possible. It keeps its own instructions and tools, and Runhall adds its own. This replaces the first version of the plan, which switched its tools off.
+- Codex and Claude Code behave exactly the same and stay as unmodified as possible. The founder rejected a design that let Codex work only in the cloud computer: “Please don’t do something different for Codex than for Claude.” Only what OpenAI asks for differs, such as the sign-in.
 - So an agent can also work on the Mac when the person asks for it. It asks before it changes something or reads outside the folder of the thread. Choosing a project folder comes later.
 - The thread keeps this work like that of every other tool: the call, the decision and the result, with long text cut and known secrets masked. The founder chose this over a single line for each action, knowing that parts of files reach the Runhall server.
 - When an agent hands work to another one in an **Only me** thread, that uses the person’s plan too. Shared threads stay on the company’s API key.
@@ -18,3 +19,4 @@ The founder decided this while planning devices and personal plans, and approved
 - A new **Only me** thread starts with the model or device that the person chose last for this agent.
 - **Continue on company server** stays in the same thread.
 - Claude Code on one’s own plan is merged without waiting for an answer from Anthropic. Anthropic has not confirmed that our reading of its rules is right. The [risks](../../architecture/devices.md) stay as the plan describes them.
+- Your usage gets a view of one’s own plans with Cost, Tokens and Limits, like the usage screen of T3 Code. It counts only work in Runhall. ChatGPT shows no limits, because OpenAI does not tell apps about them, and links to its own page instead.

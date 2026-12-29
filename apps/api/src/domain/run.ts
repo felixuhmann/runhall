@@ -140,6 +140,11 @@ const runEvent = z.discriminatedUnion("kind", [
     kind: z.literal("summary"),
     content: requested({ text: z.string(), upTo: z.int() }, {}),
   }),
+  /**
+   * What an answer on a device cost, when the device knew it only after the step with its calls. Nobody
+   * sees more of it than the sum.
+   */
+  z.object({ kind: z.literal("spent"), content: requested({}, {}) }),
   /** `command` is the one that it waited for. */
   z.object({
     kind: z.literal("stopped"),
@@ -207,6 +212,7 @@ export type RunEvent = z.infer<typeof runEvent>;
 type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>["content"];
 export type Step = ContentOf<"step">;
 export type Summary = ContentOf<"summary">;
+export type Cost = ContentOf<"spent">;
 export type Copied = ContentOf<"copied">;
 export type Waited = ContentOf<"waited">;
 export type Company = ContentOf<"company">;
@@ -240,7 +246,9 @@ function asLearned(saved: Array<Saved>): Array<Saved> {
       const { seen } = row.event.content;
       ordered.push(...unseen.filter(({ position }) => position <= seen), row);
       unseen = unseen.filter(({ position }) => position > seen);
-    } else if (!["summary", "result", "learned", "sent", "waited"].includes(row.event.kind)) {
+    } else if (
+      !["summary", "result", "learned", "sent", "waited", "spent"].includes(row.event.kind)
+    ) {
       unseen.push(row);
     }
   }
@@ -677,10 +685,12 @@ export function toMessages(
   ];
 }
 
-/** The model requests that finished, for a step or a summary. */
+/** What the model requests that finished cost. */
 const requestsIn = (saved: Array<Saved>) =>
   saved.flatMap(({ event }) =>
-    event.kind === "step" || event.kind === "summary" ? [event.content] : [],
+    event.kind === "step" || event.kind === "summary" || event.kind === "spent"
+      ? [event.content]
+      : [],
   );
 
 /** What a request used. An endpoint that reports nothing counts as none. */
@@ -837,6 +847,7 @@ export function toScreen({
     case "sent":
     case "closed":
     case "waited":
+    case "spent":
       return null;
     case "company":
       return {
@@ -971,6 +982,7 @@ export function wordsIn({ kind, content }: RunEvent): string {
     case "learned":
     case "undone":
     case "waited":
+    case "spent":
     case "company":
       return "";
   }

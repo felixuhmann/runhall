@@ -32,3 +32,14 @@ The [Codex adapter](https://github.com/pingdotgg/t3code/blob/main/apps/server/sr
 - **For a new integration**, evaluate [Sign in with ChatGPT for eligible local open-source use](https://developers.openai.com/siwc/token-sharing-open-source/) with explicit plan consent. [Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) require local user-controlled token persistence, prohibit pooling and forbid third-party activity triggering usage. Check [commercial and hosted eligibility](https://openai.com/form/sign-in-with-chatgpt-interest/) separately. Keep shared conversations on the workspace API as already planned.
 
 Before adoption, test two active threads with interleaved output, a renewed sign-in during a pending question, a reply after an asynchronous turn ends, and revocation for one of two workspaces on the same laptop. Verify that only the correct run resumes and that reconnecting never replays a tool write.
+
+## What Runhall found with 0.180.0
+
+28 December 2026 · The real program against a stand-in for OpenAI, without an account. [Runhall’s own way](../architecture/README.md#codex-on-your-own-computer) differs from T3 Code in these points.
+
+- **One process for each turn**, with every setting as a `-c` argument and a home of its own. Codex ends at once when it does not know a setting.
+- **No token broker.** Codex runs a command for its token and runs it again only after a 401.
+- **Tools without an MCP server.** Runhall registers them with the thread, and Codex calls them over the same connection.
+- **A fork of a thread keeps its old instructions**, whatever one passes. So Runhall begins anew when they changed.
+- **A message during a script** makes the script go on in the background, and the model then waits for it.
+- **Its sandbox starts the program again** and does not follow a link, so Runhall starts the real path.

@@ -12,8 +12,10 @@ import type {
   Payer,
   HarnessName,
   PlanFailure,
+  PlanPause,
   DeviceHarness,
   ProblemCode,
+  ReadyHarness,
   Role,
   WakeProblem,
   Workspace,
@@ -37,7 +39,8 @@ const usedUp = (reason: BudgetUsedUp) =>
 
 const pauses: Record<Extract<PauseReason, string>, string> = {
   model_failed: "The model did not finish its answer.",
-  model_removed: "The model of this thread was removed. Pick another one to go on.",
+  model_removed:
+    "The model of this thread was removed, or its device was disconnected. Pick another one to go on.",
   too_many_hand_offs:
     "Agents handed work over 8 times in a row. Continue to let this agent take the next turn.",
   too_many_steps: "This took 500 steps. The answer covers what it found until then.",
@@ -47,29 +50,51 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
   device_lost: "The connection to the computer kept breaking during the work.",
 };
 
-type PlanPause = Extract<PauseReason, { kind: "plan_failed" }>;
+const mayHaveCost = ({ resetsAt }: PlanPause) =>
+  `The last request may have cost money. Turn extra usage off or wait until your plan resets${
+    resetsAt ? ` on ${formatReset(resetsAt)}` : ""
+  }.`;
 /** Why the coding tool on the device of a thread cannot go on. */
-const planFailures: Record<PlanFailure, (pause: PlanPause) => string> = {
-  signed_out: ({ harness, device }) =>
-    `${harnessWords[harness].tool} is signed out on ${device}. Sign in there, then press Continue.`,
-  limit: ({ harness, resetsAt }) => {
+type PlanFailures = Record<PlanFailure, (pause: PlanPause & { again: string }) => string>;
+const planFailures: PlanFailures = {
+  signed_out: ({ harness, device, again }) =>
+    `${harnessWords[harness].tool} is signed out on ${device}. Sign in there, then press ${again}.`,
+  limit: ({ harness, resetsAt, again }) => {
     const { name } = harnessWords[harness];
     return resetsAt
-      ? `Your ${name} plan is used up. It resets on ${formatReset(resetsAt)}. Press Continue then.`
-      : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press Continue then.`;
+      ? `Your ${name} plan is used up. It resets on ${formatReset(resetsAt)}. Press ${again} then.`
+      : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press ${again} then.`;
   },
-  extra_usage: ({ resetsAt }) =>
-    `The last request may have cost money, and another try may cost again. Turn extra usage off or wait until your plan resets${
-      resetsAt ? ` on ${formatReset(resetsAt)}` : ""
-    }.`,
+  extra_usage: (pause) =>
+    `${mayHaveCost(pause)} Try again or a new message goes on with this thread and all its tasks, and that can cost money too.`,
   third_party: ({ harness }) =>
     `${harnessWords[harness].maker} says third-party apps now draw from your extra usage. Runhall stopped here.`,
 };
-export function pauseText(reason: PauseReason): string {
+/** OpenAI says less: neither when a plan resets, nor whether it is used up or the sign-in is gone. */
+const chatGptFailures: PlanFailures = {
+  ...planFailures,
+  signed_out: ({ device, again }) =>
+    `ChatGPT did not accept the sign-in of Codex on ${device}. You may be signed out there, or Runhall may not use your plan any more. Sign in there with the command in Your devices, then press ${again}.`,
+  limit: ({ again }) =>
+    `ChatGPT takes no more requests from Runhall for now. Your plan may be used up, or there were too many at once. Look at Manage usage, then press ${again}.`,
+  third_party: () =>
+    "ChatGPT doesn’t allow this account to use its plan here. Runhall stopped here.",
+};
+/** Whether ChatGPT's own page about usage may show why a thread does not go on. */
+export const isAboutUsage = (reason: PauseReason | DraftProblem | null) =>
+  reason !== null &&
+  typeof reason === "object" &&
+  reason.kind === "plan_failed" &&
+  reason.harness === "codex";
+
+/** `again` is the button that goes on. */
+export function pauseText(reason: PauseReason, again = "Continue"): string {
   if (typeof reason === "string") {
     return pauses[reason];
   }
-  return reason.kind === "plan_failed" ? planFailures[reason.because](reason) : usedUp(reason);
+  return reason.kind === "plan_failed"
+    ? harnessWords[reason.harness].failures[reason.because]({ ...reason, again })
+    : usedUp(reason);
 }
 
 const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
@@ -103,7 +128,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "There is no default model yet. The owner of the workspace can choose one in Models.",
-  model_removed: "This model was removed. Pick another one.",
+  model_removed: "This model is not offered now. Pick another one.",
   device_in_shared: "Devices work only in Only me threads.",
   server_unavailable:
     "Could not reach this MCP server or read its tools. Check the address or try again later.",
@@ -146,14 +171,19 @@ export const commandProblems: Record<ComputerProblem, string> = {
 
 const draftProblems: Record<Extract<DraftProblem, string>, string> = {
   model_removed:
-    "The model of this thread was removed. Pick another one in the thread and send a message, then try again.",
-  on_device:
-    "This thread runs on your own device, and a draft needs a model of the workspace. Show the task in another thread.",
+    "The model of this thread was removed, or its device was disconnected. Pick another one in the thread and send a message, then try again.",
+  device_away: "Your computer did not answer. Turn it on or wake it, then try again.",
   model_failed: "The model did not write a draft. Try again.",
   too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
-export const explainDraft = (problem: DraftProblem): string =>
-  typeof problem === "string" ? draftProblems[problem] : usedUp(problem);
+export function explainDraft(problem: DraftProblem): string {
+  if (typeof problem === "string") {
+    return draftProblems[problem];
+  }
+  return problem.kind === "plan_failed" && problem.because === "extra_usage"
+    ? `${mayHaveCost(problem)} Try again writes only this draft, and that can cost money too. It also counts as your yes for the thread and its tasks, but what is paused there stays paused.`
+    : pauseText(problem, "Try again");
+}
 
 const reasons = new Map<string, string>([
   ...Object.entries(problems),
@@ -301,31 +331,75 @@ export const ownComputer: Record<Device["platform"], string> = {
   linux: "your Linux computer",
 };
 
-/** What people call a coding tool with its plan, the tool itself, and who makes it. */
-const harnessWords: Record<HarnessName, { name: string; tool: string; maker: string }> = {
-  claude: { name: "Claude", tool: "Claude Code", maker: "Anthropic" },
-  scripted: { name: "Scripted", tool: "Scripted", maker: "Scripted" },
+/** What people call a coding tool with its plan, the tool itself, the plan, who makes it, and why it cannot go on. */
+const harnessWords: Record<
+  HarnessName,
+  { name: string; tool: string; plan: string; maker: string; failures: PlanFailures }
+> = {
+  claude: {
+    name: "Claude",
+    tool: "Claude Code",
+    plan: "Claude",
+    maker: "Anthropic",
+    failures: planFailures,
+  },
+  codex: {
+    name: "Codex",
+    tool: "Codex",
+    plan: "ChatGPT",
+    maker: "OpenAI",
+    failures: chatGptFailures,
+  },
+  scripted: {
+    name: "Scripted",
+    tool: "Scripted",
+    plan: "Scripted",
+    maker: "Scripted",
+    failures: planFailures,
+  },
 };
 export const harnessNameOf = (harness: HarnessName) => harnessWords[harness].name;
+export const toolNameOf = (harness: HarnessName) => harnessWords[harness].tool;
+export const planNameOf = (harness: HarnessName) => harnessWords[harness].plan;
 const payers: Record<Payer, string> = {
   plan: "your plan",
   api_key: "your own API key",
   cloud: "your own cloud account",
 };
-export const payerText = (pays: Payer) => `Uses ${payers[pays]}`;
+export const payerText = (harness: HarnessName, pays: Payer) =>
+  harness === "codex" ? "Using ChatGPT plan" : `Uses ${payers[pays]}`;
+/** Why a coding tool that is ready has no models. Its computer asks again with each report. */
+const noModels = (harness: HarnessName) =>
+  `${harness === "codex" ? "OpenAI did not say which models your plan has. It may be busy, or not take your plan here." : "It did not say which models it has."} Runhall asks again within 10 minutes.`;
+/** Stands above the models of a coding tool: who pays, or why there are none. */
+export const offerText = ({ harness, pays, models }: ReadyHarness) =>
+  models.length > 0 ? payerText(harness, pays) : noModels(harness);
+/** How to get its newest version. */
+const updates: Record<HarnessName, string> = {
+  claude: "Run claude update there.",
+  codex: "Run codex update there.",
+  scripted: "Update it there.",
+};
 
 /** What a coding tool on a device can do now, or what is missing. */
 export function harnessText(it: DeviceHarness): string {
   const name = harnessNameOf(it.harness);
   switch (it.state) {
     case "ready":
-      return `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
+      if (it.models.length === 0) {
+        return `${name} · ${noModels(it.harness)}`;
+      }
+      return it.harness === "codex"
+        ? `${name} · ${payerText(it.harness, it.pays)}`
+        : `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
     case "missing":
       return `${name} · not installed`;
     case "outdated":
-      return `${name} · version ${it.version} is too old. Run claude update there. It needs ${it.needs}.`;
+      return `${name} · version ${it.version} is too old. ${updates[it.harness]} It needs ${it.needs}.`;
     case "signed_out":
-      return `${name} · not signed in. Run claude there and sign in.`;
+      return it.harness === "codex"
+        ? `${name} · not signed in. Run this there and sign in with ChatGPT.`
+        : `${name} · not signed in. Run claude there and sign in.`;
   }
 }
 
