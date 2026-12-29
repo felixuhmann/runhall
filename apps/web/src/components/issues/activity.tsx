@@ -1,8 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Issue } from "@company/shared";
 import {
-  Bell,
-  BellRing,
   Bot,
   Box as ProjectIcon,
   Building2,
@@ -19,22 +16,19 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { ThreadLink } from "@/components/author";
-import { PendingButton } from "@/components/buttons";
-import { ErrorText } from "@/components/feedback";
+import { ChangeLine } from "@/components/activity";
+import { Follow } from "@/components/follow";
 import { CommentBox } from "@/components/issues/comment-box";
 import type { SaveText } from "@/components/issues/comment-box";
 import { Box, Comment } from "@/components/issues/comments";
 import type { OpenBox } from "@/components/issues/comments";
 import { PriorityIcon, StatusIcon } from "@/components/issues/icons";
+import { useIssueComments } from "@/hooks/use-comment-place";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api";
 import { commentsIn } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { describeActivity } from "@/lib/issues";
 import type { IssueEvent } from "@/lib/issues";
-import { explain, formatAgo, formatInstant } from "@/lib/messages";
-import { useIssueSave } from "@/lib/queries";
 
 const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIcon> = {
   created: Plus,
@@ -66,24 +60,9 @@ function LineIcon({ line }: { line: IssueEvent }) {
 function EventLine({ line }: { line: IssueEvent }) {
   const { workspace } = useShell();
   return (
-    <div className="flex gap-3">
-      <span className="flex h-5 w-6 shrink-0 items-center justify-center">
-        <LineIcon line={line} />
-      </span>
-      <span className="min-w-0 wrap-anywhere">
-        {describeActivity(line, workspace.issuePrefix)}
-        {" · "}
-        <time dateTime={line.at} title={formatInstant(line.at)}>
-          {formatAgo(line.at)}
-        </time>
-        {line.thread ? (
-          <>
-            {" · "}
-            <ThreadLink thread={line.thread} />
-          </>
-        ) : null}
-      </span>
-    </div>
+    <ChangeLine line={line} icon={<LineIcon line={line} />}>
+      {describeActivity(line, workspace.issuePrefix)}
+    </ChangeLine>
   );
 }
 
@@ -97,11 +76,11 @@ export function Activity({
   drafts: CommentDrafts;
   saveText: SaveText;
 }) {
-  const { workspace } = useShell();
+  const place = useIssueComments(issue.number);
   const [open, setOpen] = useState<Array<OpenBox>>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const boxes = {
-    number: issue.number,
+    place,
     drafts,
     saveText,
     open,
@@ -117,7 +96,7 @@ export function Activity({
         <h2 ref={heading} tabIndex={-1} className="font-semibold outline-none">
           Activity
         </h2>
-        <Follow issue={issue} />
+        <Follow place={place} following={issue.following} news="comments and closing" />
       </div>
       <ol className="grid gap-4 text-sm text-muted-foreground">
         {issue.activity.map((line, index) =>
@@ -153,50 +132,15 @@ export function Activity({
           </div>
         ))}
       <CommentBox
-        number={issue.number}
+        place={place}
         drafts={drafts}
         saveText={saveText}
         name="new"
         label="Comment"
         icon={Send}
         action="Comment"
-        send={(id, body) =>
-          call(
-            endpoints.createComment,
-            { workspaceId: workspace.id, number: String(issue.number) },
-            { id, parentId: null, body },
-          )
-        }
+        send={(id, body) => place.add({ id, parentId: null, body })}
       />
     </section>
-  );
-}
-
-function Follow({ issue: { number, following } }: { issue: Issue }) {
-  const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, number: String(number) };
-  const follow = useIssueSave(workspace.id, number, (next: boolean) =>
-    call(endpoints.followIssue, target, { following: next }),
-  );
-  return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      {follow.error ? <ErrorText>{explain(follow.error)}</ErrorText> : null}
-      <PendingButton
-        variant="ghost"
-        size="sm"
-        icon={following ? BellRing : Bell}
-        pending={follow.isPending}
-        title={
-          following
-            ? "Stop hearing about comments and closing"
-            : "Hear about comments and closing in your inbox"
-        }
-        onClick={() => {
-          follow.mutate(!following);
-        }}
-      >
-        {following ? "Following" : "Follow"}
-      </PendingButton>
-    </div>
   );
 }

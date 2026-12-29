@@ -6,6 +6,7 @@ import type { ComponentProps } from "react";
 import { LabelPicker } from "@/components/issues/labels";
 import { Fact, PropertyRow } from "@/components/property-row";
 import { rowOf } from "@/components/sales/fields";
+import { LastContactFact } from "@/components/sales/last-contact";
 import { CompanyProperty, OwnerPicker, RelationshipPicker } from "@/components/sales/pickers";
 import { Outside, TextProperty } from "@/components/sales/text-property";
 import { Switch } from "@/components/ui/switch";
@@ -85,6 +86,7 @@ export function CompanyProperties({ company }: { company: Company }) {
       >
         {(props) => <LabelPicker {...props} labels={labels} />}
       </CompanyRow>
+      <LastContactFact last={company.lastContact} />
       {fields.map((field) => (
         <CompanyRow key={field.id} company={company} {...rowOf(field, company.fields)} />
       ))}
@@ -149,6 +151,7 @@ export function ContactProperties({ contact }: { contact: Contact }) {
           (now) => now.link,
         )}
       />
+      <LastContactFact last={contact.lastContact} />
       {fields.map((field) => (
         <ContactRow key={field.id} contact={contact} {...rowOf(field, contact.fields)} />
       ))}

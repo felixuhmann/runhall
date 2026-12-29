@@ -5,6 +5,7 @@ import {
   companyMatches,
   contactHasWords,
   contactMatches,
+  customersInOrder,
   noCompanyFilter,
   noContactFilter,
 } from "./customer-filter.ts";
@@ -22,6 +23,7 @@ const northstar: CompanySummary = {
   mainContact: { id: "ren", name: "Ren Ito" },
   contactCount: 1,
   dealCount: 0,
+  lastContact: null,
   fields: {},
 };
 const ren: ContactSummary = {
@@ -34,6 +36,7 @@ const ren: ContactSummary = {
   link: null,
   owner: null,
   doNotContact: true,
+  lastContact: null,
   fields: {},
 };
 
@@ -73,4 +76,17 @@ it("finds a customer by words in any order, without accents and capitals", () =>
   expect(contactHasWords(ren, "lea", [])).toBe(false);
   expect(contactHasWords(ren, '"Ren Ito"', [])).toBe(true);
   expect(contactHasWords({ ...ren, name: "Ren O’Neil" }, "o'neil", [])).toBe(true);
+});
+
+it("puts the newest contact first, by name in one day, and those without one last", () => {
+  const rows = [
+    { name: "Atlas", lastContact: null },
+    { name: "Bruno", lastContact: { kind: "email" as const, day: "2026-12-03" } },
+    { name: "Halden", lastContact: { kind: "call" as const, day: "2026-12-28" } },
+    { name: "Northstar", lastContact: { kind: "meeting" as const, day: "2026-12-28" } },
+  ];
+  const names = (order: "name" | "lastContact") =>
+    customersInOrder(rows, order).map(({ name }) => name);
+  expect(names("name")).toEqual(["Atlas", "Bruno", "Halden", "Northstar"]);
+  expect(names("lastContact")).toEqual(["Halden", "Northstar", "Bruno", "Atlas"]);
 });

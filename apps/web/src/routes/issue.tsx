@@ -1,6 +1,6 @@
 import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -26,6 +26,7 @@ import { LeaveGuard } from "@/components/leave-guard";
 import { Markdown } from "@/components/markdown";
 import { Neighbours } from "@/components/neighbours";
 import { Screen } from "@/components/screen";
+import { SeeNews } from "@/components/see-news";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,13 +47,7 @@ import type { IssueAddress } from "@/lib/issues";
 import { customersPath } from "@/lib/customers";
 import { useKeys } from "@/lib/keys";
 import { projectsPath } from "@/lib/projects";
-import {
-  companyQuery,
-  issueQuery,
-  markIssueSeen,
-  trashedIssuesQuery,
-  useTrashIssue,
-} from "@/lib/queries";
+import { companyQuery, issueQuery, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
 import { LoadedScreen } from "@/routes/shell";
 
 const IssueEditor = lazy(() => import("@/components/editor/issue-editor"));
@@ -101,31 +96,17 @@ function MissingIssue({ number }: { number: string }) {
   );
 }
 
-/**
- * Whoever looks at an issue has seen its news. Only up to what is on the screen, so what came since
- * stays news. Each time the issue loads it tries again what failed.
- */
-function SeeNews({ issue: { id, number, news, seen } }: { issue: Issue }) {
+function SeeIssueNews({ issue: { id, number, news, seen } }: { issue: Issue }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const { dataUpdatedAt } = useQuery(issueQuery(workspace.id, String(number)));
-  const isNew = seen !== null && seen < news;
-  useEffect(() => {
-    if (!isNew) {
-      return;
-    }
-    const look = () => {
-      if (document.visibilityState === "visible") {
-        markIssueSeen(client, workspace.id, { id, number }, news).catch(() => undefined);
-      }
-    };
-    look();
-    document.addEventListener("visibilitychange", look);
-    return () => {
-      document.removeEventListener("visibilitychange", look);
-    };
-  }, [client, workspace.id, id, number, news, isNew, dataUpdatedAt]);
-  return null;
+  return (
+    <SeeNews
+      target={{ kind: "issue", id, number }}
+      news={news}
+      seen={seen}
+      loadedAt={dataUpdatedAt}
+    />
+  );
 }
 
 function IssueView({
@@ -206,7 +187,7 @@ function IssueView({
     >
       <LeaveGuard draft={comments.all} />
       <LeaveGuard draft={autosave} />
-      <SeeNews issue={issue} />
+      <SeeIssueNews issue={issue} />
       <IssueLayout
         text={
           <>

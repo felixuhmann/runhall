@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  activityLine as line,
   currency,
   customerName,
   day,
@@ -13,30 +12,8 @@ import type { Currency } from "./contracts.ts";
 import { contactSummary } from "./customer-contracts.ts";
 import { label } from "./issue-contracts.ts";
 import { linkTarget, workLink } from "./link-contracts.ts";
-import {
-  changeFieldInput,
-  changeFieldSettings,
-  fieldActivity,
-  fieldValues,
-} from "./sales-field-contracts.ts";
-
-export const dealSource = z.enum([
-  "referral",
-  "existing_customer",
-  "inbound",
-  "outreach",
-  "event",
-  "other",
-]);
-export type DealSource = z.infer<typeof dealSource>;
-export const dealSourceName: Record<DealSource, string> = {
-  referral: "Referral",
-  existing_customer: "Existing customer",
-  inbound: "Inbound",
-  outreach: "Outreach",
-  event: "Event",
-  other: "Other",
-};
+import { dealLine, dealSource, followed, lastContact } from "./sales-activity-contracts.ts";
+import { changeFieldInput, changeFieldSettings, fieldValues } from "./sales-field-contracts.ts";
 
 /** Those of a new workspace, from left to right. */
 export const FIRST_STAGES = ["Lead", "Qualified", "Proposal", "Negotiation"];
@@ -115,6 +92,7 @@ export const dealSummary = customerName.extend({
   mainContact: customerName.nullable(),
   /** By name. */
   labels: z.array(label),
+  lastContact: lastContact.nullable(),
   fields: fieldValues,
 });
 export type DealSummary = z.infer<typeof dealSummary>;
@@ -126,44 +104,15 @@ export const dealList = z.object({
 });
 export type DealList = z.infer<typeof dealList>;
 
-/** Null once the other one was deleted. Its name is that of today. */
-const named = customerName.extend({ name: z.string().nullable() });
-const both = { from: named.nullable(), to: named.nullable() };
-const person = { from: workPerson.nullable(), to: workPerson.nullable() };
-const amounts = { from: z.int().nullable(), to: z.int().nullable() };
-export const dealActivity = z.discriminatedUnion("kind", [
-  line.extend({ kind: z.literal("created") }),
-  line.extend({ kind: z.literal("name"), from: z.string(), to: z.string() }),
-  /** Without the text, which can be long. */
-  line.extend({ kind: z.literal("description") }),
-  line.extend({ kind: z.literal("company"), ...both }),
-  /** With the names they had then. */
-  line.extend({ kind: z.literal("stage"), from: z.string(), to: z.string() }),
-  line.extend({ kind: z.literal("owner"), ...person }),
-  /** `who` owned it and left the workspace. */
-  line.extend({ kind: z.literal("owner_left"), who: workPerson }),
-  line.extend({ kind: z.literal("once"), ...amounts }),
-  line.extend({ kind: z.literal("monthly"), ...amounts }),
-  line.extend({ kind: z.literal("closesOn"), from: day.nullable(), to: day.nullable() }),
-  line.extend({ kind: z.literal("source"), from: source, to: source }),
-  line.extend({ kind: z.literal("sentBy"), ...both }),
-  line.extend({ kind: z.literal("mainContact"), ...both }),
-  line.extend({ kind: z.literal("contact"), contact: named, added: z.boolean() }),
-  /** With the name it had then. */
-  line.extend({ kind: z.literal("label"), label, added: z.boolean() }),
-  fieldActivity,
-  line.extend({ kind: z.literal("trashed") }),
-  line.extend({ kind: z.literal("restored") }),
-]);
-export type DealActivity = z.infer<typeof dealActivity>;
-
 export const deal = dealSummary.extend({
   description: z.string(),
   /** Whoever takes part, by name. */
   contacts: z.array(contactSummary),
   /** Without pages that the caller cannot open. */
   links: z.array(workLink),
-  activity: z.array(dealActivity),
+  /** The oldest first. A call, meeting or email stands at its day. */
+  activity: z.array(dealLine),
+  ...followed,
 });
 export type Deal = z.infer<typeof deal>;
 

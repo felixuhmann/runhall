@@ -8,6 +8,7 @@ import { fieldsOf } from "./sales-field-records.ts";
 import {
   customerNames,
   historyOf,
+  lastContactAmong,
   purgeExpired,
   releaseOwned,
   trashedOf,
@@ -26,7 +27,16 @@ export function contactRecords(tx: Transaction, workspaceId: string) {
         SELECT coalesce(json_agg(e."address" ORDER BY e."created_at", e."address"), '[]')
         FROM "contact_email" e
         WHERE e."workspace_id" = k."workspace_id" AND e."contact_id" = k."id"
-      ) AS "emails", ${fieldsOf("contact", "k")} AS "fields"
+      ) AS "emails",
+      ${lastContactAmong(Prisma.sql`
+        SELECT s.* FROM "sales_activity_contact" sc
+        JOIN "sales_activity" s ON s."workspace_id" = sc."workspace_id" AND s."id" = sc."activity_id"
+        LEFT JOIN "deal" d ON d."workspace_id" = s."workspace_id" AND d."id" = s."deal_id"
+        LEFT JOIN "company" o ON o."workspace_id" = s."workspace_id" AND o."id" = s."company_id"
+        WHERE sc."workspace_id" = k."workspace_id" AND sc."contact_id" = k."id"
+          AND d."trashed_at" IS NULL AND o."trashed_at" IS NULL
+      `)} AS "lastContact",
+      ${fieldsOf("contact", "k")} AS "fields"
     FROM "contact" k LEFT JOIN "user" person ON person."id" = k."owner_id"
     LEFT JOIN "company" c ON c."workspace_id" = k."workspace_id" AND c."id" = k."company_id"
       AND c."trashed_at" IS NULL

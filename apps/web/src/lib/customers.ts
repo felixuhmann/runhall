@@ -3,6 +3,7 @@ import {
   contactFilter,
   domainOfEmail,
   emailAddress,
+  loggedKindName,
   nameOfDomain,
   relationshipName,
   salesKind,
@@ -18,14 +19,16 @@ import type {
   ContactSummary,
   CreateCompanyInput,
   CustomerKind,
+  CustomerOrder,
   DealSummary,
+  LastContact,
   SalesKind,
   SalesRef,
 } from "@company/shared";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { codeOf } from "./api.ts";
 import { fieldFilters, writeValue } from "./fields.ts";
-import { listOf } from "./issues.ts";
+import { formatDay, listOf } from "./issues.ts";
 import { explain, formatNames } from "./messages.ts";
 import { addressFrom } from "./pages.ts";
 
@@ -52,6 +55,10 @@ export const customerViewName: Record<SalesKind, Record<View, string>> = {
   contact: { all: "Contacts", mine: "My contacts" },
 };
 
+export const customerOrderName: Record<CustomerOrder, string> = {
+  name: "Name",
+  lastContact: "Last contact",
+};
 const list = {
   view: parseAsStringLiteral(views).withDefault("all"),
   find: parseAsString.withDefault(""),
@@ -178,19 +185,33 @@ export function describeContactActivity(line: ContactActivity): string {
   }
 }
 
+export const NO_CONTACT = "None yet";
+/** Such as “Email, yesterday” or “Call, 18 Dec”. */
+export function describeLastContact(last: LastContact | null, today: string): string {
+  if (!last) {
+    return NO_CONTACT;
+  }
+  const days = Math.round((Date.parse(today) - Date.parse(last.day)) / 86_400_000);
+  const when = days === 0 ? "today" : days === 1 ? "yesterday" : formatDay(last.day);
+  return `${loggedKindName[last.kind]}, ${when}`;
+}
+
 export const NOT_SAVED = "Your change was not saved.";
 export const gone = (kind: SalesKind) => `Someone moved this ${kind} to Trash or deleted it.`;
 /** Says what somebody else did, from the newest line about it. */
 export const changedBy = (line: string | undefined) =>
   `${line ?? "This changed elsewhere"}. ${NOT_SAVED}`;
-/** Whether a line of the activity is about what this change wanted to change. */
-export const isAbout = (
-  line: { kind: string; field?: { id: string } },
+/** The newest change to what this one wanted to change. What people wrote and what happened elsewhere is none. */
+export const lastChange = <Line extends { kind: string; field?: { id: string } }>(
+  lines: Array<Line>,
   change: { property: string; fieldId?: string },
 ) =>
-  line.kind === change.property
-    ? line.field?.id === change.fieldId
-    : line.kind === "owner_left" && change.property === "owner";
+  lines.findLast(
+    (line): line is Exclude<Line, { kind: "comment" | "logged" | "deal" | "update" }> =>
+      line.kind === change.property
+        ? line.field?.id === change.fieldId
+        : line.kind === "owner_left" && change.property === "owner",
+  );
 export const fieldGone = `Someone deleted this field or choice. ${NOT_SAVED}`;
 export const ownerLeft = `This person is no longer in the workspace. ${NOT_SAVED}`;
 
@@ -228,7 +249,7 @@ export function describeCompanyRefusal(
       ? `This address is already linked as “${known.title}”.`
       : "This changed elsewhere. The link was not added.";
   }
-  const line = activity.findLast((each) => isAbout(each, input));
+  const line = lastChange(activity, input);
   return changedBy(line && describeCompanyActivity(line));
 }
 
@@ -254,7 +275,7 @@ export function describeContactRefusal(
   if (code !== "changed_elsewhere") {
     return explain(error);
   }
-  const line = activity.findLast((each) => isAbout(each, input));
+  const line = lastChange(activity, input);
   return changedBy(line && describeContactActivity(line));
 }
 

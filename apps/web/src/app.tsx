@@ -15,7 +15,14 @@ import { AgentSettings } from "@/routes/agent-settings";
 import { AgentsFrame, AllAgents } from "@/routes/agents";
 import { ConnectDevice } from "@/routes/connect-device";
 import { Devices } from "@/routes/devices";
-import { InboxScreen, IssueNewsScreen, NewsScreen, RequestScreen, Welcome } from "@/routes/inbox";
+import {
+  InboxScreen,
+  IssueNewsScreen,
+  NewsScreen,
+  RequestScreen,
+  SalesNewsScreen,
+  Welcome,
+} from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { IssueScreen } from "@/routes/issue";
 import { IssuesScreen } from "@/routes/issues";
@@ -107,6 +114,8 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="requests/:requestId" element={<RequestScreen />} />
             <Route path="news/:conversationId" element={<NewsScreen />} />
             <Route path="issues/:number" element={<IssueNewsScreen />} />
+            <Route path="companies/:id" element={<SalesNewsScreen kind="company" />} />
+            <Route path="deals/:id" element={<SalesNewsScreen kind="deal" />} />
           </Route>
           <Route path="issues">
             <Route index element={<IssuesScreen />} />

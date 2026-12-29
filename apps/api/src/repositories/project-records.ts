@@ -23,6 +23,26 @@ type Target = { kind: "page"; pageId: string } | { kind: "web"; url: string; tit
 
 const toDay = (day: string | null) => day && new Date(day);
 
+const updateFields = {
+  id: true,
+  health: true,
+  body: true,
+  createdAt: true,
+  author: { select: actorFields },
+  run: { select: runFields },
+} satisfies Prisma.WorkUpdateSelect;
+const toUpdate = <Row extends Prisma.WorkUpdateGetPayload<{ select: typeof updateFields }>>({
+  createdAt,
+  author,
+  run,
+  ...update
+}: Row) => ({
+  ...update,
+  by: authorOf(author),
+  at: createdAt.toISOString(),
+  thread: threadOf(run),
+});
+
 /**
  * The projects of one workspace, or its objectives, inside one transaction. Everyone in it sees all
  * of them. An ID of the other kind is not found here.
@@ -294,23 +314,20 @@ export function projectRecords(tx: Transaction, workspaceId: string, kind: Kind)
       (
         await tx.workUpdate.findMany({
           where: { workspaceId, projectId },
-          select: {
-            id: true,
-            health: true,
-            body: true,
-            createdAt: true,
-            author: { select: actorFields },
-            run: { select: runFields },
-          },
+          select: updateFields,
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           ...(limit !== undefined && { take: limit }),
         })
-      ).map(({ createdAt, author, run, ...update }) => ({
-        ...update,
-        by: authorOf(author),
-        at: createdAt.toISOString(),
-        thread: threadOf(run),
-      })),
+      ).map(toUpdate),
+
+    /** The updates of all projects of a customer that are not in Trash. */
+    updatesFor: async (companyId: string) =>
+      (
+        await tx.workUpdate.findMany({
+          where: { workspaceId, project: { companyId, trashedAt: null } },
+          select: { ...updateFields, project: { select: { id: true, name: true } } },
+        })
+      ).map(toUpdate),
 
     authorOfUpdate: async (projectId: string, id: string) =>
       (

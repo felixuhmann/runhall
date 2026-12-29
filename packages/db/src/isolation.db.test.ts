@@ -224,9 +224,27 @@ async function deal(
     await tx.workEvent.createMany({
       data: { workspaceId, dealId, actorId: userId, kind: "created", detail: {} },
     });
+    const activityId = randomUUID();
+    await tx.salesActivity.createMany({
+      data: { ...callOf(workspaceId, activityId, userId), dealId },
+    });
+    await tx.salesActivityContact.createMany({ data: { workspaceId, activityId, contactId } });
+    await tx.salesFollower.createMany({
+      data: { workspaceId, dealId, userId, following: true, seen: 0 },
+    });
   });
   return { dealId, stageId };
 }
+const callOf = (workspaceId: string, id: string, authorId: string) => ({
+  workspaceId,
+  id,
+  authorId,
+  kind: "call" as const,
+  day: new Date("2026-12-18"),
+  body: "Asks for a pilot.",
+  named: [],
+  position: 1,
+});
 const stageOf = (workspaceId: string, id: string) => ({ workspaceId, id, name: id, position: 0 });
 const dealOf = (workspaceId: string, id: string, companyId: string, stageId: string) => ({
   workspaceId,
@@ -2076,13 +2094,26 @@ const dealCounts = (scope: Parameters<typeof inScope>[1] | null, dealId: string)
     labels: await tx.dealLabel.count({ where: { dealId } }),
     links: await tx.salesLink.count({ where: { dealId } }),
     events: await tx.workEvent.count({ where: { dealId } }),
+    calls: await tx.salesActivity.count({ where: { dealId } }),
+    called: await tx.salesActivityContact.count({ where: { activity: { dealId } } }),
+    followers: await tx.salesFollower.count({ where: { dealId } }),
   });
   return scope ? inScope(db, scope, count) : unrestricted(count);
 };
 
 describe("a deal", () => {
-  const all = { deals: 1, contacts: 1, labels: 1, links: 2, events: 1 };
-  const none = { deals: 0, contacts: 0, labels: 0, links: 0, events: 0 };
+  const written = { calls: 1, called: 1, followers: 1 };
+  const all = { deals: 1, contacts: 1, labels: 1, links: 2, events: 1, ...written };
+  const none = {
+    deals: 0,
+    contacts: 0,
+    labels: 0,
+    links: 0,
+    events: 0,
+    calls: 0,
+    called: 0,
+    followers: 0,
+  };
 
   it("shows itself to its workspace, and to nobody else", async () => {
     const { dealId } = await deal(inForma(mira), await customer(inForma(mira)));
@@ -2153,7 +2184,7 @@ describe("a deal", () => {
     await expect(
       unrestricted((tx) => tx.deal.findFirst({ where: { id: dealId } })),
     ).resolves.toMatchObject({ mainContactId: null, sentById: null });
-    await expect(dealCounts(null, dealId)).resolves.toEqual({ ...all, contacts: 0 });
+    await expect(dealCounts(null, dealId)).resolves.toEqual({ ...all, contacts: 0, called: 0 });
   });
 
   it("disappears 30 days after it went to Trash", async () => {
@@ -2286,6 +2317,79 @@ describe("a field of sales", () => {
     const { fieldId } = await fieldOf(scope, dealId);
     await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
     await expect(fieldCounts(null, fieldId)).resolves.toEqual([0, 0, 0]);
+  });
+});
+
+const callOn = async (dealId: string) =>
+  (await unrestricted((tx) => tx.salesActivity.findFirstOrThrow({ where: { dealId } }))).id;
+describe("what someone wrote about a deal", () => {
+  let ana: string;
+  beforeAll(async () => {
+    ana = await person();
+    await inScope(db, inForma(mira), (tx) =>
+      addMembers(tx, forma, [{ userId: ana, role: "member" }]),
+    );
+  });
+
+  it("is written, changed and deleted only by its author", async () => {
+    const { contactId, ...ren } = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), { contactId, ...ren });
+    const id = await callOn(dealId);
+    const workspaceId = forma;
+    await expect(
+      inScope(db, inForma(ana), (tx) =>
+        tx.salesActivity.createMany({ data: { ...callOf(forma, randomUUID(), mira), dealId } }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+    const edit = (userId: string, body: string | null) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.salesActivity.updateMany({ where: { id }, data: { body } }),
+      );
+    await expect(edit(ana, "Something else")).resolves.toEqual({ count: 0 });
+    await expect(
+      inScope(db, inForma(ana), (tx) => tx.salesActivityContact.deleteMany()),
+    ).resolves.toEqual({ count: 0 });
+    const lea = (await customer(inForma(mira))).contactId;
+    await expect(
+      inScope(db, inForma(ana), (tx) =>
+        tx.salesActivityContact.createMany({
+          data: { workspaceId, activityId: id, contactId: lea },
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+    await expect(edit(mira, null)).resolves.toEqual({ count: 1 });
+    // Nothing brings back what was deleted.
+    await expect(edit(mira, "Again")).resolves.toEqual({ count: 0 });
+  });
+
+  it("is about one thing, and only an email has a Message-ID, which is there once", async () => {
+    const ren = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), ren);
+    const add = (data: object) =>
+      inScope(db, inForma(mira), (tx) =>
+        tx.salesActivity.createMany({ data: { ...callOf(forma, randomUUID(), mira), ...data } }),
+      );
+    await expect(add({})).rejects.toThrow(/row-level security/u);
+    await expect(add({ dealId, companyId: ren.companyId })).rejects.toThrow(
+      /sales_activity_of_one/u,
+    );
+    await expect(add({ dealId, messageId: randomUUID() })).rejects.toThrow(
+      /sales_activity_by_kind/u,
+    );
+    await expect(add({ dealId, day: null })).rejects.toThrow(/sales_activity_by_kind/u);
+    const email = { kind: "email", messageId: randomUUID() };
+    await add({ dealId, ...email });
+    await expect(add({ companyId: ren.companyId, ...email })).rejects.toThrow(/[Uu]nique/u);
+  });
+
+  it("is news that everyone reads for themselves", async () => {
+    const { dealId } = await deal(inForma(mira), await customer(inForma(mira)));
+    const read = (userId: string) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.salesFollower.updateMany({ where: { dealId }, data: { seen: 1 } }),
+      );
+    await expect(read(ana)).resolves.toEqual({ count: 0 });
+    await expect(read(mira)).resolves.toEqual({ count: 1 });
   });
 });
 

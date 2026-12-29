@@ -6,7 +6,14 @@ import type { DealEvent, DealRow, DealValues } from "../domain/deal.ts";
 import { namesOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
 import { fieldsOf } from "./sales-field-records.ts";
-import { customerNames, historyOf, releaseOwned, salesLinks, trashedOf } from "./sales-records.ts";
+import {
+  customerNames,
+  historyOf,
+  lastContactAmong,
+  releaseOwned,
+  salesLinks,
+  trashedOf,
+} from "./sales-records.ts";
 
 /** As the database takes it. */
 const toColumns = ({ once, monthly, closesOn, ...values }: Partial<DealValues>) => ({
@@ -36,7 +43,11 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
         ), '[]') FROM "deal_label" dl
         JOIN "label" l ON l."workspace_id" = dl."workspace_id" AND l."id" = dl."label_id"
         WHERE dl."workspace_id" = d."workspace_id" AND dl."deal_id" = d."id"
-      ) AS "labels", ${fieldsOf("deal", "d")} AS "fields"
+      ) AS "labels",
+      ${lastContactAmong(Prisma.sql`
+        SELECT * FROM "sales_activity" WHERE "workspace_id" = d."workspace_id" AND "deal_id" = d."id"
+      `)} AS "lastContact",
+      ${fieldsOf("deal", "d")} AS "fields"
     FROM "deal" d
     JOIN "company" c ON c."workspace_id" = d."workspace_id" AND c."id" = d."company_id"
     JOIN "deal_stage" s ON s."workspace_id" = d."workspace_id" AND s."id" = d."stage_id"
@@ -47,6 +58,16 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
       AND main."id" = d."main_contact_id" AND main."trashed_at" IS NULL
     WHERE d."workspace_id" = ${workspaceId}::uuid AND ${which}
     ORDER BY lower(d."name"), d."id"`;
+  const history = async (which: Prisma.WorkEventWhereInput) => {
+    const events = await historyOf(tx, { workspaceId, ...which }, (event) =>
+      dealEvent.parse(event),
+    );
+    const names = {
+      person: await namesOf(tx, workspaceId, events.flatMap(ownersIn)),
+      customer: await customerNames(tx, workspaceId, events.flatMap(customersOf)),
+    };
+    return events.map((event) => ({ dealId: event.dealId, line: toDealActivity(event, names) }));
+  };
   return {
     ...salesLinks(tx, workspaceId, "deal"),
 
@@ -61,16 +82,10 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
 
     trashed: () => trashedOf(tx, workspaceId, "deal"),
 
-    activity: async (dealId: string) => {
-      const events = await historyOf(tx, { workspaceId, dealId }, (event) =>
-        dealEvent.parse(event),
-      );
-      const names = {
-        person: await namesOf(tx, workspaceId, events.flatMap(ownersIn)),
-        customer: await customerNames(tx, workspaceId, events.flatMap(customersOf)),
-      };
-      return events.map((event) => toDealActivity(event, names));
-    },
+    activity: async (dealId: string) => (await history({ dealId })).map(({ line }) => line),
+
+    /** Of all deals of a company that are not in Trash. */
+    activityFor: (companyId: string) => history({ deal: { companyId, trashedAt: null } }),
 
     /** Returns false when the ID is taken, also by one that is about to be purged. */
     create: async ({ once, monthly, closesOn, ...deal }: { id: string } & DealValues) => {
@@ -93,8 +108,16 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
       });
     },
 
-    record: async ({ id: actorId, runId }: Signer, dealId: string, event: DealEvent) => {
-      await tx.workEvent.createMany({ data: { workspaceId, dealId, actorId, runId, ...event } });
+    /** `position` is its number among the news of the deal. */
+    record: async (
+      { id: actorId, runId }: Signer,
+      dealId: string,
+      event: DealEvent,
+      position: number | null = null,
+    ) => {
+      await tx.workEvent.createMany({
+        data: { workspaceId, dealId, actorId, runId, position, ...event },
+      });
     },
 
     /** Whoever is the main contact stops being it when they no longer take part. */

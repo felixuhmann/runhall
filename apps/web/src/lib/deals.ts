@@ -28,7 +28,7 @@ import {
   describeText,
   fieldGone,
   gone,
-  isAbout,
+  lastChange,
   nameOf,
   ownerLeft,
   views,
@@ -206,7 +206,7 @@ export function describeDealRefusal(
     return gone("deal");
   }
   if (code === "changed_elsewhere") {
-    const line = activity.findLast((each) => isAbout(each, input));
+    const line = lastChange(activity, input);
     return changedBy(line && describeDealActivity(line, currency));
   }
   return (code === "invalid" ? missing[input.property] : undefined) ?? explain(error);

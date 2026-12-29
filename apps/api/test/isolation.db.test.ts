@@ -141,6 +141,14 @@ const mail = {
   agentId: null,
   headers: {},
 };
+const newCall = (companyId: string) => ({
+  kind: "call" as const,
+  id: randomUUID(),
+  about: { kind: "company" as const, id: companyId },
+  body: "They pay in May.",
+  day: "2026-12-18",
+  contactIds: [],
+});
 const inputs = (
   workspaceId: string,
   memberId: string,
@@ -205,6 +213,10 @@ const inputs = (
     ["changeContact", { property: "name", from: "Salaries", to: "Taken" }],
     ["createDeal", newDeal(companyId, stageId)],
     ["changeDeal", { property: "name", from: "Salaries", to: "Taken" }],
+    ["logActivity", newCall(companyId)],
+    ["changeActivity", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
+    ["followSales", { about: { kind: "company", id: companyId }, following: false }],
+    ["readSalesNews", { about: { kind: "company", id: companyId }, through: 1 }],
     ["changeSalesSettings", { change: "currency", from: "EUR", to: "USD" }],
     ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["editComment", { body: "Taken" }],
@@ -337,6 +349,11 @@ async function world() {
   const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
   const deal = newDeal(company.id, stages[0]!.id);
   await owner.ask(endpoints.createDeal, { workspaceId }, deal);
+  const { id: activityId } = await owner.ask(
+    endpoints.logActivity,
+    { workspaceId },
+    newCall(company.id),
+  );
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
   await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
@@ -587,6 +604,7 @@ async function world() {
     contactId: contact.id,
     dealId: deal.id,
     stageId: deal.stageId,
+    activityId,
     commentId,
   };
 }
@@ -732,6 +750,7 @@ const anyParams = {
   contactId: randomUUID(),
   dealId: randomUUID(),
   stageId: randomUUID(),
+  activityId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),
 };

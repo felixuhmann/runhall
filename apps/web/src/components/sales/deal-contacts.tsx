@@ -66,10 +66,10 @@ export function DealContacts({ deal }: { deal: Deal }) {
             <ContactOptions
               companyId={company.id}
               without={contacts.map(({ id }) => id)}
-              onChoose={(id) => {
+              onChoose={(contact) => {
                 setIsPicking(false);
-                if (id !== null) {
-                  set(id, true);
+                if (contact) {
+                  set(contact.id, true);
                 }
               }}
             >

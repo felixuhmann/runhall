@@ -4,12 +4,21 @@ import {
   customerName,
   emailAddress,
   oneLine,
+  projectName,
   salesRef,
   uuid as id,
   workPerson,
 } from "./contracts.ts";
 import { label } from "./issue-contracts.ts";
 import { linkTarget, webUrl, workLink } from "./link-contracts.ts";
+import { workHealth } from "./project-contracts.ts";
+import {
+  dealLine,
+  followed,
+  lastContact,
+  loggedLine,
+  writtenLines,
+} from "./sales-activity-contracts.ts";
 import { changeFieldInput, fieldActivity, fieldValues } from "./sales-field-contracts.ts";
 
 export const relationship = z.enum(["prospect", "customer", "former_customer", "partner", "other"]);
@@ -118,6 +127,8 @@ export const companySummary = customerName.extend({
   mainContact: customerName.nullable(),
   contactCount: z.int(),
   dealCount: z.int(),
+  /** Also of its deals, without those in Trash. */
+  lastContact: lastContact.nullable(),
   fields: fieldValues,
 });
 export type CompanySummary = z.infer<typeof companySummary>;
@@ -131,6 +142,7 @@ export const contactSummary = customerName.extend({
   link: z.string().nullable(),
   owner: workPerson.nullable(),
   doNotContact: z.boolean(),
+  lastContact: lastContact.nullable(),
   fields: fieldValues,
 });
 export type ContactSummary = z.infer<typeof contactSummary>;
@@ -170,17 +182,39 @@ export const contactActivity = z.discriminatedUnion("kind", [
 ]);
 export type ContactActivity = z.infer<typeof contactActivity>;
 
+/** What happened to a company and its deals, what was written about them, and how its projects go. */
+export const companyLine = z.discriminatedUnion("kind", [
+  ...companyActivity.options,
+  ...writtenLines,
+  line.extend({ kind: z.literal("deal"), deal: customerName, line: dealLine }),
+  line.extend({
+    kind: z.literal("update"),
+    project: projectName,
+    health: workHealth,
+    body: z.string(),
+  }),
+]);
+export type CompanyLine = z.infer<typeof companyLine>;
+/** What happened to a contact, and the calls, meetings and emails in which they took part. */
+export const contactLine = z.discriminatedUnion("kind", [
+  ...contactActivity.options,
+  loggedLine.extend({ about: salesRef }),
+]);
+export type ContactLine = z.infer<typeof contactLine>;
+
 export const company = companySummary.extend({
   /** By name. */
   contacts: z.array(contactSummary),
   /** Without pages that the caller cannot open. */
   links: z.array(workLink),
-  activity: z.array(companyActivity),
+  /** The oldest first. A call, meeting or email stands at its day. */
+  activity: z.array(companyLine),
+  ...followed,
 });
 export type Company = z.infer<typeof company>;
 export const contact = contactSummary.extend({
   isMain: z.boolean(),
-  activity: z.array(contactActivity),
+  activity: z.array(contactLine),
 });
 export type Contact = z.infer<typeof contact>;
 

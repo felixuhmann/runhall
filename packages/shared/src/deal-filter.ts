@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
 import { fits, isOwned, ownerFilter } from "./customer-filter.ts";
-import { dealSource } from "./deal-contracts.ts";
 import type { DealStage, DealSummary } from "./deal-contracts.ts";
 import type { Looker } from "./issue-filter.ts";
+import { dealSource } from "./sales-activity-contracts.ts";
 import type { SalesField } from "./sales-field-contracts.ts";
 import { byField, fieldFilter, fieldTexts, fieldsMatch } from "./sales-field-filter.ts";
 import { hasWords } from "./text.ts";

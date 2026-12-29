@@ -423,7 +423,7 @@ export function ContactOptions({
   companyId: string | null;
   without?: Array<string>;
   chosen?: string | null;
-  onChoose: (contactId: string | null) => void;
+  onChoose: (contact: ContactSummary | null) => void;
   none?: string;
   children?: ReactNode;
 }) {
@@ -436,22 +436,25 @@ export function ContactOptions({
       !without.includes(id) && `${name} ${company?.name ?? ""}`.toLowerCase().includes(wanted),
   );
   const isInside = ({ company }: ContactSummary) => companyId !== null && company?.id === companyId;
-  const item = ({ id, name, company }: ContactSummary) => (
-    <CommandItem
-      key={id}
-      value={id}
-      data-checked={id === chosen}
-      onSelect={() => {
-        onChoose(id);
-      }}
-    >
-      <CircleUserRound aria-hidden />
-      <span className="truncate">{name}</span>
-      {company && company.id !== companyId ? (
-        <span className="truncate text-muted-foreground">{company.name}</span>
-      ) : null}
-    </CommandItem>
-  );
+  const item = (contact: ContactSummary) => {
+    const { id, name, company } = contact;
+    return (
+      <CommandItem
+        key={id}
+        value={id}
+        data-checked={id === chosen}
+        onSelect={() => {
+          onChoose(contact);
+        }}
+      >
+        <CircleUserRound aria-hidden />
+        <span className="truncate">{name}</span>
+        {company && company.id !== companyId ? (
+          <span className="truncate text-muted-foreground">{company.name}</span>
+        ) : null}
+      </CommandItem>
+    );
+  };
   return (
     <Command shouldFilter={false} label="Contacts">
       <CommandInput value={text} onValueChange={setText} placeholder="Find a contact…" />
@@ -518,8 +521,9 @@ export function ContactPicker({
           companyId={companyId}
           chosen={seen}
           none={none}
-          onChoose={(id) => {
+          onChoose={(contact) => {
             setIsOpen(false);
+            const id = contact?.id ?? null;
             if (id !== seen) {
               onChange(id, seen);
             }

@@ -10,6 +10,7 @@ import {
   companyOfEmail,
   countCustomers,
   customersIn,
+  describeLastContact,
   describeCompanyActivity,
   describeCompanyRefusal,
   describeContactActivity,
@@ -38,6 +39,7 @@ const company = (name: string, owner: typeof ana | null) => ({
   mainContact: null,
   contactCount: 0,
   dealCount: 0,
+  lastContact: null,
   fields: {},
 });
 const contact = (name: string, owner: typeof ana | null) => ({
@@ -50,6 +52,7 @@ const contact = (name: string, owner: typeof ana | null) => ({
   link: null,
   owner,
   doNotContact: false,
+  lastContact: null,
   fields: {},
 });
 const portal = {
@@ -65,6 +68,7 @@ const portal = {
   sentBy: null,
   mainContact: null,
   labels: [],
+  lastContact: null,
   fields: {},
 };
 const companies = [company("Northstar", ana), company("Harbor", sam), company("Pier", null)];
@@ -227,4 +231,12 @@ describe("a change of a customer that was refused", () => {
       `This company is no longer there. ${NOT_SAVED}`,
     );
   });
+});
+
+const last = (day: string) => describeLastContact({ kind: "email", day }, "2027-01-01");
+it("says the last contact in words, by the day it is", () => {
+  expect(last("2027-01-01")).toBe("Email, today");
+  expect(last("2026-12-31")).toBe("Email, yesterday");
+  expect(last("2026-12-18")).toMatch(/^Email, .*18/u);
+  expect(describeLastContact(null, "2027-01-01")).toBe("None yet");
 });

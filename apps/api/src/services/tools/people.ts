@@ -1,6 +1,7 @@
+import { mentionedIn } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
-import { noneCalled, peopleCalled } from "../../domain/names.ts";
+import { namingIn, noneCalled, peopleCalled } from "../../domain/names.ts";
 import { asks } from "./tool.ts";
 import type { Call } from "./tool.ts";
 
@@ -21,6 +22,26 @@ export async function memberCalled(call: Call, name: string) {
     );
   }
   return another ? `Several members are called “${name}”. Only a person can choose one.` : member;
+}
+
+/** A text with `@Ana` for a member as it is saved, and whom it names. Or why it cannot be. */
+export async function textNaming(call: Call, text: string) {
+  const members = await membersOf(call);
+  const { body, unclear } = namingIn(text, members);
+  if (unclear.length > 0) {
+    return `Several members are called “${unclear[0]}”. Write the full name, or leave out the @.`;
+  }
+  const nameOf = (id: string) => members.find(({ userId }) => userId === id)?.name;
+  const named = mentionedIn(body).map(({ id }) => ({ id, name: nameOf(id) }));
+  // The ID of nobody, or of an agent. Only a person asks another agent.
+  return named.every(({ name }) => name !== undefined)
+    ? {
+        body,
+        ids: named.map(({ id }) => id),
+        names: named.flatMap(({ name }) => name ?? []),
+        nameOf,
+      }
+    : "Name people with @ and their name, not with an ID.";
 }
 
 /** Someone who can open the thread, by the name the model knows them by. */

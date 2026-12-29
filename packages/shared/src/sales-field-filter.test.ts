@@ -33,6 +33,7 @@ const halden: CompanySummary = {
   mainContact: null,
   contactCount: 0,
   dealCount: 0,
+  lastContact: null,
   fields: small,
 };
 const matching = (filter: FieldFilter) =>

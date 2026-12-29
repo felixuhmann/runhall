@@ -3,9 +3,11 @@ import {
   NO_OWNER,
   customerKind,
   customerName,
+  customerOrder,
   issueName,
   issuePriority,
   issueStatus,
+  lastContact,
   priorityName,
   projectStatusName,
   relationship,
@@ -21,6 +23,7 @@ import { aDeal, dealLine } from "./deal-tools.ts";
 import { filtersInWords, givenFilters, ownFields, ownValues, valuesLine } from "./field-tools.ts";
 import { said } from "./names.ts";
 import { aProject } from "./project-tools.ts";
+import { activityInWords, olderActivity, toldActivity } from "./sales-activity-tools.ts";
 
 const aCompany = customerName.extend({
   kind: z.literal("company"),
@@ -34,6 +37,7 @@ const aCompany = customerName.extend({
   /** How many work there. */
   contactCount: z.int(),
   dealCount: z.int(),
+  lastContact: lastContact.nullable(),
   fields: ownValues,
 });
 const aContact = customerName.extend({
@@ -46,6 +50,7 @@ const aContact = customerName.extend({
   link: z.string().nullable(),
   owner: z.string().nullable(),
   doNotContact: z.boolean(),
+  lastContact: lastContact.nullable(),
   fields: ownValues,
 });
 const anIssue = issueName.extend({
@@ -62,6 +67,7 @@ export const findCustomersTool = {
     relationship: z.array(relationship).optional(),
     label: z.array(z.string()).optional(),
     doNotContact: z.boolean().optional(),
+    order: customerOrder.optional(),
     fields: givenFilters.optional(),
     orderField: z.string().optional(),
   }),
@@ -75,7 +81,7 @@ export const findCustomersTool = {
 };
 export type FoundCustomer = z.infer<typeof findCustomersTool.output>["customers"][number];
 export const readCustomerTool = {
-  input: z.object({ kind: customerKind, id: z.string() }),
+  input: z.object({ kind: customerKind, id: z.string(), olderActivity }),
   output: z.discriminatedUnion("kind", [
     aCompany.extend({
       ownFields,
@@ -91,11 +97,12 @@ export const readCustomerTool = {
           z.object({ id: z.string(), title: z.string(), url: z.string() }),
         ]),
       ),
+      ...toldActivity,
     }),
-    aContact.extend({ ownFields, isMain: z.boolean() }),
+    aContact.extend({ ownFields, isMain: z.boolean(), ...toldActivity }),
   ]),
 };
-/** What a tool that saves a company, a contact or a deal gives back. */
+/** What a tool that saves a company, a contact, a deal or its activity gives back. */
 export const changedCustomer = z.object({ text: z.string(), customer: salesRef });
 export type ChangedCustomer = z.infer<typeof changedCustomer>;
 export const madeLabel = z.object({ text: z.string(), label: z.object({ id: z.string() }) });
@@ -103,7 +110,10 @@ export const savedSettings = z.object({ text: z.string() });
 export const movedItem = z.object({ text: z.string(), item: trashItem });
 export type MovedItem = z.infer<typeof movedItem>;
 
-type Filter = Omit<z.infer<typeof findCustomersTool.input>, "kind" | "words" | "orderField">;
+type Filter = Omit<
+  z.infer<typeof findCustomersTool.input>,
+  "kind" | "words" | "order" | "orderField"
+>;
 const inWords = ({
   owner = [],
   relationship: values = [],
@@ -150,16 +160,14 @@ const didToCustomer = {
   change_customer: "changed",
   create_deal: "created",
   change_deal: "changed",
+  log_activity: "logged",
 } as const;
 const didWithTrash = { move_to_trash: "trashed", restore: "restored" } as const;
 
+const savesCustomer = (tool: string): tool is keyof typeof didToCustomer => tool in didToCustomer;
+
 export function customerChange(tool: string, output: unknown): Change | null {
-  if (
-    tool === "create_customer" ||
-    tool === "change_customer" ||
-    tool === "create_deal" ||
-    tool === "change_deal"
-  ) {
+  if (savesCustomer(tool)) {
     const saved = changedCustomer.safeParse(output).data;
     return {
       kind: "customer",
@@ -192,8 +200,9 @@ export function customerChange(tool: string, output: unknown): Change | null {
 
 export function customersInWords(
   output: unknown,
-  { escaped, oneLine }: Record<"escaped" | "oneLine", (text: string) => string>,
+  how: Record<"escaped" | "oneLine", (text: string) => string>,
 ): string | null {
+  const { escaped, oneLine } = how;
   const line = (it: FoundCustomer) =>
     [
       `- **${escaped(oneLine(it.name))}**`,
@@ -243,6 +252,7 @@ export function customersInWords(
       .flatMap((detail) => (detail ? [escaped(detail)] : []))
       .join(" · "),
     parts.join("\n"),
+    activityInWords(customer.activity, how),
   ]
     .filter((part) => part !== "")
     .join("\n\n");

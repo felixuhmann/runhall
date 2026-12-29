@@ -52,10 +52,11 @@ import {
   noneCalled,
 } from "../../domain/names.ts";
 import { partOf } from "../../domain/part.ts";
+import { newestOf, toldOf } from "../../domain/sales-activity-tools.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
-import { addDeal, planDealChange, saveDealChange } from "../deals.ts";
+import { activityOfDeal, addDeal, planDealChange, saveDealChange } from "../deals.ts";
 import type { DealPlan } from "../deals.ts";
 import { enterAs } from "../gate.ts";
 import { isProblem } from "../problem.ts";
@@ -89,6 +90,7 @@ export const dealForModel = (deal: DealSummary, currency: Currency, own: Array<S
   sentBy: deal.sentBy,
   mainContact: deal.mainContact,
   labels: deal.labels.map(({ name }) => name),
+  lastContact: deal.lastContact,
   fields: describeValues(deal.fields, own),
 });
 
@@ -175,13 +177,16 @@ function findDeals(
 }
 
 /** The deal with this ID, or why there is none. */
-async function dealWith({ deals }: WorkspaceRecords, given: string): Promise<DealRow | string> {
+export async function dealWith(
+  { deals }: WorkspaceRecords,
+  given: string,
+): Promise<DealRow | string> {
   const { data: id } = uuid.safeParse(given.trim());
   const row = id && (await deals.find(id));
   return row && !row.trashedAt ? row : noCustomerCalled(given, "deal");
 }
 /** Why one of these is no company or contact that a deal can name. */
-async function customerMissing(
+export async function customerMissing(
   { companies, contacts }: WorkspaceRecords,
   wanted: { company?: string | undefined; contacts: Array<string> },
 ): Promise<string | null> {
@@ -210,8 +215,8 @@ const line = (name: string, from: string | null, to: string | null): Field => ({
   name,
   value: `${from ?? NONE} → ${to ?? NONE}`,
 });
-/** What happened to a deal, as a card and its history say it. */
-function inWords(change: DealChange, currency: Currency): Field {
+/** What happened to a deal, as a card and its activity say it. */
+export function inWords(change: DealChange, currency: Currency): Field {
   const NAMES = {
     name: "Name",
     stage: "Stage",
@@ -273,6 +278,8 @@ function inWords(change: DealChange, currency: Currency): Field {
       return { name: "Deal", value: "restored" };
   }
 }
+
+export const inOneLine = ({ name, value }: Field) => `${name} ${value}`;
 
 const text = z.string().nullable();
 const amount = z.number().nullable();
@@ -598,7 +605,6 @@ async function planChange(
   };
 }
 
-const HISTORY = 30;
 /** Everyone in a workspace can see and change its deals, and so can every agent. */
 export const dealTools = {
   find_deals: reads({
@@ -614,12 +620,12 @@ export const dealTools = {
   read_deal: reads({
     setting: {
       title: "Read deals",
-      about: "Opens a deal with its description, contacts, pages, links and history.",
+      about: "Opens a deal with its description, contacts, pages, links and activity.",
     },
     description:
-      "Returns a deal: its customer, stage, owner, what it is worth once and each month, the day it should close, source, who sent it, labels, own fields, its description as text, the contacts who take part, pages and links, and what happened to it, the newest first. id comes from find_deals or read_customer. A long description comes in parts. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
+      "Returns a deal: its customer, stage, owner, what it is worth once and each month, the day it should close, source, who sent it, labels, own fields, its description as text, the contacts who take part, pages and links, and its activity, the newest first: what happened to it, and the comments, calls, meetings and emails that people and agents wrote down, with their id. lastContact is the newest call, meeting or email. id comes from find_deals or read_customer. A long description and much activity come in parts. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
     input: readDealTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { id: given, from }) =>
+    run: ({ runtime, reader, job: { workspaceId } }, { id: given, from, olderActivity }) =>
       enterAs(
         runtime.database,
         workspaceId,
@@ -631,7 +637,9 @@ export const dealTools = {
           }
           const currency = currencies.parse(workspace.currency);
           const own = (await records.fields.all()).filter(({ kind }) => kind === "deal");
-          const activity = (await records.deals.activity(row.id)).slice(-HISTORY).toReversed();
+          const activity = (await activityOfDeal(records, row.id)).flatMap((it) =>
+            toldOf(it, (change) => inOneLine(inWords(change, currency))),
+          );
           return {
             ...dealForModel(row, currency, own),
             ownFields: describeFields(own),
@@ -649,10 +657,7 @@ export const dealTools = {
             links: (await records.deals.links(row.id)).map(({ id, title, ...to }) =>
               to.kind === "page" ? { id, title, pageId: to.pageId } : { id, title, url: to.url },
             ),
-            activity: activity.map(({ at, by, thread: _, ...change }) => {
-              const { name, value } = inWords(change, currency);
-              return { at, by: by.name, what: `${name} ${value}` };
-            }),
+            ...newestOf(activity, workspace.timeZone, olderActivity),
           };
         },
       ),

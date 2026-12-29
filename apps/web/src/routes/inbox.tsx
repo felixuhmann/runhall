@@ -1,10 +1,12 @@
 import { SEAT_LIMIT, can, endpoints, issueKey } from "@company/shared";
 import type {
+  ActivityTarget,
   Inbox as Entries,
   InboxItem,
   InboxRequest,
   IssueNewsItem,
   OrganizeInput,
+  SalesNewsItem,
 } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
@@ -27,6 +30,7 @@ import { EmptyState, ErrorText } from "@/components/feedback";
 import { AuthorFace } from "@/components/author";
 import { Markdown } from "@/components/markdown";
 import { AgentFace } from "@/components/names";
+import { customerIcon } from "@/components/sales/icons";
 import { Screen } from "@/components/screen";
 import { ThreadDialog } from "@/components/thread-forms";
 import { SnoozeItems } from "@/components/thread-menu";
@@ -39,9 +43,10 @@ import {
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
+import { customerPath } from "@/lib/customers";
 import {
   describeDecision,
-  describeIssueItem,
+  describeNewsItem,
   describeItem,
   inboxPath,
   issueNewsPath,
@@ -49,10 +54,12 @@ import {
   nextPath,
   pathsOf,
   requestPath,
+  salesNewsPath,
 } from "@/lib/inbox";
 import { issuePath } from "@/lib/issues";
 import { explain, formatAgo } from "@/lib/messages";
-import { inboxQuery, inboxRequestQuery, markIssueSeen, threadQuery } from "@/lib/queries";
+import { inboxQuery, inboxRequestQuery, markNewsSeen, threadQuery } from "@/lib/queries";
+import type { NewsTarget } from "@/lib/queries";
 import { deviceAwaited, placeOf } from "@/lib/requests";
 import { useOrganize } from "@/lib/threads";
 import { LoadedScreen } from "@/routes/shell";
@@ -105,7 +112,7 @@ function Request({ requestId }: { requestId: string }) {
   );
 }
 
-const nothing: Entries = { waiting: [], news: [], issues: [] };
+const nothing: Entries = { waiting: [], news: [], issues: [], sales: [] };
 
 /** Leads from the entry at `path` to the one after it, also when a teammate was faster with either. */
 function useNext(path: string) {
@@ -297,47 +304,111 @@ export function IssueNewsScreen() {
 
 function NewsOfIssue({ inbox, number }: { inbox: Entries; number: number }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
-  const { next, goOn } = useNext(issueNewsPath(workspace.id, number));
   const findIn = ({ issues }: Entries) => issues.find(({ issue }) => issue.number === number);
-  const read = useMutation({
-    mutationFn: ({ issue, through }: { issue: { id: string; number: number }; through: number }) =>
-      markIssueSeen(client, workspace.id, issue, through),
-  });
   const news = findIn(inbox);
-  const key = issueKey(workspace.issuePrefix, number);
+  return (
+    <NewsOf
+      path={issueNewsPath(workspace.id, number)}
+      title={news && `${issueKey(workspace.issuePrefix, number)} ${news.issue.title}`}
+      items={news?.items}
+      target={news && { kind: "issue", id: news.issue.id, number }}
+      isIn={(entries) => findIn(entries) !== undefined}
+      gone="You have read it, or the issue is in Trash."
+    >
+      <LinkButton icon={CircleDot} to={issuePath(workspace.id, number)}>
+        Open issue
+      </LinkButton>
+    </NewsOf>
+  );
+}
+
+/** Mounts again for each company and deal, so that its title gets the focus. */
+export function SalesNewsScreen({ kind }: { kind: ActivityTarget["kind"] }) {
+  const { id = "" } = useParams();
+  const { workspace } = useShell();
+  const query = useQuery(inboxQuery(workspace.id));
+  return (
+    <LoadedScreen query={query} workspace={workspace}>
+      {(inbox) => <NewsOfSales key={id} inbox={inbox} target={{ kind, id }} />}
+    </LoadedScreen>
+  );
+}
+
+function NewsOfSales({ inbox, target }: { inbox: Entries; target: ActivityTarget }) {
+  const { workspace } = useShell();
+  const findIn = ({ sales }: Entries) => sales.find(({ about }) => about.id === target.id);
+  const news = findIn(inbox);
+  return (
+    <NewsOf
+      path={salesNewsPath(workspace.id, target)}
+      title={news?.about.name}
+      items={news?.items}
+      target={target}
+      isIn={(entries) => findIn(entries) !== undefined}
+      gone={`You have read it, or the ${target.kind} is in Trash.`}
+    >
+      <LinkButton icon={customerIcon[target.kind]} to={customerPath(workspace.id, target)}>
+        Open {target.kind}
+      </LinkButton>
+    </NewsOf>
+  );
+}
+
+/** What others did about one thing, with the way there. `items` are absent once they are read. */
+function NewsOf({
+  path,
+  title,
+  items,
+  target,
+  isIn,
+  gone,
+  children,
+}: {
+  path: string;
+  title: string | undefined;
+  items: Array<IssueNewsItem | SalesNewsItem> | undefined;
+  target: NewsTarget | undefined;
+  /** Whether an inbox still has news of it. */
+  isIn: (inbox: Entries) => boolean;
+  gone: string;
+  children: ReactNode;
+}) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const { next, goOn } = useNext(path);
+  const read = useMutation({
+    mutationFn: ({ seen, through }: { seen: NewsTarget; through: number }) =>
+      markNewsSeen(client, workspace.id, seen, through),
+  });
   return (
     <Screen
-      title={news ? `${key} ${news.issue.title}` : "News"}
+      title={title ?? "News"}
       workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={<NextEntry next={next} />}
     >
-      {news ? (
+      {items && target ? (
         <>
           <ul aria-label="What happened" className="grid gap-4">
-            {news.items.map((item) => (
-              <IssueItem key={item.position} item={item} />
+            {items.map((item) => (
+              <WorkItem key={item.position} item={item} />
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <LinkButton icon={CircleDot} to={issuePath(workspace.id, number)}>
-              Open issue
-            </LinkButton>
+            {children}
             <PendingButton
               icon={Check}
               variant="outline"
               pending={read.isPending}
               onClick={() => {
-                const through = Math.max(...news.items.map(({ position }) => position));
+                const through = Math.max(...items.map(({ position }) => position));
                 read.mutate(
-                  { issue: news.issue, through },
+                  { seen: target, through },
                   {
                     onSuccess: () => {
                       // Something can have happened since.
-                      if (
-                        !findIn(client.getQueryData(inboxQuery(workspace.id).queryKey) ?? nothing)
-                      ) {
+                      const inbox = client.getQueryData(inboxQuery(workspace.id).queryKey);
+                      if (!isIn(inbox ?? nothing)) {
                         goOn();
                       }
                     },
@@ -350,25 +421,21 @@ function NewsOfIssue({ inbox, number }: { inbox: Entries; number: number }) {
           </div>
         </>
       ) : (
-        <EmptyState
-          icon={Inbox}
-          title="Nothing new here"
-          body="You have read it, or the issue is in Trash."
-        />
+        <EmptyState icon={Inbox} title="Nothing new here" body={gone} />
       )}
       {read.error ? <ErrorText>{explain(read.error)}</ErrorText> : null}
     </Screen>
   );
 }
 
-function IssueItem({ item }: { item: IssueNewsItem }) {
+function WorkItem({ item }: { item: IssueNewsItem | SalesNewsItem }) {
   const { workspace } = useShell();
   return (
     <li className="flex items-start gap-3 rounded-xl border p-4 text-sm leading-relaxed">
       <AuthorFace by={item.by} />
       <div className="min-w-0 flex-1 wrap-anywhere">
         <p>
-          <span className="font-medium">{describeIssueItem(item)}</span>{" "}
+          <span className="font-medium">{describeNewsItem(item)}</span>{" "}
           <span className="text-xs text-muted-foreground">· {formatAgo(item.at)}</span>
         </p>
         {item.kind === "comment" ? (

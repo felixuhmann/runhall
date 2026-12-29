@@ -25,18 +25,27 @@ export const historyOf = async <Event>(
       select: {
         kind: true,
         detail: true,
+        dealId: true,
         createdAt: true,
         actor: { select: actorFields },
         run: { select: runFields },
       },
       orderBy: { createdAt: "asc" },
     })
-  ).map(({ kind, detail, createdAt, actor, run }) => ({
+  ).map(({ kind, detail, dealId, createdAt, actor, run }) => ({
     ...parse({ kind, detail }),
+    dealId,
     by: authorOf(actor),
     at: createdAt.toISOString(),
     thread: threadOf(run),
   }));
+
+/** The newest of these calls, meetings and emails, for a column. `activity` selects rows of `sales_activity`. */
+export const lastContactAmong = (activity: Prisma.Sql) => Prisma.sql`(
+  SELECT json_build_object('kind', a."kind", 'day', a."day") FROM (${activity}) a
+  WHERE a."day" IS NOT NULL AND a."body" IS NOT NULL
+  ORDER BY a."day" DESC, a."created_at" DESC LIMIT 1
+)`;
 
 /** The names of these companies and contacts, also of those in Trash. */
 export async function customerNames(tx: Transaction, workspaceId: string, ids: Array<string>) {

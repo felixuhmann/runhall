@@ -165,7 +165,7 @@ export const placement = z
   .nullable();
 export type Placement = z.infer<typeof placement>;
 
-const comment = activityLine.extend({
+export const comment = activityLine.extend({
   id,
   authorId: id,
   /** Markdown that names people as `<person:ID>` and agents as `<agent:ID>`. Null once deleted. */

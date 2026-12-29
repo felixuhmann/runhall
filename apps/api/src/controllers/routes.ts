@@ -167,6 +167,13 @@ import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { previewShare, shareThread } from "../services/sharing.ts";
+import {
+  changeActivity,
+  deleteActivity,
+  followSales,
+  logActivity,
+  readSalesNews,
+} from "../services/sales-activity.ts";
 import { listFields } from "../services/sales-fields.ts";
 import { changeSalesSettings } from "../services/sales-settings.ts";
 import { search } from "../services/search.ts";
@@ -651,6 +658,19 @@ export function registerRoutes(
   );
   signedIn(endpoints.changeSalesSettings, (actor, { input, params }) =>
     changeSalesSettings(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.logActivity, (actor, { input, params }) =>
+    logActivity(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.changeActivity, (actor, { input, params }) =>
+    changeActivity(runtime, actor, params, input),
+  );
+  signedIn(endpoints.deleteActivity, (actor, { params }) => deleteActivity(runtime, actor, params));
+  signedIn(endpoints.followSales, (actor, { input, params }) =>
+    followSales(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.readSalesNews, (actor, { input, params }) =>
+    readSalesNews(runtime, actor, params.workspaceId, input),
   );
   signedIn(endpoints.trashedCustomers, (actor, { params }) =>
     listTrashedCustomers(runtime, actor, params.workspaceId),

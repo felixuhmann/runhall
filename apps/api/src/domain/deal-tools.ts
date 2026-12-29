@@ -11,12 +11,14 @@ import {
   dealSource,
   dealSourceName,
   formatValue,
+  lastContact,
   searchInput,
 } from "@company/shared";
 import type { Currency, Lookup } from "@company/shared";
 import { z } from "zod";
 import { filtersInWords, givenFilters, ownFields, ownValues, valuesLine } from "./field-tools.ts";
 import { isNone, said } from "./names.ts";
+import { activityInWords, olderActivity, toldActivity } from "./sales-activity-tools.ts";
 
 /** Amounts are in the currency itself, such as 1800.5, because that is how a model reads them. */
 const amount = z.number().nullable();
@@ -33,6 +35,7 @@ export const aDeal = customerName.extend({
   sentBy: customerName.nullable(),
   mainContact: customerName.nullable(),
   labels: z.array(z.string()),
+  lastContact: lastContact.nullable(),
   fields: ownValues,
 });
 type FoundDeal = z.infer<typeof aDeal>;
@@ -67,6 +70,7 @@ export const readDealTool = {
   input: z.object({
     id: z.string(),
     from: z.int().min(0).max(PAGE_BODY_LENGTH).optional(),
+    olderActivity,
   }),
   output: aDeal.extend({
     ownFields,
@@ -87,8 +91,7 @@ export const readDealTool = {
         z.object({ id: z.string(), title: z.string(), url: z.string() }),
       ]),
     ),
-    /** The newest first. */
-    activity: z.array(z.object({ at: z.string(), by: z.string(), what: z.string() })),
+    ...toldActivity,
   }),
 };
 
@@ -152,7 +155,11 @@ export const dealLine = (deal: FoundDeal, escaped: (text: string) => string) =>
     ),
   ].join(" · ");
 
-export function dealsInWords(output: unknown, escaped: (text: string) => string): string | null {
+export function dealsInWords(
+  output: unknown,
+  how: Record<"escaped" | "oneLine", (text: string) => string>,
+): string | null {
+  const { escaped } = how;
   const { data: found } = findDealsTool.output.safeParse(output);
   if (found) {
     const { deals, total, sum } = found;
@@ -186,9 +193,7 @@ export function dealsInWords(output: unknown, escaped: (text: string) => string)
         "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
       ),
     ].join("\n"),
-    deal.activity
-      .map(({ at, by, what }) => `${at.slice(0, 10)} ${escaped(by)}: ${escaped(what)}`)
-      .join("\n"),
+    activityInWords(deal.activity, how),
   ]
     .filter((part) => part !== "")
     .join("\n\n");
