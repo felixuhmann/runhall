@@ -144,7 +144,7 @@ add_contact() { # person, name, address
 - A call, meeting or email is news only for those it names.
 - Changing a comment starts no agent, so the menu offers none there. What an agent writes starts none either.
 - An address makes no company in an import, as it does when someone adds a contact. Only a column for the company does.
-- A row of a deal needs a company and a stage. A stage that is not there has to be chosen below the columns.
+- A row of a deal needs a company and a stage. A stage that is not there has to be chosen below the columns, and so has the word for won and lost deals, which are left out otherwise.
 - A long picker shows 50 names and says how many more there are. Type to find one.
 - `Delete now` leaves pages and threads that name the contact as they are.
 - The list in `Trash` loads when it opens. Reload it to see what someone else moved.

@@ -170,7 +170,7 @@ function ChooseFile({ kind, onFile }: { kind: SalesKind; onFile: (fileId: string
             ? "Companies are known by their domain, or else by their name."
             : kind === "contact"
               ? "Contacts are known by their email address. Their companies come along."
-              : "Every deal needs a company and a stage. Its company comes along when it is new."}
+              : "Every deal needs a company and a stage. Its company comes along when it is new. Won and lost deals are left out."}
         </p>
       </div>
       <section
