@@ -17,6 +17,8 @@ A person connects their own computer to a workspace with a command, a link and a
 - `autostart` starts the runner at login and again after a crash.
 - `pick` offers the models of a device in an Only me thread, with who pays. A Shared thread does not have them. One that is offline says so and can still be picked.
 - `turn` answers with the same steps, cards and pages as on a model of the workspace. The row of the thread shows the device.
+- `message` reads what someone writes while the agent works, with its next call and in the same turn. What comes during the last answer gets an answer of its own.
+- `pictures` shows the model the screen of the computer of its agent.
 - `last` starts the next Only me thread with this agent on the same model.
 - `free` adds nothing to Spending. **Your usage** shows it under [**Your plans**](spending.md) to the person alone.
 - `claude` says under each device who pays for Claude Code there: a plan, an API key or a cloud account. It also says when Claude Code is missing, too old or not signed in.
@@ -74,6 +76,8 @@ allow() { # person on the page of the link, code
 - **Pick.** Open a public agent as Sam. The model picker has no `desk`. Choose `Only me` and open it again. `desk · Scripted` is there with `Uses your plan`. Pick `steps-4`.
 - **Turn.** Ask something. `app see sam "Done after 4 steps"` finds the answer, and the row of the thread has a laptop beside the icon of the model. Open the agent again and choose `Only me`. The box says `steps-4 · desk · Scripted`.
 - **Same work.** With the rule of `write_page` on `Ask`, pick `follows` and send `Calls: [[{"name":"search_pages","input":{"query":"costs"}}],[{"name":"write_page","input":{"title":"Report","body":"Costs fell.","readers":"everyone"}}]]`. A card opens. After `Allow`, the page exists once.
+- **Message while it works.** Pick `slow-researcher`, ask something and send `Hurry` before the answer. The model has it in its next request, and the thread has one run. With Codex, a message during a command is read when the command ends.
+- **Picture.** Give the agent a computer as in [Computers](computers.md), pick `follows` and send `Calls: [[{"name":"screen_look","input":{"area":null}}]]`. The picture is in the work above the answer.
 - **Free.** **Spending** has nothing of these threads. The same question on a model of the workspace adds its cost.
 - **Lost.** Disconnect `desk` during `slow-researcher`. The thread pauses and asks for another model. Pick one of the workspace and choose `Continue`.
 - **Waits.** Ask on `desk` with the model `slow-researcher` and run `app runner desk --sleep` while it works. After a minute `app see sam "Waiting for desk"` finds the notice, and the row says **Waiting**. A message now is added without an answer. Run `app runner desk --wake`. The thread goes on by itself and answers once. Ask another question while it sleeps. That one waits at once.

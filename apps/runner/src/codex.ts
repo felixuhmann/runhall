@@ -341,6 +341,8 @@ export function codex(host: Host, device: string): Harness {
     /** What no step says yet. */
     let tokens = { input: 0, output: 0 };
     const inputs = givenInputs();
+    /** What someone wrote. It goes in with the result of a call, or else begins the next turn. */
+    let held: Array<Input> = [];
     /** The last new message that the model had read, as far as its words or its tokens show. */
     let through = 0;
     const count = counting();
@@ -471,6 +473,7 @@ export function codex(host: Host, device: string): Harness {
       send(call, callId, tool, maskedInput(input));
       const found = outputText(await io.result(callId));
       await checkSignIn();
+      await giveHeld();
       server.reply(idOf(heard), {
         contentItems: [{ type: "inputText", text: found }],
         success: true,
@@ -518,6 +521,7 @@ export function codex(host: Host, device: string): Harness {
         await server.request("thread/backgroundTerminals/clean", { threadId });
       }
       const last = end === "late" ? await call.end.promise : end;
+      await giveHeld();
       io.did({ callId, ...outcomeOf(last && ownItem(last)) });
     }
 
@@ -561,6 +565,7 @@ export function codex(host: Host, device: string): Harness {
           input: [{ type: "text", text: note }],
         })
         .catch(() => undefined);
+      await giveHeld();
       return false;
     }
 
@@ -571,6 +576,26 @@ export function codex(host: Host, device: string): Harness {
     async function checkSignIn() {
       if ((await accountIn(device)) !== account) {
         stop(refused("signed_out"));
+      }
+    }
+
+    /**
+     * For new words Codex breaks off an answer under way, and lets its model go on while a command still
+     * runs, which ends with the answer. So they wait for the end of a call, as those of Claude Code do.
+     */
+    async function take(input: Input) {
+      if ("picture" in input) {
+        await steer(input);
+      } else {
+        held.push(input);
+      }
+    }
+
+    async function giveHeld() {
+      const now = writing ? [] : held;
+      held = held.slice(now.length);
+      for (const input of now) {
+        await steer(input);
       }
     }
 
@@ -819,7 +844,7 @@ export function codex(host: Host, device: string): Harness {
         ],
       });
       turnId = turnStarted.parse(turn).turn.id;
-      io.onInput(steer);
+      io.onInput(take);
       return over.promise;
     }
   }

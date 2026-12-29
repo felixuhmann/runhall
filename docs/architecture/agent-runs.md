@@ -115,19 +115,19 @@ The first answer wins under the thread lock, even if Stop came meanwhile. A dire
 
 In an Only me thread, a [turn on a device](README.md#turns-on-a-device) can take the place of the model requests. The worker still saves every step and runs every call.
 
-| What happens                                        | What is kept                                                                                  |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| The connection breaks                               | The turn goes on. What was not confirmed is sent again                                        |
-| The API with the connection crashes                 | The same, over another API                                                                    |
-| The runner crashes or starts again                  | Its turn is lost. The worker reads what came before and begins another from the saved steps   |
-| The worker crashes                                  | Its turn is over. The next worker begins another, and a call with a result does not run again |
-| The worker crashes before the device hears a result | The result is saved, so the next turn has it from the start                                   |
-| The device is away for a minute                     | The run waits [without a worker](README.md#when-the-device-is-away) until the device reports  |
-| The plan refuses, and then the worker crashes       | The next worker reads the refusal and pauses. It asks for nothing more, also not for a task   |
-| The worker dies while it has the run locked         | What the device said waits, and is confirmed once the lock is gone                            |
-| Stop, or another worker takes the run               | The runner stops the coding tool. A step that comes later is refused                          |
-| A person writes during a turn                       | The next request begins another turn with the message                                         |
-| The worker crashes while an agent looks back        | The next worker begins it again, unless it had saved its lesson or something new came         |
+| What happens                                        | What is kept                                                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The connection breaks                               | The turn goes on. What was not confirmed is sent again                                          |
+| The API with the connection crashes                 | The same, over another API                                                                      |
+| The runner crashes or starts again                  | Its turn is lost. The worker reads what came before and begins another from the saved steps     |
+| The worker crashes                                  | Its turn is over. The next worker begins another, and a call with a result does not run again   |
+| The worker crashes before the device hears a result | The result is saved, so the next turn has it from the start                                     |
+| The device is away for a minute                     | The run waits [without a worker](README.md#when-the-device-is-away) until the device reports    |
+| The plan refuses, and then the worker crashes       | The next worker reads the refusal and pauses. It asks for nothing more, also not for a task     |
+| The worker dies while it has the run locked         | What the device said waits, and is confirmed once the lock is gone                              |
+| Stop, or another worker takes the run               | The runner stops the coding tool. A step that comes later is refused                            |
+| A person writes during a turn                       | The turn reads it with the result of its next call. If none comes, the next turn begins with it |
+| The worker crashes while an agent looks back        | The next worker begins it again, unless it had saved its lesson or something new came           |
 
 ## One run, with a crash in the middle
 

@@ -1,3 +1,5 @@
+import { access } from "node:fs/promises";
+import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { claudeDesk, costOf, forever, harnesses, onPlan } from "../test/desk.ts";
@@ -55,7 +57,54 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     );
   });
 
-  it("answers again when someone writes during its answer, and keeps what it had said", async () => {
+  it("reads what someone writes while a command runs or waits to be allowed", async () => {
+    for (const during of ["ask", "run"]) {
+      const script = [{ acts: [{ run: "touch began; sleep 2; echo end", writes: ["."] }] }];
+      const { turn, api, folder } = await desk(() => script.shift() ?? { text: "Blue it is." }, {
+        verdict: async () => {
+          await (during === "ask" && one.give(words(12, "Use blue")));
+          return "allow" as const;
+        },
+      });
+      const one = turn();
+      if (during === "run") {
+        await vi.waitFor(() => access(resolve(folder, "began")), 20_000);
+        await one.give(words(12, "Use blue"));
+      }
+      expect(await one.outcome).toBeNull();
+      expect(readBy(one.said)).toEqual([
+        ["", 0],
+        ["Blue it is.", 12],
+      ]);
+      expect(one.said).toContainEqual(expect.objectContaining({ kind: "did", status: "done" }));
+      expect(timesIn(api.asked, "Use blue").at(-1)).toEqual([1]);
+    }
+  });
+
+  it("finishes its answer when someone writes during it, and reads that with its next call", async () => {
+    const written = Promise.withResolvers<void>();
+    const { turn, api } = await desk(
+      [
+        { text: ["Red ", "it ", "is."], acts: [{ search: "a" }], until: written.promise },
+        { text: "Blue it is." },
+      ],
+      { found: () => Promise.resolve({ type: "text", value: "Found" }) },
+    );
+    const { said, outcome, give } = turn();
+    await vi.waitFor(() => expect(said.at(-1)).toEqual({ kind: "draft", text: "Red it " }), 20_000);
+    await give(words(12, "Use blue"));
+    await sleep(300);
+    written.resolve();
+    expect(await outcome).toBeNull();
+    expect(readBy(said).filter(([text]) => text)).toEqual([
+      ["Red it is.", 0],
+      ["Blue it is.", 12],
+    ]);
+    expect(timesIn(api.asked, "Use blue")[0]).toEqual([0]);
+    expect(timesIn(api.asked, "Use blue").at(-1)).toEqual([1]);
+  });
+
+  it("finishes its last answer when someone writes during it, and loses nothing", async () => {
     const written = Promise.withResolvers<void>();
     let asked = 0;
     const { turn, api } = await desk(() => {
@@ -70,14 +119,11 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     await sleep(300);
     written.resolve();
     expect(await outcome).toBeNull();
-    expect(readBy(said)).toEqual([
-      // Codex does not let its model finish.
-      [name === "claude" ? "Red it is." : "Red it ", 0],
-      ["Blue it is.", 12],
-    ]);
-    expect(steps().map(({ isLast }) => isLast)).toEqual([false, true]);
-    expect(steps().at(-1)?.session).not.toBeNull();
-    expect(timesIn(api.asked, "Use blue")).toEqual([[0], [1]]);
+    // Claude Code goes on with it by itself. Codex ends, and the next turn begins with it.
+    const goesOn = name === "claude";
+    expect(readBy(said)).toEqual([["Red it is.", 0], ...(goesOn ? [["Blue it is.", 12]] : [])]);
+    expect(steps().at(-1)).toMatchObject({ isLast: true, session: expect.any(String) });
+    expect(timesIn(api.asked, "Use blue")).toEqual(goesOn ? [[0], [1]] : [[0]]);
   });
 
   it("counts each request that a message leads to once in what the turn used", async () => {
@@ -169,12 +215,9 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
       await give(words(13, "Or green"));
       await sleep(300);
       stop.abort();
-      const before = api.asked.length;
-      // Codex had asked its model about them at once.
-      expect(before === 1).toBe(name === "claude");
       await outcome;
       await sleep(3000);
-      expect(api.asked).toHaveLength(before);
+      expect(api.asked).toHaveLength(1);
     },
   );
 
