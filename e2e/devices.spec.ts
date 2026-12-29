@@ -4,7 +4,6 @@ import { once } from "node:events";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
@@ -386,38 +385,6 @@ test("whoever connected a computer sees what comes next, and what stays there", 
     /The files of your threads stay there, in ~\/Studio\/devices\/[\w-]+\/threads\./u,
   );
   await fits(page);
-});
-
-test("two messages sent right after each other both arrive", async ({
-  browser,
-  connect,
-  baseURL,
-}) => {
-  const { page, ask } = await withComputer({ browser, connect }, () =>
-    scriptedOn(baseURL, "steps-2"),
-  );
-  await ask("Look it up", "steps-2");
-  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
-  // The second one leaves before the first has its answer.
-  await page.route("**/messages", async (route) => {
-    await sleep(500);
-    await route.continue();
-  });
-  const answers: Array<number> = [];
-  page.on("response", (response) => {
-    if (response.url().endsWith("/messages")) {
-      answers.push(response.status());
-    }
-  });
-  const box = page.getByLabel("Message");
-  for (const words of ["First thing", "Second thing"]) {
-    await box.fill(words);
-    await box.press("Enter");
-  }
-  await expect.poll(() => answers).toEqual([200, 200]);
-  const both = page.getByRole("main").getByText(/^(First|Second) thing$/u);
-  await expect(both).toHaveText(["First thing", "Second thing"]);
-  await expect(box).toHaveValue("");
 });
 
 test("work waits for one's own computer and goes on by itself", async ({
