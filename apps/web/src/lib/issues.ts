@@ -430,18 +430,20 @@ export function moveIssue(
   };
 }
 
-/** Where an issue stands among those of a list, and what is beside it. */
-export function placeIn(groups: Array<ArrangedGroup>, number: number) {
-  const shown = flat(groups);
-  const index = shown.findIndex((issue) => issue.number === number);
+/** Where one stands among all of a list, and which are beside it. */
+export function placeAmong<Id>(ids: Array<Id>, id: Id) {
+  const index = ids.indexOf(id);
   return index === -1
     ? null
-    : {
-        position: index + 1,
-        count: shown.length,
-        previous: shown[index - 1]?.number,
-        next: shown[index + 1]?.number,
-      };
+    : { position: index + 1, count: ids.length, previous: ids[index - 1], next: ids[index + 1] };
+}
+
+/** Where an issue stands among those of a list, and what is beside it. */
+export function placeIn(groups: Array<ArrangedGroup>, number: number) {
+  return placeAmong(
+    flat(groups).map((issue) => issue.number),
+    number,
+  );
 }
 
 const DAY = 24 * 60 * 60 * 1000;

@@ -7,6 +7,7 @@ import { endpoints } from "../packages/shared/src/index.ts";
 import type {
   CreateCompanyInput,
   CreateContactInput,
+  CreateDealInput,
   CreateObjectiveInput,
   CreateProjectInput,
   PickedModel,
@@ -375,6 +376,31 @@ export const addContact = (page: Page, workspace: string, more: Partial<CreateCo
       ...more,
     },
   );
+
+/** Adds a deal as an agent would, to the first stage unless `stageId` says otherwise. */
+export async function addDeal(
+  page: Page,
+  workspace: string,
+  more: Pick<CreateDealInput, "companyId"> & Partial<CreateDealInput>,
+) {
+  const target = { workspaceId: workspaceIn(workspace) };
+  const { stages } = await callApi(page, endpoints.deals, target, null);
+  return callApi(page, endpoints.createDeal, target, {
+    id: randomUUID(),
+    name: "Customer portal",
+    description: "",
+    stageId: stages[0]?.id ?? "",
+    ownerId: null,
+    once: null,
+    monthly: null,
+    closesOn: null,
+    source: null,
+    sentById: null,
+    contactIds: [],
+    labelIds: [],
+    ...more,
+  });
+}
 
 /** Opens a menu and chooses from it. */
 export async function choose(page: Page, menu: string, item: string) {

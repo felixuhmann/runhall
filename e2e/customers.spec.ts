@@ -30,7 +30,7 @@ for (const width of [1280, 390]) {
   }) => {
     await mira.setViewportSize({ width, height: 820 });
     await mira.goto(`${workspace}/sales`);
-    await expect(mira.getByText("No companies yet")).toBeVisible();
+    await expect(mira.getByText("No deals yet")).toBeVisible();
     await mira.goto(`${workspace}/sales/contacts`);
     await button(mira, "New contact").first().click();
     await dialog(mira).getByLabel("Name").fill("Ren Ito");
@@ -228,7 +228,7 @@ test("another workspace never learns of a customer", async ({ team: { mira, ana,
   await ana.goto(`/w/${other}/sales/companies/${id}`);
   await expect(heading(ana, "This item is unavailable")).toBeVisible();
   await expect(ana.getByText("Northstar")).toHaveCount(0);
-  await ana.goto(`/w/${other}/sales`);
+  await ana.goto(`/w/${other}/sales/companies`);
   await expect(ana.getByText("No companies yet")).toBeVisible();
 });
 

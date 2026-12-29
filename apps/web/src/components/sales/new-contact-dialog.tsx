@@ -21,11 +21,13 @@ import { explain } from "@/lib/messages";
 import { companiesQuery, useChange } from "@/lib/queries";
 
 interface New {
+  /** Where it is added. Then nobody is led to the new contact. */
   company?: CustomerName;
+  onCreated?: (contactId: string) => void;
   onClose: () => void;
 }
 
-export const NewContactDialog = ({ company, onClose }: New) => (
+export const NewContactDialog = ({ onClose, ...known }: New) => (
   <FormDialog onClose={onClose} className="sm:max-w-xl">
     <DialogHeader>
       <DialogTitle>New contact</DialogTitle>
@@ -33,7 +35,7 @@ export const NewContactDialog = ({ company, onClose }: New) => (
         Someone at a company, or someone on their own. Everyone in the workspace can see them.
       </DialogDescription>
     </DialogHeader>
-    <NewContactForm {...(company ? { company } : null)} onClose={onClose} />
+    <NewContactForm {...known} onClose={onClose} />
   </FormDialog>
 );
 
@@ -53,7 +55,7 @@ const fields = [
   { field: "phone", label: "Phone", hint: "Optional." },
 ] as const;
 
-function NewContactForm({ company, onClose }: New) {
+function NewContactForm({ company, onCreated, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   const { data: companies = [] } = useQuery(companiesQuery(workspace.id));
@@ -123,6 +125,7 @@ function NewContactForm({ company, onClose }: New) {
         if (company) {
           draft.set(false);
           onClose();
+          onCreated?.(made.id);
         } else {
           open(made);
         }

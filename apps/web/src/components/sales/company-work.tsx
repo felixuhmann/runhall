@@ -1,11 +1,9 @@
 import { isOpen, isOpenProject, issueStatus } from "@company/shared";
 import type { Company, ProjectSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Box, Plus } from "lucide-react";
+import { Box } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { LinkButton } from "@/components/buttons";
 import { Loaded } from "@/components/feedback";
 import { AssigneeIcon } from "@/components/issues/icons";
 import { IssueLine } from "@/components/issues/issue-line";
@@ -14,7 +12,7 @@ import { AgentFace } from "@/components/names";
 import { NewProjectDialog } from "@/components/projects/new-project-dialog";
 import { ProjectProgress } from "@/components/projects/project-progress";
 import { Health } from "@/components/projects/updates";
-import { Button } from "@/components/ui/button";
+import { Few, SHOWN } from "@/components/sales/few";
 import { useIssueList } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
@@ -22,59 +20,7 @@ import { formatDay, issuesPath, startIn } from "@/lib/issues";
 import { projectPath } from "@/lib/projects";
 import { projectsQuery } from "@/lib/queries";
 
-const SHOWN = 5;
 const openStatuses = issueStatus.options.filter(isOpen);
-
-/** The first few of something, with ways to add one and to see all. */
-function Few({
-  title,
-  count,
-  add,
-  onAdd,
-  all,
-  nothing,
-  children,
-}: {
-  title: string;
-  count: number;
-  add: string;
-  onAdd: () => void;
-  /** Where all of them stand. */
-  all: string;
-  nothing: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-label={title} className="overflow-hidden rounded-xl border text-sm">
-      <div className="flex h-11 items-center gap-3 pr-2 pl-4">
-        <h2 className="font-semibold">{title}</h2>
-        <span className="text-muted-foreground tabular-nums">{count}</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto"
-          aria-label={add}
-          title={add}
-          onClick={onAdd}
-        >
-          <Plus aria-hidden />
-        </Button>
-      </div>
-      {count > 0 ? (
-        <ul className="divide-y border-t">{children}</ul>
-      ) : (
-        <p className="border-t px-4 py-3 text-muted-foreground">{nothing}</p>
-      )}
-      {count > SHOWN ? (
-        <div className="border-t px-1.5 py-1">
-          <LinkButton icon={ArrowRight} variant="ghost" size="sm" to={all}>
-            Show all {count}
-          </LinkButton>
-        </div>
-      ) : null}
-    </section>
-  );
-}
 
 function ProjectLine({
   project: { id, name, latest, progress, targetOn, lead },

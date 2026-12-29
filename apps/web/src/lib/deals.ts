@@ -1,0 +1,208 @@
+import {
+  NO_VALUE,
+  dealFilter,
+  dealOrder,
+  dealSourceName,
+  formatMoney,
+  noDealFilter,
+  sumOfDeals,
+} from "@company/shared";
+import type {
+  ChangeDealInput,
+  CreateDealInput,
+  Currency,
+  Deal,
+  DealActivity,
+  DealFilter,
+  DealOrder,
+  DealSummary,
+} from "@company/shared";
+import { createSerializer, parseAsStringLiteral, useQueryStates } from "nuqs";
+import type { inferParserType } from "nuqs";
+import { codeOf } from "./api.ts";
+import {
+  NOT_SAVED,
+  changedBy,
+  customerPath,
+  customersPath,
+  describeCommon,
+  describeText,
+  gone,
+  isAbout,
+  nameOf,
+  ownerLeft,
+  views,
+} from "./customers.ts";
+import { formatDay, listOf } from "./issues.ts";
+import { explain } from "./messages.ts";
+
+const { owner, stage, company, source, label, closes } = dealFilter.shape;
+export const dealLayout = ["table", "board"] as const;
+export type DealLayout = (typeof dealLayout)[number];
+/** The list that is open, or the one that an open deal was found in. A default is left out. */
+const address = {
+  view: parseAsStringLiteral(views).withDefault("all"),
+  owner: listOf(owner.element),
+  stage: listOf(stage.element),
+  company: listOf(company.element),
+  source: listOf(source.element),
+  label: listOf(label.element),
+  closes: listOf(closes.element),
+  order: parseAsStringLiteral(dealOrder.options).withDefault("closes"),
+  layout: parseAsStringLiteral(dealLayout).withDefault("board"),
+};
+export type DealAddress = inferParserType<typeof address>;
+export const useDealAddress = () => useQueryStates(address);
+const withAddress = createSerializer(address);
+
+export const dealsPath = (workspaceId: string, shown: Partial<DealAddress> = {}) =>
+  withAddress(customersPath(workspaceId, "deal"), shown);
+export const dealPath = (workspaceId: string, id: string, shown: Partial<DealAddress> = {}) =>
+  withAddress(customerPath(workspaceId, { kind: "deal", id }), shown);
+
+export const dealOrderName: Record<DealOrder, string> = {
+  closes: "Closing day",
+  value: "Value",
+  name: "Name",
+};
+
+export const hasDealFilter = (shown: DealAddress) =>
+  dealFilter.keyof().options.some((field) => shown[field].length > 0);
+/** That of the view, and those someone chose. */
+export const dealFiltersOf = (shown: DealAddress): Array<DealFilter> => [
+  shown.view === "mine" ? { ...noDealFilter, owner: ["me"] } : noDealFilter,
+  dealFilter.parse(shown),
+];
+
+export const newDeal = (
+  known: Pick<CreateDealInput, "stageId" | "companyId"> & Partial<CreateDealInput>,
+): CreateDealInput => ({
+  id: crypto.randomUUID(),
+  name: "",
+  description: "",
+  ownerId: null,
+  once: null,
+  monthly: null,
+  closesOn: null,
+  source: null,
+  sentById: null,
+  contactIds: [],
+  labelIds: [],
+  ...known,
+});
+
+const only = <Value extends string>([first, ...others]: Array<Value | "none">): Value | null =>
+  first === undefined || first === "none" || others.length > 0 ? null : first;
+/** What a deal that is added in a list starts with, so that it shows up there. */
+export function dealStartIn(shown: DealAddress, userId: string) {
+  const label = only(shown.label);
+  const owner = only(shown.owner);
+  return {
+    ownerId: shown.view === "mine" || owner === null || owner === "me" ? userId : owner,
+    companyId: only(shown.company),
+    stageId: only(shown.stage),
+    source: only(shown.source),
+    labelIds: label === null ? [] : [label],
+  };
+}
+
+const amountText = /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)(?:[.,]\d{1,2})?$/u;
+/** Hundredths from “1800”, “1.800” or “€1,800.50”. Null for nothing, and undefined for no amount. */
+export function readAmount(text: string): number | null | undefined {
+  const plain = text.replaceAll(/[\s'’\p{Sc}]/gu, "");
+  if (plain === "") {
+    return null;
+  }
+  if (!amountText.test(plain)) {
+    return undefined;
+  }
+  const cents = /[.,](\d{1,2})$/u.exec(plain)?.[1] ?? "";
+  const whole = cents ? plain.slice(0, -cents.length) : plain;
+  return Number(whole.replaceAll(/\D/gu, "")) * 100 + Number(cents.padEnd(2, "0"));
+}
+/** As someone would type it. */
+export const writeAmount = (hundredths: number | null) =>
+  hundredths === null ? "" : (hundredths / 100).toFixed(hundredths % 100 === 0 ? 0 : 2);
+
+/** Such as “€128,500 once and €6,150 a month in 9 deals”. */
+export function sumInWords(deals: Array<DealSummary>, currency: Currency): string {
+  const { once, monthly } = sumOfDeals(deals);
+  const parts = [
+    ...(once > 0 ? [`${formatMoney(once, currency)} once`] : []),
+    ...(monthly > 0 ? [`${formatMoney(monthly, currency)} a month`] : []),
+  ];
+  return `${parts.join(" and ") || NO_VALUE} in ${countDeals(deals.length)}`;
+}
+export const countDeals = (count: number) => (count === 1 ? "1 deal" : `${count} deals`);
+
+export function describeDealActivity(line: DealActivity, currency: Currency): string {
+  const who = line.by.name;
+  switch (line.kind) {
+    case "description":
+      return `${who} changed the description`;
+    case "company":
+      return `${who} changed the customer from ${nameOf(line.from, "company")} to ${nameOf(line.to, "company")}`;
+    case "stage":
+      return `${who} moved it from ${line.from} to ${line.to}`;
+    case "once":
+    case "monthly": {
+      const money = (amount: number | null) => amount && formatMoney(amount, currency);
+      return `${who} ${describeText(line.kind === "once" ? "value once" : "value a month", {
+        from: money(line.from) || null,
+        to: money(line.to) || null,
+      })}`;
+    }
+    case "closesOn":
+      return `${who} ${describeText("closing day", {
+        from: line.from && formatDay(line.from, true),
+        to: line.to && formatDay(line.to, true),
+      })}`;
+    case "source":
+      return `${who} ${describeText("source", {
+        from: line.from && dealSourceName[line.from],
+        to: line.to && dealSourceName[line.to],
+      })}`;
+    case "sentBy":
+      return line.to
+        ? `${who} noted that ${nameOf(line.to, "contact")} sent it`
+        : `${who} removed ${nameOf(line.from, "contact")} as who sent it`;
+    case "mainContact":
+      return line.to
+        ? `${who} made ${nameOf(line.to, "contact")} the main contact`
+        : `${who} removed ${nameOf(line.from, "contact")} as the main contact`;
+    case "contact":
+      return `${who} ${line.added ? "added" : "removed"} the contact ${nameOf(line.contact, "contact")}`;
+    case "label":
+      return `${who} ${line.added ? "added" : "removed"} the label ${line.label.name}`;
+    default:
+      return describeCommon(line, "deal");
+  }
+}
+
+const missing: Partial<Record<ChangeDealInput["property"], string>> = {
+  owner: ownerLeft,
+  company: `This company is no longer there. ${NOT_SAVED}`,
+  stage: `This stage is no longer there. ${NOT_SAVED}`,
+  sentBy: `This contact is no longer there. ${NOT_SAVED}`,
+  mainContact: `This contact is no longer there. ${NOT_SAVED}`,
+  contact: `This contact is no longer there. ${NOT_SAVED}`,
+  label: `Someone deleted this label. ${NOT_SAVED}`,
+  link: "This page is no longer there. The link was not added.",
+};
+/** Why a change was refused. `activity` is that of the deal as it is now. */
+export function describeDealRefusal(
+  error: unknown,
+  { property }: ChangeDealInput,
+  { activity }: Pick<Deal, "activity">,
+  currency: Currency,
+): string {
+  const code = codeOf(error);
+  if (code === "not_found") {
+    return gone("deal");
+  }
+  if (code === "changed_elsewhere") {
+    const line = activity.findLast(({ kind }) => isAbout(kind, property));
+    return changedBy(line && describeDealActivity(line, currency));
+  }
+  return (code === "invalid" ? missing[property] : undefined) ?? explain(error);
+}
