@@ -3,13 +3,17 @@ import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { LabelPicker } from "@/components/issues/labels";
 import { DayPicker } from "@/components/issues/pickers";
-import { PropertyRow } from "@/components/property-row";
+import { Fact, PropertyRow } from "@/components/property-row";
+import { Renewals } from "@/components/sales/closing";
 import { rowOf } from "@/components/sales/fields";
+import { StageIcon } from "@/components/sales/icons";
 import { LastContactFact } from "@/components/sales/last-contact";
+import { OpenProject } from "@/components/sales/open-company";
 import {
   AmountPicker,
   CompanyProperty,
   ContactPicker,
+  DealProjectPicker,
   OwnerPicker,
   SourcePicker,
   StagePicker,
@@ -30,17 +34,27 @@ export function DealProperties({ deal }: { deal: Deal }) {
     ...deal.labels.filter(({ id }) => !known.some((label) => label.id === id)),
   ];
   const { fields } = useFields("deal");
-  const { stage, company, owner, once, monthly, closesOn, source, sentBy } = deal;
+  const { stage, company, owner, once, monthly, closesOn, source, sentBy, project } = deal;
+  const isOpen = deal.state === "open";
   return (
     <section aria-label="Properties" className="grid content-start gap-1">
-      <Row
-        label="Stage"
-        deal={deal}
-        value={stage.id}
-        change={(from, to) => ({ property: "stage", from, to })}
-      >
-        {(props) => <StagePicker {...props} stages={data?.stages ?? [stage]} />}
-      </Row>
+      {isOpen ? (
+        <Row
+          label="Stage"
+          deal={deal}
+          value={stage.id}
+          change={(from, to) => ({ property: "stage", from, to })}
+        >
+          {(props) => <StagePicker {...props} stages={data?.stages ?? [stage]} />}
+        </Row>
+      ) : (
+        <Fact label="Stage">
+          <span className="flex min-h-7 min-w-0 items-center gap-1.5 px-2.5 text-muted-foreground">
+            <StageIcon stages={data?.stages ?? [stage]} id={stage.id} />
+            <span className="truncate">{stage.name}</span>
+          </span>
+        </Fact>
+      )}
       <CompanyProperty label="Customer" company={company} isRequired>
         {(picker) => (
           <Row
@@ -78,13 +92,49 @@ export function DealProperties({ deal }: { deal: Deal }) {
       >
         {(props) => <AmountPicker {...props} label="Monthly" />}
       </Row>
+      {isOpen ? (
+        <Row
+          label="Closes"
+          deal={deal}
+          value={closesOn}
+          change={(from, to) => ({ property: "closesOn", from, to })}
+        >
+          {(props) => <DayPicker {...props} label="Closing" />}
+        </Row>
+      ) : null}
+      {deal.state === "won" || deal.startsOn ? (
+        <Row
+          label="Starts"
+          deal={deal}
+          value={deal.startsOn}
+          change={(from, to) => ({ property: "startsOn", from, to })}
+        >
+          {(props) => <DayPicker {...props} label="Start" />}
+        </Row>
+      ) : null}
+      {deal.state === "won" || deal.endsOn ? (
+        <Row
+          label="Ends"
+          deal={deal}
+          value={deal.endsOn}
+          change={(from, to) => ({ property: "endsOn", from, to })}
+        >
+          {(props) => <DayPicker {...props} label="End" />}
+        </Row>
+      ) : null}
+      <Renewals deal={deal} />
       <Row
-        label="Closes"
+        label="Project"
         deal={deal}
-        value={closesOn}
-        change={(from, to) => ({ property: "closesOn", from, to })}
+        value={project?.id ?? null}
+        change={(from, to) => ({ property: "project", from, to })}
       >
-        {(props) => <DayPicker {...props} label="Closing" />}
+        {(props) => (
+          <>
+            <DealProjectPicker {...props} companyId={company.id} known={project} />
+            {project ? <OpenProject project={project} /> : null}
+          </>
+        )}
       </Row>
       <Row
         label="Owner"

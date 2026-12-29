@@ -10,6 +10,7 @@ import { useDrag } from "@/components/issues/use-drag";
 import { useShown } from "@/components/issues/use-shown";
 import { DealBoard } from "@/components/sales/deal-board";
 import { DealTable } from "@/components/sales/deal-table";
+import { stateIcon } from "@/components/sales/icons";
 import { DealToolbar } from "@/components/sales/deal-toolbar";
 import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Screen } from "@/components/screen";
@@ -20,7 +21,14 @@ import type { DealGroup } from "@/hooks/use-deal-list";
 import { useFocused } from "@/hooks/use-focused";
 import { useShell } from "@/hooks/use-shell";
 import { customerViewName, salesPath } from "@/lib/customers";
-import { dealPath, dealStartIn, dealsPath, hasDealFilter } from "@/lib/deals";
+import {
+  dealListName,
+  dealPath,
+  dealStartIn,
+  dealsPath,
+  endedView,
+  hasDealFilter,
+} from "@/lib/deals";
 import { fieldsInTable } from "@/lib/fields";
 import { useKeys } from "@/lib/keys";
 
@@ -38,13 +46,14 @@ export function DealsScreen() {
     fields,
     order,
     address,
+    isBoard,
     change,
     groups,
     deals,
   } = list;
   const orderField = typeof order === "string" ? null : order;
   const { view } = address;
-  const isBoard = address.layout === "board";
+  const ended = endedView(address);
   const stages = query.data?.stages ?? [];
   const edits = useDealEdits();
   const [adding, setAdding] = useState<{ stageId: string | null } | null>(null);
@@ -91,16 +100,18 @@ export function DealsScreen() {
       New deal
     </Button>
   );
-  const names = customerViewName.deal;
+  const title = dealListName(address);
   const start = dealStartIn(address, me.user.id);
   return (
     <Screen
       isFilled
-      title={names[view]}
+      title={title}
       workspace={workspace.name}
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
-        ...(view === "all" ? [] : [{ label: names.all, to: dealsPath(workspace.id) }]),
+        ...(title === customerViewName.deal.all
+          ? []
+          : [{ label: customerViewName.deal.all, to: dealsPath(workspace.id) }]),
       ]}
       actions={
         <Hint label="New deal" shortcut="C">
@@ -149,6 +160,18 @@ export function DealsScreen() {
                           ) : null}
                         </div>
                       )
+                    ) : ended && !hasDealFilter({ ...address, state: [] }) ? (
+                      <EmptyState
+                        icon={stateIcon[ended]}
+                        title={
+                          view === "all" ? `No ${ended} deals yet` : `You own no ${ended} deal`
+                        }
+                        body={`Deals that someone marks as ${ended} show up here.`}
+                      >
+                        <LinkButton icon={Layers} variant="outline" to={dealsPath(workspace.id)}>
+                          Open deals
+                        </LinkButton>
+                      </EmptyState>
                     ) : hasDealFilter(address) ? (
                       <EmptyState
                         icon={ListFilter}

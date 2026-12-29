@@ -2,7 +2,9 @@ import {
   NO_VALUE,
   dealFilter,
   dealSourceName,
+  dealState,
   dealStateName,
+  describeDealClash,
   formatMoney,
   formatValue,
   lostReasonName,
@@ -11,6 +13,7 @@ import {
 } from "@company/shared";
 import type {
   ChangeDealInput,
+  CloseDealInput,
   CreateDealInput,
   Currency,
   Deal,
@@ -22,7 +25,7 @@ import type {
 } from "@company/shared";
 import { createSerializer, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { inferParserType } from "nuqs";
-import { codeOf } from "./api.ts";
+import { clashIn, codeOf } from "./api.ts";
 import {
   NOT_SAVED,
   changedBy,
@@ -83,7 +86,7 @@ export const dealListName = (shown: Pick<DealAddress, "view" | "state">) => {
     ? `${dealStateName[ended]} deals`
     : customerViewName.deal[shown.view];
 };
-export const ALL_STATES: Array<DealState> = ["open", "won", "lost"];
+export const ALL_STATES: Array<DealState> = dealState.options;
 
 export const dealOrderName: Record<DealOrder, string> = {
   closes: "Closing day",
@@ -133,6 +136,7 @@ export function dealStartIn(shown: DealAddress, userId: string) {
   };
 }
 
+export const NO_AMOUNT = "Enter an amount such as 1800 or 1800.50.";
 const amountText = /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)(?:[.,]\d{1,2})?$/u;
 /** Hundredths from “1800”, “1.800” or “€1,800.50”. Null for nothing, and undefined for no amount. */
 export function readAmount(text: string): number | null | undefined {
@@ -268,5 +272,36 @@ export function describeDealRefusal(
     const line = lastChange(activity, input);
     return changedBy(line && describeDealActivity(line, currency));
   }
+  const clash = clashIn(error);
+  if (clash) {
+    return `${describeDealClash(clash)} ${NOT_SAVED}`;
+  }
   return (code === "invalid" ? missing[input.property] : undefined) ?? explain(error);
+}
+
+/** Why a deal was not won or lost. `now` is the deal when somebody else closed it before. */
+export function describeClosingRefusal(
+  error: unknown,
+  { to }: Pick<CloseDealInput, "to">,
+  now: Pick<Deal, "activity"> | null,
+  currency: Currency,
+): string {
+  const code = codeOf(error);
+  if (code === "not_found") {
+    return gone("deal");
+  }
+  if (code === "changed_elsewhere") {
+    const line = now?.activity.findLast(
+      (it): it is Extract<DealActivity, { kind: "won" | "lost" }> =>
+        it.kind === "won" || it.kind === "lost",
+    );
+    return changedBy(line && describeDealActivity(line, currency));
+  }
+  const clash = clashIn(error);
+  if (clash) {
+    return describeDealClash(clash);
+  }
+  return code === "invalid" && to === "won"
+    ? "The project or its lead is no longer there. Look at them and try again."
+    : explain(error);
 }

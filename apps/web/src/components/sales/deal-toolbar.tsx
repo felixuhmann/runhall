@@ -10,7 +10,6 @@ import {
 import type { DealFilter } from "@company/shared";
 import {
   ArrowUpDown,
-  Building2,
   CalendarClock,
   CircleDot,
   Columns3,
@@ -26,7 +25,7 @@ import type { FilterField } from "@/components/filters";
 import { Hint } from "@/components/issues/hint";
 import { Choose, Words } from "@/components/issues/toolbar";
 import { useFieldFilters } from "@/components/sales/field-filters";
-import { useLabelField, useOwnerField } from "@/components/sales/filter-fields";
+import { customerField, useLabelField, useOwnerField } from "@/components/sales/filter-fields";
 import { SourceIcon, StageIcon, StateIcon } from "@/components/sales/icons";
 import { NO_SOURCE, sourceOptions, stageOptions } from "@/components/sales/pickers";
 import { Button } from "@/components/ui/button";
@@ -66,11 +65,10 @@ export function DealToolbar({
 }) {
   const { currency } = useShell().workspace;
   const { stages = [], deals: all = [] } = query.data ?? {};
-  const companies = [...new Map(all.map(({ company }) => [company.id, company.name]))];
   const fields: Array<FilterField<Field>> = [
     {
       field: "state",
-      name: "Open, won or lost",
+      name: "State",
       icon: <CircleDot aria-hidden />,
       choices: dealState.options.map((value) => ({
         value,
@@ -87,16 +85,7 @@ export function DealToolbar({
       choices: stageOptions(stages).map(named),
       gone: "Deleted stage",
     },
-    {
-      field: "company",
-      name: "Customer",
-      icon: <Building2 aria-hidden />,
-      choices: companies
-        .map(([value, name]) => ({ value, name }))
-        .toSorted((one, other) => one.name.localeCompare(other.name)),
-      gone: "Customer without deals",
-      search: "Find a company…",
-    },
+    customerField(all),
     {
       field: "closes",
       name: "Closes",

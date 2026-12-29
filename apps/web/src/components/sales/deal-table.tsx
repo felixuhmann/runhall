@@ -1,4 +1,4 @@
-import { formatValue } from "@company/shared";
+import { dealStateName, formatValue } from "@company/shared";
 import type {
   ChangeDealInput,
   DealLooker,
@@ -12,6 +12,7 @@ import { LabelChips } from "@/components/issues/labels";
 import { DayPicker } from "@/components/issues/pickers";
 import { DealMenu } from "@/components/sales/deal-menu";
 import { FieldCell, FieldCells, FieldHeads, FieldsBelow } from "@/components/sales/fields";
+import { StateIcon } from "@/components/sales/icons";
 import { NextFollowUp } from "@/components/sales/next-follow-up";
 import { AmountPicker, OwnerPicker, StagePicker } from "@/components/sales/pickers";
 import {
@@ -85,14 +86,21 @@ function DealRow({
   isOfCompany = false,
 }: Props & { deal: DealSummary }) {
   const { currency } = useShell().workspace;
-  const { id, name, company, stage, once, monthly, closesOn, owner, labels } = deal;
+  const { id, name, company, stage, state, once, monthly, closesOn, closedOn, owner, labels } =
+    deal;
+  const isOpen = state === "open";
   const isBusy = running.has(id);
-  const next = <NextFollowUp next={followUps.get(id)?.[0]} />;
+  const followUp = followUps.get(id)?.[0];
+  const next = isOpen || followUp ? <NextFollowUp next={followUp} /> : null;
   const path = pathOf(deal);
   const change = (input: ChangeDealInput) => void edit(deal, input);
   const below = [
     formatValue(deal, currency),
-    ...(closesOn ? [`closes ${formatDay(closesOn)}`] : []),
+    ...(closedOn
+      ? [`${state} on ${formatDay(closedOn)}`]
+      : closesOn
+        ? [`closes ${formatDay(closesOn)}`]
+        : []),
     ...(owner ? [owner.name] : []),
   ];
   return (
@@ -127,14 +135,21 @@ function DealRow({
         <FieldsBelow fields={fields} values={deal.fields} />
       </TableCell>
       <TableCell className="max-w-40">
-        <StagePicker
-          isPlain
-          stages={stages}
-          value={stage.id}
-          onChange={(to, from) => {
-            change({ property: "stage", from, to });
-          }}
-        />
+        {isOpen ? (
+          <StagePicker
+            isPlain
+            stages={stages}
+            value={stage.id}
+            onChange={(to, from) => {
+              change({ property: "stage", from, to });
+            }}
+          />
+        ) : (
+          <span className="flex items-center gap-1.5 px-2.5">
+            <StateIcon state={state} />
+            {dealStateName[state]}
+          </span>
+        )}
       </TableCell>
       <TableCell className="hidden @2xl:table-cell">
         <AmountPicker
@@ -157,14 +172,18 @@ function DealRow({
         />
       </TableCell>
       <TableCell className="hidden @4xl:table-cell">
-        <DayPicker
-          isPlain
-          label="Closing"
-          value={closesOn}
-          onChange={(to, from) => {
-            change({ property: "closesOn", from, to });
-          }}
-        />
+        {closedOn ? (
+          <span className="px-2.5">{formatDay(closedOn, true)}</span>
+        ) : (
+          <DayPicker
+            isPlain
+            label="Closing"
+            value={closesOn}
+            onChange={(to, from) => {
+              change({ property: "closesOn", from, to });
+            }}
+          />
+        )}
       </TableCell>
       <TableCell className="hidden max-w-44 @4xl:table-cell">
         <OwnerPicker
