@@ -226,6 +226,7 @@ describe.concurrent("a workspace", () => {
       role: "owner",
       timeZone: "Europe/Vienna",
       issuePrefix: "FOR",
+      currency: "EUR",
       owner: { userId: owner.id, name: "Owner" },
       lastEdit: null,
     });

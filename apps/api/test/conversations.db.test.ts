@@ -1047,6 +1047,26 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       { workspaceId: place, companyId },
       { property: "label", labelId: label.id, isOn: true },
     );
+    const { stages } = await owner.ask(endpoints.deals, { workspaceId: place }, null);
+    await owner.ask(
+      endpoints.createDeal,
+      { workspaceId: place },
+      {
+        id: randomUUID(),
+        name: "Payroll",
+        description: "",
+        companyId,
+        stageId: stages[0]!.id,
+        ownerId: owner.id,
+        once: 1_200_000,
+        monthly: null,
+        closesOn: null,
+        source: null,
+        sentById: null,
+        contactIds: [contactId],
+        labelIds: [label.id],
+      },
+    );
     await owner.ask(
       endpoints.allowDevice,
       { workspaceId: place },
