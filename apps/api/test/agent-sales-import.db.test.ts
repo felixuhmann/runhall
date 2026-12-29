@@ -150,6 +150,34 @@ describe.concurrent("an agent that imports a file", () => {
     await expect(names()).resolves.toEqual({ companies: [], contacts: [] });
   });
 
+  it("fills in what a known contact does not have", async () => {
+    const { workspaceId, start } = await desk();
+    const contactId = randomUUID();
+    await owner.ask(
+      endpoints.createContact,
+      { workspaceId },
+      {
+        id: contactId,
+        name: "Ren",
+        role: null,
+        company: { kind: "none" },
+        emails: ["ren@kestrel.example"],
+        phone: null,
+        link: null,
+        ownerId: null,
+        doNotContact: false,
+      },
+    );
+    const target = await start(["Ren Ito,ren@kestrel.example,,Buyer,12"], [importing("import")]);
+    const card = await onlyCard(target);
+    expect(card.title).toBe("Fill in 1 contact from “Trade fair.csv”");
+    await allow(jay, target, card);
+    await untilSaid(target, "Imported Trade fair.csv");
+    await expect(
+      owner.ask(endpoints.contact, { workspaceId, contactId }, null),
+    ).resolves.toMatchObject({ name: "Ren", role: "Buyer" });
+  });
+
   it("says why it cannot, and changes nothing", async () => {
     const { run, setRule, names, workspaceId } = await desk();
     await setRule("import_customers");

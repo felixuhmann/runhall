@@ -34,7 +34,6 @@ export function ListMenu({
   kind: SalesKind;
   /** That of the screen, for the name of the file. */
   title: string;
-  /** How many rows are seen. */
   count: number;
   table: () => Table;
 }) {

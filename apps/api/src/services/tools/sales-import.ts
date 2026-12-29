@@ -129,7 +129,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
       return `Everything in ${file.name} is here already. Nothing was changed.`;
     }
     return {
-      title: `Import ${countOf(preview.newCount, kind)} from “${file.name}”`,
+      title: `${preview.newCount > 0 ? `Import ${countOf(preview.newCount, kind)}` : `Fill in ${countOf(preview.filledCount, kind)}`} from “${file.name}”`,
       content: { kind: "fields", fields: importInWords(preview, kind, fields) },
       plan: { ids: [file.id, ...Object.values(chosen)] },
       run: async () => {
