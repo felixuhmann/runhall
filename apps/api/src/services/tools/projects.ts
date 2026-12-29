@@ -484,7 +484,7 @@ export const projectTools = {
       about: "Opens one with its latest update and what belongs to it.",
     },
     description:
-      "Returns a project with its customer, its milestones by day, its links and the objectives it serves, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
+      "Returns a project with its customer, its milestones by day, its links, the objectives it serves and the deals behind it, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
     input: readProjectTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
       enterAs(
@@ -524,6 +524,11 @@ export const projectTools = {
               }),
             ),
             objectives: row.objectives,
+            deals: (await records.deals.ofProject(row.id)).map(({ once, monthly, ...deal }) => ({
+              ...deal,
+              once: once === null ? null : once / 100,
+              monthly: monthly === null ? null : monthly / 100,
+            })),
             home,
             links: links.map((link) =>
               link.kind === "page"

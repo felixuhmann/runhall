@@ -2,6 +2,7 @@ import {
   NO_CUSTOMER,
   NO_UPDATE,
   customerName,
+  dealState,
   healthName,
   projectKind,
   projectName,
@@ -71,6 +72,14 @@ export const readProjectTool = {
         }),
       ),
       objectives: z.array(projectName),
+      /** The deals behind it. Amounts are in the currency itself. */
+      deals: z.array(
+        projectName.extend({
+          state: dealState,
+          once: z.number().nullable(),
+          monthly: z.number().nullable(),
+        }),
+      ),
       links: z.array(
         z.union([
           /** `id` is of the link. */
@@ -180,6 +189,7 @@ export function projectsInWords(
           ...project.links.map((link) =>
             "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
           ),
+          ...project.deals.map(({ id }) => `- <deal:${id}>`),
           ...project.objectives.map(({ name }) => `- Serves **${escaped(name)}**`),
         ];
   return [

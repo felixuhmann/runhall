@@ -1471,6 +1471,7 @@ export const problemCode = z.enum([
   "issue_loop",
   "customer_given",
   "two_customers",
+  "deal_closed",
   "wrong_account",
   "mail_failed",
   "invite_only",

@@ -60,7 +60,7 @@ async function team() {
         labelIds: [],
       },
     );
-    return { id, name, companyId };
+    return { id, name, companyId, state: "open" as const };
   };
   const addProject = async (name: string, companyId: string | null) => {
     const { id } = await ana.ask(

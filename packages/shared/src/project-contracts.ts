@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { projectDeal } from "./closing-contracts.ts";
 import {
   activityLine as line,
   customerName,
@@ -172,6 +173,8 @@ export const projectActivity = z.discriminatedUnion("kind", [
     from: customerName.nullable(),
     to: customerName.nullable(),
   }),
+  /** A deal that it came from, with the name it had then. */
+  line.extend({ kind: z.literal("deal"), deal: customerName, added: z.boolean() }),
   /** `who` led it and left the workspace. */
   line.extend({ kind: z.literal("lead_left"), who: workPerson }),
   line.extend({ kind: z.literal("trashed") }),
@@ -193,6 +196,8 @@ export const project = projectSummary.extend({
   milestoneDetails: z.array(milestone),
   /** Those that it serves, by name. */
   objectives: z.array(projectName),
+  /** Those behind it, by name. */
+  deals: z.array(projectDeal),
 });
 export type Project = z.infer<typeof project>;
 export const objective = objectiveSummary.extend({

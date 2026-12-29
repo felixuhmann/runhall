@@ -2,7 +2,10 @@ import {
   NO_VALUE,
   dealFilter,
   dealSourceName,
+  dealStateName,
   formatMoney,
+  formatValue,
+  lostReasonName,
   noDealFilter,
   sumOfDeals,
 } from "@company/shared";
@@ -14,6 +17,7 @@ import type {
   DealActivity,
   DealFilter,
   DealOrder,
+  DealState,
   DealSummary,
 } from "@company/shared";
 import { createSerializer, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
@@ -23,6 +27,7 @@ import {
   NOT_SAVED,
   changedBy,
   customerPath,
+  customerViewName,
   customersPath,
   describeCommon,
   describeText,
@@ -37,12 +42,14 @@ import { fieldFilters } from "./fields.ts";
 import { formatDay, listOf } from "./issues.ts";
 import { explain } from "./messages.ts";
 
-const { owner, stage, company, source, label, closes, followUp } = dealFilter.shape;
+const { state, owner, stage, company, source, label, closes, followUp } = dealFilter.shape;
 export const dealLayout = ["table", "board"] as const;
 export type DealLayout = (typeof dealLayout)[number];
 /** The list that is open, or the one that an open deal was found in. A default is left out. */
 const address = {
   view: parseAsStringLiteral(views).withDefault("all"),
+  /** Without one it holds the open deals. */
+  state: listOf(state.element),
   owner: listOf(owner.element),
   stage: listOf(stage.element),
   company: listOf(company.element),
@@ -63,6 +70,20 @@ export const dealsPath = (workspaceId: string, shown: Partial<DealAddress> = {})
   withAddress(customersPath(workspaceId, "deal"), shown);
 export const dealPath = (workspaceId: string, id: string, shown: Partial<DealAddress> = {}) =>
   withAddress(customerPath(workspaceId, { kind: "deal", id }), shown);
+
+/** The board shows the way of open deals, so a list with others is a table. */
+export const isBoardOf = ({ layout, state: states }: Pick<DealAddress, "layout" | "state">) =>
+  layout === "board" && states.every((each) => each === "open");
+/** The lists of the panel that hold deals of one kind. */
+export const endedView = ({ state: [first, ...others] }: Pick<DealAddress, "state">) =>
+  first === undefined || first === "open" || others.length > 0 ? null : first;
+export const dealListName = (shown: Pick<DealAddress, "view" | "state">) => {
+  const ended = endedView(shown);
+  return ended && shown.view === "all"
+    ? `${dealStateName[ended]} deals`
+    : customerViewName.deal[shown.view];
+};
+export const ALL_STATES: Array<DealState> = ["open", "won", "lost"];
 
 export const dealOrderName: Record<DealOrder, string> = {
   closes: "Closing day",
@@ -130,6 +151,13 @@ export function readAmount(text: string): number | null | undefined {
 export const writeAmount = (hundredths: number | null) =>
   hundredths === null ? "" : (hundredths / 100).toFixed(hundredths % 100 === 0 ? 0 : 2);
 
+/** How much of the way to its end a won deal has left, such as “26 days” or “3 days ago”. */
+export function describeEnd(endsOn: string, today: string): string {
+  const days = Math.round((Date.parse(endsOn) - Date.parse(today)) / 86_400_000);
+  const count = Math.abs(days) === 1 ? "1 day" : `${Math.abs(days)} days`;
+  return days === 0 ? "today" : days < 0 ? `${count} ago` : count;
+}
+
 /** Such as “€128,500 once and €6,150 a month in 9 deals”. */
 export function sumInWords(deals: Array<DealSummary>, currency: Currency): string {
   const { once, monthly } = sumOfDeals(deals);
@@ -163,6 +191,32 @@ export function describeDealActivity(line: DealActivity, currency: Currency): st
         from: line.from && formatDay(line.from, true),
         to: line.to && formatDay(line.to, true),
       })}`;
+    case "startsOn":
+    case "endsOn":
+      return `${who} ${describeText(line.kind === "startsOn" ? "start" : "end", {
+        from: line.from && formatDay(line.from, true),
+        to: line.to && formatDay(line.to, true),
+      })}`;
+    case "won":
+      return [
+        `${who} won it on ${formatDay(line.on, true)}`,
+        ...(line.once || line.monthly ? [`for ${formatValue(line, currency)}`] : []),
+        ...(line.project ? [`with the project ${line.project.name}`] : []),
+      ].join(" ");
+    case "lost":
+      return `${who} lost it on ${formatDay(line.on, true)}: ${lostReasonName[line.reason]}${line.note === null ? "" : `, “${line.note}”`}`;
+    case "reopened":
+      return `${who} opened it again`;
+    case "project":
+      return line.to
+        ? line.from
+          ? `${who} changed the project from ${line.from.name} to ${line.to.name}`
+          : `${who} linked the project ${line.to.name}`
+        : `${who} removed the project ${line.from?.name ?? ""}`;
+    case "renewal":
+      return `${who} started the renewal ${line.deal.name}`;
+    case "willRenew":
+      return `${who} noted that it will ${line.to ? "" : "not "}be renewed`;
     case "source":
       return `${who} ${describeText("source", {
         from: line.from && dealSourceName[line.from],
@@ -194,6 +248,9 @@ const missing: Partial<Record<ChangeDealInput["property"], string>> = {
   mainContact: `This contact is no longer there. ${NOT_SAVED}`,
   contact: `This contact is no longer there. ${NOT_SAVED}`,
   label: `Someone deleted this label. ${NOT_SAVED}`,
+  project: `This project is no longer there. ${NOT_SAVED}`,
+  startsOn: `It cannot start after it ends. ${NOT_SAVED}`,
+  endsOn: `It cannot end before it starts. ${NOT_SAVED}`,
   link: "This page is no longer there. The link was not added.",
 };
 /** Why a change was refused. `activity` is that of the deal as it is now. */

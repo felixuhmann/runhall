@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useFields } from "@/hooks/use-fields";
 import { useFollowUps } from "@/hooks/use-follow-ups";
 import { useShell } from "@/hooks/use-shell";
-import { dealFiltersOf, useDealAddress } from "@/lib/deals";
+import { dealFiltersOf, isBoardOf, useDealAddress } from "@/lib/deals";
 import { lookerAt } from "@/lib/issues";
 import { dealsQuery, workspaceQuery } from "@/lib/queries";
 
@@ -29,6 +29,7 @@ export function useDeals() {
 export function useDealList() {
   const { me, workspace } = useShell();
   const [address, setAddress] = useDealAddress();
+  const isBoard = isBoardOf(address);
   const query = useDeals();
   const { query: fieldsQuery, fields } = useFields("deal");
   const { query: issuesQuery, followUps } = useFollowUps();
@@ -45,13 +46,13 @@ export function useDealList() {
     }
     const filters = dealFiltersOf(address);
     const deals = dealsInOrder(data.deals, filters, order, { me: userId, today, followUps });
-    return address.layout === "board"
+    return isBoard
       ? dealsByStage(deals, data.stages, filters).map((column) => ({
           key: column.stage.id,
           ...column,
         }))
       : [{ key: "table", stage: null, deals }];
-  }, [data, address, order, userId, today, followUps]);
+  }, [data, address, isBoard, order, userId, today, followUps]);
   return {
     query,
     fieldsQuery,
@@ -60,7 +61,9 @@ export function useDealList() {
     fields,
     order,
     address,
-    change: (next: Partial<typeof address>) => void setAddress(next),
+    isBoard,
+    change: (next: Partial<typeof address>) =>
+      void setAddress(next.layout === "board" ? { ...next, state: [] } : next),
     groups,
     /** As they are seen, column by column. */
     deals: useMemo(() => groups.flatMap(dealsIn), [groups]),

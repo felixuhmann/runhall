@@ -93,6 +93,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   issue_loop: "This would link an issue back to itself.",
   customer_given: "This issue has the customer of its project or its deal.",
   two_customers: "The project and the deal belong to two customers, so an issue cannot be in both.",
+  deal_closed: "Someone won or lost this deal. Reopen it to move it to another stage.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",

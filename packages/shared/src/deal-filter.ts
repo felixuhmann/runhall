@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dealState } from "./closing-contracts.ts";
 import { uuid as id } from "./contracts.ts";
 import { fits, isOwned, ownerFilter } from "./customer-filter.ts";
 import type { DealStage, DealSummary } from "./deal-contracts.ts";
@@ -14,6 +15,8 @@ const NONE = "none";
 
 /** Values of one field are alternatives, and all fields have to fit. An empty field allows everything. */
 export const dealFilter = z.object({
+  /** Won and lost ones only show when a filter names them. */
+  state: z.array(dealState),
   /** `me` is whoever looks. */
   owner: ownerFilter,
   stage: z.array(id),
@@ -27,6 +30,7 @@ export const dealFilter = z.object({
 });
 export type DealFilter = z.infer<typeof dealFilter>;
 export const noDealFilter: DealFilter = {
+  state: [],
   owner: [],
   stage: [],
   company: [],
@@ -71,10 +75,11 @@ const followsUp = (
 ) => (when === NONE ? !next : next !== undefined && isLate(next, today));
 
 const matches = (
-  { id: dealId, owner, stage, company, source, labels, closesOn, fields }: DealSummary,
+  { id: dealId, state, owner, stage, company, source, labels, closesOn, fields }: DealSummary,
   filter: DealFilter,
   looker: DealLooker,
 ) =>
+  fits(filter.state, state) &&
   isOwned(filter.owner, owner, looker.me) &&
   fits(filter.stage, stage.id) &&
   fits(filter.company, company.id) &&
@@ -96,7 +101,11 @@ const ORDERS: Record<
   DealOrder,
   (one: DealSummary, other: DealSummary, followUps: DealLooker["followUps"]) => number
 > = {
-  closes: (one, other) => compareTexts(one.closesOn ?? "~", other.closesOn ?? "~"),
+  // Open ones by the day someone expects, and after them the others, the newest first.
+  closes: (one, other) =>
+    one.closedOn === null && other.closedOn === null
+      ? compareTexts(one.closesOn ?? "~", other.closesOn ?? "~")
+      : compareTexts(other.closedOn ?? "~", one.closedOn ?? "~"),
   followUp: (one, other, followUps) =>
     compareTexts(dayOfNext(followUps.get(one.id)?.[0]), dayOfNext(followUps.get(other.id)?.[0])),
   value: (one, other) => firstYear(other) - firstYear(one),
@@ -112,7 +121,9 @@ export const dealsInOrder = (
   looker: DealLooker,
 ): Array<DealSummary> => {
   const compare = typeof order === "string" ? ORDERS[order] : byField(order);
+  const isOnlyOpen = filters.every(({ state }) => state.length === 0);
   return deals
+    .filter((deal) => !isOnlyOpen || deal.state === "open")
     .filter((deal) => filters.every((filter) => matches(deal, filter, looker)))
     .toSorted(
       (one, other) =>

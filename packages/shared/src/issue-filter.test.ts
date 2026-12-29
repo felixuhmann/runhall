@@ -12,6 +12,7 @@ import {
   issueFilter,
   issueView,
   matches,
+  matchesAll,
   namesIn,
   noFilter,
   positionBetween,
@@ -75,8 +76,8 @@ const looker: Looker = {
   today: "2027-01-06",
   projects: byId(projects),
   deals: byId([
-    { id: portal, name: "Portal", companyId: northstar },
-    { id: website, name: "Website", companyId: halden },
+    { id: portal, name: "Portal", companyId: northstar, state: "open" },
+    { id: website, name: "Website", companyId: halden, state: "open" },
   ]),
 };
 const namesOf = (issues: Array<IssueSummary>) =>
@@ -333,6 +334,18 @@ describe("deals", () => {
   it("filters by one of several, by any, or by none", () => {
     expect(found(issues, { deal: ["any"] })).toEqual([5, 4, 3, 2]);
     expect(found(issues, { deal: [website, "none"] })).toEqual([3, 1]);
+  });
+
+  it("counts an issue of a closed deal as no follow-up, and still finds it by the deal", () => {
+    const deals = byId([
+      { id: portal, name: "Portal", companyId: northstar, state: "won" as const },
+    ]);
+    const numbers = (deal: IssueFilter["deal"]) =>
+      issues.flatMap((it) =>
+        matchesAll(it, [{ ...noFilter, deal }], { ...looker, deals }) ? it.number : [],
+      );
+    expect(numbers(["any"])).toEqual([]);
+    expect(numbers([portal])).toEqual([5, 4, 2]);
   });
 
   it("knows the open follow-ups of each deal, the one that is due first at the beginning", () => {

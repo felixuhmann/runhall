@@ -585,12 +585,12 @@ export function useDeal(dealId: string | null) {
   const { data } = useQuery(dealsQuery(workspace.id));
   const found = data?.deals.find(({ id }) => id === dealId);
   const deal: DealChoice | null = found
-    ? { id: found.id, name: found.name, companyId: found.company.id }
+    ? { id: found.id, name: found.name, companyId: found.company.id, state: found.state }
     : null;
   return { deal, isGone: dealId !== null && data !== undefined && deal === null };
 }
 
-/** The deal that an issue is a follow-up of, those of one company first. */
+/** The open deal that an issue is a follow-up of, those of one company first. */
 export function DealPicker({
   value,
   known = null,
@@ -610,8 +610,9 @@ export function DealPicker({
   const [seen, setSeen] = useState(value);
   const [text, setText] = useState("");
   const wanted = text.trim().toLowerCase();
-  const fitting = deals.filter(({ name, company }) =>
-    `${name} ${company.name}`.toLowerCase().includes(wanted),
+  const fitting = deals.filter(
+    ({ id, name, company, state }) =>
+      (state === "open" || id === seen) && `${name} ${company.name}`.toLowerCase().includes(wanted),
   );
   const name = (deal ?? (known?.id === value ? known : null))?.name ?? NO_DEAL;
   const choose = (id: string | null) => {

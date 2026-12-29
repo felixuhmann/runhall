@@ -1,12 +1,14 @@
 import type {
   DealSource,
   DealStage,
+  DealState,
   FieldType,
   IssueStatus,
   Relationship,
   SalesKind,
 } from "@company/shared";
 import {
+  Ban,
   Building2,
   Calendar,
   Circle,
@@ -22,6 +24,7 @@ import {
   Star,
   StarOff,
   Ticket,
+  Trophy,
   Type,
   Users,
 } from "lucide-react";
@@ -67,6 +70,12 @@ const fieldTypes: Record<FieldType, LucideIcon> = {
 };
 export function FieldIcon({ type }: { type: FieldType }) {
   const Icon = fieldTypes[type];
+  return <Icon aria-hidden className="size-4 shrink-0" />;
+}
+
+export const stateIcon: Record<DealState, LucideIcon> = { open: Handshake, won: Trophy, lost: Ban };
+export function StateIcon({ state }: { state: DealState }) {
+  const Icon = stateIcon[state];
   return <Icon aria-hidden className="size-4 shrink-0" />;
 }
 

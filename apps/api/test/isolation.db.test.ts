@@ -214,6 +214,18 @@ const inputs = (
     ["changeContact", { property: "name", from: "Salaries", to: "Taken" }],
     ["createDeal", newDeal(companyId, stageId)],
     ["changeDeal", { property: "name", from: "Salaries", to: "Taken" }],
+    [
+      "closeDeal",
+      {
+        to: "lost",
+        id: randomUUID(),
+        on: "2026-12-01",
+        reason: "price",
+        note: null,
+        followUps: [],
+      },
+    ],
+    ["startRenewal", { id: randomUUID() }],
     ["logActivity", newCall(companyId)],
     ["changeActivity", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
     ["followSales", { about: { kind: "company", id: companyId }, following: false }],
@@ -350,6 +362,24 @@ async function world() {
   const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
   const deal = newDeal(company.id, stages[0]!.id);
   await owner.ask(endpoints.createDeal, { workspaceId }, deal);
+  const wonDeal = newDeal(company.id, stages[0]!.id);
+  await owner.ask(endpoints.createDeal, { workspaceId }, wonDeal);
+  await owner.ask(
+    endpoints.closeDeal,
+    { workspaceId, dealId: wonDeal.id },
+    {
+      to: "won",
+      id: randomUUID(),
+      on: "2026-12-01",
+      once: null,
+      monthly: 100,
+      startsOn: null,
+      endsOn: "2027-12-31",
+      project: { kind: "none" },
+      followUps: [],
+      makeCustomer: false,
+    },
+  );
   const { id: activityId } = await owner.ask(
     endpoints.logActivity,
     { workspaceId },
@@ -604,6 +634,7 @@ async function world() {
     companyId: company.id,
     contactId: contact.id,
     dealId: deal.id,
+    wonDealId: wonDeal.id,
     stageId: deal.stageId,
     activityId,
     commentId,
@@ -711,6 +742,8 @@ describe.concurrent("from inside", () => {
         ...(endpoint.path.includes(":conversationId/computer") && {
           conversationId: made.agentThreadId,
         }),
+        // Only a won deal can be renewed.
+        ...(name === "startRenewal" && { dealId: made.wonDealId }),
         // Only a skill from GitHub has updates.
         ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
       };
@@ -750,6 +783,7 @@ const anyParams = {
   companyId: randomUUID(),
   contactId: randomUUID(),
   dealId: randomUUID(),
+  wonDealId: randomUUID(),
   stageId: randomUUID(),
   activityId: randomUUID(),
   commentId: randomUUID(),

@@ -160,6 +160,7 @@ const didToCustomer = {
   change_customer: "changed",
   create_deal: "created",
   change_deal: "changed",
+  close_deal: "changed",
   log_activity: "logged",
 } as const;
 const didWithTrash = { move_to_trash: "trashed", restore: "restored" } as const;

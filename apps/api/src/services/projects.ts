@@ -64,7 +64,7 @@ const toObjectiveSummary = (row: ProjectRow): ObjectiveSummary => ({
 const describeAs: {
   [Kind in ProjectKind]: (records: WorkspaceRecords, row: ProjectRow) => Promise<Described[Kind]>;
 } = {
-  project: async ({ projects }, row) => ({
+  project: async ({ projects, deals }, row) => ({
     kind: "project",
     ...valuesOf(row),
     company: row.company,
@@ -72,6 +72,7 @@ const describeAs: {
     ...(await projects.links(row.id)),
     latest: (await projects.updates(row.id, 1))[0] ?? null,
     objectives: row.objectives,
+    deals: await deals.ofProject(row.id),
     activity: await projects.activity(row.id),
   }),
   objective: async ({ projects, objectives }, row) => ({
@@ -171,7 +172,7 @@ async function checkLead(records: WorkspaceRecords, userId: string | null) {
 }
 
 /**
- * Makes a project or an objective and the page that is its home, or finds what the same request made
+ * Makes a project or an objective and the page that is its home, with `body`, or finds what the same request made
  * before. It looks for that first, because the lead can have left since. Needs the workspace alone.
  */
 export async function createWithHome<Kind extends ProjectKind>(
@@ -179,6 +180,7 @@ export async function createWithHome<Kind extends ProjectKind>(
   by: Signer,
   kind: Kind,
   input: CreateProjectInput,
+  body = "",
 ): Promise<Described[Kind]> {
   const projects = recordsOf(records, kind);
   const known = await projects.find(input.id);
@@ -194,7 +196,7 @@ export async function createWithHome<Kind extends ProjectKind>(
   await checkLead(records, input.leadId);
   await chosenCustomer(records, input.companyId);
   const pageId = randomUUID();
-  await records.pages.create(by, { id: pageId, parentId: null, title: input.name, body: "" });
+  await records.pages.create(by, { id: pageId, parentId: null, title: input.name, body });
   await projects.addHome(input.id, pageId);
   await projects.record(by, input.id, { kind: "created", detail: {} });
   return describeNow(records, { kind, id: input.id });
