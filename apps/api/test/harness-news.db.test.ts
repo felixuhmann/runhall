@@ -1,6 +1,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import type { Act, Same } from "../../runner/test/desk.ts";
 import { JPEG } from "../../runner/test/picture.ts";
@@ -144,7 +145,12 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
   });
 
   it("shows each picture once, together with the result of its call", async () => {
-    const it = await open([{ acts: [look] }, { acts: [look] }, text("I see it.")]);
+    const tokens = { input: 40, output: 6 };
+    const it = await open([
+      { acts: [look], tokens },
+      { acts: [look], tokens },
+      { text: "I see it.", tokens },
+    ]);
     const { mira, workspaceId, agentId, target } = it;
     const computer = await controlServer();
     computer.look(Buffer.from(JPEG, "base64"));
@@ -158,5 +164,10 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     expect([second, third].map((asked) => asked.split(image).length - 1)).toEqual([1, all]);
     expect([second, third].map((asked) => asked.split("picture kept").length - 1)).toEqual([1, 2]);
     expect(it.begun).toHaveLength(name === "claude" ? 1 : 3);
+    // Each request counts for the plan, also one whose turn ended before Codex could say its cost.
+    await vi.waitFor(async () => {
+      const used = await mira.ask(endpoints.planUsage, { workspaceId }, { period: "7d" });
+      expect(used.rows).toMatchObject([{ input: 3 * 40, output: 3 * 6 }]);
+    });
   });
 });

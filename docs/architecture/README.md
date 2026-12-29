@@ -985,6 +985,7 @@ flowchart LR
 - Codex shows its model about 10,000 tokens of a long result, unless the model asks for more.
 - After a change to the instructions or skills of the agent, the next turn begins a new session with the history from Runhall.
 - Each step on the screen of its agent’s computer takes about half a second longer than with Claude Code, because [a new picture begins a turn](devices.md#what-a-new-turn-costs).
+- **Used … tokens** below an answer leaves out a request whose call ended the turn, because Codex says what it cost only afterwards. **Your usage** has it.
 
 ### What your own plans did
 
