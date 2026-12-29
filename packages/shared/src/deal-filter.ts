@@ -100,7 +100,7 @@ export interface DealLooker extends Pick<Looker, "me" | "today"> {
   followUps: ReadonlyMap<string, ReadonlyArray<IssueSummary>>;
 }
 
-export function isExpected(
+function isExpected(
   day: string | null,
   when: DealFilter["closes"][number],
   today: string,

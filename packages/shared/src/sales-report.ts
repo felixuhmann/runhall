@@ -2,7 +2,7 @@ import { lostReason } from "./closing-contracts.ts";
 import type { LostReason } from "./closing-contracts.ts";
 import { isOwned } from "./customer-filter.ts";
 import type { DealSummary } from "./deal-contracts.ts";
-import { isExpected, sumOfDeals } from "./deal-filter.ts";
+import { sumOfDeals } from "./deal-filter.ts";
 import type { DealFilter } from "./deal-filter.ts";
 import { daysOf, daysOfMonth, isWithinDays, monthAfter, monthsIn, writeDays } from "./period.ts";
 import type { Days, Period } from "./period.ts";
@@ -38,6 +38,9 @@ export interface SalesReport {
   reasons: Array<{ reason: LostReason; deals: number }>;
 }
 
+/** Those without one last. */
+const byClosingDay = (one: DealSummary, other: DealSummary) =>
+  (one.closesOn ?? "none") < (other.closesOn ?? "none") ? -1 : 1;
 const isWon = ({ state }: DealSummary) => state === "won";
 const worthOf = (deals: Array<DealSummary>): Worth => ({
   deals: deals.length,
@@ -92,11 +95,15 @@ export function salesReport(
   });
 
   const thisMonth = daysOf("month", today).from;
-  const expected = new Set(
-    open.flatMap(({ closesOn }) =>
-      closesOn !== null && closesOn >= thisMonth ? [closesOn.slice(0, 7)] : [],
-    ),
-  );
+  const expected = open.toSorted(byClosingDay).map((deal) => ({
+    deal,
+    closes:
+      deal.closesOn === null
+        ? "none"
+        : deal.closesOn < thisMonth
+          ? "earlier"
+          : writeDays(daysOfMonth(deal.closesOn.slice(0, 7))),
+  }));
   return {
     days,
     won: { deals: won.length, once: sumOfDeals(won).once },
@@ -114,14 +121,10 @@ export function salesReport(
     months,
     open: {
       ...worthOf(open),
-      months: [
-        "earlier" as const,
-        ...[...expected].toSorted().map((month) => writeDays(daysOfMonth(month))),
-        "none" as const,
-      ].flatMap((closes) => {
-        const those = open.filter(({ closesOn }) => isExpected(closesOn, closes, today));
-        return those.length > 0 ? [{ closes, ...worthOf(those) }] : [];
-      }),
+      months: [...new Set(expected.map(({ closes }) => closes))].map((closes) => ({
+        closes,
+        ...worthOf(expected.flatMap((it) => (it.closes === closes ? [it.deal] : []))),
+      })),
     },
     sources: [...dealSource.options, null]
       .flatMap((source) => {
