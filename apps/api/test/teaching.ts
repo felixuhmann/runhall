@@ -40,6 +40,17 @@ export async function shop(model = "follows") {
 }
 export type Shop = Awaited<ReturnType<typeof shop>>;
 
+/** What a model on a device gives to `save_draft`. */
+export const savedDraft = {
+  name: "send-order",
+  description: "Sends an order.",
+  inputs: [],
+  steps: [{ do: "Send it.", person: false }],
+  worked: "It says Order sent.",
+  openPoints: [],
+  question: null,
+};
+
 export async function teach(
   { owner, computer, take }: Pick<Shop, "owner" | "computer" | "take">,
   customer?: string,

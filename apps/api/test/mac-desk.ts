@@ -3,41 +3,92 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { endpoints } from "@company/shared";
-import type { ThreadModel, TurnBegin } from "@company/shared";
+import type { DeviceModel, TurnBegin } from "@company/shared";
 import { expect, vi } from "vite-plus/test";
 import { claude } from "../../runner/src/claude.ts";
+import { codex } from "../../runner/src/codex.ts";
 import type { Harness } from "../../runner/src/harness.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeHost } from "../../runner/test/claude.ts";
+import { codexHost, installRunner, signedIn } from "../../runner/test/codex.ts";
+import { asClaude, asCodex } from "../../runner/test/desk.ts";
+import type { Same } from "../../runner/test/desk.ts";
+import { MODELS, startOpenAi } from "../../runner/test/openai.ts";
+import type { OpenAiAnswer } from "../../runner/test/openai.ts";
 import { cleanups, startDevice, startDeviceProcess } from "./devices.ts";
 import { found, helperOf, person, read } from "./harness.ts";
 import type { Target } from "./harness.ts";
 
-export const claudeOn = (deviceId: string): ThreadModel => ({
-  deviceId,
-  harness: "claude",
-  model: "sonnet",
-});
+interface Options {
+  origin: string;
+  /** Of its person, for Claude Code. */
+  settings?: object;
+  isApart?: boolean;
+}
+interface StandIn {
+  url: string;
+  asked: Array<object>;
+  stop: () => void;
+}
+interface Tool<Api extends StandIn> {
+  api: Api;
+  harness: Harness;
+  model: Omit<DeviceModel, "deviceId">;
+}
+
+const withClaude = (settings?: object) => async (next: () => Answer, home: string) => {
+  const api = await startAnthropic(next);
+  const harness = claude(await claudeHost(home, api.url, settings), home);
+  return { api, harness, model: { harness: "claude", model: "sonnet" } as const };
+};
+
+async function withCodex(next: () => OpenAiAnswer, home: string) {
+  const api = await startOpenAi(next);
+  const harness = codex(await codexHost(home, api), home);
+  await installRunner(home);
+  await signedIn(home, api);
+  return { api, harness, model: { harness: "codex", model: MODELS[0]?.slug ?? "" } as const };
+}
+
+export const claudeDesk = (script: Array<Answer>, options: Options) =>
+  macDesk(script, withClaude(options.settings), options);
+
+export const codexDesk = (script: Array<OpenAiAnswer>, options: Options) =>
+  macDesk(script, withCodex, options);
+
+/** Both coding tools, for all that has to be the same. */
+export const macDesks = {
+  claude: (script: Array<Same>, options: Options) =>
+    macDesk(
+      script,
+      (next, home) => withClaude(options.settings)(() => asClaude(next()), home),
+      options,
+    ),
+  codex: (script: Array<Same>, options: Options) =>
+    macDesk(script, (next, home) => withCodex(() => asCodex(next()), home), options),
+};
+export type MacDesk = Awaited<ReturnType<(typeof macDesks)[keyof typeof macDesks]>>;
 
 /**
- * Mira with the real Claude Code on a computer of her own. Its model gives the answers of `script`,
+ * Mira with the real coding tool on a computer of her own. Its model gives the answers of `script`,
  * one to each request. A test can kill a runner that `isApart`.
  */
-export async function claudeDesk(
-  script: Array<Answer>,
-  { origin, settings, isApart = false }: { origin: string; settings?: object; isApart?: boolean },
+async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends StandIn>(
+  script: Array<Given>,
+  open: (next: () => Given | { text: string }, home: string) => Promise<Tool<Api>>,
+  { origin, isApart = false }: Options,
 ) {
-  const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-claude-")));
+  const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-mac-")));
   const answers = [...script];
-  const api = await startAnthropic(
+  const { api, harness, model } = await open(
     () => answers.shift() ?? { text: "Nothing is left in the script." },
+    home,
   );
   cleanups.push(async () => {
     api.stop();
     await rm(home, { recursive: true, force: true, maxRetries: 5 });
   });
-  const harness = claude(await claudeHost(home, api.url, settings), home);
   const begun: Array<TurnBegin> = [];
   const mira = await person("Mira");
   const workspaceId = await found(mira);
@@ -53,10 +104,11 @@ export async function claudeDesk(
   ];
   const connect = () => startDevice(mira, workspaceId, { origin, harnesses });
   const apart = isApart
-    ? await startDeviceProcess(mira, workspaceId, { origin, model: [api.url, home] })
+    ? await startDeviceProcess(mira, workspaceId, { origin, model: [api.url, home, model.harness] })
     : null;
   const device = apart ?? (await connect());
-  const restart = () => (apart ?? expect.unreachable("Its runner is no process")).restart();
+  /** The runner as a process, which a test can kill or freeze. */
+  const runner = () => apart ?? expect.unreachable("Its runner is no process");
   const untilOffered = (count: number) =>
     vi.waitFor(
       async () => {
@@ -74,6 +126,7 @@ export async function claudeDesk(
     await mkdir(folder, { recursive: true });
     return { target, folder };
   }
+  const modelOn = (deviceId: string): DeviceModel => ({ ...model, deviceId });
   const ask = (target: Target, question = "Please do it") =>
     mira.ask(endpoints.ask, target, {
       agentId,
@@ -81,7 +134,7 @@ export async function claudeDesk(
       question,
       files: [],
       skills: [],
-      model: claudeOn(device.requestId),
+      model: modelOn(device.requestId),
     });
   /** The cards of the thread as a person sees them, the oldest first. */
   const cards = async (target: Target) => (await read(mira, target)).requests;
@@ -103,7 +156,8 @@ export async function claudeDesk(
     begun,
     device,
     connect,
-    restart,
+    runner,
+    modelOn,
     untilOffered,
     newThread,
     ask,

@@ -93,6 +93,7 @@ describe.concurrent("connecting a computer", () => {
         id: requestId,
         name: "Sam’s MacBook",
         platform: "macos",
+        threadsFolder: `~/data/devices/${requestId}/threads`,
         isOnline: true,
         seenAt: expect.any(String),
       },
@@ -413,6 +414,7 @@ const asking = () => ({
   name: "MacBook",
   platform: "macos" as const,
   keyHash: hashToken(randomUUID()),
+  folder: "~/.runhall/devices",
 });
 
 describe("what works without a session", () => {

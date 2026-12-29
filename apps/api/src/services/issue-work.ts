@@ -24,11 +24,15 @@ async function reach(
   number: number,
   agentIds: Array<string>,
 ) {
-  const { issues, threads, agents } = entry.records;
+  const { issues, threads, turns, agents } = entry.records;
   const held = new Map<string, { conversationId: string; run: HeldRun }>();
   if (agentIds.length > 0) {
     await issues.lockThreads(number);
-    for (const { id, agentId } of await threads.onIssue(number, agentIds)) {
+    const working = await threads.onIssue(number, agentIds);
+    for (const { id } of working) {
+      await turns.holdTree(id);
+    }
+    for (const { id, agentId } of working) {
       held.set(agentId, { conversationId: id, run: await holdThread(entry.records, id) });
     }
     await agents.lockShared(agentIds);

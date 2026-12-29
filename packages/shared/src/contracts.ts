@@ -4,14 +4,10 @@ import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, namedAgent, startedSkillIds } from "./skill-contracts.ts";
 import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
-import {
-  deviceModel,
-  devicePlatform,
-  harnessName,
-  planFailure,
-  readyHarness,
-} from "./device-contracts.ts";
+import { deviceModel, devicePlatform, planPause, readyHarness } from "./device-contracts.ts";
+import type { PlanPause } from "./device-contracts.ts";
 import { budgetUsedUp } from "./recording-contracts.ts";
+import type { DraftProblem } from "./recording-contracts.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -805,17 +801,7 @@ export const pauseReason = z.union([
     "device_lost",
   ]),
   budgetUsedUp,
-  /**
-   * The plan or key of the person does not work now on `device`, which is the name of the computer.
-   * `resetsAt` is when a used up plan works again.
-   */
-  z.object({
-    kind: z.literal("plan_failed"),
-    because: planFailure,
-    harness: harnessName,
-    device: z.string(),
-    resetsAt: instant.nullable(),
-  }),
+  planPause,
 ]);
 /**
  * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
@@ -827,6 +813,10 @@ export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
   (typeof reason === "object"
     ? reason.kind !== "weekly_budget_used_up"
     : ["model_removed", "model_failed", "too_long", "device_lost"].includes(reason));
+/** The plan or key of a device failed. Only its person goes on, because another try may cost them money. */
+export const isPlanPause = (
+  reason: z.infer<typeof waitReason> | DraftProblem | null,
+): reason is PlanPause => typeof reason === "object" && reason?.kind === "plan_failed";
 /** The skills that someone started with their words. */
 const startedSkills = z.array(runSkill);
 /**
@@ -989,6 +979,8 @@ export const task = z.object({
   activity: z
     .object({
       status: runStatus,
+      /** The device that it waits for. */
+      waitsFor: z.string().nullable(),
       doing,
       lookup: lookup.nullable(),
       command: z.string().nullable(),
@@ -1105,12 +1097,12 @@ export const requestContent = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("mac"),
     platform: devicePlatform,
-    /** Where it runs. Null in the folder of the thread. */
-    folder: z.string().nullable(),
-    /** Whether it names its file with a whole path, which can be anywhere. */
+    /** Where it runs. */
+    folder: z.string(),
+    /** Whether it names a file or folder with a whole path, which can be anywhere. */
     hasPath: z.boolean(),
-    fields: shownFields,
-    edits: shownEdits,
+    /** One for each file that a patch changes. Every other call has one. */
+    parts: z.array(z.object({ fields: shownFields, edits: shownEdits })),
     isMasked: z.boolean(),
     isCut: z.boolean(),
   }),
