@@ -8,6 +8,7 @@ Sales has the companies a team works with and the contacts who work there. Every
 - `known` opens the one that is there when someone adds its address or domain again, and says so. From Trash it offers to restore it.
 - `lists` show every company and every contact, and those someone owns. Words and filters stand in the address of the page.
 - `company` has a description, the relationship, owner, website, labels, contacts with a main one, links and the activity.
+- `work` of a company is its projects and issues, each on a tab, and the first few of both on `Overview`. A new one starts with the company as its customer.
 - `contact` has a role, company, owner, phone, link, email addresses and the activity.
 - `do-not-contact` marks a contact in every list and takes away each link to mail and phone.
 - `links` lead to pages and web addresses. A page names the companies it is linked to, and one that someone may not open is not there for them.
@@ -15,7 +16,7 @@ Sales has the companies a team works with and the contacts who work there. Every
 - `trash` takes a company away with its contacts for up to 30 days and brings back the same ones.
 - `delete-now` deletes a contact for good, also from the history of the company.
 - `leaving` counts the companies and contacts of whoever goes, then clears their owner.
-- `agents` find, read, create and change companies and contacts, create labels, and move companies, contacts, issues, projects and objectives to Trash and back after someone allowed it.
+- `agents` find, read, create and change companies and contacts, see the projects and open issues of a company, create labels, and move companies, contacts, issues, projects and objectives to Trash and back after someone allowed it.
 
 ## How to get to it (user POV)
 
@@ -24,6 +25,7 @@ Sales has the companies a team works with and the contacts who work there. Every
 - `Filter` and the box to find something are above each list.
 - The pencil changes the name, the description or role, and the website, phone and link. Relationship, owner, labels and the company of a contact open a menu.
 - `…` beside a contact of a company has `Make main contact`. `…` beside an address has `Copy address`, `Edit address` and `Remove address`.
+- `Overview`, `Projects` and `Issues` are tabs under the name of a company. `+` beside `Projects` and `Open issues` adds one.
 - `Copy link` and `…` are at the top of each page. `…` has `Move to Trash`, and for a contact also `Delete now`.
 
 ## Driving it with verify-app
@@ -47,9 +49,10 @@ add_contact() { # person, name, address
 - **Properties.** Open `$COMPANY` as both. Run `set_property mira Relationship Customer` and `set_property mira Owner "Sam Stone"`. Choose `Make main contact` in `Actions for Ren Ito`. Ana sees each within 5 seconds.
 - **Two at once.** Open `Owner` as Mira, choose another owner as Ana, then choose one as Mira: nothing is saved, and the screen says what Ana did.
 - **Lists.** Run `app as ana goto "$WORK/sales/companies?relationship=customer"`. Fill `Find companies` with `north`. A reload shows the same. `Clear filters` keeps the words. `My companies` has those with Ana as the owner.
+- **Work.** On `$COMPANY` choose `New project`, which has `Customer: Northstar`, and create `Northstar pilot`. In the tab `Issues` choose `New issue`: the dialog has the customer too. `app as ana goto "$COMPANY"` shows both. Give the issue the project `Northstar pilot`: it stays in the list.
 - **Do not contact.** Turn it on for Lea as Ana. The mark stands beside the name in the list and on the company, and no address is a link.
 - **Links.** `Add link` on the company takes a page or a web address. The page has `Companies` with `Northstar` below its text.
-- **Trash.** Move the company to Trash as Mira. The question says `Its 2 contacts go along.` `app as ana goto "$WORK/sales/trash"` has all three, and each contact says with which company it went. The address of the company offers `Restore Northstar`, which brings back both contacts.
+- **Trash.** Move the company to Trash as Mira. The question says `Its 2 contacts go along.` and that projects and issues stay. They show `No customer` until the company is restored. `app as ana goto "$WORK/sales/trash"` has all three, and each contact says with which company it went. The address of the company offers `Restore Northstar`, which brings back both contacts.
 - **Delete now.** Choose `Delete now` in `…` of Lea. `Delete now` waits until her name is typed. Then she is in no list and not in Trash, and the activity of the company says `a deleted contact` where it named her.
 - **Leaving.** Give Sam two companies, then remove Sam in `Teammates`. The question says `the owner of 2 companies`. Each has `No owner` afterwards, and its activity says why.
 - **Another workspace.** As Ana, create a second workspace and open the company with its ID there: `This item is unavailable`, without its name.
@@ -65,6 +68,7 @@ add_contact() { # person, name, address
 - The first address is the one to write to. The order changes only by removing and adding.
 - A contact who was restored without the company shows `No company` until the company is back.
 - The company of a new contact can be in Trash. The dialog keeps the words and says what to do.
-- The activity says nothing of links.
+- The activity says nothing of links, and nothing of a project or an issue that gets or loses the company.
+- `Issues` of a company has no saved views and no filter `Customer`.
 - `Delete now` leaves pages and threads that name the contact as they are.
 - The list in `Trash` loads when it opens. Reload it to see what someone else moved.

@@ -101,7 +101,7 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 12. [Connections](connections.md) covers MCP servers, plugins, accounts and the tools of an agent.
 13. [Issues](issues.md) covers adding issues, changing their properties and text, two people changing one, their lists, links and Trash, and what happens when an assignee leaves.
 14. [Projects](projects.md) covers making a project with its home page, planning it with milestones and links, its issues and progress, updates with health, objectives, and its Trash.
-15. [Sales](sales.md) covers companies and contacts with one company for each domain, their properties, lists and links, their Trash, deleting a contact at once, and what agents do with them.
+15. [Sales](sales.md) covers companies and contacts with one company for each domain, their properties, lists and links, the projects and issues of a company, their Trash, deleting a contact at once, and what agents do with them.
 16. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands, the files it attaches, watching its screen, taking over and teaching a task.
 17. [Spending](spending.md) covers what everyone used in a month, by person and role, and what one person finds about themselves behind their picture.
 18. [Your devices](devices.md) covers connecting your own computer with a code, seeing whether it is online and disconnecting it.
