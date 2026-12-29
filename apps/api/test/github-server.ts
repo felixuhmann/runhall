@@ -5,6 +5,21 @@ import { json } from "node:stream/consumers";
 import { zipSync } from "fflate";
 import { z } from "zod";
 
+/** In place of the list of LiteLLM, for two of the scripted models. In dollars for a token. */
+const prices = Object.fromEntries(
+  ["priced", "follows"].map((name) => [
+    name,
+    {
+      litellm_provider: "openai",
+      input_cost_per_token: 0.01,
+      output_cost_per_token: 0.05,
+      cache_read_input_token_cost: 0.001,
+      cache_creation_input_token_cost: 0.0125,
+      cache_creation_input_token_cost_above_1hr: 0.02,
+    },
+  ]),
+);
+
 /** Text or bytes by path. A path that ends with `*` stands for a file that can be executed. */
 const files = z.record(z.string(), z.string());
 type Files = Record<string, string | Uint8Array>;
@@ -29,7 +44,7 @@ function archive(repo: string, commit: string, content: Files) {
 }
 
 /**
- * Answers in place of codeload.github.com. `PUT /:owner/:repo/:branch` with files by path makes a
+ * Answers in place of codeload.github.com and raw.githubusercontent.com. `PUT /:owner/:repo/:branch` with files by path makes a
  * commit on that branch and returns it, so that a person or a browser test can move a branch.
  */
 export async function startGitHub(port = 0) {
@@ -64,6 +79,10 @@ export async function startGitHub(port = 0) {
     }
     if (path === "") {
       response.end("Repositories");
+      return;
+    }
+    if (path.endsWith("/model_prices_and_context_window.json")) {
+      response.end(JSON.stringify(prices));
       return;
     }
     requests.push(path);

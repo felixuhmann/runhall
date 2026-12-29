@@ -6,11 +6,12 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
-import type { ReadyHarness } from "@company/shared";
+import type { ReadyHarness, TokenCounts } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
 import { failed, HarnessFailure } from "../src/harness.ts";
 import type { Harness, TurnIO } from "../src/harness.ts";
+import { countingUsage } from "../src/usage.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
 const asked = z.custom<LanguageModelV4Prompt>();
@@ -59,6 +60,7 @@ export function scripted(
     prompt: LanguageModelV4Prompt,
     tools: Array<LanguageModelV4FunctionTool>,
     { signal, draft, step }: TurnIO,
+    onUsage: (counts: TokenCounts) => void,
   ) {
     const { stream } = await provider(name).doStream({ prompt, tools, abortSignal: signal });
     let text = "";
@@ -73,6 +75,9 @@ export function scripted(
       } else if (part.type === "finish") {
         const { inputTokens, outputTokens } = part.usage;
         tokens = { input: inputTokens.total ?? null, output: outputTokens.total ?? null };
+        const { noCache = 0, cacheRead = 0, cacheWrite = 0 } = inputTokens;
+        const output = outputTokens.total ?? 0;
+        onUsage({ input: noCache, cacheRead, cacheWrite, cacheWriteHour: 0, output });
       } else if (part.type === "error") {
         throw part.error;
       }
@@ -94,7 +99,14 @@ export function scripted(
   return {
     name: "scripted",
     report: () =>
-      Promise.resolve({ state: "ready", harness: "scripted", pays: "plan", plan: null, models }),
+      Promise.resolve({
+        state: "ready",
+        harness: "scripted",
+        pays: "plan",
+        plan: null,
+        limits: null,
+        models,
+      }),
     run: async ({ model, instructions, prompt: given, tools: offered }, io) => {
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
@@ -102,8 +114,11 @@ export function scripted(
       if (refusal) {
         throw refusal;
       }
-      for (;;) {
-        const { text, calls } = await answer(model, prompt, tools, io).catch((error: unknown) => {
+      const count = countingUsage(io.usage);
+      for (let asked = 1; ; asked += 1) {
+        const { text, calls } = await answer(model, prompt, tools, io, (counts) => {
+          count(String(asked), model, counts);
+        }).catch((error: unknown) => {
           throw failureOf(error);
         });
         if (calls.length === 0) {

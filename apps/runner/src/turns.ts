@@ -53,6 +53,8 @@ export function openTurns(
   { say, stayAwake }: { say: (line: string) => void; stayAwake: () => () => void },
 ) {
   const turns = new Map<string, Turn>();
+  /** What each turn used so far. It stays when the turn is given up, until the next connection. */
+  const usages = new Map<string, Extract<FromDevice, { type: "usage" }>>();
   let send: Send | null = null;
   let sleep: (() => void) | null = null;
   let reports: NodeJS.Timeout | undefined;
@@ -196,6 +198,12 @@ export function openTurns(
           };
           turn.draft = draft;
         },
+        // Also when the turn is over, because it still cost that.
+        usage: (models) => {
+          const usage = { type: "usage", turnId: id, models } as const;
+          usages.set(id, usage);
+          send?.(usage);
+        },
         step: (step) => {
           if (turn.isOver) {
             return;
@@ -236,6 +244,12 @@ export function openTurns(
         type: "resume",
         turns: [...turns.values()].map(({ id, heard }) => ({ turnId: id, heard })),
       });
+      for (const [id, usage] of usages) {
+        to(usage);
+        if (!turns.has(id)) {
+          usages.delete(id);
+        }
+      }
       for (const { id, waiting } of turns.values()) {
         for (const [number, part] of waiting) {
           to({ type: "part", turnId: id, number, part });
@@ -288,6 +302,7 @@ export function openTurns(
       } else if (message.type === "stop") {
         finish(turn);
         turns.delete(turnId);
+        usages.delete(turnId);
         if (turns.size === 0) {
           clearInterval(looking);
           looking = undefined;

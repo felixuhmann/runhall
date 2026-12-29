@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { Answer } from "../test/anthropic.ts";
-import { claudeDesk } from "../test/desk.ts";
+import { claudeDesk, onPlan } from "../test/desk.ts";
 import type { Said } from "../test/desk.ts";
 import { DISALLOWED, LOWEST_VERSION } from "./claude.ts";
 
@@ -29,6 +29,44 @@ describe("what Claude Code is here", { timeout: 30_000 }, () => {
       ]) as unknown,
     });
     expect(api.asked).toEqual([]);
+  });
+
+  it("says nothing of the limits when a plan pays and Claude Code does not know them", async () => {
+    const { harness, api } = await claudeDesk([], { settings: onPlan });
+    expect(await harness.report()).toMatchObject({ state: "ready", pays: "plan", limits: null });
+    expect(api.asked).toEqual([]);
+  });
+
+  it("counts what goes into the cache for an hour, and an answer that broke off", async () => {
+    const heard = Promise.withResolvers<void>();
+    const { turn, api } = await claudeDesk(
+      [
+        {
+          text: "Hel",
+          tokens: { input: 4, cacheRead: 5, cacheWrite: 6, cacheWriteHour: 7, output: 90 },
+          until: heard.promise,
+          isLost: true,
+        },
+        { text: "Hello", tokens: { input: 40, cacheWriteHour: 70, output: 9 } },
+      ],
+      { settings: onPlan },
+    );
+    const { usages, outcome } = turn();
+    await vi.waitFor(() => expect(usages).toHaveLength(2), 20_000);
+    heard.resolve();
+    expect(await outcome).toBeNull();
+    const model = api.asked[0]?.model;
+    // The one that broke off had said only its first token.
+    expect(usages.at(-1)).toEqual([
+      { model, input: 44, cacheRead: 5, cacheWrite: 6, cacheWriteHour: 77, output: 10 },
+    ]);
+  });
+
+  it("says nothing about usage that a key of the person pays for", async () => {
+    const { turn } = await claudeDesk([{ text: "Hello" }]);
+    const { usages, outcome } = turn();
+    expect(await outcome).toBeNull();
+    expect(usages).toEqual([]);
   });
 
   it("says no key in the name of a model", async () => {

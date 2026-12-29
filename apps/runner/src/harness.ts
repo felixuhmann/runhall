@@ -5,6 +5,7 @@ import type {
   TurnBegin,
   TurnPart,
   TurnResult,
+  TurnUsage,
 } from "@company/shared";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
@@ -36,6 +37,10 @@ export interface TurnIO {
    * end. The harness then asks its model nothing more, and fails with the same once they have.
    */
   refused: (refusal: Pick<Part<"refused">, "reason" | "resetsAt">) => void;
+  /**
+   * Says all that the turn has used so far of a plan. A key or a cloud account of the person says nothing.
+   */
+  usage: (models: TurnUsage) => void;
   /** Aborts when nobody waits for the turn any more. */
   signal: AbortSignal;
 }

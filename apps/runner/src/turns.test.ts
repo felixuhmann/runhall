@@ -247,3 +247,37 @@ it("says at once that a plan is used up, and still what became of the calls", as
     ]);
   });
 });
+
+const used = (input: number) => [
+  { model: "works", input, cacheRead: 0, cacheWrite: 0, cacheWriteHour: 0, output: 1 },
+];
+const usages = (sent: Array<FromDevice>) =>
+  sent.flatMap((message) => (message.type === "usage" ? [message.models] : []));
+
+it("says again what a turn used over the next connection, also when it was given up", async () => {
+  let io: TurnIO | undefined;
+  const { turns, turnId, sent, line, ack } = await desk((its) => {
+    io = its;
+    its.usage(used(1));
+    return Promise.withResolvers<never>().promise;
+  });
+  ack(1);
+  expect(usages(sent)).toEqual([used(1)]);
+  turns.disconnected();
+  io?.usage(used(2));
+  expect(usages(await line())).toEqual([used(2)]);
+  turns.disconnected();
+  vi.useFakeTimers({ now: Date.now() + 90_000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  // Runhall has given the turn up by now, and it still cost that.
+  const third = await line();
+  expect(third).toContainEqual({ type: "resume", turns: [] });
+  expect(usages(third)).toEqual([used(2)]);
+  expect(usages(await line())).toEqual([]);
+  // The harness can say it only once it was stopped.
+  turns.take({ type: "stop", turnId });
+  io?.usage(used(3));
+  expect(usages(await line())).toEqual([used(3)]);
+});

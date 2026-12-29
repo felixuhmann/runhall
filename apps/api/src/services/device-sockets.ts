@@ -151,6 +151,19 @@ export function deviceSockets({ database, limits }: Runtime) {
         send(socket, isOpen ? { type: "ack", turnId, number } : { type: "stop", turnId });
         return;
       }
+      case "usage": {
+        const { workspaceId, userId, id } = device;
+        const { turnId, models } = message;
+        // It only counts, so its turn and the connection go on without it.
+        await database
+          .inWorkspace({ workspaceId, userId }, ({ planUsage }) =>
+            planUsage.save({ userId, deviceId: id }, turnId, models),
+          )
+          .catch((error: unknown) => {
+            logFailure("Saving what a turn used failed", error);
+          });
+        return;
+      }
       case "draft": {
         const newest = one.drafts.get(message.turnId) ?? message;
         one.drafts.delete(message.turnId);

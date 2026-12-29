@@ -245,6 +245,7 @@ it.concurrent(
         draft: () => undefined,
         did: () => undefined,
         refused: () => undefined,
+        usage: () => undefined,
         ask: () => Promise.reject(new Error("It asks nothing")),
         step: ({ text: said }) => steps.push(said),
         result: () => sleep(65_000, { type: "text", value: "After a while" }),
