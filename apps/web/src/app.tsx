@@ -33,6 +33,7 @@ import { DealScreen } from "@/routes/deal";
 import { DealsScreen } from "@/routes/deals";
 import { FollowUpsScreen } from "@/routes/follow-ups";
 import { CompaniesScreen, ContactsScreen, SalesTrash } from "@/routes/sales";
+import { ImportScreen, ImportedScreen } from "@/routes/sales-import";
 import { SalesSettings } from "@/routes/sales-settings";
 import { Join } from "@/routes/join";
 import { McpServers } from "@/routes/mcp-servers";
@@ -137,9 +138,14 @@ function Screens({ me }: { me: Me | null }) {
           <Route path="sales">
             <Route index element={<Navigate to="deals" replace />} />
             <Route path="deals" element={<DealsScreen />} />
+            <Route path="deals/import" element={<ImportScreen key="deal" kind="deal" />} />
             <Route path="deals/:dealId" element={<DealScreen />} />
             <Route path="follow-ups" element={<FollowUpsScreen />} />
             <Route path="companies" element={<CompaniesScreen />} />
+            <Route
+              path="companies/import"
+              element={<ImportScreen key="company" kind="company" />}
+            />
             <Route path="companies/:companyId" element={<CompanyScreen tab="overview" />} />
             <Route path="companies/:companyId/deals" element={<CompanyScreen tab="deals" />} />
             <Route
@@ -152,7 +158,9 @@ function Screens({ me }: { me: Me | null }) {
               element={<CompanyScreen tab="contacts" />}
             />
             <Route path="contacts" element={<ContactsScreen />} />
+            <Route path="contacts/import" element={<ImportScreen key="contact" kind="contact" />} />
             <Route path="contacts/:contactId" element={<ContactScreen />} />
+            <Route path="imports/:importId" element={<ImportedScreen />} />
             <Route path="trash" element={<SalesTrash />} />
           </Route>
           <Route path="settings">

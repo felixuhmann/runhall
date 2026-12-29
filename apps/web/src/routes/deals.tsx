@@ -11,6 +11,7 @@ import { useShown } from "@/components/issues/use-shown";
 import { DealBoard } from "@/components/sales/deal-board";
 import { DealTable } from "@/components/sales/deal-table";
 import { DealToolbar } from "@/components/sales/deal-toolbar";
+import { ListMenu } from "@/components/sales/list-menu";
 import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { customerViewName, salesPath } from "@/lib/customers";
 import { dealPath, dealStartIn, dealsPath, hasDealFilter } from "@/lib/deals";
 import { fieldsInTable } from "@/lib/fields";
 import { useKeys } from "@/lib/keys";
+import { dealsTable } from "@/lib/sales-export";
 
 /** A pipeline has few stages, so every column draws its first cards at once. */
 const noneFar: ReadonlySet<string> = new Set();
@@ -103,9 +105,17 @@ export function DealsScreen() {
         ...(view === "all" ? [] : [{ label: names.all, to: dealsPath(workspace.id) }]),
       ]}
       actions={
-        <Hint label="New deal" shortcut="C">
-          {create}
-        </Hint>
+        <>
+          <ListMenu
+            kind="deal"
+            title={names[view]}
+            count={deals.length}
+            table={() => dealsTable(deals, fields)}
+          />
+          <Hint label="New deal" shortcut="C">
+            {create}
+          </Hint>
+        </>
       }
       tools={<DealToolbar list={list} isFilterOpen={isFilterOpen} onFilterOpen={setIsFilterOpen} />}
     >

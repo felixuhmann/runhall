@@ -38,14 +38,18 @@ export const manyCustomers: Record<SalesKind, string> = {
   deal: "deals",
 };
 export const countRecords = (kind: SalesKind, count: number) =>
-  `${count} ${count === 1 ? kind : manyCustomers[kind]}`;
+  `${count.toLocaleString("en")} ${count === 1 ? kind : manyCustomers[kind]}`;
 
 export const salesPath = (workspaceId: string) => `/w/${workspaceId}/sales`;
-export const importPath = (workspaceId: string, importId = "new") =>
+/** Where an import can be seen and undone. */
+export const importPath = (workspaceId: string, importId: string) =>
   `${salesPath(workspaceId)}/imports/${importId}`;
 export const salesTrashPath = (workspaceId: string) => `${salesPath(workspaceId)}/trash`;
 export const customersPath = (workspaceId: string, kind: SalesKind, view: View = "all") =>
   `${salesPath(workspaceId)}/${manyCustomers[kind]}${view === "all" ? "" : `?view=${view}`}`;
+/** Where a file is imported. */
+export const newImportPath = (workspaceId: string, kind: SalesKind) =>
+  `${customersPath(workspaceId, kind)}/import`;
 export const customerPath = (workspaceId: string, { kind, id }: Pick<SalesRef, "kind" | "id">) =>
   `${customersPath(workspaceId, kind)}/${id}`;
 

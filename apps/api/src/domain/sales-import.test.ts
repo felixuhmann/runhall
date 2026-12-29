@@ -20,7 +20,10 @@ const LEAD = { id: "stage-lead", name: "Lead" };
 const world = (more: Partial<ImportWorld> = {}): ImportWorld => ({
   currency: "EUR",
   members: [{ id: "sam", name: "Sam Field", email: "sam@example.test" }],
-  labels: [{ id: "vip", name: "VIP" }],
+  labels: [
+    { id: "vip", name: "VIP" },
+    { id: "print", name: "Design, print" },
+  ],
   stages: [LEAD],
   fields: [],
   companies: [],
@@ -178,7 +181,7 @@ it("knows a company by its domain, and else by its name", () => {
     [
       ["Name", "Website", "Owner", "Relationship", "Labels", "About"],
       ["Kestrel", "www.kestrel.example", "Sam Field", "Customer", "VIP, Nobody", "Clinics"],
-      ["Harbor", "harbor.example", "", "", "", ""],
+      ["Harbor", "harbor.example", "", "", "Design, print; VIP", ""],
       ["Kestrel Health", "kestrel.org.example", "", "Former customer", "", ""],
       ["harbor", "", "sam@example.test", "", "", ""],
       ["", "https://lone.example", "Somebody", "", "", ""],
@@ -209,6 +212,7 @@ it("knows a company by its domain, and else by its name", () => {
       website: "https://harbor.example/",
       domain: "harbor.example",
       ownerId: "sam",
+      labelIds: ["print", "vip"],
     },
     expect.objectContaining({ name: "Kestrel Health", isNew: true, domain: "kestrel.org.example" }),
     expect.objectContaining({ name: "Lone", isNew: true, domain: "lone.example" }),

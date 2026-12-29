@@ -44,8 +44,11 @@ import { LinkButton } from "@/components/buttons";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { FilterChips, FilterChoices } from "@/components/filters";
 import type { FilterField } from "@/components/filters";
+import { ShowMore } from "@/components/issues/issue-item";
 import { Choose } from "@/components/issues/toolbar";
+import { useShown } from "@/components/issues/use-shown";
 import { CompanyTable, ContactTable } from "@/components/sales/customer-table";
+import { ListMenu } from "@/components/sales/list-menu";
 import { DeleteContact } from "@/components/sales/delete-contact";
 import { useFieldFilters } from "@/components/sales/field-filters";
 import { useLabelField, useOwnerField } from "@/components/sales/filter-fields";
@@ -84,6 +87,8 @@ import {
 import type { View } from "@/lib/customers";
 import { fieldsInTable, nameById } from "@/lib/fields";
 import { companiesQuery, contactsQuery, trashedCustomersQuery } from "@/lib/queries";
+import { companiesTable, contactsTable } from "@/lib/sales-export";
+import type { Table as CsvCells } from "@/lib/sales-export";
 
 export function CompaniesScreen() {
   const { me, workspace } = useShell();
@@ -132,6 +137,7 @@ export function CompaniesScreen() {
         />
       }
       table={CompanyTable}
+      csvOf={companiesTable}
     />
   );
 }
@@ -181,6 +187,7 @@ export function ContactsScreen() {
         />
       }
       table={ContactTable}
+      csvOf={contactsTable}
     />
   );
 }
@@ -208,6 +215,9 @@ const none: Record<CustomerKind, Record<View, { title: string; body: string }>> 
   },
 };
 
+/** A table has a single part, which draws its first rows at once. */
+const noneFar: ReadonlySet<string> = new Set();
+
 interface Listed {
   view: View;
   find: string;
@@ -225,6 +235,7 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
   choices,
   chips,
   table: Rows,
+  csvOf,
 }: {
   kind: CustomerKind;
   address: Listed;
@@ -236,6 +247,7 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
   choices: ReactNode;
   chips: ReactNode;
   table: ComponentType<{ rows: Array<Row>; fields: Array<SalesField> }>;
+  csvOf: (rows: Array<Row>, fields: Array<SalesField>) => CsvCells;
 }) {
   const { me, workspace } = useShell();
   const [isAdding, setIsAdding] = useState(false);
@@ -248,6 +260,12 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
     change({ fields: next });
   });
   const hasFilter = isFiltered || filters.length > 0;
+  const drawn = useShown(JSON.stringify({ view, find, order, filters }), 100, noneFar);
+  const all = customersIn(view, query.data ?? [], me.user.id);
+  const matching = all.filter(match);
+  const shown = orderField
+    ? matching.toSorted(byField(orderField))
+    : customersInOrder(matching, usualOrder);
   const add = () => {
     setIsAdding(true);
   };
@@ -269,7 +287,17 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
         { label: "Sales", to: salesPath(workspace.id) },
         ...(view === "all" ? [] : [{ label: names.all, to: customersPath(workspace.id, kind) }]),
       ]}
-      actions={create}
+      actions={
+        <>
+          <ListMenu
+            kind={kind}
+            title={names[view]}
+            count={shown.length}
+            table={() => csvOf(shown, fields)}
+          />
+          {create}
+        </>
+      }
       tools={
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
           <Input
@@ -323,16 +351,22 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
       <Loaded query={fieldsQuery}>
         {() => (
           <Loaded query={query}>
-            {(rows) => {
-              const all = customersIn(view, rows, me.user.id);
-              const shown = all.filter(match);
-              const inOrder = orderField
-                ? shown.toSorted(byField(orderField))
-                : customersInOrder(shown, usualOrder);
+            {() => {
               if (shown.length > 0) {
                 return (
-                  <div className="h-full overflow-y-auto border-t px-4 pb-16">
-                    <Rows rows={inOrder} fields={fieldsInTable(fields, orderField)} />
+                  <div data-scroller className="h-full overflow-y-auto border-t px-4 pb-16">
+                    <Rows
+                      rows={shown.slice(0, drawn.countIn("table"))}
+                      fields={fieldsInTable(fields, orderField)}
+                    />
+                    {shown.length > drawn.countIn("table") ? (
+                      <ShowMore
+                        key={drawn.countIn("table")}
+                        onMore={() => {
+                          drawn.more("table");
+                        }}
+                      />
+                    ) : null}
                   </div>
                 );
               }

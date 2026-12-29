@@ -5,6 +5,7 @@ import type {
   ChangeIssueInput,
   Conversation,
   ConversationsInput,
+  CustomerKind,
   InboxRequest,
   Issue,
   IssueList,
@@ -12,6 +13,7 @@ import type {
   Me,
   Objective,
   PlanPeriod,
+  PreviewImportInput,
   Project,
   SkillSummary,
   SpendingInput,
@@ -281,6 +283,44 @@ export const dealQuery = (workspaceId: string, dealId: string) =>
     queryKey: [...dealsKey(workspaceId), dealId],
     queryFn: ({ signal }) => call(endpoints.deal, { workspaceId, dealId }, null, signal),
     refetchInterval: 5000,
+  });
+
+const importsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "sales-imports"];
+export const importsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: importsKey(workspaceId),
+    queryFn: ({ signal }) => call(endpoints.salesImports, { workspaceId }, null, signal),
+  });
+export const importQuery = (workspaceId: string, importId: string) =>
+  queryOptions({
+    queryKey: [...importsKey(workspaceId), importId],
+    queryFn: ({ signal }) => call(endpoints.salesImport, { workspaceId, importId }, null, signal),
+  });
+/** What an import would do now. Another choice shows what the last one did until its answer is here. */
+export const importPreviewQuery = (workspaceId: string, input: PreviewImportInput) =>
+  queryOptions({
+    queryKey: [...importsKey(workspaceId), "preview", input],
+    queryFn: ({ signal }) => call(endpoints.previewImport, { workspaceId }, input, signal),
+    placeholderData: keepPreviousData,
+  });
+
+/** Of two companies or contacts that become one. */
+export const mergeQuery = (
+  workspaceId: string,
+  { kind, id }: { kind: CustomerKind; id: string },
+  otherId: string,
+) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "merge", kind, id, otherId],
+    queryFn: ({ signal }) =>
+      kind === "company"
+        ? call(endpoints.previewCompanyMerge, { workspaceId, companyId: id, otherId }, null, signal)
+        : call(
+            endpoints.previewContactMerge,
+            { workspaceId, contactId: id, otherId },
+            null,
+            signal,
+          ),
   });
 
 export const trashedCustomersQuery = (workspaceId: string) =>

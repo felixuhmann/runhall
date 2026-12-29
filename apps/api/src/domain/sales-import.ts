@@ -569,7 +569,10 @@ export function planImport(
           break;
         }
         case "label": {
-          for (const part of partsOf(cell, /[;,|]/u)) {
+          const parts = partsOf(cell, /[;|]/u).flatMap((part) =>
+            labelNamed(part) ? [part] : partsOf(part, /,/u),
+          );
+          for (const part of parts) {
             const label = labelNamed(part);
             if (label) {
               adds.labelIds.add(label.id);
