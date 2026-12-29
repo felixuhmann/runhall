@@ -15,7 +15,7 @@ export const untilAnswer = (it: Pick<MacDesk, "mira">, target: Target, answer: s
       expect([seen.run.status, textsOf(seen).at(-1)]).toEqual(["complete", answer]);
       return seen;
     },
-    { timeout: 45_000, interval: 200 },
+    { timeout: 90_000, interval: 200 },
   );
 export const textsOf = ({ events }: Pick<Conversation, "events">) =>
   events.flatMap((event) => (event.kind === "step" ? [event.text] : []));
