@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { dealState } from "./closing-contracts.ts";
 import { changeSalesSettingsInput, createDealInput, formatValue } from "./deal-contracts.ts";
 import type { DealSummary } from "./deal-contracts.ts";
 import {
@@ -11,6 +12,7 @@ import {
 import type { DealFilter, DealOrder } from "./deal-filter.ts";
 import type { IssueSummary } from "./issue-contracts.ts";
 import { followUpsIn } from "./issue-filter.ts";
+import { renewalName, renewalOf, toRenew } from "./renewal.ts";
 
 const [jay, mira] = ["jay", "mira"];
 const [lead, proposal] = [
@@ -26,6 +28,17 @@ const deal = (name: string, values: Partial<DealSummary> = {}): DealSummary => (
   once: null,
   monthly: null,
   closesOn: null,
+  state: "open",
+  closedOn: null,
+  lostReason: null,
+  lostNote: null,
+  startsOn: null,
+  endsOn: null,
+  project: null,
+  renews: null,
+  renewal: null,
+  willRenew: true,
+  addedOn: "2026-12-01",
   source: null,
   sentBy: null,
   mainContact: null,
@@ -113,6 +126,21 @@ it("orders by closing day and by what the first year brings, and then by name", 
   expect(inOrder("value")).toEqual(["Customer portal", "Website", "Audit", "Care plan"]);
 });
 
+const ended = (name: string, state: "won" | "lost", closedOn: string) =>
+  deal(name, { state, closedOn, closesOn: "2027-01-01" });
+it("puts won and lost deals behind the open ones, the newest first", () => {
+  const deals = [
+    ended("Shop", "won", "2026-11-02"),
+    care,
+    ended("Kiosk", "lost", "2026-12-20"),
+    website,
+  ];
+  const every = { ...noDealFilter, state: dealState.options };
+  expect(
+    dealsInOrder(deals, [every], "closes", { me: null, today, followUps }).map(({ name }) => name),
+  ).toEqual(["Website", "Care plan", "Kiosk", "Shop"]);
+});
+
 const board = (filter: Partial<DealFilter>) =>
   dealsByStage([portal], [lead, proposal], [{ ...noDealFilter, ...filter }]).map(
     ({ stage, deals }) => [stage.name, deals.length],
@@ -159,4 +187,49 @@ it("has no stage called Won or Lost", () => {
   expect(add("Contract sent")).toBe(true);
   expect(add(" won ")).toBe(false);
   expect(add("LOST")).toBe(false);
+});
+
+it("shows won and lost deals only when a filter names them", () => {
+  const won = deal("Won", { state: "won", closedOn: today });
+  const lost = deal("Lost", { state: "lost", closedOn: today, lostReason: "price" });
+  const named = (...filters: Array<Partial<DealFilter>>) =>
+    dealsInOrder(
+      [won, lost, care],
+      filters.map((filter) => ({ ...noDealFilter, ...filter })),
+      "name",
+      { me: jay, today, followUps },
+    ).map(({ name }) => name);
+  expect(named({})).toEqual(["Care plan"]);
+  expect(named({ state: ["won"] })).toEqual(["Won"]);
+  expect(named({ state: ["open", "won", "lost"] }, {})).toEqual(["Care plan", "Lost", "Won"]);
+  expect(named({ state: ["open", "won", "lost"] }, { state: ["lost"] })).toEqual(["Lost"]);
+});
+
+it("renews a won deal from 60 days before its end until its renewal is decided", () => {
+  const hosting = (endsOn: string | null, values: Partial<DealSummary> = {}) =>
+    deal(`Until ${endsOn}`, { state: "won", closedOn: today, monthly: 100, endsOn, ...values });
+  const when = (...given: Parameters<typeof hosting>) => renewalOf(hosting(...given), today);
+  const [in59, in60, in61] = ["2027-03-05", "2027-03-06", "2027-03-07"];
+  expect([in59, in60, in61, "2026-12-01"].map((day) => when(day))).toEqual([
+    "due",
+    "due",
+    "later",
+    "due",
+  ]);
+  expect(when(null)).toBeNull();
+  expect(when(in59, { monthly: null, once: 100 })).toBeNull();
+  expect(when(in59, { state: "open" })).toBeNull();
+  expect(when(in59, { willRenew: false })).toBeNull();
+  const next = { id: "next", name: "Next", stage: "Lead" };
+  expect(when(in59, { renewal: { ...next, state: "open" } })).toBe("due");
+  expect(when(in59, { renewal: { ...next, state: "won" } })).toBeNull();
+  expect(
+    toRenew([hosting(in60), hosting(in61), hosting(in59)], "due", today).map((it) => it.endsOn),
+  ).toEqual([in59, in60]);
+});
+
+it("names a renewal after its year", () => {
+  expect(renewalName("Hosting", "2028-01-01")).toBe("Hosting 2028");
+  expect(renewalName("Hosting 2027", "2028-01-01")).toBe("Hosting 2028");
+  expect(renewalName("x".repeat(200), "2028-01-01")).toHaveLength(200);
 });

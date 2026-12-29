@@ -31,6 +31,9 @@ const salesNewsItem = z.discriminatedUnion("kind", [
   said,
   /** The caller was made the owner. */
   numbered.extend({ kind: z.literal("owner") }),
+  /** `leads` is whether the caller leads the project that came of it. */
+  numbered.extend({ kind: z.literal("won"), leads: z.boolean() }),
+  numbered.extend({ kind: z.literal("lost") }),
 ]);
 export type SalesNewsItem = z.infer<typeof salesNewsItem>;
 /** The same about one company or deal. */

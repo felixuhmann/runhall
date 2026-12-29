@@ -32,6 +32,10 @@ export const projectEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("target"), detail: change(day.nullable()) }),
   /** The companies as they were called then. */
   z.object({ kind: z.literal("customer"), detail: change(customerName.nullable()) }),
+  z.object({
+    kind: z.literal("deal"),
+    detail: z.object({ deal: customerName, added: z.boolean() }),
+  }),
   z.object({ kind: z.literal("lead_left"), detail: z.object({ userId: uuid }) }),
   z.object({ kind: z.enum(["created", "trashed", "restored"]), detail: z.object({}) }),
 ]);
@@ -63,6 +67,8 @@ export function toProjectActivity(
     case "name":
       return { kind, ...signed, ...detail };
     case "customer":
+      return { kind, ...signed, ...detail };
+    case "deal":
       return { kind, ...signed, ...detail };
     case "summary":
     case "start":

@@ -1,5 +1,6 @@
 export * from "./access.ts";
 export * from "./answer.ts";
+export * from "./closing-contracts.ts";
 export * from "./computer-contracts.ts";
 export * from "./contracts.ts";
 export * from "./customer-contracts.ts";
@@ -19,6 +20,7 @@ export * from "./mentions.ts";
 export * from "./pages.ts";
 export * from "./project-contracts.ts";
 export * from "./recording-contracts.ts";
+export * from "./renewal.ts";
 export * from "./sales-activity-contracts.ts";
 export * from "./sales-field-contracts.ts";
 export * from "./sales-field-filter.ts";

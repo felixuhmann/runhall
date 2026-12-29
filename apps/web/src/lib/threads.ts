@@ -30,7 +30,7 @@ export function inOrder<T extends { id: string }>(
 }
 
 /** Longer than other notes stay, because someone reads this one and then decides. */
-const UNDO_MS = 8000;
+export const UNDO_MS = 8000;
 
 const tellWhy = (error: Error) => {
   toast.error(explainOrganize(error));

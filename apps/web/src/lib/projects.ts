@@ -105,6 +105,8 @@ export function describeProjectActivity(line: ProjectActivity, kind: ProjectKind
       return `${who} ${describeDay(line.kind, line.from, line.to)}`;
     case "customer":
       return `${who} ${describeCustomer(line.from, line.to)}`;
+    case "deal":
+      return `${who} ${line.added ? "linked" : "removed"} the deal ${line.deal.name}`;
     case "lead_left":
       return `${line.who.name} left the workspace, so this ${kind} has no ${lead}`;
     case "trashed":

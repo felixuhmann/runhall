@@ -59,7 +59,9 @@ const projects = [
 ];
 
 const companies = [{ id: "c1", name: "Northstar" }];
-const deals = new Map([["d1", { id: "d1", name: "Portal", companyId: "c1" }]]);
+const deals = new Map([
+  ["d1", { id: "d1", name: "Portal", companyId: "c1", state: "open" as const }],
+]);
 
 it("reads the names in a filter, where one name can stand for several people", () => {
   const people = ["Jay Park", "Jay Fox", "Ana"].map((name) => ({ userId: name, name }));

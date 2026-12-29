@@ -41,15 +41,18 @@ export function useDealEdits() {
   return {
     /** On their way to the server. */
     running: new Set(running),
+    /** Says what went wrong, and gives whether it was saved. */
     edit: async (deal: DealSummary, input: ChangeDealInput) => {
       setRunning((ids) => [...ids, deal.id]);
       try {
         await change.mutateAsync({ deal, input });
+        return true;
       } catch (error) {
         toast.error(`${deal.name}: ${await explain(error, deal, input)}`, {
           duration: Infinity,
           closeButton: true,
         });
+        return false;
       } finally {
         setRunning((ids) => ids.toSpliced(ids.indexOf(deal.id), 1));
       }

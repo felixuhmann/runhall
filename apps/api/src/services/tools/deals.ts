@@ -9,9 +9,13 @@ import {
   dealSource,
   dealSourceName,
   dealsInOrder,
+  describeDealClash,
   followUpsIn,
   formatMoney,
+  formatValue,
   issueKey,
+  lostReasonName,
+  renewalOf,
   sumOfDeals,
   todayIn,
   uuid,
@@ -53,6 +57,7 @@ import {
   labelsCalled,
   listOf,
   noCustomerCalled,
+  noProjectCalled,
   noneCalled,
 } from "../../domain/names.ts";
 import { partOf } from "../../domain/part.ts";
@@ -60,20 +65,22 @@ import { newestOf, toldOf } from "../../domain/sales-activity-tools.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
+import { addRenewal, renewalInput } from "../closing.ts";
 import { activityOfDeal, addDeal, planDealChange, saveDealChange } from "../deals.ts";
 import type { DealPlan } from "../deals.ts";
 import { enterAs } from "../gate.ts";
 import type { Entry } from "../gate.ts";
 import { allIssues } from "../issues.ts";
 import { isProblem } from "../problem.ts";
+import type { Problem } from "../problem.ts";
 import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
 
-const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-const refused = (why: string) => `${why} Nothing was saved.`;
-const saved = (output: ChangedCustomer): Outcome => ({ output, isDone: true });
+export const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
+export const refused = (why: string) => `${why} Nothing was saved.`;
+export const saved = (output: ChangedCustomer): Outcome => ({ output, isDone: true });
 interface Field {
   name: string;
   value: string;
@@ -114,6 +121,17 @@ export const dealForModel = (
   monthly: inCurrency(deal.monthly),
   currency,
   closesOn: deal.closesOn,
+  state: deal.state,
+  closedOn: deal.closedOn,
+  lostReason: deal.lostReason,
+  lostNote: deal.lostNote,
+  startsOn: deal.startsOn,
+  endsOn: deal.endsOn,
+  project: deal.project,
+  renews: deal.renews,
+  renewal: deal.renewal,
+  willRenew: deal.willRenew,
+  addedOn: deal.addedOn,
   source: deal.source,
   sentBy: deal.sentBy,
   mainContact: deal.mainContact,
@@ -183,7 +201,9 @@ function findDeals(
     if (unknown !== undefined) {
       return noCustomerCalled(unknown, "company");
     }
-    const { source = [], closes = [], followUp = [] } = given;
+    const { source = [], closes = [], followUp = [], renewal = [] } = given;
+    const state = renewal.length > 0 ? ["won" as const] : (given.state ?? []);
+    const today = todayIn(workspace.timeZone, new Date());
     const about = await aboutDeals(entry, await allIssues(records));
     const { own, currency, followUps } = about;
     const fields = filtersCalled(own, "deal", given.fields ?? []);
@@ -199,6 +219,7 @@ function findDeals(
       await records.deals.live(),
       [
         {
+          state,
           owner,
           stage: stage.map(({ id }) => id),
           company,
@@ -210,8 +231,12 @@ function findDeals(
         },
       ],
       field ?? order,
-      { me, today: todayIn(workspace.timeZone, new Date()), followUps },
-    ).filter((deal) => dealHasWords(deal, words, own));
+      { me, today, followUps },
+    ).filter((deal) => {
+      const when = renewalOf(deal, today);
+      const isWanted = renewal.length === 0 || (when !== null && renewal.includes(when));
+      return isWanted && dealHasWords(deal, words, own);
+    });
     const { once, monthly } = sumOfDeals(found);
     return {
       total: found.length,
@@ -268,6 +293,8 @@ export function inWords(change: DealChange, currency: Currency): Field {
     name: "Name",
     stage: "Stage",
     closesOn: "Closes",
+    startsOn: "Starts",
+    endsOn: "Ends",
     company: "Customer",
     sentBy: "Sent by",
     mainContact: "Main contact",
@@ -279,7 +306,35 @@ export function inWords(change: DealChange, currency: Currency): Field {
     case "name":
     case "stage":
     case "closesOn":
+    case "startsOn":
+    case "endsOn":
       return line(NAMES[change.kind], change.from, change.to);
+    case "project":
+      return line("Project", change.from?.name ?? null, change.to?.name ?? null);
+    case "won":
+      return {
+        name: "Won",
+        value: [
+          `on ${change.on}`,
+          formatValue(change, currency),
+          ...(change.project ? [`with the project “${change.project.name}”`] : []),
+        ].join(", "),
+      };
+    case "lost":
+      return {
+        name: "Lost",
+        value: [
+          `on ${change.on}`,
+          lostReasonName[change.reason],
+          ...(change.note ? [change.note] : []),
+        ].join(", "),
+      };
+    case "reopened":
+      return { name: "Deal", value: "reopened" };
+    case "renewal":
+      return { name: "Renewal", value: `started as “${change.deal.name}”` };
+    case "willRenew":
+      return { name: "Renewal", value: change.to ? "expected again" : "not expected any more" };
     case "company":
     case "sentBy":
     case "mainContact":
@@ -342,8 +397,9 @@ const properties = {
   fields: givenValues.optional(),
 };
 const createInput = z.object({
-  name: z.string(),
-  customer: z.string(),
+  renews: z.string().optional(),
+  name: z.string().optional(),
+  customer: z.string().optional(),
   stage: z.string().optional(),
   description: z.string().optional(),
   ...properties,
@@ -356,6 +412,10 @@ const changeInput = z.object({
   customer: z.string().optional(),
   stage: z.string().optional(),
   ...properties,
+  startsOn: text.optional(),
+  endsOn: text.optional(),
+  project: text.optional(),
+  willRenew: z.boolean().optional(),
   mainContact: text.optional(),
   addContacts: names.optional(),
   removeContacts: names.optional(),
@@ -367,21 +427,53 @@ const changeInput = z.object({
   edits: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
 });
 
-const NO_CENTS = "Amounts have at most two decimals.";
-const isAmount = (value: number | null | undefined) =>
+const ENDS_FIRST = "It cannot end before it starts.";
+export const NO_CENTS = "Amounts have at most two decimals.";
+export const isAmount = (value: number | null | undefined) =>
   !value || Math.abs(value * 100 - toHundredths(value)) < 1e-4;
-const hundredths = (value: number | null) => (value === null ? null : toHundredths(value));
+export const hundredths = (value: number | null) => (value === null ? null : toHundredths(value));
+
+/** What a renewal takes from the deal that it carries on, or why there is none to make. */
+async function renewing(records: WorkspaceRecords, given: string) {
+  const old = await dealWith(records, given);
+  if (typeof old === "string") {
+    return old;
+  }
+  if (old.renewal) {
+    return `“${old.renewal.name}” renews “${old.name}” already. Its ID is ${old.renewal.id}.`;
+  }
+  if (old.state !== "won" || old.endsOn === null) {
+    return "Only a won deal with an end can be renewed. change_deal sets endsOn.";
+  }
+  return { old, ...(await renewalInput(records, old, randomUUID())) };
+}
 
 async function planNew(
   call: Call,
   given: z.output<typeof createInput>,
 ): Promise<Approvable | string> {
   const { records } = call;
-  const { contacts = [], sentBy = null, once = null, monthly = null } = given;
-  const owner = given.owner ? await memberCalled(call, given.owner) : null;
-  if (typeof owner === "string") {
-    return refused(owner);
+  const renewal = given.renews === undefined ? null : await renewing(records, given.renews);
+  if (typeof renewal === "string") {
+    return refused(renewal);
   }
+  const base = renewal?.input;
+  const customer = given.customer ?? base?.companyId;
+  if (customer === undefined) {
+    return refused("Name the customer.");
+  }
+  if (base && customer.trim() !== base.companyId) {
+    return refused("A renewal has the customer of the deal that it renews.");
+  }
+  const { contacts = base?.contactIds ?? [], sentBy = null } = given;
+  const once = given.once === undefined ? inCurrency(base?.once ?? null) : given.once;
+  const monthly = given.monthly === undefined ? inCurrency(base?.monthly ?? null) : given.monthly;
+  const called = given.owner ? await memberCalled(call, given.owner) : null;
+  if (typeof called === "string") {
+    return refused(called);
+  }
+  const kept = given.owner === undefined && base?.ownerId ? (renewal?.old.owner ?? null) : null;
+  const owner = called ?? kept;
   const stages = await records.stages.all();
   const stage = given.stage === undefined ? stages[0] : stageCalled(stages, given.stage);
   if (stage === undefined || typeof stage === "string") {
@@ -391,7 +483,7 @@ async function planNew(
   if (typeof labels === "string") {
     return refused(labels);
   }
-  const wanted = { company: given.customer, contacts: sentBy ? [...contacts, sentBy] : contacts };
+  const wanted = { company: customer, contacts: sentBy ? [...contacts, sentBy] : contacts };
   const missing = await customerMissing(records, wanted);
   if (missing) {
     return refused(missing);
@@ -404,16 +496,16 @@ async function planNew(
     return refused(values);
   }
   const { data, error } = createDealInput.safeParse({
-    id: randomUUID(),
-    name: given.name,
+    id: base?.id ?? randomUUID(),
+    name: given.name ?? base?.name ?? "",
     description: given.description ?? "",
-    companyId: given.customer.trim(),
+    companyId: customer.trim(),
     stageId: stage.id,
     ownerId: owner?.userId ?? null,
     once: hundredths(once),
     monthly: hundredths(monthly),
-    closesOn: given.closesOn ?? null,
-    source: given.source ?? null,
+    closesOn: given.closesOn === undefined ? (base?.closesOn ?? null) : given.closesOn,
+    source: given.source === undefined ? (base?.source ?? null) : given.source,
     sentById: sentBy?.trim() ?? null,
     contactIds: contacts.map((id) => id.trim()),
     labelIds: labels.map(({ id }) => id),
@@ -422,18 +514,20 @@ async function planNew(
     return refused(problemsIn(error));
   }
   const currency = currencies.parse((await records.workspace())?.currency);
-  const called = async (id: string) => (await records.contacts.find(id))?.name;
-  const people = await Promise.all(data.contactIds.map(called));
+  const contactCalled = async (id: string) => (await records.contacts.find(id))?.name;
+  const people = await Promise.all(data.contactIds.map(contactCalled));
   const company = (await records.companies.find(data.companyId))?.name;
   const fields: Array<[string, string | null | undefined]> = [
+    ["Renews", renewal?.old.name],
     ["Customer", company],
+    ["Project", renewal?.old.project?.name],
     ["Stage", stage.name],
     ["Owner", owner?.name ?? NO_OWNER],
     ["Once", money(data.once, currency)],
     ["Monthly", money(data.monthly, currency)],
     ["Closes", data.closesOn],
     ["Source", data.source && dealSourceName[data.source]],
-    ["Sent by", data.sentById && (await called(data.sentById))],
+    ["Sent by", data.sentById && (await contactCalled(data.sentById))],
     ["Contacts", listOf(people.flatMap((name) => name ?? []))],
     ["Labels", listOf(labels.map(({ name }) => name))],
     ...values.map((it): [string, string | null] => [it.field.name, valueInWords(it)]),
@@ -455,7 +549,10 @@ async function planNew(
       ],
     },
     run: async () => {
-      await addDeal(records, signerOf(call), data);
+      const by = signerOf(call);
+      await (renewal
+        ? addRenewal(records, by, renewal.old, { input: data, startsOn: renewal.startsOn })
+        : addDeal(records, by, data));
       for (const { field, value } of values) {
         await records.fields.set(data.id, field, value);
       }
@@ -485,6 +582,9 @@ function changesOf(
   },
 ): Array<unknown> {
   const { name, customer, once, monthly, closesOn, source, sentBy, mainContact } = given;
+  const starts = set("startsOn", row.startsOn, given.startsOn);
+  const ends = set("endsOn", row.endsOn, given.endsOn);
+  const isLater = given.endsOn === null || (given.endsOn ?? "") > (row.endsOn ?? "~");
   return [
     ...set("name", row.name, name),
     ...set("company", row.company.id, trimmed(customer)),
@@ -493,6 +593,10 @@ function changesOf(
     ...(once === undefined ? [] : set("once", row.once, hundredths(once))),
     ...(monthly === undefined ? [] : set("monthly", row.monthly, hundredths(monthly))),
     ...set("closesOn", row.closesOn, closesOn),
+    // The end first where it moves on, so that it never comes before the start on the way.
+    ...(isLater ? [ends, starts] : [starts, ends]).flat(),
+    ...set("project", row.project?.id ?? null, trimmed(given.project)),
+    ...set("willRenew", row.willRenew, given.willRenew),
     ...set("source", row.source, source),
     ...set("sentBy", row.sentBy?.id ?? null, trimmed(sentBy)),
     ...[
@@ -518,6 +622,26 @@ function changesOf(
   ];
 }
 
+function whyNot({ code, clash }: Problem, input: ChangeDealInput): string {
+  if (code === "deal_closed") {
+    return "It is won or lost, so it has no other stage. close_deal reopens it.";
+  }
+  if (clash) {
+    return describeDealClash(clash);
+  }
+  switch (input.property) {
+    case "project":
+      return noProjectCalled(input.to ?? "");
+    case "startsOn":
+    case "endsOn":
+      return ENDS_FIRST;
+    case "link":
+      return input.to.kind === "web" ? LINKED_ALREADY : NOT_FOUND;
+    default:
+      return NOT_FOUND;
+  }
+}
+
 async function planChange(
   call: Call,
   given: z.output<typeof changeInput>,
@@ -526,6 +650,9 @@ async function planChange(
   const row = await dealWith(records, given.id);
   if (typeof row === "string") {
     return refused(row);
+  }
+  if (given.customer !== undefined && given.project !== undefined) {
+    return refused("Change the customer and the project one after the other.");
   }
   const { edits = [], addContacts = [], sentBy, mainContact } = given;
   const edited = applyEdits(row.description, edits);
@@ -579,19 +706,19 @@ async function planChange(
     return refused(problemsIn(error));
   }
   const plans: Array<DealPlan> = [];
+  let { startsOn, endsOn } = row;
   for (const input of inputs) {
     try {
-      const plan = await planDealChange(records, row, input);
+      const plan = await planDealChange(records, { ...row, startsOn, endsOn }, input);
       if (plan) {
         plans.push(plan);
+        ({ startsOn, endsOn } = { startsOn, endsOn, ...plan.values });
       }
     } catch (error_) {
       if (!isProblem(error_)) {
         throw error_;
       }
-      return refused(
-        input.property === "link" && input.to.kind === "web" ? LINKED_ALREADY : NOT_FOUND,
-      );
+      return refused(whyNot(error_, input));
     }
   }
   if (plans.length === 0) {
@@ -658,9 +785,9 @@ export const dealTools = {
     setting: {
       title: "Find deals",
       about:
-        "Finds deals by words, stage, owner, customer, source, label, closing day, follow-up and own fields.",
+        "Finds deals by words, state, stage, renewal, owner, customer, source, label, closing day, follow-up and own fields.",
     },
-    description: `Finds deals, what the team wants to sell and to whom. total says how many there are, sum what all of them are worth together, once and each month, and at most 20 come. So for a question such as how much is in Negotiation, give the filter and take sum. stages are all stages there are, from the first to the last. words must all be somewhere in one: its name, customer, stage, contact, whoever sent it, labels or own fields. Everything else is a filter: a deal has to fit one value of each that you give. owner has names of members, me for the one person you work for, or none. stage has names of stages. customer has IDs of companies from find_customers. source is referral, existing_customer, inbound, outreach, event, other or none. label has names of labels, or none. closes is overdue, month for this month, or none. followUps are the open issues on a deal, the next thing to do first, and followUp is overdue, or none for deals without an open one. order is closes with the next day first, followUp with the one due first, value with the most in the first year first, or name. ${OWN_FIELDS} ${FIND_FIELDS}`,
+    description: `Finds deals, what the team wants to sell and to whom. total says how many there are, sum what all of them are worth together, once and each month, and at most 20 come. So for a question such as how much is in Negotiation, give the filter and take sum. stages are all stages there are, from the first to the last. words must all be somewhere in one: its name, customer, stage, contact, whoever sent it, labels or own fields. Everything else is a filter: a deal has to fit one value of each that you give. state is open, won or lost, and without it only open deals come. renewal is due for won deals with a monthly value that end within 60 days or did already, or later, and only won deals nobody renewed yet, or whose renewal is still open, come then. owner has names of members, me for the one person you work for, or none. stage has names of stages. customer has IDs of companies from find_customers. source is referral, existing_customer, inbound, outreach, event, other or none. label has names of labels, or none. closes is overdue, month for this month, or none. followUps are the open issues on a deal, the next thing to do first, and followUp is overdue, or none for deals without an open one. order is closes with the next day first, followUp with the one due first, value with the most in the first year first, or name. ${OWN_FIELDS} ${FIND_FIELDS}`,
     input: findDealsTool.input,
     run: findDeals,
   }),
@@ -670,7 +797,7 @@ export const dealTools = {
       about: "Opens a deal with its description, contacts, pages, links and activity.",
     },
     description:
-      "Returns a deal: its customer, stage, owner, what it is worth once and each month, the day it should close, source, who sent it, labels, own fields, its open follow-ups, the one due first at the beginning, its description as text, the contacts who take part, pages and links, and its activity, the newest first: what happened to it, and the comments, calls, meetings and emails that people and agents wrote down, with their id. lastContact is the newest call, meeting or email. id comes from find_deals or read_customer. A long description and much activity come in parts. Never write to a contact with doNotContact. Open a page with read_page and a follow-up, which is an issue, with read_issue. create_issue with deal adds one. Pages that you cannot open are left out.",
+      "Returns a deal: its customer, state, which is open, won or lost, the stage it is or was in, owner, what it is worth once and each month, the day it should close, the day it was won or lost and why it was lost, the days from which and until which it runs, its project, the deal it renews and the one that renews it, source, who sent it, labels, own fields, its open follow-ups, the one due first at the beginning, its description as text, the contacts who take part, pages and links, and its activity, the newest first: what happened to it, and the comments, calls, meetings and emails that people and agents wrote down, with their id. lastContact is the newest call, meeting or email. id comes from find_deals or read_customer. A long description and much activity come in parts. Never write to a contact with doNotContact. Open a page with read_page and a follow-up, which is an issue, with read_issue. create_issue with deal adds one. Pages that you cannot open are left out.",
     input: readDealTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { id: given, from, olderActivity }) =>
       enterAs(
@@ -711,7 +838,7 @@ export const dealTools = {
   }),
   create_deal: writes({
     setting: { title: "Create deals", about: "Adds a deal under its own name." },
-    description: `Creates a deal under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_deals first, so that nothing is there twice. customer is the ID of a company from find_customers. create_customer makes a new one. stage is the name of a stage, and the first one unless you say otherwise. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5. Leave out what nobody has said yet. closesOn is the day it should close, such as 2027-01-29. sentBy is the ID of the contact who sent it, and then source is mostly referral. contacts are IDs of who takes part, the main one first. labels are names of labels that exist. description is Markdown. ${SET_FIELDS}`,
+    description: `Creates a deal under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_deals first, so that nothing is there twice. customer is the ID of a company from find_customers. create_customer makes a new one. stage is the name of a stage, and the first one unless you say otherwise. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5. Leave out what nobody has said yet. closesOn is the day it should close, such as 2027-01-29. sentBy is the ID of the contact who sent it, and then source is mostly referral. contacts are IDs of who takes part, the main one first. labels are names of labels that exist. description is Markdown. renews is the ID of a won deal that ends, and starts its renewal: customer, contacts, owner, values and project come from that deal, so give only what is different. A deal has one renewal. ${SET_FIELDS}`,
     input: createInput,
     // Nobody deletes the stage or the customer, and nobody leaves while they become the owner.
     exclusive: () => true,
@@ -722,7 +849,7 @@ export const dealTools = {
       title: "Change deals",
       about: "Changes a deal, also its stage, value, contacts and links.",
     },
-    description: `Changes a deal for everyone, under your name. Read it first, and give only what should change. stage is the name of a stage. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5, closesOn a day such as 2027-01-29, sentBy the ID of a contact, and customer the ID of a company. null clears any of these but stage and customer. addContacts and removeContacts have IDs of contacts, and mainContact is one ID, who then takes part too. addLabels and removeLabels are names of labels that exist. addPages has IDs of pages, addLinks web addresses with a title, and removeLinks the IDs of links from read_deal. edits change passages of the description: old is copied exactly from read_deal and must occur once, an empty old adds new as a line at the end, and an empty new removes old. ${SET_FIELDS} Everything in one call is saved together or not at all. Everyone in the workspace sees the change, also when you work in an Only me thread.`,
+    description: `Changes a deal for everyone, under your name. Read it first, and give only what should change. stage is the name of a stage. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5, closesOn a day such as 2027-01-29, sentBy the ID of a contact, and customer the ID of a company. startsOn and endsOn are the days from which and until which what was sold runs. project is the ID of a project of the same customer, or of one without a customer, which then gets it. willRenew false says that nobody will renew the deal. Only close_deal wins, loses or reopens a deal, and one that is won or lost has no other stage. null clears any of these but stage, customer and willRenew. addContacts and removeContacts have IDs of contacts, and mainContact is one ID, who then takes part too. addLabels and removeLabels are names of labels that exist. addPages has IDs of pages, addLinks web addresses with a title, and removeLinks the IDs of links from read_deal. edits change passages of the description: old is copied exactly from read_deal and must occur once, an empty old adds new as a line at the end, and an empty new removes old. ${SET_FIELDS} Everything in one call is saved together or not at all. Everyone in the workspace sees the change, also when you work in an Only me thread.`,
     input: changeInput,
     exclusive: () => true,
     ...prepared(planChange),

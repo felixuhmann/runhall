@@ -1,4 +1,4 @@
-import { dealsInOrder, formatValue, noDealFilter, NO_OWNER } from "@company/shared";
+import { dealStateName, dealsInOrder, formatValue, noDealFilter, NO_OWNER } from "@company/shared";
 import type { Company, DealSummary } from "@company/shared";
 import { Handshake, Plus } from "lucide-react";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import { EmptyState, Loaded } from "@/components/feedback";
 import { AssigneeIcon } from "@/components/issues/icons";
 import { DealTable } from "@/components/sales/deal-table";
 import { Few, SHOWN } from "@/components/sales/few";
-import { StageIcon } from "@/components/sales/icons";
+import { StageIcon, StateIcon } from "@/components/sales/icons";
 import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Button } from "@/components/ui/button";
 import { useDealEdits } from "@/hooks/use-deal-edit";
@@ -16,7 +16,7 @@ import { useFields } from "@/hooks/use-fields";
 import { useFollowUps } from "@/hooks/use-follow-ups";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
-import { dealPath, sumInWords } from "@/lib/deals";
+import { ALL_STATES, dealPath, sumInWords } from "@/lib/deals";
 import { fieldsInTable } from "@/lib/fields";
 import { lookerAt } from "@/lib/issues";
 
@@ -31,12 +31,17 @@ function useCompanyDeals({ id }: Company) {
     issuesQuery,
     followUps,
     stages: data?.stages ?? [],
-    deals: dealsInOrder(data?.deals ?? [], [{ ...noDealFilter, company: [id] }], "closes", {
-      ...lookerAt(me, workspace, dataUpdatedAt),
-      followUps,
-    }),
+    deals: dealsInOrder(
+      data?.deals ?? [],
+      [{ ...noDealFilter, company: [id], state: ALL_STATES }],
+      "closes",
+      {
+        ...lookerAt(me, workspace, dataUpdatedAt),
+        followUps,
+      },
+    ),
     pathOf: (deal: Pick<DealSummary, "id">) =>
-      dealPath(workspace.id, deal.id, { company: [id], layout: "table" }),
+      dealPath(workspace.id, deal.id, { company: [id], state: ALL_STATES }),
   };
 }
 
@@ -78,11 +83,17 @@ export function FewDeals({ company }: { company: Company }) {
                   title={deal.name}
                   className="flex min-h-10 items-center gap-3 py-1.5 pr-3 pl-4 outline-none hover:bg-muted/40 focus-visible:bg-muted"
                 >
-                  <StageIcon stages={stages} id={deal.stage.id} />
+                  {deal.state === "open" ? (
+                    <StageIcon stages={stages} id={deal.stage.id} />
+                  ) : (
+                    <StateIcon state={deal.state} />
+                  )}
                   <span className="min-w-0 flex-1 @xl:flex @xl:items-center @xl:gap-3">
                     <span className="block truncate font-medium">{deal.name}</span>
                     <span className="flex shrink-0 grow flex-wrap gap-x-3 text-xs text-muted-foreground @xl:text-sm">
-                      <span className="max-w-40 truncate">{deal.stage.name}</span>
+                      <span className="max-w-40 truncate">
+                        {deal.state === "open" ? deal.stage.name : dealStateName[deal.state]}
+                      </span>
                       <span className="tabular-nums @xl:ml-auto">
                         {formatValue(deal, workspace.currency)}
                       </span>
@@ -115,6 +126,7 @@ export function CompanyDeals({ company }: { company: Company }) {
   const { currency } = useShell().workspace;
   const { query, issuesQuery, followUps, stages, deals, pathOf } = useCompanyDeals(company);
   const { fields } = useFields("deal");
+  const open = deals.filter(({ state }) => state === "open");
   const edits = useDealEdits();
   return (
     <Loaded query={issuesQuery}>
@@ -123,9 +135,11 @@ export function CompanyDeals({ company }: { company: Company }) {
           {() =>
             deals.length > 0 ? (
               <>
-                <p className="px-2 pt-3 pb-1 text-sm text-muted-foreground tabular-nums">
-                  {sumInWords(deals, currency)}
-                </p>
+                {open.length > 0 ? (
+                  <p className="px-2 pt-3 pb-1 text-sm text-muted-foreground tabular-nums">
+                    Open: {sumInWords(open, currency)}
+                  </p>
+                ) : null}
                 <DealTable
                   deals={deals}
                   stages={stages}

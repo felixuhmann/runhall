@@ -13,6 +13,7 @@ import { IssueLayout } from "@/components/editor/issue-layout";
 import { EmptyState, ErrorText, Loading, Unavailable } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { ProjectActivity } from "@/components/projects/activity";
+import { ProjectDeals } from "@/components/projects/deals";
 import { ProjectLinks } from "@/components/projects/links";
 import { ProjectMilestones } from "@/components/projects/milestones";
 import { ProjectProperties } from "@/components/projects/properties";
@@ -69,6 +70,7 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
               properties={
                 <>
                   {project.company ? <MainContact company={project.company} /> : null}
+                  <ProjectDeals project={project} />
                   <ProjectMilestones project={project} />
                   <ProjectLinks project={project} />
                 </>

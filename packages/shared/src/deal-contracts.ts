@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { amount, closing } from "./closing-contracts.ts";
 import {
   currency,
   customerName,
@@ -27,12 +28,6 @@ const stageName = oneLine("Enter a name.")
 export const dealStage = z.object({ id, name: z.string() });
 export type DealStage = z.infer<typeof dealStage>;
 
-/** In hundredths of the currency. Nothing is null and never 0. */
-const amount = z
-  .int()
-  .min(1, "Enter an amount above 0, or none.")
-  .max(100_000_000_000, "Enter a billion or less.")
-  .nullable();
 const name = oneLine("Enter a name.");
 const description = pageTextInput.shape.body;
 const owner = id.nullable();
@@ -68,6 +63,10 @@ export const changeDealInput = z.discriminatedUnion("property", [
   z.object({ property: z.literal("once"), from: amount, to: amount }),
   z.object({ property: z.literal("monthly"), from: amount, to: amount }),
   z.object({ property: z.literal("closesOn"), from: closesOn, to: closesOn }),
+  z.object({ property: z.literal("startsOn"), from: day.nullable(), to: day.nullable() }),
+  z.object({ property: z.literal("endsOn"), from: day.nullable(), to: day.nullable() }),
+  z.object({ property: z.literal("project"), from: id.nullable(), to: id.nullable() }),
+  z.object({ property: z.literal("willRenew"), from: z.boolean(), to: z.boolean() }),
   z.object({ property: z.literal("source"), from: source, to: source }),
   z.object({ property: z.literal("sentBy"), from: id.nullable(), to: id.nullable() }),
   z.object({ property: z.literal("mainContact"), from: id.nullable(), to: id.nullable() }),
@@ -87,6 +86,7 @@ export const dealSummary = customerName.extend({
   once: z.int().nullable(),
   monthly: z.int().nullable(),
   closesOn: day.nullable(),
+  ...closing,
   source,
   sentBy: customerName.nullable(),
   mainContact: customerName.nullable(),

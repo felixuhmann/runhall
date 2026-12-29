@@ -203,11 +203,13 @@ export function ChangeDialog({
       list(
         [
           { value: null, label: NO_DEAL, icon: <Handshake aria-hidden /> },
-          ...deals.map(({ id, name, company }) => ({
-            value: id,
-            label: `${name} · ${company.name}`,
-            icon: <Handshake aria-hidden />,
-          })),
+          ...deals
+            .filter(({ state }) => state === "open")
+            .map(({ id, name, company }) => ({
+              value: id,
+              label: `${name} · ${company.name}`,
+              icon: <Handshake aria-hidden />,
+            })),
         ],
         ({ dealId }) => dealId,
         (from, to) => ({ property: "deal", from, to }),

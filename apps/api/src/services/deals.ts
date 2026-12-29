@@ -6,6 +6,7 @@ import type {
   DealList,
   DealSummary,
 } from "@company/shared";
+import { runsWell, todayIn } from "@company/shared";
 import { dealEvent } from "../domain/deal.ts";
 import type { DealEvent, DealRow, DealValues } from "../domain/deal.ts";
 import { inOrder, toWritten } from "../domain/sales-activity.ts";
@@ -25,6 +26,7 @@ import {
 } from "./customers.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
+import { joinProject, projectFor } from "./project-of-deal.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 import { planField } from "./sales-fields.ts";
 import type { FieldPlan } from "./sales-fields.ts";
@@ -38,7 +40,7 @@ const toDealSummary = ({ trashedAt: _, description: __, ...summary }: DealRow): 
   summary;
 
 /** One in Trash gives the same answer as one that is missing. */
-async function liveDeal({ deals }: WorkspaceRecords, id: string): Promise<DealRow> {
+export async function liveDeal({ deals }: WorkspaceRecords, id: string): Promise<DealRow> {
   const row = await deals.find(id);
   if (!row || row.trashedAt) {
     throw new Problem("not_found");
@@ -54,7 +56,11 @@ export const activityOfDeal = async (
     [...(await deals.activity(id)), ...toWritten(await salesActivity.of({ kind: "deal", id }))],
     (await workspace())?.timeZone ?? "UTC",
   );
-async function describeDeal(records: WorkspaceRecords, id: string, actor: Actor): Promise<Deal> {
+export async function describeDeal(
+  records: WorkspaceRecords,
+  id: string,
+  actor: Actor,
+): Promise<Deal> {
   const row = await liveDeal(records, id);
   return {
     ...toDealSummary(row),
@@ -101,14 +107,20 @@ async function stageWith({ stages }: WorkspaceRecords, id: string) {
   return stage;
 }
 
+/** The day it is for the team. */
+export const todayAt = async ({ workspace }: WorkspaceRecords) =>
+  todayIn((await workspace())?.timeZone ?? "UTC", new Date());
+
 /**
  * Makes a deal, or finds what the same request made before. It looks for that first, because what it
- * names can be gone since. Needs the workspace alone.
+ * names can be gone since. `renewal` is what one gets that carries another on. Needs the workspace
+ * alone.
  */
 export async function addDeal(
   records: WorkspaceRecords,
   by: Signer,
   { contactIds, labelIds, ...values }: CreateDealInput,
+  renewal: Partial<Pick<DealValues, "projectId" | "renewsId" | "startsOn">> = {},
 ): Promise<void> {
   const { companies, contacts, deals, labels } = records;
   const { id } = values;
@@ -129,14 +141,15 @@ export async function addDeal(
   if (!labelIds.every((labelId) => all.has(labelId))) {
     throw new Problem("invalid");
   }
-  if (!(await deals.create({ ...values, mainContactId: null }))) {
+  if (!(await deals.create({ ...values, ...renewal, addedOn: await todayAt(records) }))) {
     throw new Problem("already_created");
   }
   await deals.record(by, id, { kind: "created", detail: {} });
   await records.salesActivity.follow({ kind: "deal", id }, [by.id], 0);
   if (values.ownerId !== null && values.ownerId !== by.id) {
     const event = { kind: "owner", detail: { from: null, to: values.ownerId } } as const;
-    await deals.record(by, id, event, await newsOf(records, { kind: "deal", id }, event));
+    const position = await newsOf(records, { kind: "deal", id }, event);
+    await deals.record(by, id, event, { position });
   }
   for (const contactId of contactIds) {
     await deals.setContact(id, contactId, true);
@@ -233,6 +246,7 @@ export async function planDealChange(
     owner: row.owner?.userId ?? null,
     sentBy: row.sentBy?.id ?? null,
     mainContact: row.mainContact?.id ?? null,
+    project: row.project?.id ?? null,
   }[kind];
   if (!differs(now, from, to)) {
     return null;
@@ -249,8 +263,25 @@ export async function planDealChange(
       return plan({ description: to }, {});
     case "company":
       await checkLive(records.companies, to);
+      if (row.project) {
+        await projectFor(records, { ...row, company: { id: to } }, row.project.id);
+      }
       return plan({ companyId: to });
+    case "project":
+      return plan(
+        { projectId: to },
+        { from: row.project, to: to === null ? null : await projectFor(records, row, to) },
+      );
+    case "startsOn":
+    case "endsOn":
+      if (!runsWell({ ...row, [kind]: to })) {
+        throw new Problem("invalid");
+      }
+      return plan({ [kind]: to });
     case "stage": {
+      if (row.state !== "open") {
+        throw new Problem("deal_closed");
+      }
       const next = await stageWith(records, to);
       return plan({ stageId: to }, { from: row.stage.name, to: next.name });
     }
@@ -271,8 +302,9 @@ export async function planDealChange(
 export async function saveDealChange(
   records: WorkspaceRecords,
   by: Signer,
-  { row: { id }, values, events, part, field }: DealPlan,
+  { row, values, events, part, field }: DealPlan,
 ) {
+  const { id } = row;
   const { deals } = records;
   if (field) {
     await records.fields.set(id, field.field, field.to);
@@ -285,7 +317,11 @@ export async function saveDealChange(
     await deals.change(id, values);
   }
   for (const event of events) {
-    await deals.record(by, id, event, await newsOf(records, { kind: "deal", id }, event));
+    const position = await newsOf(records, { kind: "deal", id }, event);
+    await deals.record(by, id, event, { position });
+  }
+  if (values.projectId !== undefined) {
+    await joinProject(records, by, row, values.projectId);
   }
   switch (part?.property) {
     case "contact":

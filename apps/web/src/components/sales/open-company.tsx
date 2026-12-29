@@ -1,9 +1,10 @@
-import type { CustomerName } from "@company/shared";
+import type { CustomerName, ProjectName } from "@company/shared";
 import { ArrowUpRight } from "lucide-react";
 import { LinkButton } from "@/components/buttons";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
 import { dealPath } from "@/lib/deals";
+import { projectPath } from "@/lib/projects";
 
 const Open = ({ name, to }: { name: string; to: string }) => (
   <LinkButton icon={ArrowUpRight} variant="ghost" size="icon-sm" title={`Open ${name}`} to={to}>
@@ -20,4 +21,9 @@ export function OpenCompany({ company: { id, name } }: { company: CustomerName }
 export function OpenDeal({ deal: { id, name } }: { deal: CustomerName }) {
   const { workspace } = useShell();
   return <Open name={name} to={dealPath(workspace.id, id)} />;
+}
+
+export function OpenProject({ project: { id, name } }: { project: ProjectName }) {
+  const { workspace } = useShell();
+  return <Open name={name} to={projectPath(workspace.id, { kind: "project", id })} />;
 }

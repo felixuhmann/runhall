@@ -8,6 +8,7 @@ A project is work with an outcome and an end, such as `Mobile launch`. Everyone 
 - `table` lists every project with status, customer, lead, progress, milestones, issues and target day. `Filter` picks a status. `My projects` has those someone leads.
 - `overview` has the summary, the progress, the home page, the links, the properties and the activity.
 - `customer` is one [company](sales.md) or none, and that of all issues in the project. Without one each issue can have that of its deal or its own. The project names its main contact.
+- `deals` below the properties are those [won](sales.md) into the project or linked to it, with their values.
 - `properties` are `Status`, `Lead`, `Customer`, `Start` and `Target`. They apply at once, each alone. When someone else was faster, nothing is saved and the screen says so.
 - `dialogs` for the name, the summary, a milestone and a link ask before words are lost. After a refusal they show the value as it is now, and `Save` replaces only that one.
 - `milestones` stand in the order of their days, each with a bar.

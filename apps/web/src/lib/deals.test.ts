@@ -2,11 +2,14 @@ import type { ChangeDealInput, DealActivity, DealSummary } from "@company/shared
 import { describe, expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
 import {
+  dealListName,
   dealPath,
   dealStartIn,
   dealsPath,
   describeDealActivity,
   describeDealRefusal,
+  describeEnd,
+  isBoardOf,
   readAmount,
   sumInWords,
   writeAmount,
@@ -25,6 +28,17 @@ const deal = (once: number | null, monthly: number | null): DealSummary => ({
   source: null,
   sentBy: null,
   mainContact: null,
+  state: "open",
+  closedOn: null,
+  lostReason: null,
+  lostNote: null,
+  startsOn: null,
+  endsOn: null,
+  project: null,
+  renews: null,
+  renewal: null,
+  willRenew: true,
+  addedOn: "2026-12-01",
   labels: [],
   lastContact: null,
   fields: {},
@@ -68,6 +82,7 @@ it("adds up once and each month apart", () => {
 
 const usual: DealAddress = {
   view: "all",
+  state: [],
   owner: [],
   stage: [],
   company: [],
@@ -86,6 +101,18 @@ describe("the address of deals", () => {
     expect(dealPath("w", "portal", { ...usual, view: "mine", order: "value" })).toBe(
       "/w/w/sales/deals/portal?view=mine&order=value",
     );
+  });
+
+  it("shows won and lost deals in a table with a name of its own", () => {
+    expect([usual, { ...usual, view: "mine" as const }].map(dealListName)).toEqual([
+      "Deals",
+      "My deals",
+    ]);
+    expect(dealListName({ ...usual, state: ["won"] })).toBe("Won deals");
+    expect(dealListName({ ...usual, state: ["won", "lost"] })).toBe("Deals");
+    expect(isBoardOf(usual)).toBe(true);
+    expect(isBoardOf({ ...usual, state: ["open"] })).toBe(true);
+    expect(isBoardOf({ ...usual, state: ["open", "lost"] })).toBe(false);
   });
 
   it("says what a deal starts with that is added there", () => {
@@ -132,6 +159,15 @@ const hours = { id: "hours", name: "Hours", type: "number" } as const;
 const starts = { id: "starts", name: "Starts", type: "date" } as const;
 const work = { id: "work", name: "Type of work", type: "choice" } as const;
 
+it.each([
+  ["2027-01-31", "26 days"],
+  ["2027-01-06", "1 day"],
+  ["2027-01-05", "today"],
+  ["2027-01-04", "1 day ago"],
+])("a deal that ends on %s says how long that is away", (endsOn, words) => {
+  expect(describeEnd(endsOn, "2027-01-05")).toBe(words);
+});
+
 describe("what happened to a deal", () => {
   it.each<[DealActivity, string]>([
     [{ ...by("Ana"), kind: "created" }, "Ana added this deal"],
@@ -159,6 +195,41 @@ describe("what happened to a deal", () => {
       { ...by("Ana"), kind: "source", from: null, to: "existing_customer" },
       "Ana set the source to Existing customer",
     ],
+    [
+      {
+        ...by("Ana"),
+        kind: "won",
+        on: "2020-12-28",
+        once: 2_400_000,
+        monthly: 180_000,
+        startsOn: null,
+        endsOn: null,
+        project: { id: "portal", name: "Northstar portal" },
+      },
+      "Ana won it on 28 Dec 2020 for €24,000 + €1,800 a month with the project Northstar portal",
+    ],
+    [
+      {
+        ...by("Ana"),
+        kind: "lost",
+        on: "2020-12-28",
+        once: null,
+        monthly: null,
+        reason: "price",
+        note: "Halden was cheaper",
+      },
+      "Ana lost it on 28 Dec 2020: Too expensive, “Halden was cheaper”",
+    ],
+    [{ ...by("Ana"), kind: "reopened" }, "Ana opened it again"],
+    [
+      { ...by("Ana"), kind: "endsOn", from: null, to: "2028-01-31" },
+      "Ana set the end to 31 Jan 2028",
+    ],
+    [
+      { ...by("Ana"), kind: "renewal", deal: { id: "next", name: "Hosting 2028" } },
+      "Ana started the renewal Hosting 2028",
+    ],
+    [{ ...by("Ana"), kind: "willRenew", to: false }, "Ana noted that it will not be renewed"],
     [{ ...by("Ana"), kind: "sentBy", from: null, to: ren }, "Ana noted that Ren Ito sent it"],
     [
       { ...by("Ana"), kind: "contact", contact: ren, added: false },

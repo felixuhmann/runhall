@@ -253,6 +253,7 @@ const dealOf = (workspaceId: string, id: string, companyId: string, stageId: str
   stageId,
   name: "Customer portal",
   description: "",
+  addedOn: new Date("2026-12-01"),
 });
 const companyOf = (workspaceId: string, id: string) => ({
   workspaceId,
@@ -2207,6 +2208,48 @@ describe("a deal", () => {
         }),
       ),
     ).rejects.toThrow(/[Uu]nique/u);
+  });
+
+  it("is open, or has a day on which it was won or lost, and a reason when it was lost", async () => {
+    const [made, next] = [await customer(inForma(mira)), await customer(inForma(mira))];
+    const [{ dealId }, renewal] = [
+      await deal(inForma(mira), made),
+      await deal(inForma(mira), next),
+    ];
+    const change = (data: object, id = dealId) =>
+      inScope(db, inForma(mira), (tx) => tx.deal.updateMany({ where: { id }, data }));
+    const closedOn = new Date("2026-12-28");
+    await expect(change({ state: "won" })).rejects.toThrow(/deal_closed/u);
+    await expect(change({ closedOn })).rejects.toThrow(/deal_closed/u);
+    await expect(change({ state: "lost", closedOn })).rejects.toThrow(/deal_lost/u);
+    await expect(change({ state: "won", closedOn, lostReason: "price" })).rejects.toThrow(
+      /deal_lost/u,
+    );
+    await expect(change({ lostNote: "Too late" })).rejects.toThrow(/deal_lost/u);
+    await expect(
+      change({ startsOn: new Date("2027-02-01"), endsOn: new Date("2027-01-31") }),
+    ).rejects.toThrow(/deal_runs/u);
+    await expect(change({ renewsId: dealId })).rejects.toThrow(/deal_renews/u);
+    await change({ state: "won", closedOn });
+    await change({ renewsId: dealId }, renewal.dealId);
+    const third = await deal(inForma(mira), next);
+    await expect(change({ renewsId: dealId }, third.dealId)).rejects.toThrow(/[Uu]nique/u);
+  });
+
+  it("has a project of its own workspace, and outlives it", async () => {
+    const { dealId } = await deal(inForma(mira), await customer(inForma(mira)));
+    const change = (projectId: string) =>
+      inScope(db, inForma(mira), (tx) =>
+        tx.deal.updateMany({ where: { id: dealId }, data: { projectId } }),
+      );
+    const theirs = await project({ userId: jay, workspaceId: juniper });
+    await expect(change(theirs.id)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    const { id } = await project(inForma(mira));
+    await change(id);
+    await unrestricted((tx) => tx.project.deleteMany({ where: { id } }));
+    await expect(
+      unrestricted((tx) => tx.deal.findFirst({ where: { id: dealId } })),
+    ).resolves.toMatchObject({ projectId: null, workspaceId: forma });
   });
 
   it("outlives its contacts, and whoever sent it", async () => {

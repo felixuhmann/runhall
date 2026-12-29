@@ -41,6 +41,7 @@ export const countRecords = (kind: SalesKind, count: number) =>
   `${count} ${count === 1 ? kind : manyCustomers[kind]}`;
 
 export const salesPath = (workspaceId: string) => `/w/${workspaceId}/sales`;
+export const renewalsPath = (workspaceId: string) => `${salesPath(workspaceId)}/renewals`;
 export const salesTrashPath = (workspaceId: string) => `${salesPath(workspaceId)}/trash`;
 export const customersPath = (workspaceId: string, kind: SalesKind, view: View = "all") =>
   `${salesPath(workspaceId)}/${manyCustomers[kind]}${view === "all" ? "" : `?view=${view}`}`;
@@ -340,7 +341,12 @@ export function describeOwned(
   const counts: SalesCount = {
     company: customersIn("mine", companies, userId).length,
     contact: customersIn("mine", contacts, userId).length,
-    deal: customersIn("mine", deals, userId).length,
+    // Won and lost ones keep the name of their owner.
+    deal: customersIn(
+      "mine",
+      deals.filter(({ state }) => state === "open"),
+      userId,
+    ).length,
   };
   const total = counts.company + counts.contact + counts.deal;
   return total === 0

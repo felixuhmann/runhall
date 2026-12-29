@@ -55,7 +55,10 @@ export async function customerNames(tx: Transaction, workspaceId: string, ids: A
   return (id: string) => names.get(id) ?? null;
 }
 
-/** For someone who leaves. What they own loses its owner, also in Trash, and says so. */
+/**
+ * For someone who leaves. What they own loses its owner, also in Trash, and says so. A deal that was
+ * won or lost keeps the name.
+ */
 export async function releaseOwned(
   tx: Transaction,
   workspaceId: string,
@@ -67,6 +70,7 @@ export async function releaseOwned(
     WITH cleared AS (
       UPDATE ${Prisma.raw(`"${kind}"`)} SET "owner_id" = NULL
       WHERE "workspace_id" = ${workspaceId}::uuid AND "owner_id" = ${userId}::uuid
+        ${kind === "deal" ? Prisma.sql`AND "state" = 'open'` : Prisma.empty}
       RETURNING "id"
     )
     INSERT INTO "work_event" ("workspace_id", ${Prisma.raw(`"${kind}_id"`)}, "actor_id", "kind", "detail")

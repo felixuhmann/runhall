@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dealState } from "./closing-contracts.ts";
 import {
   activityLine,
   customerName,
@@ -149,8 +150,8 @@ export type IssueSummary = z.infer<typeof issueSummary>;
 export const byId = <Row extends { id: string }>(rows: Array<Row>): ReadonlyMap<string, Row> =>
   new Map(rows.map((row) => [row.id, row]));
 
-/** What an issue says about a deal: whose it is. */
-export const dealChoice = customerName.extend({ companyId: id });
+/** What an issue says about a deal: whose it is, and whether it is still open. */
+export const dealChoice = customerName.extend({ companyId: id, state: dealState });
 export type DealChoice = z.infer<typeof dealChoice>;
 
 type Placed = Pick<IssueSummary, "assignment" | "dealId">;
@@ -186,8 +187,13 @@ export function clashOf({ assignment: place, dealId }: Placed, { projects, deals
     ? { project: { name: project.name, companyId: project.companyId }, deal }
     : null;
 }
-export const describeClash = ({ project, deal }: Clash) =>
-  `The project ${project.name} belongs to ${project.customer} and the deal ${deal.name} to ${deal.customer}, so an issue cannot be in both.`;
+const describeOwners = ({ project, deal }: Clash) =>
+  `The project ${project.name} belongs to ${project.customer} and the deal ${deal.name} to ${deal.customer}`;
+export const describeClash = (clash: Clash) =>
+  `${describeOwners(clash)}, so an issue cannot be in both.`;
+/** Why a deal cannot have the project. */
+export const describeDealClash = (clash: Clash) =>
+  `${describeOwners(clash)}, so they do not go together.`;
 
 export const placement = z
   .object({ project: projectName, milestone: projectName.nullable() })
