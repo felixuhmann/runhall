@@ -142,7 +142,7 @@ async function filesOfTask({ runs, files }: WorkspaceRecords, task: Task, conver
  * decides about approvals, and answers what the agent asked them by name. A task further down asks its
  * own caller. Needs the access of the caller, who hears nothing of a task it can no longer open.
  */
-export async function questionsOf({ requests }: WorkspaceRecords, group: Array<Task>) {
+export async function questionsOf({ requests, runs }: WorkspaceRecords, group: Array<Task>) {
   const asked = new Map<string, Array<Question>>();
   for (const { id, state, waitingFor, conversationId } of group) {
     if (state === "waiting" && waitingFor === "request" && conversationId) {
@@ -152,7 +152,7 @@ export async function questionsOf({ requests }: WorkspaceRecords, group: Array<T
           ? [{ requestId: it.id, questions: shown.questions }]
           : [];
       });
-      if (open.length > 0) {
+      if (open.length > 0 && (await runs.thread(conversationId))) {
         asked.set(id, open);
       }
     }

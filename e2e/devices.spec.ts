@@ -8,6 +8,7 @@ import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
+import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { linkFor } from "./mail.ts";
 import {
   MODELS,
@@ -542,6 +543,46 @@ test("tasks of an agent on one's own computer stay there, wait with it and pause
   await expect(main.getByText(/ · Figures/u).first()).toBeVisible();
   await expect(row("Figures")).toHaveCount(0);
   await expect(main.getByText("Done ·")).toBeVisible();
+
+  const extra = [{ title: "Extras", task: "Refuse: extra_usage" }];
+  await send(
+    page,
+    calls("delegate", { tasks: extra }).replace("Refuse:", String.raw`Refuse\u003a`),
+  );
+  await row("Extras").getByRole("button", { name: "Try again Extras" }).click();
+  await expect(thread.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("what someone showed in a thread on one's own computer becomes a draft there", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "follows"),
+  );
+  await ask("Begin", "follows");
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(1);
+  const thread = page.url();
+  // As if the computer had been away after Done, without the computer of the agent.
+  const recordingId = randomUUID();
+  await runSql(databaseUrl("runhall_test_e2e"), {
+    text: `INSERT INTO recording (workspace_id, id, conversation_id, user_id, actions, problem)
+      SELECT workspace_id, $1::uuid, id, private_to, $2::jsonb, $3::jsonb FROM conversation WHERE id = $4`,
+    values: [
+      recordingId,
+      JSON.stringify([{ url: "https://shop.example", text: "Click the button “Send”" }]),
+      JSON.stringify("device_away"),
+      thread.split("/").at(-1),
+    ],
+  });
+  await page.goto(`${thread}/drafts/${recordingId}`);
+  await expect(page.getByText("Your computer did not answer.")).toBeVisible();
+  await fits(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("send-order-fur-buro");
+  await page.goto(workspace + "/spending");
+  await expect(page.getByText("follows")).toHaveCount(0);
 });
 
 test("work whose computer has its model no more moves to the workspace only in the dialog", async ({
