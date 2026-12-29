@@ -761,7 +761,7 @@ sequenceDiagram
 
 **Both ends count.** Each part and each result has a number. The runner keeps a part until it is confirmed and sends it again over the next connection, and the primary key saves it once. The tool starts only after `begun` was confirmed, so a turn that got lost on the way has cost nothing. A runner that started again has forgotten its turns. The worker still reads everything that arrived before, and then begins another turn. A connection gets a turn only after it has reported the model. One that comes back without it still has what it sent before read to the end. `turn` and `turn_part` hold nothing once a run is over, except the turn of a [look back](README.md#looking-back-on-a-device).
 
-**Only the person of the device can choose it, for a thread that nobody else sees.** The API refuses a device in a Shared thread, one of someone else and a model that the device did not report. A constraint and a foreign key refuse the first two again. **Disconnect** takes the model from every thread on that device, which then pauses like one whose model was removed. When a device no longer offers the model of a thread, its person can pick another one. Work that is not done moves to a model of the workspace only with [**Continue on company server**](README.md#when-the-device-is-away). After the run has ended, the next message can take one too, and the thread says so in the same words.
+**Only the person of the device can choose it, for a thread that nobody else sees.** The API refuses a device in a Shared thread, one of someone else and a model that the device did not report. A constraint and a foreign key refuse the first two again. **Disconnect** takes the model from every thread on that device, which then pauses like one whose model was removed. When a device no longer offers the model of a thread, its person can pick another one. A coding tool that is signed out, or whose provider does not list its models, keeps its threads. It is asked, and says itself what is wrong. A new thread needs a model that is offered now. Work that is not done moves to a model of the workspace only with [**Continue on company server**](README.md#when-the-device-is-away). After the run has ended, the next message can take one too, and the thread says so in the same words.
 
 **The next Only me thread starts with what its person picked last** for this agent, as long as that is still there. Whoever never picked anything else than the model of the agent gets its next one too.
 
@@ -819,7 +819,7 @@ This is the first half of the fifth step of the [plan for devices](devices.md). 
 
 An agent [looks back](README.md#learning) with the device and the model of its thread, never with the key of the company. Nobody asked for it, so it ends quietly when the device is away, the plan refuses or the model was changed. Nothing pauses and nothing is tried again. The mark on the thread stays, so later work can still teach something. After an answer that was paid, it asks the device for nothing.
 
-**It is a short session of its own.** `own: false` in the begin of a turn means that the coding tool has no tools of its own, keeps no session and does not touch the folder of the thread. A summary and the last step before a pause use the same, so a request without tools of Runhall has none at all. A look back gets only the tools for skills, and not the note about the person.
+**It is a short session of its own.** `own: false` in the begin of a turn means that the coding tool has no tools of its own, keeps no session and does not touch the folder of the thread. A summary and the last step before a pause use the same, so a request without tools of Runhall has none at all. Codex gives its model the tools of Runhall one by one there, without the tool that runs scripts. A look back gets only the tools for skills, and not the note about the person.
 
 **Its turn has a negative claim**, the number of the look back. The run is over by then, so `is_turn_open` compares that number, at the begin and at every part. A run and a look back remove only their own turns. Anything new in the thread ends it, also when its worker is gone: the event and the end of the look back are one transaction.
 
@@ -902,14 +902,6 @@ The [central workspace MCP gateway](../research/mcp-gateway.md) exposes the same
 
 The gateway is a workspace interface in the API. The web client uses ordinary HTTP endpoints and the harnesses use MCP. Both invoke the same authorized application services. A hosted worker can use the same gateway logic in process. Model requests go directly from the selected executor to its inference provider. Connecting a harness exposes workspace tools to it without making the harness available for remote execution.
 
-### Codex on the paired Mac
-
-Use [Codex App Server](../research/t3-codex.md) for private Codex sessions. Keep the selected workspace, member, device, provider profile and native thread bound together locally. The companion drives the child process over JSON-RPC on standard input and output. Configure the workspace MCP grant per thread. Map progress, questions, results and interruptions to the same Runhall events as Claude Code.
-
-Prioritize Sign in with ChatGPT for eligible local open-source use. Require explicit plan consent and keep credentials under the user’s control on the device. Access to the workspace and consent to spend a model allowance are independent. Never use built-in app-server authentication for a hosted or commercial service. Check the [provider conditions](../research/providers.md#openai) before enabling subscriptions in each distribution. Shared jobs always use workspace API credentials.
-
-Route a blocking question back to its live request. An asynchronous question may remain open while work continues. On answer, check the question revision, actor, current turn and payer before steering the active turn or starting a continuation. A cancelled or superseded question cannot restart work. Reconnecting to an existing session must never replay the last prompt or tool write.
-
 ### Claude Code on your own computer
 
 This is the third step of the [plan for devices](devices.md). `apps/runner/src/claude.ts` drives the installed, unmodified Claude Code through Anthropic’s Agent SDK, for **Only me** threads alone. It needs version 2.1.358 or newer.
@@ -934,15 +926,59 @@ flowchart LR
 - The worker marks the card as used before the computer hears of it. If the computer or the worker is lost after that, the result is unknown and the call is not made again.
 - For a command, the card promises the text of the command and its folder. It says nothing about what the programs in it do.
 - **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. So a program that a very short command left in the background can go on after **Stop**, and so can one that leaves its group on purpose. A command whose runner was killed can go on too, and the thread says that nobody knows what came of it.
-- What is still waiting for an answer at **Stop** gets none, because every answer would cost another request.
+- What is still waiting for an answer when a turn ends, by **Stop** or by a failure, gets none, because every answer would cost another request.
 
-**Little leaves the computer.** `mask.ts` replaces what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
+**Little leaves the computer.** `mask.ts` replaces the key of the device, the login of Codex and what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. It reads the login before each turn and again for each part that leaves, because Codex can renew it at any time, and forgets none that it knew. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
 
 **A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall, also after a wait, a pause, a lost worker or an answer of a company model. A summary, a look back and the last step before a pause leave no session behind. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
 
 **A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage, before the next request. See [when the device is away](README.md#when-the-device-is-away).
 
 An independently opened Claude Code client can also [use the gateway](../research/providers.md#using-claude-code-directly). Starting shared work creates a separate workspace job. Neither path supplies the server with a Claude login.
+
+### Codex on your own computer
+
+This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/codex.ts` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming, pauses, [waiting for the device](README.md#when-the-device-is-away), **Continue on company server**, [hand-offs](README.md#hand-offs-on-a-device) and [looking back](README.md#looking-back-on-a-device) are the same code. `harnesses.test.ts`, `harnesses.db.test.ts`, `device-bare-turns.db.test.ts`, `mac-crashes.db.test.ts` and `device-waiting-crashes.db.test.ts` run the same cases with both.
+
+```mermaid
+flowchart LR
+    C[Codex, one process for each turn] -->|Runhall’s tools| Q[One queue in the runner]
+    C -->|its own tools| S{Does its sandbox stop it?}
+    S -->|no, it reads in the folder of the thread| Q
+    S -->|yes, it asks for paths or the network| K[Card, or the call that was allowed before] --> Q
+    Q -->|one step for each call, masked and cut| W[Worker]
+    C -->|a token for this turn| H[runhall token] --> L[(Login in the folder of the device)]
+```
+
+**One signs in for Runhall, and not with the login of Codex.** OpenAI [asks for that](https://developers.openai.com/codex/app-server/#auth-endpoints). The command on **Your devices** opens a page on the computer itself, with **Continue with ChatGPT** and a box for work in the background. The same command changes the account and signs out. When ChatGPT does not confirm that, the page says to disconnect Runhall there too. It keeps the consent of an account until someone switches it off there, which also signs out, and says welcome once for each account. A renewal that comes back without the plan counts as signed out. Each device has its own login, in `chatgpt.sqlite` in its folder, which only the person can read. The runner, Codex and the sign-in take turns with it, because each refresh token works once. The server never gets it.
+
+**Codex fetches its token with a command.** `runhall token` gives out the token that is there. When Codex asks a second time in a turn, OpenAI refused that one, and the command renews it. The token is in no argument, setting or variable. A turn belongs to one account. Before Codex gets a result, an answer to a card or a note, the runner looks at the saved login, and ends the turn as signed out when the account or its consent is gone. The list of models belongs to its account too. The sandbox denies Codex the login, the key of the device and the program itself, also for a command that someone allowed.
+
+**What it used counts once.** Codex says the total of the thread, and the runner counts what came to it in this turn. A thread that goes on says first what it had used before. It says so only after the calls of an answer, so the cost goes with the next step, or with a step without words when the turn fails.
+
+**The sandbox decides what needs a question.** Codex may read in the folder of the thread and nothing else. A command names the paths or the network that it needs, and the card shows them. **Allow** counts once, for exactly this call, and never for what a running command asks for later. A patch can change several files, and all of them must be as they were when the card was made. While a card waits, Codex hears at once that nothing was done, so that the turn can end.
+
+**Switched off**, each for one reason:
+
+- What the person set up for themselves: `AGENTS.md`, settings, skills, hooks, plugins, apps, memories and login shells. Claude Code does not load them here either. Codex gets a home of its own in the folder of the device.
+- Sub-agents, goals, sleeping and its own questions, because Runhall has its own way to hand on work, to ask and to go on later.
+- Terminals that one can type into, because a command ends with its turn. Its model waits up to ten minutes for a call, and not ten seconds.
+- Making pictures, because OpenAI does not have it with a ChatGPT plan.
+- Its own repeated requests, because they could run a call twice. Runhall tries again from the history.
+
+**What a person can notice:**
+
+- One signs in with ChatGPT, agrees to work in the background, and finds **Using ChatGPT plan** and **Manage usage** beside the picker. OpenAI asks for all of it.
+- A card says **Run** and **Change** as for Claude Code, but reading a file is a command such as `cat`. A card for several files shows **Now** and **Then** of each, one below the other, and says which are new, removed or moved.
+- A command can fail once before Codex asks for what it needs.
+- Codex shows a command that still runs to its model after at most 30 seconds, and the model has to wait on. Runhall tells it to. If it answers instead, or its plan is used up by then, the command ends with the turn, and its card says that a part of it may have been done. Claude Code waits by itself.
+- Codex has no list of models while OpenAI does not give one. **Your devices** and the picker say so, and the runner asks again with its next report. A thread that uses Codex keeps its model and goes on, and pauses only for what OpenAI then says.
+- A pause for the limit names no time and can come from too many requests at once, because OpenAI does not say which it was. In each pause of its plan, **Manage usage** comes before **Continue**.
+- A pause for the sign-in can also mean that Runhall may not use the plan any more, because OpenAI answers the same.
+- Runhall cannot see whether credits that someone bought pay for a request, so a turn of Codex never pauses a thread or its tasks for paid extra usage. ChatGPT shows it.
+- Codex searches the web without asking, at OpenAI. Some models have no such search.
+- Codex shows its model about 10,000 tokens of a long result, unless the model asks for more.
+- After a change to the instructions or skills of the agent, the next turn begins a new session with the history from Runhall.
 
 ### Tool identity
 

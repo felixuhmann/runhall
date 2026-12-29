@@ -102,8 +102,17 @@ export function CallContent({
               </AlertDescription>
             </Alert>
           ) : null}
-          <Fields fields={content.fields} />
-          {content.edits.length > 0 ? <Edits label="Changes" edits={content.edits} /> : null}
+          {content.parts.map(({ fields, edits }, index) => (
+            <div key={index} className={`grid gap-3 ${index > 0 ? "border-t pt-3" : ""}`}>
+              <Fields fields={fields} />
+              {edits.length > 0 ? (
+                <Edits
+                  label={content.parts.length > 1 ? `Changes in ${fields[0]?.value}` : "Changes"}
+                  edits={edits}
+                />
+              ) : null}
+            </div>
+          ))}
         </div>
       );
     case "command":

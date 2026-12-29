@@ -40,7 +40,7 @@ export const allowDeviceInput = z.object({
 });
 
 /** The coding tools that Runhall can run on a computer. `scripted` is for its own tests. */
-export const harnessName = z.enum(["claude", "scripted"]);
+export const harnessName = z.enum(["claude", "codex", "scripted"]);
 export type HarnessName = z.infer<typeof harnessName>;
 const deviceModelName = z.string().min(1).max(200);
 /** Who pays for what a harness does: a plan of the person, or their own key or cloud account. */
@@ -93,11 +93,16 @@ export const devices = z.object({
   devices: z.array(device),
   /** What to run on a computer to add it. */
   command: z.string(),
+  /** The same to sign in to ChatGPT there or to sign out. The ID of the device comes after it. */
+  chatGptCommand: z.string(),
 });
 
 /** A model on a computer of the person whose Only me thread it is. */
 export const deviceModel = z.object({ deviceId: id, harness: harnessName, model: deviceModelName });
 export type DeviceModel = z.infer<typeof deviceModel>;
+
+/** How the one line of the instructions begins that is new in every turn. */
+export const CLOCK = "When you began this reply, it was ";
 
 /** What a harness gets at the start of a turn. The rest are the results of its calls. */
 export const turnBegin = z.object({

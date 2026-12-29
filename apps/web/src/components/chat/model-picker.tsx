@@ -13,14 +13,14 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { harnessNameOf, payerText } from "@/lib/messages";
+import { harnessNameOf, offerText } from "@/lib/messages";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** An endpoint or a coding tool on a device, and what it offers. */
 export interface ModelSource<Picked extends ThreadModel = ThreadModel> {
   id: string;
   name: string;
-  /** Who pays, or why nothing can be picked. Null for an endpoint, which the workspace pays. */
+  /** Who pays, or why nothing can be picked. Null for an endpoint, which always has models. */
   note: string | null;
   models: Array<Picked>;
   /** What people call a model, by its name. An endpoint has no other words. */
@@ -39,12 +39,12 @@ export const endpointsOf = ({ endpoints }: ModelChoices): Array<ModelSource<Pick
 /** For a thread that only its person sees. */
 const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =>
   devices.flatMap(({ id: deviceId, name, isOnline, harnesses }) =>
-    harnesses.map(({ harness, pays, models }) => ({
-      id: `${deviceId}/${harness}`,
-      name: `${name} · ${harnessNameOf(harness)}`,
-      note: isOnline ? payerText(pays) : "Offline. Work waits until it is back.",
-      models: models.map((model) => ({ deviceId, harness, model: model.name })),
-      titles: new Map(models.map((model) => [model.name, model.title])),
+    harnesses.map((it) => ({
+      id: sourceIdOf({ deviceId, harness: it.harness }),
+      name: `${name} · ${harnessNameOf(it.harness)}`,
+      note: isOnline ? offerText(it) : "Offline. Work waits until it is back.",
+      models: it.models.map((model) => ({ deviceId, harness: it.harness, model: model.name })),
+      titles: new Map(it.models.map((model) => [model.name, model.title])),
     })),
   );
 
@@ -62,7 +62,8 @@ export const withoutNewCosts = (
     const models = source.models.filter(
       (model) => "deviceId" in model || modelKey(model) === modelKey(current),
     );
-    return models.length > 0 ? [{ ...source, models }] : [];
+    // One that has none by itself stays, because its note says why.
+    return models.length > 0 || source.models.length === 0 ? [{ ...source, models }] : [];
   });
 
 /** What a new agent starts with: the owner's default, or the only one there is. */
@@ -71,17 +72,30 @@ export function startingModel(choices: ModelChoices | undefined): PickedModel | 
   return choices?.default ?? (offered.length === 1 ? offered[0] : undefined) ?? null;
 }
 
+export const sourceIdOf = ({ deviceId, harness }: Omit<DeviceModel, "model">) =>
+  `${deviceId}/${harness}`;
 const has = ({ models }: ModelSource, value: ThreadModel) =>
   models.some((model) => modelKey(model) === modelKey(value));
 
-/** Null for one that its device does not offer any more. */
-export const stillOffered = (
+/** Null for one that its device does not offer now. */
+export const offeredNow = (
   sources: Array<ModelSource> | undefined,
   value: ThreadModel | null,
 ): ThreadModel | null =>
   value && "deviceId" in value && sources && !sources.some((source) => has(source, value))
     ? null
     : value;
+
+/** The same for the model of a thread. Without a list nobody knows, so the thread keeps it. */
+export const stillOffered = (
+  sources: Array<ModelSource> | undefined,
+  value: ThreadModel | null,
+): ThreadModel | null =>
+  value &&
+  "deviceId" in value &&
+  sources?.some(({ id, models }) => id === sourceIdOf(value) && models.length === 0)
+    ? value
+    : offeredNow(sources, value);
 
 /** The model, with its source when there are several, because two can offer the same one. */
 function nameOf(sources: Array<ModelSource>, value: ThreadModel) {
@@ -136,11 +150,12 @@ export function ModelPicker<Picked extends ThreadModel>({
   const [isOpen, setIsOpen] = useState(false);
   const all = sources.flatMap(({ models }) => models);
   const [only] = all;
-  if (!only) {
+  if (sources.length === 0) {
     return null;
   }
   const name = value ? nameOf(sources, value) : "Pick a model";
   if (
+    only &&
     all.length === 1 &&
     value &&
     modelKey(only) === modelKey(value) &&
@@ -220,7 +235,10 @@ function Lists<Picked extends ThreadModel>({
       : source.models.filter((it) =>
           `${it.model} ${titleIn(source, it)}`.toLowerCase().includes(words),
         );
-    return matches.length > 0 ? [{ ...source, models: matches }] : [];
+    // One without models stays, because its note says why.
+    return matches.length > 0 || (!words && source.models.length === 0)
+      ? [{ ...source, models: matches }]
+      : [];
   });
   const source = shown.find(({ id }) => id === chosen) ?? shown[0];
   const hasColumns = sources.length > 1;
@@ -294,7 +312,7 @@ function Lists<Picked extends ThreadModel>({
           </Command>
         ) : null}
         <CommandList className="max-h-none min-w-0 flex-1 max-sm:pt-1 sm:pl-1">
-          <CommandEmpty>No model matches.</CommandEmpty>
+          {source ? null : <CommandEmpty>No model matches.</CommandEmpty>}
           {source?.note ? (
             <p className="px-2 py-1.5 text-xs text-muted-foreground">{source.note}</p>
           ) : null}
@@ -322,3 +340,14 @@ function Lists<Picked extends ThreadModel>({
     </Command>
   );
 }
+
+/** Whether this is Codex on a device where it is signed in. A device does not offer it otherwise. */
+export const usesChatGpt = (
+  sources: Array<ModelSource> | undefined,
+  value: ThreadModel | null,
+): boolean =>
+  value !== null &&
+  "deviceId" in value &&
+  value.harness === "codex" &&
+  sources !== undefined &&
+  sources.some(({ id }) => id === sourceIdOf(value));

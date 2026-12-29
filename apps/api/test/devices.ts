@@ -101,6 +101,7 @@ export async function computer(origin: string) {
     programs: [],
     env: {},
     hasDesktop: false,
+    chatGpt: { auth: "", api: "" },
     run: (command, args) => {
       told.push([command, ...args].join(" "));
       return Promise.resolve("");
@@ -404,15 +405,22 @@ export async function startDeviceProcess(
   };
   let runner = await start();
   cleanups.push(() => runner.kill());
-  /** Kills the runner, which loses its turns, and starts it again. */
-  const restart = async () => {
+  /** Kills the runner, which loses its turns. */
+  const away = async () => {
     await runner.kill();
     await untilOnline(who, workspaceId, it.requestId, false);
+  };
+  const back = async () => {
     runner = await start();
   };
   return {
     ...it,
-    restart,
+    away,
+    back,
+    restart: async () => {
+      await away();
+      await back();
+    },
     /** Like a lid that closes, until `wake`. */
     freeze: () => runner.signal("SIGSTOP"),
     wake: () => runner.signal("SIGCONT"),

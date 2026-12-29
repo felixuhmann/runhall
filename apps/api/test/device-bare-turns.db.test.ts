@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { lookBack } from "../src/services/look-back.ts";
 import { createRuntime } from "../src/services/runtime.ts";
-import { claudeDesk } from "./claude.ts";
+import { claudeDesk } from "./mac-desk.ts";
 import { bareDesk, listen, stepOf } from "./devices.ts";
 import { options, read, say, untilRun, work } from "./harness.ts";
 

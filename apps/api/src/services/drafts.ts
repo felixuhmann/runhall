@@ -56,6 +56,7 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
     const found = await findPlace(runtime, { userId }, workspaceId, thread.model, {
       personId: userId,
       privateTo: thread.privateTo,
+      isKept: true,
     });
     if ("refusal" in found) {
       await fail(found.refusal);

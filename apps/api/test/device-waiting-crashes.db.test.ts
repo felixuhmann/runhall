@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 import type { Answer } from "../../runner/test/anthropic.ts";
-import { claudeDesk } from "./claude.ts";
+import type { Same } from "../../runner/test/desk.ts";
 import { addCheckpoint, calls, crashDesk, page, titlesOf } from "./crash-desk.ts";
 import { bareDesk, heardSecondsAgo, listen, stepOf, untilWaits } from "./devices.ts";
 import {
@@ -19,7 +19,8 @@ import {
   untilRun,
   untilWants,
 } from "./harness.ts";
-import type { Person, Target } from "./harness.ts";
+import type { Target } from "./harness.ts";
+import { claudeDesk, macDesks } from "./mac-desk.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 beforeAll(async () => {
@@ -149,6 +150,7 @@ it(
   },
 );
 
+const plan = { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } };
 const paid: Answer["headers"] = {
   "anthropic-ratelimit-unified-status": "allowed",
   "anthropic-ratelimit-unified-reset": "1900000000",
@@ -165,7 +167,7 @@ it(
     const bash: Answer = { calls: [["Bash", { command }]] };
     const it = await claudeDesk([bash, { text: "It waits." }, { ...bash, headers: paid }], {
       origin,
-      settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } },
+      settings: plan,
     });
     const worker = await startWorkerProcess();
     const { target, folder } = await it.newThread();
@@ -190,6 +192,53 @@ it(
     expect(await eventsOf(target, "sent")).toHaveLength(1);
   },
 );
+
+it.each(Object.entries(macDesks))(
+  "makes no further request when the worker dies during a command after which the plan is used up: %s",
+  { timeout: 120_000 },
+  async (_, desk) => {
+    const { origin } = await listen();
+    const run: Same = {
+      acts: [{ run: "touch begun && sleep 5 && touch made", writes: ["."] }],
+    };
+    const it = await desk(
+      [
+        run,
+        { text: "It waits." },
+        run,
+        ...Array.from({ length: 5 }, (): Same => ({ refuses: "limit" })),
+      ],
+      { origin, settings: plan },
+    );
+    const worker = await startWorkerProcess();
+    const { target, folder } = await it.newThread();
+    await it.ask(target);
+    await untilRun(it.mira, target, "complete");
+    await it.decide(target, "allow");
+    await vi.waitFor(() => expect(existsSync(resolve(folder, "begun"))).toBe(true), {
+      timeout: 30_000,
+    });
+    await worker.end("SIGKILL");
+    await vi.waitFor(() => expect(it.api.asked).toHaveLength(4), { timeout: 30_000 });
+    // The device has told Runhall by then, and nobody there has read it.
+    await vi.waitFor(async () => expect(await refusalsOf(target)).toBeGreaterThan(0), 10_000);
+    await startWorkerProcess();
+    await vi.waitFor(async () => expect((await read(it.mira, target)).run.status).toBe("paused"), {
+      timeout: 45_000,
+    });
+    expect((await read(it.mira, target)).run.reason).toMatchObject({ because: "limit" });
+    expect(await it.cards(target)).toMatchObject([{ mac: "done" }]);
+    expect(it.api.asked).toHaveLength(4);
+    it.answers.splice(0, Infinity, { text: "Done." });
+    await say(it.mira, target, null);
+    await untilRun(it.mira, target, "complete");
+    expect(await eventsOf(target, "sent")).toHaveLength(1);
+  },
+);
+const refusalsOf = async ({ workspaceId }: Target) => {
+  const parts = await unrestricted((tx) => tx.turnPart.findMany({ where: { workspaceId } }));
+  return parts.filter(({ content }) => JSON.stringify(content).includes("refused")).length;
+};
 
 /** The network between a computer and Runhall. While it is cut, nothing arrives and nobody hears why. */
 async function network(origin: string) {
@@ -242,24 +291,67 @@ async function network(origin: string) {
   };
 }
 
-/** The model still thinks about its second answer when the computer is gone for more than a minute. */
-async function goesOnAfter(cause: "the network is cut" | "the computer sleeps", mira: Person) {
-  const between = await network((await listen()).origin);
-  const { workspaceId, device, ask } = await crashDesk(mira, between.origin);
+const isOnlyAsleep = { "the network is cut": false, "the computer sleeps": true };
+type Cause = keyof typeof isOnlyAsleep;
+
+/** A thread whose model still thinks after it wrote the first page. Once it goes on it writes the second. */
+const thinking = {
+  scripted: async (origin: string) => {
+    const mira = await person("Mira");
+    const { workspaceId, device, ask } = await crashDesk(mira, origin);
+    const [first, second] = [`Page ${randomUUID()}`, `Page ${randomUUID()}`];
+    const held = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    modelServer.holdNext(
+      (request) => new RegExp(`Created the page \\[${first}`, "u").test(JSON.stringify(request)),
+      () => {
+        reached.resolve();
+        return held.promise;
+      },
+    );
+    const target = await ask(calls([page(first)], [page(second)]));
+    await reached.promise;
+    return { mira, workspaceId, device, target, first, second, goOn: held.resolve, asked: null };
+  },
+  claude: (origin: string) => thinkingOn("claude", origin),
+  codex: (origin: string) => thinkingOn("codex", origin),
+};
+async function thinkingOn(name: keyof typeof macDesks, origin: string) {
   const [first, second] = [`Page ${randomUUID()}`, `Page ${randomUUID()}`];
   const held = Promise.withResolvers<void>();
-  const reached = Promise.withResolvers<void>();
-  modelServer.holdNext(
-    (request) => new RegExp(`Created the page \\[${first}`, "u").test(JSON.stringify(request)),
-    () => {
-      reached.resolve();
-      return held.promise;
-    },
+  const it = await macDesks[name](
+    [
+      { acts: [{ page: first }] },
+      { text: "Nobody waits for this.", until: held.promise },
+      { acts: [{ page: second }] },
+      { text: "Done." },
+    ],
+    { origin, isApart: true },
   );
-  const target = await ask(calls([page(first)], [page(second)]));
-  await reached.promise;
-  const isAsleep = cause === "the computer sleeps";
-  const [leave, back] = isAsleep ? [device.freeze, device.wake] : [between.cut, between.restore];
+  const { target } = await it.newThread();
+  await it.ask(target);
+  await vi.waitFor(() => expect(it.api.asked).toHaveLength(2), { timeout: 60_000 });
+  const { mira, workspaceId } = it;
+  return {
+    mira,
+    workspaceId,
+    device: it.runner(),
+    target,
+    first,
+    second,
+    goOn: held.resolve,
+    asked: it.api.asked,
+  };
+}
+
+/** The computer is gone for more than a minute, and nobody does anything about it. */
+async function goesOnAfter(cause: Cause, name: keyof typeof thinking) {
+  const between = await network((await listen()).origin);
+  const it = await thinking[name](between.origin);
+  const { mira, workspaceId, device, target, first, second } = it;
+  const [leave, back] = isOnlyAsleep[cause]
+    ? [device.freeze, device.wake]
+    : [between.cut, between.restore];
   leave();
   const left = Date.now();
   await vi.waitFor(async () => expect((await read(mira, target)).run.waitsForDevice).toBe(true), {
@@ -268,28 +360,38 @@ async function goesOnAfter(cause: "the network is cut" | "the computer sleeps", 
   });
   expect(Date.now() - left).toBeGreaterThan(50_000);
   back();
-  held.resolve();
+  it.goOn();
   const { events } = await untilRun(mira, target, "complete", 90_000);
   expect(await titlesOf(workspaceId)).toEqual([first, second].toSorted());
   return {
+    cause,
+    name,
     steps: events.filter(({ kind }) => kind === "step").length,
     waits: (await eventsOf(target, "waited")).length,
     turns: await unrestricted((tx) => tx.turn.count({ where: { workspaceId } })),
+    asked: it.asked && it.asked.length,
   };
 }
 
 it(
   "goes on by itself after a minute without network or asleep, with one receipt for each call",
-  { timeout: 240_000 },
+  { timeout: 300_000 },
   async () => {
-    const [mira, sam] = [await person("Mira"), await person("Sam")];
     await startWorkerProcess();
-    const once = { steps: 3, waits: 1, turns: 0 };
+    const cases = (["the network is cut", "the computer sleeps"] as const).flatMap((cause) =>
+      (["scripted", "claude", "codex"] as const).map((name) => ({ cause, name })),
+    );
     await expect(
-      Promise.all([
-        goesOnAfter("the network is cut", mira),
-        goesOnAfter("the computer sleeps", sam),
-      ]),
-    ).resolves.toEqual([once, once]);
+      Promise.all(cases.map(({ cause, name }) => goesOnAfter(cause, name))),
+    ).resolves.toEqual(
+      cases.map(({ cause, name }) => ({
+        cause,
+        name,
+        steps: 3,
+        waits: 1,
+        turns: 0,
+        asked: name === "scripted" ? null : 4,
+      })),
+    );
   },
 );

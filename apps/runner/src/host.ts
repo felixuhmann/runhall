@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, resolve } from "node:path";
 
@@ -17,8 +19,10 @@ export interface Host {
   programs: Array<string>;
   env: NodeJS.ProcessEnv;
   hasDesktop: boolean;
-  /** Answers null when the program failed or is not there. */
-  run: (command: string, args: Array<string>) => Promise<string | null>;
+  /** Where one signs in to ChatGPT, and where its plan can be used. */
+  chatGpt: { auth: string; api: string };
+  /** Answers null when the program failed or is not there. `more` adds to its environment. */
+  run: (command: string, args: Array<string>, more?: NodeJS.ProcessEnv) => Promise<string | null>;
 }
 
 export function thisHost(): Host {
@@ -43,11 +47,35 @@ export function thisHost(): Host {
     ],
     env,
     hasDesktop: !isRemote && (platform === "darwin" || Boolean(env.DISPLAY ?? env.WAYLAND_DISPLAY)),
-    run: (command, args) =>
+    chatGpt: { auth: "https://auth.openai.com", api: "https://api.openai.com/v1" },
+    run: (command, args, more) =>
       new Promise((done) => {
-        execFile(command, args, { timeout: 30_000 }, (error, output) => {
+        execFile(command, args, { timeout: 30_000, env: { ...env, ...more } }, (error, output) => {
           done(error ? null : output);
         });
       }),
   };
 }
+
+/** A program that the person installed. Null when it is not there. */
+export async function findProgram({ programs }: Host, name: string): Promise<string | null> {
+  for (const folder of programs) {
+    const program = resolve(folder, name);
+    if (
+      await access(program, constants.X_OK).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      return program;
+    }
+  }
+  return null;
+}
+
+/** Nobody has to be there to see it, so the address is in the terminal too. */
+export const openInBrowser = ({ hasDesktop, platform, run }: Host, link: string) => {
+  if (hasDesktop) {
+    void run(platform === "macos" ? "open" : "xdg-open", [link]);
+  }
+};

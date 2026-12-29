@@ -8,7 +8,7 @@ import type {
   LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
 import { DEVICE_MESSAGE_LIMIT, MAC, modelKey, turnBegin, turnResult } from "@company/shared";
-import type { TurnPart } from "@company/shared";
+import type { DeviceModel, TurnPart } from "@company/shared";
 import { answersIn } from "../domain/run.ts";
 import type { Refusal } from "../domain/turn.ts";
 import type { Reader } from "../repositories/database.ts";
@@ -43,6 +43,11 @@ interface Turn {
   waiting: Set<string>;
   isOver: boolean;
 }
+
+type StepPart = Extract<TurnPart, { kind: "step" }>;
+/** It only says what an answer cost whose calls came before. */
+const isCost = ({ text, calls, isLast }: StepPart) => !isLast && !text && calls.length === 0;
+type Cost = DeviceModel & { tokens: { input: number; output: number } };
 
 /** What the harness says about a call that it makes with a tool of its own. */
 export type Word = Extract<TurnPart, { kind: "asks" | "did" }>;
@@ -126,6 +131,15 @@ export function deviceTurns({
   let isWaiting = false;
   /** The session that ends with the last step. */
   let session: string | null = null;
+  /** What answers cost that no step says yet. */
+  let cost: Cost | null = null;
+  const addCost = ({ picked }: DeviceInUse, { tokens: { input, output } }: StepPart) => {
+    const before = cost?.tokens ?? { input: 0, output: 0 };
+    cost = {
+      ...picked,
+      tokens: { input: before.input + (input ?? 0), output: before.output + (output ?? 0) },
+    };
+  };
 
   const asPerson = <T>(work: (turns: WorkspaceRecords["turns"]) => Promise<T>) => {
     if (personId === null) {
@@ -317,6 +331,11 @@ export function deviceTurns({
     while (typeof open !== "string" && !failure) {
       const news = await asPerson((turns) => turns.news(open.id, open.heard + 1));
       const { part } = news ?? {};
+      if (part?.kind === "step" && isCost(part)) {
+        addCost(on, part);
+        open.heard += 1;
+        continue;
+      }
       const written = part?.kind === "step" ? part.text : (news?.text ?? "");
       if (part && part.kind !== "step") {
         open.heard += 1;
@@ -345,6 +364,7 @@ export function deviceTurns({
           continue;
         }
         if (!part.isLast && !part.calls.length && (isWhole || !written.trim())) {
+          addCost(on, part);
           open.heard += 1;
           continue;
         }
@@ -473,6 +493,13 @@ export function deviceTurns({
 
     session: () => session,
 
+    /** What answers cost that no step says, once. */
+    takeCost: () => {
+      const taken = cost;
+      cost = null;
+      return taken;
+    },
+
     /**
      * Waits for the next word about the calls of the last step. Null when none will come, `away` when
      * nobody hears from the device, and `lost` when the run is over or another worker has it.
@@ -491,6 +518,11 @@ export function deviceTurns({
           if (part.kind === "refused" && !part.isOver) {
             open.heard += 1;
             refusal = part;
+            continue;
+          }
+          if (part.kind === "step" && isCost(part)) {
+            open.heard += 1;
+            addCost(open.on, part);
             continue;
           }
           if (!isWord(part)) {
@@ -563,6 +595,6 @@ export function deviceTurns({
 }
 
 /** Results are told apart by their call, so a harness that uses an ID again would mix them up. */
-const repeatsCall = ({ calls }: Turn, part: Extract<TurnPart, { kind: "step" }>) =>
+const repeatsCall = ({ calls }: Turn, part: StepPart) =>
   part.calls.some(({ callId }) => calls.has(callId)) ||
   new Set(part.calls.map(({ callId }) => callId)).size < part.calls.length;

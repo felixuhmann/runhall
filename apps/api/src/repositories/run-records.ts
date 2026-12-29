@@ -6,7 +6,7 @@ import { MAC_TOOL } from "../domain/mac.ts";
 import { openCalls, readEvent, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
-import type { Draft, Reason, RunEvent, Step, Summary, Waited } from "../domain/run.ts";
+import type { Cost, Draft, Reason, RunEvent, Step, Summary, Waited } from "../domain/run.ts";
 import { noteRecords } from "./note-records.ts";
 import type { NoteKey } from "./note-records.ts";
 import { modelColumns, threadModel, unlessModelRemoved } from "./picked-model.ts";
@@ -1076,6 +1076,8 @@ export function runRecords(
       await append(claim, isCleared ? withoutNote(event) : event);
       return !isComplete;
     },
+
+    saveCost: (claim: Claim, cost: Cost) => append(claim, { kind: "spent", content: cost }),
 
     saveSummary: async (claim: Claim, summary: Summary) => {
       const isHeld = await finishStep(claim);

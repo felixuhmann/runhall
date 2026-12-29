@@ -295,6 +295,9 @@ export function openTurns(
       }
     },
 
+    /** Says again what this computer offers. */
+    report,
+
     /** The runner stops, and everything it runs with it. */
     end: () => {
       clearTimeout(reports);
