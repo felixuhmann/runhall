@@ -12,7 +12,6 @@ import {
   hasNewSummary,
   isWaitingForPerson,
   LAST_STEP,
-  openCalls,
   reasonToPause,
   sessionOf,
   stepsSinceContinue,
@@ -28,14 +27,14 @@ import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { sendTo } from "./computer-client.ts";
 import type { Address } from "./computer-client.ts";
 import { checkHandBack } from "./desktop.ts";
-import { pictureFor } from "./pictures.ts";
+import { newPictures, pictureFor } from "./pictures.ts";
 import { placeOf, settleCalls } from "./calls.ts";
 import { dropAllowed, settleMacCalls } from "./mac-calls.ts";
 import { deliver, transition } from "./tasks.ts";
 import { skillNotes } from "../domain/skill-use.ts";
 import { serverAccess } from "./connections.ts";
 import { toolsAtStart } from "./tools/connected.ts";
-import { deviceTurns } from "./device-turns.ts";
+import { ASIDE, deviceTurns } from "./device-turns.ts";
 import type { Session } from "./device-turns.ts";
 import { settingOf, toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
@@ -75,15 +74,7 @@ interface Work {
   withoutPicture: boolean;
   mouse: { computer: Address | null };
   turns: ReturnType<typeof deviceTurns>;
-  /** Whether the harness may go on with the results of the last step before the next request. */
-  passesOn: boolean;
 }
-
-const passOn = async ({ turns, passesOn }: Work) => {
-  if (passesOn) {
-    await turns.passOn();
-  }
-};
 
 /**
  * Pauses for this reason, or for the plan or key of the person when that does not work now. Without a
@@ -211,7 +202,7 @@ async function nextRequest(work: Work): Promise<boolean> {
         },
         { pending, due: open.due },
         connected.tools,
-        () => passOn(work),
+        work.turns.passOn,
       ))
     ) {
       return false;
@@ -237,7 +228,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
-  let session: Session = { own: true, from: null };
+  let session: Session = ASIDE;
   const ask = "model" in found.ask ? found.ask : work.turns.ask(found.ask, () => session);
   const { readsPictures } = ask;
   // The last look before the request, so that nothing more goes out after Stop, without access or
@@ -330,9 +321,17 @@ async function nextRequest(work: Work): Promise<boolean> {
       : history;
   const isFull =
     contextWindow !== null && contextSize(saved, kept, messages) >= contextWindow * CONTEXT_SHARE;
-  const toSummarize = work.isTooLong || isFull ? older : null;
-  const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
+  const isLong = older !== null && (work.isTooLong || isFull);
+  const isAtLimit = stepsSinceContinue(own) === runtime.limits.steps - 1;
+  const isBehind = (isLong || isAtLimit) && (await work.turns.isBehind(signal));
+  if (work.turns.takeClosed()) {
+    return true;
+  }
+  const toSummarize = isLong && !isBehind ? older : null;
+  const isLast = isAtLimit && !isBehind;
 
+  const pictures =
+    readsPictures && !toSummarize && !work.withoutPicture ? newPictures(own, onDevice) : [];
   // Without tools of Runhall, the harness has none of its own either.
   const hasTools = !toSummarize && !isLast;
   session = {
@@ -341,6 +340,8 @@ async function nextRequest(work: Work): Promise<boolean> {
       hasTools && work.tries === 0
         ? sessionOf(saved, claim, ask.picked, note?.revision ?? null)
         : null,
+    pictures,
+    read: { seen: saved.at(-1)?.position ?? 0, note: newestShown(saved, note?.revision ?? null) },
   };
 
   const instructions = instructionsFor(agent, last.skills, {
@@ -350,11 +351,9 @@ async function nextRequest(work: Work): Promise<boolean> {
     now: work.now,
     computerIn: runtime.computers && claim.conversationId,
   });
-  const picture =
-    readsPictures &&
-    !toSummarize &&
-    !work.withoutPicture &&
-    (await pictureFor(runtime, reader, workspaceId, own));
+  const picture = onDevice
+    ? null
+    : await pictureFor(runtime, reader, workspaceId, pictures, own.at(-1)?.position ?? 0);
   if (picture) {
     messages.push(picture);
   }
@@ -429,6 +428,9 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (work.turns.isWaiting()) {
     return false;
   }
+  if (work.turns.takeClosed()) {
+    return true;
+  }
   /** Nothing on a device costs the workspace anything. */
   const addUsage = async ({ models }: WorkspaceRecords, spent: Spent) => {
     if ("provider" in ask && "connectionId" in spent) {
@@ -450,7 +452,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     case "retry":
       return waitToRetry(work, draft, { after: outcome.after, isCutOff: !onDevice });
     case "too_long":
-      if (picture && !older) {
+      if (pictures.length && !older) {
         work.withoutPicture = true;
         return true;
       }
@@ -482,8 +484,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     ...("deviceId" in spent ? { ...spent, session: work.turns.session() } : spent),
     messages: outcome.messages,
     instructions: instructions.version,
-    note: newestShown(saved, note?.revision ?? null),
-    seen: saved.at(-1)?.position ?? 0,
+    ...("deviceId" in spent ? work.turns.read() : session.read),
     claim: claim.claim,
   };
   const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
@@ -505,13 +506,8 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
     return more ?? false;
   });
-  // The last step takes another turn, so the harness would ask for one more in this one, with all its
-  // tools. A call of its own may still wait for the results.
-  work.passesOn =
-    stepsSinceContinue(own) < runtime.limits.steps - 2 ||
-    openCalls(outcome.messages).some(({ toolName }) => toolName === MAC);
   if (isMore) {
-    await passOn(work);
+    await work.turns.passOn();
   }
   return isMore;
 }
@@ -544,7 +540,6 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
           claim,
           isHeld: ({ runs }) => runs.keep(claim),
         }),
-        passesOn: true,
       };
       await work.turns.pickUp();
       let isOpen = true;

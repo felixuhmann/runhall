@@ -179,6 +179,20 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       };
     },
 
+    /**
+     * The file of a picture for the turn of a run. Null when it is gone, when it is of another thread, or
+     * when whoever acts may not see it.
+     */
+    picture: async (turnId: string, fileId: string) => {
+      const [file] = await tx.$queryRaw<Array<{ content: Uint8Array }>>`
+        SELECT f."content" FROM "turn" t
+        JOIN "run" r ON r."workspace_id" = t."workspace_id" AND r."id" = t."run_id"
+        JOIN "file" f ON f."workspace_id" = r."workspace_id" AND f."conversation_id" = r."conversation_id"
+        WHERE t."workspace_id" = ${workspaceId}::uuid AND t."id" = ${turnId}::uuid
+          AND f."id" = ${fileId}::uuid`;
+      return file?.content ?? null;
+    },
+
     /** A run also removes what a worker before had. It never touches a look back, nor the other way. */
     end: (its: TurnOf) =>
       tx.turn.deleteMany({

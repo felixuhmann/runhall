@@ -969,7 +969,15 @@ sequenceDiagram
 
 **A device takes the place of a provider and of nothing else.** `device-turns.ts` is one more model below `requestModel`. Tools, approvals, receipts, summaries, Stop and the limits on steps are those of every run. `conversation` names either a connection and a model or a device, a harness and a model, and each step keeps which it was. A device costs the workspace nothing, so its steps count toward no budget and are not in **Spending**.
 
-**A turn is one session of the coding tool and can have many steps.** Each step says whether it is the last, also one that only has text. The turn goes on as long as the next request adds only the results of its last step. A message, a changed note or a summary begins another turn with the whole history. Each result goes down as soon as it is saved, because a tool can ask for its calls one after the other.
+**A turn is one session of the coding tool and can have many steps.** Each step says whether it is the last, also one that only has text. The turn goes on as long as the next request adds only the results of its last step. Anything else begins another turn with the whole history. While some calls of a step have no result yet, the others get theirs as soon as they are saved, because a tool can ask for its calls one after the other. The last results wait for the next request. Only that knows whether something new ends the turn, and with the results alone the tool would ask its model without it.
+
+**A message that a person writes meanwhile ends the turn at the end of the call under way.** The next turn begins with the history: each call, its result, and then the message. Another message that comes while the turn ends is in it too. A call that runs ends first, so none is lost and none runs twice. After words without a call the message begins the next turn in the same way. A plan that has refused gets neither. This is the same for Claude Code and Codex, and `harness-news.db.test.ts` runs the same cases with both. A new turn has [its price](devices.md#what-a-new-turn-costs).
+
+**The runner ends its own calls before it lets go of a turn.** A coding tool can run commands beside a call of Runhall, and the worker may not have heard of them. So the worker does not drop a turn for a message. It says that the turn is closing. The runner then takes no more calls of Runhall, waits for the commands that run or that a person has allowed, and says what they did. Each step that still comes is saved like any other, and the new turn begins after the last one. Codex can ask its model again before a script ends. An answer that comes that way stands in the thread, and the message is read in the next turn. A card that still waits stays open. Stop does not wait for any of this. It ends a command at once, and the worker lets go of the run.
+
+**The model sees what its agent sees on the screen of its computer.** The results of `browser_look`, `screen_look` and `screen_act` take their picture along. Only the ID of its file is saved with a turn. The API reads the picture when it sends the result, with the rights of the person and only from the same thread. Both coding tools get it inside the result, and the turn goes on. A new turn begins with the pictures that the model has not seen yet, and at least with the newest one since its last answer in words. When they do not fit into one message, the newest go along, and one line says how many are missing.
+
+**Codex sees a picture only when its script shows it.** The model of Codex calls tools from scripts, and sees only what a script passes on. A picture reaches the script as the last line of the result, and `image()` shows it. The descriptions of the three tools say so, for Codex only. A script that does not do that leaves the model without the picture, and Runhall does not notice. The model can look again.
 
 **A turn belongs to one claim of a run and to one device.** `is_turn_open` in the database is the only place that says whether it goes on. Stop, a pause and another worker therefore end it without code of their own. A new worker never takes a turn over. It begins one from the saved steps, so a call that has a result does not run again.
 
@@ -1195,6 +1203,8 @@ flowchart LR
 - Codex searches the web without asking, at OpenAI. Some models have no such search.
 - Codex shows its model about 10,000 tokens of a long result, unless the model asks for more.
 - After a change to the instructions or skills of the agent, the next turn begins a new session with the history from Runhall.
+- Codex sees a picture of the screen only when its script shows it. It drops pictures beyond about 8 MB in one script. In several scripts all of them arrive.
+- **Used … tokens** below an answer leaves out a request whose call ended the turn, because Codex says what it cost only afterwards. **Your usage** has it.
 
 ### What your own plans did
 

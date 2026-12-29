@@ -65,6 +65,7 @@ export async function startAnthropic(next: (asked: Asked) => Answer | Promise<An
         isLost = false,
       } = await next(question);
       if (error) {
+        await until;
         res.writeHead(status, { "content-type": "application/json", ...headers });
         res.end(JSON.stringify({ type: "error", error }));
         return;

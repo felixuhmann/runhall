@@ -18,6 +18,8 @@ A person connects their own computer to a workspace with a command, a link and a
 - `autostart` starts the runner at login and again after a crash.
 - `pick` offers the models of a device in an Only me thread, with who pays. A Shared thread does not have them, and the picker says so to whoever has a device. One that is offline says so and can still be picked.
 - `turn` answers with the same steps, cards and pages as on a model of the workspace. The row of the thread shows the device.
+- `message` reads what a person writes while the agent works, after the call under way. No call runs twice.
+- `pictures` shows the model the screen of the computer of its agent, with Claude Code and with Codex.
 - `last` starts the next Only me thread with this agent on the same model.
 - `free` adds nothing to Spending. **Your usage** shows it under [**Your plans**](spending.md) to the person alone.
 - `claude` says under each device who pays for Claude Code there: a plan, an API key or a cloud account. It also says when Claude Code is missing, too old or not signed in.
@@ -75,6 +77,8 @@ allow() { # person on the page of the link, code
 - **Next.** Run `app see sam "Next, start an Only me thread"` on **Your devices** and choose `New Only me thread`. The message box of an agent opens with `Only me` chosen.
 - **Pick.** Open a public agent as Sam. The model picker has no `desk`, and says that the models of your own computer are only in Only me threads. Mira does not see that line. Choose `Only me` and open it again. `desk · Scripted` is there with `Uses your plan`. Pick `steps-4`.
 - **Turn.** Ask something. `app see sam "Done after 4 steps"` finds the answer, and the row of the thread has a laptop beside the icon of the model. Open the agent again and choose `Only me`. The box says `steps-4 · desk · Scripted`.
+- **Message.** Pick `slow-researcher`, ask something, and write another message while it works. It stands below the step under way, and the answer comes after it. Each call is there once. With `codex`, allow the card and write before the command ends.
+- **Pictures.** Pick `follows` with a computer from [Computers of agents](computers.md) and send `Calls: [{"name":"screen_look","input":{"area":null}}]`. The picture stands in the thread, and the turn ends with an answer.
 - **Same work.** With the rule of `write_page` on `Ask`, pick `follows` and send `Calls: [[{"name":"search_pages","input":{"query":"costs"}}],[{"name":"write_page","input":{"title":"Report","body":"Costs fell.","readers":"everyone"}}]]`. A card opens. After `Allow`, the page exists once.
 - **Free.** **Spending** has nothing of these threads. The same question on a model of the workspace adds its cost.
 - **Lost.** Disconnect `desk` during `slow-researcher`. The thread pauses and asks for another model. Pick one of the workspace and choose `Continue`.

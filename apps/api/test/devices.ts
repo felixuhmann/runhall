@@ -218,13 +218,26 @@ export async function bareDevice(
       socket.terminate();
     });
     const heard: Array<ToDevice> = [];
+    /** Whether a call of its own still runs, so that no turn can close. */
+    const busy = { isBusy: false };
+    /** The number of the last part of each turn. */
+    const said = new Map<string, number>();
     const send = (message: FromDevice) => {
+      if (message.type === "part") {
+        said.set(message.turnId, message.number);
+      }
       socket.send(JSON.stringify(message));
     };
     socket.on("message", (data: Buffer) => {
       const message = toDevice.parse(JSON.parse(data.toString()));
       if (message.type === "ping") {
         send({ type: "pong" });
+      }
+      if (message.type === "result" && "isClosing" in message.result && !busy.isBusy) {
+        const { turnId } = message;
+        const part = { kind: "failed", reason: "retry" } as const;
+        send({ type: "part", turnId, number: (said.get(turnId) ?? 0) + 1, part });
+        return;
       }
       heard.push(message);
     });
@@ -271,6 +284,7 @@ export async function bareDevice(
         await untilOnline(who, workspaceId, it.requestId, false);
       },
       heard,
+      busy,
       send,
       offer,
       next,

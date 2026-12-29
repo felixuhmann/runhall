@@ -209,7 +209,7 @@ const runEvent = z.discriminatedUnion("kind", [
 export type Draft = NonNullable<Run["draft"]>;
 export type Reason = PauseReason;
 export type RunEvent = z.infer<typeof runEvent>;
-type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>["content"];
+export type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>["content"];
 export type Step = ContentOf<"step">;
 export type Summary = ContentOf<"summary">;
 export type Cost = ContentOf<"spent">;
@@ -270,6 +270,9 @@ const partsOf = (messages: Array<ModelMessage>) =>
     }
     return message.role === "assistant" || message.role === "tool" ? message.content : [];
   });
+
+export const hasCalls = ({ messages }: Step) =>
+  partsOf(messages).some((part) => part.type === "tool-call");
 
 /** Reads already answered inside the step need no second result. `call` counts all of them from 1. */
 export function openCalls(messages: Array<ModelMessage>) {

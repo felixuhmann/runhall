@@ -3,8 +3,16 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { HarnessName, PlanFailure, TurnBegin, TurnPart, TurnUsage } from "@company/shared";
+import type {
+  HarnessName,
+  PlanFailure,
+  TurnBegin,
+  TurnPart,
+  TurnPicture,
+  TurnUsage,
+} from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
+import { z } from "zod";
 import { claude } from "../src/claude.ts";
 import { codex } from "../src/codex.ts";
 import { isHarnessFailure } from "../src/harness.ts";
@@ -33,7 +41,9 @@ export interface DeskOptions {
   settings?: object;
   env?: Record<string, string>;
   verdict?: (callId: string) => Verdict | Promise<Verdict>;
-  found?: TurnIO["result"];
+  found?: (callId: string) => Promise<TurnBegin["prompt"][number]>;
+  /** What each of its results shows. */
+  picture?: TurnPicture | null;
   /** Of the test itself where several run at the same time. */
   finished?: typeof onTestFinished;
 }
@@ -55,6 +65,7 @@ function runhall(
   {
     verdict = () => "deny",
     found = (callId) => Promise.resolve({ type: "text", value: "Found " + callId }),
+    picture = null,
   }: DeskOptions,
 ) {
   const begin: TurnBegin = {
@@ -63,6 +74,7 @@ function runhall(
     model,
     instructions: "Be kind.",
     prompt: [{ role: "user", content: [{ type: "text", text: "/help me with @notes" }] }],
+    pictures: [],
     tools: [searchTool],
     own: true,
     resume: null,
@@ -72,6 +84,7 @@ function runhall(
     const said: Array<Said> = [];
     const usages: Array<TurnUsage> = [];
     const stop = new AbortController();
+    const closing = new AbortController();
     const untilStop = () =>
       new Promise<never>((_, fail) => {
         stop.signal.addEventListener("abort", () => {
@@ -79,13 +92,17 @@ function runhall(
         });
       });
     const io: TurnIO = {
+      closing: closing.signal,
       signal: stop.signal,
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
       did: (did) => said.push({ kind: "did", ...did }),
       usage: (models) => usages.push(models),
       refused: (refusal) => said.push({ kind: "refused", ...refusal, isOver: false }),
-      result: (callId) => Promise.race([found(callId), untilStop()]),
+      result: async (callId) => ({
+        output: await Promise.race([found(callId), untilStop()]),
+        picture,
+      }),
       ask: async (asks) => {
         said.push({ kind: "asks", ...asks });
         const isAllowed =
@@ -98,7 +115,7 @@ function runhall(
       (error: unknown) => (isHarnessFailure(error) ? error.part : error),
     );
     const steps = () => said.flatMap((it) => (it.kind === "step" ? [it] : []));
-    return { said, steps, usages, outcome, stop };
+    return { said, steps, usages, outcome, stop, closing };
   }
   return { harness, begin, turn };
 }
@@ -155,6 +172,10 @@ type Refuses = Exclude<PlanFailure, "extra_usage">;
 export interface Same {
   text?: string | Array<string>;
   acts?: Array<Act>;
+  /** Codex starts them side by side, as Claude Code does by itself where that is safe. */
+  isAtOnce?: boolean;
+  /** Codex asks its model again after the first of them, while its script does the others. */
+  yields?: boolean;
   tokens?: Tokens;
   /** Its provider refuses it because of the plan. */
   refuses?: Refuses;
@@ -212,8 +233,8 @@ const claudeRefusals: Record<Refuses, Answer> = {
     },
   },
 };
-export const asClaude = ({ acts = [], refuses, ...rest }: Same): Answer =>
-  refuses ? claudeRefusals[refuses] : { ...rest, calls: acts.map(claudeCall) };
+export const asClaude = ({ acts = [], isAtOnce: _, yields: __, refuses, ...rest }: Same): Answer =>
+  refuses ? { ...claudeRefusals[refuses], ...rest } : { ...rest, calls: acts.map(claudeCall) };
 
 /** What Codex writes to call its command tool. */
 export const command = (
@@ -241,6 +262,18 @@ export const patch = (...lines: Array<string>) =>
 /** One call after the other, whatever comes of each. */
 export const script = (...calls: Array<string>) =>
   calls.map((it) => `try { text(await ${it}); } catch (error) { text(String(error)); }`).join("\n");
+/** What Codex writes for a call. It runs the example in the description of a tool as it stands there. */
+function passedOn(act: Act, asked: object) {
+  const name = "tool" in act ? act.tool : "";
+  const [example] =
+    new RegExp(`\\{ const lines = \\(await tools\\.${name}\\(.*?text\\(lines.*?\\}`, "u").exec(
+      JSON.stringify(asked),
+    ) ?? [];
+  const call = example
+    ? `(async () => ${z.string().parse(JSON.parse(`"${example}"`))})()`
+    : `${codexCall(act)}.then(text)`;
+  return `${call}.catch((error) => text(String(error)))`;
+}
 
 /**
  * Codex lets its model go on after ten seconds, and a command ends with the answer. This is the
@@ -276,13 +309,22 @@ const codexRefusals: Record<Refuses, OpenAiAnswer> = {
     error: { code: "subscription_sharing_user_not_eligible", message: "No" },
   },
 };
-export const asCodex = ({ acts = [], refuses, ...rest }: Same): OpenAiAnswer =>
+export const asCodex = (
+  { acts = [], isAtOnce, yields, refuses, ...rest }: Same,
+  asked: object = {},
+): OpenAiAnswer =>
   refuses
-    ? codexRefusals[refuses]
+    ? { ...codexRefusals[refuses], ...rest }
     : {
         ...rest,
         ...(acts.length > 0 && {
-          code: patiently(script(...acts.map(codexCall))),
+          code: patiently(
+            isAtOnce
+              ? `await Promise.all([${acts.map((act) => passedOn(act, asked)).join()}]);`
+              : acts
+                  .map((act) => `await ${passedOn(act, asked)};`)
+                  .join(yields ? "\nyield_control();\n" : "\n"),
+          ),
           calls: acts.map((act) => (isOurs(act) ? ourCall(act) : ["exec_command", act])),
         }),
       };
