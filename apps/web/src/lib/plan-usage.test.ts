@@ -1,5 +1,5 @@
 import type { PlanLimits, PlanUsage } from "@company/shared";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
   formatShare,
   formatStart,
@@ -9,6 +9,11 @@ import {
   missingPrice,
   overviewOf,
 } from "./plan-usage.ts";
+
+// Nepal is 5:45 ahead of UTC, so a time that is not of the person shows.
+vi.hoisted(() => {
+  process.env.TZ = "Asia/Kathmandu";
+});
 
 const none = { input: 0, cacheRead: 0, cacheWrite: 0, cacheWriteHour: 0, output: 0 };
 const [first, second] = ["2026-12-28T00:00:00.000Z", "2026-12-29T00:00:00.000Z"] as const;
@@ -74,15 +79,18 @@ describe("what is left of a limit", () => {
   };
 
   it.each([
-    [session, "Resets in 2h 10m, slower than even"],
-    [{ ...session, used: 55 }, "Resets in 2h 10m, even"],
-    [{ ...session, used: 80 }, "Resets in 2h 10m, faster than even"],
-    [{ ...session, resetsAt: "2026-12-29T10:00:20.000Z", used: 99 }, "Resets in 1m, even"],
+    [session, "Resets in 2h 10m, at 17:55 · Slower than even"],
+    [{ ...session, used: 55 }, "Resets in 2h 10m, at 17:55 · Even"],
+    [{ ...session, used: 80 }, "Resets in 2h 10m, at 17:55 · Faster than even"],
+    [
+      { ...session, resetsAt: "2026-12-29T10:00:59.900Z", used: 99 },
+      "Resets in 1m, at 15:46 · Even",
+    ],
     [
       { ...session, minutes: 10_080, resetsAt: "2027-01-01T14:00:00.000Z" },
-      "Resets in 3d 4h, slower than even",
+      "Resets in 3d 4h, on Jan 1 at 19:45 · Slower than even",
     ],
-    [{ ...session, minutes: null }, "Resets in 2h 10m"],
+    [{ ...session, minutes: null }, "Resets in 2h 10m, at 17:55"],
     [{ ...session, resetsAt: null }, "Nobody says when it resets"],
   ])("says how it goes for %o", (window, text) => {
     expect(limitLeft(window, now)?.text).toBe(text);

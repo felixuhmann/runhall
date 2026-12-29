@@ -8,6 +8,7 @@ type LimitWindow = PlanLimits["windows"][number];
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
+const MINUTE_MS = 60_000;
 
 export const periods: Record<PlanPeriod, string> = {
   "24h": "the last 24 hours",
@@ -132,7 +133,7 @@ export const formatStart = (start: string, isHour: boolean) =>
 
 /** Such as 3d 4h, 2h 10m or 5m. */
 function formatLeft(milliseconds: number): string {
-  const minutes = Math.max(1, Math.round(milliseconds / 60_000));
+  const minutes = Math.max(1, Math.round(milliseconds / MINUTE_MS));
   const parts: Array<[number, string]> =
     minutes >= DAY
       ? [
@@ -144,6 +145,20 @@ function formatLeft(milliseconds: number): string {
           [minutes % HOUR, "m"],
         ];
   return parts.flatMap(([count, unit]) => (count > 0 ? [`${count}${unit}`] : [])).join(" ");
+}
+
+const clock = new Intl.DateTimeFormat("en", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+/** In the time zone of the person: at 16:40, or on Jan 3 at 16:40 when that is not today. */
+function formatResetAt(reset: number, now: number): string {
+  // A plan can say that it resets a moment before a full minute.
+  const at = Math.round(reset / MINUTE_MS) * MINUTE_MS;
+  const day = date.format(at);
+  return `${day === date.format(now) ? "" : `on ${day} `}at ${clock.format(at)}`;
 }
 
 /** How far from even spending still counts as even, in percent of the whole. */
@@ -158,18 +173,19 @@ export function limitLeft({ used, minutes, resetsAt }: LimitWindow, now: number)
   if (resetsAt === null) {
     return { left, even: null, text: "Nobody says when it resets" };
   }
-  const remaining = Date.parse(resetsAt) - now;
+  const reset = Date.parse(resetsAt);
+  const remaining = reset - now;
   if (remaining <= 0) {
     return null;
   }
-  const resets = `Resets in ${formatLeft(remaining)}`;
+  const resets = `Resets in ${formatLeft(remaining)}, ${formatResetAt(reset, now)}`;
   if (minutes === null) {
     return { left, even: null, text: resets };
   }
-  const even = Math.min(100, (100 * remaining) / (minutes * 60_000));
+  const even = Math.min(100, (100 * remaining) / (minutes * MINUTE_MS));
   const ahead = used - (100 - even);
-  const pace = ahead > EVEN ? "faster than even" : ahead < -EVEN ? "slower than even" : "even";
-  return { left, even, text: `${resets}, ${pace}` };
+  const pace = ahead > EVEN ? "Faster than even" : ahead < -EVEN ? "Slower than even" : "Even";
+  return { left, even, text: `${resets} · ${pace}` };
 }
 
 /** One entry for each plan, with every computer that says something about it. The one to show comes first. */

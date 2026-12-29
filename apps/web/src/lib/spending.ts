@@ -46,9 +46,16 @@ export const formatSum = (unit: Budget["unit"], amount: number) =>
 const short = { notation: "compact", maximumSignificantDigits: 3 } as const;
 const shortDollars = new Intl.NumberFormat("en", { ...short, style: "currency", currency: "USD" });
 const shortCount = new Intl.NumberFormat("en", short);
-/** Such as $1.2K or 3M, for the side of a chart. */
+/** With all cents, so $0.30 and not $0.3. */
+const fewDollars = new Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 6,
+  trailingZeroDisplay: "stripIfInteger",
+});
+/** Such as $0.30, $1.2K or 3M, for the side of a chart. */
 export const formatAxis = (unit: Budget["unit"], amount: number) =>
-  (unit === "usd" ? shortDollars : shortCount).format(amount);
+  (unit === "tokens" ? shortCount : amount < 100 ? fewDollars : shortDollars).format(amount);
 
 /** Null when nothing says what it cost, which is not the same as $0. */
 export const costOf = ({ cost, tokensWithoutPrice }: Usage): string | null =>

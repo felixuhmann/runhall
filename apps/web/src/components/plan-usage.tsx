@@ -305,7 +305,7 @@ function TimeTable({
           <TableHead>{isHour ? "Hour" : "Day"}</TableHead>
           {plans.length > 1
             ? plans.map(({ harness }) => (
-                <TableHead key={harness} className="text-right">
+                <TableHead key={harness} className="text-right whitespace-normal">
                   {planNameOf(harness)}
                 </TableHead>
               ))
@@ -320,10 +320,10 @@ function TimeTable({
           .toReversed()
           .map(({ start, all, plans: each }) => (
             <TableRow key={start}>
-              <TableCell>{formatStart(start, isHour)}</TableCell>
+              <TableCell className="whitespace-normal">{formatStart(start, isHour)}</TableCell>
               {plans.length > 1
                 ? each.map(({ harness, used }) => (
-                    <TableCell key={harness} className="text-right">
+                    <TableCell key={harness} className="text-right whitespace-normal">
                       <span className="tabular-nums">
                         {used.tokens > 0 ? formatUsed(measure, used) : null}
                       </span>

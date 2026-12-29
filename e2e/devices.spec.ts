@@ -8,6 +8,7 @@ import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
+import type { PlanUsage } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   MODELS,
@@ -332,6 +333,12 @@ async function fits(page: Page) {
   for (const width of [390, 1024]) {
     await page.setViewportSize({ width, height: 820 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const tables = page.locator("[data-slot=table-container]");
+    expect(
+      await tables.evaluateAll((all) =>
+        all.flatMap((it) => (it.scrollWidth > it.clientWidth ? [it.textContent] : [])),
+      ),
+    ).toEqual([]);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
 }
@@ -391,7 +398,7 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   await choose(page, "Mira Klein", "Your usage");
   await expect(main.getByRole("table", { name: "Agents" })).toContainText("Nothing was used");
   await page.getByRole("tab", { name: "Your plans" }).click();
-  await expect(main).toContainText("$1.35What it would cost through the API.");
+  await expect(main).toContainText("$1.35What it would cost through the API, not what you pay.");
   await expect(main).toContainText("Without 25 tokens that have no known price");
   const models = main.getByRole("table", { name: "Models" }).getByRole("row");
   await expect(models).toHaveText([/^Name/u, "steps-2$1.3575100%", "steps-0No known price25"]);
@@ -412,12 +419,37 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   await main.getByRole("button", { name: "Limits" }).click();
   const left = main.getByRole("list", { name: "What is left" }).getByRole("listitem");
   await expect(left).toHaveText([
-    /^Session62% left.*Resets in 2h \d+m, slower than even$/u,
-    /^Weekly40% left.*Resets in (5d|4d 23h), faster than even$/u,
+    /^Session62% left.*Resets in 2h \d+m, (on \w+ \d+ )?at \d\d:\d\d · Slower than even$/u,
+    /^Weekly40% left.*Resets in (5d|4d 23h), on \w+ \d+ at \d\d:\d\d · Faster than even$/u,
   ]);
   await expect(main).toContainText("Read on Studio, ");
   await expect(main.getByRole("button", { name: "24h" })).toHaveCount(0);
   await fits(page);
+
+  // Both plans at once make the widest table.
+  await page.route("**/plan-usage", async (route) => {
+    const { rows, ...rest }: PlanUsage = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        ...rest,
+        rows: rows.flatMap((row) => [
+          { ...row, harness: "claude", input: 123_400_000, cost: row.cost && 345.67 },
+          { ...row, harness: "codex", input: 123_400_000, cost: 345.67 },
+        ]),
+      },
+    });
+  });
+  for (const [period, name] of [
+    ["7d", "Days"],
+    ["24h", "Hours"],
+  ] as const) {
+    for (const view of ["cost", "tokens"]) {
+      await page.goto(`${workspace}/settings/usage?tab=plans&view=${view}&period=${period}`);
+      await expect(main.getByRole("table", { name })).toContainText("ChatGPT");
+      await fits(page);
+    }
+  }
+  await page.unroute("**/plan-usage");
 
   // The admin sees nothing of it, only that they have no plan here themselves.
   const ana = await newPerson(browser, "Ana Rivera");
