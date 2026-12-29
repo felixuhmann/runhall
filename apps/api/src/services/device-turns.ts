@@ -412,12 +412,13 @@ export function deviceTurns({
     options: LanguageModelV4CallOptions,
     wanted: Session,
   ): AsyncGenerator<LanguageModelV4StreamPart> {
+    // Before the last turn ends, which can take a while. Its words are saved by now.
+    draft = "";
     yield { type: "stream-start", warnings: [] };
     const open = await turnFor(on, options, wanted);
     // Without tools, as for a summary, only the step that ends the turn counts.
     const isWhole = !options.tools?.length;
     let failure: keyof typeof failures | null = typeof open === "string" ? open : null;
-    draft = "";
     let size = 0;
     let wait = SOONEST_MS;
     while (typeof open !== "string" && !failure) {

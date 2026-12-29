@@ -26,8 +26,8 @@ const look: Act = { tool: "screen_look", input: { area: null } };
 
 describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (name, desk) => {
   const image = name === "claude" ? '"type":"image"' : '"type":"input_image"';
-  async function open(script: Array<Same>) {
-    const it = await desk(script, { origin, settings: plan });
+  async function open(script: Array<Same>, untilEnd?: Promise<void>) {
+    const it = await desk(script, { origin, settings: plan, ...(untilEnd && { untilEnd }) });
     const { target, folder } = await it.newThread();
     const untilAsked = (count: number) =>
       vi.waitFor(() => expect(it.api.asked).toHaveLength(count), { timeout: 45_000 });
@@ -87,6 +87,34 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     expect(await log()).toBe("x\n");
     expect((await ends(it, target)).map(([, ...rest]) => rest)).toEqual([["allowed", "done"]]);
     expect(it.requests().at(-1)).toMatch(/zebra42.*Hurry/u);
+  });
+
+  it("keeps its words once when Stop comes while the turn ends for a message", async () => {
+    const [written, ended] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const it = await open(
+      [
+        { text: ["I look ", "around."], acts: [search("zebra")], until: written.promise },
+        text("Done."),
+      ],
+      ended.promise,
+    );
+    const { mira, target } = it;
+    await it.ask(target, "First");
+    await vi.waitFor(
+      async () => expect((await read(mira, target)).run.draft?.text).toContain("I look"),
+      30_000,
+    );
+    await say(mira, target, "Hurry");
+    written.resolve();
+    await vi.waitFor(async () => expect(await eventsOf(target, "step")).toHaveLength(1), 30_000);
+    // Longer than it takes to show what is written.
+    await sleep(1500);
+    await stop(mira, target);
+    ended.resolve();
+    expect(await eventsOf(target, "stopped")).toEqual([]);
+    await say(mira, target, "Go on");
+    await untilAnswer(it, target, "Done.");
+    expect(it.requests().at(-1)?.split("I look")).toHaveLength(2);
   });
 
   it("goes on after Allow while the answer still comes", async () => {

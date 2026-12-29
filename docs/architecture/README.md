@@ -1232,6 +1232,7 @@ flowchart LR
 - A card says **Run** and **Change** as for Claude Code, but reading a file is a command such as `cat`. A card for several files shows **Now** and **Then** of each, one below the other, and says which are new, removed or moved.
 - A command can fail once before Codex asks for what it needs.
 - Codex shows a command that still runs to its model after at most 30 seconds, and the model has to wait on. Runhall tells it to. If it answers instead, or its plan is used up by then, the command ends with the turn, and its card says that a part of it may have been done. Claude Code waits by itself.
+- When a command of Codex begins while its model writes, the words so far disappear until more come, and **Stop** during that command loses them.
 - Codex has no list of models while OpenAI does not give one. **Your devices** and the picker say so, and the runner asks again with its next report. A thread that uses Codex keeps its model and goes on, and pauses only for what OpenAI then says.
 - A pause for the limit names no time and can come from too many requests at once, because OpenAI does not say which it was. In each pause of its plan, **Manage usage** comes before **Continue**.
 - A pause for the sign-in can also mean that Runhall may not use the plan any more, because OpenAI answers the same.
