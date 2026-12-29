@@ -262,7 +262,7 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - The contacts of a company stand on its Overview, with everything that can be done to them, so there is no tab for them.
 - A board grouped by customer has a column for each customer of an open project, also an empty one, as it has for open projects.
 - An issue in a project cannot be dragged to another customer. `Shift+C` and the menu say why.
-- With 265 customers a board took three seconds to appear. Now only the columns near the screen draw their cards.
+- With 275 customers a board took three seconds to appear. Now only the columns near the screen draw their cards.
 - `create_issue` takes the customer of the parent when the call names none, as it takes the project.
 - The question of an agent before it moves an issue or a company to Trash names what stays only when there is some.
 
