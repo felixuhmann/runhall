@@ -42,6 +42,7 @@ const draft = (input: Partial<CreateProjectInput>): CreateProjectInput => ({
   status: "in_progress",
   startOn: null,
   targetOn: null,
+  companyId: null,
   ...input,
 });
 const update = (health: WorkHealth = "at_risk", body = "We wait."): PostUpdateInput => ({

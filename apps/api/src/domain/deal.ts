@@ -1,0 +1,84 @@
+import { day, dealSource, label, uuid } from "@company/shared";
+import type { CreateDealInput, DealActivity, DealSummary } from "@company/shared";
+import { z } from "zod";
+import { namesIn, plain, toPlain } from "./customer.ts";
+import type { Names, Signed, Unsigned } from "./customer.ts";
+import { change } from "./issue.ts";
+
+const amount = change(z.int().nullable());
+const customer = change(uuid.nullable());
+/**
+ * What is kept of a change. A company and a contact are only IDs here, so that their names go with
+ * them. A stage keeps its name, because it can be deleted.
+ */
+export const dealEvent = z.discriminatedUnion("kind", [
+  ...plain,
+  z.object({ kind: z.literal("description"), detail: z.object({}) }),
+  z.object({ kind: z.enum(["company", "sentBy", "mainContact"]), detail: customer }),
+  z.object({ kind: z.literal("stage"), detail: change(z.string()) }),
+  z.object({ kind: z.enum(["once", "monthly"]), detail: amount }),
+  z.object({ kind: z.literal("closesOn"), detail: change(day.nullable()) }),
+  z.object({ kind: z.literal("source"), detail: change(dealSource.nullable()) }),
+  z.object({
+    kind: z.literal("contact"),
+    detail: z.object({ contactId: uuid, added: z.boolean() }),
+  }),
+  z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
+]);
+export type DealEvent = z.infer<typeof dealEvent>;
+
+/** The companies and contacts that an event names. */
+export function customersOf({ kind, detail }: DealEvent): Array<string> {
+  switch (kind) {
+    case "company":
+    case "sentBy":
+    case "mainContact":
+      return [detail.from, detail.to].filter((id) => id !== null);
+    case "contact":
+      return [detail.contactId];
+    default:
+      return [];
+  }
+}
+
+export type DealChange = Unsigned<DealActivity>;
+export function toDealChange(event: DealEvent, names: Names): DealChange {
+  const { customer: named } = namesIn(names);
+  switch (event.kind) {
+    case "company":
+    case "sentBy":
+    case "mainContact":
+      return { kind: event.kind, from: named(event.detail.from), to: named(event.detail.to) };
+    case "contact": {
+      const { contactId: id, added } = event.detail;
+      return { kind: event.kind, contact: { id, name: names.customer(id) }, added };
+    }
+    case "once":
+    case "monthly":
+      return { kind: event.kind, ...event.detail };
+    case "stage":
+      return { kind: event.kind, ...event.detail };
+    case "closesOn":
+      return { kind: event.kind, ...event.detail };
+    case "source":
+      return { kind: event.kind, ...event.detail };
+    case "label":
+      return { kind: event.kind, ...event.detail };
+    case "description":
+      return { kind: event.kind };
+    default:
+      return toPlain(event, names);
+  }
+}
+export const toDealActivity = (
+  { by, at, thread, ...event }: Signed & DealEvent,
+  names: Names,
+): DealActivity => ({ by, at, thread, ...toDealChange(event, names) });
+
+export type DealValues = Omit<CreateDealInput, "id" | "contactIds" | "labelIds"> & {
+  mainContactId: string | null;
+};
+export interface DealRow extends DealSummary {
+  description: string;
+  trashedAt: Date | null;
+}

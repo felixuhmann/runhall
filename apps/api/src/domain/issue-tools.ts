@@ -1,9 +1,12 @@
 import {
   NOBODY,
   NO_AGENT,
+  NO_CUSTOMER,
+  NO_DEAL,
   NO_LABEL,
   NO_PROJECT,
   PAGE_BODY_LENGTH,
+  customerName,
   dueName,
   issueFilter,
   issueName,
@@ -17,7 +20,7 @@ import {
 } from "@company/shared";
 import type { Lookup } from "@company/shared";
 import { z } from "zod";
-import { isNone } from "./names.ts";
+import { idsInWords, isAny } from "./names.ts";
 
 const described = issueName.extend({
   status: issueStatus,
@@ -29,6 +32,9 @@ const described = issueName.extend({
   labels: z.array(z.string()),
   project: z.string().nullable(),
   milestone: z.string().nullable(),
+  deal: z.string().nullable(),
+  /** That of `customerOf`. */
+  customer: z.string().nullable(),
 });
 const related = z.object({ key: z.string(), title: z.string(), status: issueStatus });
 /** The filter that people have, with names in place of IDs. */
@@ -38,6 +44,8 @@ const namedFilter = issueFilter
     agent: z.array(z.string()),
     label: z.array(z.string()),
     project: z.array(z.string()),
+    deal: z.array(z.string()),
+    customer: z.array(z.string()),
   })
   .partial();
 export type NamedFilter = z.infer<typeof namedFilter>;
@@ -58,6 +66,8 @@ export const readIssueTool = {
   output: described.extend({
     project: projectName.nullable(),
     milestone: projectName.nullable(),
+    deal: customerName.nullable(),
+    customer: customerName.nullable(),
     /** None of these are in Trash. */
     parent: related.nullable(),
     subIssues: z.object({ done: z.int(), of: z.int(), issues: z.array(related) }),
@@ -85,7 +95,7 @@ export type ChangedIssue = z.infer<typeof changedIssue>;
 
 const said = (names: Array<string>, own: Record<string, string>) =>
   names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
-/** A filter as people read it above their own list. `inside` has the names of the projects of what was found. */
+/** A filter as people read it above their own list. The names of its projects, deals and customers come from what was found. */
 const filterInWords = (
   {
     status = [],
@@ -94,22 +104,35 @@ const filterInWords = (
     agent = [],
     label = [],
     project = [],
+    deal = [],
+    customer = [],
     due = [],
   }: NamedFilter,
-  inside: Array<string>,
-) => {
-  const ids = project.filter((value) => !isNone(value));
-  return [
-    ...status.map((value) => statusName[value]),
-    ...priority.map((value) => priorityName[value]),
-    ...said(assignee, { me: "Me", none: NOBODY }),
-    ...said(agent, { none: NO_AGENT }),
-    ...said(label, { none: NO_LABEL }),
-    ...ids.map((_, at) => inside[at] ?? "A project"),
-    ...(ids.length < project.length ? [NO_PROJECT] : []),
-    ...due.map((value) => dueName[value]),
-  ];
-};
+  found: Array<{ project: string | null; deal: string | null; customer: string | null }>,
+) => [
+  ...status.map((value) => statusName[value]),
+  ...priority.map((value) => priorityName[value]),
+  ...said(assignee, { me: "Me", none: NOBODY }),
+  ...said(agent, { none: NO_AGENT }),
+  ...said(label, { none: NO_LABEL }),
+  ...idsInWords(
+    project,
+    found.map((it) => it.project),
+    { one: "A project", none: NO_PROJECT },
+  ),
+  ...(deal.some(isAny) ? ["Any deal"] : []),
+  ...idsInWords(
+    deal.filter((value) => !isAny(value)),
+    found.map((it) => it.deal),
+    { one: "A deal", none: NO_DEAL },
+  ),
+  ...idsInWords(
+    customer,
+    found.map((it) => it.customer),
+    { one: "A customer", none: NO_CUSTOMER },
+  ),
+  ...due.map((value) => dueName[value]),
+];
 
 export function issueLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
   const isDone = output !== undefined;
@@ -120,9 +143,7 @@ export function issueLookup(toolName: string, input: unknown, output?: unknown):
       ? {
           kind: "issues",
           query: call.words?.trim() || null,
-          filter: filterInWords(call, [
-            ...new Set(result?.issues.flatMap((it) => it.project ?? [])),
-          ]),
+          filter: filterInWords(call, result?.issues ?? []),
           // A refusal is no search that found nothing.
           found: result?.total ?? null,
         }

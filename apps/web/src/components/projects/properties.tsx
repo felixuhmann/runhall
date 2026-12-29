@@ -1,11 +1,13 @@
 import { leadName } from "@company/shared";
 import type { Objective, Project } from "@company/shared";
 import { Goal } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { DayPicker } from "@/components/issues/pickers";
 import { LeadPicker, ProjectStatusPicker } from "@/components/projects/pickers";
-import { PropertyRow } from "@/components/property-row";
+import { Fact, PropertyRow } from "@/components/property-row";
+import { OpenCompany } from "@/components/sales/open-company";
+import { CustomerPicker } from "@/components/sales/pickers";
 import { useProjectEdit } from "@/hooks/use-project-edit";
 import type { ProjectChange } from "@/hooks/use-project-edit";
 import { useShell } from "@/hooks/use-shell";
@@ -32,6 +34,21 @@ export function ProjectProperties({ project }: { project: Project | Objective })
       >
         {(props) => <LeadPicker {...props} kind={kind} former={project.lead} />}
       </Property>
+      {project.kind === "project" ? (
+        <Property
+          label="Customer"
+          project={project}
+          value={project.company?.id ?? null}
+          change={(from, to) => ({ property: "customer", from, to })}
+        >
+          {(props) => (
+            <>
+              <CustomerPicker {...props} known={project.company} />
+              {project.company ? <OpenCompany company={project.company} /> : null}
+            </>
+          )}
+        </Property>
+      ) : null}
       <Property
         label="Start"
         project={project}
@@ -65,14 +82,6 @@ function Property<Value>({
 }) {
   return <PropertyRow {...row} edit={useProjectEdit(project)} />;
 }
-
-/** What nobody changes here. */
-const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="flex min-w-0 items-start gap-2 text-sm">
-    <span className="w-20 shrink-0 leading-7 text-muted-foreground">{label}</span>
-    {children}
-  </div>
-);
 
 function Objectives({ objectives }: Pick<Project, "objectives">) {
   const { workspace } = useShell();

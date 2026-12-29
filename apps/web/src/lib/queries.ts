@@ -1,5 +1,6 @@
 import { endpoints } from "@company/shared";
 import type {
+  ActivityTarget,
   ApplySkillUpdateInput,
   ChangeIssueInput,
   Conversation,
@@ -32,8 +33,8 @@ import {
 import type { DataTag, QueryKey } from "@tanstack/react-query";
 import { call, codeOf, isUnanswered, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./conversations.ts";
-import { withoutSeen, withoutSeenIssues } from "./inbox.ts";
-import type { Seen, SeenIssues } from "./inbox.ts";
+import { withoutSeen, withoutSeenWork } from "./inbox.ts";
+import type { Seen, SeenWork } from "./inbox.ts";
 import { describeRefusal, mergeIssues, sinceOf } from "./issues.ts";
 import { mergeRequests } from "./requests.ts";
 
@@ -225,6 +226,77 @@ export const trashedProjectsQuery = (workspaceId: string) =>
     queryFn: ({ signal }) => call(endpoints.trashedProjects, { workspaceId }, null, signal),
   });
 
+const companiesKey = (workspaceId: string) => [...workspaceKey(workspaceId), "companies"];
+export const companiesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: companiesKey(workspaceId),
+    queryFn: ({ signal }) => call(endpoints.companies, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Also asks again after it went to Trash, so that it opens once someone restores it. */
+export const companyQuery = (workspaceId: string, companyId: string) =>
+  queryOptions({
+    queryKey: [...companiesKey(workspaceId), companyId],
+    queryFn: ({ signal }) => call(endpoints.company, { workspaceId, companyId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+export const contactsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "contacts"],
+    queryFn: ({ signal }) => call(endpoints.contacts, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Also asks again after it went to Trash, so that it opens once someone restores it. */
+export const contactQuery = (workspaceId: string, contactId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "contact", contactId],
+    queryFn: ({ signal }) => call(endpoints.contact, { workspaceId, contactId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+const dealsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "deals"];
+/** All deals and the stages they can be in. */
+export const dealsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: dealsKey(workspaceId),
+    queryFn: ({ signal }) => call(endpoints.deals, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+const salesFieldsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "sales fields"];
+/** The fields that the team made for its companies, contacts and deals. */
+export const salesFieldsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: salesFieldsKey(workspaceId),
+    queryFn: ({ signal }) => call(endpoints.salesFields, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Also asks again after it went to Trash, so that it opens once someone restores it. */
+export const dealQuery = (workspaceId: string, dealId: string) =>
+  queryOptions({
+    queryKey: [...dealsKey(workspaceId), dealId],
+    queryFn: ({ signal }) => call(endpoints.deal, { workspaceId, dealId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+export const trashedCustomersQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "customers-trash"],
+    queryFn: ({ signal }) => call(endpoints.trashedCustomers, { workspaceId }, null, signal),
+  });
+
+/** Those of issues, companies and deals. */
+export const labelsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "labels"],
+    queryFn: ({ signal }) => call(endpoints.labels, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
 /** Also asks again after it went to Trash, so that it opens once someone restores it. */
 export const issueQuery = (workspaceId: string, number: string) =>
   queryOptions({
@@ -283,28 +355,39 @@ export async function sendAndShow<Data>(
   return saved;
 }
 
-/**
- * Saves something in the issue on the screen, one thing after another, and shows the answer. For its
- * text and comments, and for following it. Its properties go through `useIssueEdits`.
- */
+/** What saves in one issue goes one after another. */
+export const issueScope = (workspaceId: string, number: number) => `issue ${workspaceId} ${number}`;
+
+/** Saves something in an issue, and shows the answer or, when it was refused, how the issue is now. */
+export async function saveInIssue(
+  client: QueryClient,
+  workspaceId: string,
+  number: number,
+  save: () => Promise<Issue>,
+) {
+  const current = issueQuery(workspaceId, String(number));
+  try {
+    const saved = await sendAndShow(client, current, save);
+    void client.invalidateQueries(issuesQuery(workspaceId));
+    return saved;
+  } catch (error) {
+    if (codeOf(error)) {
+      await client.invalidateQueries(current);
+    }
+    throw error;
+  }
+}
+
+/** For the text of the issue on the screen and for following it. Its properties go through `useIssueEdits`. */
 export function useIssueSave<Input>(
   workspaceId: string,
   number: number,
   save: (input: Input) => Promise<Issue>,
 ) {
   const client = useQueryClient();
-  const current = issueQuery(workspaceId, String(number));
   return useMutation({
-    mutationFn: (input: Input) => sendAndShow(client, current, () => save(input)),
-    scope: { id: `issue ${workspaceId} ${number}` },
-    onSuccess: () => {
-      void client.invalidateQueries(issuesQuery(workspaceId));
-    },
-    onError: async (error) => {
-      if (codeOf(error)) {
-        await client.invalidateQueries(current);
-      }
-    },
+    mutationFn: (input: Input) => saveInIssue(client, workspaceId, number, () => save(input)),
+    scope: { id: issueScope(workspaceId, number) },
   });
 }
 
@@ -393,13 +476,22 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   return { edits, running: new Set(running.flat()) };
 }
 
-/** Changes a label or a saved view. Every list and issue that is open shows it afterwards. */
+/** Changes a label or a saved view. Every list, issue, company and deal that is open shows it afterwards. */
 export function useListChange<Output, Input>(
   workspaceId: string,
   mutationFn: (input: Input) => Promise<Output>,
 ) {
   const client = useQueryClient();
-  return useMutation({ mutationFn, onSettled: () => reloadIssues(client, workspaceId) });
+  return useMutation({
+    mutationFn,
+    onSettled: () =>
+      Promise.all([
+        reloadIssues(client, workspaceId),
+        client.invalidateQueries({ queryKey: companiesKey(workspaceId) }),
+        client.invalidateQueries({ queryKey: dealsKey(workspaceId) }),
+        client.invalidateQueries(labelsQuery(workspaceId)),
+      ]),
+  });
 }
 
 export const searchQuery = (workspaceId: string, query: string) =>
@@ -446,7 +538,7 @@ export const threadQuery = (workspaceId: string, conversationId: string) =>
   });
 
 const seenKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen"];
-const seenIssuesKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen-issues"];
+const seenWorkKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen-work"];
 
 /** What waits for this person and what is new for them, also while they look at another window. */
 export const inboxQuery = (workspaceId: string) =>
@@ -454,9 +546,9 @@ export const inboxQuery = (workspaceId: string) =>
     queryKey: [...threadsKey(workspaceId), "inbox"],
     queryFn: async ({ client, signal }) => {
       const loaded = await call(endpoints.inbox, { workspaceId }, null, signal);
-      return withoutSeenIssues(
+      return withoutSeenWork(
         withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {}),
-        client.getQueryData<SeenIssues>(seenIssuesKey(workspaceId)) ?? {},
+        client.getQueryData<SeenWork>(seenWorkKey(workspaceId)) ?? {},
       );
     },
     refetchInterval: 5000,
@@ -481,30 +573,41 @@ export function markSeen(
   );
 }
 
+/** What has news of its own beside threads. */
+export type NewsTarget = { kind: "issue"; id: string; number: number } | ActivityTarget;
+const tellSeen = (workspaceId: string, target: NewsTarget, through: number) =>
+  target.kind === "issue"
+    ? call(endpoints.readIssueNews, { workspaceId, number: String(target.number) }, { through })
+    : call(
+        endpoints.readSalesNews,
+        { workspaceId },
+        { about: { kind: target.kind, id: target.id }, through },
+      );
+
 /**
- * Tells the server that this person has seen the news of an issue up to `through`, and takes them out
+ * Tells the server that this person has seen the news of a target up to `through`, and takes them out
  * of the inbox at once, also out of a list that is still on its way. A list from after the answer is
  * right by itself, so a failed request only forgets what it said, unless a newer one is on its way.
  * Then the next look sends it again. What is known already is not sent.
  */
-export async function markIssueSeen(
+export async function markNewsSeen(
   client: QueryClient,
   workspaceId: string,
-  { id, number }: Pick<Issue, "id" | "number">,
+  target: NewsTarget,
   through: number,
 ) {
+  const { id } = target;
   const { queryKey } = inboxQuery(workspaceId);
-  const known = () => client.getQueryData<SeenIssues>(seenIssuesKey(workspaceId)) ?? {};
+  const known = () => client.getQueryData<SeenWork>(seenWorkKey(workspaceId)) ?? {};
   const set = (position: number) =>
-    client.setQueryData<SeenIssues>(seenIssuesKey(workspaceId), { ...known(), [id]: position });
+    client.setQueryData<SeenWork>(seenWorkKey(workspaceId), { ...known(), [id]: position });
   if (through <= (known()[id] ?? 0)) {
     return;
   }
   set(through);
-  client.setQueryData(queryKey, (inbox) => inbox && withoutSeenIssues(inbox, known()));
+  client.setQueryData(queryKey, (inbox) => inbox && withoutSeenWork(inbox, known()));
   try {
-    const target = { workspaceId, number: String(number) };
-    await call(endpoints.readIssueNews, target, { through });
+    await tellSeen(workspaceId, target, through);
   } catch (error) {
     if (known()[id] === through) {
       set(0);
@@ -863,6 +966,9 @@ export function useChange<Output, Input = void>(
       ]),
   });
 }
+
+export const reloadWorkspace = (client: QueryClient, workspaceId: string) =>
+  client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
 
 async function forgetAccount(client: QueryClient) {
   await client.cancelQueries();

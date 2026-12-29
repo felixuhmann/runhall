@@ -80,6 +80,8 @@ const newIssue = () => ({
   parent: null,
   labelIds: [],
   assignment: null,
+  dealId: null,
+  companyId: null,
 });
 
 const newProject = () => ({
@@ -90,9 +92,48 @@ const newProject = () => ({
   status: "backlog" as const,
   startOn: null,
   targetOn: null,
+  companyId: null,
 });
 
 const newUpdate = () => ({ id: randomUUID(), health: "at_risk" as const, body: "Taken" });
+
+const newCompany = () => ({
+  id: randomUUID(),
+  name: "Salaries",
+  website: null,
+  about: null,
+  relationship: "prospect" as const,
+  ownerId: null,
+  labelIds: [],
+});
+
+const newContact = () => ({
+  id: randomUUID(),
+  name: "Salaries",
+  role: null,
+  company: { kind: "none" as const },
+  emails: [],
+  phone: null,
+  link: null,
+  ownerId: null,
+  doNotContact: false,
+});
+
+const newDeal = (companyId: string, stageId: string) => ({
+  id: randomUUID(),
+  name: "Salaries",
+  description: "",
+  companyId,
+  stageId,
+  ownerId: null,
+  once: 100,
+  monthly: null,
+  closesOn: null,
+  source: null,
+  sentById: null,
+  contactIds: [],
+  labelIds: [],
+});
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = {
@@ -101,6 +142,14 @@ const mail = {
   agentId: null,
   headers: {},
 };
+const newCall = (companyId: string) => ({
+  kind: "call" as const,
+  id: randomUUID(),
+  about: { kind: "company" as const, id: companyId },
+  body: "They pay in May.",
+  day: "2026-12-18",
+  contactIds: [],
+});
 const inputs = (
   workspaceId: string,
   memberId: string,
@@ -112,6 +161,7 @@ const inputs = (
   review: string,
   asking: { requestId: string; code: string },
   waitingRun: { runId: string; claim: number },
+  [companyId, stageId]: [string, string],
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
@@ -158,6 +208,17 @@ const inputs = (
     ["createObjective", newProject()],
     ["changeObjective", { property: "name", from: "Salaries", to: "Taken" }],
     ["postObjectiveUpdate", newUpdate()],
+    ["createCompany", newCompany()],
+    ["changeCompany", { property: "name", from: "Salaries", to: "Taken" }],
+    ["createContact", newContact()],
+    ["changeContact", { property: "name", from: "Salaries", to: "Taken" }],
+    ["createDeal", newDeal(companyId, stageId)],
+    ["changeDeal", { property: "name", from: "Salaries", to: "Taken" }],
+    ["logActivity", newCall(companyId)],
+    ["changeActivity", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
+    ["followSales", { about: { kind: "company", id: companyId }, following: false }],
+    ["readSalesNews", { about: { kind: "company", id: companyId }, through: 1 }],
+    ["changeSalesSettings", { change: "currency", from: "EUR", to: "USD" }],
     ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["editComment", { body: "Taken" }],
     ["followIssue", { following: false }],
@@ -283,6 +344,17 @@ async function world() {
     endpoints.createObjective,
     { workspaceId },
     newProject(),
+  );
+  const [company, contact] = [newCompany(), newContact()];
+  await owner.ask(endpoints.createCompany, { workspaceId }, company);
+  await owner.ask(endpoints.createContact, { workspaceId }, contact);
+  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const deal = newDeal(company.id, stages[0]!.id);
+  await owner.ask(endpoints.createDeal, { workspaceId }, deal);
+  const { id: activityId } = await owner.ask(
+    endpoints.logActivity,
+    { workspaceId },
+    newCall(company.id),
   );
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
@@ -530,6 +602,11 @@ async function world() {
     viewId: view.id,
     projectId: project.id,
     objectiveId,
+    companyId: company.id,
+    contactId: contact.id,
+    dealId: deal.id,
+    stageId: deal.stageId,
+    activityId,
     commentId,
   };
 }
@@ -552,6 +629,7 @@ function inputFor(name: string, endpoint: Endpoint, made: World) {
           review,
           { requestId: askingId, code: askingCode },
           { runId: waitingRunId, claim: Number(waitingClaim) },
+          [made.companyId, made.stageId],
         ).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
@@ -670,6 +748,11 @@ const anyParams = {
   viewId: randomUUID(),
   projectId: randomUUID(),
   objectiveId: randomUUID(),
+  companyId: randomUUID(),
+  contactId: randomUUID(),
+  dealId: randomUUID(),
+  stageId: randomUUID(),
+  activityId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),
 };

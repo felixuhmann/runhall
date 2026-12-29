@@ -1,4 +1,4 @@
-import { VIEW_FILTER, matchesAll, viewSettings } from "@company/shared";
+import { VIEW_FILTER, byId, matchesAll, viewSettings } from "@company/shared";
 import type { IssueFilter, IssueView, Me, ViewSettings, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Bookmark, CircleDashed, CircleUserRound, Layers, Plus, Trash2, Zap } from "lucide-react";
@@ -17,7 +17,14 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { arrangementOf, issuesPath, lookerAt, useIssueAddress, viewName } from "@/lib/issues";
+import {
+  arrangementOf,
+  isWithin,
+  issuesPath,
+  lookerAt,
+  useIssueAddress,
+  viewName,
+} from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 import { issuesQuery } from "@/lib/queries";
 
@@ -34,8 +41,14 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
   const [saving, setSaving] = useState<ViewSettings | null>(null);
   const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
   const counts = useMemo(() => {
+    const looker = {
+      me: userId,
+      today,
+      projects: byId(data?.projects ?? []),
+      deals: byId(data?.deals ?? []),
+    };
     const countIn = (filters: Array<IssueFilter>) =>
-      data?.issues.filter((issue) => matchesAll(issue, filters, { me: userId, today })).length;
+      data?.issues.filter((issue) => matchesAll(issue, filters, looker)).length;
     return new Map([
       ...views.map(({ view }) => [view, countIn([VIEW_FILTER[view]])] as const),
       ...(data?.views ?? []).map(
@@ -43,12 +56,12 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
       ),
     ]);
   }, [data, userId, today]);
-  const { group, order, layout, saved, fromProject } = address;
+  const { group, order, layout, saved } = address;
   /** Another view keeps how issues are shown and lets go of the filters. */
   const link = (view: IssueAddress["view"]) => ({
     name: viewName[view],
     to: issuesPath(workspace.id, { view, group, order, layout }),
-    isActive: address.view === view && saved === null && !fromProject,
+    isActive: address.view === view && saved === null && !isWithin(address),
   });
   return (
     <>
@@ -62,7 +75,7 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
         </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupLabel>Views</SidebarGroupLabel>
-          {isThere && !fromProject && address.view !== "trash" ? (
+          {isThere && !isWithin(address) && address.view !== "trash" ? (
             <SidebarGroupAction
               title="Save view"
               aria-label="Save view"

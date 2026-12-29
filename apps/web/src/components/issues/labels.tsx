@@ -31,8 +31,9 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
+import { countCustomers } from "@/lib/customers";
 import { explain } from "@/lib/messages";
-import { issuesQuery, useListChange } from "@/lib/queries";
+import { companiesQuery, dealsQuery, issuesQuery, useListChange } from "@/lib/queries";
 
 /** The first ones by name, and how many more there are. */
 export function LabelChips({ names, most }: { names: Array<string>; most: number }) {
@@ -288,7 +289,19 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
   const [text, setText] = useState(name);
   const [isDeleting, setIsDeleting] = useState(false);
   const { data } = useQuery(issuesQuery(workspace.id));
+  const { data: companies } = useQuery(companiesQuery(workspace.id));
   const count = data?.issues.filter(({ labelIds }) => labelIds.includes(id)).length ?? 0;
+  const { data: sold } = useQuery(dealsQuery(workspace.id));
+  const has = ({ labels }: { labels: Array<Label> }) => labels.some((label) => label.id === id);
+  const [companyCount, dealCount] = [
+    companies?.filter(has).length ?? 0,
+    sold?.deals.filter(has).length ?? 0,
+  ];
+  const customerCount = companyCount + dealCount;
+  const losing = [
+    ...(count > 0 || customerCount === 0 ? [count === 1 ? "1 issue" : `${count} issues`] : []),
+    ...(customerCount > 0 ? [countCustomers({ company: companyCount, deal: dealCount })] : []),
+  ].join(" and ");
   const rename = useListChange(workspace.id, (input: { name: string }) =>
     call(endpoints.renameLabel, target, input),
   );
@@ -343,7 +356,7 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
         onOpenChange={setIsDeleting}
         icon={Trash2}
         title={`Delete the label ${name}?`}
-        body={`${count === 1 ? "1 issue loses" : `${count} issues lose`} it. This cannot be undone.`}
+        body={`${losing} ${count + customerCount === 1 ? "loses" : "lose"} it. This cannot be undone.`}
         action="Delete label"
         mutation={remove}
         onDone={() => {

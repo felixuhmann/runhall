@@ -5,6 +5,10 @@ import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@pl
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type {
+  CreateCompanyInput,
+  CreateContactInput,
+  CreateDealInput,
+  CreateObjectiveInput,
   CreateProjectInput,
   PickedModel,
   createIssueInput,
@@ -308,6 +312,8 @@ export async function addIssue(
       dueOn: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
+      companyId: null,
       parent: null,
       ...more,
     },
@@ -329,9 +335,73 @@ export const addProject = (page: Page, workspace: string, more: Partial<CreatePr
       status: "backlog",
       startOn: null,
       targetOn: null,
+      companyId: null,
       ...more,
     },
   );
+
+/** Adds a company as an agent would. */
+export const addCompany = (page: Page, workspace: string, more: Partial<CreateCompanyInput> = {}) =>
+  callApi(
+    page,
+    endpoints.createCompany,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      name: "Northstar",
+      website: null,
+      about: null,
+      relationship: "prospect",
+      ownerId: null,
+      labelIds: [],
+      ...more,
+    },
+  );
+
+/** Adds a contact as an agent would. */
+export const addContact = (page: Page, workspace: string, more: Partial<CreateContactInput> = {}) =>
+  callApi(
+    page,
+    endpoints.createContact,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      name: "Ren Ito",
+      emails: [],
+      role: null,
+      phone: null,
+      link: null,
+      company: { kind: "none" },
+      ownerId: null,
+      doNotContact: false,
+      ...more,
+    },
+  );
+
+/** Adds a deal as an agent would, to the first stage unless `stageId` says otherwise. */
+export async function addDeal(
+  page: Page,
+  workspace: string,
+  more: Pick<CreateDealInput, "companyId"> & Partial<CreateDealInput>,
+) {
+  const target = { workspaceId: workspaceIn(workspace) };
+  const { stages } = await callApi(page, endpoints.deals, target, null);
+  return callApi(page, endpoints.createDeal, target, {
+    id: randomUUID(),
+    name: "Customer portal",
+    description: "",
+    stageId: stages[0]?.id ?? "",
+    ownerId: null,
+    once: null,
+    monthly: null,
+    closesOn: null,
+    source: null,
+    sentById: null,
+    contactIds: [],
+    labelIds: [],
+    ...more,
+  });
+}
 
 /** Opens a menu and chooses from it. */
 export async function choose(page: Page, menu: string, item: string) {
@@ -361,7 +431,7 @@ export async function addObjective(
   page: Page,
   workspace: string,
   projectIds: Array<string> = [],
-  more: Partial<CreateProjectInput> = {},
+  more: Partial<CreateObjectiveInput> = {},
 ) {
   const workspaceId = workspaceIn(workspace);
   const objective = await callApi(

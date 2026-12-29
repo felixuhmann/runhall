@@ -21,6 +21,7 @@ const email = z
   .trim()
   .toLowerCase()
   .pipe(z.email("Enter a valid email address.").max(254));
+export { email as emailAddress };
 export const instant = z.iso.datetime();
 const timeZone = z.string().refine((value) => {
   try {
@@ -33,6 +34,29 @@ const timeZone = z.string().refine((value) => {
 const issuePrefix = z
   .string()
   .regex(/^[A-Z][A-Z0-9]{1,4}$/u, "Use 2 to 5 capital letters or digits, a letter first.");
+
+/** All of them count in hundredths. */
+export const currency = z.enum([
+  "EUR",
+  "USD",
+  "GBP",
+  "CHF",
+  "AUD",
+  "BRL",
+  "CAD",
+  "CZK",
+  "DKK",
+  "INR",
+  "MXN",
+  "NOK",
+  "NZD",
+  "PLN",
+  "RON",
+  "SEK",
+  "SGD",
+  "ZAR",
+]);
+export type Currency = z.infer<typeof currency>;
 
 /** Better Auth serves these at /api/auth. It enforces the same password length. */
 export const PASSWORD_LENGTH = { min: 8, max: 128 };
@@ -74,6 +98,7 @@ export const timeZoneInput = z.object({ timeZone });
 export const workspace = workspaceSummary.extend({
   timeZone: z.string(),
   issuePrefix: z.string(),
+  currency,
   owner: z.object({ userId: id, name: z.string() }),
   lastEdit: z.object({ by: z.string(), at: instant }).nullable(),
 });
@@ -225,6 +250,24 @@ export type ProjectName = z.infer<typeof projectName>;
 /** Names either of the two. */
 export const projectRef = projectName.extend({ kind: projectKind });
 export type ProjectRef = z.infer<typeof projectRef>;
+
+/** Whom the team sells to, and whoever works there. */
+export const customerKind = z.enum(["company", "contact"]);
+export type CustomerKind = z.infer<typeof customerKind>;
+export const customerName = z.object({ id, name: z.string() });
+export type CustomerName = z.infer<typeof customerName>;
+/** Names either of the two. */
+export const customerRef = customerName.extend({ kind: customerKind });
+export type CustomerRef = z.infer<typeof customerRef>;
+export const salesKind = z.enum([...customerKind.options, "deal"]);
+export type SalesKind = z.infer<typeof salesKind>;
+export const salesRef = customerName.extend({ kind: salesKind });
+export type SalesRef = z.infer<typeof salesRef>;
+/** What people write about and agents work on. A contact has none of its own. */
+export const aboutKind = salesKind.exclude(["contact"]);
+export const aboutSales = customerName.extend({ kind: aboutKind });
+export type AboutSales = z.infer<typeof aboutSales>;
+
 export const page = z.object({
   id,
   parentId: id.nullable(),
@@ -236,6 +279,9 @@ export const page = z.object({
   canManageAccess: z.boolean(),
   /** Those that link to it, by name, and objectives that have it as their home. */
   projects: z.array(projectRef),
+  /** Those that link to it, by name. */
+  companies: z.array(customerName),
+  deals: z.array(customerName),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
 export const pageRevisionSummary = activityLine.extend({ number: z.int(), title: z.string() });
@@ -562,11 +608,27 @@ export const companyInput = z.object({ id, runId: id, claim: z.int(), model: pic
 const threadName = z.object({ id, title: z.string(), agentId: id });
 /** As it was when an agent saw or saved it. */
 export const issueName = z.object({ number: z.int(), key: z.string(), title: z.string() });
+/** What an agent can move to Trash and restore. */
+export const trashItem = z.discriminatedUnion("kind", [
+  salesRef.extend({ kind: z.literal("company") }),
+  salesRef.extend({ kind: z.literal("contact") }),
+  salesRef.extend({ kind: z.literal("deal") }),
+  projectRef.extend({ kind: z.literal("project") }),
+  projectRef.extend({ kind: z.literal("objective") }),
+  issueName.extend({ kind: z.literal("issue") }),
+]);
+export type TrashItem = z.infer<typeof trashItem>;
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("search"), query: z.string(), found: z.int().nullable() }),
+  /** `found` counts pages, and `inSales` companies, contacts and deals. */
+  z.object({
+    kind: z.literal("search"),
+    query: z.string(),
+    found: z.int().nullable(),
+    inSales: z.int(),
+  }),
   z.object({
     kind: z.literal("read"),
     page: z.object({ id, title: z.string() }).nullable(),
@@ -589,16 +651,32 @@ export const lookup = z.discriminatedUnion("kind", [
     found: z.int().nullable(),
   }),
   z.object({ kind: z.literal("issue"), issue: issueName.nullable(), isDone: z.boolean() }),
+  /** `filter` is as for issues. */
   z.object({
     kind: z.literal("projects"),
     of: projectKind,
     query: z.string().nullable(),
+    filter: z.array(z.string()),
     found: z.int().nullable(),
   }),
   z.object({
     kind: z.literal("project"),
     of: projectKind,
     project: projectName.nullable(),
+    isDone: z.boolean(),
+  }),
+  /** `filter` is as for issues. */
+  z.object({
+    kind: z.literal("customers"),
+    of: salesKind,
+    query: z.string().nullable(),
+    filter: z.array(z.string()),
+    found: z.int().nullable(),
+  }),
+  z.object({
+    kind: z.literal("customer"),
+    of: salesKind,
+    customer: customerName.nullable(),
     isDone: z.boolean(),
   }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
@@ -682,6 +760,20 @@ export const change = z.discriminatedUnion("kind", [
     did: z.enum(["created", "changed", "posted"]),
     text: z.string(),
     project: projectRef.nullable(),
+  }),
+  z.object({
+    kind: z.literal("customer"),
+    did: z.enum(["created", "changed", "logged"]),
+    text: z.string(),
+    customer: salesRef.nullable(),
+  }),
+  z.object({ kind: z.literal("salesSettings"), text: z.string(), isDone: z.boolean() }),
+  z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
+  z.object({
+    kind: z.literal("trash"),
+    did: z.enum(["trashed", "restored"]),
+    text: z.string(),
+    item: trashItem.nullable(),
   }),
   /** Null when nothing was sent. `isNew` for one that it started. */
   z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),
@@ -1123,6 +1215,8 @@ export const thread = z.object({
   isWaiting: z.boolean(),
   /** The issue that it is the work on. Null for any other thread, and while the issue is in Trash. */
   issueNumber: z.int().nullable(),
+  /** The company or deal that it is the work on, by the same rule. */
+  sales: aboutSales.nullable(),
   /** When something last happened in it, or a snooze ended. */
   at: instant,
   /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */
@@ -1134,6 +1228,16 @@ export const thread = z.object({
   /** Rises when a person writes, work fails, or someone snoozes, settles or wakes the thread. */
   revision: z.int(),
 });
+/** The work of an agent on an issue, a company or a deal. */
+export const workThread = thread.pick({
+  id: true,
+  agent: true,
+  status: true,
+  waitsForDevice: true,
+  isWaiting: true,
+  at: true,
+});
+export type WorkThread = z.infer<typeof workThread>;
 /** What someone calls a thread. Empty takes the name away. */
 export const threadTitle = z
   .string()
@@ -1346,17 +1450,25 @@ export const problemCode = z.enum([
   "role_exists",
   "role_held",
   "label_exists",
+  "stage_exists",
+  "stage_in_use",
+  "field_exists",
+  "choice_exists",
+  "company_in_trash",
   "not_a_reader",
   "still_working",
   "not_finished",
   "request_open",
   "page_loop",
   "issue_loop",
+  "customer_given",
+  "two_customers",
   "wrong_account",
   "mail_failed",
   "invite_only",
   "already_registered",
   "already_created",
+  "already_known",
   "changed_elsewhere",
   "too_many_emails",
   "key_required",
@@ -1384,6 +1496,7 @@ export const problemCode = z.enum([
   "too_many_requests",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
+const ofCustomer = z.object({ name: z.string(), customer: z.string() });
 /**
  * `agents` comes with `role_held` and names the agents that have the role, and with `still_working`
  * those that work in the thread. `people` comes with `not_a_reader` and names
@@ -1393,7 +1506,9 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
- * `triesLeft` comes with `wrong_code`.
+ * `triesLeft` comes with `wrong_code`. `known` comes with `already_known`: the company that has the
+ * domain, or the contact that has the address. `clash` comes with `two_customers`: the project and
+ * the deal that an issue cannot both have, each with its customer.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1404,5 +1519,9 @@ export const problem = z.object({
   provider: z.string().optional(),
   blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
   triesLeft: z.int().optional(),
+  known: customerRef.extend({ isTrashed: z.boolean() }).optional(),
+  clash: z.object({ project: ofCustomer, deal: ofCustomer }).optional(),
 });
 export type Blocked = NonNullable<z.infer<typeof problem>["blocked"]>;
+export type KnownCustomer = NonNullable<z.infer<typeof problem>["known"]>;
+export type Clash = NonNullable<z.infer<typeof problem>["clash"]>;

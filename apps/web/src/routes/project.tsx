@@ -1,14 +1,14 @@
 import { TRASH_DAYS, endpoints } from "@company/shared";
 import type { Objective, Project, ProjectKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import type { UseQueryResult } from "@tanstack/react-query";
-import { BookOpen, Link2, MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { BookOpen, MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
+import { CopyLink } from "@/components/copy-link";
 import { IssueLayout } from "@/components/editor/issue-layout";
 import { EmptyState, ErrorText, Loading, Unavailable } from "@/components/feedback";
 import { Heading } from "@/components/heading";
@@ -20,7 +20,10 @@ import { RestoreProject } from "@/components/projects/restore-project";
 import { ObjectiveProgress, ServedBy } from "@/components/projects/served-by";
 import { ProjectTitle } from "@/components/projects/title";
 import { LatestUpdate, Updates, WriteUpdate } from "@/components/projects/updates";
+import { MainContact } from "@/components/sales/company-contacts";
 import { Screen } from "@/components/screen";
+import { ScreenTabs } from "@/components/screen-tabs";
+import { Shown, useKept } from "@/components/shown";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -28,11 +31,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIssueList } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
-import { isUnsaved, subscribe } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { objectivesPath, projectPath, projectsPath } from "@/lib/projects";
@@ -46,7 +47,6 @@ import {
 } from "@/lib/queries";
 import { IssueView } from "@/routes/issues";
 import { PageBody } from "@/routes/page";
-import { LoadedScreen } from "@/routes/shell";
 
 type Tab = "overview" | "issues" | "updates";
 type It = Project | Objective;
@@ -56,8 +56,7 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
   const { projectId = "" } = useParams();
   return (
     <Shown
-      kind="project"
-      id={projectId}
+      missing={<Missing kind="project" id={projectId} />}
       query={useKept(useQuery(projectQuery(workspace.id, projectId)))}
     >
       {(project) =>
@@ -69,6 +68,7 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
               project={project}
               properties={
                 <>
+                  {project.company ? <MainContact company={project.company} /> : null}
                   <ProjectMilestones project={project} />
                   <ProjectLinks project={project} />
                 </>
@@ -86,8 +86,7 @@ export function ObjectiveScreen({ tab }: { tab: Exclude<Tab, "issues"> }) {
   const { objectiveId = "" } = useParams();
   return (
     <Shown
-      kind="objective"
-      id={objectiveId}
+      missing={<Missing kind="objective" id={objectiveId} />}
       query={useKept(useQuery(objectiveQuery(workspace.id, objectiveId)))}
     >
       {(objective) => (
@@ -98,36 +97,6 @@ export function ObjectiveScreen({ tab }: { tab: Exclude<Tab, "issues"> }) {
         </Frame>
       )}
     </Shown>
-  );
-}
-
-/**
- * A dialog with words that are saved nowhere stays when the project is gone, so that its writer can
- * still use them. It is asked together with the query, because what a component gets from above can
- * be older than the draft that was just saved.
- */
-function useKept<Data>(query: UseQueryResult<Data>) {
-  const hasDraft = useSyncExternalStore(subscribe, isUnsaved);
-  return hasDraft && query.data !== undefined ? { ...query, error: null } : query;
-}
-
-function Shown<Data>({
-  kind,
-  id,
-  query,
-  children,
-}: Target & {
-  query: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching" | "refetch">;
-  children: (data: Data) => ReactNode;
-}) {
-  const { workspace } = useShell();
-  if (codeOf(query.error) === "not_found") {
-    return <Missing kind={kind} id={id} />;
-  }
-  return (
-    <LoadedScreen query={query} workspace={workspace}>
-      {children}
-    </LoadedScreen>
   );
 }
 
@@ -179,22 +148,8 @@ const tabs: Record<ProjectKind, Array<{ value: Tab; label: string }>> = {
 
 function ProjectTabs({ project, tab }: { project: It; tab: Tab }) {
   const { workspace } = useShell();
-  const base = projectPath(workspace.id, project);
   return (
-    <Tabs value={tab} className="mx-4 mb-3">
-      <TabsList>
-        {tabs[project.kind].map(({ value, label }) => (
-          <TabsTrigger
-            key={value}
-            value={value}
-            nativeButton={false}
-            render={<Link to={value === "overview" ? base : `${base}/${value}`} />}
-          >
-            {label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <ScreenTabs base={projectPath(workspace.id, project)} tab={tab} tabs={tabs[project.kind]} />
   );
 }
 
@@ -321,19 +276,7 @@ function Actions({ project: { kind, id, name } }: { project: It }) {
   );
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Copy link"
-        title="Copy link"
-        onClick={() =>
-          void navigator.clipboard
-            .writeText(location.origin + projectPath(workspace.id, { kind, id }))
-            .then(() => toast.success("Link copied."))
-        }
-      >
-        <Link2 aria-hidden />
-      </Button>
+      <CopyLink path={projectPath(workspace.id, { kind, id })} />
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}

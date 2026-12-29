@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
-import { projectTarget } from "./project-contracts.ts";
+import { linkTarget } from "./link-contracts.ts";
 
-const web = (url: string) => projectTarget.safeParse({ kind: "web", url, title: "Plan" });
+const web = (url: string) => linkTarget.safeParse({ kind: "web", url, title: "Plan" });
 
 it("keeps a web address as a browser writes it", () => {
   expect(web("  HTTPS://Example.com/plän ").data).toEqual({

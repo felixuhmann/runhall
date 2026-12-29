@@ -5,16 +5,17 @@ A project is work with an outcome and an end, such as `Mobile launch`. Everyone 
 ## Sub-features
 
 - `create` adds a project from a dialog, together with the page that is its home.
-- `table` lists every project with status, lead, progress, milestones, issues and target day. `Filter` picks a status. `My projects` has those someone leads.
+- `table` lists every project with status, customer, lead, progress, milestones, issues and target day. `Filter` picks a status. `My projects` has those someone leads.
 - `overview` has the summary, the progress, the home page, the links, the properties and the activity.
-- `properties` are `Status`, `Lead`, `Start` and `Target`. They apply at once, each alone. When someone else was faster, nothing is saved and the screen says so.
+- `customer` is one [company](sales.md) or none, and that of all issues in the project. Without one each issue can have that of its deal or its own. The project names its main contact.
+- `properties` are `Status`, `Lead`, `Customer`, `Start` and `Target`. They apply at once, each alone. When someone else was faster, nothing is saved and the screen says so.
 - `dialogs` for the name, the summary, a milestone and a link ask before words are lost. After a refusal they show the value as it is now, and `Save` replaces only that one.
 - `milestones` stand in the order of their days, each with a bar.
 - `links` lead to pages and web addresses. A page that someone may not open is not there for them.
 - `issues` is the list or board of [issues](issues.md) in this project. What someone adds there is in it too.
 - `assign` gives an issue one project, and a milestone of that project.
 - `progress` counts done issues of all that are not canceled or duplicates. A milestone is done when it has issues and all are closed.
-- `trash` takes a project away for up to 30 days and restores it with its issues. Its page stays.
+- `trash` takes a project away for up to 30 days and restores it with its issues. Its page stays. An agent can do both, as [Sales](sales.md) shows.
 - `updates` say On track, At risk or Off track in a few words, with author and day. Nobody changes or deletes one. The newest is the health.
 - `at-risk` lists the open projects whose newest update says At risk or Off track.
 - `objectives` have an owner, a status, days, a home, updates and the projects that serve them. Progress counts completed projects of all that are not canceled.
@@ -31,6 +32,7 @@ A project is work with an outcome and an end, such as `Mobile launch`. Everyone 
 - `Copy link` and `…` with `Move to Trash` are at the top of `Overview`.
 - `Write update` is at the top of a project and an objective. `All updates` beside the latest one opens the tab.
 - `New objective` is at the top of `Objectives`. `Add project` stands above its projects, and `…` beside one has `Remove from objective`. `Objectives` in the properties of a project lead back.
+- `Customer` in the properties opens a list with a box to find or create a company. The arrow beside it opens the company.
 - An issue has `Project` and `Milestone` in its properties and in `New issue`, and `Project…` in its `…` menu. Several selected issues get a project together.
 
 ## Driving it with verify-app
@@ -42,6 +44,7 @@ Preconditions:
 - **Create.** Run `app as mira goto "$WORK/projects"`, `app as mira click "getByRole('button', { name: 'New project' }).first()"`, `app as mira fill "getByLabel('Name')" "Mobile launch"`, `app as mira fill "getByLabel('Summary')" "The app is in both stores"` and `app as mira click "getByRole('button', { name: 'Create project' })"`. Run `PROJECT=$(app as mira --raw eval "location.pathname" | tr -d '"')`. `app see mira "This page is empty."` finds the home page.
 - **One home.** Run `app as ana goto "$WORK/projects"`. The table has one row. In `Company brain` there is one page `Mobile launch`, and `Relations` below it names the project. Write in that page as Ana: `Home page` on the project shows it to Mira within 5 seconds.
 - **Plan.** Run `set_property mira Status "In progress"` and `set_property mira Lead "Ana Rivera"`. Run `app as mira click "getByRole('button', { name: 'Add milestone' })"`, fill `Name` with `Beta` and `Day` with `2027-01-08`, and press Enter. `app as ana goto "$PROJECT"` and `app see ana "Beta"` find it. `My projects` has the project for Ana and not for Mira.
+- **Customer.** Run `app as mira click "getByRole('button', { name: /^Customer: / })"`, fill the box with `Northstar` and press Enter. `app see ana "Northstar"` finds it on the project. Move the company to Trash: the project has `No customer`. Restore it: the project has it again.
 - **Two at once.** Open `Edit summary` as Mira and write something. Change the summary as Ana, then choose `Save` as Mira: nothing is saved, and the dialog says `It is now “…”.` Change it once more as Ana: `Save` is refused again. The next `Save` goes through. Delete a milestone as Ana while Mira edits it: the dialog says so and has no `Save`.
 - **Words that stay.** Press `c` in `Issues` of the project as Mira and fill `Title`. Move the project to Trash as Ana: the dialog says so within 5 seconds, has `Project: No project` and still creates the issue.
 - **Issues.** Run `app as mira click "getByRole('tab', { name: 'Issues' })"` and `app as mira press c`. The dialog has `Project: Mobile launch`. Fill `Title` and create it. Open it and run `set_property mira Milestone "Beta"`. `app see ana "0 of 1 issue"` finds it on the overview.

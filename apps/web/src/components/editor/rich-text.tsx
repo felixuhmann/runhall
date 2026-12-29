@@ -27,7 +27,7 @@ import {
   ShortcutsPanel,
   TableDialog,
 } from "./panels.tsx";
-import { pageLink } from "./schema.ts";
+import { liveLinkWithSpace } from "./schema.ts";
 import { Search } from "./search.ts";
 import { SlashMenu } from "./slash.tsx";
 import { useTextEditor } from "./text-editor.tsx";
@@ -73,7 +73,11 @@ export function RichText({
   const { editor, openLink, openLinkAtCaret } = useTextEditor({ ref, start, extensions, onEdit });
   const addPage = () => {
     create(pageId, (id) => {
-      editor.chain().focus().insertContent(pageLink(id)).run();
+      editor
+        .chain()
+        .focus()
+        .insertContent(liveLinkWithSpace({ kind: "page", id }))
+        .run();
     });
   };
   const session: Session = { ...outer, editor, addPage };

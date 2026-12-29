@@ -17,7 +17,7 @@ Draft · Next · [Source](../meetings/2026-12-24/decisions.md#biz)
 
 As a relationship owner, I want one timeline per person, company and opportunity so follow-ups have context.
 
-1. A workspace meeting and explicitly linked email for a known contact attach to one timeline with owner, stage and next action.
+1. A meeting, call or email that someone or an agent logs for a known contact stands in one timeline of the deal and its company, beside owner, stage and next action. One email is there once, also when two mailboxes have it.
 2. Two contacts with one domain stay distinct.
 3. An external CRM conflict preserves both values and identifies the authoritative record.
 
@@ -93,20 +93,27 @@ As a manager, I want a role-specific briefing and checklist so a new hire can ac
 
 ## BIZ-9 Browse companies and contacts
 
-Draft · Next · [Source](../meetings/2026-12-24/decisions.md#biz)
+Draft · Next · [Source](../meetings/2026-12-28/sales.md#biz)
 
-As a teammate, I want CRM to open directly to a table of companies with a separate contact view.
+As a teammate, I want Sales to have a table of companies with a separate contact view.
 
-1. Company rows show industry, primary contact, relationship, owner and last activity. I can filter to companies assigned to me or add a company.
-2. Contact rows show name, company, role, email and owner. Two contacts at Northstar can be opened independently.
-3. A record links to related people and deals. Evidence and activity are available inside a record and stay out of the default table.
+1. Company rows show relationship, main contact, owner, labels and last contact. I can filter by relationship, owner and label, see only my companies or add a company.
+2. Contact rows show name, company, role, email, owner and whether nobody may write to them. Two contacts at Northstar can be opened independently.
+3. A record links to related people, deals, projects and open issues. Activity is available inside a record and stays out of the default table.
+4. Two contacts with addresses at northstar.example share one company. Adding the address or the domain again opens the record that is there, also from Trash, where I can restore it. An address at a mail provider makes no company.
+5. A company takes its contacts to Trash and brings the same ones back within 30 days. A contact who asks for it is deleted at once, also from history.
+6. An agent can do all of this except deleting a contact at once. Moving anything to Trash asks first until an editor chooses otherwise.
 
 ## BIZ-10 Manage deals in a sales table
 
-Draft · Next · [Source](../meetings/2026-12-24/decisions.md#biz)
+Draft · Next · [Source](../meetings/2026-12-28/sales.md#biz)
 
 As a sales lead, I want to scan the pipeline and change a deal without navigating through automation settings.
 
-1. Sales opens to one row per open deal with stage, value, owner, expected close date and next action.
-2. I can filter to my deals, sort by value or close date and see a total for the visible deals in the same currency.
-3. I can add a deal, change a stage inline or open a record to review the related contact and follow-up. Editing a stage is separate from initiating an email.
+1. Sales opens to the open deals, on a board by stage or in a table with one row each. Both show stage, value once and monthly, owner, expected close date and next action, which is the open follow-up that is due first. A late one looks late, and a deal without one says so.
+2. I can filter to my deals, sort by value or close date and see a total for the visible deals in the same currency. Board and table show the same deals and the same total.
+3. I can add a deal, change a stage inline, drag it to another stage or open a record to review the related contact and follow-ups, add one with a title and a day, and finish it there. Editing a stage is separate from initiating an email.
+4. When someone else changed the same property first, I see their value and who set it, and mine is not saved.
+5. Owners and admins rename, add, order and delete stages and choose the currency. Deleting a stage with deals asks where they go, and none is lost.
+6. Owners and admins add fields of the type text, number, date or choice to companies, contacts and deals. They rename, order and delete them, and deleting says first how many records use one. Everyone fills them in, and can filter and order by them. Nobody has to.
+7. An agent can do all of this. Changing stages, fields or the currency asks first until an editor chooses otherwise, and works only for someone who may change them.

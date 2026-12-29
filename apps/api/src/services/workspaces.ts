@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { FIRST_STAGES, currency } from "@company/shared";
 import type { Me, Role, Workspace, WorkspaceSummary } from "@company/shared";
 import { roleOf } from "../domain/access.ts";
 import { prefixFor } from "../domain/issue.ts";
@@ -18,6 +20,7 @@ export async function describe({ records, workspace, role }: Entry): Promise<Wor
     ...summarize(workspace, role),
     timeZone: workspace.timeZone,
     issuePrefix: workspace.issuePrefix,
+    currency: currency.parse(workspace.currency),
     owner: { userId: workspace.ownerId, name: workspace.owner.user.name },
     lastEdit: edit && { by: nameOf(edit.actor), at: edit.createdAt.toISOString() },
   };
@@ -55,6 +58,9 @@ export function createWorkspace(
           ...HOME_PAGE,
         },
       );
+      for (const stage of FIRST_STAGES) {
+        await records.stages.add({ id: randomUUID(), name: stage });
+      }
       await records.record(actor.id, { kind: "workspace.created", detail: input });
     }
     const workspace = await records.workspace();

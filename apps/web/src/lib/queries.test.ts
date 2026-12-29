@@ -3,7 +3,7 @@ import type { Inbox } from "@company/shared";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fillPath } from "./api.ts";
-import { inboxQuery, markIssueSeen } from "./queries.ts";
+import { inboxQuery, markNewsSeen } from "./queries.ts";
 
 const workspaceId = "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a";
 const issue = { id: "7c0a4c0e-41a5-4b1e-8f0e-2f7a9f5f8d11", number: 1, title: "Invoice" };
@@ -27,7 +27,7 @@ let close: () => void;
 
 const listed = (): Inbox => {
   const items = [2, 1].flatMap((position) => (position > known ? item(position) : []));
-  return { waiting: [], news: [], issues: items.length > 0 ? [{ issue, items }] : [] };
+  return { waiting: [], news: [], issues: items.length > 0 ? [{ issue, items }] : [], sales: [] };
 };
 
 beforeEach(async () => {
@@ -61,7 +61,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const see = (through: number) => markIssueSeen(client, workspaceId, issue, through);
+const see = (through: number) =>
+  markNewsSeen(client, workspaceId, { kind: "issue", ...issue }, through);
 const shown = () =>
   client
     .getQueryData(inboxQuery(workspaceId).queryKey)

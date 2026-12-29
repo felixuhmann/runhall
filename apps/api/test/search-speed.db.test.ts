@@ -18,9 +18,11 @@ import { QUERIES } from "./search-queries.ts";
 import { cloned } from "./threads.ts";
 
 const COUNT = 5000;
+/** So many companies, each with a contact, a deal and five calls about it. */
+const CUSTOMERS = 1000;
 const FAST_MS = 300;
 
-it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads and ${COUNT} issues with a comment each`, async () => {
+it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads, ${COUNT} issues with a comment each and ${CUSTOMERS} customers`, async () => {
   const owner = await person("Mira");
   await work();
   const workspaceId = await found(owner);
@@ -80,6 +82,27 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads and ${COUNT}
       await tx.$executeRaw`
       UPDATE passage SET meaning = copy.meaning FROM copy
       WHERE workspace_id = ${workspaceId}::uuid AND comment_id = copy.id`;
+      await tx.$executeRaw`
+      CREATE TEMP TABLE customer ON COMMIT DROP AS
+      SELECT *, row_number() OVER () AS number FROM copy LIMIT ${CUSTOMERS}`;
+      await tx.$executeRaw`
+      INSERT INTO company (workspace_id, id, name, about, relationship)
+      SELECT ${workspaceId}::uuid, id, title, left(body, 200), 'prospect' FROM customer`;
+      await tx.$executeRaw`
+      INSERT INTO contact (workspace_id, id, name, role, company_id, do_not_contact)
+      SELECT ${workspaceId}::uuid, id, 'Person ' || number, left(body, 60), id, false FROM customer`;
+      await tx.$executeRaw`
+      INSERT INTO deal (workspace_id, id, name, description, company_id, stage_id)
+      SELECT ${workspaceId}::uuid, id, title, body, id,
+        (SELECT id FROM deal_stage WHERE workspace_id = ${workspaceId}::uuid AND position = 1) FROM customer`;
+      await tx.$executeRaw`
+      INSERT INTO sales_activity (workspace_id, id, deal_id, kind, author_id, body, named, day, position)
+      SELECT ${workspaceId}::uuid, gen_random_uuid(), id, 'call', ${owner.id}::uuid,
+        'Call ' || call || ' about ' || title || E'\n' || body, '{}', '2026-12-03', call
+      FROM customer CROSS JOIN generate_series(1, 5) call`;
+      await tx.$executeRaw`
+      UPDATE passage SET meaning = customer.meaning FROM customer
+      WHERE workspace_id = ${workspaceId}::uuid AND customer.id IN (company_id, contact_id, deal_id)`;
       await tx.$executeRaw`
       WITH thread AS (
         SELECT conversation_id, row_number() OVER (ORDER BY conversation_id) - 1 AS n FROM event

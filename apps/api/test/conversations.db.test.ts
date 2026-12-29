@@ -121,7 +121,7 @@ describe.concurrent("asking", () => {
           position: 2,
           kind: "step",
           text: "",
-          lookups: [{ kind: "search", query: "launch", found: 1 }],
+          lookups: [{ kind: "search", query: "launch", found: 1, inSales: 0 }],
         },
         {
           position: 3,
@@ -727,6 +727,7 @@ describe.concurrent("the list of conversations", () => {
       agent: { id: expect.any(String), name: "Helper", face: "🤖" },
       title: null,
       issueNumber: null,
+      sales: null,
       shared: false,
       starter: "Member",
       device: null,
@@ -970,6 +971,8 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       dueOn: null,
       labelIds: [label.id],
       assignment: null,
+      dealId: null,
+      companyId: null,
     };
     const { number } = await owner.ask(
       endpoints.createIssue,
@@ -998,6 +1001,8 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       status: "in_progress" as const,
       startOn: null,
       targetOn: null,
+      dealId: null,
+      companyId: null,
     };
     const { id: projectId } = await owner.ask(
       endpoints.createProject,
@@ -1018,6 +1023,71 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       endpoints.postProjectUpdate,
       { workspaceId: place, projectId },
       { id: randomUUID(), health: "at_risk", body: "We wait." },
+    );
+    const companyId = randomUUID();
+    const { id: contactId } = await owner.ask(
+      endpoints.createContact,
+      { workspaceId: place },
+      {
+        id: randomUUID(),
+        name: "Ren Ito",
+        role: null,
+        company: { kind: "new", id: companyId, name: "Northstar" },
+        emails: ["ren@northstar.example"],
+        phone: null,
+        link: null,
+        ownerId: owner.id,
+        doNotContact: false,
+      },
+    );
+    await owner.ask(
+      endpoints.changeCompany,
+      { workspaceId: place, companyId },
+      { property: "mainContact", from: null, to: contactId },
+    );
+    await owner.ask(
+      endpoints.changeCompany,
+      { workspaceId: place, companyId },
+      { property: "label", labelId: label.id, isOn: true },
+    );
+    const { stages } = await owner.ask(endpoints.deals, { workspaceId: place }, null);
+    const dealId = randomUUID();
+    const [fieldId, choiceId] = [randomUUID(), randomUUID()];
+    await owner.ask(
+      endpoints.changeSalesSettings,
+      { workspaceId: place },
+      {
+        change: "addField",
+        id: fieldId,
+        kind: "deal",
+        name: "Type of work",
+        type: "choice",
+        choices: [{ id: choiceId, name: "App" }],
+      },
+    );
+    await owner.ask(
+      endpoints.createDeal,
+      { workspaceId: place },
+      {
+        id: dealId,
+        name: "Payroll",
+        description: "",
+        companyId,
+        stageId: stages[0]!.id,
+        ownerId: owner.id,
+        once: 1_200_000,
+        monthly: null,
+        closesOn: null,
+        source: null,
+        sentById: null,
+        contactIds: [contactId],
+        labelIds: [label.id],
+      },
+    );
+    await owner.ask(
+      endpoints.changeDeal,
+      { workspaceId: place, dealId },
+      { property: "field", fieldId, from: null, to: choiceId },
     );
     await owner.ask(
       endpoints.allowDevice,

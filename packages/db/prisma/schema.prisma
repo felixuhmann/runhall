@@ -106,6 +106,8 @@ model Workspace {
   ownerId     String   @map("owner_id") @db.Uuid
   /// What stands before the number of an issue, such as FOR in FOR-12.
   issuePrefix String   @map("issue_prefix")
+  /// The ISO code of the one currency of all deals.
+  currency    String   @default("EUR")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   /// The migration makes this key deferrable. The owner must be a member when the transaction commits.
@@ -129,6 +131,11 @@ model Workspace {
   labels      Label[]
   views       SavedView[]
   projects    Project[]
+  companies   Company[]
+  contacts    Contact[]
+  stages      DealStage[]
+  deals       Deal[]
+  fields      SalesField[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -164,6 +171,7 @@ model Membership {
   planUsage   PlanUsage[]
   budget      PersonBudget?
   follows     IssueFollower[]
+  watches     SalesFollower[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -217,9 +225,13 @@ model Actor {
   worked       ModelUsage[]     @relation("worker")
   assigned     Issue[]
   leads        Project[]
+  companies    Company[]
+  contacts     Contact[]
+  deals        Deal[]
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
+  logged       SalesActivity[]
   updates      WorkUpdate[]
 
   @@id([workspaceId, id])
@@ -403,17 +415,18 @@ model Page {
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   trashedAt   DateTime?  @map("trashed_at") @db.Timestamptz(3)
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  creator   Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  parent    Page?          @relation("children", fields: [workspaceId, parentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  children  Page[]         @relation("children")
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator    Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  parent     Page?          @relation("children", fields: [workspaceId, parentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  children   Page[]         @relation("children")
   /// The migration makes this key deferrable. The current revision must exist when the transaction commits.
-  current   PageRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, pageId, number], onDelete: NoAction, onUpdate: NoAction)
-  revisions PageRevision[] @relation("history")
-  readers   PageReader[]
-  readRoles PageReadRole[]
-  passages  Passage[]
-  links     ProjectLink[]
+  current    PageRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, pageId, number], onDelete: NoAction, onUpdate: NoAction)
+  revisions  PageRevision[] @relation("history")
+  readers    PageReader[]
+  readRoles  PageReadRole[]
+  passages   Passage[]
+  links      ProjectLink[]
+  salesLinks SalesLink[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, revision])
@@ -640,6 +653,9 @@ model Conversation {
   /// The issue that it is the work on. A unique index allows one for each agent, and for each person
   /// with a private agent.
   issueNumber  Int?      @map("issue_number")
+  /// The company or the deal that it is the work on, by the same rule. It is about one thing at most.
+  companyId    String?   @map("company_id") @db.Uuid
+  dealId       String?   @map("deal_id") @db.Uuid
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person     Membership?     @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
@@ -653,6 +669,9 @@ model Conversation {
   putter     Actor?          @relation("putter", fields: [workspaceId, putAsideBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `issueNumber` to null.
   issue      Issue?          @relation(fields: [workspaceId, issueNumber], references: [workspaceId, number], onDelete: SetNull, onUpdate: NoAction)
+  /// The migration sets only `companyId` to null, and only `dealId`.
+  company    Company?        @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  deal       Deal?           @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
   runs       Run[]
   task       Task?
   requests   RequestThread[]
@@ -751,6 +770,7 @@ model Run {
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
+  logged       SalesActivity[]
   updates      WorkUpdate[]
   requests     Request[]
   skills       RunSkill[]
@@ -784,7 +804,8 @@ model Event {
 }
 
 /// A part of what the search looks in: of the current text of a page or an issue, of the words of an
-/// event, or the name and the summary of a project.
+/// event, of the name and the summary of a project, or of what is known about a company, contact or
+/// deal.
 /// Triggers write it in the transaction that changes the text. The application role only reads it.
 model Passage {
   workspaceId    String                       @map("workspace_id") @db.Uuid
@@ -796,7 +817,14 @@ model Passage {
   /// Set beside its issue for what a comment says.
   commentId      String?                      @map("comment_id") @db.Uuid
   projectId      String?                      @map("project_id") @db.Uuid
-  /// The title of the page or the issue, or the name of the thread or the project. Empty for a comment.
+  companyId      String?                      @map("company_id") @db.Uuid
+  contactId      String?                      @map("contact_id") @db.Uuid
+  dealId         String?                      @map("deal_id") @db.Uuid
+  /// Set beside its company or deal for a comment, call, meeting or email.
+  activityId     String?                      @map("activity_id") @db.Uuid
+  /// The title of the page or the issue, or the name of the thread, the project, the company, the
+  /// contact or the deal. The last two also have the name of their company, and a company its domain.
+  /// Empty for a comment, call, meeting or email.
   heading        String
   text           String
   /// What the model for search made of the heading and the text. Null until a worker has read it.
@@ -804,13 +832,17 @@ model Passage {
   /// Generated from the heading and the text.
   words          Unsupported("tsvector")      @default(dbgenerated())
 
-  page    Page?         @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  event   Event?        @relation(fields: [workspaceId, conversationId, position], references: [workspaceId, conversationId, position], onDelete: Cascade, onUpdate: NoAction)
-  issue   Issue?        @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  comment IssueComment? @relation(fields: [workspaceId, issueId, commentId], references: [workspaceId, issueId, id], onDelete: Cascade, onUpdate: NoAction)
-  project Project?      @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  page     Page?          @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  event    Event?         @relation(fields: [workspaceId, conversationId, position], references: [workspaceId, conversationId, position], onDelete: Cascade, onUpdate: NoAction)
+  issue    Issue?         @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  comment  IssueComment?  @relation(fields: [workspaceId, issueId, commentId], references: [workspaceId, issueId, id], onDelete: Cascade, onUpdate: NoAction)
+  project  Project?       @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  company  Company?       @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact  Contact?       @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal     Deal?          @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  activity SalesActivity? @relation(fields: [workspaceId, activityId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
-  /// The migration adds a unique index of the projects alone.
+  /// The migration adds a unique index of the projects alone, and one of each kind of Sales.
   @@id([workspaceId, id])
   @@index([workspaceId, pageId])
   @@index([workspaceId, conversationId, position])
@@ -1377,6 +1409,10 @@ model Issue {
   /// Both stay while the project is in Trash. The milestone is always one of that project.
   projectId   String?       @map("project_id") @db.Uuid
   milestoneId String?       @map("milestone_id") @db.Uuid
+  /// It is a follow-up of this deal. It stays while the deal is in Trash.
+  dealId      String?       @map("deal_id") @db.Uuid
+  /// Its own customer. That of its project or its deal covers it.
+  companyId   String?       @map("company_id") @db.Uuid
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
   /// How much here could be news so far. Each such event or comment gets the next number.
   news        Int           @default(0)
@@ -1392,6 +1428,9 @@ model Issue {
   project   Project?        @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `milestoneId` to null when the milestone is deleted.
   milestone Milestone?      @relation(fields: [workspaceId, projectId, milestoneId], references: [workspaceId, projectId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migrations set only `dealId` and only `companyId` to null.
+  deal      Deal?           @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  company   Company?        @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   revisions IssueRevision[] @relation("history")
   events    WorkEvent[]
   labels    IssueLabel[]
@@ -1409,6 +1448,8 @@ model Issue {
   @@index([workspaceId, assigneeId])
   @@index([workspaceId, agentId])
   @@index([workspaceId, projectId, milestoneId])
+  @@index([workspaceId, dealId])
+  @@index([workspaceId, companyId])
   @@map("issue")
 }
 
@@ -1469,10 +1510,13 @@ model WorkEvent {
   workspaceId String   @map("workspace_id") @db.Uuid
   issueId     String?  @map("issue_id") @db.Uuid
   projectId   String?  @map("project_id") @db.Uuid
+  companyId   String?  @map("company_id") @db.Uuid
+  contactId   String?  @map("contact_id") @db.Uuid
+  dealId      String?  @map("deal_id") @db.Uuid
   actorId     String   @map("actor_id") @db.Uuid
   kind        String
   detail      Json
-  /// Its number among the news of the issue, or null for what is never news.
+  /// Its number among the news of the issue, company or deal, or null for what is never news.
   position    Int?
   /// The moment of the statement, because one transaction can add two.
   createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
@@ -1481,11 +1525,14 @@ model WorkEvent {
 
   issue   Issue?   @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   project Project? @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  company Company? @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact Contact? @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal    Deal?    @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   actor   Actor    @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `runId` to null.
   run     Run?     @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
 
-  /// The migration adds an index of the events of projects alone.
+  /// The migrations add indexes of the events of projects, companies, contacts and deals alone.
   @@index([workspaceId, issueId, createdAt])
   @@index([workspaceId, runId])
   @@map("work_event")
@@ -1525,11 +1572,15 @@ model Project {
   status      ProjectStatus
   startOn     DateTime?     @map("start_on") @db.Date
   targetOn    DateTime?     @map("target_on") @db.Date
+  /// Its customer, only of a project. It stays while the company is in Trash.
+  companyId   String?       @map("company_id") @db.Uuid
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
 
   workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration makes this key deferrable.
   lead       Actor?             @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `companyId` to null.
+  company    Company?           @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   milestones Milestone[]
   links      ProjectLink[]
   issues     Issue[]
@@ -1541,6 +1592,7 @@ model Project {
 
   @@id([workspaceId, id])
   @@index([workspaceId, leadId])
+  @@index([workspaceId, companyId])
   @@map("project")
 }
 
@@ -1636,8 +1688,10 @@ model Label {
   id          String @db.Uuid
   name        String
 
-  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   issues    IssueLabel[]
+  companies CompanyLabel[]
+  deals     DealLabel[]
 
   @@id([workspaceId, id])
   @@map("label")
@@ -1853,4 +1907,428 @@ model TurnPart {
 
   @@id([workspaceId, turnId, direction, number])
   @@map("turn_part")
+}
+
+enum Relationship {
+  prospect
+  customer
+  former_customer
+  partner
+  other
+
+  @@map("relationship")
+}
+
+model Company {
+  workspaceId   String       @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id            String       @db.Uuid
+  name          String
+  website       String?
+  /// The host of the website or that of the first address of a contact. It counts in Trash too.
+  domain        String?
+  /// One line.
+  about         String?
+  relationship  Relationship
+  ownerId       String?      @map("owner_id") @db.Uuid
+  /// Always a contact of this company.
+  mainContactId String?      @map("main_contact_id") @db.Uuid
+  trashedAt     DateTime?    @map("trashed_at") @db.Timestamptz(3)
+  /// How many comments and events were news. Each keeps its number, so nobody misses one that waited.
+  news          Int          @default(0)
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration makes this key deferrable.
+  owner       Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `mainContactId` to null.
+  mainContact Contact?          @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  contacts    Contact[]         @relation("works at")
+  labels      CompanyLabel[]
+  links       SalesLink[]
+  events      WorkEvent[]
+  projects    Project[]
+  issues      Issue[]
+  deals       Deal[]
+  activity    SalesActivity[]
+  followers   SalesFollower[]
+  fields      SalesFieldValue[]
+  threads     Conversation[]
+  passages    Passage[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, domain])
+  @@index([workspaceId, ownerId])
+  @@map("company")
+}
+
+model Contact {
+  workspaceId        String    @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id                 String    @db.Uuid
+  name               String
+  role               String?
+  /// It stays while the company is in Trash.
+  companyId          String?   @map("company_id") @db.Uuid
+  phone              String?
+  link               String?
+  ownerId            String?   @map("owner_id") @db.Uuid
+  doNotContact       Boolean   @map("do_not_contact")
+  trashedAt          DateTime? @map("trashed_at") @db.Timestamptz(3)
+  /// Its company took it along, so restoring the company brings it back.
+  trashedWithCompany Boolean   @default(false) @map("trashed_with_company")
+
+  workspace Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration sets only `companyId` to null.
+  company   Company?               @relation("works at", fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration makes this key deferrable.
+  owner     Actor?                 @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  mainOf    Company[]              @relation("main")
+  emails    ContactEmail[]
+  events    WorkEvent[]
+  deals     DealContact[]
+  sent      Deal[]
+  activity  SalesActivityContact[]
+  fields    SalesFieldValue[]
+  passages  Passage[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, id])
+  @@index([workspaceId, ownerId])
+  @@map("contact")
+}
+
+/// The key gives an address to one contact alone, also while that one is in Trash.
+model ContactEmail {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// In lower case.
+  address     String
+  contactId   String   @map("contact_id") @db.Uuid
+  /// The moment of the statement, so that the first address stays the first.
+  createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  contact Contact @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, address])
+  @@index([workspaceId, contactId, createdAt])
+  @@map("contact_email")
+}
+
+model CompanyLabel {
+  workspaceId String @map("workspace_id") @db.Uuid
+  companyId   String @map("company_id") @db.Uuid
+  labelId     String @map("label_id") @db.Uuid
+
+  company Company @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  label   Label   @relation(fields: [workspaceId, labelId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, companyId, labelId])
+  @@index([workspaceId, labelId])
+  @@map("company_label")
+}
+
+/// A step of an open deal. Won and lost are none of them.
+model DealStage {
+  workspaceId String @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String @db.Uuid
+  /// The migration keeps it unique without regard to case.
+  name        String
+  /// Its place on the board, from the left.
+  position    Int
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deals     Deal[]
+
+  @@id([workspaceId, id])
+  @@map("deal_stage")
+}
+
+enum DealSource {
+  referral
+  existing_customer
+  inbound
+  outreach
+  event
+  other
+
+  @@map("deal_source")
+}
+
+model Deal {
+  workspaceId        String      @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id                 String      @db.Uuid
+  name               String
+  /// Markdown. Empty when there is none.
+  description        String
+  companyId          String      @map("company_id") @db.Uuid
+  stageId            String      @map("stage_id") @db.Uuid
+  ownerId            String?     @map("owner_id") @db.Uuid
+  /// What is paid once, in whole cents.
+  once               BigInt?
+  /// What is paid each month, in whole cents.
+  monthly            BigInt?
+  /// The day on which someone expects the answer.
+  closesOn           DateTime?   @map("closes_on") @db.Date
+  source             DealSource?
+  /// Whoever sent the customer.
+  sentById           String?     @map("sent_by_id") @db.Uuid
+  /// Always one of its contacts.
+  mainContactId      String?     @map("main_contact_id") @db.Uuid
+  trashedAt          DateTime?   @map("trashed_at") @db.Timestamptz(3)
+  /// Its company took it along, so restoring the company brings it back.
+  trashedWithCompany Boolean     @default(false) @map("trashed_with_company")
+  /// As that of a company.
+  news               Int         @default(0)
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  company     Company           @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration makes this key deferrable, as that of the owner.
+  stage       DealStage         @relation(fields: [workspaceId, stageId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owner       Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `sentById` to null.
+  sentBy      Contact?          @relation(fields: [workspaceId, sentById], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `mainContactId` to null.
+  mainContact DealContact?      @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
+  contacts    DealContact[]     @relation("takes part")
+  labels      DealLabel[]
+  links       SalesLink[]
+  events      WorkEvent[]
+  activity    SalesActivity[]
+  followers   SalesFollower[]
+  fields      SalesFieldValue[]
+  followUps   Issue[]
+  threads     Conversation[]
+  passages    Passage[]
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, companyId])
+  @@index([workspaceId, stageId])
+  @@index([workspaceId, ownerId])
+  @@index([workspaceId, sentById])
+  @@map("deal")
+}
+
+/// Someone who takes part in a deal. They can work anywhere.
+model DealContact {
+  workspaceId String @map("workspace_id") @db.Uuid
+  dealId      String @map("deal_id") @db.Uuid
+  contactId   String @map("contact_id") @db.Uuid
+
+  deal    Deal    @relation("takes part", fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact Contact @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  mainOf  Deal[]  @relation("main")
+
+  @@id([workspaceId, dealId, contactId])
+  @@index([workspaceId, contactId])
+  @@map("deal_contact")
+}
+
+model DealLabel {
+  workspaceId String @map("workspace_id") @db.Uuid
+  dealId      String @map("deal_id") @db.Uuid
+  labelId     String @map("label_id") @db.Uuid
+
+  deal  Deal  @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  label Label @relation(fields: [workspaceId, labelId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, dealId, labelId])
+  @@index([workspaceId, labelId])
+  @@map("deal_label")
+}
+
+/// Of a company or a deal. Either a page, or a web address with a title. The migration checks which
+/// columns are set.
+model SalesLink {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  id          String  @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String? @map("company_id") @db.Uuid
+  dealId      String? @map("deal_id") @db.Uuid
+  pageId      String? @map("page_id") @db.Uuid
+  url         String?
+  title       String?
+
+  company Company? @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal    Deal?    @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  page    Page?    @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, pageId])
+  @@unique([workspaceId, companyId, url])
+  @@unique([workspaceId, dealId, pageId])
+  @@unique([workspaceId, dealId, url])
+  @@index([workspaceId, pageId])
+  @@map("sales_link")
+}
+
+enum SalesKind {
+  company
+  contact
+  deal
+
+  @@map("sales_kind")
+}
+
+enum SalesFieldType {
+  text
+  number
+  date
+  choice
+
+  @@map("sales_field_type")
+}
+
+/// What a team wants to know about each company, contact or deal besides the usual.
+model SalesField {
+  workspaceId String         @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String         @db.Uuid
+  kind        SalesKind
+  /// The migration keeps it unique within the kind without regard to case.
+  name        String
+  type        SalesFieldType
+  /// Its place among those of the same kind.
+  position    Int
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  choices   SalesFieldChoice[]
+  values    SalesFieldValue[]
+
+  @@id([workspaceId, id])
+  @@map("sales_field")
+}
+
+/// One of the values that a field of the type choice can have.
+model SalesFieldChoice {
+  workspaceId String @map("workspace_id") @db.Uuid
+  id          String @db.Uuid
+  fieldId     String @map("field_id") @db.Uuid
+  /// The migration keeps it unique within the field without regard to case.
+  name        String
+  position    Int
+
+  field  SalesField        @relation(fields: [workspaceId, fieldId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  values SalesFieldValue[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, fieldId, id])
+  @@map("sales_field_choice")
+}
+
+/// The value of a field for one company, contact or deal, in the column of its type.
+model SalesFieldValue {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  id          String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fieldId     String    @map("field_id") @db.Uuid
+  companyId   String?   @map("company_id") @db.Uuid
+  contactId   String?   @map("contact_id") @db.Uuid
+  dealId      String?   @map("deal_id") @db.Uuid
+  text        String?
+  number      Float?
+  day         DateTime? @db.Date
+  choiceId    String?   @map("choice_id") @db.Uuid
+
+  field   SalesField        @relation(fields: [workspaceId, fieldId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  choice  SalesFieldChoice? @relation(fields: [workspaceId, fieldId, choiceId], references: [workspaceId, fieldId, id], onDelete: Cascade, onUpdate: NoAction)
+  company Company?          @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact Contact?          @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal    Deal?             @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, fieldId])
+  @@unique([workspaceId, contactId, fieldId])
+  @@unique([workspaceId, dealId, fieldId])
+  @@index([workspaceId, fieldId, choiceId])
+  @@map("sales_field_value")
+}
+
+enum SalesActivityKind {
+  comment
+  call
+  meeting
+  email
+
+  @@map("sales_activity_kind")
+}
+
+/// What someone wrote about a company or a deal: a comment, or a call, meeting or email that took
+/// place. The migration checks which columns are set.
+model SalesActivity {
+  workspaceId String            @map("workspace_id") @db.Uuid
+  /// Chosen by whoever writes it, so that repeating the request finds it.
+  id          String            @db.Uuid
+  companyId   String?           @map("company_id") @db.Uuid
+  dealId      String?           @map("deal_id") @db.Uuid
+  kind        SalesActivityKind
+  /// Set for a reply to a comment. A reply has none itself.
+  parentId    String?           @map("parent_id") @db.Uuid
+  authorId    String            @map("author_id") @db.Uuid
+  /// Markdown that names people as `<person:ID>`. Null once deleted.
+  body        String?
+  /// Whom it named when it was written. They hear of it, and an edit tells nobody.
+  named       String[]          @db.Uuid
+  /// When it took place. A comment has none.
+  day         DateTime?         @db.Date
+  /// The Message-ID of an email without its brackets, which is the same in every mailbox. Deleting the
+  /// email frees it.
+  messageId   String?           @map("message_id")
+  /// Its number among the news of the company or deal.
+  position    Int
+  createdAt   DateTime          @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  editedAt    DateTime?         @map("edited_at") @db.Timestamptz(3)
+  /// The run in which an agent wrote it. Null for a person, and once its thread is deleted.
+  runId       String?           @map("run_id") @db.Uuid
+
+  company  Company?               @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal     Deal?                  @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration makes this key deferrable.
+  author   Actor                  @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  parent   SalesActivity?         @relation("replies", fields: [workspaceId, parentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  replies  SalesActivity[]        @relation("replies")
+  /// The migration sets only `runId` to null.
+  run      Run?                   @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  contacts SalesActivityContact[]
+  passages Passage[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, messageId])
+  @@index([workspaceId, companyId, position])
+  @@index([workspaceId, dealId, position])
+  @@index([workspaceId, runId])
+  @@map("sales_activity")
+}
+
+/// Someone who took part in a call, meeting or email. It goes with the contact, and the rest stays.
+model SalesActivityContact {
+  workspaceId String @map("workspace_id") @db.Uuid
+  activityId  String @map("activity_id") @db.Uuid
+  contactId   String @map("contact_id") @db.Uuid
+
+  activity SalesActivity @relation(fields: [workspaceId, activityId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact  Contact       @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, activityId, contactId])
+  @@index([workspaceId, contactId])
+  @@map("sales_activity_contact")
+}
+
+/// Whether someone follows a company or a deal, as `IssueFollower`.
+model SalesFollower {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  id          String  @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String? @map("company_id") @db.Uuid
+  dealId      String? @map("deal_id") @db.Uuid
+  userId      String  @map("user_id") @db.Uuid
+  following   Boolean
+  seen        Int
+
+  company Company?   @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal    Deal?      @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member  Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, userId])
+  @@unique([workspaceId, dealId, userId])
+  @@index([workspaceId, userId])
+  @@map("sales_follower")
 }

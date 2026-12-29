@@ -15,17 +15,25 @@ const statuses = {
   role_exists: 409,
   role_held: 409,
   label_exists: 409,
+  stage_exists: 409,
+  field_exists: 409,
+  choice_exists: 409,
+  stage_in_use: 409,
+  company_in_trash: 409,
   not_a_reader: 409,
   still_working: 409,
   not_finished: 409,
   request_open: 409,
   page_loop: 409,
   issue_loop: 409,
+  customer_given: 409,
+  two_customers: 409,
   wrong_account: 409,
   mail_failed: 502,
   invite_only: 403,
   already_registered: 409,
   already_created: 409,
+  already_known: 409,
   changed_elsewhere: 409,
   too_many_emails: 429,
   key_required: 409,
@@ -62,7 +70,8 @@ export const onError: ErrorHandler = (error, c) => {
   if (error.cause) {
     logFailure(what, error.cause);
   }
-  const { code, agents, people, requests, detail, provider, blocked, triesLeft } = error;
+  const { code, agents, people, requests, detail, provider, blocked, triesLeft, known, clash } =
+    error;
   return c.json(
     {
       error: code,
@@ -73,6 +82,8 @@ export const onError: ErrorHandler = (error, c) => {
       ...(provider && { provider }),
       ...(blocked && { blocked }),
       ...(triesLeft !== undefined && { triesLeft }),
+      ...(known && { known }),
+      ...(clash && { clash }),
     },
     statuses[code],
   );

@@ -1,7 +1,7 @@
-import { flat, issueKey, TRASH_DAYS, viewSettings } from "@company/shared";
+import { TRASH_DAYS, dayIn, dueGroup, flat, issueKey, viewSettings } from "@company/shared";
 import type { ArrangedGroup, IssueSummary, TrashedIssue, ViewSettings } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Bookmark, CircleDot, ListFilter, Plus, Trash2, X, Zap } from "lucide-react";
+import { Bookmark, CalendarClock, CircleDot, ListFilter, Plus, Trash2, X, Zap } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
@@ -31,17 +31,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useEdits } from "@/hooks/use-edits";
-import { useFocusedIssue } from "@/hooks/use-focused-issue";
+import { useFocused } from "@/hooks/use-focused";
 import { useIssueList } from "@/hooks/use-issue-list";
 import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import {
   hasFilter,
+  isWithin,
   issuesPath,
   moveIssue,
   startIn,
   titleOf,
   viewName,
+  whyGiven,
   withoutFilters,
 } from "@/lib/issues";
 import type { Within } from "@/lib/issues";
@@ -56,14 +58,22 @@ export function IssuesScreen() {
 }
 
 const nothing: Array<ArrangedGroup> = [];
+const issuesIn = ({ issues }: ArrangedGroup) => issues;
 
-/** The issues of a view. `frame` stands around those of a project instead. */
+/** So many columns of a board fill a wide screen. Those after them draw their cards as they come near. */
+const NEAR = 8;
+
+/** The issues of a view. `frame` stands around those of a project or a company, or the follow-ups. */
 export function IssueView({
   list,
   frame,
 }: {
   list: ShownIssues;
-  frame?: Pick<ComponentProps<typeof Screen>, "title" | "trail"> & { tabs: ReactNode };
+  frame?: Pick<ComponentProps<typeof Screen>, "title" | "trail"> & {
+    tabs?: ReactNode;
+    /** Stands behind the issues while nobody filters them, and can add one of a deal. */
+    end?: (add: (dealId: string) => void) => ReactNode;
+  };
 }) {
   const { me, workspace } = useShell();
   const {
@@ -77,12 +87,15 @@ export function IssueView({
     agents,
     labels,
     projects,
+    deals,
+    companies,
+    looker,
     names,
     ties,
     pathOf,
   } = list;
   const { edit, running } = useEdits();
-  const [adding, setAdding] = useState<{ within: Within | undefined } | null>(null);
+  const [adding, setAdding] = useState<{ within?: Within; dealId?: string } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [saving, setSaving] = useState<ViewSettings | null>(null);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<IssueSummary> } | null>(null);
@@ -97,8 +110,9 @@ export function IssueView({
   }
 
   const isBoard = address.layout === "board";
-  const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100);
-  const { main, focused, move } = useFocusedIssue(groups, (group, index, above) => {
+  const far = new Set(isBoard ? groups.slice(NEAR).map(({ key }) => key) : []);
+  const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100, far);
+  const { main, focused, move } = useFocused(groups, issuesIn, (group, index, above) => {
     if (isBoard) {
       shown.reveal(group.key, index);
     } else {
@@ -115,25 +129,37 @@ export function IssueView({
     return refused;
   };
 
-  /** Someone who left gets nothing more, and an agent would start to work, which costs money. */
+  /**
+   * Someone who left gets nothing more, an agent would start to work, which costs money, and which
+   * day of several an issue should get is not clear.
+   */
   const isClosed = ({ key }: ArrangedGroup) =>
     address.group === "agent" ||
+    (address.group === "due" && dayIn(dueGroup.parse(key), looker.today) === undefined) ||
     (address.group === "assignee" &&
       key !== "none" &&
       !members.some(({ userId }) => userId === key));
   const place = (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => {
-    const input = moveIssue(address, issue, from, to, index);
+    const why =
+      address.group === "customer" && from !== to.key ? whyGiven(issue, looker, names) : null;
+    if (why) {
+      toast.info(why);
+      return;
+    }
+    const input = moveIssue(address, issue, from, to, index, looker.today);
     if (input) {
       void change([issue], [{ issue, input }]);
     }
   };
   const drag = useDrag({
-    hasPlaces: address.order === "manual",
+    placesIn: address.order === "manual" ? issuesIn : null,
     canDrop: (issue, from, to) =>
       !running.has(issue.id) &&
       (from === to.key
         ? address.order === "manual"
         : !isClosed(to) &&
+          // What is closed is due no more, whatever its day is.
+          !(address.group === "due" && from === "closed") &&
           // Which of its labels it should lose is not clear.
           !(address.group === "label" && to.key === "none" && issue.labelIds.length > 1)),
     onDrop: place,
@@ -161,6 +187,7 @@ export function IssueView({
   };
   const items: Items = {
     address,
+    looker,
     names,
     agents,
     ties,
@@ -199,12 +226,18 @@ export function IssueView({
     return selection.length > 0 ? selection : issue ? [issue] : [];
   };
   const add = (key?: string) => {
-    setAdding({ within: key === undefined ? undefined : { group: address.group, key } });
+    setAdding(key === undefined ? {} : { within: { group: address.group, key } });
   };
   const clear = () => {
     setChosen(new Set());
   };
   const isFiltered = hasFilter(address);
+  const end = isFiltered
+    ? null
+    : frame?.end?.((dealId) => {
+        setAdding({ dealId });
+      });
+  const create = address.fromSales ? "New follow-up" : "New issue";
   useKeys({
     c: () => {
       add();
@@ -244,9 +277,9 @@ export function IssueView({
         title={titleOf(address, savedView)}
         workspace={workspace.name}
         trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}
-        {...frame}
+        {...(frame && { title: frame.title, trail: frame.trail })}
         actions={
-          <Hint label="New issue" shortcut="C">
+          <Hint label={create} shortcut="C">
             <Button
               size="sm"
               aria-keyshortcuts="c"
@@ -255,7 +288,7 @@ export function IssueView({
               }}
             >
               <Plus aria-hidden data-icon="inline-start" />
-              New issue
+              {create}
             </Button>
           </Hint>
         }
@@ -272,8 +305,10 @@ export function IssueView({
                 agents={agents}
                 labels={labels}
                 projects={projects}
+                deals={deals}
+                companies={companies}
               >
-                {address.fromProject ? null : (
+                {isWithin(address) ? null : (
                   <ViewActions
                     // An error goes with the changes it was about.
                     key={String(address.edit === null)}
@@ -302,8 +337,8 @@ export function IssueView({
                       Open Active
                     </LinkButton>
                   </EmptyState>
-                ) : all.length > 0 ? (
-                  <Groups groups={groups} items={items} isClosed={isClosed} onAdd={add} />
+                ) : all.length > 0 || end ? (
+                  <Groups groups={groups} items={items} isClosed={isClosed} onAdd={add} end={end} />
                 ) : isFiltered ? (
                   <EmptyState
                     icon={ListFilter}
@@ -320,6 +355,12 @@ export function IssueView({
                       Clear filters
                     </Button>
                   </EmptyState>
+                ) : address.fromSales ? (
+                  <EmptyState
+                    icon={CalendarClock}
+                    title="No follow-ups"
+                    body="A follow-up is an issue that belongs to a deal. Add one here or on the page of the deal."
+                  />
                 ) : (
                   <EmptyState
                     icon={CircleDot}
@@ -342,7 +383,11 @@ export function IssueView({
       {/* Without the list it would take the project and the labels for gone, and not know the view. */}
       {adding && query.data ? (
         <NewIssueDialog
-          start={startIn(address, me.user.id, adding.within)}
+          start={{
+            ...startIn(address, { me: me.user.id, today: looker.today }, adding.within),
+            ...(adding.dealId && { dealId: adding.dealId }),
+          }}
+          isFollowUp={address.fromSales}
           labels={labels}
           projects={projects}
           pathOf={pathOf}
@@ -368,6 +413,8 @@ export function IssueView({
           members={members}
           labels={labels}
           projects={projects}
+          places={looker}
+          names={names}
           onClose={() => {
             setAsking(null);
           }}

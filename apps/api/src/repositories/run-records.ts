@@ -5,6 +5,8 @@ import type { SentFile } from "../domain/file.ts";
 import { MAC_TOOL } from "../domain/mac.ts";
 import { openCalls, readEvent, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
+import type { About } from "../domain/sales-activity.ts";
+import type { WorkOn } from "../domain/thread.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
 import type { Cost, Draft, Reason, RunEvent, Step, Summary, Waited } from "../domain/run.ts";
 import { noteRecords } from "./note-records.ts";
@@ -14,7 +16,7 @@ import type { ThreadModel } from "./picked-model.ts";
 import type { LookBack, Queue } from "./queue.ts";
 import type { skillRecords } from "./skill-records.ts";
 import { storable, storableText } from "./storable.ts";
-import { threadRecords, WAITS_FOR_DEVICE } from "./thread-records.ts";
+import { salesOf, threadRecords, WAITS_FOR_DEVICE, workColumn } from "./thread-records.ts";
 
 export interface RunKey {
   conversationId: string;
@@ -582,7 +584,7 @@ export function runRecords(
         files,
         note,
         picked,
-        issue,
+        about,
       }: {
         agent: { id: string; kind: "private" | "public" };
         isShared: boolean;
@@ -593,8 +595,8 @@ export function runRecords(
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
         picked: ThreadModel;
-        /** The number of the issue it is the work on, and what the thread is called for that. */
-        issue?: { issueNumber: number; title: string };
+        /** What it is the work on, and what the thread is called for that. */
+        about?: { on: WorkOn; title: string };
       },
     ) => {
       const created = await unlessModelRemoved(
@@ -607,14 +609,14 @@ export function runRecords(
             agentId: agent.id,
             agentKind: agent.kind,
             ...modelColumns(picked),
-            ...issue,
+            ...(about && { ...workColumn(about.on), title: about.title }),
           },
           skipDuplicates: true,
         }),
       );
       if (created?.count === 1) {
-        // Whoever gives an agent an issue chooses no model.
-        if (!issue) {
+        // Whoever gives an agent an issue or mentions it chooses no model.
+        if (!about) {
           await rememberChoice(conversationId);
         }
         const run = { conversationId, runId };
@@ -650,11 +652,14 @@ export function runRecords(
           privateTo: string | null;
           /** The issue that the thread is the work on, unless that is in Trash. */
           issueNumber: number | null;
+          /** The same for a company or a deal. */
+          sales: About | null;
           agent: { id: string; name: string; face: string; kind: "private" | "public" };
         }>
       >`
         SELECT c."connection_id" AS "connectionId", c."device_id" AS "deviceId", c."harness", c."model",
           d."name" AS "device", c."private_to" AS "privateTo", i."number" AS "issueNumber",
+          ${salesOf("c")} AS "sales",
           json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") AS "agent"
         FROM "conversation" c
         JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
@@ -665,9 +670,9 @@ export function runRecords(
       if (!found) {
         return null;
       }
-      const { device, privateTo, issueNumber, agent } = found;
+      const { device, privateTo, issueNumber, sales, agent } = found;
       const shared = privateTo === null;
-      return { model: threadModel(found), device, shared, privateTo, issueNumber, agent };
+      return { model: threadModel(found), device, shared, privateTo, issueNumber, sales, agent };
     },
 
     /** Only the first worker with a live claim can choose the tools of this run. */
@@ -698,12 +703,15 @@ export function runRecords(
           workspace: string;
           /** The key of the issue that the thread is the work on, unless that is in Trash. */
           issue: string | null;
+          /** The same for a company or a deal. */
+          sales: About | null;
         }>
       >`
         SELECT c."agent_id" AS "id", c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
           u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone",
           r."created_at" AS "beganAt",
-          w."name" AS "workspace", w."issue_prefix" || '-' || i."number" AS "issue"
+          w."name" AS "workspace", w."issue_prefix" || '-' || i."number" AS "issue",
+          ${salesOf("c")} AS "sales"
         FROM "run" r
         JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
         JOIN "agent_version" v

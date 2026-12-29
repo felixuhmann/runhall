@@ -838,6 +838,10 @@ export function toScreen({
         (change.kind !== "page" || change.page) &&
         (change.kind !== "issue" || change.issue) &&
         (change.kind !== "project" || change.project) &&
+        (change.kind !== "customer" || change.customer) &&
+        (change.kind !== "label" || change.isDone) &&
+        (change.kind !== "salesSettings" || change.isDone) &&
+        (change.kind !== "trash" || change.item) &&
         (change.kind !== "thread" || change.thread);
       return isChanged ? { position, kind: "result", change } : null;
     }

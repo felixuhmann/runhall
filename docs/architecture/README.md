@@ -20,21 +20,22 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Issues leads to My issues, Active, Backlog and All, to the [saved views](README.md#saved-views) under Views, each with its count, and to Trash. Projects leads to All, My projects and At risk, to Objectives and to Trash. A saved view of issues brings its own layout, grouping and order. The others keep those of the view before, and let go of its filters. Connections lists skills, MCP servers and plugins.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Issues leads to My issues, Active, Backlog and All, to the [saved views](README.md#saved-views) under Views, each with its count, and to Trash. Projects leads to All, My projects and At risk, to Objectives and to Trash. Sales leads to Deals, Companies and Contacts, each with those of one’s own, and to Trash. A saved view of issues brings its own layout, grouping and order. The others keep those of the view before, and let go of its filters. Connections lists skills, MCP servers and plugins.
 - **The threads** stand on the right of everything in Agents, those of the open agent or of all. An active one has three lines, as in T3 Code: its agent and how long ago or what goes on, its name, and who sees it with the icon of its model. People and the names of its owners mean shared, a lock means Only me. Snooze, Settle and a `…` menu take the place of the time under the pointer and by keyboard. On a touch screen Settle and `…` always show, and `…` has Snooze. Snoozed and Settled are closed groups with one line for each thread. The newest activity comes first, but every row stays where it is while someone points at the list or moves through it. The place of one that leaves stays empty until then, and a new one waits while someone is in Snoozed or Settled. An open thread that is older than the loaded ones stands at the end. A thread opened from All agents has an address of its own, `agents/threads/:conversationId`, and **Open agent** leads to the same thread with its agent.
 - **An edge** in `components/shell/panel-edge.tsx` resizes both and the [computer](README.md#computers-of-agents), by dragging or with the arrow keys. `lib/panel.ts` keeps the width of each and whether it is hidden in the browser. About 400 pixels stay for the chat. When there is less room, a panel shows narrower than someone made it, and gets its own width back in a wider window. Opening the computer folds the threads, and closing it brings them back. Until then, **Show threads** opens them over the screen. Without room for the chat and the computer, and below 768 pixels, the computer stands over the window. Below 1024 pixels **Threads** in the bar opens the threads over the screen, and All agents shows them in the middle.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/conversations.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. An [issue](README.md#issues) uses the same editor with fewer tools. Command or Control, Shift and P lists every command.
 
-| What a person needs    | Where it always is                                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K                     |
-| Where they are         | The bar at the top, left. A page shows the pages above it                                                  |
-| The main action        | The bar at the top, right                                                                                  |
-| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                            |
-| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                            |
-| Adding something small | A dialog, such as an invitation, an issue, a project or a model connection. A page has a screen of its own |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it                                  |
+| What a person needs    | Where it always is                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K                                     |
+| Where they are         | The bar at the top, left. A page shows the pages above it                                                                  |
+| The main action        | The bar at the top, right                                                                                                  |
+| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                                            |
+| What a team added      | [Fields of their own](README.md#fields-of-your-own) stand last in the properties and in the filter, up to three in a table |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                                            |
+| Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own      |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it                                                  |
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
@@ -130,15 +131,17 @@ flowchart LR
 
 **The list asks only for what changed.** The browser loads the short form of all issues once. After that it sends the cursor of its last answer every five seconds. The cursor is a transaction ID and not a time, because a transaction can commit long after it began. A trigger writes the ID of the transaction to every changed issue, and the next cursor is the oldest one still open. So a slow save is never missed, and an issue that comes twice replaces itself. After a day the browser loads everything again. The lists, their counts and the previous and next issue all come from this one result. A renamed person changes no issue, so the names of members come from the list of people.
 
-**One function decides what a list shows.** `arrange` in `packages/shared/src/issue-filter.ts` filters, groups and orders the short forms. The list, the board, the counts and the previous and next issue all use its result, and agents filter with the same code. `matchesAll` is its check of the filters alone, and `namesIn` holds what people and labels are called. A view is a filter like those a person adds, and an issue has to fit both. An issue that someone adds starts with what all of these filters leave no choice about, so High or Low gives it no priority. It never starts with an agent, because that would start work. `me` stays `me` in the address, so a link means the same for everyone. Overdue and Due this week count days in the time zone of the workspace. The address holds the view, the filters, the grouping, the order and the layout. What is not in it is as usual, and a word it does not know is left out.
+**One function decides what a list shows.** `arrange` in `packages/shared/src/issue-filter.ts` filters, groups and orders the short forms. The list, the board, the counts and the previous and next issue all use its result, and agents filter with the same code. `matchesAll` is its check of the filters alone, and `namesIn` holds what people and labels are called. A view is a filter like those a person adds, and an issue has to fit both. An issue that someone adds starts with what all of these filters leave no choice about, so High or Low gives it no priority. It never starts with an agent, because that would start work. `me` stays `me` in the address, so a link means the same for everyone. Overdue and Due this week count days in the time zone of the workspace, and so do the groups by due day: Overdue, Today, Tomorrow, This week, Later, No day and Closed. Dropping an issue on Today, Tomorrow or No day sets that. The other groups stand for several days, so they take none and have no `+`. The address holds the view, the filters, the grouping, the order and the layout. What is not in it is as usual, and a word it does not know is left out.
 
-**A label is part of the short form as an ID.** The names come with every answer, always all of them, so a renamed label changes no issue. Adding and removing a label writes a line in the activity with the name it had then. Two people who add different labels both succeed. Moving a card from one label to another replaces only that one. Renaming and deleting a label lock the workspace. Deleting takes it off every issue in the same transaction. The trigger sees only changes of the issue row, so `touch` in `issue-records.ts` names the issues whose short form changed without it.
+**A label is part of the short form as an ID.** The names come with every answer, always all of them, so a renamed label changes no issue. [Companies](README.md#customers) and [deals](README.md#deals) have the same labels. Adding and removing a label writes a line in the activity with the name it had then. Two people who add different labels both succeed. Moving a card from one label to another replaces only that one. Renaming and deleting a label lock the workspace. Deleting takes it off every issue, company and deal in the same transaction, and the question before counts all three. The trigger sees only changes of the issue row, so `touch` in `issue-records.ts` names the issues whose short form changed without it.
+
+**The customer of an issue is that of its project, then of its [deal](README.md#follow-ups), then its own.** `customerOf` in `issue-contracts.ts` is the only place that knows this order, for the server, the browser and agents. The list brings the company of each project and deal once, so another customer for one of them changes no issue and writes no line on one, and every open list shows it with its next answer. `company_id` of an issue is its own value. A project or a deal only covers it, so moving the issue or anything that happens to them never writes it. A line in the activity says when somebody’s change to an issue gave it another customer, also by moving it. While the project or the deal gives a customer, a request for another one is refused with the reason, and the same one stores nothing. A company in Trash is shown nowhere and comes back when it is restored, because the reference stays. Once it is deleted for good the reference is empty.
 
 **The order by hand is text.** `position` holds digits and is compared as text, so there is always room between two issues, also when two people drop into the same gap at once. Without one an issue stands by its number, the newest first. A dragged card lands above the next one whose middle is further down, so the space between two cards counts too. On the header of a column it goes to the top. The last person to place an issue wins, and that writes no line. A drop into another group sends the place together with the change, and both are saved or neither.
 
 **Nothing moves before the server has answered.** A dropped card stays grey where it was. Several issues are changed one by one, each with the value the person saw. Afterwards only those that someone else changed stay selected, and a toast that stays open names what happened to each. A change that got no answer is sent once more, because one that was saved already counts as saved. A refusal is never sent again. An issue that leaves the list is no longer selected. While someone puts on labels, everything stays selected. A list, a key and the screen of an issue all send a change with `useIssueEdits`, also of a parent or a relation. `changes` in `change-dialog.tsx` names what a menu, a key and the bar of a selection can change.
 
-**Only some rows are drawn.** A list begins with 100 and a column with 50. More follow when the end comes near, with **Show more** or as `J` moves on. Counts are always of everything. `pnpm run test:speed` measures it with 5,000 issues and about 10,000 relations.
+**Only some rows are drawn.** A list begins with 100 and a column with 50. On a board, the columns after the eighth draw no card until they come near, because there can be one for each customer. More follow when the end comes near, with **Show more** or as `J` moves on. Counts are always of everything. `pnpm run test:speed` measures it with 5,000 issues, about 10,000 relations, 200 projects, 200 deals and 1,000 companies.
 
 **An issue points to others, and each relation is stored once.** `issue_relation` leads from a sub-issue to its parent, from an issue to the one it blocks and from a duplicate to its original. Of two related issues the smaller number points to the other. An issue has one parent and one original, which the database checks. Adding or removing a relation writes a line in the activity of both. Trash keeps relations and hides them, so until the issue is restored only the API can remove one to it. They are deleted with the first of the two issues.
 
@@ -154,9 +157,9 @@ flowchart LR
 
 **Agents have five tools for issues.** `find_issues`, `read_issue`, `create_issue`, `change_issue` and `comment_on_issue` are On for every agent, and an editor can set the three that write to [Ask](README.md#questions-and-approvals). An agent names an issue as people do, `FOR-12`, `#12` or `12`. A key with any other prefix, also one the workspace had before, is refused with an example of how keys look now, because it could be of another tracker. A click, a drop on the board, a change to several issues and a tool share the part that works out a change and saves it. `change_issue` locks the issue, checks everything in the call and then saves all of it or nothing. It changes passages of the text, as `edit_page` does, so words that someone wrote meanwhile stay. It does not say which value it saw: its description tells it to read the issue first, and the activity names the value before. The issue and its comments are under the name of the agent, and a line leads to its thread for those who can open it. A step in a thread keeps the key and the title as they were when the agent saw or saved the issue. Everyone sees what an agent does here, also from an Only me thread. The description of the tool says so.
 
-**Agents split and relate issues too.** `create_issue` takes a parent, and its priority and project unless the call names them. `change_issue` sets or clears the parent and adds or removes one relation, by the same rules as a click. `read_issue` names the parent, the sub-issues with how many are done, and the relations, all without issues in Trash. A call that touches a parent or a relation takes the workspace alone, also after an approval, and a refusal says why in a sentence. A card names each issue that the change adds or takes away, also the original that a new status removes. It compares those issues by ID when someone allows it. If one has another title by then or went to Trash, nothing is saved.
+**Agents split and relate issues too.** `create_issue` takes a parent, and its priority, project, deal and customer unless the call names them, or they do not fit together. `change_issue` sets or clears the parent and adds or removes one relation, by the same rules as a click. `read_issue` names the parent, the sub-issues with how many are done, and the relations, all without issues in Trash. A call that touches a parent or a relation takes the workspace alone, also after an approval, and a refusal says why in a sentence. A card names each issue that the change adds or takes away, also the original that a new status removes. It compares those issues by ID when someone allows it. If one has another title by then or went to Trash, nothing is saved.
 
-**An agent filters as people do.** `find_issues` takes the status, priority, assignee, agent, label, project and due day of the toolbar, and the order. The same code in `issue-filter.ts` reads both, so the same filter finds the same issues. An agent writes names, and a name that several people have stands for all of them. Only a project is named by its ID, because two can share a name. `none` is an issue without a label, unless a label has this name. `me` is the person it works for, and is refused in a shared thread of a public agent. With words, the filter comes before the search, so it finds a match behind any number of issues that do not fit. The answer has at most 20 issues and says how many there are. Labels go on and off by name, and all others stay. No tool creates one: an unknown name is refused with the names there are.
+**An agent filters as people do.** `find_issues` takes the status, priority, assignee, agent, label, project, deal, customer and due day of the toolbar, and the order. The same code in `issue-filter.ts` reads both, so the same filter finds the same issues. An agent writes names, and a name that several people have stands for all of them. Only a project, a deal and a customer are named by their ID, because two can share a name. `any` is an issue with any deal. `none` is an issue without a label, unless a label has this name. `me` is the person it works for, and is refused in a shared thread of a public agent. With words, the filter comes before the search, so it finds a match behind any number of issues that do not fit. The answer has at most 20 issues and says how many there are. Labels go on and off by name, and all others stay. `create_label` makes a new one. An unknown name in the other tools is refused with the names there are.
 
 **An agent comments as a person does.** `comment_on_issue` uses the same function as the screen, so followers and whoever is named hear of it, and assigning or closing by an agent is news too. The agent itself follows nothing. It names people as `@Ana` or `@Ana Rivera`. A name that several members have is refused, and an `@` before anything else stays as it is. The comment, its number, the news and the receipt of the call are one transaction, so a crash leaves exactly one comment. `read_issue` lists the newest 30 comments, the oldest first, and says how to read those before them. Each has an ID, which the agent gives to answer it.
 
@@ -221,6 +224,7 @@ flowchart LR
   O --> U
   I[Issue] -->|one project or none| P
   I -->|one of the same project| M
+  P -->|one customer or none| C[Company]
 ```
 
 **The home is an ordinary page.** It is made in the transaction of the project, at the top level and open to everyone, and is one of the links of the project. After that both go their own way. Renaming, moving or restricting the page changes nothing about the project, and a project in Trash leaves its page. The browser chooses the ID of the project, so a request that is sent again finds the project it already made, before anything else is checked.
@@ -231,7 +235,9 @@ flowchart LR
 
 **An issue has one project, and a milestone only of that one.** Both are one value, `assignment`, and are compared as one. Another project clears the milestone. A foreign key over workspace, project and milestone keeps the pair right, and a check refuses a milestone without a project. A new sub-issue starts in the project of its parent, without a milestone. All projects travel with every answer about issues, as labels do, so a new name reaches every list without changing an issue.
 
-**A project in Trash takes nothing from its issues.** They stay where they are and show no project. Choosing `No project` for such an issue therefore changes nothing. Changing something else about an issue never writes the two columns, so restoring the project brings its issues back with their milestones, except those that someone put into another one. After 30 days it is deleted for good, and its issues and pages stay.
+**A project has one customer or none,** which is any [company](README.md#customers), and its issues have the same one. In a project without one each issue can have that of its deal or its own. A project and a deal of two customers never share an issue. The project names the main contact below its properties, and the table has a column for the customer. An objective has none, which a check in the database keeps. A new project or issue takes the customer along from the page of a company.
+
+**A project in Trash takes nothing from its issues.** They stay where they are and show no project. Choosing `No project` for such an issue therefore changes nothing. Changing something else about an issue never writes the two columns, so restoring the project brings its issues back with their milestones, except those that someone put into another one. Meanwhile such an issue has the customer of its deal, or that set on itself, or none. After 30 days the project is deleted for good, and its issues and pages stay.
 
 **Progress is counted, never stored.** The server counts it for the table, the project and agents: the issues that are done, of all that are not canceled or duplicates. A milestone is complete when it has issues and none of them is open. Nothing closes a project by itself. The Issues tab is the list and the board of [issues](README.md#issues) with the project as a filter that nobody can take away.
 
@@ -243,15 +249,162 @@ flowchart LR
 
 **Whoever leaves loses the projects they lead and the objectives they own that are not closed,** also in Trash, with a line in the activity. A closed one keeps the name until it opens again. The question before removing someone counts both.
 
-**Agents have five tools for projects and objectives.** `find_projects`, `read_project`, `create_project`, `change_project` and `post_update` are On, and the three that write can be set to [Ask](README.md#questions-and-approvals). `kind` says which of the two a call means. An agent names a project by its ID, and so do `find_issues`, `create_issue` and `change_issue`. `change_project` changes one thing in a call and does not say what it saw: it reads the project first, and the values of now stand on the card. The card of `post_update` says who will read the update. A card compares projects and milestones by ID when someone allows it, because two projects can have one name. The tools do not move a project to Trash. `read_project` gives a page as its ID and title, like the other tools, and cards and receipts name one only by its ID. So [sharing a thread](README.md#share-after-a-private-run) finds a closed page of a project and leaves no title behind.
+**Agents have five tools for projects and objectives.** `find_projects`, `read_project`, `create_project`, `change_project` and `post_update` are On, and the three that write can be set to [Ask](README.md#questions-and-approvals). `kind` says which of the two a call means. An agent names a project by its ID, and so do `find_issues`, `create_issue` and `change_issue`. `find_projects` filters by customer, and `create_project` and `change_project` set it by the ID of the company. `change_project` changes one thing in a call and does not say what it saw: it reads the project first, and the values of now stand on the card. The card of `post_update` says who will read the update. A card compares projects and milestones by ID when someone allows it, because two projects can have one name. [`move_to_trash` and `restore`](README.md#customers) take projects and objectives too. `read_project` gives a page as its ID and title, like the other tools, and cards and receipts name one only by its ID. So [sharing a thread](README.md#share-after-a-private-run) finds a closed page of a project and leaves no title behind.
 
-## Search
+## Customers
 
-People search in the menu, and agents with `search_pages`, `find_issues`, `find_projects` and `find_threads`. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Only `find_issues` has filters.
+The founder approved [customers and sales](sales.md) on 28 December 2026. Of its ten steps these are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals) with their [follow-ups](README.md#follow-ups), [fields of your own](README.md#fields-of-your-own), and the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals. Everyone in the workspace and every agent sees and changes all of them.
 
 ```mermaid
 flowchart LR
-  Save[Page, issue, project, comment, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
+  E[Address, once in a workspace] --> K[Contact]
+  K -->|works at one or none| C[Company]
+  C -->|main contact| K
+  C --> D[Domain, once in a workspace]
+  E -.->|finds it, except at mail providers| D
+  C --> B[Labels of issues]
+  C --> L[Links to pages and web addresses]
+  P[Project] -->|has as customer| C
+  I[Issue] -->|has as customer, if its project and deal have none| C
+```
+
+**An address belongs to one contact, and a domain to one company.** The database keeps both unique, also in Trash. The domain is that of the website, without `www.`. Without a website it is that of the first address of a contact there. It is compared as a whole, so `northstar.example` and `maps.northstar.example` are two. Whoever adds a known one gets the first one opened instead of a second. When that one is in Trash, its page offers to restore it. `customer-domain.ts` in `packages/shared` lists the mail providers and the sites with many owners, such as gmail.com and linkedin.com, which never make or match a company.
+
+**A new contact finds its company.** Its address chooses the company of that domain. When there is none, one is made with it in the same transaction, a prospect with the same owner and the domain as its name. Someone can choose another company or none before. A company without a domain takes that of the first address that arrives. A contact who moves to another company is no longer the main one of the old. The main contact is only who someone chose.
+
+**Changes, repeated requests and leaving work as for projects.** Everything that writes a customer takes the workspace alone. A change names the value the person saw, and different properties and addresses never collide. The browser chooses the IDs. `sales_link` holds pages and web addresses, and a page is there only for those who can open it. The page names its companies below its text. Whoever leaves the workspace stops being owner, also in Trash, with a line in the activity, and the question before counts all of them.
+
+**A company takes its contacts and deals to Trash.** `trashed_with_company` marks those that went along, so restoring it brings back exactly these and not one that was there before. A contact can be restored alone. It shows no company until that is restored too. A deal needs its company, so the company has to come back first. After 30 days the hourly job deletes what is left. Its projects and issues stay and do not show it until it is restored.
+
+**The page of a company has five tabs.** Overview has its deals, its projects with health and progress, its first open issues in the order of the list, contacts, links and the activity. Deals and Projects are the tables with only its own, without the name of the company in each row, Contacts lists those who work there, and Issues is the list and the board with the company as a filter that nobody can take away, as in a project.
+
+**Delete now is for a contact who asks for it.** It deletes the row with its addresses and history at once, and has to be confirmed with the name. The history of a company holds the ID of a contact and never the name, so it says “a deleted contact” from then on. Pages, threads and the cards in them keep what somebody wrote. Only people can do this.
+
+**Do not contact is a mark for people and agents.** It stands in the lists and on the page, and no address or number leads to mail or phone. The tools tell agents never to write to such a contact. Nothing stops a connected mail tool.
+
+**Agents have four tools for customers.** `find_customers`, `read_customer`, `create_customer` and `change_customer` are On, and `kind` says company or contact. An address in `words` finds its contact, or the company of its domain. `create_customer` finds or makes the company as the screen does. `read_customer` also gives the projects of a company and the newest 20 of its open issues. `change_customer` changes one thing in a call, as `change_project` does. Cards compare customers by ID when someone allows them.
+
+**Three more tools are for all work.** `create_label` is On. `move_to_trash` and `restore` take a company, contact, deal, issue, project or objective and start on [Ask](README.md#questions-and-approvals). The card names the contacts and deals that go along or come back, and is asked again when they changed since. It says that sub-issues, projects and issues stay, only where there are some. With an ID that is not in Trash, `restore` says what is there.
+
+**The browser loads all companies and contacts** and asks again every 5 seconds, as for projects. It filters and finds words by itself, with the code in `customer-filter.ts` that `find_customers` uses too.
+
+## Deals
+
+A deal is something a team may sell to a customer. **Sales** opens on them. It is the third of the ten steps of [customers and sales](sales.md). A deal cannot be won or lost yet, so all of them are open.
+
+```mermaid
+flowchart LR
+  D[Deal] -->|always one| C[Company]
+  D -->|always one| S[Stage, in the order of the workspace]
+  D -->|main contact, others, who sent it| K[Contacts]
+  D --> B[Labels of issues]
+  D --> L[Links to pages and web addresses]
+  W[Workspace] -->|one| M[Currency]
+  W --> S
+```
+
+**The board has a column for each stage, and the table a row for each deal.** Both have the same deals, filters, order and sum, and the address of the page keeps them. The sum is of what is visible, and shows once and monthly apart. **Value** orders by the first year, which is once and twelve times monthly. The board shares its columns, dragging and keys with that of issues. A deal has no place of its own in a column, so dragging changes only the stage.
+
+**Amounts are whole hundredths in one currency for the workspace.** None is stored as nothing, never as 0. The list of currencies has only those with hundredths. Changing it converts nothing, which the screen says. Agents read and write whole units with up to two decimals.
+
+**Stages belong to the workspace.** A new one gets Lead, Qualified, Proposal and Negotiation. Owners and admins rename, add, order and delete them in Settings, Sales. A name is there once, and never Won or Lost, which will be the ends of every deal. Deleting one with deals asks where they go, takes those in Trash along and writes a line in the activity of each other one. One stage always stays. The activity keeps the names that stages had then.
+
+**Changes, repeated requests, Trash and leaving work as for [customers](README.md#customers).** The contacts of a deal can work anywhere. The main one is always among them. A deal belongs to a company, so it goes to Trash and is deleted with it. Its follow-ups stay, as the issues of a project do: they show no deal and get no customer from it until it is restored.
+
+**Agents have four tools for deals and one for the settings.** `find_deals`, `read_deal`, `create_deal` and `change_deal` are On. `find_deals` has the filters and orders of the screen and gives the sum. `change_deal` changes several properties in a call, together or not at all. `change_sales_settings` changes stages, [fields](README.md#fields-of-your-own) and the currency. It starts on [Ask](README.md#questions-and-approvals) and works only for someone who may change them.
+
+**The browser loads all deals** and asks again every 5 seconds. It filters, orders and sums by itself, with the code in `deal-filter.ts` that `find_deals` uses too. With 3,009 deals the answer had 1.3 MB, 0.1 MB compressed, and took 50 ms. Another layout took up to 0.35 seconds and another filter up to 0.5 seconds on the development server. A team of 20 has far fewer.
+
+### Follow-ups
+
+**A follow-up is an issue with a deal.** It is the fifth of the ten steps of [customers and sales](sales.md). `deal_id` stands on the issue beside its project, and there is no other record of what to do next. So a follow-up is in My issues, can go to an agent and has comments and a history like any other issue.
+
+```mermaid
+flowchart LR
+  I[Issue] -->|one or none| D[Deal]
+  I -->|one or none| P[Project]
+  D --> C[Company]
+  P --> C
+  D -.->|two companies? refused| P
+```
+
+**A project and a deal of two customers never share an issue.** Whoever tries reads a sentence with both names, by hand, by dragging, for several issues at once and as an agent. `clashOf` checks it for all of them. When the project or the deal gets another customer afterwards, nothing is refused and no issue changes. Then the project decides.
+
+**The page of a deal lists its follow-ups.** Someone types a title and a day and presses Enter. It belongs to whoever adds it unless they choose someone else. A checkbox finishes one, and day and assignee change in the row. Finished ones are folded away.
+
+**The card and the row of a deal show the open follow-up that is due first.** A late one is red, and a deal without one says **No follow-up**. The filter **Follow-up** finds both, and one can order by it. `followUpsIn` in `issue-filter.ts` takes them from the list of issues, which the browser has anyway, so the list of deals did not grow.
+
+**Follow-ups in the panel is the list of issues.** It has the open ones with a deal, grouped by due day, and **My follow-ups** has those of whoever looks. Every filter, order, key and the board work there. The open deals without a follow-up stand at its end, each with **Add follow-up**, until someone filters. An issue that is opened there leads back to it.
+
+**Agents plan with the tools for issues.** `find_issues`, `read_issue`, `create_issue` and `change_issue` know the deal. `find_deals` and `read_deal` give the open follow-ups, the first one in front, and `find_deals` filters for deals without one or with a late one.
+
+## Fields of your own
+
+A team decides what else it wants to know about a company, a contact or a deal, such as the type of work or the hours. It is the fourth of the ten steps of [customers and sales](sales.md).
+
+```mermaid
+flowchart LR
+  F[Field of deals, companies or contacts] -->|text, number, date or choice, for good| T[Type]
+  F -->|only a choice, in an order| O[Choices]
+  V[Value] --> F
+  V -->|one of the choices| O
+  V -->|one each| R[Deal, company or contact]
+```
+
+**A value is stored by its type.** `sales_field_value` has a column for each of the four, and the database lets a value use only that of its field, and belong to only one record of the right kind. So 9 stands before 10, days stand as days and choices as in Settings. What has no value comes last. A record has at most one value for a field.
+
+**Owners and admins manage fields in Settings, Sales.** They add, rename, order and delete fields and the choices of one. The type stays. A name is there once for each kind of record, whatever the case. Nobody has to fill in a field. Deleting a field or a choice says first how many records use it, takes the value from all of them and writes a line in the activity of each. The activity keeps the names that a field and a choice had then.
+
+**Everyone fills them in on the page.** They stand last in the properties, and a change works as for every other property: it names the value the person saw, and is refused when someone else was faster.
+
+**A table shows three fields.** They are the first three as in Settings, and the one that orders the table comes before them. A wide table gives each a column. In a narrower one, also on a phone, they stand below the name, with the name of the field. All others are on the page of the record. So an admin decides with the order in Settings what everyone sees, and a table stays readable with twenty fields. In the table of deals a value can be changed in its cell. A card on the board shows only the field that orders the board.
+
+**The filter and the order have all of them.** A choice is filtered by choices, a text by words, and a number or a day by from and to, both included. Each can also be filtered by having no value. The words in the search of companies and contacts find them too. The address of the page keeps all of this.
+
+**Agents use the names.** `read_deal`, `find_deals`, `read_customer` and `find_customers` give the values and say which fields there are. The last one of each pair filters and orders by them. `create_deal`, `change_deal`, `create_customer` and `change_customer` set and clear them. A name, a choice or a type that does not fit changes nothing, and the answer lists what exists. `change_sales_settings` manages the fields.
+
+**The browser loads all fields** and asks again every 5 seconds. The code in `sales-field-filter.ts` filters and orders for the browser and the tools.
+
+## Activity of Sales
+
+People write what was said on the deal or the company it is about. An agent named there works on it. These are the sixth and seventh of the ten steps of [customers and sales](sales.md).
+
+```mermaid
+flowchart LR
+  T[Comment with replies] --> A[Activity of a deal or a company]
+  L[Call, meeting or email with day and contacts] --> A
+  A -->|that of its deals| O[Page of the company]
+  U[Updates of its projects] --> O
+  L -->|the newest day| Z[Last contact]
+  T -->|followers and who is named| N[News in the inbox]
+  L -->|only who is named| N
+  T & L -->|an agent who is named| W[Its thread for this deal or company]
+  W -->|log_activity| T
+```
+
+**Comments are those of issues.** The box, the replies, `@` for teammates and agents and the rule that only the author changes or deletes one are the same code, with `use-comment-place.ts` saying where it is saved. They have a table of their own, `sales_activity`, because the key of a comment of an issue contains the issue.
+
+**A call, a meeting or an email has a day, contacts and a short text.** The day cannot be one to come, counted in the time zone of the workspace. The activity shows the newest first, and these stand at their day, so one that is logged late does not look new. What someone wrote belongs to a deal or to a company, never to both, and goes to Trash and is deleted with it. A contact who is deleted for good leaves the entry without the name.
+
+**Last contact is worked out, not stored.** It is the day of the newest call, meeting or email that is neither deleted nor in Trash. A company counts those of its deals, a contact those it took part in. The tables of companies and contacts show it and can be ordered by it.
+
+**An email is there once.** `messageId` is the header Message-ID, which is the same in every mailbox. It is unique in a workspace, and whoever writes activity takes the workspace alone. So the second of two agents gets the first entry, also at the same moment. Agents read mail with the tools they are connected to, and only when asked. Runhall has no mailbox and no schedule for it.
+
+**News follow the rules of [issues](README.md#issues).** Whoever creates, owns, comments on or is named on a deal or a company follows it, until they choose **Following**. Followers hear of comments. A mention and becoming the owner always reach the person, and nobody hears of what they did themselves. Calls, meetings and emails are news only for those they name. `news` of the deal or company counts up, and `sales_follower.seen` holds what each person has seen.
+
+**Agents write with one tool.** `log_activity` is On and writes a comment, call, meeting or email. `read_deal` and `read_customer` return the newest 30 lines of the activity and say how to read older ones. An agent does not change or delete what it wrote, as on issues.
+
+**An agent works on a deal or a company as on an [issue](README.md#an-agent-works-on-an-issue).** When a person names it in something new, also in a call, a meeting or an email, it gets the whole text once. `agent-work.ts` has the part that both share: finding the threads, locking them, and starting or continuing one. `conversation.deal_id` and `company_id` name what a thread is about, with one thread for each of them and agent, and with a private agent one for each person. The page lists the threads below its properties for those who can open them, and the bar of the thread leads back. The thread is told to read the deal or the company first and to answer each message with one comment there, which is mostly a reply. `flag_result` does nothing there, and in Trash the thread is like any other. Changing a text starts nothing, and neither does what an agent writes. There is no agent as a property, because a deal has an owner and its work is in its issues.
+
+**A link is `<company:ID>`, `<contact:ID>` or `<deal:ID>`.** It shows the name as it is now, wherever [`<issue:12>`](README.md#issues) does, and pasting the address of such a page makes one. One in Trash or gone says so. Agents are told to write these too.
+
+## Search
+
+People search in the menu, and agents with `search_pages`, `find_issues`, `find_projects` and `find_threads`. `search_pages` also finds companies, contacts and deals. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Only `find_issues` has filters.
+
+```mermaid
+flowchart LR
+  Save[Page, issue, project, company, contact, deal, comment, call, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
   Worker -- meaning of new passages --> Passage
   Worker -- words that are there --> Word[(word)]
   Query --> Words[Words, beginnings, similar words]
@@ -259,11 +412,13 @@ flowchart LR
   Passage --> Words
   Word --> Words
   Passage --> Meaning
-  Words -- half --> Fit[Best passage of each page, issue, project or thread]
+  Words -- half --> Fit[Best passage of each page, issue, project, thread, company, contact or deal]
   Meaning -- half --> Fit
 ```
 
 **A passage is what is searched.** Triggers cut each page, issue, comment and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. A passage of a comment has no title, because the words of the title belong to the issue and would count for every comment. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page, an issue or a thread takes the place of its best passage, and the menu and the agent see that passage. So an issue comes once, also when only a comment fits. The words of a comment show the names of people as they are now. A search does not find a comment by a name after `@`, because the comment keeps an ID there. A deleted comment loses its passages with its words. An issue in Trash keeps them, and no search looks at them. A project or an objective has one passage, its name and its summary. Its home is a page and is found as one.
+
+**Companies, contacts and deals are found by what they say and by what was written about them.** A company has a passage with its name, its domain and its line, a contact with its role, addresses, phone and link, and a deal with its description. That of a contact and a deal has the name of the company in its title, so the name of a customer brings its people and deals too. A new name changes them in the same transaction. A comment, call, meeting or email has passages that belong to its deal or company. So a deal is found by a reason that stands only in a call. Short texts mean a little of everything, so what reaches less than 40% of the best of the three kinds is left out of all three. Everyone in the workspace finds them, because everyone sees Sales. `find_deals` and `find_customers` keep their filter by words, which is the one on the screen, so their counts and sums stay exact.
 
 **`FOR-12` is looked up and not ranked.** With the prefix of now or as `#12`, in any case, that issue comes before everything else. `12` alone is a word like others, so an amount or a year never puts an issue first.
 
@@ -275,9 +430,9 @@ flowchart LR
 
 **"Quoted words" have to stand together as written, `or` offers a choice and `-word` leaves out.** Otherwise not every word has to be there.
 
-**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words among the pages, the threads, the issues or the projects of this workspace past the policies, and how often, but no text. The words of each kind have an index of their own, so a search for pages does not weigh the words of comments. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
+**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words among the pages, the threads, the issues, the projects, the companies, the contacts or the deals of this workspace past the policies, and how often, but no text. The words of each kind have an index of their own, so a search for pages does not weigh the words of comments. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
 
-**It reads every vector of the kind that it looks for.** That is exact and needs no index for vectors. The menu looks for pages, threads, issues, projects and objectives at the same time. Among 5,000 pages, threads and issues each, with a comment on every issue and 25,000 passages, that takes 69 ms, and 83 ms at the 95th percentile, on a Mac with two processors for the database. With one processor it takes 170 and 229 ms. The time grows with everything that is written. Only for the results that are shown does the database look up the rest, such as the status of a thread.
+**It reads every vector of the kind that it looks for.** That is exact and needs no index for vectors. The menu looks for pages, threads, issues, projects, objectives and Sales at the same time. Among 5,000 pages, threads and issues each, with a comment on every issue and 25,000 passages, that takes 69 ms, and 83 ms at the 95th percentile, on a Mac with two processors for the database. With one processor it takes 170 and 229 ms. Another 1,000 companies, each with a contact, a deal and five calls, add 35 to 55 ms, measured on a busier Mac. The time grows with everything that is written. Only for the results that are shown does the database look up the rest, such as the status of a thread.
 
 **Two tests hold the quality.** [One](../../apps/api/test/search-quality.db.test.ts) asks 165 queries of six kinds about 20 pages among 288 others and 60 comments, and fails when too few find the right page first or among the first five, or when a code is not found. [The other](../../apps/api/test/search-speed.db.test.ts) needs an answer within 300 ms at the 95th percentile. The first weights were picked with 86 of the queries. The other 79 came later, so they say more about how good the search is for others. The [meeting notes](../meetings/2026-12-27/search.md) have the measurements and what was left out.
 
@@ -871,9 +1026,10 @@ flowchart LR
     F[Results an agent flagged] --> N[News, newest first]
     P[Paused work] --> N
     I[Comments, mentions, assignments and closed issues] --> N
+    D[Comments, mentions and new owners in Sales] --> N
     W -->|decide, here or in the chat| X[Gone for every owner]
     W -->|Later| S[Back when the snooze ends]
-    N -->|thread or issue was open, or Mark as read| Y[Gone for this person, up to what they saw]
+    N -->|it was open, or Mark as read| Y[Gone for this person, up to what they saw]
 ```
 
 **The inbox is a query, not a copy.** One statement in `inbox-records.ts` reads the open rows of `request`, the paused runs and the results of `flag_result` in `event`. So a card that someone decides in the chat is gone from every inbox at once, and nothing has to be kept in step. The transaction sees one moment of the database, so a card that is decided while the list loads is either open in it or absent.
@@ -887,6 +1043,8 @@ flowchart LR
 **News need no answer.** An agent flags a result with one line of at most 140 characters, and the last one of each answer counts. The tool has no rule, because it only reaches people who can read the thread anyway. In a task it does nothing, because the answer goes back to the agent that asked. Every paused run below a thread is an item of its own, where the person asked, with its reason, the agent that is stuck and the time in `run.paused_at`. News go for a person once they had the thread open, and for everyone once a person settles it. `conversation.news_until` keeps that when new words bring the thread back, and Undo takes it back. A thread that its own agent settles stays in the news, so an agent can finish quietly and still be read. The list has the 50 newest threads.
 
 **News of issues are a second list.** The query for threads is unchanged. `comment-records.ts` reads what is new for this person in the 50 issues where something happened last, and the browser puts both lists in one order by time. An entry shows who did what, with **Open issue**, **Mark as read** and **Next**. There is no **Later**, because an issue has no snooze. News leave with an issue that goes to Trash and return with it. [Issues](README.md#issues) says who hears of what.
+
+**News of Sales are a third list, made the same way.** `sales-activity-records.ts` reads them from the 50 companies and deals where something happened last. An entry has **Open deal** or **Open company** in the place of **Open issue**. [Activity of Sales](README.md#activity-of-sales) says who hears of what.
 
 **Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, for the inbox and the lists of threads. Partial indexes find open cards, paused runs and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful and for no thread that anyone has read.
 

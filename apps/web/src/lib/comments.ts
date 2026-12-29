@@ -1,9 +1,9 @@
 import { replaceMentions } from "@company/shared";
 import type { AgentSummary, Issue, IssueComment, Member } from "@company/shared";
-import { issuePath, linkedIssue, pastedIssue } from "./issues.ts";
+import { issuePath } from "./issues.ts";
 import { formDraft } from "./leaving.ts";
 import type { FormDraft } from "./leaving.ts";
-import { linkedPageId, pagePath, pastedPage } from "./pages.ts";
+import { addressOf, pastedTarget, pathOf, targetOf } from "./live-links.ts";
 import type { Here } from "./pages.ts";
 
 export type Named = IssueComment["mentions"][number];
@@ -193,27 +193,31 @@ export function toTyped(
 }
 
 /**
- * Each address of an issue or a page of this workspace as a link that says what it is called now.
+ * Each address of an issue, a page or a customer of this workspace as a link that says what it is called now.
  * Code and what is a link already are found too, and stay as they are.
  */
 export const withLinks = (text: string, here: Here): string =>
   text.replaceAll(
     /(`+).*?\1|<[^\s<>]*>|https?:\/\/[^\s()<>`]*[^\s!"'()*,.:;<>?_`]/gsu,
     (address) => {
-      const [number, pageId] = [pastedIssue(address, here), pastedPage(address, here)];
-      return number ? `<issue:${number}>` : pageId ? `<page:${pageId}>` : address;
+      const target = pastedTarget(address, here);
+      return target ? `<${addressOf(target)}>` : address;
     },
   );
 
 /** The same links as addresses, for a box without them. Code stays as it is here too. */
 export const withAddresses = (text: string, workspaceId: string, { origin }: Here): string =>
   text.replaceAll(/(`+).*?\1|<([^\s<>]+)>/gsu, (written, _, link: string = "") => {
-    const [number, pageId] = [linkedIssue(link), linkedPageId(link)];
-    return number
-      ? origin + issuePath(workspaceId, number)
-      : pageId
-        ? origin + pagePath(workspaceId, pageId)
-        : written;
+    const target = targetOf(link);
+    if (!target) {
+      return written;
+    }
+    // Without the list that a click opens it in.
+    const { kind } = target;
+    return (
+      origin +
+      (kind === "issue" ? issuePath(workspaceId, target.number) : pathOf(workspaceId, target))
+    );
   });
 
 export const commentsIn = ({ activity }: Pick<Issue, "activity">): Array<IssueComment> =>

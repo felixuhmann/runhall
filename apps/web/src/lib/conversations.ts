@@ -1,4 +1,4 @@
-import { answerIn, isPlanPause, isUnderWay } from "@company/shared";
+import { answerIn, isPlanPause, isUnderWay, salesKind } from "@company/shared";
 import type {
   Change,
   CommandOutcome,
@@ -9,9 +9,11 @@ import type {
   ProjectKind,
   ReaderNames,
   Run,
+  SalesKind,
   ThreadFile,
 } from "@company/shared";
 import { agentPath, agentsPath } from "./agents.ts";
+import { manyCustomers } from "./customers.ts";
 import { commandProblems, formatNames, ownComputer, pauseText } from "./messages.ts";
 import { mergeRequests } from "./requests.ts";
 
@@ -340,12 +342,18 @@ export const attachedIn = (work: Array<Work>): Array<ThreadFile> =>
     entry.kind === "result" && entry.change?.kind === "file" ? [entry.change.file] : [],
   );
 
+/** Such as “read 2 companies”, with each of them once. */
+const customersIn = (all: Array<{ kind: SalesKind; id: string }>, verb: string) =>
+  salesKind.options.map((kind) => {
+    const { size } = new Set(all.flatMap((it) => (it.kind === kind ? [it.id] : [])));
+    return size > 0 && `${verb} ${size === 1 ? `1 ${kind}` : `${size} ${manyCustomers[kind]}`}`;
+  });
+
 /** What was done, in a few words. */
 export function summaryOf(work: Array<Work>): string {
   const lookups = work.flatMap((entry) => (entry.kind === "step" ? entry.lookups : []));
-  const searches = lookups.filter(
-    ({ kind }) =>
-      kind === "search" || kind === "threads" || kind === "issues" || kind === "projects",
+  const searches = lookups.filter(({ kind }) =>
+    ["search", "threads", "issues", "projects", "customers"].includes(kind),
   ).length;
   const pages = new Set(
     lookups.flatMap((lookup) => (lookup.kind === "read" && lookup.page ? [lookup.page.id] : [])),
@@ -363,6 +371,12 @@ export function summaryOf(work: Array<Work>): string {
       ),
     ).size;
   const [projects, objectives] = [opened("project"), opened("objective")];
+  const readCustomers = customersIn(
+    lookups.flatMap((it) =>
+      it.kind === "customer" && it.customer ? [{ kind: it.of, id: it.customer.id }] : [],
+    ),
+    "read",
+  );
   const changes = work.flatMap((entry) =>
     entry.kind === "result" && entry.change ? [entry.change] : [],
   );
@@ -387,6 +401,17 @@ export function summaryOf(work: Array<Work>): string {
       );
       return size > 0 && `${verb} ${size === 1 ? `1 ${of}` : `${size} ${of}s`}`;
     });
+  const didToCustomers = (did: "created" | "changed" | "logged", verb: string = did) =>
+    customersIn(
+      changes.flatMap((it) =>
+        it.kind === "customer" && it.did === did && it.customer ? [it.customer] : [],
+      ),
+      verb,
+    );
+  const inTrash = (did: "trashed" | "restored") =>
+    changes.filter((it) => it.kind === "trash" && it.did === did && it.item).length;
+  const [trashed, restored] = [inTrash("trashed"), inTrash("restored")];
+  const labels = changes.filter((it) => it.kind === "label" && it.isDone).length;
   const threads = (isNew: boolean) =>
     new Set(
       changes.flatMap((change) =>
@@ -414,6 +439,7 @@ export function summaryOf(work: Array<Work>): string {
     issues > 0 && `read ${issues === 1 ? "1 issue" : `${issues} issues`}`,
     projects > 0 && `read ${projects === 1 ? "1 project" : `${projects} projects`}`,
     objectives > 0 && `read ${objectives === 1 ? "1 objective" : `${objectives} objectives`}`,
+    ...readCustomers,
     changes.some((it) => it.kind === "browser" || it.kind === "picture") && "used its computer",
     changes.some((it) => it.kind === "connected") && "used connected tools",
     changes.some((it) => it.kind === "mac") && "worked on your own computer",
@@ -424,6 +450,14 @@ export function summaryOf(work: Array<Work>): string {
     ...didToProjects("created", "created"),
     ...didToProjects("changed", "changed"),
     ...didToProjects("posted", "posted an update on"),
+    ...didToCustomers("created"),
+    ...didToCustomers("changed"),
+    ...didToCustomers("logged", "wrote on"),
+    labels > 0 && `created ${labels === 1 ? "1 label" : `${labels} labels`}`,
+    changes.some((it) => it.kind === "salesSettings" && it.isDone) &&
+      "changed the settings of Sales",
+    trashed > 0 && `moved ${trashed === 1 ? "1 item" : `${trashed} items`} to Trash`,
+    restored > 0 && `restored ${restored === 1 ? "1 item" : `${restored} items`}`,
     wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
     started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
@@ -500,7 +534,15 @@ export function changeName(change: Change, person: string | null, workspace: str
     const about = `its note about ${person ?? "you"}`;
     return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
   }
-  if (change.kind === "organized" || change.kind === "issue" || change.kind === "project") {
+  if (
+    change.kind === "organized" ||
+    change.kind === "issue" ||
+    change.kind === "project" ||
+    change.kind === "customer" ||
+    change.kind === "salesSettings" ||
+    change.kind === "label" ||
+    change.kind === "trash"
+  ) {
     return change.text;
   }
   if (change.kind === "thread") {
@@ -576,11 +618,23 @@ export function nameOf(lookup: Lookup): string {
     case "issue":
       return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
     case "projects":
-      return lookup.query === null
-        ? `Looking through ${lookup.of}s`
-        : `Searching ${lookup.of}s for “${lookup.query}”`;
+      return withFilter(
+        lookup.query === null
+          ? `Looking through ${lookup.of}s`
+          : `Searching ${lookup.of}s for “${lookup.query}”`,
+        lookup.filter,
+      );
     case "project":
       return lookup.project ? `Opening “${lookup.project.name}”` : `Opening ${aKind[lookup.of]}`;
+    case "customers":
+      return withFilter(
+        lookup.query === null
+          ? `Looking through ${manyCustomers[lookup.of]}`
+          : `Searching ${manyCustomers[lookup.of]} for “${lookup.query}”`,
+        lookup.filter,
+      );
+    case "customer":
+      return lookup.customer ? `Opening “${lookup.customer.name}”` : `Opening a ${lookup.of}`;
     case "skill":
       return lookup.file
         ? `Reading ${lookup.file} of the skill “${lookup.name}”`

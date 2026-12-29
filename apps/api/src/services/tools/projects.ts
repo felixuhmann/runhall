@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  NO_CUSTOMER,
   changeObjectiveInput,
   changeProjectInput,
   createProjectInput,
@@ -14,10 +15,15 @@ import {
   uuid,
   workHealth,
 } from "@company/shared";
-import type { ChangeObjectiveInput, ChangeProjectInput, ProjectKind } from "@company/shared";
+import type {
+  ChangeObjectiveInput,
+  ChangeProjectInput,
+  CustomerName,
+  ProjectKind,
+} from "@company/shared";
 import { z } from "zod";
 import { NOT_FOUND } from "../../domain/lookup.ts";
-import { noProjectCalled } from "../../domain/names.ts";
+import { ended, filterOfCustomers, noCustomerCalled, noProjectCalled } from "../../domain/names.ts";
 import { countProject, countProjects } from "../../domain/project.ts";
 import type { ProjectEvent, ProjectRow, ProjectValues } from "../../domain/project.ts";
 import { findProjectsTool, readProjectTool } from "../../domain/project-tools.ts";
@@ -36,6 +42,7 @@ import {
   saveProjectChange,
 } from "../projects.ts";
 import type { ProjectPlan } from "../projects.ts";
+import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
@@ -57,9 +64,15 @@ const valuesFor = (row: ProjectRow) => ({
   target: row.targetOn,
   latest: row.latest && { ...row.latest, by: row.latest.by.name },
 });
-function projectForModel(row: ProjectRow) {
+export function projectForModel(row: ProjectRow) {
   const { progress, milestones } = countProject(row);
-  return { kind: "project" as const, ...valuesFor(row), issues: progress, milestones };
+  return {
+    kind: "project" as const,
+    ...valuesFor(row),
+    customer: row.company,
+    issues: progress,
+    milestones,
+  };
 }
 const objectiveForModel = (row: ProjectRow) => ({
   kind: "objective" as const,
@@ -74,9 +87,26 @@ async function projectWith(records: WorkspaceRecords, kind: ProjectKind, given: 
   return row && !row.trashedAt ? row : noProjectCalled(given, kind);
 }
 
-type Stands = Omit<ProjectValues, "name" | "leadId"> & {
+/** The company that a call names by its ID, or why it is not there. */
+async function customerCalled(
+  { companies }: WorkspaceRecords,
+  given: string | null,
+): Promise<CustomerName | null | string> {
+  if (given === null) {
+    return null;
+  }
+  const { data: id } = uuid.safeParse(given.trim());
+  const row = id && (await companies.find(id));
+  return row && !row.trashedAt
+    ? { id: row.id, name: row.name }
+    : noCustomerCalled(given, "company");
+}
+const NO_CUSTOMER_HERE = "Only a project has a customer. An objective has none.";
+
+type Stands = Omit<ProjectValues, "name" | "leadId" | "companyId"> & {
   name: string;
   lead: { name: string } | null;
+  company: CustomerName | null;
 };
 /** What people and models read about each property, and which changes are about it. */
 const propertiesOf = (
@@ -94,6 +124,15 @@ const propertiesOf = (
     kinds: ["lead", "lead_left"],
     say: ({ lead }) => lead?.name ?? noLead[kind],
   },
+  ...(kind === "project"
+    ? [
+        {
+          name: "Customer",
+          kinds: ["customer" as const],
+          say: ({ company }: Stands) => company?.name ?? NO_CUSTOMER,
+        },
+      ]
+    : []),
   { name: "Start", kinds: ["start"], say: ({ startOn }) => startOn ?? "No day" },
   { name: "Target", kinds: ["target"], say: ({ targetOn }) => targetOn ?? "No day" },
 ];
@@ -106,6 +145,7 @@ const createInput = z.object({
   status: projectStatus.optional(),
   start: z.string().nullable().optional(),
   target: z.string().nullable().optional(),
+  customer: z.string().nullable().optional(),
 });
 
 async function planNew(
@@ -117,12 +157,20 @@ async function planNew(
     status = kind === "project" ? "backlog" : "in_progress",
     start = null,
     target = null,
+    customer = null,
     name,
   }: z.output<typeof createInput>,
 ): Promise<Approvable | string> {
   const lead = called === null ? null : await memberCalled(call, called);
   if (typeof lead === "string") {
     return refused(lead);
+  }
+  if (kind === "objective" && customer !== null) {
+    return refused(NO_CUSTOMER_HERE);
+  }
+  const company = await customerCalled(call.records, customer);
+  if (typeof company === "string") {
+    return refused(company);
   }
   const { data, error } = createProjectInput.safeParse({
     id: randomUUID(),
@@ -132,6 +180,7 @@ async function planNew(
     status,
     startOn: start,
     targetOn: target,
+    companyId: company?.id ?? null,
   });
   if (error) {
     return refused(problemsIn(error));
@@ -142,12 +191,12 @@ async function planNew(
       kind: "fields",
       fields: [
         ...propertiesOf(kind).flatMap((it) =>
-          it.name === "Name" ? [] : [{ name: it.name, value: it.say({ ...data, lead }) }],
+          it.name === "Name" ? [] : [{ name: it.name, value: it.say({ ...data, lead, company }) }],
         ),
         { name: "Home page", value: "A new page that everyone can read" },
       ],
     },
-    plan: { ids: lead ? [lead.userId] : [] },
+    plan: { ids: [...(lead ? [lead.userId] : []), ...(company ? [company.id] : [])] },
     run: async () => {
       const { id, home } = await createWithHome(call.records, signerOf(call), kind, data);
       return saved({
@@ -164,7 +213,10 @@ const changeInput = z.object({
   kind: projectKind,
   id: z.string(),
   change: z.discriminatedUnion("property", [
-    z.object({ property: z.enum(["name", "summary", "lead", "start", "target"]), to: text }),
+    z.object({
+      property: z.enum(["name", "summary", "lead", "start", "target", "customer"]),
+      to: text,
+    }),
     z.object({ property: z.literal("status"), to: projectStatus }),
     z.object({
       property: z.literal("milestone"),
@@ -178,13 +230,15 @@ const changeInput = z.object({
   ]),
 });
 type Given = z.output<typeof changeInput>["change"];
-const ofProjects = new Set<Given["property"]>(["milestone", "page", "web", "unlink"]);
+const ofProjects = new Set<Given["property"]>(["milestone", "page", "web", "unlink", "customer"]);
 
 /** The change with the values of now as what the agent saw. It holds the workspace alone. */
 function asChange(row: ProjectRow, given: Given, leadId: string | null) {
   switch (given.property) {
     case "lead":
       return { property: "lead", from: row.leadId, to: leadId };
+    case "customer":
+      return { ...given, from: row.company?.id ?? null, to: given.to?.trim() ?? null };
     case "start":
       return { ...given, from: row.startOn };
     case "target":
@@ -214,10 +268,7 @@ function asChange(row: ProjectRow, given: Given, leadId: string | null) {
 }
 
 const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) => `${name}, ${dueOn}`;
-/**
- * What a card says about a milestone, a link or a project of an objective. Not everyone who sees the
- * card can open a page that it names, so its title stays out.
- */
+/** What a card says about a milestone, a link or a project of an objective. */
 async function partIn(
   { projects }: WorkspaceRecords,
   { row, part }: ProjectPlan,
@@ -236,14 +287,6 @@ async function partIn(
       ...(losing > 0 ? [{ name: "Issues that lose it", value: String(losing) }] : []),
     ];
   }
-  if (part.property === "link") {
-    const { to } = part;
-    return [
-      to.kind === "page"
-        ? { name: "Page", value: `<page:${to.pageId}>` }
-        : { name: "Link", value: `${to.title}, ${to.url}` },
-    ];
-  }
   if (part.property === "project") {
     const project = await projects.find(part.projectId);
     return [
@@ -253,22 +296,18 @@ async function partIn(
       },
     ];
   }
-  const { links } = await projects.links(row.id);
-  return links
-    .filter(({ id }) => id === part.id)
-    .map((link) => ({
-      name: "No longer linked",
-      value: link.kind === "page" ? `<page:${link.pageId}>` : `${link.title}, ${link.url}`,
-    }));
+  return linkFields(part, (await projects.links(row.id)).links);
 }
 
 /** Why a link or a project cannot be there. Of everything else the agent saw what stands there now. */
 const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
   input.property === "project"
     ? noProjectCalled(input.projectId)
-    : input.property === "link" && input.to.kind === "web"
-      ? "The project links to this address already, with another title. Take that link away first."
-      : NOT_FOUND;
+    : input.property === "customer"
+      ? noCustomerCalled(input.to ?? "", "company")
+      : input.property === "link" && input.to.kind === "web"
+        ? LINKED_ALREADY
+        : NOT_FOUND;
 
 async function planChange(
   call: Call,
@@ -281,7 +320,7 @@ async function planChange(
   }
   if (kind === "objective" && ofProjects.has(change.property)) {
     return refused(
-      "Only a project has milestones and links. An objective has a home and projects.",
+      "Only a project has a customer, milestones and links. An objective has a home and projects.",
     );
   }
   if (kind === "project" && change.property === "project") {
@@ -320,11 +359,18 @@ async function planChange(
     return `“${row.name}” is already so. Nothing was changed.`;
   }
   const { values, events } = plan;
-  const next = { ...row, ...values, lead: "leadId" in values ? lead : row.lead };
+  const customer = events.find((event) => event.kind === "customer")?.detail;
+  const before = { ...row, company: customer?.from ?? row.company };
+  const next = {
+    ...row,
+    ...values,
+    lead: "leadId" in values ? lead : row.lead,
+    company: customer ? customer.to : row.company,
+  };
   const fields = [
     ...propertiesOf(kind).flatMap(({ name, kinds, say }) =>
       events.some((event) => kinds.includes(event.kind))
-        ? [{ name, value: `${say(row)} → ${say(next)}` }]
+        ? [{ name, value: `${say(before)} → ${say(next)}` }]
         : [],
     ),
     ...(await partIn(records, plan)),
@@ -340,7 +386,7 @@ async function planChange(
       await saveProjectChange(recordsOf(records, kind), signerOf(call), plan);
       const what = fields.map(({ name, value }) => `${name.toLowerCase()} ${value}`).join(", ");
       return saved({
-        text: `Changed the ${kind} “${row.name}”: ${what}.`,
+        text: ended(`Changed the ${kind} “${row.name}”: ${what}`),
         project: { kind, id: row.id, name: next.name },
       });
     },
@@ -395,22 +441,38 @@ export const projectTools = {
       about: "Finds them by their names and summaries.",
     },
     description:
-      "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. issues and completed say how much is done, without what is canceled or a duplicate.",
+      "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. customer has IDs of companies from find_customers, or none, and is only for projects. issues and completed say how much is done, without what is canceled or a duplicate.",
     input: findProjectsTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
-      { kind, words },
-    ): Promise<z.output<typeof findProjectsTool.output>> => {
+      { kind, words, customer = [] },
+    ): Promise<z.output<typeof findProjectsTool.output> | string> => {
+      if (kind === "objective" && customer.length > 0) {
+        return NO_CUSTOMER_HERE;
+      }
       const wanted = words === undefined ? null : await wantedBy(runtime, words);
       const forModel: (row: ProjectRow) => FoundProject =
         kind === "project" ? projectForModel : objectiveForModel;
       return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
         const projects = recordsOf(records, kind);
-        const all = await projects.live();
+        const wantedCustomers = filterOfCustomers(
+          customer,
+          customer.length > 0 ? await records.companies.live() : [],
+        );
+        if (typeof wantedCustomers === "string") {
+          return wantedCustomers;
+        }
+        const all = (await projects.live()).filter(
+          ({ company }) => customer.length === 0 || wantedCustomers.includes(company?.id ?? "none"),
+        );
         if (!wanted) {
           return { total: all.length, projects: all.slice(0, SEARCH_LIMIT).map(forModel) };
         }
-        const { total, found } = await projects.search(wanted, SEARCH_LIMIT);
+        const { total, found } = await projects.search(
+          wanted,
+          SEARCH_LIMIT,
+          customer.length > 0 ? all.map(({ id }) => id) : null,
+        );
         const rows = new Map(all.map((row) => [row.id, row]));
         return { total, projects: found.flatMap(({ id }) => rows.get(id) ?? []).map(forModel) };
       });
@@ -422,7 +484,7 @@ export const projectTools = {
       about: "Opens one with its latest update and what belongs to it.",
     },
     description:
-      "Returns a project with its milestones by day, its links and the objectives it serves, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
+      "Returns a project with its customer, its milestones by day, its links and the objectives it serves, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
     input: readProjectTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
       enterAs(
@@ -478,7 +540,7 @@ export const projectTools = {
       about: "Creates them, each with a page as its home.",
     },
     description:
-      "Creates a project or an objective under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. An objective calls it owner. start and target are days such as 2027-01-05.",
+      "Creates a project or an objective under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. An objective calls it owner. customer is the ID of the company from find_customers that a project is for. start and target are days such as 2027-01-05.",
     input: createInput,
     // Nobody leaves the workspace while they become the lead.
     exclusive: () => true,
@@ -490,7 +552,7 @@ export const projectTools = {
       about: "Changes one, its milestones and links, or the projects of an objective.",
     },
     description:
-      "Changes one thing about a project or an objective for everyone, under your name. Read it first. null clears a summary, lead, start or target. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Only an objective has project, which adds a project that serves it, or removes it.",
+      "Changes one thing about a project or an objective for everyone, under your name. Read it first. null clears a summary, lead, customer, start or target. customer is the ID of a company from find_customers. It is that of all issues in the project too. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Only an objective has project, which adds a project that serves it, or removes it.",
     input: changeInput,
     exclusive: () => true,
     ...prepared(planChange),

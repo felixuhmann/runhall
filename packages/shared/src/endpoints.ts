@@ -1,5 +1,24 @@
 import { z } from "zod";
 import { computer, desktop, threadFile } from "./computer-contracts.ts";
+import {
+  changeCompanyInput,
+  changeContactInput,
+  company,
+  companySummary,
+  contact,
+  contactSummary,
+  createCompanyInput,
+  createContactInput,
+  trashedCustomer,
+} from "./customer-contracts.ts";
+import {
+  changeDealInput,
+  changeSalesSettingsInput,
+  createDealInput,
+  deal,
+  dealList,
+} from "./deal-contracts.ts";
+import { salesField } from "./sales-field-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
 import {
   allowDeviceInput,
@@ -123,6 +142,7 @@ import {
 import {
   changeObjectiveInput,
   changeProjectInput,
+  createObjectiveInput,
   createProjectInput,
   objective,
   objectiveSummary,
@@ -132,6 +152,13 @@ import {
   trashedProject,
   workUpdate,
 } from "./project-contracts.ts";
+import {
+  changeActivityInput,
+  followSalesInput,
+  logActivityInput,
+  loggedActivity,
+  readSalesInput,
+} from "./sales-activity-contracts.ts";
 import { setLearnsInput } from "./learning-contracts.ts";
 import {
   applySkillUpdateInput,
@@ -187,6 +214,10 @@ const pagePath = `${workspacePath}/pages/:pageId` as const;
 const issuePath = `${workspacePath}/issues/:number` as const;
 const projectPath = `${workspacePath}/projects/:projectId` as const;
 const objectivePath = `${workspacePath}/objectives/:objectiveId` as const;
+const companyPath = `${workspacePath}/companies/:companyId` as const;
+const contactPath = `${workspacePath}/contacts/:contactId` as const;
+const dealPath = `${workspacePath}/deals/:dealId` as const;
+const activityPath = `${workspacePath}/activity/:activityId` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
 const viewPath = `${workspacePath}/views/:viewId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
@@ -479,6 +510,13 @@ export const endpoints = {
     output: nothing,
   },
 
+  /** By name. They are the same for issues and companies. */
+  labels: {
+    method: "GET",
+    path: `${workspacePath}/labels`,
+    input: nothing,
+    output: z.array(label),
+  },
   /** Gives the label that exists when the ID or the name is there already. */
   createLabel: {
     method: "POST",
@@ -488,7 +526,7 @@ export const endpoints = {
   },
   /** Answers `label_exists` when another one has the name. */
   renameLabel: { method: "PATCH", path: labelPath, input: renameLabelInput, output: label },
-  /** Takes it off every issue. Nobody can undo that. */
+  /** Takes it off every issue and every company. Nobody can undo that. */
   deleteLabel: { method: "DELETE", path: labelPath, input: nothing, output: nothing },
 
   /** Gives the view that exists when the ID is there already. */
@@ -578,7 +616,7 @@ export const endpoints = {
   createObjective: {
     method: "POST",
     path: `${workspacePath}/objectives`,
-    input: createProjectInput,
+    input: createObjectiveInput,
     output: objective,
   },
   objective: { method: "GET", path: objectivePath, input: nothing, output: objective },
@@ -608,6 +646,158 @@ export const endpoints = {
     path: `${objectivePath}/updates`,
     input: postUpdateInput,
     output: nothing,
+  },
+
+  /** Without those in Trash, by name. */
+  companies: {
+    method: "GET",
+    path: `${workspacePath}/companies`,
+    input: nothing,
+    output: z.array(companySummary),
+  },
+  /**
+   * A repeated request gives the company as it is now. Answers `already_known` with the company that
+   * has the domain, also one in Trash, `already_created` when the ID is of one in Trash, and
+   * `invalid` when the owner is no member or a label does not exist.
+   */
+  createCompany: {
+    method: "POST",
+    path: `${workspacePath}/companies`,
+    input: createCompanyInput,
+    output: company,
+  },
+  company: { method: "GET", path: companyPath, input: nothing, output: company },
+  /**
+   * Answers `changed_elsewhere` when what it changes is no longer `from`. Choosing what already
+   * applies changes nothing. Answers `already_known` when another company has the domain of the new
+   * website, and `invalid` when the owner, the main contact, the label or the page is not there.
+   */
+  changeCompany: { method: "PATCH", path: companyPath, input: changeCompanyInput, output: company },
+  /** Moves the company to Trash, with its contacts and deals that are not there yet. */
+  trashCompany: { method: "DELETE", path: companyPath, input: nothing, output: nothing },
+  /** Brings back the contacts and deals that it took along, and no others. */
+  restoreCompany: {
+    method: "POST",
+    path: `${companyPath}/restore`,
+    input: nothing,
+    output: company,
+  },
+
+  /** Without those in Trash, by name. */
+  contacts: {
+    method: "GET",
+    path: `${workspacePath}/contacts`,
+    input: nothing,
+    output: z.array(contactSummary),
+  },
+  /**
+   * A repeated request gives the contact as it is now. Instead of a new company it takes the one that
+   * has the domain of the address. Answers `already_known` with the contact that has an address, or
+   * with that company when it is in Trash. Otherwise it answers as `createCompany` does.
+   */
+  createContact: {
+    method: "POST",
+    path: `${workspacePath}/contacts`,
+    input: createContactInput,
+    output: contact,
+  },
+  contact: { method: "GET", path: contactPath, input: nothing, output: contact },
+  /** The answers of `changeCompany`. `already_known` names the contact that has the address. */
+  changeContact: { method: "PATCH", path: contactPath, input: changeContactInput, output: contact },
+  /** Moves the contact to Trash. */
+  trashContact: { method: "DELETE", path: contactPath, input: nothing, output: nothing },
+  restoreContact: {
+    method: "POST",
+    path: `${contactPath}/restore`,
+    input: nothing,
+    output: contact,
+  },
+  /** For good, also from the history of others, and whether it is in Trash or not. */
+  deleteContact: { method: "DELETE", path: `${contactPath}/now`, input: nothing, output: nothing },
+
+  deals: { method: "GET", path: `${workspacePath}/deals`, input: nothing, output: dealList },
+  /**
+   * A repeated request gives the deal as it is now. Answers `already_created` when the ID is of one in
+   * Trash, and `invalid` when a company, stage, owner, contact or label that it names is not there.
+   */
+  createDeal: {
+    method: "POST",
+    path: `${workspacePath}/deals`,
+    input: createDealInput,
+    output: deal,
+  },
+  deal: { method: "GET", path: dealPath, input: nothing, output: deal },
+  /**
+   * Answers `changed_elsewhere` when what it changes is no longer `from`. Choosing what already
+   * applies changes nothing. Answers `invalid` as `createDeal` does. Whoever becomes the main contact
+   * also takes part.
+   */
+  changeDeal: { method: "PATCH", path: dealPath, input: changeDealInput, output: deal },
+  /** Moves the deal to Trash. */
+  trashDeal: { method: "DELETE", path: dealPath, input: nothing, output: nothing },
+  /** Answers `company_in_trash` when its company has to come back first. */
+  restoreDeal: { method: "POST", path: `${dealPath}/restore`, input: nothing, output: deal },
+  /** Those of companies, contacts and deals, from the first to the last of each. */
+  salesFields: {
+    method: "GET",
+    path: `${workspacePath}/sales-fields`,
+    input: nothing,
+    output: z.array(salesField),
+  },
+  /**
+   * For the owner and admins. Answers `stage_exists`, `field_exists` or `choice_exists` when another
+   * one has the name, `stage_in_use` when a stage to delete has deals and none is named for them, and
+   * `invalid` when it is the only one.
+   */
+  changeSalesSettings: {
+    method: "PATCH",
+    path: `${workspacePath}/sales-settings`,
+    input: changeSalesSettingsInput,
+    output: nothing,
+  },
+
+  /**
+   * Writes a comment, or a call, meeting or email that took place, about a company or a deal. Gives
+   * the first entry for a repeated request and for an email with a Message-ID that is there already.
+   * Answers `not_found` when what it is about is gone or the comment it answers was deleted,
+   * `already_created` when someone else used the ID, and `invalid` for a reply to a reply, a day to
+   * come, a contact who is not there or a name of someone who is no member.
+   */
+  logActivity: {
+    method: "POST",
+    path: `${workspacePath}/activity`,
+    input: logActivityInput,
+    output: loggedActivity,
+  },
+  /** Only for its author. It is no news for anybody. */
+  changeActivity: {
+    method: "PATCH",
+    path: activityPath,
+    input: changeActivityInput,
+    output: nothing,
+  },
+  /** Only for its author. Its replies stay. */
+  deleteActivity: { method: "DELETE", path: activityPath, input: nothing, output: nothing },
+  followSales: {
+    method: "PUT",
+    path: `${workspacePath}/activity/following`,
+    input: followSalesInput,
+    output: nothing,
+  },
+  /** Seeing it once clears the news on every device of the caller. */
+  readSalesNews: {
+    method: "POST",
+    path: `${workspacePath}/activity/read`,
+    input: readSalesInput,
+    output: nothing,
+  },
+
+  /** Companies, contacts and deals, the last one first. */
+  trashedCustomers: {
+    method: "GET",
+    path: `${workspacePath}/customers/trash`,
+    input: nothing,
+    output: z.array(trashedCustomer),
   },
 
   /** Every page the caller can read, without those in Trash. */

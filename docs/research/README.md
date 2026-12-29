@@ -16,6 +16,8 @@ See [the computer of an agent, measured](computer-measurements.md) for image siz
 
 See [one workspace gateway for local harnesses](mcp-gateway.md) for the comparison with T3 Code and the proposed access model.
 
+See [what small teams need from a CRM](crm.md) for forum threads, agency surveys and twelve products behind the plan of Sales.
+
 ## The first thing to prove
 
 **Can one teammate correct a company decision once and trust every affected agent to pick it up?**

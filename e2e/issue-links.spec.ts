@@ -23,6 +23,8 @@ async function addIssue(page: Page, workspace: string, title: string, body = "")
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
+      companyId: null,
     },
   );
   return number;
@@ -48,7 +50,7 @@ const paste = (page: Page, words: string) =>
 async function openSearch(page: Page) {
   await page.keyboard.press("ControlOrMeta+k");
   await expect(
-    page.getByPlaceholder("Search pages, issues, projects, objectives and threads, or go to…"),
+    page.getByPlaceholder("Search pages, issues, projects, sales and threads, or go to…"),
   ).toBeFocused();
 }
 

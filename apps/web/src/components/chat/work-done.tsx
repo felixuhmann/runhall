@@ -1,13 +1,15 @@
 import { endpoints } from "@company/shared";
-import type { Change, Lookup, ProjectRef } from "@company/shared";
+import type { Change, Lookup, ProjectRef, SalesRef, TrashItem } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArchiveRestore,
   Blocks,
   Box,
   CircleDot,
   ChevronRight,
   FilePen,
   FileText,
+  Handshake,
   History,
   Laptop,
   ListCollapse,
@@ -21,7 +23,9 @@ import {
   Search,
   Square,
   SquareTerminal,
+  Tag,
   TextSearch,
+  Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -50,6 +54,7 @@ import {
   withoutOldLooks,
 } from "@/lib/conversations";
 import type { Work } from "@/lib/conversations";
+import { customerPath, manyCustomers } from "@/lib/customers";
 import { issuePath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
@@ -265,6 +270,8 @@ const icons = {
   issue: CircleDot,
   projects: Search,
   project: Box,
+  customers: Search,
+  customer: Handshake,
   skill: Blocks,
   skills: Blocks,
 };
@@ -275,8 +282,11 @@ const counted = (count: number | null, one: string, many: string, hasMore = fals
 
 function labelOf(lookup: Lookup): string {
   switch (lookup.kind) {
-    case "search":
-      return `Searched for “${lookup.query}”${counted(lookup.found, "page", "pages")}`;
+    case "search": {
+      const { query, found, inSales } = lookup;
+      const pages = found === 0 && inSales > 0 ? "" : counted(found, "page", "pages");
+      return `Searched for “${query}”${pages}${inSales > 0 ? ` · ${inSales} in Sales` : ""}`;
+    }
     case "read":
       return lookup.page
         ? `Read ${lookup.page.title}`
@@ -312,7 +322,7 @@ function labelOf(lookup: Lookup): string {
         lookup.query === null
           ? `Looked through ${lookup.of}s`
           : `Searched ${lookup.of}s for “${lookup.query}”`;
-      return `${what}${counted(lookup.found, lookup.of, `${lookup.of}s`)}`;
+      return `${withFilter(what, lookup.filter)}${counted(lookup.found, lookup.of, `${lookup.of}s`)}`;
     }
     case "project":
       return lookup.project
@@ -320,6 +330,18 @@ function labelOf(lookup: Lookup): string {
         : lookup.isDone
           ? `Tried ${aKind[lookup.of]} that is not there`
           : `Opening ${aKind[lookup.of]}`;
+    case "customers": {
+      const many = manyCustomers[lookup.of];
+      const what =
+        lookup.query === null ? `Looked through ${many}` : `Searched ${many} for “${lookup.query}”`;
+      return `${withFilter(what, lookup.filter)}${counted(lookup.found, lookup.of, many)}`;
+    }
+    case "customer":
+      return lookup.customer
+        ? `Read ${lookup.customer.name}`
+        : lookup.isDone
+          ? `Tried a ${lookup.of} that is not there`
+          : `Opening a ${lookup.of}`;
     case "skill": {
       const { name, file, skill, isDone } = lookup;
       if (!skill) {
@@ -363,6 +385,9 @@ function LookupLine({
       {lookup.kind === "project" && lookup.project ? (
         <ProjectLink kind={lookup.of} {...lookup.project} />
       ) : null}
+      {lookup.kind === "customer" && lookup.customer ? (
+        <CustomerLink kind={lookup.of} {...lookup.customer} />
+      ) : null}
       {lookup.kind === "thread" && lookup.thread ? <ThreadLink {...lookup.thread} /> : null}
       {lookup.kind === "skill" && lookup.skill && !("server" in lookup.skill) ? (
         <OpenLink to={skillPath(workspace.id, lookup.skill.id)}>Open {lookup.skill.name}</OpenLink>
@@ -392,6 +417,26 @@ function ProjectLink(project: ProjectRef) {
   const { workspace } = useShell();
   const { name } = project;
   return <OpenLink to={projectPath(workspace.id, project)}>Open {name}</OpenLink>;
+}
+
+function CustomerLink(customer: SalesRef) {
+  const { workspace } = useShell();
+  const { name } = customer;
+  return <OpenLink to={customerPath(workspace.id, customer)}>Open {name}</OpenLink>;
+}
+
+function ItemLink({ item }: { item: TrashItem }) {
+  switch (item.kind) {
+    case "issue":
+      return <IssueLink {...item} />;
+    case "project":
+    case "objective":
+      return <ProjectLink {...item} />;
+    case "company":
+    case "contact":
+    case "deal":
+      return <CustomerLink {...item} />;
+  }
 }
 
 const PlainLine = ({ icon: Icon, label }: { icon: LucideIcon; label: string }) => (
@@ -465,6 +510,36 @@ function ChangeLine({
     return (
       <Opens icon={Box} label={change.text}>
         {change.project ? <ProjectLink {...change.project} /> : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "customer") {
+    return (
+      <Opens icon={Handshake} label={change.text}>
+        {change.customer ? <CustomerLink {...change.customer} /> : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "salesSettings") {
+    return (
+      <Opens icon={Handshake} label={change.text}>
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "trash") {
+    return (
+      <Opens icon={change.did === "trashed" ? Trash2 : ArchiveRestore} label={change.text}>
+        {change.item ? <ItemLink item={change.item} /> : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "label") {
+    return (
+      <Opens icon={Tag} label={change.text}>
         <StepResult position={position} place={0} />
       </Opens>
     );

@@ -26,7 +26,8 @@ const meaning = (text: string) =>
     ),
   ) as unknown;
 
-const PAGE = "page:0b7c8f3e-3f0b-4a0e-9b1c-2f0d8a1b2c3d";
+const ID = "0b7c8f3e-3f0b-4a0e-9b1c-2f0d8a1b2c3d";
+const PAGE = `page:${ID}`;
 
 /** The editor has a block or a mark for everything in these. */
 const modelled = {
@@ -37,6 +38,7 @@ const modelled = {
   "a link that follows its page": `Read <${PAGE}> and **<${PAGE}>**.\n\n- <${PAGE}>`,
   "a link that follows its issue":
     "Read <issue:12> and **<issue:7>**.\n\n- <issue:12>\n- [FOR-12 Checkout](issue:12)",
+  "a link that follows its company, contact or deal": `Ask <company:${ID}> and **<contact:${ID}>**.\n\n- <deal:${ID}>\n- [Portal](deal:${ID})`,
   "unsafe links": "[a](javascript:alert) [b](/api/me)",
   bullets: "- a\n  - b\n    - c\n- d",
   numbers: "1. one\n2. two\n   1. deep\n3. three",

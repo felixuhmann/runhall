@@ -233,13 +233,12 @@ describe.concurrent("tools for issues", () => {
     const { issues: all } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
     const lists = asked.map(([, filter, order = "newest"]) => {
       const filters = [{ ...noFilter, ...filter }];
-      const looker = { me: mira.id, today };
+      const looker = { me: mira.id, today, projects: new Map(), deals: new Map() };
       const shown = arrange(
         all,
         { filters, order, group: "status", layout: "list" },
         looker,
         new Map(),
-        [],
       );
       return flat(shown).map(({ number }) => number);
     });
@@ -309,13 +308,13 @@ describe.concurrent("tools for issues", () => {
     const { workspaceId, start } = await team();
     const without = await start(true, [create({ title: "Offer", labels: ["Bug"] })]);
     await expect(only(without)).resolves.toBe(
-      "There is no label called “Bug”. There are no labels. Only a person can create one. Nothing was saved.",
+      "There is no label called “Bug”. There are no labels. create_label makes a new one. Nothing was saved.",
     );
     for (const name of ["Bug", "Late", "Paid"]) {
       await addLabel(workspaceId, name);
     }
     const unknown =
-      "There is no label called “Bugs”. The labels are Bug, Late, and Paid. Only a person can create one.";
+      "There is no label called “Bugs”. The labels are Bug, Late, and Paid. create_label makes a new one.";
     const target = await start(
       true,
       [create({ title: "Offer", labels: [" bug", "BUG", "late"] })],
@@ -858,6 +857,8 @@ describe.concurrent("tools for issues", () => {
         { name: "Due", value: "No day" },
         { name: "Labels", value: "Bug" },
         { name: "Project", value: "No project" },
+        { name: "Deal", value: "No deal" },
+        { name: "Customer", value: "No customer" },
       ],
     });
     await allow(mira, offered, second);

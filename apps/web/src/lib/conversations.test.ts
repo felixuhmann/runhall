@@ -30,7 +30,7 @@ const question = {
   by: mira,
   skills: [],
 };
-const search = { kind: "search" as const, query: "launch", found: 1 };
+const search = { kind: "search" as const, query: "launch", found: 1, inSales: 0 };
 type Draft = NonNullable<Conversation["run"]["draft"]>;
 const step = (position: number, reply: Partial<Pick<Draft, "text" | "lookups">>) => ({
   position,
@@ -622,7 +622,7 @@ describe("the messages of a conversation", () => {
       },
     });
     const opened = [
-      { kind: "projects" as const, of: "project" as const, query: null, found: 1 },
+      { kind: "projects" as const, of: "project" as const, query: null, filter: [], found: 1 },
       { kind: "project" as const, of: "project" as const, project, isDone: true },
     ];
     expect(
@@ -912,4 +912,55 @@ it("names whom an agent worked for", () => {
   const names = { [mira]: "Mira", [jay]: "Helper" };
   expect(writerIn(names, { by: mira, for: null })).toBe("Mira");
   expect(writerIn(names, { by: jay, for: mira })).toBe("Helper, working for Mira");
+});
+
+const savedCustomer = (did: "created" | "changed", kind: "company" | "contact", id: string) => ({
+  kind: "customer" as const,
+  did,
+  text: "Saved.",
+  customer: { kind, id, name: "Northstar" },
+});
+
+describe("what agents do with customers", () => {
+  const northstar = { id: first.id, name: "Northstar" };
+  const ren = { id: second.id, name: "Ren Ito" };
+  const looked = { kind: "customers" as const, query: null, filter: ["Prospect"], found: null };
+  const read = { kind: "customer" as const, isDone: true };
+
+  it("sums it up, with each company and contact once", () => {
+    const item = { kind: "company" as const, ...northstar };
+    const work = [
+      step(2, {
+        lookups: [
+          { ...looked, of: "company" },
+          { ...read, of: "company", customer: northstar },
+          { ...read, of: "contact", customer: ren },
+          { ...read, of: "contact", customer: { ...ren, id: first.id } },
+        ],
+      }),
+      ...[
+        savedCustomer("created", "contact", ren.id),
+        savedCustomer("changed", "company", northstar.id),
+        savedCustomer("changed", "company", northstar.id),
+        { ...savedCustomer("changed", "contact", ren.id), customer: null },
+        { kind: "label" as const, text: "Created it.", isDone: true },
+        { kind: "trash" as const, did: "trashed" as const, text: "Moved it.", item },
+        { kind: "trash" as const, did: "restored" as const, text: "No.", item: null },
+      ].map((it) => done(3, it)),
+    ];
+    expect(summaryOf(work)).toBe(
+      "Searched once, read 1 company, read 2 contacts, created 1 contact, changed 1 company, created 1 label, and moved 1 item to Trash",
+    );
+  });
+
+  it.each([
+    [{ ...looked, of: "company" as const }, "Looking through companies · Prospect"],
+    [
+      { ...looked, of: "contact" as const, query: "ren", filter: [] },
+      "Searching contacts for “ren”",
+    ],
+    [{ ...read, of: "company" as const, customer: null, isDone: false }, "Opening a company"],
+  ])("says what happens now", (lookup, says) => {
+    expect(at({ command: null, text: "", lookups: [lookup] })).toBe(says);
+  });
 });

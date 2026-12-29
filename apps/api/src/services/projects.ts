@@ -20,8 +20,8 @@ import type { ProjectEvent, ProjectRow, ProjectValues } from "../domain/project.
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { chosenCustomer } from "./customers.ts";
 import { enter } from "./gate.ts";
-import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -53,7 +53,7 @@ const valuesOf = ({ id, name, summary, lead, status, startOn, targetOn, latest }
 });
 function toProjectSummary(row: ProjectRow): ProjectSummary {
   const { milestoneDetails: _, ...counts } = countProject(row);
-  return { kind: "project", ...valuesOf(row), ...counts };
+  return { kind: "project", ...valuesOf(row), company: row.company, ...counts };
 }
 const toObjectiveSummary = (row: ProjectRow): ObjectiveSummary => ({
   kind: "objective",
@@ -67,6 +67,7 @@ const describeAs: {
   project: async ({ projects }, row) => ({
     kind: "project",
     ...valuesOf(row),
+    company: row.company,
     ...countProject(row),
     ...(await projects.links(row.id)),
     latest: (await projects.updates(row.id, 1))[0] ?? null,
@@ -191,6 +192,7 @@ export async function createWithHome<Kind extends ProjectKind>(
     throw new Problem("already_created");
   }
   await checkLead(records, input.leadId);
+  await chosenCustomer(records, input.companyId);
   const pageId = randomUUID();
   await records.pages.create(by, { id: pageId, parentId: null, title: input.name, body: "" });
   await projects.addHome(input.id, pageId);
@@ -323,6 +325,19 @@ export async function planProjectChange(
   if (input.property === "project") {
     return withPart((await isAsAsked(records, row, input)) ? null : input);
   }
+  if (input.property === "customer") {
+    const { from, to } = input;
+    const old = row.company;
+    const now = old?.id ?? null;
+    if (now === to) {
+      return null;
+    }
+    if (now !== from) {
+      throw new Problem("changed_elsewhere");
+    }
+    const detail = { from: old, to: await chosenCustomer(records, to) };
+    return { row, values: { companyId: to }, events: [{ kind: "customer", detail }], part: null };
+  }
   const { property: kind, from, to } = input;
   const column = COLUMNS[kind];
   const now = row[column];
@@ -428,9 +443,9 @@ export function postUpdate(
  * Doing either twice changes nothing the second time. Its issues and pages stay, and so do its
  * updates and what it serves.
  */
-async function setTrashed(
-  { records }: Entry,
-  actor: Actor,
+export async function setProjectTrashed(
+  records: WorkspaceRecords,
+  by: Signer,
   { kind, id }: Named,
   isTrashed: boolean,
 ) {
@@ -441,7 +456,7 @@ async function setTrashed(
   }
   if ((row.trashedAt !== null) !== isTrashed) {
     await projects.setTrashedAt(id, isTrashed ? new Date() : null);
-    await projects.record(byPerson(actor), id, {
+    await projects.record(by, id, {
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });
@@ -454,8 +469,8 @@ export function trashProject(
   actor: Actor,
   { workspaceId, ...target }: Target,
 ): Promise<null> {
-  return enter(database, alone(actor, workspaceId), async (entry) => {
-    await setTrashed(entry, actor, target, true);
+  return enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await setProjectTrashed(records, byPerson(actor), target, true);
     return null;
   });
 }
@@ -465,8 +480,8 @@ export function restoreProject<Kind extends ProjectKind>(
   actor: Actor,
   { workspaceId, ...target }: Target<Kind>,
 ): Promise<Described[Kind]> {
-  return enter(database, alone(actor, workspaceId), async (entry) => {
-    await setTrashed(entry, actor, target, false);
-    return describeNow(entry.records, target);
+  return enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await setProjectTrashed(records, byPerson(actor), target, false);
+    return describeNow(records, target);
   });
 }

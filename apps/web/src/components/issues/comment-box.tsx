@@ -1,15 +1,16 @@
 import { createCommentInput } from "@company/shared";
-import type { Issue } from "@company/shared";
+import { useMutation } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { PendingButton } from "@/components/buttons";
 import { useTypedMenu } from "@/components/chat/typed-menu";
 import { ErrorText } from "@/components/feedback";
 import { AgentFace, PersonAvatar } from "@/components/names";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
+import type { CommentPlace } from "@/hooks/use-comment-place";
 import { useMentionables } from "@/hooks/use-mentionables";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
@@ -25,12 +26,11 @@ import {
 import type { CommentDraft, CommentDrafts } from "@/lib/comments";
 import { NO_MODEL } from "@/lib/issues";
 import { explain } from "@/lib/messages";
-import { useIssueSave } from "@/lib/queries";
 
-function explainComment(error: unknown) {
+function explainComment(error: unknown, { what }: CommentPlace) {
   switch (codeOf(error)) {
     case "not_found":
-      return "The issue is in Trash or the comment was deleted, so this was not saved. You can still copy your words.";
+      return `The ${what} is in Trash or the comment was deleted, so this was not saved. You can still copy your words.`;
     case "invalid":
       return "Someone you mention is no longer here, or is an agent you can’t use, so this was not saved. Take out the name and try again.";
     case "model_removed":
@@ -48,7 +48,7 @@ export type SaveText = (() => Promise<boolean>) | undefined;
  * Its words stay here until they are saved.
  */
 export function CommentBox({
-  number,
+  place,
   drafts,
   name,
   start,
@@ -60,9 +60,11 @@ export function CommentBox({
   onSent,
   onCancel,
   isFocused = false,
+  placeholder,
+  check,
+  children,
 }: {
-  /** Of the issue. */
-  number: number;
+  place: CommentPlace;
   drafts: CommentDrafts;
   /** Of this box among the `drafts`. */
   name: string;
@@ -71,7 +73,7 @@ export function CommentBox({
   label: string;
   icon: LucideIcon;
   action: string;
-  send: (id: string, body: string) => Promise<Issue>;
+  send: (id: string, body: string) => Promise<void>;
   /**
    * Comes before a comment that names an agent, because the agent reads the issue at once. Left out
    * for a change to a comment, which no agent hears about and which offers none.
@@ -81,8 +83,12 @@ export function CommentBox({
   onCancel?: () => void;
   /** Whether it takes the focus when it appears. */
   isFocused?: boolean;
+  placeholder?: string;
+  /** Why it cannot be sent yet, for what stands around the words. */
+  check?: () => string | null;
+  /** What else goes with the words, above them. */
+  children?: ReactNode;
 }) {
-  const { workspace } = useShell();
   const [first] = useState(() => start ?? newDraft());
   const [draft, setDraft] = useState(() => drafts.get(name) ?? first);
   const [problem, setProblem] = useState<string | null>(null);
@@ -92,11 +98,12 @@ export function CommentBox({
     setProblem(null);
     drafts.set(name, next.text.trim() && next.text !== first.text ? next : null);
   };
-  const isChange = start !== undefined;
-  const { inputProps, menu } = useMentionMenu(draft, write, input, !isChange);
-  const save = useIssueSave(workspace.id, number, ({ id, body }: { id: string; body: string }) =>
-    send(id, body),
-  );
+  const hasAgents = start === undefined;
+  const { inputProps, menu } = useMentionMenu(draft, write, input, hasAgents);
+  const save = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: string }) => send(id, body),
+    scope: { id: place.scope },
+  });
   useEffect(() => {
     if (isFocused) {
       input.current?.focus();
@@ -123,12 +130,13 @@ export function CommentBox({
       return;
     }
     const body = createCommentInput.shape.body.safeParse(withLinks(toStored(draft), location));
-    if (!body.success) {
-      setProblem(body.error.issues[0]?.message ?? null);
+    const wrong = body.success ? (check?.() ?? null) : (body.error.issues[0]?.message ?? null);
+    if (!body.success || wrong) {
+      setProblem(wrong);
       return;
     }
     setProblem(null);
-    if (!isChange && saveText && draft.mentions.some(({ kind }) => kind === "agent")) {
+    if (hasAgents && saveText && draft.mentions.some(({ kind }) => kind === "agent")) {
       setIsSavingText(true);
       const isSaved = await saveText();
       setIsSavingText(false);
@@ -149,9 +157,10 @@ export function CommentBox({
       },
     );
   };
-  const refused = problem ?? (save.error ? explainComment(save.error) : null);
+  const refused = problem ?? (save.error ? explainComment(save.error, place) : null);
   return (
     <form
+      noValidate
       className="relative grid gap-2 text-foreground"
       onSubmit={(event) => {
         event.preventDefault();
@@ -159,15 +168,15 @@ export function CommentBox({
       }}
     >
       {menu}
+      {children}
       <InputGroup>
         <InputGroupTextarea
           {...inputProps}
           ref={input}
           aria-label={label}
           placeholder={
-            isChange
-              ? "Write a comment, or @ to mention a teammate"
-              : "Write a comment, or @ to ask a teammate or an agent"
+            placeholder ??
+            `Write a comment, or @ to ${hasAgents ? "ask a teammate or an agent" : "mention a teammate"}`
           }
           value={draft.text}
           readOnly={isPending}

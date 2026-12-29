@@ -293,6 +293,7 @@ describe.concurrent("words of an agent", () => {
       waiting: [],
       news: [],
       issues: [],
+      sales: [],
     });
   });
 });

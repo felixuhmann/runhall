@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { changeBy, lookupOf, resultOf } from "./lookup.ts";
 
@@ -12,6 +13,8 @@ const described = {
   labels: [],
   project: null,
   milestone: null,
+  deal: null,
+  customer: null,
 };
 
 const signed = { by: "Ana", at: "2027-01-05T09:00:00.000Z" };
@@ -76,6 +79,12 @@ describe("a call about issues", () => {
     expect(inApp({ total: 1, issues: [{ ...described, project: "App" }] })).toMatchObject({
       filter: ["App", "No project"],
     });
+    const ofNorthstar = (output?: unknown) =>
+      lookupOf({ toolName: "find_issues", input: { customer: [app, "none"] } }, output);
+    expect(ofNorthstar()).toMatchObject({ filter: ["A customer", "No customer"] });
+    expect(
+      ofNorthstar({ total: 1, issues: [{ ...described, customer: "Northstar" }] }),
+    ).toMatchObject({ filter: ["Northstar", "No customer"] });
     expect(open()).toEqual({ kind: "issue", issue: null, isDone: false });
     expect(open(opened)).toEqual({
       kind: "issue",
@@ -134,4 +143,23 @@ it("says of copied history who wrote it, and that it was", () => {
   expect(resultOf({ ...place, thread: { id: "1", title: "Plan", agentId: "2" }, messages })).toBe(
     `**Jay**\n\nThanks\n\n**Agent "Desk"**\n\n_${history}_\n\nChange it`,
   );
+});
+
+const searchFor = (output?: object) =>
+  lookupOf({ toolName: "search_pages", input: { query: "fee" } }, output);
+
+it("shows and counts what a search found, in Sales too", () => {
+  const [deal, company] = [randomUUID(), randomUUID()];
+  const pages = [{ id: "1", title: "Prices", snippet: "€100" }];
+  const sales = [
+    { kind: "deal", id: deal, name: "Portal", company: "Northstar", snippet: "The fee\nis high." },
+    { kind: "company", id: company, name: "Northstar", company: null, snippet: "" },
+  ];
+  const both = { pages, sales };
+  expect(resultOf(both)).toBe(
+    `- [Prices](page:1) €100\n- [Portal · Northstar](deal:${deal}) The fee is high.\n- [Northstar](company:${company}) `,
+  );
+  expect(resultOf({ pages: [], sales: [] })).toBe("It found nothing.");
+  expect(searchFor()).toEqual({ kind: "search", query: "fee", found: null, inSales: 0 });
+  expect(searchFor(both)).toEqual({ kind: "search", query: "fee", found: 1, inSales: 2 });
 });

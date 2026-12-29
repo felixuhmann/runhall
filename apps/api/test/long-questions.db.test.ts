@@ -337,10 +337,10 @@ describe.concurrent("what a run used", () => {
 // The rest makes many steps without waiting. One at a time, because together they only slow each other.
 describe("a long run", () => {
   it.each([
-    ["the window is known", 1500],
+    ["the window is known", 1700],
     ["only the endpoint knows the window", null],
   ])("takes 29 steps in a small window and keeps every one when %s", async (_, contextWindow) => {
-    const workspaceId = await team("notes-28-within-1500", contextWindow);
+    const workspaceId = await team("notes-28-within-1700", contextWindow);
     const numbers = Array.from({ length: 28 }, (_step, index) => index + 1);
     await addPage(owner, workspaceId, { title: "All the notes", body: numbers.join(" ") });
     const question = "List them. Always answer in French. " + workspaceId;
@@ -355,7 +355,7 @@ describe("a long run", () => {
     const steps = log.filter(({ kind }) => kind === "step");
     expect(steps).toHaveLength(29);
     expect(events.flatMap((event) => (event.kind === "step" ? event.lookups : []))).toEqual(
-      numbers.map((note) => ({ kind: "search", query: `note ${note}`, found: 1 })),
+      numbers.map((note) => ({ kind: "search", query: `note ${note}`, found: 1, inSales: 0 })),
     );
     const withResult = steps.filter(({ content }) =>
       JSON.stringify(content).includes("All the notes"),
@@ -487,15 +487,15 @@ describe("a long run", () => {
 
 describe("a follow-up", () => {
   it("still gets every question, and the summary in place of older steps", async () => {
-    const workspaceId = await team("notes-20-within-1500", 1500);
+    const workspaceId = await team("notes-20-within-1700", 1700);
     const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
     const target = await askNew(member, workspaceId, first);
     const { run } = await untilRun(member, target, "complete");
     const before = sentTo(first).length;
 
     // More steps than one question may take, but not more for each of the two.
-    const model = await replaceModel(owner, member, target, "notes-40-within-1500", {
-      contextWindow: 1500,
+    const model = await replaceModel(owner, member, target, "notes-40-within-1700", {
+      contextWindow: 1700,
     });
     await say(member, target, second, undefined, model);
     const complete = await untilRun(member, target, "complete");

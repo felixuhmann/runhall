@@ -83,7 +83,23 @@ import {
   saveIssueText,
   trashIssue,
 } from "../services/issues.ts";
-import { createLabel, deleteLabel, renameLabel } from "../services/labels.ts";
+import {
+  changeCompany,
+  changeContact,
+  createCompany,
+  createContact,
+  deleteContact,
+  listCompanies,
+  listContacts,
+  listTrashedCustomers,
+  readCompany,
+  readContact,
+  restoreCompany,
+  restoreContact,
+  trashCustomer,
+} from "../services/customers.ts";
+import { changeDeal, createDeal, listDeals, readDeal, restoreDeal } from "../services/deals.ts";
+import { createLabel, deleteLabel, listLabels, renameLabel } from "../services/labels.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
   addModel,
@@ -152,6 +168,15 @@ import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { previewShare, shareThread } from "../services/sharing.ts";
+import {
+  changeActivity,
+  deleteActivity,
+  followSales,
+  readSalesNews,
+} from "../services/sales-activity.ts";
+import { logActivity } from "../services/sales-work.ts";
+import { listFields } from "../services/sales-fields.ts";
+import { changeSalesSettings } from "../services/sales-settings.ts";
 import { search } from "../services/search.ts";
 import { readOwnUsage, readSpending } from "../services/spending.ts";
 import { listTools, setTool, skillServers } from "../services/tool-rules.ts";
@@ -293,6 +318,12 @@ const aProject = ({ workspaceId, projectId }: { workspaceId: string; projectId: 
   ({ workspaceId, kind: "project", id: projectId }) as const;
 const anObjective = ({ workspaceId, objectiveId }: { workspaceId: string; objectiveId: string }) =>
   ({ workspaceId, kind: "objective", id: objectiveId }) as const;
+const aCompany = ({ workspaceId, companyId }: { workspaceId: string; companyId: string }) =>
+  ({ workspaceId, kind: "company", id: companyId }) as const;
+const aContact = ({ workspaceId, contactId }: { workspaceId: string; contactId: string }) =>
+  ({ workspaceId, kind: "contact", id: contactId }) as const;
+const aDeal = ({ workspaceId, dealId }: { workspaceId: string; dealId: string }) =>
+  ({ workspaceId, kind: "deal", id: dealId }) as const;
 
 export function registerRoutes(
   app: Hono<AppEnv>,
@@ -493,6 +524,7 @@ export function registerRoutes(
   signedIn(endpoints.restoreIssue, (actor, { params }) =>
     restoreIssue(runtime, actor, issueIn(params)),
   );
+  signedIn(endpoints.labels, (actor, { params }) => listLabels(runtime, actor, params.workspaceId));
   signedIn(endpoints.createLabel, (actor, { input, params }) =>
     createLabel(runtime, actor, params.workspaceId, input),
   );
@@ -540,7 +572,7 @@ export function registerRoutes(
     createProject(runtime, actor, { ...params, kind: "project" }, input),
   );
   signedIn(endpoints.createObjective, (actor, { input, params }) =>
-    createProject(runtime, actor, { ...params, kind: "objective" }, input),
+    createProject(runtime, actor, { ...params, kind: "objective" }, { ...input, companyId: null }),
   );
   signedIn(endpoints.project, (actor, { params }) => readProject(runtime, actor, aProject(params)));
   signedIn(endpoints.objective, (actor, { params }) =>
@@ -575,6 +607,78 @@ export function registerRoutes(
   );
   signedIn(endpoints.postObjectiveUpdate, (actor, { input, params }) =>
     postUpdate(runtime, actor, anObjective(params), input),
+  );
+
+  signedIn(endpoints.companies, (actor, { params }) =>
+    listCompanies(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.createCompany, (actor, { input, params }) =>
+    createCompany(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.company, (actor, { params }) => readCompany(runtime, actor, aCompany(params)));
+  signedIn(endpoints.changeCompany, (actor, { input, params }) =>
+    changeCompany(runtime, actor, aCompany(params), input),
+  );
+  signedIn(endpoints.trashCompany, (actor, { params }) =>
+    trashCustomer(runtime, actor, aCompany(params)),
+  );
+  signedIn(endpoints.restoreCompany, (actor, { params }) =>
+    restoreCompany(runtime, actor, aCompany(params)),
+  );
+  signedIn(endpoints.contacts, (actor, { params }) =>
+    listContacts(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.createContact, (actor, { input, params }) =>
+    createContact(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.contact, (actor, { params }) => readContact(runtime, actor, aContact(params)));
+  signedIn(endpoints.changeContact, (actor, { input, params }) =>
+    changeContact(runtime, actor, aContact(params), input),
+  );
+  signedIn(endpoints.trashContact, (actor, { params }) =>
+    trashCustomer(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.restoreContact, (actor, { params }) =>
+    restoreContact(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.deleteContact, (actor, { params }) =>
+    deleteContact(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.deals, (actor, { params }) => listDeals(runtime, actor, params.workspaceId));
+  signedIn(endpoints.createDeal, (actor, { input, params }) =>
+    createDeal(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.deal, (actor, { params }) => readDeal(runtime, actor, aDeal(params)));
+  signedIn(endpoints.changeDeal, (actor, { input, params }) =>
+    changeDeal(runtime, actor, aDeal(params), input),
+  );
+  signedIn(endpoints.trashDeal, (actor, { params }) =>
+    trashCustomer(runtime, actor, aDeal(params)),
+  );
+  signedIn(endpoints.restoreDeal, (actor, { params }) =>
+    restoreDeal(runtime, actor, aDeal(params)),
+  );
+  signedIn(endpoints.salesFields, (actor, { params }) =>
+    listFields(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.changeSalesSettings, (actor, { input, params }) =>
+    changeSalesSettings(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.logActivity, (actor, { input, params }) =>
+    logActivity(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.changeActivity, (actor, { input, params }) =>
+    changeActivity(runtime, actor, params, input),
+  );
+  signedIn(endpoints.deleteActivity, (actor, { params }) => deleteActivity(runtime, actor, params));
+  signedIn(endpoints.followSales, (actor, { input, params }) =>
+    followSales(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.readSalesNews, (actor, { input, params }) =>
+    readSalesNews(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.trashedCustomers, (actor, { params }) =>
+    listTrashedCustomers(runtime, actor, params.workspaceId),
   );
 
   signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));

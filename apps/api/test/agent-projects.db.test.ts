@@ -43,6 +43,7 @@ const add = (workspaceId: string, name: string, input: Partial<CreateProjectInpu
       status: "backlog",
       startOn: null,
       targetOn: null,
+      companyId: null,
       ...input,
     },
   );
@@ -122,10 +123,10 @@ describe.concurrent("tools for projects", () => {
     ]);
     const { events } = await read(owner, target);
     expect(events.flatMap((it) => (it.kind === "step" ? it.lookups : []))).toEqual([
-      { kind: "projects", of: "project", query: "billing", found: 1 },
-      { kind: "projects", of: "project", query: "purchases and money", found: 1 },
-      { kind: "projects", of: "project", query: null, found: 2 },
-      { kind: "projects", of: "project", query: "zebra", found: 0 },
+      { kind: "projects", of: "project", query: "billing", filter: [], found: 1 },
+      { kind: "projects", of: "project", query: "purchases and money", filter: [], found: 1 },
+      { kind: "projects", of: "project", query: null, filter: [], found: 2 },
+      { kind: "projects", of: "project", query: "zebra", filter: [], found: 0 },
     ]);
   });
 
@@ -138,8 +139,8 @@ describe.concurrent("tools for projects", () => {
     const target = await start(find('"billing"'), find());
     const { events } = await read(owner, target);
     expect(events.flatMap((it) => (it.kind === "step" ? it.lookups : []))).toEqual([
-      { kind: "projects", of: "project", query: '"billing"', found: 22 },
-      { kind: "projects", of: "project", query: null, found: 23 },
+      { kind: "projects", of: "project", query: '"billing"', filter: [], found: 22 },
+      { kind: "projects", of: "project", query: null, filter: [], found: 23 },
     ]);
     const [some] = await results(target);
     expect(some!.match(/\*\*Billing/gu)).toHaveLength(20);
@@ -352,6 +353,7 @@ describe.concurrent("tools for projects", () => {
         { name: "Summary", value: "No summary" },
         { name: "Status", value: "Backlog" },
         { name: "Lead", value: "Jay" },
+        { name: "Customer", value: "No customer" },
         { name: "Start", value: "No day" },
         { name: "Target", value: "No day" },
         { name: "Home page", value: "A new page that everyone can read" },

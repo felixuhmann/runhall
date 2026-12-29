@@ -135,6 +135,8 @@ describe.concurrent("the tools of Runhall", { timeout: 120_000 }, () => {
       leadId: null,
       startOn: null,
       targetOn: null,
+      dealId: null,
+      companyId: null,
     };
     const [id, projectId] = [randomUUID(), randomUUID()];
     await mira.ask(

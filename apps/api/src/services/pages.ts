@@ -53,6 +53,8 @@ const toPage = async (row: PageRow, entry: Entry, actor: Reader): Promise<Page> 
   access: row.selected ? { kind: "selected", ...row.selected } : { kind: "everyone" },
   canManageAccess: isManager(row, entry, actor),
   projects: await entry.records.projects.ofPage(row.id),
+  companies: await entry.records.companies.ofPage(row.id),
+  deals: await entry.records.deals.ofPage(row.id),
 });
 
 /** A page in Trash gives the same answer as one that is missing or hidden from this person. */
@@ -168,7 +170,9 @@ export function readPageWithRelations(
     const [parent] = named([page.parentId]);
     const related = named(linkedPageIds(page.body).filter((id) => id !== pageId));
     const projects = await records.projects.ofPage(pageId);
-    return { ...page, parent, related, projects };
+    const companies = await records.companies.ofPage(pageId);
+    const deals = await records.deals.ofPage(pageId);
+    return { ...page, parent, related, projects, companies, deals };
   });
 }
 

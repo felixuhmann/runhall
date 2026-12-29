@@ -1,4 +1,5 @@
 import {
+  customerName,
   day,
   isOpen,
   issuePriority,
@@ -74,6 +75,10 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
   /** The project and the milestone as they were then. */
   z.object({ kind: z.literal("project"), detail: change(placement) }),
+  /** The companies as they were called then. */
+  z.object({ kind: z.literal("customer"), detail: change(customerName.nullable()) }),
+  /** The deals as they were called then. */
+  z.object({ kind: z.literal("deal"), detail: change(customerName.nullable()) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
   z.object({
     kind: z.literal("relation"),
@@ -146,6 +151,10 @@ function ofEvent(
       return { kind, ...signed, ...detail };
     case "project":
       return { kind, ...signed, ...detail };
+    case "customer":
+      return { kind, ...signed, ...detail };
+    case "deal":
+      return { kind, ...signed, ...detail };
     case "relation":
       return { kind, ...signed, ...detail };
     default:
@@ -156,10 +165,12 @@ function ofEvent(
 /** Whom a comment names. Nobody once it is deleted. */
 export const namedIn = ({ body }: { body: string | null }) => mentionedIn(body ?? "");
 
-type CommentLine = IssueComment & { parentId: string | null };
+export type CommentLine = IssueComment & { parentId: string | null };
 
 /** Deleted ones are left out, except above replies that are still there. */
-function ofComments(comments: Array<CommentLine>): Array<IssueActivity> {
+export function ofComments(
+  comments: Array<CommentLine>,
+): Array<Extract<IssueActivity, { kind: "comment" }>> {
   const repliesTo = Map.groupBy(
     comments.filter(({ parentId, body }) => parentId !== null && body !== null),
     ({ parentId }) => parentId,

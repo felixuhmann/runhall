@@ -61,6 +61,7 @@ const project = (id: string, status: ProjectStatus, health: WorkHealth | null) =
   status,
   startOn: null,
   targetOn: null,
+  company: null,
   latest: health && { health, by: { name: "Ana", face: null }, at: "2027-01-05T09:00:00.000Z" },
   issueCount: 0,
   progress: { done: 0, of: 0 },
@@ -116,6 +117,23 @@ describe("what happened to a project", () => {
       { ...by("Ana"), kind: "target", from: "2020-03-19", to: null },
       "Ana removed the target day of 19 Mar 2020",
     ],
+    [
+      { ...by("Ana"), kind: "customer", from: null, to: { id: "n", name: "Northstar" } },
+      "Ana set the customer to Northstar",
+    ],
+    [
+      {
+        ...by("Ana"),
+        kind: "customer",
+        from: { id: "n", name: "Northstar" },
+        to: { id: "h", name: "Halden Studio" },
+      },
+      "Ana changed the customer from Northstar to Halden Studio",
+    ],
+    [
+      { ...by("Ana"), kind: "customer", from: { id: "n", name: "Northstar" }, to: null },
+      "Ana removed the customer Northstar",
+    ],
     [{ ...by("Ana"), kind: "trashed" }, "Ana moved it to Trash"],
     [{ ...by("Ana"), kind: "restored" }, "Ana restored it from Trash"],
   ])("%# reads as a sentence", (line, text) => {
@@ -161,6 +179,12 @@ describe("a change of a project that was refused", () => {
     expect(
       why("changed_elsewhere", { property: "milestone", id: "beta", from: null, to: null }),
     ).toBe("This changed elsewhere. Your change was not saved.");
+  });
+
+  it("says that the company is gone that somebody chose as customer", () => {
+    expect(why("invalid", { property: "customer", from: null, to: "northstar" })).toBe(
+      "This company is no longer there. Your change was not saved.",
+    );
   });
 
   it("says that a project is gone that an objective should get", () => {

@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { filterCalled, labelsCalled, namingIn, peopleCalled } from "./names.ts";
+import { ended, filterCalled, labelsCalled, namingIn, peopleCalled } from "./names.ts";
 
 it("finds people by their name or their first name, and nobody by an empty one", () => {
   const people = ["Sam", "Sam Fox", "Jay Park", "Jay Fox", "Ana  Rivera"].map((name) => ({ name }));
@@ -39,7 +39,7 @@ it("finds labels by their name once, or says which there are", () => {
   expect(labelsCalled(labels, [" bug ", "BUG", "überfällig"])).toEqual(labels);
   expect(labelsCalled(labels, [])).toEqual([]);
   expect(labelsCalled(labels, ["Bug", ""])).toBe(
-    "There is no label called “”. The labels are Bug and Überfällig. Only a person can create one.",
+    "There is no label called “”. The labels are Bug and Überfällig. create_label makes a new one.",
   );
   const many = Array.from({ length: 60 }, (_, index) => ({ id: "", name: `L${index}` }));
   const why = labelsCalled(many, ["Bug"]);
@@ -48,14 +48,24 @@ it("finds labels by their name once, or says which there are", () => {
 });
 
 const projects = [
-  { id: "a1", name: "Mobile", status: "backlog" as const, leadId: null, milestones: [] },
+  {
+    id: "a1",
+    name: "Mobile",
+    status: "backlog" as const,
+    leadId: null,
+    companyId: null,
+    milestones: [],
+  },
 ];
+
+const companies = [{ id: "c1", name: "Northstar" }];
+const deals = new Map([["d1", { id: "d1", name: "Portal", companyId: "c1" }]]);
 
 it("reads the names in a filter, where one name can stand for several people", () => {
   const people = ["Jay Park", "Jay Fox", "Ana"].map((name) => ({ userId: name, name }));
   const agents = ["Cleo", "Cleo", "Scout"].map((name, index) => ({ id: `${name} ${index}`, name }));
   const read = (named: object, me: string | null = "Ana") =>
-    filterCalled(named, { people, agents, labels, projects, me });
+    filterCalled(named, { people, agents, labels, projects, deals, companies, me });
   const nothing = {
     status: [],
     priority: [],
@@ -63,6 +73,8 @@ it("reads the names in a filter, where one name can stand for several people", (
     agent: [],
     label: [],
     project: [],
+    deal: [],
+    customer: [],
     due: [],
   };
   expect(read({})).toEqual(nothing);
@@ -74,7 +86,7 @@ it("reads the names in a filter, where one name can stand for several people", (
   expect(
     filterCalled(
       { label: ["none"] },
-      { people, agents, labels: [{ id: "N", name: "None" }], projects, me: null },
+      { people, agents, labels: [{ id: "N", name: "None" }], projects, deals, companies, me: null },
     ),
   ).toEqual({ ...nothing, label: ["N"] });
   expect(read({ assignee: ["Kim"] })).toBe(
@@ -90,5 +102,23 @@ it("reads the names in a filter, where one name can stand for several people", (
   expect(read({ label: ["Kim"] })).toContain("There is no label called “Kim”.");
   expect(read({ project: ["A1", "None"] })).toEqual({ ...nothing, project: ["a1", "none"] });
   expect(read({ project: ["Mobile"] })).toContain("There is no project with the ID “Mobile”.");
+  expect(read({ deal: ["Any", "D1", "None"] })).toEqual({
+    ...nothing,
+    deal: ["any", "d1", "none"],
+  });
+  expect(read({ deal: ["Portal"] })).toContain("There is no deal with the ID “Portal”.");
+  expect(read({ customer: ["C1", "None"] })).toEqual({ ...nothing, customer: ["c1", "none"] });
+  expect(read({ customer: ["Northstar"] })).toContain(
+    "There is no company with the ID “Northstar”.",
+  );
   expect(read({ assignee: ["me"] }, null)).toContain("so “me” is nobody");
+});
+
+it("ends a sentence once", () => {
+  expect(["Send it", "Send it.", "Sent?", "Wait…"].map(ended)).toEqual([
+    "Send it.",
+    "Send it.",
+    "Sent?",
+    "Wait…",
+  ]);
 });

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   VIEW_FILTER,
   arrange,
+  dayIn,
+  dueGroup,
   flat,
+  followUpsIn,
   issueGroup,
   issueLayout,
   issueOrder,
@@ -15,7 +18,14 @@ import {
   todayIn,
 } from "./issue-filter.ts";
 import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
-import { issuePriority, issueStatus } from "./issue-contracts.ts";
+import {
+  byId,
+  clashOf,
+  customerOf,
+  givenCustomerOf,
+  issuePriority,
+  issueStatus,
+} from "./issue-contracts.ts";
 import type { IssueSummary } from "./issue-contracts.ts";
 import type { ProjectChoice } from "./project-contracts.ts";
 
@@ -32,20 +42,43 @@ const [mobile, web, old] = [
   "00000000-0000-4000-8000-0000000000a2",
   "00000000-0000-4000-8000-0000000000a3",
 ];
-const choice = (id: string, name: string, status: ProjectChoice["status"]): ProjectChoice => ({
+const [northstar, halden, unused] = [
+  "00000000-0000-4000-8000-0000000000e1",
+  "00000000-0000-4000-8000-0000000000e2",
+  "00000000-0000-4000-8000-0000000000e3",
+];
+const choice = (
+  id: string,
+  name: string,
+  status: ProjectChoice["status"],
+  companyId: string | null = null,
+): ProjectChoice => ({
   id,
   name,
   status,
   leadId: null,
+  companyId,
   milestones: [],
 });
 const projects = [
-  choice(mobile, "Mobile", "in_progress"),
-  choice(old, "Old", "completed"),
+  choice(mobile, "Mobile", "in_progress", northstar),
+  choice(old, "Old", "completed", unused),
   choice("00000000-0000-4000-8000-0000000000a4", "Shut", "canceled"),
   choice(web, "Web", "backlog"),
 ];
-const looker: Looker = { me: mira, today: "2027-01-06" };
+const [portal, website] = [
+  "00000000-0000-4000-8000-0000000000d1",
+  "00000000-0000-4000-8000-0000000000d2",
+];
+const looker: Looker = {
+  me: mira,
+  today: "2027-01-06",
+  projects: byId(projects),
+  deals: byId([
+    { id: portal, name: "Portal", companyId: northstar },
+    { id: website, name: "Website", companyId: halden },
+  ]),
+};
 const namesOf = (issues: Array<IssueSummary>) =>
   namesIn(
     issues,
@@ -60,8 +93,11 @@ const namesOf = (issues: Array<IssueSummary>) =>
     [
       { id: bug, name: "Bug" },
       { id: design, name: "Design" },
+      ...projects,
+      { id: northstar, name: "Northstar" },
+      { id: halden, name: "Halden Studio" },
+      { id: unused, name: "Zebra" },
     ],
-    projects,
   );
 const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary => ({
   id: `id-${number}`,
@@ -74,6 +110,8 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   dueOn: null,
   labelIds: [],
   assignment: null,
+  dealId: null,
+  companyId: null,
   parent: null,
   pointsTo: [],
   position: null,
@@ -87,7 +125,7 @@ const arrangement = (rest: Partial<IssueArrangement> = {}): IssueArrangement => 
   ...rest,
 });
 const shape = (issues: Array<IssueSummary>, rest: Partial<IssueArrangement> = {}) =>
-  arrange(issues, arrangement(rest), looker, namesOf(issues), projects).map(
+  arrange(issues, arrangement(rest), looker, namesOf(issues)).map(
     (group) => [group.key, group.issues.map(({ number }) => number)] as const,
   );
 const found = (issues: Array<IssueSummary>, filter: Partial<IssueFilter>, given = looker) =>
@@ -99,9 +137,18 @@ const days = (issues: Array<IssueSummary>, today: string, due: IssueFilter["due"
     matches(each, { ...noFilter, due }, { ...looker, today }) ? [each.dueOn] : [],
   );
 const order = (issues: Array<IssueSummary>, by: IssueArrangement["order"]) =>
-  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues), projects)).map(
+  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues))).map(
     ({ number }) => number,
   );
+
+const numbersByDeal = (all: Array<IssueSummary>) =>
+  [...followUpsIn(all)].map(([id, next]) => [id, next.map(({ number }) => number)]);
+const dueColumns = (filter: Partial<IssueFilter>) =>
+  shape([], { group: "due", layout: "board", filters: [{ ...noFilter, ...filter }] }).map(
+    ([key]) => key,
+  );
+const clashAt = (dealId: string | null, projectId: string) =>
+  clashOf({ dealId, ...within(projectId) }, looker);
 
 describe("a filter", () => {
   const issues = [
@@ -229,9 +276,7 @@ describe("groups", () => {
       ["none", [6]],
     ]);
     const called = (group: IssueArrangement["group"]) =>
-      arrange(issues, arrangement({ group }), looker, namesOf(issues), projects).map(
-        ({ name }) => name,
-      );
+      arrange(issues, arrangement({ group }), looker, namesOf(issues)).map(({ name }) => name);
     const given = [issue(3), issue(2, { agentId: scout }), issue(1, { agentId: cleo })];
     expect(shape(given, { group: "agent" })).toEqual([
       [cleo, [1]],
@@ -248,7 +293,7 @@ describe("groups", () => {
       ["none", [6, 4, 2]],
     ]);
     expect(
-      flat(arrange(issues, byLabel, looker, namesOf(issues), projects)).map(({ number }) => number),
+      flat(arrange(issues, byLabel, looker, namesOf(issues))).map(({ number }) => number),
     ).toEqual([5, 3, 6, 4, 2]);
   });
 });
@@ -276,6 +321,163 @@ describe("projects", () => {
   });
 });
 
+describe("deals", () => {
+  const issues = [
+    issue(5, { dealId: portal, dueOn: "2027-01-14" }),
+    issue(4, { dealId: portal, dueOn: "2027-01-07" }),
+    issue(3, { dealId: website }),
+    issue(2, { dealId: portal, dueOn: "2027-01-05", status: "done" }),
+    issue(1),
+  ];
+
+  it("filters by one of several, by any, or by none", () => {
+    expect(found(issues, { deal: ["any"] })).toEqual([5, 4, 3, 2]);
+    expect(found(issues, { deal: [website, "none"] })).toEqual([3, 1]);
+  });
+
+  it("knows the open follow-ups of each deal, the one that is due first at the beginning", () => {
+    expect(numbersByDeal(issues)).toEqual([
+      [portal, [4, 5]],
+      [website, [3]],
+    ]);
+    const another = issue(6, { dealId: portal, dueOn: "2027-01-06" });
+    expect(followUpsIn([another, ...issues]).get(portal)?.[0]).toBe(another);
+  });
+});
+
+describe("groups by due day", () => {
+  // A Wednesday.
+  const today = looker.today;
+  const issues = [
+    issue(9, { dueOn: "2027-01-05", status: "done" }),
+    issue(8, { dueOn: "2027-01-05" }),
+    issue(7, { dueOn: "2027-01-06" }),
+    issue(6, { dueOn: "2027-01-07" }),
+    issue(5, { dueOn: "2027-01-08" }),
+    issue(4, { dueOn: "2027-01-10" }),
+    issue(3, { dueOn: "2027-01-11" }),
+    issue(2),
+  ];
+
+  it("follow the days, with what is closed at the end", () => {
+    expect(shape(issues, { group: "due" })).toEqual([
+      ["overdue", [8]],
+      ["today", [7]],
+      ["tomorrow", [6]],
+      ["week", [5, 4]],
+      ["later", [3]],
+      ["none", [2]],
+      ["closed", [9]],
+    ]);
+    // On a Sunday tomorrow is in another week.
+    const sunday = { ...looker, today: "2027-01-10" };
+    expect(
+      arrange(issues.slice(5, 7), arrangement({ group: "due" }), sunday, new Map()).map(
+        ({ key }) => key,
+      ),
+    ).toEqual(["today", "tomorrow"]);
+  });
+
+  it("offers on a board only empty columns that stand for one day", () => {
+    expect(dueColumns({})).toEqual(["today", "tomorrow", "none"]);
+    expect(dueColumns({ due: ["week"] })).toEqual(["today", "tomorrow"]);
+    expect(dueColumns({ due: ["overdue"] })).toEqual([]);
+    expect(dueGroup.options.map((group) => dayIn(group, today))).toEqual([
+      undefined,
+      "2027-01-06",
+      "2027-01-07",
+      undefined,
+      undefined,
+      null,
+      undefined,
+    ]);
+  });
+});
+
+describe("the customer of an issue", () => {
+  const inProject = issue(5, within(mobile));
+  const inPlain = issue(4, within(web));
+  const own = issue(3, { companyId: halden });
+  const issues = [inProject, inPlain, own, issue(2), issue(1, { companyId: northstar })];
+
+  it("is that of its project, and without one there its own", () => {
+    const customers = issues.map((each) => customerOf(each, looker));
+    expect(customers).toEqual([northstar, null, halden, null, northstar]);
+    const both = [inProject, inPlain].map((each) => ({ ...each, companyId: halden }));
+    expect(both.map((each) => customerOf(each, looker))).toEqual([northstar, halden]);
+    // What is set on the issue says nothing about what it has from its project.
+    expect(both.map((each) => givenCustomerOf(each, looker)?.companyId)).toEqual([
+      northstar,
+      undefined,
+    ]);
+  });
+
+  it("is that of its deal, unless its project has one", () => {
+    const [free, inPlainProject, covered] = [
+      issue(3, { dealId: website, companyId: northstar }),
+      issue(2, { dealId: website, ...within(web) }),
+      issue(1, { dealId: website, ...within(mobile) }),
+    ];
+    const all = [free, inPlainProject, covered];
+    expect(all.map((each) => customerOf(each, looker))).toEqual([halden, halden, northstar]);
+    expect(all.map((each) => givenCustomerOf(each, looker))).toEqual([
+      { by: "deal", name: "Website", companyId: halden },
+      { by: "deal", name: "Website", companyId: halden },
+      { by: "project", name: "Mobile", companyId: northstar },
+    ]);
+    expect(found(all, { customer: [halden] })).toEqual([3, 2]);
+  });
+
+  it("clashes only when the project and the deal both have one", () => {
+    expect(clashAt(website, mobile)).toMatchObject({
+      project: { name: "Mobile", companyId: northstar },
+      deal: { name: "Website", companyId: halden },
+    });
+    expect([clashAt(portal, mobile), clashAt(website, web), clashAt(null, mobile)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("follows the project at once, and is its own again when that has none any more", () => {
+    const both = { ...inProject, companyId: halden };
+    const having = (companyId: string | null) =>
+      customerOf(both, {
+        ...looker,
+        projects: byId([choice(mobile, "Mobile", "in_progress", companyId)]),
+      });
+    expect([null, northstar, halden, null].map(having)).toEqual([
+      halden,
+      northstar,
+      halden,
+      halden,
+    ]);
+  });
+
+  it("filters by one of several, or by none", () => {
+    expect(found(issues, { customer: [northstar] })).toEqual([5, 1]);
+    expect(found(issues, { customer: [halden, "none"] })).toEqual([4, 3, 2]);
+    expect(found(issues, { customer: [northstar], project: ["none"] })).toEqual([1]);
+  });
+
+  it("groups by name, and a board also offers those of open projects", () => {
+    const list = [
+      [halden, [3]],
+      [northstar, [5, 1]],
+      ["none", [4, 2]],
+    ];
+    expect(shape(issues, { group: "customer" })).toEqual(list);
+    expect(shape(issues, { group: "customer", layout: "board" })).toEqual(list);
+    // The one of a project that is completed is not offered.
+    expect(shape([own], { group: "customer", layout: "board" })).toEqual([
+      [halden, [3]],
+      [northstar, []],
+      ["none", []],
+    ]);
+  });
+});
+
 const pick = <Value>(values: ReadonlyArray<Value>, at: number) => values[at % values.length]!;
 
 it("shows the same issues in every grouping, order and layout", () => {
@@ -287,6 +489,7 @@ it("shows the same issues in every grouping, order and layout", () => {
       agentId: pick([null, cleo, scout, null], index),
       labelIds: pick([[], [bug], [design], [bug, design]], index),
       assignment: pick([null, { projectId: web, milestoneId: null }], index),
+      companyId: pick([halden, null, northstar], index),
       dueOn: pick([null, "2027-01-05", "2027-01-09"], index),
       position: pick([null, "5", "4"], index),
     }),
@@ -302,13 +505,7 @@ it("shows the same issues in every grouping, order and layout", () => {
     for (const group of issueGroup.options) {
       for (const order of issueOrder.options) {
         for (const layout of issueLayout.options) {
-          const groups = arrange(
-            issues,
-            { filters, group, order, layout },
-            looker,
-            names,
-            projects,
-          );
+          const groups = arrange(issues, { filters, group, order, layout }, looker, names);
           const shown = flat(groups).map(({ id }) => id);
           expect(shown).toHaveLength(expected.length);
           expect(new Set(shown)).toEqual(new Set(expected));

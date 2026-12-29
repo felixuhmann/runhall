@@ -10,6 +10,7 @@ import {
   Check,
   CircleDot,
   Cpu,
+  Handshake,
   Inbox,
   Package,
   Plug,
@@ -34,6 +35,7 @@ import { AreaRail, railItemClass } from "@/components/shell/area-rail";
 import { InboxPanel } from "@/components/shell/inbox-panel";
 import { IssuesPanel } from "@/components/shell/issues-panel";
 import { ProjectsPanel } from "@/components/shell/projects-panel";
+import { SalesPanel } from "@/components/shell/sales-panel";
 import { PageTree } from "@/components/shell/page-tree";
 import { PanelEdge } from "@/components/shell/panel-edge";
 import {
@@ -75,6 +77,7 @@ const areas = [
   { id: "inbox", title: "Inbox", icon: Inbox, path: "inbox" },
   { id: "issues", title: "Issues", icon: CircleDot, path: "issues" },
   { id: "projects", title: "Projects", icon: Box, path: "projects" },
+  { id: "sales", title: "Sales", icon: Handshake, path: "sales" },
   { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
   { id: "agents", title: "Agents", icon: Bot, path: "agents" },
   { id: "connections", title: "Connections", icon: Plug, path: "connections" },
@@ -141,6 +144,7 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
             {area.id === "inbox" ? <InboxPanel me={me} workspace={workspace} /> : null}
             {area.id === "issues" ? <IssuesPanel me={me} workspace={workspace} /> : null}
             {area.id === "projects" ? <ProjectsPanel me={me} workspace={workspace} /> : null}
+            {area.id === "sales" ? <SalesPanel me={me} workspace={workspace} /> : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
             {area.id === "agents" ? <AgentsPanel workspace={workspace} /> : null}
             {area.id === "connections" ? <ConnectionsPanel workspace={workspace} /> : null}
@@ -292,6 +296,7 @@ function SettingsPanel({ me, workspace }: Props) {
         {can(workspace.role, "spending.read") ? (
           <NavItem to={`${base}/spending`} icon={<ChartColumn aria-hidden />} label="Spending" />
         ) : null}
+        <NavItem to={`${base}/sales`} icon={<Handshake aria-hidden />} label="Sales" />
       </NavGroup>
       {me.installation ? (
         <NavGroup label="Server">

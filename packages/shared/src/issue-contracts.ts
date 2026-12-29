@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   activityLine,
+  customerName,
   day,
   instant,
   lastEdit,
@@ -8,12 +9,14 @@ import {
   pageTextInput,
   projectName,
   savePageInput,
-  thread,
   uuid as id,
   words,
   workPerson,
+  workThread,
 } from "./contracts.ts";
 import { projectChoice } from "./project-contracts.ts";
+import type { Clash } from "./contracts.ts";
+import type { ProjectChoice } from "./project-contracts.ts";
 import { namedAgent } from "./skill-contracts.ts";
 
 export const issueStatus = z.enum([
@@ -49,6 +52,7 @@ export const NO_LABEL = "No label";
 export const NO_AGENT = "No agent";
 export const NO_PARENT = "No parent";
 export const NO_PROJECT = "No project";
+export const NO_DEAL = "No deal";
 export const NO_MILESTONE = "No milestone";
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
@@ -133,17 +137,64 @@ export const issueSummary = z.object({
   labelIds: z.array(id),
   /** Null also while its project is in Trash. */
   assignment,
+  /** An issue with a deal is a follow-up. Null also while its deal is in Trash. */
+  dealId: id.nullable(),
+  /** The customer that somebody set on it. `customerOf` says which one counts. */
+  companyId: id.nullable(),
   /** Null until someone placed it by hand. */
   position: position.nullable(),
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
+
+export const byId = <Row extends { id: string }>(rows: Array<Row>): ReadonlyMap<string, Row> =>
+  new Map(rows.map((row) => [row.id, row]));
+
+/** What an issue says about a deal: whose it is. */
+export const dealChoice = customerName.extend({ companyId: id });
+export type DealChoice = z.infer<typeof dealChoice>;
+
+type Placed = Pick<IssueSummary, "assignment" | "dealId">;
+/** The projects and deals that are not in Trash, by their ID. They say who the customer of an issue is. */
+export interface Places {
+  projects: ReadonlyMap<string, Pick<ProjectChoice, "name" | "companyId">>;
+  deals: ReadonlyMap<string, DealChoice>;
+}
+/** The customer that an issue has whatever is set on it, and what gives it. Null when its own one counts. */
+export function givenCustomerOf(
+  { assignment: place, dealId }: Placed,
+  { projects, deals }: Places,
+) {
+  const project = place && projects.get(place.projectId);
+  if (project?.companyId) {
+    return { by: "project" as const, name: project.name, companyId: project.companyId };
+  }
+  const deal = dealId === null ? undefined : deals.get(dealId);
+  return deal ? { by: "deal" as const, name: deal.name, companyId: deal.companyId } : null;
+}
+/**
+ * The customer of an issue is that of its project. Without one there it is that of its deal, and
+ * without a deal the one that somebody set on the issue. What is in Trash gives none until it is
+ * restored.
+ */
+export const customerOf = (issue: Placed & Pick<IssueSummary, "companyId">, places: Places) =>
+  givenCustomerOf(issue, places)?.companyId ?? issue.companyId;
+/** The project and the deal of an issue when they belong to two customers. Nobody can put it there. */
+export function clashOf({ assignment: place, dealId }: Placed, { projects, deals }: Places) {
+  const project = place && projects.get(place.projectId);
+  const deal = dealId === null ? undefined : deals.get(dealId);
+  return project?.companyId && deal && project.companyId !== deal.companyId
+    ? { project: { name: project.name, companyId: project.companyId }, deal }
+    : null;
+}
+export const describeClash = ({ project, deal }: Clash) =>
+  `The project ${project.name} belongs to ${project.customer} and the deal ${deal.name} to ${deal.customer}, so an issue cannot be in both.`;
 
 export const placement = z
   .object({ project: projectName, milestone: projectName.nullable() })
   .nullable();
 export type Placement = z.infer<typeof placement>;
 
-const comment = activityLine.extend({
+export const comment = activityLine.extend({
   id,
   authorId: id,
   /** Markdown that names people as `<person:ID>` and agents as `<agent:ID>`. Null once deleted. */
@@ -171,6 +222,18 @@ export const issueActivity = z.discriminatedUnion("kind", [
   activityLine.extend({ kind: z.literal("label"), label, added: z.boolean() }),
   /** With the names they had then. */
   activityLine.extend({ kind: z.literal("project"), from: placement, to: placement }),
+  /** With the names they had then. A project that gets another customer leaves no line here. */
+  activityLine.extend({
+    kind: z.literal("customer"),
+    from: customerName.nullable(),
+    to: customerName.nullable(),
+  }),
+  /** With the names they had then. */
+  activityLine.extend({
+    kind: z.literal("deal"),
+    from: customerName.nullable(),
+    to: customerName.nullable(),
+  }),
   /** `who` was assigned and left the workspace. */
   activityLine.extend({ kind: z.literal("assignee_left"), who: workPerson }),
   /** The other issue became this to it, or stopped being it. */
@@ -187,17 +250,6 @@ export const issueActivity = z.discriminatedUnion("kind", [
 ]);
 export type IssueActivity = z.infer<typeof issueActivity>;
 
-/** The work of an agent on an issue. */
-export const issueThread = thread.pick({
-  id: true,
-  agent: true,
-  status: true,
-  waitsForDevice: true,
-  isWaiting: true,
-  at: true,
-});
-export type IssueThread = z.infer<typeof issueThread>;
-
 const issueRelation = z.object({
   side: issueSide,
   issue: issueSummary.pick({ id: true, number: true, title: true, status: true, assignee: true }),
@@ -207,7 +259,7 @@ export type IssueRelation = z.infer<typeof issueRelation>;
 export const issue = issueSummary.extend({
   agent: namedAgent.nullable(),
   /** Those that the caller can open. The latest activity first. */
-  threads: z.array(issueThread),
+  threads: z.array(workThread),
   body: z.string(),
   revision: z.int(),
   /** Of the title and the text. */
@@ -215,6 +267,9 @@ export const issue = issueSummary.extend({
   /** All of the workspace, and all projects that are not in Trash, so that an issue can be read alone. */
   labels: z.array(label),
   projects: z.array(projectChoice),
+  deal: dealChoice.nullable(),
+  /** That of `customerOf`. */
+  customer: customerName.nullable(),
   activity: z.array(issueActivity),
   /** In both directions, without issues in Trash. */
   relations: z.array(issueRelation),
@@ -236,7 +291,11 @@ export const createIssueInput = pageTextInput.extend({
   dueOn: day.nullable(),
   parent: issueNumber.nullable(),
   labelIds: z.array(id),
+  /** With a deal of another customer it answers `two_customers`. */
   assignment,
+  dealId: id.nullable(),
+  /** Another one than that of its project or deal answers `customer_given`. */
+  companyId: id.nullable(),
 });
 export type CreateIssueInput = z.infer<typeof createIssueInput>;
 /** `baseRevision` is the revision the writer started from. */
@@ -248,7 +307,11 @@ const groupChanges = [
   z.object({ property: z.literal("assignee"), from: id.nullable(), to: id.nullable() }),
   /** Adds a label, removes one or puts one in the place of another. Leaves all others alone. */
   z.object({ property: z.literal("label"), from: id.nullable(), to: id.nullable() }),
+  /** Answers `two_customers` when its deal belongs to another customer than the project. */
   z.object({ property: z.literal("project"), from: assignment, to: assignment }),
+  /** Answers `customer_given` when its project or deal has another customer. */
+  z.object({ property: z.literal("customer"), from: id.nullable(), to: id.nullable() }),
+  z.object({ property: z.literal("due"), from: day.nullable(), to: day.nullable() }),
 ] as const;
 const groupChange = z.discriminatedUnion("property", groupChanges);
 export type GroupChange = z.infer<typeof groupChange>;
@@ -257,7 +320,8 @@ export const changeIssueInput = z.discriminatedUnion("property", [
   ...groupChanges,
   /** Another agent starts to work at once. No group changes it, because that costs money. */
   z.object({ property: z.literal("agent"), from: id.nullable(), to: id.nullable() }),
-  z.object({ property: z.literal("due"), from: day.nullable(), to: day.nullable() }),
+  /** Answers `two_customers` like a project. */
+  z.object({ property: z.literal("deal"), from: id.nullable(), to: id.nullable() }),
   z.object({
     property: z.literal("parent"),
     from: issueNumber.nullable(),

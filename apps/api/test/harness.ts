@@ -345,6 +345,8 @@ export const addIssue = (
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
+      companyId: null,
       ...input,
     },
   );
@@ -681,6 +683,31 @@ export function stored(workspaceId: string) {
     projects: await tx.project.findMany({
       where: { workspaceId },
       include: { served: { orderBy: { projectId: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
+    companies: await tx.company.findMany({
+      where: { workspaceId },
+      include: { labels: { orderBy: { labelId: "asc" } }, links: { orderBy: { id: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
+    contacts: await tx.contact.findMany({
+      where: { workspaceId },
+      include: { emails: { orderBy: { address: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
+    stages: await tx.dealStage.findMany({ where: { workspaceId }, orderBy: { position: "asc" } }),
+    fields: await tx.salesField.findMany({
+      where: { workspaceId },
+      include: { choices: { orderBy: { id: "asc" } }, values: { orderBy: { id: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
+    deals: await tx.deal.findMany({
+      where: { workspaceId },
+      include: {
+        contacts: { orderBy: { contactId: "asc" } },
+        labels: { orderBy: { labelId: "asc" } },
+        links: { orderBy: { id: "asc" } },
+      },
       orderBy: { id: "asc" },
     }),
     updates: await tx.workUpdate.findMany({

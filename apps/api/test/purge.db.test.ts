@@ -3,6 +3,7 @@ import { endpoints } from "@company/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createApp } from "../src/controllers/app.ts";
 import {
+  addIssue,
   addPage,
   DAY,
   found,
@@ -63,6 +64,8 @@ it("deletes an issue 30 days after it went to Trash, with its history", async ()
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
+      companyId: null,
     };
     const { number } = await owner.ask(endpoints.createIssue, { workspaceId }, issue);
     await owner.ask(endpoints.trashIssue, { workspaceId, number: String(number) }, null);
@@ -103,6 +106,8 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
+      companyId: null,
     },
   );
   const trashedAt = new Date(Date.now() - 30.01 * DAY);
@@ -124,6 +129,66 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
     expect(await unrestricted((tx) => tx.project.count({ where: { id: projectId } }))).toBe(0),
   );
   expect((await stored(workspaceId)).issues).toMatchObject([{ id, projectId: null }]);
+  await stop();
+});
+
+it("deletes a company, its deal and a contact 30 days after they went to Trash, and keeps the work", async () => {
+  const owner = await person("Owner");
+  const workspaceId = await found(owner);
+  const issue = await addIssue(owner, workspaceId);
+  const trashedAt = new Date(Date.now() - 30.01 * DAY);
+  const [companyId, dealId] = [randomUUID(), randomUUID()];
+  await unrestricted(async (tx) => {
+    await tx.company.createMany({
+      data: { workspaceId, id: companyId, name: "Old", relationship: "other", trashedAt },
+    });
+    const stage = await tx.dealStage.findFirstOrThrow({ where: { workspaceId } });
+    await tx.deal.createMany({
+      data: {
+        workspaceId,
+        id: dealId,
+        name: "Old",
+        description: "",
+        companyId,
+        stageId: stage.id,
+        trashedAt,
+        trashedWithCompany: true,
+      },
+    });
+    await tx.project.createMany({
+      data: {
+        workspaceId,
+        id: randomUUID(),
+        kind: "project",
+        name: "Pilot",
+        status: "backlog",
+        companyId,
+      },
+    });
+    await tx.issue.updateMany({ where: { id: issue.id }, data: { companyId, dealId } });
+    await tx.contact.createMany({
+      data: { workspaceId, id: randomUUID(), name: "Old", doNotContact: false, trashedAt },
+    });
+  });
+  const stop = start();
+  await vi.waitFor(async () =>
+    expect(
+      await unrestricted(async (tx) => [
+        await tx.company.count({ where: { workspaceId } }),
+        await tx.contact.count({ where: { workspaceId } }),
+        await tx.deal.count({ where: { workspaceId } }),
+      ]),
+    ).toEqual([0, 0, 0]),
+  );
+  await expect(
+    unrestricted(async (tx) => [
+      await tx.project.findMany({ where: { workspaceId }, select: { companyId: true } }),
+      await tx.issue.findMany({
+        where: { workspaceId },
+        select: { companyId: true, dealId: true },
+      }),
+    ]),
+  ).resolves.toEqual([[{ companyId: null }], [{ companyId: null, dealId: null }]]);
   await stop();
 });
 

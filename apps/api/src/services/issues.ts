@@ -1,5 +1,9 @@
 import {
   SEARCH_LIMIT,
+  byId,
+  clashOf,
+  customerOf,
+  givenCustomerOf,
   isOpen,
   isSameAssignment,
   partOf,
@@ -9,7 +13,9 @@ import {
 import type {
   Assignment,
   ChangeIssueInput,
+  Clash,
   CreateIssueInput,
+  CustomerName,
   Issue,
   IssueList,
   IssueMatch,
@@ -17,6 +23,7 @@ import type {
   IssueSummary,
   PageTextInput,
   Placement,
+  Places,
   ProjectChoice,
   SavePageInput,
   RelationSide,
@@ -32,6 +39,7 @@ import type { Among } from "../repositories/issue-records.ts";
 import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { checkAgent } from "./agents.ts";
+import { chosenCustomer } from "./customers.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -58,6 +66,8 @@ export const toSummary = ({
   pointsTo,
   labelIds,
   assignment,
+  dealId,
+  companyId,
   position,
 }: SummaryRow): IssueSummary => ({
   id,
@@ -72,33 +82,80 @@ export const toSummary = ({
   pointsTo,
   labelIds,
   assignment,
+  dealId,
+  companyId,
   position,
 });
 
-const describeIssue = async (
-  { records }: Pick<Entry, "records">,
-  row: IssueRow,
-): Promise<Issue> => ({
-  ...toSummary(row),
-  agent: row.agent,
-  threads: (await records.threads.ofIssue(row.number)).map(({ at, ...thread }) => ({
-    ...thread,
-    at: at.toISOString(),
-  })),
-  body: row.body,
-  revision: row.revision,
-  lastEdit: {
-    by: { name: row.savedBy, face: row.savedByFace },
-    at: row.savedAt.toISOString(),
-  },
-  labels: await records.labels.all(),
-  projects: await records.projects.choices(),
-  activity: await records.issues.activity(row.id),
-  relations: await records.issues.relations(row.number),
-  news: row.news,
-  following: row.follower?.following ?? false,
-  seen: row.follower?.seen ?? null,
-});
+/** All that are not in Trash, the newest first. */
+export const allIssues = async ({ issues }: WorkspaceRecords) =>
+  (await issues.changed(null)).rows.map(toSummary);
+
+/** What gives an issue its customer: all projects, and of the deals only these. */
+export async function placesAmong(
+  { deals }: WorkspaceRecords,
+  projects: Array<ProjectChoice>,
+  dealIds: Array<string | null>,
+): Promise<Places> {
+  const known = [];
+  for (const id of new Set(dealIds)) {
+    known.push((id !== null && (await deals.choice(id))) || []);
+  }
+  return { projects: byId(projects), deals: byId(known.flat()) };
+}
+
+/** The customer that counts for an issue. Its deal has to be among the places. */
+export async function customerNow(
+  { companies }: WorkspaceRecords,
+  issue: Pick<IssueSummary, "assignment" | "dealId" | "companyId">,
+  places: Places,
+): Promise<CustomerName | null> {
+  const id = customerOf(issue, places);
+  const company = id === null ? undefined : await companies.find(id);
+  return company && !company.trashedAt ? { id: company.id, name: company.name } : null;
+}
+
+/** Why an issue cannot have both this project and this deal, or null when it can. */
+export async function clashNow(
+  { companies }: WorkspaceRecords,
+  issue: Pick<IssueSummary, "assignment" | "dealId">,
+  places: Places,
+): Promise<Clash | null> {
+  const clash = clashOf(issue, places);
+  if (!clash) {
+    return null;
+  }
+  const named = async ({ name, companyId }: (typeof clash)["project"]) => ({
+    name,
+    customer: (await companies.find(companyId))?.name ?? "",
+  });
+  return { project: await named(clash.project), deal: await named(clash.deal) };
+}
+
+async function describeIssue({ records }: Pick<Entry, "records">, row: IssueRow): Promise<Issue> {
+  const projects = await records.projects.choices();
+  const places = await placesAmong(records, projects, [row.dealId]);
+  return {
+    ...toSummary(row),
+    agent: row.agent,
+    threads: await records.threads.workOn({ kind: "issue", number: row.number }),
+    body: row.body,
+    revision: row.revision,
+    lastEdit: {
+      by: { name: row.savedBy, face: row.savedByFace },
+      at: row.savedAt.toISOString(),
+    },
+    labels: await records.labels.all(),
+    projects,
+    deal: [...places.deals.values()][0] ?? null,
+    customer: await customerNow(records, row, places),
+    activity: await records.issues.activity(row.id),
+    relations: await records.issues.relations(row.number),
+    news: row.news,
+    following: row.follower?.following ?? false,
+    seen: row.follower?.seen ?? null,
+  };
+}
 
 /** An issue in Trash gives the same answer as one that is missing. */
 export async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> {
@@ -175,6 +232,8 @@ export function listIssues(
         labels: await records.labels.all(),
         agents: await records.issues.agents(),
         projects: await records.projects.choices(),
+        deals: await records.deals.ofIssues(),
+        companies: await records.companies.ofWork(),
         views: await records.views.all(),
       };
     },
@@ -282,11 +341,30 @@ export function createIssue(
     }
     const labelIds = [...new Set(input.labelIds)];
     await checkLabels(entry.records, labelIds);
-    placementOf(await entry.records.projects.choices(), input.assignment);
+    const projects = await entry.records.projects.choices();
+    placementOf(projects, input.assignment);
+    const places = await placesAmong(entry.records, projects, [input.dealId]);
+    if (input.dealId !== null && !places.deals.has(input.dealId)) {
+      throw new Problem("invalid");
+    }
+    const clash = await clashNow(entry.records, input, places);
+    if (clash) {
+      throw new Problem("two_customers", { clash });
+    }
+    const given = givenCustomerOf(input, places);
+    if (given !== null && input.companyId !== null && input.companyId !== given.companyId) {
+      throw new Problem("customer_given");
+    }
+    const companyId = given === null ? input.companyId : null;
+    await chosenCustomer(entry.records, companyId);
     if (input.parent !== null) {
       await checkOther(entry.records, input.parent);
     }
-    const number = await openIssue(entry.records, byPerson(actor), { ...input, labelIds });
+    const number = await openIssue(entry.records, byPerson(actor), {
+      ...input,
+      labelIds,
+      companyId,
+    });
     return describeNow(entry, number);
   });
 }
@@ -308,6 +386,8 @@ const COLUMNS = {
   agent: "agentId",
   due: "dueOn",
   parent: "parent",
+  deal: "dealId",
+  customer: "companyId",
 } as const;
 /** In the order of their lines in the activity. */
 const PROPERTIES = ["agent", "status", "priority", "assignee", "due"] as const;
@@ -316,7 +396,15 @@ type Wished = Partial<
   PageTextInput &
     Pick<
       CreateIssueInput,
-      "status" | "priority" | "assigneeId" | "dueOn" | "labelIds" | "parent" | "assignment"
+      | "status"
+      | "priority"
+      | "assigneeId"
+      | "dueOn"
+      | "labelIds"
+      | "parent"
+      | "assignment"
+      | "dealId"
+      | "companyId"
     > &
     Pick<IssueRow, "agentId" | "position"> & {
       /** “Duplicate of” also sets the status, whatever else is wished. */
@@ -349,6 +437,73 @@ export function closesLoop(
 }
 
 /**
+ * What a change does to the project, the deal and the customer of an issue. Only `wished` changes the
+ * customer that is set on it, and only where that counts. The event says when the customer that people
+ * see is another one afterwards, also because of another project or deal. Whoever changes neither of
+ * these two is not stopped by a customer that one of them got since.
+ */
+async function plannedPlace(
+  records: WorkspaceRecords,
+  row: IssueRow,
+  { assignment, dealId }: Pick<IssueRow, "assignment" | "dealId">,
+  wished: string | null | undefined,
+): Promise<{
+  values: Partial<Pick<IssueRow, "assignment" | "dealId" | "companyId">>;
+  events: Array<WorkEvent>;
+}> {
+  const projects = await records.projects.choices();
+  const places = await placesAmong(records, projects, [row.dealId, dealId]);
+  const events: Array<WorkEvent> = [];
+  const isAssigned = !isSameAssignment(assignment, row.assignment);
+  const isOtherDeal = dealId !== row.dealId;
+  if (isAssigned) {
+    const [from, to] = [row.assignment, assignment].map((each) => placementOf(projects, each));
+    events.push({ kind: "project", detail: { from: from ?? null, to: to ?? null } });
+  }
+  if (isOtherDeal) {
+    const dealNamed = (id: string | null) => {
+      const deal = id === null ? null : places.deals.get(id);
+      if (deal === undefined) {
+        throw new Problem("invalid");
+      }
+      return deal && { id: deal.id, name: deal.name };
+    };
+    events.push({
+      kind: "deal",
+      detail: { from: dealNamed(row.dealId), to: dealNamed(dealId) },
+    });
+  }
+  if (isOtherDeal || assignment?.projectId !== row.assignment?.projectId) {
+    const clash = await clashNow(records, { assignment, dealId }, places);
+    if (clash) {
+      throw new Problem("two_customers", { clash });
+    }
+  }
+  const given = givenCustomerOf({ assignment, dealId }, places);
+  if (wished !== undefined && given !== null && wished !== given.companyId) {
+    throw new Problem("customer_given");
+  }
+  const companyId = wished === undefined || given !== null ? row.companyId : wished;
+  const isSet = companyId !== row.companyId;
+  if (isSet) {
+    await chosenCustomer(records, companyId);
+  }
+  const from = await customerNow(records, row, places);
+  const to = await customerNow(records, { assignment, dealId, companyId }, places);
+  if (from?.id !== to?.id) {
+    events.push({ kind: "customer", detail: { from, to } });
+  }
+  return {
+    values: {
+      ...(isAssigned && { assignment }),
+      ...(isOtherDeal && { dealId }),
+      ...(isSet && { companyId }),
+    },
+    events,
+  };
+}
+
+/**
  * What it takes to give an issue these values. It writes nothing, and what is so already is no
  * change. Needs the lock of the issue and its row as it is under that lock, so of two changes the
  * second sees the first. A new assignee has to be a member, and a new label has to exist. A new
@@ -371,6 +526,7 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
     dueOn,
     labelIds,
     assignment,
+    dealId,
     parent,
     position,
   } = {
@@ -402,12 +558,13 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
       );
     }
   }
-  const isAssigned = !isSameAssignment(assignment, row.assignment);
-  if (isAssigned) {
-    const projects = await records.projects.choices();
-    const [from, to] = [row.assignment, assignment].map((each) => placementOf(projects, each));
-    events.push({ kind: "project", detail: { from: from ?? null, to: to ?? null } });
-  }
+  const isPlaced = [wished.assignment, wished.dealId, wished.companyId].some(
+    (value) => value !== undefined,
+  );
+  const place = isPlaced
+    ? await plannedPlace(records, row, { assignment, dealId }, wished.companyId)
+    : null;
+  events.push(...(place?.events ?? []));
   if (parent !== row.parent) {
     events.push(
       ...relationEvent("parent", row.parent, false),
@@ -425,7 +582,7 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
   const isMoved = events.length > 0 || position !== row.position;
   return {
     row,
-    values: { ...values, ...(isAssigned && { assignment }) },
+    values: { ...values, ...place?.values },
     events,
     text,
     isMoved,
@@ -509,12 +666,12 @@ async function changeAsSeen(
   entry: Entry,
   actor: Actor,
   number: number,
-  wishedOf: (row: IssueRow) => Wished,
+  wishedOf: (row: IssueRow) => Wished | Promise<Wished>,
 ): Promise<PlannedChange> {
   const { records } = entry;
   await records.issues.lock(number);
   const row = await liveIssue(entry, number);
-  const wished = wishedOf(row);
+  const wished = await wishedOf(row);
   if (wished.labelIds) {
     await checkLabels(records, wished.labelIds);
   }
@@ -553,8 +710,11 @@ export const saveIssueText = (
 
 const NOT_BEGUN: ReadonlySet<IssueRow["status"]> = new Set(["backlog", "todo"]);
 
-/** What a person wants, unless the property has neither the value they saw nor the new one. */
-function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
+/**
+ * What a person wants, unless the property has neither the value they saw nor the new one. `isGiven` says
+ * whether the issue has the customer of its project or its deal.
+ */
+function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow, isGiven: boolean): Wished {
   if (!change) {
     return {};
   }
@@ -590,6 +750,10 @@ function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
     // Puts one in the place of the other and leaves all others alone.
     return { labelIds: [...labelIds.filter((id) => id !== from), ...(isOn ? [] : [to])] };
   }
+  if (change.property === "customer" && isGiven) {
+    // The project or the deal decides, whatever the person saw.
+    return { companyId: change.to };
+  }
   const { property, from, to } = change;
   const column = COLUMNS[property];
   if (row[column] !== to && row[column] !== from) {
@@ -608,15 +772,29 @@ export const changeProperty = (
   number: number,
   input: ChangeIssueInput,
 ) =>
-  changeAsSeen(entry, actor, number, (row) => ({
-    ...wishedBy(partOf(input), row),
-    // The last one to choose a place wins.
-    ...(input.property === "position" && { position: input.to }),
-  }));
+  changeAsSeen(entry, actor, number, async (row) => {
+    const change = partOf(input);
+    const { records } = entry;
+    const isGiven =
+      change?.property === "customer" &&
+      givenCustomerOf(
+        row,
+        await placesAmong(records, await records.projects.choices(), [row.dealId]),
+      ) !== null;
+    return {
+      ...wishedBy(change, row, isGiven),
+      // The last one to choose a place wins.
+      ...(input.property === "position" && { position: input.to }),
+    };
+  });
 
 /** Doing either twice changes nothing the second time. */
-async function setTrashed({ records }: Entry, actor: Actor, number: number, isTrashed: boolean) {
-  const { issues } = records;
+export async function setIssueTrashed(
+  { issues }: WorkspaceRecords,
+  by: Signer,
+  number: number,
+  isTrashed: boolean,
+) {
   await issues.lock(number);
   const row = await issues.find({ number });
   if (!row) {
@@ -624,7 +802,7 @@ async function setTrashed({ records }: Entry, actor: Actor, number: number, isTr
   }
   if ((row.trashedAt !== null) !== isTrashed) {
     await issues.setTrashedAt(row.id, isTrashed ? new Date() : null);
-    await issues.record(byPerson(actor), row.id, {
+    await issues.record(by, row.id, {
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });
@@ -636,8 +814,8 @@ export function trashIssue(
   actor: Actor,
   { workspaceId, number }: Target,
 ): Promise<null> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    await setTrashed(entry, actor, number, true);
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    await setIssueTrashed(records, byPerson(actor), number, true);
     return null;
   });
 }
@@ -648,7 +826,7 @@ export function restoreIssue(
   { workspaceId, number }: Target,
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    await setTrashed(entry, actor, number, false);
+    await setIssueTrashed(entry.records, byPerson(actor), number, false);
     return describeNow(entry, number);
   });
 }

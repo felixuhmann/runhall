@@ -1,5 +1,13 @@
 import { NEWS_LIMIT, issueKey } from "@company/shared";
-import type { InboxNews, InboxRequest, IssueNews, Me, Workspace } from "@company/shared";
+import type {
+  Inbox,
+  InboxNews,
+  InboxRequest,
+  IssueNews,
+  Me,
+  SalesNews,
+  Workspace,
+} from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, BellOff } from "lucide-react";
 import type { ReactNode } from "react";
@@ -19,16 +27,20 @@ import {
   SidebarMenuSkeleton,
 } from "@/components/ui/sidebar";
 import {
-  describeIssueItem,
+  describeNewsItem,
   describeItem,
   issueNewsPath,
   newsIn,
   newsPath,
   requestPath,
+  salesNewsPath,
 } from "@/lib/inbox";
 import { explain, formatAgo } from "@/lib/messages";
 import { turnOff, turnOn, useNotifyState } from "@/lib/notifications";
 import { inboxQuery } from "@/lib/queries";
+
+const hasMore = ({ news, issues, sales }: Inbox) =>
+  [news, issues, sales].some(({ length }) => length === NEWS_LIMIT);
 
 /** Everything in the inbox of this person. The open entry stands beside it. */
 export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
@@ -46,7 +58,7 @@ export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
             <ErrorText>{explain(error)}</ErrorText>
           </div>
         ) : null}
-        {data && data.waiting.length + data.news.length + data.issues.length === 0 ? (
+        {data && data.waiting.length + newsIn(data).length === 0 ? (
           <p className="px-4 text-sm text-muted-foreground">Nothing new.</p>
         ) : null}
         {data && data.waiting.length > 0 ? (
@@ -56,16 +68,18 @@ export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
             ))}
           </Group>
         ) : null}
-        {data && data.news.length + data.issues.length > 0 ? (
+        {data && newsIn(data).length > 0 ? (
           <Group label="News">
             {newsIn(data).map((news) =>
               news.kind === "thread" ? (
                 <NewsRow key={news.thread.id} workspaceId={workspace.id} news={news} />
-              ) : (
+              ) : news.kind === "issue" ? (
                 <IssueRow key={news.issue.id} workspace={workspace} news={news} />
+              ) : (
+                <SalesRow key={news.about.id} workspaceId={workspace.id} news={news} />
               ),
             )}
-            {[data.news.length, data.issues.length].includes(NEWS_LIMIT) ? (
+            {hasMore(data) ? (
               <li className="px-2 py-1 text-xs text-sidebar-foreground/60">
                 These are the newest. Older news follow once you have read some.
               </li>
@@ -142,8 +156,30 @@ function IssueRow({
     <Row
       to={issueNewsPath(workspace.id, issue.number)}
       face={<AuthorFace by={latest.by} />}
-      title={describeIssueItem(latest)}
+      title={describeNewsItem(latest)}
       about={`${issueKey(workspace.issuePrefix, issue.number)} · ${issue.title}`}
+      at={latest.at}
+    />
+  );
+}
+
+function SalesRow({
+  workspaceId,
+  news: { about, items },
+}: {
+  workspaceId: string;
+  news: SalesNews;
+}) {
+  const [latest] = items;
+  if (!latest) {
+    return null;
+  }
+  return (
+    <Row
+      to={salesNewsPath(workspaceId, about)}
+      face={<AuthorFace by={latest.by} />}
+      title={describeNewsItem(latest)}
+      about={about.name}
       at={latest.at}
     />
   );
