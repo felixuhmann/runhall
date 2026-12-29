@@ -140,10 +140,11 @@ describe.concurrent("tools for objectives", () => {
     const milestone = { property: "milestone", to: { name: "Beta", due: "2027-01-08" } };
     const web = { property: "web", url: "https://example.com", title: "Shop" };
     const only =
-      "Only a project has milestones and links. An objective has a home and projects. Nothing was saved.";
+      "Only a project has a customer, milestones and links. An objective has a home and projects. Nothing was saved.";
     const said = await run(
       change("objective", teams.id, milestone),
       change("objective", teams.id, web),
+      change("objective", teams.id, { property: "customer", to: unknown }),
       change("objective", teams.id, { property: "unlink", id: unknown }),
       change("project", app.id, { property: "project", projectId: app.id, isServed: true }),
       change("objective", teams.id, { property: "project", projectId: unknown, isServed: true }),
@@ -154,7 +155,7 @@ describe.concurrent("tools for objectives", () => {
       post("project", app.id, " "),
       open("objective", app.id),
     );
-    expect(said.filter((it) => it === only)).toHaveLength(3);
+    expect(said.filter((it) => it === only)).toHaveLength(4);
     expect(said).toContain(
       "A project has no projects. Change the objective that it serves. Nothing was saved.",
     );
