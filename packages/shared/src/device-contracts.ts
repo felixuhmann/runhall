@@ -21,6 +21,8 @@ export const deviceRequestInput = z.object({
   name: z.string().trim().min(1).max(60),
   platform: devicePlatform,
   keyHash: z.string().regex(/^[0-9a-f]{64}$/u),
+  /** Where it keeps its devices, with ~ for the home folder. */
+  folder: z.string().min(1).max(1000),
 });
 /** The device gets the ID of its request. */
 export const deviceRequestMade = z.object({ id, code: z.string(), link: z.string() });
@@ -102,6 +104,8 @@ export const device = z.object({
   id,
   name: z.string(),
   platform: devicePlatform,
+  /** Where the files of its threads are, one folder for each. */
+  threadsFolder: z.string(),
   isOnline: z.boolean(),
   /** Null until it connects for the first time. */
   seenAt: instant.nullable(),

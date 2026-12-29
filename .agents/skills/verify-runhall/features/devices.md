@@ -12,10 +12,11 @@ A person connects their own computer to a workspace with a command, a link and a
 - `refuse` ends the request with `Do not allow`, and the command ends too.
 - `other-account` notices that someone else has signed in since the page opened.
 - `state` says online or offline, and since when, without a reload.
-- `disconnect` stops the runner and removes it from the computer. One that is off does that when it is on again.
+- `next` says under the devices what comes after connecting, with a link to a new Only me thread. It is there once a coding tool on one of them is ready.
+- `disconnect` stops the runner and removes it from the computer. One that is off does that when it is on again. The question before it names the folder where the files of the threads stay.
 - `leave` does the same when the person leaves the workspace or is removed.
 - `autostart` starts the runner at login and again after a crash.
-- `pick` offers the models of a device in an Only me thread, with who pays. A Shared thread does not have them. One that is offline says so and can still be picked.
+- `pick` offers the models of a device in an Only me thread, with who pays. A Shared thread does not have them, and the picker says so to whoever has a device. One that is offline says so and can still be picked.
 - `turn` answers with the same steps, cards and pages as on a model of the workspace. The row of the thread shows the device.
 - `message` reads what a person writes while the agent works, after the call under way. No call runs twice.
 - `pictures` shows the model the screen of the computer of its agent, with Claude Code and with Codex.
@@ -25,11 +26,11 @@ A person connects their own computer to a workspace with a command, a link and a
 - `codex` says under each device whether Codex uses the ChatGPT plan, and shows the command that signs in or out. It also says when Codex is missing or too old, and when OpenAI did not say which models there are. Its threads keep their model then, and a new one cannot start with it.
 - `chatgpt` signs in on a page of the computer itself, with a box for work in the background, and offers to sign out there. A second sign-in of the same account shows that the consent is on, with `Switch it off`, and has no box and no second welcome.
 - `usage` names the ChatGPT plan by the picker while a thread uses Codex, and links to ChatGPT’s page about usage. A pause of the plan has the same link before **Continue**.
-- `mac` asks with a card before Claude Code or Codex changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder when it is another one.
+- `mac` asks with a card before Claude Code or Codex changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder on the computer where the call runs.
 - `mac-history` keeps each call on the computer with its result under **Worked on your own computer**, with keys masked and long text cut.
 - `mac-stop` ends a command there and says that a part of it may have been done.
 - `waits` keeps the work of a thread whose device is away and goes on by itself when it is back. The row, the list of an issue and the thread say so. A card that someone allows meanwhile says that it happens when the device is back.
-- `plan` pauses with the reason when the plan or key does not work: signed out, used up with the time of the reset, paid extra usage with **Try again**, or refused as a third-party app.
+- `plan` pauses with the reason when the plan or key does not work: signed out, used up with the time of the reset, paid extra usage with **Try again**, or refused as a third-party app. After extra usage it says that a new message goes on too and can cost money.
 - `company` goes on in the same thread with a model of the workspace. The dialog says who pays, names the cards that close and has no model picked. The device cannot write any more. For a later message it can be picked again.
 - `tasks` keeps what an agent hands over on the same device and model. Each row says by itself whether it waits for the device or why the plan paused it. **Continue** or **Try again** on a paused one opens it, with `company` for this one alone. Once extra usage was paid anywhere in a thread or its tasks, each of them pauses before its next request, and one **Try again** goes on with all. When every task waits for the device, the thread says so in the list.
 - `start` starts a thread from one on the device, on the same device and model. `message_thread` wakes a task there.
@@ -73,7 +74,8 @@ allow() { # person on the page of the link, code
 - **Disconnect.** Connect `laptop` too. Run `app as sam goto "$W/settings/devices"`, `app as sam click "getByRole('button', { name: 'Disconnect studio' })"` and `confirm sam Disconnect`. `app runner studio` ends with `Disconnected`, and `ls .local/verify/runners/studio/runhall/devices` is empty. `laptop` stays online.
 - **Removed.** Remove Sam as in [Members](members.md). `app runner laptop` ends with `Disconnected`.
 - **Scripted tool.** Run `app runner desk --scripted`, and connect it as Sam like the others. It offers a few of the [scripted models](../../../../apps/api/test/model-server.ts) as if a coding tool ran them. The program that people get has none of them.
-- **Pick.** Open a public agent as Sam. The model picker has no `desk`. Choose `Only me` and open it again. `desk · Scripted` is there with `Uses your plan`. Pick `steps-4`.
+- **Next.** Run `app see sam "Next, start an Only me thread"` on **Your devices** and choose `New Only me thread`. The message box of an agent opens with `Only me` chosen.
+- **Pick.** Open a public agent as Sam. The model picker has no `desk`, and says that the models of your own computer are only in Only me threads. Mira does not see that line. Choose `Only me` and open it again. `desk · Scripted` is there with `Uses your plan`. Pick `steps-4`.
 - **Turn.** Ask something. `app see sam "Done after 4 steps"` finds the answer, and the row of the thread has a laptop beside the icon of the model. Open the agent again and choose `Only me`. The box says `steps-4 · desk · Scripted`.
 - **Message.** Pick `slow-researcher`, ask something, and write another message while it works. It stands below the step under way, and the answer comes after it. Each call is there once. With `codex`, allow the card and write before the command ends.
 - **Pictures.** Pick `follows` with a computer from [Computers of agents](computers.md) and send `Calls: [{"name":"screen_look","input":{"area":null}}]`. The picture stands in the thread, and the turn ends with an answer.

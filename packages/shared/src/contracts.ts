@@ -1015,8 +1015,8 @@ export const requestContent = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("mac"),
     platform: devicePlatform,
-    /** Where it runs. Null in the folder of the thread. */
-    folder: z.string().nullable(),
+    /** Where it runs. */
+    folder: z.string(),
     /** Whether it names a file or folder with a whole path, which can be anywhere. */
     hasPath: z.boolean(),
     /** One for each file that a patch changes. Every other call has one. */

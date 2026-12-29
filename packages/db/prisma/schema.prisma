@@ -1740,6 +1740,8 @@ model DeviceRequest {
   keyHash    String         @unique @map("key_hash")
   /// SHA-256 of the ID and the code that the computer shows.
   codeHash   String         @map("code_hash")
+  /// Where the computer keeps its devices, with ~ for the home folder.
+  folder     String
   wrongTries Int            @default(0) @map("wrong_tries")
   expiresAt  DateTime       @map("expires_at") @db.Timestamptz(3)
 
@@ -1756,6 +1758,8 @@ model Device {
   name        String
   platform    DevicePlatform
   keyHash     String         @unique @map("key_hash")
+  /// As in its request. Its own folder in there has the name of its ID.
+  folder      String
   /// The open connection that counts, in any process of the API. A newer one takes its place.
   connection  String?        @db.Uuid
   /// When the computer last answered over it.

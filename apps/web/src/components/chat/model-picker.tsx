@@ -53,6 +53,12 @@ export const sourcesOf = (choices: ModelChoices, isShared: boolean): Array<Model
   ...(isShared ? [] : devicesOf(choices)),
 ];
 
+/** Why the computers of the person are not among the sources. */
+export const withoutDevices = (choices: ModelChoices, isShared: boolean): string | undefined =>
+  isShared && choices.devices.length > 0
+    ? "The models of your own computer are only in Only me threads."
+    : undefined;
+
 /** Without what the workspace would begin to pay for: every device, and `current`. */
 export const withoutNewCosts = (
   sources: Array<ModelSource>,
@@ -133,6 +139,7 @@ export function ModelPicker<Picked extends ThreadModel>({
   sources,
   preferred,
   value,
+  hint,
   isField = false,
   onOpen,
   onChange,
@@ -141,6 +148,8 @@ export function ModelPicker<Picked extends ThreadModel>({
   /** The default of the workspace. */
   preferred: PickedModel | null;
   value: Picked | null;
+  /** Stands below the models. */
+  hint?: string | undefined;
   /** Looks like the other controls of a form. */
   isField?: boolean;
   /** Reads the choices again. The owner may have changed them since. */
@@ -150,12 +159,13 @@ export function ModelPicker<Picked extends ThreadModel>({
   const [isOpen, setIsOpen] = useState(false);
   const all = sources.flatMap(({ models }) => models);
   const [only] = all;
-  if (sources.length === 0) {
+  if (sources.length === 0 && !hint) {
     return null;
   }
   const name = value ? nameOf(sources, value) : "Pick a model";
   if (
     only &&
+    !hint &&
     all.length === 1 &&
     value &&
     modelKey(only) === modelKey(value) &&
@@ -205,6 +215,7 @@ export function ModelPicker<Picked extends ThreadModel>({
             setIsOpen(false);
           }}
         />
+        {hint ? <p className="border-t px-3 py-2 text-xs text-muted-foreground">{hint}</p> : null}
       </PopoverContent>
     </Popover>
   );
@@ -312,7 +323,7 @@ function Lists<Picked extends ThreadModel>({
           </Command>
         ) : null}
         <CommandList className="max-h-none min-w-0 flex-1 max-sm:pt-1 sm:pl-1">
-          {source ? null : <CommandEmpty>No model matches.</CommandEmpty>}
+          {source || sources.length === 0 ? null : <CommandEmpty>No model matches.</CommandEmpty>}
           {source?.note ? (
             <p className="px-2 py-1.5 text-xs text-muted-foreground">{source.note}</p>
           ) : null}

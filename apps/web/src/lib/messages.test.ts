@@ -76,7 +76,7 @@ it("says why a plan does not work, and what to do about it", () => {
   expect(refusedBy("limit", at)).toMatch(reset);
   expect(refusedBy("limit")).toContain("Claude did not say when it resets.");
   expect(refusedBy("extra_usage")).toBe(
-    "The last request may have cost money. Turn extra usage off or wait until your plan resets. Try again goes on with this thread and all its tasks, and that can cost money too.",
+    "The last request may have cost money. Turn extra usage off or wait until your plan resets. Try again or a new message goes on with this thread and all its tasks, and that can cost money too.",
   );
   expect(refusedBy("extra_usage", at)).toMatch(reset);
   expect(refusedBy("third_party")).toBe(
