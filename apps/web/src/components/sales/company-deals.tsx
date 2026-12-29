@@ -68,20 +68,20 @@ export function FewDeals({ company }: { company: Company }) {
             nothing="No deal with this company yet."
           >
             {deals.slice(0, SHOWN).map((deal) => (
-              <li key={deal.id}>
+              <li key={deal.id} className="@container">
                 <Link
                   to={pathOf(deal)}
                   title={deal.name}
                   className="flex min-h-10 items-center gap-3 py-1.5 pr-3 pl-4 outline-none hover:bg-muted/40 focus-visible:bg-muted"
                 >
                   <StageIcon stages={stages} id={deal.stage.id} />
-                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-                    <span className="min-w-0 truncate font-medium">{deal.name}</span>
-                    <span className="min-w-0 truncate text-muted-foreground">
-                      {deal.stage.name}
-                    </span>
-                    <span className="text-muted-foreground tabular-nums sm:ml-auto">
-                      {formatValue(deal, workspace.currency)}
+                  <span className="min-w-0 flex-1 @xl:flex @xl:items-center @xl:gap-3">
+                    <span className="block truncate font-medium">{deal.name}</span>
+                    <span className="flex shrink-0 grow flex-wrap gap-x-3 text-xs text-muted-foreground @xl:text-sm">
+                      <span className="max-w-40 truncate">{deal.stage.name}</span>
+                      <span className="tabular-nums @xl:ml-auto">
+                        {formatValue(deal, workspace.currency)}
+                      </span>
                     </span>
                   </span>
                   <span title={deal.owner?.name ?? NO_OWNER}>
@@ -119,7 +119,7 @@ export function CompanyDeals({ company }: { company: Company }) {
             <p className="px-2 pt-3 pb-1 text-sm text-muted-foreground tabular-nums">
               {sumInWords(deals, currency)}
             </p>
-            <DealTable deals={deals} stages={stages} pathOf={pathOf} {...edits} />
+            <DealTable deals={deals} stages={stages} pathOf={pathOf} isOfCompany {...edits} />
           </>
         ) : (
           <EmptyState

@@ -21,6 +21,8 @@ import { formatDay } from "@/lib/issues";
 interface Props extends DealEdits {
   stages: Array<DealStage>;
   pathOf: (deal: DealSummary) => string;
+  /** On the page of a company nobody has to read who the customer is. */
+  isOfCompany?: boolean;
 }
 
 /** Each property changes right in its row. What finds no column stands below the name. */
@@ -59,7 +61,14 @@ export const DealTable = ({ deals, ...rest }: Props & { deals: Array<DealSummary
   </div>
 );
 
-function DealRow({ deal, stages, running, edit, pathOf }: Props & { deal: DealSummary }) {
+function DealRow({
+  deal,
+  stages,
+  running,
+  edit,
+  pathOf,
+  isOfCompany = false,
+}: Props & { deal: DealSummary }) {
   const { currency } = useShell().workspace;
   const { id, name, company, stage, once, monthly, closesOn, owner, labels } = deal;
   const isBusy = running.has(id);
@@ -84,9 +93,11 @@ function DealRow({ deal, stages, running, edit, pathOf }: Props & { deal: DealSu
           <span className="truncate font-medium">{name}</span>
         </Link>
         <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <span title={company.name} className="truncate">
-            {company.name}
-          </span>
+          {isOfCompany ? null : (
+            <span title={company.name} className="truncate">
+              {company.name}
+            </span>
+          )}
           {labels.length > 0 ? (
             <span className="hidden min-w-0 gap-1 @2xl:flex">
               <LabelChips names={labels.map((label) => label.name)} most={2} />

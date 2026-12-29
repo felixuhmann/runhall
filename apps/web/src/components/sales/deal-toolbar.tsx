@@ -62,6 +62,7 @@ export function DealToolbar({
         .map(([value, name]) => ({ value, name }))
         .toSorted((one, other) => one.name.localeCompare(other.name)),
       gone: "Customer without deals",
+      search: "Find a company…",
     },
     {
       field: "closes",

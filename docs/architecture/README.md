@@ -275,7 +275,7 @@ flowchart LR
 
 **A company takes its contacts and deals to Trash.** `trashed_with_company` marks those that went along, so restoring it brings back exactly these and not one that was there before. A contact can be restored alone. It shows no company until that is restored too. A deal needs its company, so the company has to come back first. After 30 days the hourly job deletes what is left. Its projects and issues stay and do not show it until it is restored.
 
-**The page of a company has five tabs.** Overview has its deals, its projects with health and progress, its first open issues in the order of the list, contacts, links and the activity. Deals and Projects are the tables with only its own, Contacts lists those who work there, and Issues is the list and the board with the company as a filter that nobody can take away, as in a project.
+**The page of a company has five tabs.** Overview has its deals, its projects with health and progress, its first open issues in the order of the list, contacts, links and the activity. Deals and Projects are the tables with only its own, without the name of the company in each row, Contacts lists those who work there, and Issues is the list and the board with the company as a filter that nobody can take away, as in a project.
 
 **Delete now is for a contact who asks for it.** It deletes the row with its addresses and history at once, and has to be confirmed with the name. The history of a company holds the ID of a contact and never the name, so it says “a deleted contact” from then on. Pages, threads and the cards in them keep what somebody wrote. Only people can do this.
 

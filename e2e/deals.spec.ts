@@ -230,7 +230,8 @@ test("board and table show the same deals and the same sum, with the keyboard to
     stageId: stage("Proposal"),
   });
   await addDeal(mira, workspace, { ...his, name: "Care plan", monthly: 240_000 });
-  await addDeal(mira, workspace, { companyId, name: "Not hers", once: 100 });
+  const halden = await addCompany(mira, workspace, { name: "Halden Studio" });
+  await addDeal(mira, workspace, { companyId: halden.id, name: "Not hers", once: 100 });
   await ana.goto(`${workspace}/sales/deals`);
   await expect(ana.getByText(/in 4 deals$/u)).toBeVisible();
   await ana.keyboard.press("f");
@@ -268,6 +269,19 @@ test("board and table show the same deals and the same sum, with the keyboard to
   await expect(ana.getByText(/in 3 deals$/u)).toBeVisible();
   await mira.goto(`${workspace}/sales/deals?view=mine`);
   await expect(mira.getByText("You own no deal")).toBeVisible();
+
+  // A customer is found by name.
+  await mira.goto(`${workspace}/sales/deals`);
+  await expect(mira.getByText(/in 4 deals$/u)).toBeVisible();
+  await mira.keyboard.press("f");
+  await mira.getByRole("menuitem", { name: "Customer" }).click();
+  await expect(mira.getByRole("combobox", { name: "Customer" })).toBeFocused();
+  await mira.keyboard.type("hal");
+  await expect(mira.getByRole("option")).toHaveText(["Halden Studio"]);
+  await mira.keyboard.press("Enter");
+  await mira.keyboard.press("Escape");
+  await mira.keyboard.press("Escape");
+  await expect(mira.getByText("€1 once in 1 deal", { exact: true })).toBeVisible();
 });
 
 test("a company shows its deals and takes them to Trash", async ({
@@ -287,6 +301,8 @@ test("a company shows its deals and takes them to Trash", async ({
   await expect(deals.getByRole("listitem")).toHaveCount(2);
   await mira.getByRole("tab", { name: "Deals" }).click();
   await expect(mira.getByText("€9,500 once in 2 deals")).toBeVisible();
+  // Whose they are stands above them.
+  await expect(row(mira, "Customer portal")).not.toContainText("Northstar");
   await mira.getByRole("tab", { name: "Contacts" }).click();
   await expect(row(mira, "Ren Ito")).toBeVisible();
   await mira.getByRole("tab", { name: "Overview" }).click();
