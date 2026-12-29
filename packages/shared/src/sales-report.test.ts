@@ -2,57 +2,14 @@ import { describe, expect, it } from "vite-plus/test";
 import type { DealSummary } from "./deal-contracts.ts";
 import { dealsInOrder, noDealFilter } from "./deal-filter.ts";
 import type { DealFilter } from "./deal-filter.ts";
-import { COUNTED, FORTY, YEAR_2026 } from "./forty-deals.ts";
+import { COUNTED, YEAR_2026, dealCalled as deal, fortyDeals } from "./forty-deals.ts";
 import { todayIn } from "./issue-filter.ts";
-import { daysInWords, daysOf, monthAfter, period, periodInWords } from "./period.ts";
+import { daysInWords, daysOf, period, periodInWords } from "./period.ts";
 import type { Period } from "./period.ts";
 import { salesReport } from "./sales-report.ts";
 
 const today = "2027-01-05";
-const owners = { Jay: { userId: "jay", name: "Jay" }, Mira: { userId: "mira", name: "Mira" } };
-const deal = (name: string, values: Partial<DealSummary> = {}): DealSummary => ({
-  id: name,
-  name,
-  company: { id: "northstar", name: "Northstar" },
-  stage: { id: "lead", name: "Lead" },
-  owner: null,
-  once: null,
-  monthly: null,
-  closesOn: null,
-  state: "open",
-  closedOn: null,
-  lostReason: null,
-  lostNote: null,
-  startsOn: null,
-  endsOn: null,
-  project: null,
-  renews: null,
-  renewal: null,
-  willRenew: true,
-  addedOn: "2026-12-01",
-  source: null,
-  sentBy: null,
-  mainContact: null,
-  labels: [],
-  lastContact: null,
-  fields: {},
-  ...values,
-});
-const cents = (amount: number | null) => (amount === null ? null : Math.round(amount * 100));
-const forty = FORTY.map((it) =>
-  deal(it.name, {
-    owner: it.owner && owners[it.owner],
-    source: it.source,
-    once: cents(it.once),
-    monthly: cents(it.monthly),
-    addedOn: it.addedOn,
-    state: it.closedOn === undefined ? "open" : it.lost ? "lost" : "won",
-    closedOn: it.closedOn ?? null,
-    lostReason: it.lost ?? null,
-    renews: it.renews === undefined ? null : { id: it.renews, name: it.renews },
-    closesOn: typeof it.closesIn === "number" ? `${monthAfter(today, it.closesIn)}-28` : null,
-  }),
-);
+const forty = fortyDeals(today);
 const reportOf = (
   deals: Array<DealSummary>,
   of: Period = YEAR_2026,
@@ -133,13 +90,14 @@ describe("forty deals", () => {
   });
 });
 
+const wonOn = (closedOn: string, values: Partial<DealSummary> = {}) =>
+  deal(`Won ${closedOn}`, { state: "won", closedOn, addedOn: closedOn, ...values });
+
 describe("a report", () => {
-  const won = (closedOn: string, values: Partial<DealSummary> = {}) =>
-    deal(`Won ${closedOn}`, { state: "won", closedOn, addedOn: closedOn, ...values });
   const lost = deal("Lost", { state: "lost", closedOn: "2026-12-31", lostReason: "price" });
 
   it("counts the first and the last day of its period, and no other", () => {
-    const deals = ["2026-09-30", "2026-10-01", "2026-12-31", "2027-01-01"].map((on) => won(on));
+    const deals = ["2026-09-30", "2026-10-01", "2026-12-31", "2027-01-01"].map((on) => wonOn(on));
     expect(reportOf(deals, "last_quarter").won.deals).toBe(2);
     expect(reportOf(deals, "month").won.deals).toBe(1);
     expect(reportOf(deals, "2026-12-31..2026-12-31").won.deals).toBe(1);
@@ -147,7 +105,7 @@ describe("a report", () => {
 
   it("takes the day of the workspace", () => {
     const now = new Date("2027-01-31T23:30:00Z");
-    const deals = [won("2027-01-31"), won("2027-02-01")];
+    const deals = [wonOn("2027-01-31"), wonOn("2027-02-01")];
     const thisMonth = (timeZone: string) =>
       salesReport(
         deals,
@@ -164,16 +122,16 @@ describe("a report", () => {
   });
 
   it("knows no days of a deal that was added after it was won, and 0 of one won that day", () => {
-    expect(reportOf([won("2026-03-10", { addedOn: "2026-04-01" })]).daysToWin).toBeNull();
-    expect(reportOf([won("2026-03-10")]).daysToWin).toBe(0);
-    const three = [won("2026-03-10"), won("2026-03-11", { addedOn: "2026-03-08" })];
+    expect(reportOf([wonOn("2026-03-10", { addedOn: "2026-04-01" })]).daysToWin).toBeNull();
+    expect(reportOf([wonOn("2026-03-10")]).daysToWin).toBe(0);
+    const three = [wonOn("2026-03-10"), wonOn("2026-03-11", { addedOn: "2026-03-08" })];
     expect(reportOf(three).daysToWin).toBe(1.5);
   });
 
   it("counts a renewal with what it adds, and in full when the deal before it is gone", () => {
-    const old = won("2025-05-01", { id: "old", monthly: 100_000 });
+    const old = wonOn("2025-05-01", { id: "old", monthly: 100_000 });
     const renewal = (monthly: number | null) =>
-      won("2026-05-01", { monthly, once: 5000, renews: { id: "old", name: "Old" } });
+      wonOn("2026-05-01", { monthly, once: 5000, renews: { id: "old", name: "Old" } });
     const added = (monthly: number | null, before = [old]) => {
       const { wonMonthly, won: all } = reportOf([...before, renewal(monthly)]);
       expect(all).toEqual({ deals: 1, once: 5000 });
@@ -187,7 +145,7 @@ describe("a report", () => {
   });
 
   it("shows each month until today, and from the first deal when there are many", () => {
-    const months = (of: Period, deals = [won("2024-11-03")]) =>
+    const months = (of: Period, deals = [wonOn("2024-11-03")]) =>
       reportOf(deals, of).months.map(({ month }) => month);
     expect(months("year")).toEqual(["2027-01"]);
     expect(months("twelve_months")).toHaveLength(12);
@@ -196,7 +154,7 @@ describe("a report", () => {
     expect([long.at(0), long.at(-1), long.length]).toEqual(["2024-11", "2027-01", 27]);
     expect(months("0001-01-01..2027-12-31", [])).toHaveLength(12);
     expect(months("2027-02-01..2027-03-31")).toEqual([]);
-    expect(reportOf([won("2026-03-10")], "2026-03-05..2026-04-10").months).toMatchObject([
+    expect(reportOf([wonOn("2026-03-10")], "2026-03-05..2026-04-10").months).toMatchObject([
       { month: "2026-03", closed: "2026-03-05..2026-03-31", deals: 1 },
       { month: "2026-04", closed: "2026-04-01..2026-04-10", deals: 0 },
     ]);
@@ -206,6 +164,11 @@ describe("a report", () => {
     const deals = ["2026-12-31", "2027-01-01", "2027-01-31", "2027-02-01"].map((closesOn) =>
       deal(closesOn, { closesOn }),
     );
+    const earlier = [{ ...noDealFilter, closes: ["earlier" as const] }];
+    const looker = { me: null, today, followUps: new Map() };
+    expect(dealsInOrder(deals, earlier, "closes", looker).map(({ name }) => name)).toEqual([
+      "2026-12-31",
+    ]);
     for (const of of ["last_year", "month"] as const) {
       expect(reportOf(deals, of).open.months.map((it) => [it.closes, it.deals])).toEqual([
         ["earlier", 1],

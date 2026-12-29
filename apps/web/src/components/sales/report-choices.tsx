@@ -1,6 +1,6 @@
 import { daysOf, namedPeriod, periodInWords, periodName, writeDays } from "@company/shared";
-import type { DealSummary, Period } from "@company/shared";
-import { CalendarDays, Check, Users } from "lucide-react";
+import type { DealSummary, Period, SalesReport } from "@company/shared";
+import { CalendarDays, Check, Download, Users } from "lucide-react";
 import { useState } from "react";
 import { CancelButton, FormDialog } from "@/components/form-dialog";
 import { DayField } from "@/components/sales/closing-fields";
@@ -15,7 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useToday } from "@/hooks/use-shell";
+import { useShell, useToday } from "@/hooks/use-shell";
+import { download, reportTable } from "@/lib/sales-export";
 
 const OTHER = "other";
 const named = namedPeriod.options.map((value) => ({ value, label: periodName[value] }));
@@ -175,5 +176,35 @@ export function OwnerSelect({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+/** Saves what is shown as a file, which has the days and the owner in its name. */
+export function ExportReport({
+  report,
+  deals,
+  owner,
+}: {
+  report: SalesReport;
+  deals: Array<DealSummary>;
+  owner: string | null;
+}) {
+  const { me, workspace } = useShell();
+  const { choices, gone } = useOwnerField(deals);
+  const { from, to } = report.days;
+  const whose =
+    owner === "me" ? me.user.name : (choices.find(({ value }) => value === owner)?.name ?? gone);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => {
+        const name = `Reports ${from} to ${to}${owner === null ? "" : ` ${whose}`}`;
+        download(name, reportTable(report, workspace.currency));
+      }}
+    >
+      <Download aria-hidden data-icon="inline-start" />
+      Export
+    </Button>
   );
 }

@@ -1,4 +1,6 @@
 import type { LostReason } from "./closing-contracts.ts";
+import type { DealSummary } from "./deal-contracts.ts";
+import { monthAfter } from "./period.ts";
 import type { DealSource } from "./sales-activity-contracts.ts";
 
 /**
@@ -112,6 +114,52 @@ export const FORTY: Array<OfForty> = [
     addedOn: "2025-10-01",
   })),
 ];
+export const dealCalled = (name: string, values: Partial<DealSummary> = {}): DealSummary => ({
+  id: name,
+  name,
+  company: { id: "northstar", name: "Northstar" },
+  stage: { id: "lead", name: "Lead" },
+  owner: null,
+  once: null,
+  monthly: null,
+  closesOn: null,
+  state: "open",
+  closedOn: null,
+  lostReason: null,
+  lostNote: null,
+  startsOn: null,
+  endsOn: null,
+  project: null,
+  renews: null,
+  renewal: null,
+  willRenew: true,
+  addedOn: "2026-12-01",
+  source: null,
+  sentBy: null,
+  mainContact: null,
+  labels: [],
+  lastContact: null,
+  fields: {},
+  ...values,
+});
+const owners = { Jay: { userId: "jay", name: "Jay" }, Mira: { userId: "mira", name: "Mira" } };
+const cents = (amount: number | null) => (amount === null ? null : Math.round(amount * 100));
+export const fortyDeals = (today: string) =>
+  FORTY.map((it) =>
+    dealCalled(it.name, {
+      owner: it.owner && owners[it.owner],
+      source: it.source,
+      once: cents(it.once),
+      monthly: cents(it.monthly),
+      addedOn: it.addedOn,
+      state: it.closedOn === undefined ? "open" : it.lost ? "lost" : "won",
+      closedOn: it.closedOn ?? null,
+      lostReason: it.lost ?? null,
+      renews: it.renews === undefined ? null : { id: it.renews, name: it.renews },
+      closesOn: typeof it.closesIn === "number" ? `${monthAfter(today, it.closesIn)}-28` : null,
+    }),
+  );
+
 export const YEAR_2026 = "2026-01-01..2026-12-31";
 /** Expected months are the one before today’s and older, that of today, the next, and none. */
 export const COUNTED = {

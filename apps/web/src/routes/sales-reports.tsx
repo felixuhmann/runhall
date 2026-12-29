@@ -9,7 +9,7 @@ import {
   WonByMonth,
   WonBySource,
 } from "@/components/sales/report-cards";
-import { OwnerSelect, PeriodSelect } from "@/components/sales/report-choices";
+import { ExportReport, OwnerSelect, PeriodSelect } from "@/components/sales/report-choices";
 import { Screen } from "@/components/screen";
 import { useDeals } from "@/hooks/use-deal-list";
 import { useShell, useToday } from "@/hooks/use-shell";
@@ -26,8 +26,9 @@ export function SalesReportsScreen() {
   const [{ period, owner: whose }, setAddress] = useReportAddress();
   const deals = query.data?.deals ?? [];
   const owner = whose === null ? [] : [whose];
+  const report = salesReport(deals, { period, owner }, { me: me.user.id, today });
   const part = {
-    report: salesReport(deals, { period, owner }, { me: me.user.id, today }),
+    report,
     listOf: (shown: Partial<DealAddress>) =>
       dealsPath(workspace.id, { closed: [period], owner, ...shown }),
   };
@@ -37,6 +38,9 @@ export function SalesReportsScreen() {
       title="Reports"
       workspace={workspace.name}
       trail={[{ label: "Sales", to: salesPath(workspace.id) }]}
+      actions={
+        deals.length > 0 ? <ExportReport report={report} deals={deals} owner={whose} /> : null
+      }
       tools={
         deals.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 px-4 pb-3">

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import {
@@ -28,6 +29,16 @@ const monthName = (after: number) =>
 async function pick(page: Page, menu: string, name: string) {
   await page.getByRole("combobox", { name: menu, exact: true }).click();
   await page.getByRole("option", { name, exact: true }).click();
+}
+
+async function exported(page: Page) {
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const file = await saved;
+  return {
+    name: file.suggestedFilename(),
+    rows: (await readFile(await file.path(), "utf8")).split("\r\n"),
+  };
 }
 
 /** The API gives every deal the day of today as its first, so the forty replace its answer. */
@@ -150,6 +161,17 @@ test("forty deals give the numbers that were counted by hand, and each leads to 
   await mira.goto(reports);
   await rows(mira, "Open deals, by expected month").first().getByRole("link").click();
   await expect(mira.getByText("€25,500 once and €200 a month in 2 deals")).toBeVisible();
+  // The file has the numbers of the period and the owner that are chosen.
+  await mira.goto(reports);
+  const all = await exported(mira);
+  expect(all.name).toBe("Reports 2026-01-01 to 2026-12-31.csv");
+  expect(all.rows).toContain('"Won and lost","Won once","14","","209250.5","","",""');
+  expect(all.rows).toContain('"Won once, by month","April 2026","2","","43200.5","","",""');
+  await pick(mira, "Owner", "Ana Rivera");
+  await expect(card(mira, "Won once")).toContainText("€59,750");
+  const hers = await exported(mira);
+  expect(hers.name).toBe("Reports 2026-01-01 to 2026-12-31 Ana Rivera.csv");
+  expect(hers.rows).toContain('"Won and lost","Deals won","6","11","","","55",""');
   // By keyboard the months show up as a table.
   await mira.goto(reports);
   const june = months.nth(6).getByRole("link");
