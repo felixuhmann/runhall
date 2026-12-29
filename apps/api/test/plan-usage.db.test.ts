@@ -35,6 +35,11 @@ const inputs = async (who: Person, workspaceId: string) =>
 const turnsIn = (workspaceId: string) =>
   unrestricted((tx) => tx.turn.count({ where: { workspaceId } }));
 
+const priced = {
+  cost: expect.closeTo(0.47 + 0.05 + 0.075 + 0.4, 5) as unknown,
+  saved: expect.closeTo(0.45, 5) as unknown,
+};
+
 describe.each(Object.entries(macDesks))("%s", { timeout: 60_000 }, (name, desk) => {
   it("counts what the plan of someone paid for, and nothing for the workspace", async () => {
     const it = await desk(
@@ -58,8 +63,8 @@ describe.each(Object.entries(macDesks))("%s", { timeout: 60_000 }, (name, desk) 
         cacheWrite: 6,
         cacheWriteHour: 0,
         output: 8,
-        cost: null,
-        saved: null,
+        // The list here has a price for the model of Codex only.
+        ...(name === "codex" ? priced : { cost: null, saved: null }),
       },
     ]);
     expect(plans).toMatchObject([{ harness: name, limits: null, device: { isOnline: true } }]);
