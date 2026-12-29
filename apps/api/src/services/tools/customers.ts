@@ -10,6 +10,7 @@ import {
   companyMatches,
   contactHasWords,
   contactMatches,
+  byId,
   createCompanyInput,
   createContactInput,
   customerKind,
@@ -52,7 +53,6 @@ import {
 } from "../customers.ts";
 import type { CompanyPlan, ContactPlan } from "../customers.ts";
 import { enterAs } from "../gate.ts";
-import { byId } from "../issues.ts";
 import { isProblem } from "../problem.ts";
 import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";

@@ -135,21 +135,30 @@ export const issueSummary = z.object({
   labelIds: z.array(id),
   /** Null also while its project is in Trash. */
   assignment,
-  /** The customer it has without a project. `customerOf` says which one counts. */
+  /** The customer that somebody set on it. `customerOf` says which one counts. */
   companyId: id.nullable(),
   /** Null until someone placed it by hand. */
   position: position.nullable(),
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
 
+export const byId = <Row extends { id: string }>(rows: Array<Row>): ReadonlyMap<string, Row> =>
+  new Map(rows.map((row) => [row.id, row]));
+
+type CustomersOfProjects = ReadonlyMap<string, Pick<ProjectChoice, "companyId">>;
 /**
- * The customer of an issue is that of its project, also when that has none. Without a project it is
- * the one that the issue has itself. One in Trash is no customer until it is restored.
+ * The customer of an issue is that of its project. Without one there it is the one that somebody set
+ * on the issue. A company or a project in Trash gives none until it is restored.
  */
 export const customerOf = (
   { assignment: place, companyId }: Pick<IssueSummary, "assignment" | "companyId">,
-  projects: ReadonlyMap<string, Pick<ProjectChoice, "companyId">>,
-): string | null => (place ? (projects.get(place.projectId)?.companyId ?? null) : companyId);
+  projects: CustomersOfProjects,
+): string | null => (place && projects.get(place.projectId)?.companyId) ?? companyId;
+/** The customer that an issue has whatever is set on it. Null when its own one counts. */
+export const givenCustomerOf = (
+  issue: Pick<IssueSummary, "assignment">,
+  projects: CustomersOfProjects,
+) => customerOf({ ...issue, companyId: null }, projects);
 
 export const placement = z
   .object({ project: projectName, milestone: projectName.nullable() })
@@ -184,7 +193,7 @@ export const issueActivity = z.discriminatedUnion("kind", [
   activityLine.extend({ kind: z.literal("label"), label, added: z.boolean() }),
   /** With the names they had then. */
   activityLine.extend({ kind: z.literal("project"), from: placement, to: placement }),
-  /** With the names they had then. Another customer of its project leaves no line here. */
+  /** With the names they had then. A project that gets another customer leaves no line here. */
   activityLine.extend({
     kind: z.literal("customer"),
     from: customerName.nullable(),
@@ -258,7 +267,7 @@ export const createIssueInput = pageTextInput.extend({
   parent: issueNumber.nullable(),
   labelIds: z.array(id),
   assignment,
-  /** Only without a project, because the customer of a project counts for all its issues. */
+  /** Another one than that of its project answers `customer_of_project`. */
   companyId: id.nullable(),
 });
 export type CreateIssueInput = z.infer<typeof createIssueInput>;
@@ -272,7 +281,7 @@ const groupChanges = [
   /** Adds a label, removes one or puts one in the place of another. Leaves all others alone. */
   z.object({ property: z.literal("label"), from: id.nullable(), to: id.nullable() }),
   z.object({ property: z.literal("project"), from: assignment, to: assignment }),
-  /** Answers `customer_of_project` for an issue in a project that has another customer. */
+  /** Answers `customer_of_project` when its project has another customer. */
   z.object({ property: z.literal("customer"), from: id.nullable(), to: id.nullable() }),
 ] as const;
 const groupChange = z.discriminatedUnion("property", groupChanges);

@@ -1,6 +1,8 @@
 import {
   VIEW_FILTER,
+  byId,
   flat,
+  givenCustomerOf,
   isOpen,
   isOpenProject,
   issueFilter,
@@ -41,6 +43,7 @@ import type {
   Looker,
   Me,
   Placement,
+  ProjectChoice,
   SavedView,
   ViewSettings,
   Workspace,
@@ -337,7 +340,8 @@ export function startIn(shown: Shown, userId: string, within?: Within): IssueSta
     priority: only(allowedBy(filters.map(({ priority }) => priority))) ?? "none",
     assigneeId: idOf(only(allowedBy(assignees)) ?? "none"),
     labelIds,
-    ...placeOf(idOf(project), idOf(customer)),
+    assignment: assignmentTo(idOf(project)),
+    companyId: idOf(customer),
     parent: null,
   };
   if (!within) {
@@ -354,9 +358,9 @@ export function startIn(shown: Shown, userId: string, within?: Within): IssueSta
     case "label":
       return { ...start, labelIds: key === "none" ? [] : [...new Set([key, ...labelIds])] };
     case "project":
-      return { ...start, ...placeOf(idOf(key), idOf(customer)) };
+      return { ...start, assignment: assignmentTo(idOf(key)) };
     case "customer":
-      return { ...start, ...placeOf(idOf(project), idOf(key)) };
+      return { ...start, companyId: idOf(key) };
     // An agent starts to work as soon as it gets an issue, so nobody adds one there in passing.
     case "agent":
       return start;
@@ -365,19 +369,13 @@ export function startIn(shown: Shown, userId: string, within?: Within): IssueSta
 
 const idOf = (key: string) => (key === "none" ? null : key);
 
-/** In a project an issue has the customer of that one, so it keeps none itself. */
-const placeOf = (projectId: string | null, companyId: string | null) => ({
-  assignment: assignmentTo(projectId),
-  companyId: projectId === null ? companyId : null,
-});
-
 /** Another project has other milestones, so an issue comes there without one. */
 export const assignmentTo = (projectId: string | null): Assignment =>
   projectId === null ? null : { projectId, milestoneId: null };
 
 /**
- * How an issue has to change to stand in another group. Null when it stands there already, for
- * another agent, which would start to work, and for another customer than that of its project.
+ * How an issue has to change to stand in another group. Null when it stands there already, and for
+ * another agent, which would start to work.
  */
 function groupChange(
   group: IssueGroup,
@@ -402,7 +400,7 @@ function groupChange(
     case "project":
       return { property: "project", from: issue.assignment, to: assignmentTo(idOf(to)) };
     case "customer":
-      return issue.assignment ? null : { property: "customer", from: idOf(from), to: idOf(to) };
+      return { property: "customer", from: idOf(from), to: idOf(to) };
   }
 }
 
@@ -536,34 +534,18 @@ export function matchingIssues(issues: Array<IssueSummary>, prefix: string, text
   return [...found.filter(isNamed), ...found.filter((issue) => !isNamed(issue))];
 }
 
-/**
- * What somebody should hear who moved issues into projects: these lost the customer that was set on
- * them. Null when none did. `list` is how all stands afterwards.
- */
-export function describeFollowing(
-  moved: Array<{ issue: IssueSummary; input: ChangeIssueInput | "trash" }>,
-  { projects, companies, issuePrefix }: Pick<IssueList, "projects" | "companies" | "issuePrefix">,
+/** Why nobody can set a customer on this issue, or null when somebody can. */
+export function whyGiven(
+  issue: Pick<IssueSummary, "assignment">,
+  projects: Array<ProjectChoice>,
+  names: ReadonlyMap<string, string>,
 ): string | null {
-  const followed = moved.flatMap(({ issue, input }) => {
-    const change = input === "trash" ? null : partOf(input);
-    const to = change?.property === "project" ? change.to : null;
-    const project = projects.find(({ id }) => id === to?.projectId);
-    return project && issue.companyId !== null && issue.companyId !== project.companyId
-      ? [{ issue, companyId: project.companyId }]
-      : [];
-  });
-  const [first] = followed;
-  if (!first) {
-    return null;
-  }
-  if (followed.length > 1) {
-    return `${followed.length} issues now have the customer of their project.`;
-  }
-  const key = issueKey(issuePrefix, first.issue.number);
-  const name = companies.find(({ id }) => id === first.companyId)?.name;
-  return name
-    ? `${key} now has the customer of its project, ${name}.`
-    : `${key} has no customer any more, because its project has none.`;
+  const inside = byId(projects);
+  const customer = givenCustomerOf(issue, inside);
+  const project = issue.assignment && inside.get(issue.assignment.projectId);
+  return customer && project
+    ? `The project ${project.name} belongs to ${names.get(customer) ?? "a customer"}, and so do all its issues. You can change its customer there.`
+    : null;
 }
 
 /** Everything in the activity except comments, which stand there with their own words. */
@@ -717,7 +699,7 @@ export function describeRefusal(
     return CUSTOMER_GONE;
   }
   if (code === "customer_of_project") {
-    return "It is in a project and has the customer of that. Your change was not saved.";
+    return "Its project belongs to a customer, and so do all its issues. Your change was not saved.";
   }
   if (code === "invalid" && change?.property === "agent") {
     return "You can’t use this agent any more. Your change was not saved.";

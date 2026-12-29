@@ -327,18 +327,15 @@ export async function planProjectChange(
   }
   if (input.property === "customer") {
     const { from, to } = input;
-    const now = row.company?.id ?? null;
+    const old = row.company;
+    const now = old?.id ?? null;
     if (now === to) {
       return null;
     }
     if (now !== from) {
       throw new Problem("changed_elsewhere");
     }
-    const old = await records.projects.customer(row.id);
-    const detail = {
-      from: old && { id: old.id, name: old.name },
-      to: await chosenCustomer(records, to),
-    };
+    const detail = { from: old, to: await chosenCustomer(records, to) };
     return { row, values: { companyId: to }, events: [{ kind: "customer", detail }], part: null };
   }
   const { property: kind, from, to } = input;
@@ -463,9 +460,6 @@ export async function setProjectTrashed(
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });
-    if (!isTrashed) {
-      await records.issues.followCustomer(by, id, await projects.customer(id));
-    }
     await records.issues.touch(await projects.issueIds(id));
   }
 }

@@ -39,7 +39,7 @@ The plan adds as few new ideas as possible. Whatever Runhall has already is used
 | Place            | What is new there                                                                                                                                 | Picture                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | **A project**    | Property **Customer**, chosen when creating it or later. The deals behind it and the main contact on the right. A column in the table of projects | [Project](../../design/sales/04-project.png)                |
-| **An issue**     | Properties **Customer** and **Deal**. An issue in a project of a customer has its customer without a click                                        | [Follow-up](../../design/sales/06-follow-up.png)            |
+| **An issue**     | Properties **Customer** and **Deal**. An issue in a project of a customer has its customer without a click, and any other can have its own        | [Follow-up](../../design/sales/06-follow-up.png)            |
 | **Issues**       | Filter and group by customer, filter by deal, group by due day. Saved views keep all of it                                                        | [By customer](../../design/sales/05-issues-by-customer.png) |
 | **An objective** | Nothing. It sees the projects of customers as before                                                                                              |                                                             |
 | **Pages**        | `<company:ID>`, `<contact:ID>` and `<deal:ID>` show the name as it is now, like `<issue:12>`. A page can be linked to a customer and a deal       |                                                             |
@@ -48,16 +48,15 @@ The plan adds as few new ideas as possible. Whatever Runhall has already is used
 | **Agents**       | `@Cleo` on a deal or a customer starts or continues a thread, as on an issue. A follow-up can be given to an agent, because it is an issue        | [Agent](../../design/sales/09-agent.png)                    |
 | **Members**      | Whoever leaves no longer owns companies, contacts and deals. The question before says how many                                                    |                                                             |
 
-**The customer of an issue** is that of its project. Without one it is that of its deal, and without a deal it is set on the issue itself. So there is never a second answer. A deal of another customer than the project’s is refused with a sentence that says why. When a project gets another customer, its issues follow.
+**The customer of an issue** is that of its project. If the project has none, it is that of its deal, and if there is no deal, the one that somebody set on the issue. So a bug that Northstar reports in our own product can be in the internal project `Runhall app` and still belong to Northstar. `customerOf` is the only place that knows this order.
 
-| What happens to an issue            | Its customer                                                                                               |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| It goes into a project              | Its own is cleared. The activity names both, unless they are the same                                      |
-| It goes from one project to another | That of the new project. The line about the project says enough                                            |
-| It leaves its project               | It takes the customer of the project along, also one in Trash                                              |
-| Somebody chooses another one        | Without a project it is saved. In a project it is refused, because it is changed there                     |
-| Its project goes to Trash           | None, and somebody can choose one. When the project is back, that of the project counts and a line says so |
-| The company goes to Trash           | None until it is restored. After 30 days for good                                                          |
+| Customer of the project                                     | Set on the issue | Customer of the issue |
+| ----------------------------------------------------------- | ---------------- | --------------------- |
+| Northstar                                                   | Nothing, or any  | Northstar             |
+| None, no project, or the project or the company is in Trash | Halden Studio    | Halden Studio         |
+| None, no project, or the project or the company is in Trash | Nothing          | None                  |
+
+The project only covers what is set on the issue. Only somebody who sets the customer of that issue changes it, and nothing that happens to projects does. While the project has a customer, setting another one on the issue is refused with a sentence that says why.
 
 **A customer is a company.** Any company can be chosen, also a prospect, because work can begin before a deal is won. For a private client one adds a company with that name.
 
@@ -178,7 +177,7 @@ erDiagram
 | Activity           | The newest first. A company shows its own, that of its deals, and the updates of its projects                                                                                                                          |
 | Own fields         | Admins add, rename, order and delete them. The type stays. Nobody has to fill one in. Each value is stored by its type, so filter and order are right. Deleting a field or a choice says first how many records use it |
 | Money              | Whole cents in one currency of the workspace. Changing it converts nothing, which the screen says                                                                                                                      |
-| Trash              | A company takes its contacts and deals along. Its projects and issues stay and show no customer until it is restored, as issues do with a project. After 30 days the purge deletes it, also from search                |
+| Trash              | A company takes its contacts and deals along. Its projects and issues stay and do not show it until it is restored, as issues do with a project. After 30 days the purge deletes it, also from search                  |
 | Delete now         | For a contact who asks for it. Name, addresses and phone are gone at once, and logged activity stays without the name                                                                                                  |
 | Who sees and edits | Everyone in the workspace and every agent, as with issues. Confidential details go on a restricted page                                                                                                                |
 
@@ -258,12 +257,14 @@ The customer of a project comes second, so it is useful before there is a pipeli
 
 **What turned out different in step 2.**
 
-- The table above says what happens to the customer of an issue when it moves, which the plan had left open.
+- An issue in a project without a customer can have one of its own, which the plan had left open. The table above has the rule.
 - The contacts of a company stand on its Overview, with everything that can be done to them, so there is no tab for them.
 - A board grouped by customer has a column for each customer of an open project, also an empty one, as it has for open projects.
-- An issue in a project cannot be dragged to another customer. `Shift+C` and the menu say why.
+- When the project has a customer, dragging an issue to another one changes nothing. A message says why, as `Shift+C` and the menu do.
+- The filter `Customer` has a box to search, because a team can have hundreds of companies.
 - With 275 customers a board took three seconds to appear. Now only the columns near the screen draw their cards.
-- `create_issue` takes the customer of the parent when the call names none, as it takes the project.
+- `create_issue` takes the customer of the parent when the call names none and the project has none.
+- The list of issues sends the name of each customer in use and the customer of each project with every answer. With 275 customers and 200 projects that is 28 KB, and the browser needs both.
 - The question of an agent before it moves an issue or a company to Trash names what stays only when there is some.
 
 ### Risks
@@ -281,41 +282,42 @@ The customer of a project comes second, so it is useful before there is a pipeli
 
 Mira owns Forma, Ana is an admin, and Jay and Sam are members. Cleo is a public agent, and Scout is Jay’s private one. Today is Tuesday, 5 January 2027.
 
-| PR  | Case               | Action                                                                                            | Expected evidence                                                                                                  |
-| --- | ------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 1   | One domain         | Add Ren and Lea with addresses at `northstar.example`, then Northstar again from a second browser | Two contacts, one company. The second attempt opens the first                                                      |
-| 1   | Another workspace  | Open a company of Forma by its ID from a second workspace                                         | “Not found”, and no name or count anywhere                                                                         |
-| 1   | Leaving            | Remove Sam, who owns two companies                                                                | Both show no owner and say why                                                                                     |
-| 1   | Trash by an agent  | Cleo moves an issue and a company to Trash                                                        | A card for each, nothing before **Allow**, and both can be restored                                                |
-| 2   | Assign a customer  | Give Northstar pilot, which has 24 issues, the customer Northstar. Group issues by customer       | All 24 stand below Northstar at once in both browsers. No issue has a new line in its activity                     |
-| 2   | Another customer   | Change the project to Halden Studio                                                               | Its issues follow. An issue without a project keeps its own customer                                               |
-| 2   | Customer in Trash  | Put Northstar in Trash and restore it                                                             | The project stays, shows no customer, and has it again afterwards                                                  |
-| 2   | Saved view         | Save the grouping by customer. Open a view that was saved before the migration                    | Both show the right issues                                                                                         |
-| 2   | Speed              | 5,000 issues, 200 projects and 1,000 companies                                                    | The limits of `test:speed` hold                                                                                    |
-| 3   | Same property      | Ana and Jay open a deal. Ana moves it to Proposal, then Jay to Negotiation                        | Jay sees Proposal and that Ana set it. One line in the activity                                                    |
-| 3   | Sum                | Filter by Jay, sort by value, switch between table and board                                      | The same deals each time, and a sum that equals one added by hand                                                  |
-| 3   | Delete a stage     | Delete Qualified, which has two deals                                                             | It asks where they go, and none is lost                                                                            |
-| 4   | A new field        | Add the choice Type of work to deals. Jay sets App by hand, and Cleo sets Website on another deal | Both values in properties, table and filter, with a line in the activity that names who set it                     |
-| 4   | A wrong value      | An agent sets Hours to “many”, and Type of work to a choice that does not exist                   | Refused, with the type or the choices in the answer, and nothing changed                                           |
-| 4   | Delete a field     | Delete Hours, which 31 deals use                                                                  | It says 31 first. Then it is gone from deals, filters and tools                                                    |
-| 5   | A follow-up        | Add “Send the contract” for Friday on a deal of Halden Studio                                     | One issue, in My issues, in Follow-ups and on the card, with customer and deal. Closing it anywhere marks the deal |
-| 5   | First due          | Follow-ups for 7 and 14 January, then one for 6 January                                           | The card shows 6 January                                                                                           |
-| 5   | Wrong customer     | Put a follow-up of Halden Studio into a project of Northstar, by hand and as an agent             | Refused with a reason, and nothing changed                                                                         |
-| 6   | Last contact       | Log a call from 3 January, then a comment                                                         | Last contact is 3 January                                                                                          |
-| 6   | One email, twice   | Cleo and Scout each log the same email to Jay and the sales mailbox                               | One entry in the activity. The second attempt gets the first                                                       |
-| 6   | News               | Ana mentions Sam on a deal                                                                        | News for Sam, none for Ana                                                                                         |
-| 7   | Mention an agent   | Mira writes `@Cleo` on a deal, then Ana does, 20 rounds at once                                   | One shared thread, both messages, an answer on the deal, no deadlock                                               |
-| 7   | Private agent      | Jay mentions Scout, and Sam opens the deal                                                        | Sam sees the comment and no thread                                                                                 |
-| 7   | Meaning            | Ask an agent why Brightwater hesitates. The reason stands only in a call                          | It names the reason and links the deal                                                                             |
-| 8   | Won once           | Two browsers win Customer portal, and one request is repeated                                     | One project with customer, lead, home page and links. FOR-61 is done and FOR-66 is in the project                  |
-| 8   | Renewal            | Deals that end in 59, 60 and 61 days. Start one renewal twice                                     | Two are listed, and there is one new deal                                                                          |
-| 8   | An agent closes it | Tell Cleo what the [picture](../../design/sales/09-agent.png) says                                | A logged call, a card, then a project with Mira as lead and two issues. With the rule On there is no card          |
-| 9   | Import             | A file with 212 rows, 23 of them known and 8 empty. Import it twice, then undo                    | The numbers of the preview, no duplicates, and everything as before                                                |
-| 9   | Merge              | Merge two companies that both have projects, issues and deals                                     | One company with all of them                                                                                       |
-| 10  | Reports            | Forty deals with a known result                                                                   | Every number equals one counted by hand, on the screen and from the tool                                           |
-| All | Same power         | For each action on the changed screens, ask an agent to do it                                     | It can, or the plan names why not                                                                                  |
-| All | Real model         | Ten jobs across sales and work, such as “which customers have a late project and a renewal soon?” | Read all ten. At least nine are right                                                                              |
-| All | Nothing else moved | The existing tests of issues, projects, threads, inbox and search                                 | They pass without a changed expectation, except where a customer, a deal or a tool is new                          |
+| PR  | Case               | Action                                                                                              | Expected evidence                                                                                                  |
+| --- | ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1   | One domain         | Add Ren and Lea with addresses at `northstar.example`, then Northstar again from a second browser   | Two contacts, one company. The second attempt opens the first                                                      |
+| 1   | Another workspace  | Open a company of Forma by its ID from a second workspace                                           | “Not found”, and no name or count anywhere                                                                         |
+| 1   | Leaving            | Remove Sam, who owns two companies                                                                  | Both show no owner and say why                                                                                     |
+| 1   | Trash by an agent  | Cleo moves an issue and a company to Trash                                                          | A card for each, nothing before **Allow**, and both can be restored                                                |
+| 2   | Assign a customer  | Give Northstar pilot, which has 24 issues, the customer Northstar. Group issues by customer         | All 24 stand below Northstar at once in both browsers. No issue has a new line in its activity                     |
+| 2   | Another customer   | Change the project to Halden Studio                                                                 | Its issues follow. An issue without a project keeps its own customer                                               |
+| 2   | Own customer       | Set Northstar on an issue in Runhall app, which has none. Give the project a customer and remove it | The issue shows that of the project, then Northstar again. Setting another one meanwhile is refused with a reason  |
+| 2   | Customer in Trash  | Put Northstar in Trash and restore it                                                               | The project stays, shows no customer, and has it again afterwards                                                  |
+| 2   | Saved view         | Save the grouping by customer. Open a view that was saved before the migration                      | Both show the right issues                                                                                         |
+| 2   | Speed              | 5,000 issues, 200 projects and 1,000 companies                                                      | The limits of `test:speed` hold                                                                                    |
+| 3   | Same property      | Ana and Jay open a deal. Ana moves it to Proposal, then Jay to Negotiation                          | Jay sees Proposal and that Ana set it. One line in the activity                                                    |
+| 3   | Sum                | Filter by Jay, sort by value, switch between table and board                                        | The same deals each time, and a sum that equals one added by hand                                                  |
+| 3   | Delete a stage     | Delete Qualified, which has two deals                                                               | It asks where they go, and none is lost                                                                            |
+| 4   | A new field        | Add the choice Type of work to deals. Jay sets App by hand, and Cleo sets Website on another deal   | Both values in properties, table and filter, with a line in the activity that names who set it                     |
+| 4   | A wrong value      | An agent sets Hours to “many”, and Type of work to a choice that does not exist                     | Refused, with the type or the choices in the answer, and nothing changed                                           |
+| 4   | Delete a field     | Delete Hours, which 31 deals use                                                                    | It says 31 first. Then it is gone from deals, filters and tools                                                    |
+| 5   | A follow-up        | Add “Send the contract” for Friday on a deal of Halden Studio                                       | One issue, in My issues, in Follow-ups and on the card, with customer and deal. Closing it anywhere marks the deal |
+| 5   | First due          | Follow-ups for 7 and 14 January, then one for 6 January                                             | The card shows 6 January                                                                                           |
+| 5   | Wrong customer     | Put a follow-up of Halden Studio into a project of Northstar, by hand and as an agent               | Refused with a reason, and nothing changed                                                                         |
+| 6   | Last contact       | Log a call from 3 January, then a comment                                                           | Last contact is 3 January                                                                                          |
+| 6   | One email, twice   | Cleo and Scout each log the same email to Jay and the sales mailbox                                 | One entry in the activity. The second attempt gets the first                                                       |
+| 6   | News               | Ana mentions Sam on a deal                                                                          | News for Sam, none for Ana                                                                                         |
+| 7   | Mention an agent   | Mira writes `@Cleo` on a deal, then Ana does, 20 rounds at once                                     | One shared thread, both messages, an answer on the deal, no deadlock                                               |
+| 7   | Private agent      | Jay mentions Scout, and Sam opens the deal                                                          | Sam sees the comment and no thread                                                                                 |
+| 7   | Meaning            | Ask an agent why Brightwater hesitates. The reason stands only in a call                            | It names the reason and links the deal                                                                             |
+| 8   | Won once           | Two browsers win Customer portal, and one request is repeated                                       | One project with customer, lead, home page and links. FOR-61 is done and FOR-66 is in the project                  |
+| 8   | Renewal            | Deals that end in 59, 60 and 61 days. Start one renewal twice                                       | Two are listed, and there is one new deal                                                                          |
+| 8   | An agent closes it | Tell Cleo what the [picture](../../design/sales/09-agent.png) says                                  | A logged call, a card, then a project with Mira as lead and two issues. With the rule On there is no card          |
+| 9   | Import             | A file with 212 rows, 23 of them known and 8 empty. Import it twice, then undo                      | The numbers of the preview, no duplicates, and everything as before                                                |
+| 9   | Merge              | Merge two companies that both have projects, issues and deals                                       | One company with all of them                                                                                       |
+| 10  | Reports            | Forty deals with a known result                                                                     | Every number equals one counted by hand, on the screen and from the tool                                           |
+| All | Same power         | For each action on the changed screens, ask an agent to do it                                       | It can, or the plan names why not                                                                                  |
+| All | Real model         | Ten jobs across sales and work, such as “which customers have a late project and a renewal soon?”   | Read all ten. At least nine are right                                                                              |
+| All | Nothing else moved | The existing tests of issues, projects, threads, inbox and search                                   | They pass without a changed expectation, except where a customer, a deal or a tool is new                          |
 
 - [ ] Run `pnpm run catalog` and `pnpm run verify` in every PR, `pnpm run test:db` and `pnpm run test:e2e` in all, `pnpm run test:speed` alone in 2, 3 and 5, and `pnpm run test:crashes` in 1, 7 and 8.
 - [ ] Drive each changed screen with verify-runhall as two people, also at 390 pixels. Attach pictures, and a recording of PR 8.

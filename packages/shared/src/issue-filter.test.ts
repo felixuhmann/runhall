@@ -15,7 +15,13 @@ import {
   todayIn,
 } from "./issue-filter.ts";
 import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
-import { customerOf, issuePriority, issueStatus } from "./issue-contracts.ts";
+import {
+  byId,
+  customerOf,
+  givenCustomerOf,
+  issuePriority,
+  issueStatus,
+} from "./issue-contracts.ts";
 import type { IssueSummary } from "./issue-contracts.ts";
 import type { ProjectChoice } from "./project-contracts.ts";
 
@@ -56,7 +62,6 @@ const projects = [
   choice("00000000-0000-4000-8000-0000000000a4", "Shut", "canceled"),
   choice(web, "Web", "backlog"),
 ];
-const byId = (all: Array<ProjectChoice>) => new Map(all.map((project) => [project.id, project]));
 const looker: Looker = { me: mira, today: "2027-01-06", projects: byId(projects) };
 const namesOf = (issues: Array<IssueSummary>) =>
   namesIn(
@@ -296,22 +301,24 @@ describe("the customer of an issue", () => {
   const own = issue(3, { companyId: halden });
   const issues = [inProject, inPlain, own, issue(2), issue(1, { companyId: northstar })];
 
-  it("is that of its project, and without a project its own", () => {
+  it("is that of its project, and without one there its own", () => {
     const customers = issues.map((each) => customerOf(each, looker.projects));
     expect(customers).toEqual([northstar, null, halden, null, northstar]);
-    // Nothing else counts in a project, also when that has no customer.
-    const both = { ...inPlain, companyId: halden };
-    expect(customerOf(both, looker.projects)).toBeNull();
+    const both = [inProject, inPlain].map((each) => ({ ...each, companyId: halden }));
+    expect(both.map((each) => customerOf(each, looker.projects))).toEqual([northstar, halden]);
+    // What is set on the issue says nothing about what it has from its project.
+    expect(both.map((each) => givenCustomerOf(each, looker.projects))).toEqual([northstar, null]);
   });
 
-  it("follows the project at once, and leaves issues without one alone", () => {
-    const moved = byId([choice(mobile, "Mobile", "in_progress", halden)]);
-    expect(issues.map((each) => customerOf(each, moved))).toEqual([
+  it("follows the project at once, and is its own again when that has none any more", () => {
+    const both = { ...inProject, companyId: halden };
+    const having = (companyId: string | null) =>
+      customerOf(both, byId([choice(mobile, "Mobile", "in_progress", companyId)]));
+    expect([null, northstar, halden, null].map(having)).toEqual([
       halden,
-      null,
-      halden,
-      null,
       northstar,
+      halden,
+      halden,
     ]);
   });
 

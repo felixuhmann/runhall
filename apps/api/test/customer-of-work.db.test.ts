@@ -138,38 +138,66 @@ describe("the customer of an issue", () => {
     expect(answer.companies).toEqual([halden, northstar]);
   });
 
-  it("is that of the project it moves to, and the one it had says so", async () => {
-    const { northstar, halden, pilot, plain, add, read, move } = await team();
-    const issue = await add({ companyId: halden.id });
-    expect((await move(issue, null, pilot)).status).toBe(200);
-    const inside = await read(issue);
-    expect(inside).toMatchObject({ companyId: null, customer: northstar });
-    expect(saidOf(inside)).toEqual([["Halden Studio", "Northstar"]]);
-    // From here on the project counts, so nothing more was chosen or lost.
-    await move(issue, pilot, plain);
-    const other = await read(issue);
-    expect(shown(other)).toBeNull();
-    expect(saidOf(other)).toHaveLength(1);
+  it("is covered by that of its project, and there again without it", async () => {
+    const { northstar, halden, pilot, plain, add, read, move, changeProject } = await team();
+    const issue = await add({ companyId: halden.id, assignment: within(plain) });
+    expect(issue).toMatchObject({ companyId: halden.id, customer: halden });
+    const set = async (from: string | null, to: string | null) => {
+      expect((await changeProject(plain, { property: "customer", from, to })).status).toBe(200);
+      return read(issue);
+    };
+    // What happens to the project writes nothing on the issue.
+    const covered = await set(null, northstar.id);
+    expect(covered).toMatchObject({ companyId: halden.id, customer: northstar });
+    expect(covered.activity).toEqual(issue.activity);
+    expect(shown(await set(northstar.id, null))).toBe("Halden Studio");
 
-    const same = await add({ companyId: northstar.id });
-    await move(same, null, pilot);
-    expect(saidOf(await read(same))).toEqual([]);
-    const none = await add({ companyId: halden.id });
-    await move(none, null, plain);
-    expect(saidOf(await read(none))).toEqual([["Halden Studio", null]]);
+    // Whoever moves the issue reads which customer it has there.
+    const seen = [];
+    for (const [from, to] of [
+      [plain, pilot],
+      [pilot, plain],
+      [plain, null],
+      [null, pilot],
+      [pilot, null],
+    ] as const) {
+      expect((await move(issue, from, to)).status).toBe(200);
+      seen.push(shown(await read(issue)));
+    }
+    expect(seen).toEqual([
+      "Northstar",
+      "Halden Studio",
+      "Halden Studio",
+      "Northstar",
+      "Halden Studio",
+    ]);
+    const after = await read(issue);
+    expect(after.companyId).toBe(halden.id);
+    expect(saidOf(after)).toEqual([
+      ["Halden Studio", "Northstar"],
+      ["Northstar", "Halden Studio"],
+      ["Halden Studio", "Northstar"],
+      ["Northstar", "Halden Studio"],
+    ]);
   });
 
-  it("stays when it leaves its project", async () => {
-    const { northstar, halden, pilot, add, read, move, give } = await team();
-    const issue = await add({ assignment: within(pilot) });
-    await move(issue, pilot, null);
-    const alone = await read(issue);
-    expect(alone).toMatchObject({ companyId: northstar.id, customer: northstar });
-    expect(saidOf(alone)).toEqual([]);
+  it("is set on an issue in a project without one as on any other", async () => {
+    const { northstar, halden, pilot, plain, add, read, move, give } = await team();
+    const issue = await add({ assignment: within(plain) });
+    expect((await give(issue, null, northstar.id)).status).toBe(200);
     expect((await give(issue, northstar.id, halden.id)).status).toBe(200);
-    expect(saidOf(await read(issue))).toEqual([["Northstar", "Halden Studio"]]);
     expect((await give(issue, halden.id, null)).status).toBe(200);
-    expect(shown(await read(issue))).toBeNull();
+    expect(saidOf(await read(issue))).toEqual([
+      [null, "Northstar"],
+      ["Northstar", "Halden Studio"],
+      ["Halden Studio", null],
+    ]);
+    // One that only had that of its project has none without it.
+    const placed = await add({ assignment: within(pilot) });
+    await move(placed, pilot, null);
+    const alone = await read(placed);
+    expect(alone).toMatchObject({ companyId: null, customer: null });
+    expect(saidOf(alone)).toEqual([["Northstar", null]]);
   });
 
   it("cannot be another one than that of its project", async () => {
@@ -177,27 +205,32 @@ describe("the customer of an issue", () => {
     const issue = await add({ assignment: within(pilot) });
     await expect(outcome(give(issue, northstar.id, halden.id))).resolves.toEqual(ofProject);
     await expect(outcome(give(issue, northstar.id, null))).resolves.toEqual(ofProject);
-    // What is so already counts as saved.
+    await expect(outcome(give(issue, null, halden.id))).resolves.toEqual(ofProject);
+    // What is so already counts as saved, and nothing is stored.
     expect((await give(issue, null, northstar.id)).status).toBe(200);
     expect(await read(issue)).toEqual(issue);
-    const both = ana.call(
-      endpoints.createIssue,
-      { workspaceId },
-      {
-        id: randomUUID(),
-        title: "Both",
-        body: "",
-        status: "todo",
-        priority: "none",
-        assigneeId: null,
-        dueOn: null,
-        parent: null,
-        labelIds: [],
-        assignment: within(pilot),
-        companyId: halden.id,
-      },
-    );
-    await expect(outcome(both)).resolves.toEqual(invalid);
+    const both = (companyId: string) =>
+      ana.call(
+        endpoints.createIssue,
+        { workspaceId },
+        {
+          id: randomUUID(),
+          title: "Both",
+          body: "",
+          status: "todo",
+          priority: "none",
+          assigneeId: null,
+          dueOn: null,
+          parent: null,
+          labelIds: [],
+          assignment: within(pilot),
+          companyId,
+        },
+      );
+    await expect(outcome(both(halden.id))).resolves.toEqual(ofProject);
+    const same = await both(northstar.id);
+    expect(same.status).toBe(200);
+    await expect(same.json()).resolves.toMatchObject({ companyId: null, customer: northstar });
   });
 
   it("is refused when somebody else was faster, or when there is no such company", async () => {
@@ -225,15 +258,22 @@ describe("the customer of an issue", () => {
     expect(saidOf(await read(issue))).toHaveLength(1);
   });
 
-  it("is never kept in a project, also when both come at the same time", async () => {
+  it("is that of the project whichever comes first, a move or another customer", async () => {
     const { halden, pilot, add, read, move, give } = await team();
     const issues = await Promise.all(Array.from({ length: 6 }, () => add()));
-    await Promise.all(
-      issues.flatMap((issue) => [give(issue, null, halden.id), move(issue, null, pilot)]),
+    const given = await Promise.all(
+      issues.map(async (issue) => {
+        const [answer] = await Promise.all([
+          give(issue, null, halden.id),
+          move(issue, null, pilot),
+        ]);
+        return answer.status === 200;
+      }),
     );
     const after = await Promise.all(issues.map(read));
-    expect(after.map(({ companyId }) => companyId)).toEqual(issues.map(() => null));
     expect(after.map(shown)).toEqual(issues.map(() => "Northstar"));
+    // Only what was saved before the move stays set on the issue.
+    expect(after.map(({ companyId }) => companyId === halden.id)).toEqual(given);
   });
 });
 
@@ -277,35 +317,21 @@ describe("the customer of a project", () => {
     expect(own(back)).toBe(northstar.id);
   });
 
-  it("goes along when an issue leaves the project while the company is in Trash", async () => {
-    const { northstar, pilot, add, read, move, trash, restore } = await team();
-    const issue = await add({ assignment: within(pilot) });
-    await trash("company", northstar.id);
-    await move(issue, pilot, null);
-    expect(shown(await read(issue))).toBeNull();
-    await restore("company", northstar.id);
-    expect(shown(await read(issue))).toBe("Northstar");
-  });
-
-  it("counts again for its issues when the project comes back from Trash", async () => {
+  it("covers that of an issue only while neither the project nor its company is in Trash", async () => {
     const { northstar, halden, pilot, add, read, give, trash, restore } = await team();
-    const [other, same, untouched] = [
-      await add({ assignment: within(pilot) }),
-      await add({ assignment: within(pilot) }),
-      await add({ assignment: within(pilot) }),
-    ];
+    const issue = await add({ assignment: within(pilot) });
     await trash("project", pilot.id);
-    expect(shown(await read(other))).toBeNull();
-    expect((await give(other, null, halden.id)).status).toBe(200);
-    expect((await give(same, null, northstar.id)).status).toBe(200);
+    expect(shown(await read(issue))).toBeNull();
+    expect((await give(issue, null, halden.id)).status).toBe(200);
+    const own = await read(issue);
+    expect(shown(own)).toBe("Halden Studio");
     await restore("project", pilot.id);
-    const after = await read(other);
-    expect(after).toMatchObject({ companyId: null, customer: northstar });
-    expect(saidOf(after)).toEqual([
-      [null, "Halden Studio"],
-      ["Halden Studio", "Northstar"],
-    ]);
-    expect(saidOf(await read(same))).toEqual([[null, "Northstar"]]);
-    expect(saidOf(await read(untouched))).toEqual([]);
+    expect(await read(issue)).toMatchObject({ companyId: halden.id, customer: northstar });
+    await trash("company", northstar.id);
+    expect(shown(await read(issue))).toBe("Halden Studio");
+    await restore("company", northstar.id);
+    const after = await read(issue);
+    expect(after).toMatchObject({ companyId: halden.id, customer: northstar });
+    expect(after.activity).toEqual(own.activity);
   });
 });

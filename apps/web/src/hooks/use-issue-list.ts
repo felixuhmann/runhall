@@ -1,4 +1,4 @@
-import { arrange, matchesAll, namesIn } from "@company/shared";
+import { arrange, byId, matchesAll, namesIn } from "@company/shared";
 import type {
   CustomerName,
   IssueSummary,
@@ -49,7 +49,7 @@ export function useIssueList() {
     () => ({
       me: userId,
       today,
-      projects: new Map(projects.map((project) => [project.id, project])),
+      projects: byId(projects),
     }),
     [userId, today, projects],
   );

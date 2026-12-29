@@ -128,15 +128,6 @@ export function projectRecords(tx: Transaction, workspaceId: string, kind: Kind)
     /** Also returns one in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`p."id" = ${id}::uuid`))[0],
 
-    /** Its customer, also when either is in Trash. */
-    customer: async (id: string) => {
-      const [customer] = await tx.$queryRaw<Array<Named & { isTrashed: boolean }>>`
-        SELECT c."id", c."name", c."trashed_at" IS NOT NULL AS "isTrashed" FROM "project" p
-        JOIN "company" c ON c."workspace_id" = p."workspace_id" AND c."id" = p."company_id"
-        WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = ${id}::uuid`;
-      return customer ?? null;
-    },
-
     /** Of both kinds. */
     trashed: () =>
       tx.$queryRaw<Array<Ref & { trashedAt: Date }>>`

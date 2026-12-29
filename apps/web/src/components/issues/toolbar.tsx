@@ -55,7 +55,6 @@ import {
   groupByName,
   hasFilter,
   hasScope,
-  isWithin,
   layoutName,
   orderName,
   viewName,
@@ -153,6 +152,7 @@ function fieldsOf(
         ...companies.map(({ id, name }) => ({ value: id, name })),
       ],
       gone: "Unavailable company",
+      search: "Find a company…",
     },
     {
       field: "due",
@@ -232,9 +232,8 @@ export function Toolbar({
   /** What can be done with the view. */
   children: ReactNode;
 }) {
-  // Everything in a project has the same customer.
   const fields = fieldsOf(members, agents, labels, projects, companies).filter(({ field }) =>
-    field === "project" ? !address.fromProject : field !== "customer" || !isWithin(address),
+    field === "project" ? !address.fromProject : field !== "customer" || !address.fromCompany,
   );
   // Every value comes from the choices of its own field, or stands in the address already.
   const set = (field: keyof IssueFilter, values: Array<string>) => {

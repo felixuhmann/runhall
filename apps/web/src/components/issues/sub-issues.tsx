@@ -76,7 +76,7 @@ export function SubIssues({
             labelIds: [],
             // Of the same project. Its milestone says when the parent is due, and not this one.
             assignment: assignmentTo(issue.assignment?.projectId ?? null),
-            companyId: issue.assignment ? null : issue.companyId,
+            companyId: issue.customer?.id ?? null,
             parent: issue.number,
           }}
           labels={issue.labels}

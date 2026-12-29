@@ -1,4 +1,4 @@
-import { NO_CUSTOMER, issueKey } from "@company/shared";
+import { NO_CUSTOMER, byId, givenCustomerOf, issueKey } from "@company/shared";
 import type { ChangeIssueInput, IssueSummary, Label, Member, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -31,7 +31,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { useShell } from "@/hooks/use-shell";
-import { assignmentTo } from "@/lib/issues";
+import { assignmentTo, whyGiven } from "@/lib/issues";
 import { companiesQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
 
@@ -81,6 +81,7 @@ export function ChangeDialog({
   members,
   labels,
   projects,
+  names,
   onClose,
   onEdit,
 }: {
@@ -92,6 +93,8 @@ export function ChangeDialog({
   members: Array<Member>;
   labels: Array<Label>;
   projects: Array<ProjectChoice>;
+  /** What a company is called, by its ID. */
+  names: ReadonlyMap<string, string>;
   onClose: () => void;
   onEdit: (edits: Array<IssueEdit>) => void;
 }) {
@@ -141,8 +144,9 @@ export function ChangeDialog({
       </CommandList>
     </Command>
   );
-  const alone = issues.filter(({ assignment }) => assignment === null);
-  const placed = issues.length - alone.length;
+  const inside = byId(projects);
+  const free = issues.filter((issue) => givenCustomerOf(issue, inside) === null);
+  const given = issues.length - free.length;
   const isOn = (id: string) => current.every(({ labelIds }) => labelIds.includes(id));
   const content: Record<Changed, () => ReactNode> = {
     status: () =>
@@ -175,14 +179,14 @@ export function ChangeDialog({
       ),
     customer: () => (
       <>
-        {placed > 0 ? (
+        {given > 0 ? (
           <p className="px-3 pt-3 text-sm text-muted-foreground">
-            {issues.length === 1
-              ? "This issue is in a project and has the customer of that project. You can change it there."
-              : `${placed === issues.length ? "These issues are" : placed === 1 ? "1 of these issues is" : `${placed} of these issues are`} in a project and ${placed === 1 ? "keeps" : "keep"} the customer of that project.`}
+            {first && issues.length === 1
+              ? whyGiven(first, projects, names)
+              : `${given === issues.length ? "These issues have" : given === 1 ? "1 of these issues keeps" : `${given} of these issues keep`} the customer of their project. You can change it there.`}
           </p>
         ) : null}
-        {alone.length > 0 ? (
+        {free.length > 0 ? (
           list(
             [
               { value: null, label: NO_CUSTOMER, icon: <Building2 aria-hidden /> },
@@ -194,7 +198,7 @@ export function ChangeDialog({
             ],
             ({ companyId }) => companyId,
             (from, to) => ({ property: "customer", from, to }),
-            alone,
+            free,
           )
         ) : (
           <div className="flex justify-end p-3">

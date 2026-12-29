@@ -31,7 +31,7 @@ const described = issueName.extend({
   labels: z.array(z.string()),
   project: z.string().nullable(),
   milestone: z.string().nullable(),
-  /** That of its project, or its own without one. */
+  /** That of `customerOf`. */
   customer: z.string().nullable(),
 });
 const related = z.object({ key: z.string(), title: z.string(), status: issueStatus });

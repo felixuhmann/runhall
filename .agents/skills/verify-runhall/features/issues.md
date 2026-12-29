@@ -12,7 +12,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
 - `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
 - `keys` are `C` `J` `K` `X` `S` `P` `Shift+P` `Shift+C` `A` `L` `I` `F` `V` and Escape in a list, and `C` `J` `K` `S` `P` `Shift+P` `Shift+C` `A` `L` `I` on an issue. `Shift+P` chooses the [project](projects.md) and `Shift+C` the customer.
-- `customer` is that of the project, or a [company](sales.md) that somebody chose for an issue without a project.
+- `customer` is that of the project, or a [company](sales.md) that somebody set on the issue when the project has none or there is none.
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
@@ -67,7 +67,7 @@ set_property() { # person, property, choice
 - **Saved view.** Run `app as mira goto "$WORK/issues?priority=high&group=project"`, `app as mira click "getByRole('main').getByRole('button', { name: 'Save view' })"`, `app as mira fill "getByRole('dialog').getByLabel('Name')" "Urgent work"` and `app as mira click "getByRole('dialog').getByRole('button', { name: 'Save view' })"`. The address holds only `saved`. `app see ana "Urgent work"` finds it in the sidebar within 5 seconds. Run `app as ana click "getByRole('link', { name: 'Urgent work' })"` and `app as ana click "getByRole('button', { name: 'Remove filter Priority' })"`. `app see ana "Update view"` finds the button, and Mira still sees `Priority: High`. Run `app as ana click "getByRole('button', { name: 'Update view' })"`: the filter goes away for Mira within 5 seconds.
 - **Two updates of a view.** Run `app as mira press v` and, as Ana, choose another `Group`. Then choose `Update view` as Mira and as Ana. `app see ana "Someone else changed this view since."` finds the refusal, and the changes of Ana stay until `Reset`.
 - **Delete a view.** Run `choose mira "View actions" "Delete view"` and `confirm mira "Delete view"`. `app see ana "This view is unavailable"` finds it within 5 seconds, or `Someone deleted this view.` when Ana has changes.
-- **Customer.** Add the company Northstar and a project with two issues. Run `app as ana goto "$WORK/issues?group=customer"`. Choose Northstar in `Customer` of the project as Mira: both issues stand below `Northstar` for Ana within 5 seconds, and their activity says nothing of it. Give an issue without a project another customer, then put it into the project: it has Northstar, and its activity names both. Out of the project it keeps Northstar.
+- **Customer.** Add the company Northstar and a project with two issues. Run `app as ana goto "$WORK/issues?group=customer"`. Choose Northstar in `Customer` of the project as Mira: both issues stand below `Northstar` for Ana within 5 seconds, and their activity says nothing of it. Give an issue without a project another customer, then put it into the project: it has Northstar, and its activity names both. Out of the project it has its own one again. Remove the customer of the project: each of its issues can have its own.
 - **Move.** Run `choose ana "Actions for FOR-1" "Status…"`, `app as ana fill "getByRole('combobox')" "In review"` and `app as ana press Enter`. `app see mira "Ana Rivera moved it from In progress to In review"` finds it. Drag the card back with `app as ana drag "getByRole('main').getByRole('listitem').filter({ hasText: 'FOR-1' })" "getByRole('region', { name: 'In progress' })"`.
 - **Keys.** Run `app as ana press j`, `app as ana press x` and `app see ana "1 selected"`. Run `app as ana press Escape`, `app as ana press v` for the list and `app as ana press v` for the board.
 - **Write.** Run `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "The total is wrong."` and `app as mira press ControlOrMeta+s`. `app see ana "The total is wrong."` finds it.
@@ -123,7 +123,8 @@ set_property() { # person, property, choice
 - The marks count issues that a filter hides.
 - In a window of 1024 pixels a row shows how many labels there are, and `Blocked` as a sign alone. In a narrower one it leaves out labels and the day. Point at a sign for its words.
 - An issue in Trash is in no list of relations and blocks nothing. Restoring it brings both back.
-- An issue in a project cannot be dragged to another customer, and `Shift+C` says to change it on the project.
+- An issue in a project of a customer stays when it is dragged to another one, and a message says why, as `Shift+C` does.
+- `Customer` in the filter opens a box to search. Its choices are options, not items of a menu.
 - An issue whose project is in Trash shows no project. Restoring the project brings it back, unless someone chose another one meanwhile.
 - A closed issue keeps an assignee who left. Reopening it clears them.
 - An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.

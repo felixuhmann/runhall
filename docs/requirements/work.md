@@ -113,7 +113,7 @@ As a teammate, I want to put an issue into the project it belongs to, and move i
 2. Give BIL-42 a milestone of Billing v2. An issue can only have a milestone of its own project, and moving it to Northstar clears the milestone.
 3. Grouping shows the issue once, under its project or No project. An issue that contributes to another project points to it through a related issue.
 4. Changing or clearing the project preserves the issue ID, history, agent sessions and meeting evidence. A project of another workspace is refused. A project in Trash gives its issues back when it is restored.
-5. An issue has the customer of its project. Without a project it can have one of its own. Another customer for the project is that of all its issues at once, without a line in their activity. Moving an issue into a project replaces its own customer, and its activity says so.
+5. An issue has the customer of its project. If the project has none, or there is no project, it can have one of its own. Another customer for the project is that of all its issues at once, without a line in their activity. The project only covers the customer that is set on an issue, which counts again when the project has none or the issue leaves it. When somebody moves an issue and its customer changes with that, its activity says so.
 
 ## WORK-10 Filter and group the issue view
 

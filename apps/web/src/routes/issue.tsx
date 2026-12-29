@@ -391,6 +391,7 @@ function Actions({
           members={list.members}
           labels={issue.labels}
           projects={issue.projects}
+          names={list.names}
           onClose={() => {
             setAsking(null);
           }}

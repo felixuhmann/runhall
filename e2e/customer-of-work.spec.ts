@@ -84,7 +84,7 @@ test("the customer of a project is that of all its issues at once, in every wind
   await expect(activity(ana)).not.toContainText("customer");
 });
 
-test("an issue has a customer of its own until it goes into a project", async ({
+test("the customer of a project covers the one that is set on an issue", async ({
   team: { mira, ana, workspace },
 }) => {
   const { northstar, halden, pilot, within } = await setUp(mira, workspace);
@@ -102,15 +102,18 @@ test("an issue has a customer of its own until it goes into a project", async ({
   await mira.goto(`${workspace}/issues?group=customer&layout=board`);
   await item(mira, "FOR-1").dragTo(region(mira, "Halden Studio"));
   await expect(issuesIn(ana, "Halden Studio")).toHaveText(["FOR-3", "FOR-1"]);
-  // An issue in a project stays with the customer of that project.
+  // An issue in a project of a customer stays with that one, and the screen says why.
+  const why =
+    "The project Northstar pilot belongs to Northstar, and so do all its issues. You can change its customer there.";
   await item(mira, "FOR-2").dragTo(region(mira, "Halden Studio"));
+  await expect(mira.getByText(why)).toBeVisible();
   await expect(issuesIn(mira, "Northstar")).toHaveText(["FOR-2"]);
   await item(mira, "FOR-2").getByRole("link").focus();
   await mira.keyboard.press("Shift+C");
-  await expect(dialog(mira)).toContainText("has the customer of that project");
+  await expect(dialog(mira)).toContainText(why);
   await button(mira, "Close").first().click();
 
-  // Whoever moves an issue into a project hears that its own customer went.
+  // The activity of an issue that somebody moves says which customer it has there.
   await item(mira, "FOR-1").getByRole("link").click();
   await expect(button(mira, "Customer: Halden Studio")).toBeVisible();
   await pick(mira, /^Project: /u, "Northstar pilot");
@@ -118,11 +121,54 @@ test("an issue has a customer of its own until it goes into a project", async ({
   await expect(activity(mira)).toContainText("from Halden Studio to Northstar");
   await expect(issuesIn(ana, "Northstar")).toHaveCount(2);
 
-  // Out of the project it keeps that customer, and anybody can choose another one.
+  // Out of the project its own one counts again.
   await pick(mira, /^Project: /u, "No project");
-  await expect(button(mira, "Customer: Northstar")).toBeVisible();
-  await set(mira, "Customer: Northstar", "No customer");
-  await expect(issuesIn(ana, "No customer")).toHaveText(["FOR-1"]);
+  await expect(button(mira, "Customer: Halden Studio")).toBeVisible();
+  await expect(activity(mira)).toContainText("from Northstar to Halden Studio");
+  await expect(issuesIn(ana, "Halden Studio")).toHaveText(["FOR-3", "FOR-1"]);
+});
+
+test("an issue in a project without a customer can have any", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { pilot, within } = await setUp(mira, workspace);
+  for (const title of ["One", "Two"]) {
+    await addIssue(mira, workspace, { title, assignment: within });
+  }
+  await ana.goto(`${workspace}/issues?group=customer&layout=board`);
+  await expect(issuesIn(ana, "No customer")).toHaveCount(2);
+  await mira.goto(`${workspace}/projects/${pilot.id}/issues?group=customer`);
+  await item(mira, "FOR-1").getByRole("link").focus();
+  await mira.keyboard.press("Shift+C");
+  await mira.keyboard.type("North");
+  await expect(mira.getByRole("option")).toHaveText(["Northstar"]);
+  await mira.keyboard.press("Enter");
+  await expect(issuesIn(ana, "Northstar")).toHaveText(["FOR-1"]);
+  await item(ana, "FOR-2").dragTo(region(ana, "Northstar"));
+  await expect(issuesIn(mira, "Northstar")).toHaveCount(2);
+
+  // A new one in the project can have one too, and one below it starts with that.
+  await mira.goto(`${workspace}/projects/${pilot.id}/issues?customer=none`);
+  await button(mira, "New issue").first().click();
+  await dialog(mira).getByLabel("Title").fill("Three");
+  await dialog(mira).getByRole("button", { name: "Customer: No customer" }).click();
+  await mira.getByRole("combobox").fill("Halden");
+  await mira.getByRole("option", { name: "Halden Studio", exact: true }).click();
+  await button(mira, "Create issue").click();
+  await expect(issuesIn(ana, "Halden Studio")).toHaveText(["FOR-3"]);
+  await mira.goto(`${workspace}/issues/3`);
+  await expect(button(mira, "Customer: Halden Studio")).toBeVisible();
+  await button(mira, "Add sub-issue").click();
+  await expect(dialog(mira).getByRole("button", { name: "Customer: Halden Studio" })).toBeVisible();
+  await mira.keyboard.press("Escape");
+
+  // The project gets a customer and loses it again.
+  await ana.goto(`${workspace}/projects/${pilot.id}`);
+  await set(ana, "Customer: No customer", "Northstar");
+  await expect(main(mira).getByTitle("The customer of its project")).toHaveText("Northstar");
+  await set(ana, "Customer: Northstar", "No customer");
+  await expect(button(mira, "Customer: Halden Studio")).toBeVisible();
+  await expect(activity(mira)).not.toContainText("customer");
 });
 
 test("a board of many customers draws the cards of those that come near", async ({
@@ -165,7 +211,7 @@ test("a company in Trash is nobody's customer until it is back", async ({
   await mira.goto(`${workspace}/sales/companies/${northstar.id}`);
   await choose(mira, "More actions", "Move to Trash");
   await expect(mira.getByRole("alertdialog")).toContainText(
-    "Its projects and issues stay, without a customer until it is restored.",
+    "Its projects and issues stay, without this customer until it is restored.",
   );
   await confirm(mira, "Move to Trash");
   await expect(issuesIn(ana, "No customer")).toHaveCount(2);
@@ -210,9 +256,15 @@ test("a view groups by customer for everyone", async ({ team: { mira, ana, works
   await mira.goto(`${workspace}/issues`);
   await button(mira, "Filter").click();
   await mira.getByRole("menuitem", { name: "Customer", exact: true }).click();
-  for (const name of ["Northstar", "No customer"]) {
-    await mira.getByRole("menuitemcheckbox", { name, exact: true }).click();
-  }
+  // The box takes what someone types, also with the keys that move in a menu.
+  const search = mira.getByRole("combobox", { name: "Customer" });
+  await expect(search).toBeFocused();
+  await mira.keyboard.type("north");
+  await expect(mira.getByRole("option")).toHaveText(["Northstar"]);
+  await mira.keyboard.press("Enter");
+  await search.fill("");
+  await mira.getByRole("option", { name: "No customer", exact: true }).click();
+  await expect(mira.getByRole("option", { checked: true })).toHaveCount(2);
   await mira.keyboard.press("Escape");
   await mira.keyboard.press("Escape");
   await pick(mira, /^Group: /u, "Customer");
@@ -275,6 +327,8 @@ for (const width of [1280, 390]) {
 
     await page.getByRole("tab", { name: "Projects" }).click();
     await expect(main(page).getByRole("row")).toHaveCount(3);
+    await expect(main(page).getByRole("table")).not.toContainText("Customer");
+    await expect(main(page).getByRole("table")).not.toContainText("Northstar ·");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }

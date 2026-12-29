@@ -21,9 +21,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   afterUpdate,
   arrangementOf,
+  assignmentTo,
   changeOf,
   describeActivity,
-  describeFollowing,
   describeLeaving,
   describeRefusal,
   formatDay,
@@ -41,6 +41,7 @@ import {
   sinceOf,
   startIn,
   titleOf,
+  whyGiven,
   withoutFilters,
 } from "./issues.ts";
 import type { IssueAddress } from "./issues.ts";
@@ -230,14 +231,16 @@ describe("a view", () => {
     expect(within("customer", "none")).toMatchObject({ companyId: null });
   });
 
-  it("gives a customer only to an issue without a project, which has one of its own", () => {
+  it("gives an issue the customer it is added for, also in a project", () => {
     const northstar = { customer: ["northstar"] };
-    const app = { assignment: { projectId: "app", milestoneId: null }, companyId: null };
+    const both = {
+      assignment: { projectId: "app", milestoneId: null },
+      companyId: "northstar",
+    };
     expect(start("all", northstar)).toMatchObject({ assignment: null, companyId: "northstar" });
-    expect(start("all", { ...northstar, project: ["app"] })).toMatchObject(app);
-    expect(within("project", "app", northstar)).toMatchObject(app);
-    expect(within("project", "none", northstar)).toMatchObject({ companyId: "northstar" });
-    expect(within("customer", "northstar", { project: ["app"] })).toMatchObject(app);
+    expect(start("all", { ...northstar, project: ["app"] })).toMatchObject(both);
+    expect(within("project", "app", northstar)).toMatchObject(both);
+    expect(within("customer", "northstar", { project: ["app"] })).toMatchObject(both);
     expect(within("customer", "halden", northstar)).toMatchObject({ companyId: "halden" });
   });
 
@@ -543,7 +546,7 @@ describe("a change that is refused", () => {
       "This company is no longer there. Your change was not saved.",
     );
     expect(describeRefusal(refusal("customer_of_project"), customer, [], "FOR")).toBe(
-      "It is in a project and has the customer of that. Your change was not saved.",
+      "Its project belongs to a customer, and so do all its issues. Your change was not saved.",
     );
   });
 
@@ -785,14 +788,6 @@ const choice = (id: string, companyId: string | null) => ({
   companyId,
   milestones: [],
 });
-const moved = (companyId: string | null, projectId: string | null, number = 1) => ({
-  issue: issue(number, { companyId }),
-  input: {
-    property: "project" as const,
-    from: null,
-    to: projectId === null ? null : { projectId, milestoneId: null },
-  },
-});
 
 describe("moving an issue", () => {
   const labelled = issue(3, { assignee: mira, labelIds: ["bug", "idea"] });
@@ -838,36 +833,21 @@ describe("moving an issue", () => {
       to: "northstar",
     });
     expect(move("customer", "northstar", "none")).toMatchObject({ from: "northstar", to: null });
-    // Its project says whose it is.
-    const placed = issue(1, { assignment });
-    expect(
-      moveIssue({ group: "customer", order: "newest" }, placed, "northstar", to("halden"), 0),
-    ).toBeNull();
   });
 
-  it("says which customer an issue lost to that of its project", () => {
-    const list = answer({
-      projects: [choice("app", "northstar"), choice("web", null)],
-      companies: [{ id: "northstar", name: "Northstar" }],
-    });
-    const after = (...edits: Parameters<typeof describeFollowing>[0]) =>
-      describeFollowing(edits, list);
-    expect(after(moved("halden", "app"))).toBe(
-      "FOR-1 now has the customer of its project, Northstar.",
+  it("says whose the project is, where nobody can choose a customer", () => {
+    const projects = [choice("app", "northstar"), choice("web", null)];
+    const why = (projectId: string | null) =>
+      whyGiven(
+        { assignment: assignmentTo(projectId) },
+        projects,
+        new Map([["northstar", "Northstar"]]),
+      );
+    expect(why("app")).toBe(
+      "The project app belongs to Northstar, and so do all its issues. You can change its customer there.",
     );
-    expect(after(moved("halden", "web"))).toBe(
-      "FOR-1 has no customer any more, because its project has none.",
-    );
-    expect(after(moved("halden", "app"), moved("halden", "web", 2))).toBe(
-      "2 issues now have the customer of their project.",
-    );
-    // By hand a card gets its place and its project in one change.
-    const { issue: card, input } = moved("halden", "app");
-    expect(after({ issue: card, input: { property: "position", to: "5", change: input } })).toBe(
-      "FOR-1 now has the customer of its project, Northstar.",
-    );
-    expect(after(moved("northstar", "app"), moved(null, "app"), moved("halden", null))).toBeNull();
-    expect(after({ issue: card, input: "trash" })).toBeNull();
+    expect(why("web")).toBeNull();
+    expect(why(null)).toBeNull();
   });
 
   it("by hand puts it exactly there, together with the change", () => {

@@ -125,7 +125,7 @@ const namesIn = (list: string) =>
     .map(([, title, name]) => title ?? name)
     .toSorted((one, other) => one!.localeCompare(other!));
 const ofProject =
-  "An issue in the project “Pilot” has the customer of that project. Change it there with change_project, or take the issue out of the project. Nothing was saved.";
+  "The project “Pilot” belongs to Northstar, and so do all its issues. Change its customer with change_project, or take the issue out of the project. Nothing was saved.";
 const unknown = (id: string) =>
   `There is no company with the ID “${id}”. It may be in Trash. Look with find_customers. Nothing was saved.`;
 
@@ -152,7 +152,8 @@ describe.concurrent("tools for the customer of work", () => {
   });
 
   it("give an issue a customer, and refuse another one than that of its project", async () => {
-    const { workspaceId, northstar, halden, pilot, add, run, issueNow } = await desk();
+    const { workspaceId, northstar, halden, pilot, project, add, run, issueNow } = await desk();
+    const plain = await project("Plain", null);
     const parent = await add("Parent", { companyId: halden });
     const own = await add("Own");
     const placed = await add("Placed", { assignment: within(pilot) });
@@ -166,6 +167,11 @@ describe.concurrent("tools for the customer of work", () => {
       createIssue({ title: "Below", parent: String(parent) }),
       createIssue({ title: "Refused", project: pilot, customer: halden }),
       createIssue({ title: "Made", customer: northstar }),
+      createIssue({ title: "Inside", project: plain, customer: northstar }),
+      createIssue({ title: "Below inside", project: plain, parent: String(parent) }),
+      createIssue({ title: "Below placed", project: pilot, parent: String(parent) }),
+      changeIssue(placed, { project: plain }),
+      changeIssue(own, { customer: northstar }),
     );
     expect(said[0]).toMatch(/: customer No customer → Halden Inc\.$/u);
     expect(said[1]).toBe(unknown(missing));
@@ -173,19 +179,24 @@ describe.concurrent("tools for the customer of work", () => {
     expect(said[3]).toMatch(
       /: project Pilot, No milestone → No project, customer Northstar → Halden Inc\.$/u,
     );
-    // Whoever moves an issue into a project reads that its own customer goes.
+    // Whoever moves an issue into a project reads which customer it has there.
     expect(said[4]).toMatch(
       /: project No project → Pilot, No milestone, customer Halden Inc\. → Northstar\.$/u,
     );
     expect(said[6]).toBe(ofProject);
+    expect(said[11]).toMatch(/: project No project → Plain, No milestone\.$/u);
+    expect(said[12]).toBe("FOR-2 is already so. Nothing was changed.");
     const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
     expect(new Map(issues.map(({ title, companyId }) => [title, companyId]))).toEqual(
       new Map([
         ["Parent", halden],
-        ["Own", null],
+        ["Own", halden],
         ["Placed", halden],
         ["Below", halden],
         ["Made", northstar],
+        ["Inside", northstar],
+        ["Below inside", halden],
+        ["Below placed", null],
       ]),
     );
     await expect(issueNow(own)).resolves.toMatchObject({ customer: { name: "Northstar" } });
@@ -269,7 +280,7 @@ describe.concurrent("tools for the customer of work", () => {
       fields: [
         {
           name: "Stays",
-          value: "Its projects and issues, without a customer until it is restored",
+          value: "Its projects and issues, without this customer until it is restored",
         },
         forAMonth,
       ],

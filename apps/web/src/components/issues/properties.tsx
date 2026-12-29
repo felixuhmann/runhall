@@ -1,4 +1,4 @@
-import { NO_CUSTOMER, issueKey } from "@company/shared";
+import { byId, givenCustomerOf, issueKey } from "@company/shared";
 import type { Assignment, ChangeIssueInput, Issue } from "@company/shared";
 import { ArrowUpRight, Building2 } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -28,6 +28,7 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
   const { workspace } = useShell();
   const { assignee, agent } = issue;
   const project = issue.projects.find(({ id }) => id === issue.assignment?.projectId);
+  const isGiven = givenCustomerOf(issue, byId(issue.projects)) !== null;
   /** An agent reads the issue at once, so what someone just wrote has to be there. */
   const saveBefore = async (choose: () => void) => {
     if (!saveText || (await saveText())) {
@@ -140,7 +141,7 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
           {(props) => <MilestonePicker {...props} projects={issue.projects} />}
         </Property>
       ) : null}
-      {issue.assignment ? (
+      {isGiven && issue.customer ? (
         <Fact label="Customer">
           <span className="flex min-w-0 items-center">
             <span
@@ -148,9 +149,9 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
               className="flex min-w-0 items-center gap-1.5 px-2.5 leading-7"
             >
               <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="truncate">{issue.customer?.name ?? NO_CUSTOMER}</span>
+              <span className="truncate">{issue.customer.name}</span>
             </span>
-            {issue.customer ? <OpenCompany company={issue.customer} /> : null}
+            <OpenCompany company={issue.customer} />
           </span>
         </Fact>
       ) : (

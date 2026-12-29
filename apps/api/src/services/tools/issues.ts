@@ -7,7 +7,9 @@ import {
   NO_PARENT,
   NO_PROJECT,
   createCommentInput,
+  byId,
   customerOf,
+  givenCustomerOf,
   day,
   inOrder,
   issueKey,
@@ -61,7 +63,6 @@ import { problemsIn } from "../agent-pages.ts";
 import { addComment } from "../comments.ts";
 import { enterAs } from "../gate.ts";
 import {
-  byId,
   closesLoop,
   customerNow,
   openIssue,
@@ -167,29 +168,29 @@ function assignmentCalled(
 const placeIds = (place: Placement) =>
   place ? [place.project.id, ...(place.milestone ? [place.milestone.id] : [])] : [];
 
-/**
- * The customer that a call names by its ID, or why it cannot be that of the issue. In a project it can
- * only be the one that the issue has there anyway.
- */
+/** The customer that a call names by its ID, or why it cannot be that of an issue in this place. */
 async function customerCalled(
   { companies }: WorkspaceRecords,
-  given: string | null | undefined,
-  place: Placement,
+  named: string | null | undefined,
+  assignment: Assignment,
   projects: Array<ProjectChoice>,
 ): Promise<{ companyId?: string | null } | string> {
-  if (given === undefined) {
+  if (named === undefined) {
     return {};
   }
-  const { data: id } = uuid.safeParse(given?.trim());
+  const { data: id } = uuid.safeParse(named?.trim());
   const company = id && (await companies.find(id));
-  if (given !== null && (!company || company.trashedAt)) {
-    return noCustomerCalled(given, "company");
+  if (named !== null && (!company || company.trashedAt)) {
+    return noCustomerCalled(named, "company");
   }
   const companyId = company ? company.id : null;
-  const project = projects.find((it) => it.id === place?.project.id);
-  return project && project.companyId !== companyId
-    ? `An issue in the project “${project.name}” has the customer of that project. Change it there with change_project, or take the issue out of the project.`
-    : { companyId };
+  const inside = byId(projects);
+  const given = givenCustomerOf({ assignment }, inside);
+  if (given === null || given === companyId) {
+    return { companyId };
+  }
+  const project = assignment && inside.get(assignment.projectId);
+  return `The project “${project?.name}” belongs to ${(await companies.find(given))?.name}, and so do all its issues. Change its customer with change_project, or take the issue out of the project.`;
 }
 
 const isDay = (due: string | null) => day.nullable().safeParse(due).success;
@@ -341,16 +342,16 @@ async function planNew(
     return refused(assignment);
   }
   const place = placementOf(projects, assignment);
-  // Like the project, that of the parent holds only where the call names none.
-  const inherited =
-    parent && given.customer === undefined && !assignment
-      ? (await customerNow(call.records, parent, projects))?.id
-      : given.customer;
-  const chosen = await customerCalled(call.records, inherited, place, projects);
+  const chosen = await customerCalled(call.records, given.customer, assignment, projects);
   if (typeof chosen === "string") {
     return refused(chosen);
   }
-  const companyId = assignment ? null : (chosen.companyId ?? null);
+  // Like the project, that of the parent holds only where the call names none.
+  const own =
+    chosen.companyId === undefined && parent
+      ? (await customerNow(call.records, parent, projects))?.id
+      : chosen.companyId;
+  const companyId = givenCustomerOf({ assignment }, byId(projects)) === null ? (own ?? null) : null;
   const customer = await customerNow(call.records, { assignment, companyId }, projects);
   const values = {
     status,
@@ -426,22 +427,6 @@ async function otherCalled(
     : other;
 }
 
-/** The customer of an issue before and after a change, also when it comes with another project. */
-async function customersIn(
-  records: WorkspaceRecords,
-  row: IssueRow,
-  { values, events }: Awaited<ReturnType<typeof plannedChange>>,
-  projects: Array<ProjectChoice>,
-) {
-  const line = events.find((event) => event.kind === "customer");
-  return (
-    line?.detail ?? {
-      from: await customerNow(records, row, projects),
-      to: await customerNow(records, { ...row, ...values }, projects),
-    }
-  );
-}
-
 /** Checks everything before it changes anything. */
 async function planChange(
   call: Call,
@@ -501,12 +486,7 @@ async function planChange(
   if (typeof assignment === "string") {
     return refused(assignment);
   }
-  const customer = await customerCalled(
-    records,
-    given.customer,
-    placementOf(projects, assignment),
-    projects,
-  );
+  const customer = await customerCalled(records, given.customer, assignment, projects);
   if (typeof customer === "string") {
     return refused(customer);
   }
@@ -528,10 +508,10 @@ async function planChange(
     return `${key} is already so. Nothing was changed.`;
   }
   const related = await relationsIn(records, plan.events);
-  const customers = await customersIn(records, row, plan, projects);
+  const customers = plan.events.find((event) => event.kind === "customer")?.detail;
   const before = {
     ...row,
-    customer: customers.from,
+    customer: customers?.from ?? null,
     labels: namesOf(labels, row.labelIds),
     place: placementOf(projects, row.assignment),
   };
@@ -540,13 +520,12 @@ async function planChange(
     assignee: member,
     labels: namesOf(labels, labelIds),
     place: placementOf(projects, assignment),
-    customer: customers.to,
+    customer: customers?.to ?? null,
   };
   const fields = [
     ...(text.title === row.title ? [] : [{ name: "Title", value: `${row.title} → ${text.title}` }]),
     ...properties.flatMap(({ name: field, kinds, say }) =>
-      plan.events.some(({ kind }) => kinds.includes(kind)) ||
-      (field === "Customer" && customers.from?.id !== customers.to?.id)
+      plan.events.some(({ kind }) => kinds.includes(kind))
         ? [{ name: field, value: `${say(before)} → ${say(next)}` }]
         : [],
     ),
@@ -572,7 +551,7 @@ async function planChange(
             ? [...placeIds(event.detail.from), ...placeIds(event.detail.to)]
             : [],
         ),
-        ...[customers.from, customers.to].flatMap((it) => (it ? [it.id] : [])),
+        ...[customers?.from, customers?.to].flatMap((it) => (it ? [it.id] : [])),
       ],
     },
     run: async () => {
@@ -761,7 +740,7 @@ export const issueTools = {
   find_issues: reads({
     setting: { title: "Find issues", about: "Finds issues by their words and by what they say." },
     description:
-      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. agent has names of the agents that work on it, or none. label has names of labels, or none. project has IDs from find_projects, or none. customer has IDs of companies from find_customers, or none, and an issue in a project has the customer of that project. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
+      'Finds issues, the work that this workspace tracks. total says how many there are, and at most 20 of them come. With words, the best match comes first, by the words and the meaning of titles, descriptions and comments, and found is the passage that fits best. A key such as FOR-12 finds that issue. Use "quotes" for words that must stand together. Without words, the newest come first. Everything else is a filter: an issue has to fit one value of each that you give. Without status, finished issues count too, and open ones are backlog, todo, in_progress and in_review. assignee has names, where a first name is enough, me for the one person you work for, or none. agent has names of the agents that work on it, or none. label has names of labels, or none. project has IDs from find_projects, or none. customer has IDs of companies from find_customers, or none, and an issue in a project with a customer has that one. due is overdue, week for this week, or none. For a question such as what is urgent or who has nothing to do, give a filter and no words. order is newest, priority with the most urgent first, due with the next day first, or manual as people sorted them.',
     input: findIssuesTool.input,
     run: findIssues,
   }),
@@ -816,14 +795,14 @@ export const issueTools = {
   create_issue: writes({
     setting: { title: "Create issues", about: "Creates issues under its own name." },
     description:
-      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. create_label makes a new one. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. customer is the ID of a company from find_customers, only for an issue without a project, because the customer of a project counts for all its issues. Without a priority, a project or a customer it takes that of its parent.",
+      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. create_label makes a new one. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. customer is the ID of a company from find_customers. When the project has a customer, all its issues have that one, so leave it out there. Without a priority, a project or a customer it takes that of its parent.",
     input: createInput,
     ...prepared(planNew),
   }),
   change_issue: writes({
     setting: { title: "Change issues", about: "Changes what an issue says and how it stands." },
     description:
-      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Only a person can give an issue to an agent. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. customer is the ID of a company from find_customers, and null clears it. In a project an issue has the customer of that project, so change it there with change_project. Out of a project it keeps that customer. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+      "Changes an issue for everyone, under your name. Read the issue before you change it, and give only what should change. issue is its key, such as FOR-12. edits change passages of the description: old is copied exactly from read_issue and must occur once, an empty old adds new as a line at the end, and an empty new removes old. assignee is the name of a member, and the first name is enough, and due is a day such as 2027-01-05. null clears either. addLabels and removeLabels are names of labels that exist, and all others stay. Only a person can give an issue to an agent. parent is the key of the issue that this one is a part of, and null takes it out. project and milestone are IDs from find_projects and read_project. null clears either, and another project clears the milestone. customer is the ID of a company from find_customers, and null clears it. When its project has a customer, the issue has that one, and only change_project changes it. Otherwise it has the one that was set on the issue. relation adds one with on: true and removes it with on: false. side says what this issue is to the other one. duplicate_of also sets the status duplicate, and another status removes it. Everything in one call is saved together or not at all. If a passage is gone, nothing is saved: read the issue again. Everyone in the workspace sees the change, also when you work in an Only me thread.",
     input: changeInput,
     // Two changes that look fine alone can lead issues back to themselves together.
     exclusive: ({ parent, relation }) => parent !== undefined || relation !== undefined,

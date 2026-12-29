@@ -75,7 +75,7 @@ async function find(records: WorkspaceRecords, kind: Kind, given: string): Promi
     item: { kind, id, name: row.name },
     isTrashed,
     stays: isCustomerOfWork
-      ? "Its projects and issues, without a customer until it is restored"
+      ? "Its projects and issues, without this customer until it is restored"
       : (STAYS[kind] ?? null),
     along: along.map(({ id: contactId, name }) => ({ id: contactId, name })),
     move: (by, to) =>

@@ -141,7 +141,7 @@ function CompanyProjects({ company, tabs: shown }: InTab) {
           const own = projects.filter((project) => project.company?.id === company.id);
           return own.length > 0 ? (
             <div className="h-full overflow-y-auto border-t px-4 pb-16">
-              <ProjectTable kind="project" rows={own} />
+              <ProjectTable kind="project" rows={own} isOfCompany />
             </div>
           ) : (
             <EmptyState
@@ -284,7 +284,7 @@ function Actions({ kind, customer }: Named) {
     count === 0 ? "" : `Its ${count === 1 ? "contact goes" : `${count} contacts go`} along. `;
   const stays =
     kind === "company"
-      ? "Its projects and issues stay, without a customer until it is restored. "
+      ? "Its projects and issues stay, without this customer until it is restored. "
       : "";
   return (
     <>

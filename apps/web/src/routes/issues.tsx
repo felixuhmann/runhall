@@ -43,6 +43,7 @@ import {
   startIn,
   titleOf,
   viewName,
+  whyGiven,
   withoutFilters,
 } from "@/lib/issues";
 import type { Within } from "@/lib/issues";
@@ -128,6 +129,12 @@ export function IssueView({
       key !== "none" &&
       !members.some(({ userId }) => userId === key));
   const place = (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => {
+    const why =
+      address.group === "customer" && from !== to.key ? whyGiven(issue, projects, names) : null;
+    if (why) {
+      toast.info(why);
+      return;
+    }
     const input = moveIssue(address, issue, from, to, index);
     if (input) {
       void change([issue], [{ issue, input }]);
@@ -141,9 +148,7 @@ export function IssueView({
         ? address.order === "manual"
         : !isClosed(to) &&
           // Which of its labels it should lose is not clear.
-          !(address.group === "label" && to.key === "none" && issue.labelIds.length > 1) &&
-          // It has the customer of its project.
-          !(address.group === "customer" && issue.assignment)),
+          !(address.group === "label" && to.key === "none" && issue.labelIds.length > 1)),
     onDrop: place,
   });
 
@@ -377,6 +382,7 @@ export function IssueView({
           members={members}
           labels={labels}
           projects={projects}
+          names={names}
           onClose={() => {
             setAsking(null);
           }}

@@ -1,9 +1,7 @@
 import { issueKey } from "@company/shared";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useShell } from "@/hooks/use-shell";
-import { describeFollowing } from "@/lib/issues";
-import { issuesQuery, useIssueEdits } from "@/lib/queries";
+import { useIssueEdits } from "@/lib/queries";
 import type { IssueEdit, RefusedEdit } from "@/lib/queries";
 
 const untilClosed = { duration: Infinity, closeButton: true };
@@ -11,7 +9,6 @@ const untilClosed = { duration: Infinity, closeButton: true };
 /** Changes issues and says which changes were refused, wherever the person is by then. */
 export function useEdits() {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const { edits: sent, running } = useIssueEdits(workspace);
   const sentence = ({ issue, reason }: RefusedEdit) =>
     `${issueKey(workspace.issuePrefix, issue.number)}: ${reason}`;
@@ -31,17 +28,6 @@ export function useEdits() {
           </ul>
         ),
       });
-    }
-    const list = client.getQueryData(issuesQuery(workspace.id).queryKey);
-    const failed = new Set(refused.map(({ issue }) => issue.id));
-    const followed =
-      list &&
-      describeFollowing(
-        edits.filter(({ issue }) => !failed.has(issue.id)),
-        list,
-      );
-    if (followed) {
-      toast.info(followed);
     }
     return refused;
   };

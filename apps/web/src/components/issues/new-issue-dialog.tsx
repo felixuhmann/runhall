@@ -1,7 +1,8 @@
 import {
-  NO_CUSTOMER,
+  byId,
   createIssueInput,
   endpoints,
+  givenCustomerOf,
   isSameAssignment,
   issueKey,
 } from "@company/shared";
@@ -121,7 +122,8 @@ function NewIssueForm({
   );
   const assignment = project ? { projectId: project.id, milestoneId: milestone?.id ?? null } : null;
   const own = useCustomer(chosen.companyId);
-  const ofProject = useCustomer(project?.companyId ?? null);
+  const given = givenCustomerOf({ assignment }, byId(projects));
+  const ofProject = useCustomer(given);
   const companyId = own.isGone ? null : chosen.companyId;
   const lost = [
     hasLeft
@@ -132,7 +134,7 @@ function NewIssueForm({
       : chosen.assignment?.milestoneId && !milestone
         ? "Someone deleted the milestone. Choose another one, or create the issue without a milestone."
         : "",
-    own.isGone && !assignment
+    own.isGone && given === null
       ? "Someone moved the customer to Trash. Choose another one, or create the issue without a customer."
       : "",
   ]
@@ -190,7 +192,7 @@ function NewIssueForm({
       ...text,
       ...chosen,
       ...known,
-      companyId: assignment ? null : companyId,
+      companyId: given === null ? companyId : null,
     });
     if (!input.success) {
       const [issue] = input.error.issues;
@@ -304,13 +306,13 @@ function NewIssueForm({
             }}
           />
         ) : null}
-        {assignment ? (
+        {given !== null ? (
           <span
             title="The customer of its project"
             className="flex h-7 min-w-0 items-center gap-1.5 px-2.5 text-sm text-muted-foreground"
           >
             <Building2 aria-hidden className="size-4 shrink-0" />
-            <span className="truncate">{ofProject.company?.name ?? NO_CUSTOMER}</span>
+            <span className="truncate">{ofProject.company?.name}</span>
           </span>
         ) : (
           <CustomerPicker

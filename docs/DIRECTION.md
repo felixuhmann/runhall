@@ -26,7 +26,7 @@ A thread can inherit its agent’s execution environment or choose another. Snoo
 
 The brain opens on a Markdown home page. Meetings and Issues are the first links. Edit a page to organize the sidebar or explore the graph. To ask a question, write to an agent. Page and agent restrictions are available from day one. A new project automatically receives an editable home page that can link to existing pages. Deleted pages stay in Trash for 30 days.
 
-Projects and Issues are separate sidebar destinations, and both are [built](architecture/README.md#projects). Open Projects to compare leads, health, milestones and target dates, and At risk to see what needs attention. An objective is a goal that several projects serve. A project has an overview, its own issue list, resources and recent updates. Customer records and meetings link to the original records. A project can have a [customer](architecture/README.md#customers), who is also that of its issues. Internal projects work without one.
+Projects and Issues are separate sidebar destinations, and both are [built](architecture/README.md#projects). Open Projects to compare leads, health, milestones and target dates, and At risk to see what needs attention. An objective is a goal that several projects serve. A project has an overview, its own issue list, resources and recent updates. Customer records and meetings link to the original records. A project can have a [customer](architecture/README.md#customers), who is also that of its issues. Internal projects work without one, and an issue in them can have its own, such as a bug that a customer reports.
 
 ## Issues belong to the company brain
 
