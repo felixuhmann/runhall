@@ -227,6 +227,123 @@ describe("saved views of deals", () => {
   });
 });
 
+/** A field of deals with two choices. */
+async function withField(workspaceId: string) {
+  const [first, second] = [
+    { id: randomUUID(), name: "Website" },
+    { id: randomUUID(), name: "App" },
+  ];
+  const id = randomUUID();
+  await ana.ask(
+    endpoints.changeSalesSettings,
+    { workspaceId },
+    {
+      change: "addField",
+      id,
+      kind: "deal",
+      name: "Work",
+      type: "choice",
+      choices: [first, second],
+    },
+  );
+  return { fieldId: id, first: first.id, second: second.id };
+}
+const addOfDeals = (workspaceId: string, settings: Partial<DealViewSettings>) =>
+  ana.ask(
+    endpoints.createView,
+    { workspaceId },
+    {
+      id: randomUUID(),
+      kind: "deal",
+      name: "Ours",
+      settings: { ...noDealFilter, view: "all", order: "value", layout: "table", ...settings },
+    },
+  );
+
+describe("a view with something that somebody deletes", () => {
+  const keptId = randomUUID();
+
+  it("loses a label, for issues and for deals", async () => {
+    const workspaceId = await team();
+    const [gone, kept] = [randomUUID(), randomUUID()];
+    for (const [id, name] of [
+      [gone, "bug"],
+      [kept, "later"],
+    ] as const) {
+      await ana.ask(endpoints.createLabel, { workspaceId }, { id, name });
+    }
+    const label = [gone, "none" as const, kept];
+    await create(ana, workspaceId, { settings: viewOf({ label, priority: ["high"] }) });
+    const other = await addOfDeals(workspaceId, { label: [gone], state: ["won"] });
+    const untouched = await addOfDeals(workspaceId, { label: [kept] });
+    await ana.ask(endpoints.deleteLabel, { workspaceId, labelId: gone }, null);
+    await expect(views(workspaceId)).resolves.toMatchObject([
+      { settings: viewOf({ label: ["none", kept], priority: ["high"] }), revision: 2 },
+    ]);
+    const now = await dealViews(workspaceId);
+    expect(now.find(({ id }) => id === other.id)).toMatchObject({
+      settings: { ...other.settings, label: [] },
+      revision: 2,
+    });
+    expect(now.find(({ id }) => id === untouched.id)).toEqual(untouched);
+  });
+
+  it("loses a stage", async () => {
+    const workspaceId = await team();
+    const { stages } = await ana.ask(endpoints.deals, { workspaceId }, null);
+    const [first, second] = stages.map(({ id }) => id);
+    const view = await addOfDeals(workspaceId, { stage: [first!], company: [keptId] });
+    await ana.ask(
+      endpoints.changeSalesSettings,
+      { workspaceId },
+      { change: "deleteStage", id: first!, to: second! },
+    );
+    await expect(dealViews(workspaceId)).resolves.toEqual([
+      { ...view, settings: { ...view.settings, stage: [] }, revision: 2 },
+    ]);
+  });
+
+  it("loses a field in its filter and in its order, and a choice", async () => {
+    const workspaceId = await team();
+    const { fieldId, first, second } = await withField(workspaceId);
+    const words = { by: "words", fieldId: keptId, words: "yes" } as const;
+    const both = { by: "choice", fieldId, choices: [first, second] } as const;
+    const one = { by: "choice", fieldId, choices: [first] } as const;
+    const settingsOf = async () => {
+      const now = await dealViews(workspaceId);
+      return [wide, narrow].map(({ id }) => {
+        const { settings, revision } = now.find((it) => it.id === id)!;
+        const { fields, order } = settings;
+        return { fields, order, revision };
+      });
+    };
+    const wide = await addOfDeals(workspaceId, {
+      fields: [words, { ...both, choices: [first, second] }],
+      order: fieldId,
+    });
+    const narrow = await addOfDeals(workspaceId, { fields: [{ ...one, choices: [first] }, words] });
+    await ana.ask(
+      endpoints.changeSalesSettings,
+      { workspaceId },
+      { change: "deleteChoice", fieldId, id: first },
+    );
+    await expect(settingsOf()).resolves.toEqual([
+      { fields: [words, { ...both, choices: [second] }], order: fieldId, revision: 2 },
+      { fields: [words], order: "value", revision: 2 },
+    ]);
+    await ana.ask(
+      endpoints.changeSalesSettings,
+      { workspaceId },
+      { change: "deleteField", id: fieldId },
+    );
+    await expect(settingsOf()).resolves.toMatchObject([
+      { fields: [words], order: "closes" },
+      { fields: [words], order: "value", revision: 2 },
+    ]);
+    expect((await settingsOf())[0]!.revision).toBeGreaterThan(2);
+  });
+});
+
 describe("two people who change a view", () => {
   it("save one of two settings that began from the same", async () => {
     const workspaceId = await team();

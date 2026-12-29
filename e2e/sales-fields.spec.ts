@@ -96,6 +96,11 @@ test("fields and choices are managed in Settings, and deleting says what uses th
   const hours = await addField(mira, workspace, "Hours", "number");
   await setField(ana, workspace, portal.id, hours.id, 10);
   await setField(ana, workspace, care.id, hours.id, 9);
+  // What is in Trash loses its values too.
+  const trashed = await addDeal(mira, workspace, { companyId, name: "Old deal" });
+  await setField(ana, workspace, trashed.id, hours.id, 3);
+  const inTrash = { workspaceId: workspaceIn(workspace), dealId: trashed.id };
+  await callApi(ana, endpoints.trashDeal, inTrash, null);
   await expect(fields).toHaveText([/Type of work.*In 0 of 2 deals/u, /Hours.*In 2 of 2 deals/u]);
   await choose(mira, "Actions for Hours", "Move up");
   await expect(fields).toHaveText([/Hours/u, /Type of work/u]);
@@ -125,7 +130,9 @@ test("fields and choices are managed in Settings, and deleting says what uses th
   await button(mira, "All fields").click();
 
   await choose(mira, "Actions for Hours planned", "Delete");
-  await expect(mira.getByRole("alertdialog")).toContainText("2 deals use it and lose that value.");
+  await expect(mira.getByRole("alertdialog")).toContainText(
+    "2 deals use it and lose that value. 1 deal in Trash loses it too.",
+  );
   await confirm(mira, "Delete field");
   await expect(fields).toHaveText([/Type of work/u]);
   await expect(button(ana, "Hours planned: 10")).toHaveCount(0);

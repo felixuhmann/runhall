@@ -21,6 +21,7 @@ import type {
   CustomerKind,
   CustomerOrder,
   DealSummary,
+  FieldUse,
   LastContact,
   SalesKind,
   SalesRef,
@@ -39,6 +40,18 @@ export const manyCustomers: Record<SalesKind, string> = {
 };
 export const countRecords = (kind: SalesKind, count: number) =>
   `${count.toLocaleString("en")} ${count === 1 ? kind : manyCustomers[kind]}`;
+
+/** What a question to delete a field or a choice says about the values that go with it. */
+export function describeUses(kind: SalesKind, { count, inTrash }: Omit<FieldUse, "choiceId">) {
+  const uses = `${countRecords(kind, count)} ${count === 1 ? "uses it and loses" : "use it and lose"} that value.`;
+  const trashed = `${countRecords(kind, inTrash)} in Trash`;
+  if (count === 0) {
+    return inTrash === 0
+      ? `No ${kind} uses it.`
+      : `Only ${trashed} ${inTrash === 1 ? "uses it and loses" : "use it and lose"} that value.`;
+  }
+  return inTrash === 0 ? uses : `${uses} ${trashed} ${inTrash === 1 ? "loses" : "lose"} it too.`;
+}
 
 export const salesPath = (workspaceId: string) => `/w/${workspaceId}/sales`;
 export const importPath = (workspaceId: string, importId: string) =>

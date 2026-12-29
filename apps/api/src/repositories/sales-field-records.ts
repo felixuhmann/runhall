@@ -1,6 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { ChoiceRow, FieldKind, FieldRow, StoredValue } from "../domain/sales-field.ts";
+import type { ChoiceRow, FieldKind, FieldRow, StoredValue, UseRow } from "../domain/sales-field.ts";
 import type { Signer } from "./actor-records.ts";
 import { purgeExpired } from "./sales-records.ts";
 
@@ -35,13 +35,12 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
   const markChanged = async (id: string) => {
     await tx.salesField.updateMany({ where: { workspaceId, id }, data: { isChanged: true } });
   };
-  /** The values of this field, or only those with this choice, on what is not in Trash. */
-  const usesOf = ({ id, kind }: FieldRow, choice: ChoiceRow | null) => Prisma.sql`
+  /** The values of this field, each with what has it. */
+  const usesOf = ({ id, kind }: FieldRow) => Prisma.sql`
     FROM "sales_field_value" v
     JOIN ${Prisma.raw(`"${kind}"`)} t ON t."workspace_id" = v."workspace_id" AND t."id" = v.${idOf(kind)}
     LEFT JOIN "sales_field_choice" c ON c."workspace_id" = v."workspace_id" AND c."id" = v."choice_id"
-    WHERE v."workspace_id" = ${workspaceId}::uuid AND v."field_id" = ${id}::uuid
-      AND t."trashed_at" IS NULL ${choice ? Prisma.sql`AND c."id" = ${choice.id}::uuid` : Prisma.empty}`;
+    WHERE v."workspace_id" = ${workspaceId}::uuid AND v."field_id" = ${id}::uuid`;
   return {
     /** From the first to the last of each kind. */
     all: () => tx.$queryRaw<Array<FieldRow>>`
@@ -99,12 +98,11 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
       await markChanged(fieldId);
     },
 
-    /** How many use it that are not in Trash. */
-    useCount: async (field: FieldRow, choice: ChoiceRow | null) => {
-      const [{ count }] = await tx.$queryRaw<[{ count: number }]>`
-        SELECT count(*)::int AS "count" ${usesOf(field, choice)}`;
-      return count;
-    },
+    /** How many have a value, for each choice when it has choices. */
+    uses: (field: FieldRow) => tx.$queryRaw<Array<UseRow>>`
+      SELECT c."id" AS "choiceId", count(*) FILTER (WHERE t."trashed_at" IS NULL)::int AS "count",
+        count(*) FILTER (WHERE t."trashed_at" > now() - interval '30 days')::int AS "inTrash"
+      ${usesOf(field)} GROUP BY c."id"`,
 
     /** The field with all its values, or only this choice of it. What is not in Trash says so. */
     remove: async ({ id: actorId, runId }: Signer, field: FieldRow, choice: ChoiceRow | null) => {
@@ -115,7 +113,8 @@ export function salesFieldRecords(tx: Transaction, workspaceId: string) {
         SELECT ${workspaceId}::uuid, t."id", ${actorId}::uuid, ${runId}::uuid, 'field', jsonb_build_object(
           'field', ${JSON.stringify({ id, name, type })}::jsonb,
           'from', ${valueWith(Prisma.sql`c."name"`)}, 'to', NULL
-        ) ${usesOf(field, choice)}`;
+        ) ${usesOf(field)} AND t."trashed_at" IS NULL
+          ${choice ? Prisma.sql`AND c."id" = ${choice.id}::uuid` : Prisma.empty}`;
       if (choice) {
         await tx.salesFieldChoice.deleteMany({ where: { workspaceId, id: choice.id } });
         await markChanged(id);

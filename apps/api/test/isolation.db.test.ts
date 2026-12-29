@@ -569,6 +569,12 @@ async function world() {
       ],
     });
   });
+  const fieldId = randomUUID();
+  await owner.ask(
+    endpoints.changeSalesSettings,
+    { workspaceId },
+    { change: "addField", id: fieldId, kind: "deal", name: "Pay", type: "number", choices: [] },
+  );
   const serverId = randomUUID();
   await owner.ask(endpoints.addServer, { workspaceId, serverId }, mail);
   await owner.ask(
@@ -667,6 +673,7 @@ async function world() {
     dealId: deal.id,
     wonDealId: wonDeal.id,
     stageId: deal.stageId,
+    fieldId,
     activityId,
     commentId,
   };
@@ -819,6 +826,7 @@ const anyParams = {
   dealId: randomUUID(),
   wonDealId: randomUUID(),
   stageId: randomUUID(),
+  fieldId: randomUUID(),
   activityId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),

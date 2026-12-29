@@ -331,6 +331,32 @@ describe("the values of fields", () => {
     expect(activity).toHaveLength(3);
   });
 
+  it("are counted before they go, also those in Trash", async () => {
+    const { workspaceId, dealId, addDeal, addField, set, fields } = await team();
+    const work = await addField("Type of work", "choice", { choices: ["Website", "App"] });
+    const [website = "", app = ""] = work.choices;
+    const hours = await addField("Hours", "number");
+    const [second, third] = [await addDeal(), await addDeal()];
+    await set(work.id, website);
+    await set(work.id, app, second);
+    await set(work.id, app, third);
+    await set(hours.id, 4, second);
+    for (const id of [second, third]) {
+      await ana.ask(endpoints.trashDeal, { workspaceId, dealId: id }, null);
+    }
+    const uses = (fieldId: string, who = sam) =>
+      who.ask(endpoints.fieldUses, { workspaceId, fieldId }, null);
+    const ofWork = await uses(work.id);
+    expect(ofWork).toHaveLength(2);
+    expect(ofWork).toContainEqual({ choiceId: website, count: 1, inTrash: 0 });
+    expect(ofWork).toContainEqual({ choiceId: app, count: 0, inTrash: 2 });
+    await expect(uses(hours.id)).resolves.toEqual([{ choiceId: null, count: 0, inTrash: 1 }]);
+    await expect(
+      outcome(sam.call(endpoints.fieldUses, { workspaceId, fieldId: dealId }, null)),
+    ).resolves.toEqual(problem(404, "not_found"));
+    await expect(fields()).resolves.toHaveLength(2);
+  });
+
   it("go with a deleted field, or with a deleted choice, and the activity says so", async () => {
     const { addDeal, addField, set, deal, settings, fields } = await team();
     const work = await addField("Type of work", "choice", { choices: ["Website", "App"] });

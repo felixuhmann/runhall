@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { fieldType, salesKind } from "@company/shared";
+import { fieldType, salesKind, usesOf } from "@company/shared";
 import type { ChangeFieldSettings, FieldChoice, SalesField, SalesKind } from "@company/shared";
 import { z } from "zod";
 import { MANY, choiceCalled, fieldCalled, typeInWords } from "../../domain/field-tools.ts";
@@ -145,8 +145,9 @@ export async function fieldCardOf(
   const { kind, choices } = field;
   const whose = `“${field.name}” of ${MANY[kind]}`;
   const usedBy = async (choice: FieldChoice | null): Promise<[string, string]> => {
-    const count = await records.useCount(field, choice);
-    return ["Used by", count === 0 ? "None" : `${count}. Their values go too.`];
+    const { count, inTrash } = usesOf(await records.uses(field), choice);
+    const uses = inTrash === 0 ? String(count) : `${count}, and ${inTrash} in Trash`;
+    return ["Used by", count + inTrash === 0 ? "None" : `${uses}. Their values go too.`];
   };
   switch (data.change) {
     case "renameField":

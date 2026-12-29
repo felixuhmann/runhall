@@ -130,3 +130,30 @@ CREATE OR REPLACE FUNCTION undo_sales_import(one uuid) RETURNS void
     UPDATE public."sales_import" i SET undone_at = now() WHERE i.workspace_id = held AND i.id = one;
   END
 $$;
+
+-- Takes a deleted label, stage, field or choice out of the saved views, which would otherwise hide everything.
+CREATE FUNCTION forget_in_views() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+  BEGIN
+    UPDATE public."saved_view" v SET "revision" = v."revision" + 1, "settings" = v."settings" || CASE TG_TABLE_NAME
+      WHEN 'label' THEN jsonb_build_object('label', (v."settings"->'label') - OLD."id"::text)
+      WHEN 'deal_stage' THEN jsonb_build_object('stage', (v."settings"->'stage') - OLD."id"::text)
+      ELSE jsonb_build_object(
+        'order', CASE v."settings"->>'order' WHEN OLD."id"::text THEN 'closes' ELSE v."settings"->>'order' END,
+        'fields', (
+          SELECT coalesce(jsonb_agg(f.kept ORDER BY f.place), '[]') FROM (
+            SELECT CASE WHEN e.filter ? 'choices'
+              THEN e.filter || jsonb_build_object('choices', (e.filter->'choices') - OLD."id"::text)
+              ELSE e.filter END AS kept, e.place
+            FROM jsonb_array_elements(v."settings"->'fields') WITH ORDINALITY AS e (filter, place)
+            WHERE e.filter->>'fieldId' <> OLD."id"::text
+          ) f WHERE f.kept->'choices' IS DISTINCT FROM '[]'::jsonb
+        )
+      ) END
+    WHERE v."workspace_id" = OLD."workspace_id" AND v."settings"::text LIKE '%' || OLD."id"::text || '%';
+    RETURN NULL;
+  END
+$$;
+CREATE TRIGGER forget_in_views AFTER DELETE ON "label" FOR EACH ROW EXECUTE FUNCTION forget_in_views();
+CREATE TRIGGER forget_in_views AFTER DELETE ON "deal_stage" FOR EACH ROW EXECUTE FUNCTION forget_in_views();
+CREATE TRIGGER forget_in_views AFTER DELETE ON "sales_field" FOR EACH ROW EXECUTE FUNCTION forget_in_views();
+CREATE TRIGGER forget_in_views AFTER DELETE ON "sales_field_choice" FOR EACH ROW EXECUTE FUNCTION forget_in_views();

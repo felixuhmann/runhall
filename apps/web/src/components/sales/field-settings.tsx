@@ -1,11 +1,5 @@
-import { endpoints, fieldTypeName, salesKind } from "@company/shared";
-import type {
-  ChangeSalesSettingsInput,
-  FieldChoice,
-  FieldValues,
-  SalesField,
-  SalesKind,
-} from "@company/shared";
+import { endpoints, fieldTypeName, salesKind, usesOf } from "@company/shared";
+import type { FieldChoice, FieldValues, SalesField, SalesKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Circle, List, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -32,8 +26,14 @@ import { useFields } from "@/hooks/use-fields";
 import { describeRefusal, useIsSalesEditor, useSettingsChange } from "@/hooks/use-sales-settings";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { countRecords, customerViewName, manyCustomers } from "@/lib/customers";
-import { companiesQuery, contactsQuery, dealsQuery, useChange } from "@/lib/queries";
+import { countRecords, customerViewName, describeUses, manyCustomers } from "@/lib/customers";
+import {
+  companiesQuery,
+  contactsQuery,
+  dealsQuery,
+  fieldUsesQuery,
+  useChange,
+} from "@/lib/queries";
 
 /** The values of every company, contact or deal. Undefined until they are here. */
 function useValues(kind: SalesKind): Array<FieldValues> | undefined {
@@ -225,14 +225,7 @@ function FieldList({
         />
       ) : null}
       {asking?.what === "delete" ? (
-        <DeleteDialog
-          what="field"
-          name={asking.item.name}
-          kind={kind}
-          count={usedBy(asking.item)}
-          input={{ change: "deleteField", id: asking.item.id }}
-          onClose={close}
-        />
+        <DeleteDialog field={asking.item} choice={null} onClose={close} />
       ) : null}
     </>
   );
@@ -296,14 +289,7 @@ function Choices({ field, values }: { field: SalesField; values: Values }) {
         />
       ) : null}
       {asking?.what === "delete" ? (
-        <DeleteDialog
-          what="choice"
-          name={asking.item.name}
-          kind={kind}
-          count={usedBy(asking.item)}
-          input={{ change: "deleteChoice", fieldId, id: asking.item.id }}
-          onClose={close}
-        />
+        <DeleteDialog field={field} choice={asking.item} onClose={close} />
       ) : null}
     </>
   );
@@ -324,33 +310,30 @@ function NewChoice({ field, onClose }: { field: SalesField; onClose: () => void 
 }
 
 function DeleteDialog({
-  what,
-  name,
-  kind,
-  count,
-  input,
+  field,
+  choice,
   onClose,
 }: {
-  what: "field" | "choice";
-  name: string;
-  kind: SalesKind;
-  /** How many have a value that goes too. Undefined while nobody knows. */
-  count: number | undefined;
-  input: ChangeSalesSettingsInput;
+  field: SalesField;
+  /** Null deletes the whole field. */
+  choice: FieldChoice | null;
   onClose: () => void;
 }) {
   const { workspace } = useShell();
+  const { data, error } = useQuery(fieldUsesQuery(workspace.id, field.id));
+  const [what, { id, name }] = choice ? (["choice", choice] as const) : (["field", field] as const);
   const remove = useChange(workspace.id, () =>
-    call(endpoints.changeSalesSettings, { workspaceId: workspace.id }, input),
+    call(
+      endpoints.changeSalesSettings,
+      { workspaceId: workspace.id },
+      choice ? { change: "deleteChoice", fieldId: field.id, id } : { change: "deleteField", id },
+    ),
   );
-  const uses =
-    count === undefined
-      ? "Counting where it is used…"
-      : count === 0
-        ? `No ${kind} uses it.`
-        : count === 1
-          ? `1 ${kind} uses it and loses that value.`
-          : `${countRecords(kind, count)} use it and lose that value.`;
+  const uses = data
+    ? describeUses(field.kind, usesOf(data, choice))
+    : error
+      ? describeRefusal(error)
+      : "Counting where it is used…";
   return (
     <Confirm
       isOpen
@@ -358,7 +341,7 @@ function DeleteDialog({
       icon={Trash2}
       title={`Delete the ${what} ${name}?`}
       body={`${uses} Nobody can undo this.`}
-      isIncomplete={count === undefined}
+      isIncomplete={!data}
       action={`Delete ${what}`}
       mutation={remove}
       onDone={() => {

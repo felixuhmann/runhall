@@ -22,6 +22,20 @@ export const listFields = (
 ): Promise<Array<SalesField>> =>
   enter(database, { userId: actor.id, workspaceId }, ({ records }) => records.fields.all());
 
+export const countFieldUses = (
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  fieldId: string,
+) =>
+  enter(database, { userId: actor.id, workspaceId }, async ({ records: { fields } }) => {
+    const field = (await fields.all()).find(({ id }) => id === fieldId);
+    if (!field) {
+      throw new Problem("not_found");
+    }
+    return fields.uses(field);
+  });
+
 export interface FieldPlan {
   field: SalesField;
   to: FieldValue | null;
