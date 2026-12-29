@@ -38,6 +38,7 @@ export async function controlServer() {
   const folders = new Map<string, Buffer>();
   const refusals: Array<number> = [];
   const pages: Array<unknown> = [];
+  let picture: Buffer | null = null;
   let driver: Driver | null = null;
   let recording: NonNullable<ComputerStatus["recording"]> | null = null;
   let shown: { actions: Array<RecordedAction>; page: string | null } = { actions: [], page: null };
@@ -134,7 +135,7 @@ export async function controlServer() {
       return [200, { state: "ended", ...shown }];
     }
     if (url.pathname.endsWith("/picture") || url.pathname.endsWith("/screen")) {
-      return [200, Buffer.from("picture-" + url.pathname.split("/").at(-1))];
+      return [200, picture ?? Buffer.from("picture-" + url.pathname.split("/").at(-1))];
     }
     if (kind === "threads" && url.pathname.endsWith("/page")) {
       const action = pageAction.parse(JSON.parse(body.toString()));
@@ -282,6 +283,10 @@ export async function controlServer() {
     /** What the computer still has of a recording. */
     recording: () => recording,
     pages,
+    /** What every picture shows from now on. */
+    look: (content: Buffer) => {
+      picture = content;
+    },
     loseNextPage: () => {
       losePage = true;
     },

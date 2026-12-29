@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type {
   DeviceHarness,
   HarnessName,
   PlanFailure,
+  ToDevice,
   TurnBegin,
   TurnPart,
   TurnResult,
@@ -13,7 +15,9 @@ type Part<Kind extends TurnPart["kind"]> = Extract<TurnPart, { kind: Kind }>;
 type Step = Omit<Part<"step">, "kind">;
 type Did = Omit<Part<"did">, "kind">;
 type Verdict = Extract<TurnResult, { isAllowed: boolean }>;
-type Result = Exclude<TurnResult, Verdict>;
+type Result = Extract<TurnResult, { output: unknown }>;
+/** What the model gets beside the results of its calls: new words of the person, or a picture. */
+export type Input = Exclude<Extract<ToDevice, { type: "result" }>["result"], Verdict | Result>;
 export type Failure = Part<"failed" | "refused">;
 
 /** What a harness has of its turn. */
@@ -27,6 +31,11 @@ export interface TurnIO {
    * the turn is over.
    */
   result: (callId: string) => Promise<Result["output"]>;
+  /**
+   * Names what takes the inputs that come during the turn, one after the other. It resolves once the
+   * harness has the input, because the results that come after it wait for that.
+   */
+  onInput: (take: (input: Input) => Promise<void>) => void;
   /** Asks whether a call of its own may run now. Rejects as `result` does. */
   ask: (asks: Omit<Part<"asks">, "kind">) => Promise<Verdict>;
   /** Says what became of a call of its own. */
@@ -81,6 +90,38 @@ export function tellRefusal(io: TurnIO) {
       const { reason, resetsAt } = problem.part;
       io.refused({ reason, resetsAt });
     }
+  };
+}
+
+/** What a harness got during its turn, until its model has read it. */
+export function givenInputs() {
+  let waiting: Array<{ id: string; position: number; isRead: boolean }> = [];
+  let through = 0;
+  return {
+    /** Returns the ID under which the harness gets it. */
+    give: (input: Input) => {
+      const id = randomUUID();
+      waiting.push({ id, position: "position" in input ? input.position : 0, isRead: false });
+      return id;
+    },
+    /** The harness did not take it. */
+    takeBack: (id: string) => {
+      waiting = waiting.filter((it) => it.id !== id);
+    },
+    /** Its model gets this one with its next request. Returns false for anything else. */
+    read: (id: string) => {
+      const input = waiting.find((it) => it.id === id);
+      if (input) {
+        input.isRead = true;
+      }
+      while (waiting[0]?.isRead) {
+        through = Math.max(through, waiting.shift()?.position ?? 0);
+      }
+      return input !== undefined;
+    },
+    through: () => through,
+    /** Whether the harness has one that its model has not read. It would ask its model about it. */
+    areWaiting: () => waiting.length > 0,
   };
 }
 

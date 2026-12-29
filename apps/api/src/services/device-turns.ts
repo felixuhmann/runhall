@@ -7,29 +7,38 @@ import type {
   LanguageModelV4Prompt,
   LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
-import { DEVICE_MESSAGE_LIMIT, MAC, modelKey, turnBegin, turnResult } from "@company/shared";
+import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, MAC, modelKey } from "@company/shared";
 import type { DeviceModel, TurnPart } from "@company/shared";
-import { answersIn } from "../domain/run.ts";
+import type { ModelMessage, ToolResultPart } from "ai";
+import type { Placed } from "../domain/compaction.ts";
+import { answersIn, namedIn, toMessages } from "../domain/run.ts";
+import type { Saved } from "../domain/run.ts";
+import { savedBegin, savedResult } from "../domain/turn.ts";
+import type { Result } from "../domain/turn.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { TurnOf } from "../repositories/turn-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enterAs } from "./gate.ts";
 import { REPLY_LIMIT } from "./model-request.ts";
 import type { DeviceInUse } from "./models.ts";
+import { picturesOf } from "./pictures.ts";
+import type { Seen } from "./pictures.ts";
 import type { Runtime } from "./runtime.ts";
 
 /** How often a worker looks for the next part. It waits longer while nothing comes. */
 const SOONEST_MS = 100;
 const LATEST_MS = 1000;
 
-/** The rest of the message that brings a turn to the device. */
-const ENVELOPE = 1000;
-
 interface Turn {
   id: string;
   on: DeviceInUse;
   /** What its last request asked, without the instructions. */
-  prompt: LanguageModelV4Prompt;
+  messages: Session["messages"];
+  /** Null once it gets no new words any more. */
+  words: Session["words"];
+  /** The positions of the words that went down, and the last one that the model had read by its last step. */
+  sent: Array<number>;
+  through: number;
   /** How many parts came and how many results went down. */
   heard: number;
   told: number;
@@ -58,7 +67,25 @@ export interface Session {
   own: boolean;
   /** The session of the harness that ended with the last answer in the thread. */
   from: string | null;
+  /** The request, as the thread has it. */
+  messages: Array<ModelMessage | Placed>;
+  /** Those since the last answer in the thread. */
+  pictures: Array<Seen>;
+  /**
+   * For a turn that also gets what the person writes meanwhile, after the event at `after`. `prepare` adds
+   * what the model has to know about the skills in it.
+   */
+  words: { after: number; prepare: (rows: Array<Saved>) => void } | null;
 }
+
+/** One beside the work in the thread, which gets nothing of that. */
+export const aside = (messages: Array<ModelMessage>): Session => ({
+  own: false,
+  from: null,
+  messages,
+  pictures: [],
+  words: null,
+});
 
 type Answers = Iterable<readonly [callId: string, output: unknown]>;
 
@@ -66,20 +93,27 @@ const withoutSystem = (prompt: LanguageModelV4Prompt) =>
   prompt.filter(({ role }) => role !== "system");
 
 /**
- * The results that a request adds to the turn. Null when it brings anything else, such as a message
- * or a summary, or when something before the last step has changed.
+ * The results that a request adds to the turn, beside the words that it got already. Null when it brings
+ * anything else, such as a decision or a summary, or when something before the last step has changed.
  */
-function onlyAnswers(turn: Turn, prompt: LanguageModelV4Prompt): Map<string, unknown> | null {
-  const before = turn.prompt.length;
-  const [reply, ...added] = prompt.slice(before);
+function onlyAnswers(
+  turn: Turn,
+  messages: Session["messages"],
+): Map<string, ToolResultPart["output"]> | null {
+  // Words move behind the steps that did not know them.
+  const others = (all: Session["messages"]) =>
+    all.filter((it) => !("position" in it && turn.sent.includes(it.position)));
+  const before = others(turn.messages);
+  const now = others(messages);
+  const [reply, ...added] = now.slice(before.length);
   if (
     turn.isOver ||
     reply?.role !== "assistant" ||
-    !isDeepStrictEqual(prompt.slice(0, before), turn.prompt)
+    !isDeepStrictEqual(now.slice(0, before.length), before)
   ) {
     return null;
   }
-  const answers = new Map<string, unknown>();
+  const answers = new Map<string, ToolResultPart["output"]>();
   for (const message of added) {
     if (message.role !== "tool") {
       return null;
@@ -212,18 +246,69 @@ export function deviceTurns({
       return outcome;
     });
 
-  /** Sends each result once. Without its turn, the next request begins one that has them all. */
-  async function tell(open: Turn, answers: Answers) {
+  /** Returns false when the turn takes nothing more. */
+  async function send(open: Turn, results: Array<Result>, { areWords = false } = {}) {
+    const parts = results.map((result, index) => ({ number: open.told + index + 1, result }));
+    const isSent = await whileHeld((turns) => turns.answer(claim, open.id, parts, { areWords }));
+    open.told += isSent ? parts.length : 0;
+    return isSent ?? false;
+  }
+
+  /**
+   * Sends what the person wrote since, up to the first thing that only a new turn can bring, such as a
+   * decision. The next request begins that turn.
+   */
+  async function sendWords(open: Turn) {
+    const { words } = open;
+    if (!words || open.isOver) {
+      return;
+    }
+    const { rows, names } = await enterAs(database, workspaceId, reader, async ({ records }) => {
+      const found = await records.runs.events(claim.conversationId, { after: words.after });
+      return { rows: found, names: await records.runs.names(namedIn(found)) };
+    });
+    words.prepare(rows);
+    const said: Array<{ position: number; text: string }> = [];
+    for (const { position, event } of rows) {
+      const [message] =
+        event.kind === "step" ? [] : toMessages([{ position, event }], names, false);
+      if (message) {
+        const isOfPerson = event.kind === "message" && event.content.for === null;
+        if (!isOfPerson || typeof message.content !== "string") {
+          open.words = null;
+          break;
+        }
+        said.push({ position, text: message.content });
+      }
+      words.after = position;
+    }
+    if (said.length === 0) {
+      return;
+    }
+    if (await send(open, said, { areWords: true })) {
+      open.sent.push(...said.map(({ position }) => position));
+    } else {
+      open.words = null;
+    }
+  }
+
+  /**
+   * Sends each result once, and before it what came meanwhile. Without its turn, the next request begins
+   * one that has them all.
+   */
+  async function tell(open: Turn, answers: Answers, pictures: Array<Seen>) {
     const results = [...answers].filter(([callId]) => open.waiting.has(callId));
     if (results.length === 0) {
       return;
     }
-    const parts = results.map(([callId, output], index) => ({
-      number: open.told + index + 1,
-      result: turnResult.parse({ callId, output }),
-    }));
-    if (await whileHeld((turns) => turns.answer(claim, open.id, parts))) {
-      open.told += parts.length;
+    await sendWords(open);
+    const parts = results.flatMap(([callId, output]) => [
+      ...pictures.flatMap(({ tool, fileId, ...it }) =>
+        it.callId === callId ? [{ picture: { tool, fileId } }] : [],
+      ),
+      savedResult.parse({ callId, output }),
+    ]);
+    if (await send(open, parts)) {
       for (const [callId] of results) {
         open.waiting.delete(callId);
       }
@@ -235,7 +320,7 @@ export function deviceTurns({
   async function begin(
     on: DeviceInUse,
     { prompt, tools = [] }: LanguageModelV4CallOptions,
-    { own, from }: Session,
+    { own, from, messages: asked, pictures, words }: Session,
   ): Promise<Turn | keyof typeof failures> {
     const { deviceId, harness, model } = on.picked;
     const messages = withoutSystem(prompt);
@@ -248,6 +333,7 @@ export function deviceTurns({
         .flatMap((message) => (message.role === "system" ? [message.content] : []))
         .join("\n"),
       prompt: messages,
+      pictures: pictures.map(({ tool, fileId }) => ({ tool, fileId })),
       own,
       resume: from !== null && news < messages.length ? { session: from, from: news } : null,
       tools: tools.flatMap((tool) =>
@@ -262,13 +348,13 @@ export function deviceTurns({
           : [],
       ),
     });
-    if (Buffer.byteLength(sent) > DEVICE_MESSAGE_LIMIT - ENVELOPE) {
+    if (Buffer.byteLength(sent) > DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE) {
       return "too_long";
     }
     if ((await letGo(deviceId)) !== "back") {
       return "retry";
     }
-    const next = turnBegin.parse(JSON.parse(sent));
+    const next = savedBegin.parse(JSON.parse(sent));
     const id = randomUUID();
     const begun = await enterAs(database, workspaceId, reader, async ({ records }) => {
       await records.turns.holdTree(claim.conversationId);
@@ -286,7 +372,10 @@ export function deviceTurns({
       ? {
           id,
           on,
-          prompt: messages,
+          messages: asked,
+          words,
+          sent: [],
+          through: 0,
           heard: 0,
           told: 0,
           calls: new Set(),
@@ -299,12 +388,16 @@ export function deviceTurns({
 
   /** The turn under way with the results of its last step, or a new one. */
   async function turnFor(on: DeviceInUse, options: LanguageModelV4CallOptions, wanted: Session) {
-    const prompt = withoutSystem(options.prompt);
+    const { messages, pictures } = wanted;
     const isSame = turn !== null && modelKey(turn.on.picked) === modelKey(on.picked);
-    const answers = turn && isSame ? onlyAnswers(turn, prompt) : null;
+    if (turn && isSame) {
+      // The request can have words that came after the last results.
+      await sendWords(turn);
+    }
+    const answers = turn && isSame ? onlyAnswers(turn, messages) : null;
     if (turn && answers) {
-      turn.prompt = prompt;
-      await tell(turn, answers);
+      turn.messages = messages;
+      await tell(turn, answers, pictures);
     } else {
       turn = null;
     }
@@ -350,6 +443,9 @@ export function deviceTurns({
         }
         continue;
       }
+      if (!part && news && news.latest > (open.words?.after ?? Infinity)) {
+        await sendWords(open);
+      }
       if (!part && news?.isAway) {
         failure = (await letGo(on.picked.deviceId)) === "back" ? null : "retry";
         continue;
@@ -389,6 +485,7 @@ export function deviceTurns({
         }
         open.heard += 1;
         open.isOver = part.isLast;
+        open.through = open.sent.findLast((position) => position <= part.through) ?? 0;
         hasStarted = !part.isLast;
         session = part.session;
         open.last = new Set(part.calls.map(({ callId }) => callId));
@@ -452,7 +549,7 @@ export function deviceTurns({
           };
         },
       } satisfies LanguageModelV4,
-      readsPictures: false,
+      readsPictures: true,
       silence: Infinity,
     }),
 
@@ -469,7 +566,7 @@ export function deviceTurns({
         records.runs.lastStep(run.runId),
       );
       if (last) {
-        await tell(open, answersIn(last.step.messages, last.results));
+        await tell(open, answersIn(last.step.messages, last.results), picturesOf(last.results));
       }
     },
 
@@ -493,6 +590,16 @@ export function deviceTurns({
     isWaiting: () => isWaiting,
 
     session: () => session,
+
+    /**
+     * Up to where the model knew the thread when it began its last step, given the newest event that the
+     * request had. It may not have read all words that went down by then.
+     */
+    seen: (latest: number) => {
+      const { sent, through } = turn ?? { sent: [], through: 0 };
+      const unread = sent.find((position) => position > through) ?? Infinity;
+      return Math.min(Math.max(latest, through), unread - 1);
+    },
 
     /** What answers cost that no step says, once. */
     takeCost: () => {
@@ -538,6 +645,9 @@ export function deviceTurns({
           !(await enterAs(database, workspaceId, reader, ({ records }) => records.runs.holds(run)))
         ) {
           return "lost";
+        }
+        if (news && news.latest > (open.words?.after ?? Infinity)) {
+          await sendWords(open);
         }
         if (news?.isAway) {
           return "away";

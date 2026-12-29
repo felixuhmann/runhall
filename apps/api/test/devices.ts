@@ -351,6 +351,7 @@ export const stepOf = (
   tokens: { input: 20, output: 5 },
   isLast: calls.length === 0,
   session: null,
+  through: 0,
 });
 
 async function allowed(who: Person, workspaceId: string, origin: string) {

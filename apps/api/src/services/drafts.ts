@@ -14,7 +14,7 @@ import { LONGEST_WAIT_MS } from "../domain/limits.ts";
 import { openCalls } from "../domain/run.ts";
 import type { DraftJob, Listener } from "../repositories/queue.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { deviceTurns } from "./device-turns.ts";
+import { aside, deviceTurns } from "./device-turns.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
 import { requestModel, TICK_MS } from "./model-request.ts";
@@ -87,13 +87,13 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
       await fail(found.refusal);
       return;
     }
-    const ask =
-      "model" in found.ask ? found.ask : turns.ask(found.ask, () => ({ own: false, from: null }));
+    const messages: Array<ModelMessage> = [{ role: "user", content: draftPrompt(row) }, ...said];
+    const ask = "model" in found.ask ? found.ask : turns.ask(found.ask, () => aside(messages));
     const lost = new AbortController();
     const outcome = await requestModel<ThreadModel>({
       ask,
       instructions: DRAFT_INSTRUCTIONS,
-      messages: [{ role: "user", content: draftPrompt(row) }, ...said],
+      messages,
       tools,
       signal: AbortSignal.any([signal, lost.signal]),
       onProgress: async () => {

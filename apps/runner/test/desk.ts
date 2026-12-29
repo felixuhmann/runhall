@@ -8,7 +8,7 @@ import { onTestFinished } from "vite-plus/test";
 import { claude } from "../src/claude.ts";
 import { codex } from "../src/codex.ts";
 import { isHarnessFailure } from "../src/harness.ts";
-import type { Harness, TurnIO } from "../src/harness.ts";
+import type { Harness, Input, TurnIO } from "../src/harness.ts";
 import { startAnthropic } from "./anthropic.ts";
 import type { Answer } from "./anthropic.ts";
 import { claudeHost } from "./claude.ts";
@@ -63,6 +63,7 @@ function runhall(
     model,
     instructions: "Be kind.",
     prompt: [{ role: "user", content: [{ type: "text", text: "/help me with @notes" }] }],
+    pictures: [],
     tools: [searchTool],
     own: true,
     resume: null,
@@ -77,8 +78,10 @@ function runhall(
           fail(new Error("Over"));
         });
       });
+    const taker = Promise.withResolvers<(input: Input) => Promise<void>>();
     const io: TurnIO = {
       signal: stop.signal,
+      onInput: taker.resolve,
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
       did: (did) => said.push({ kind: "did", ...did }),
@@ -96,7 +99,9 @@ function runhall(
       (error: unknown) => (isHarnessFailure(error) ? error.part : error),
     );
     const steps = () => said.flatMap((it) => (it.kind === "step" ? [it] : []));
-    return { said, steps, outcome, stop };
+    /** Resolves once the harness has it. */
+    const give = async (input: Input) => (await taker.promise)(input);
+    return { said, steps, outcome, stop, give };
   }
   return { harness, begin, turn };
 }

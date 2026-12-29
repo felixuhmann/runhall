@@ -1,5 +1,6 @@
 import type { TurnBegin, TurnResult } from "@company/shared";
 import { z } from "zod";
+import type { Input } from "./harness.ts";
 
 const output = z.union([
   z.object({ type: z.enum(["text", "error-text"]), value: z.string() }),
@@ -78,3 +79,15 @@ ${history}
 
 ${news || "Go on with your work where the history ends."}`;
 }
+
+/** An input as text and pictures, in the words of a harness. */
+export const inputParts = <Part>(
+  input: Input,
+  { text, picture }: { text: (text: string) => Part; picture: (jpeg: string) => Part },
+): Array<Part> => {
+  if ("text" in input) {
+    return [text(input.text)];
+  }
+  const { about, jpeg } = input.picture;
+  return [text(about), ...(jpeg === null ? [] : [picture(jpeg)])];
+};

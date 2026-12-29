@@ -71,9 +71,9 @@ describe.concurrent("the parts of a turn", () => {
     tell(2, step);
     tell(2, step);
     const results = [await line.next("result"), await line.next("result")];
-    expect(results.map(({ number, result }) => [number, result.callId])).toEqual([
-      [1, "a"],
-      [2, "b"],
+    expect(results).toMatchObject([
+      { number: 1, result: { callId: "a" } },
+      { number: 2, result: { callId: "b" } },
     ]);
     tell(2, step);
     tell(3, stepOf("Nothing there."));
@@ -90,12 +90,14 @@ describe.concurrent("the parts of a turn", () => {
     expect((await stored(workspaceId)).usage).toEqual([]);
   });
 
-  it("begins another turn for a message that came meanwhile, and for the next question", async () => {
+  it("begins another turn when a question closes meanwhile, and for the next question", async () => {
     const { mira, line, ask } = await desk();
     const target = await ask("First");
     const one = await line.begin();
+    one.say(2, stepOf("", { callId: "q", tool: "ask_person", input: { questions } }));
+    await line.next("result");
     await say(mira, target, "Hurry");
-    one.say(2, stepOf("", search("a")));
+    one.say(3, stepOf("", search("a")));
     const two = await line.begin();
     expect(two.turnId).not.toBe(one.turnId);
     expect(JSON.stringify(two.begin.prompt)).toMatch(/First.*search_pages.*Hurry/u);
@@ -107,7 +109,7 @@ describe.concurrent("the parts of a turn", () => {
     expect(JSON.stringify(three.begin.prompt)).toMatch(/Done\..*And now\?/u);
     three.say(2, stepOf("Nothing."));
     await untilRun(mira, target, "complete");
-    expect(await answersIn(mira, target)).toEqual(["", "Done.", "Nothing."]);
+    expect(await answersIn(mira, target)).toEqual(["", "", "Done.", "Nothing."]);
   });
 
   it.each(["the model finds it too long", "it does not fit into one message"])(

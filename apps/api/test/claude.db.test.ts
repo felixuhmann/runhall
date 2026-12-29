@@ -246,11 +246,13 @@ it.concurrent(
         tools: [
           { name: "search_pages", description: "Finds pages", inputSchema: { type: "object" } },
         ],
+        pictures: [],
         own: true,
         resume: null,
       },
       {
         signal: new AbortController().signal,
+        onInput: () => undefined,
         draft: () => undefined,
         did: () => undefined,
         refused: () => undefined,

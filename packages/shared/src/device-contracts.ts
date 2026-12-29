@@ -104,7 +104,13 @@ export type DeviceModel = z.infer<typeof deviceModel>;
 /** How the one line of the instructions begins that is new in every turn. */
 export const CLOCK = "When you began this reply, it was ";
 
-/** What a harness gets at the start of a turn. The rest are the results of its calls. */
+/**
+ * What the agent saw on the screen of its computer, as a JPEG in base64. Null when it is missing, and
+ * then `about` says so.
+ */
+export const turnPicture = z.object({ about: z.string(), jpeg: z.string().nullable() });
+
+/** What a harness gets at the start of a turn. The rest are the results of its calls, and new words. */
 export const turnBegin = z.object({
   /** The thread. */
   conversationId: id,
@@ -113,6 +119,8 @@ export const turnBegin = z.object({
   instructions: z.string(),
   /** Every message so far, as the AI SDK gives them to a provider. */
   prompt: z.array(z.json()),
+  /** Those since the last answer, oldest first. */
+  pictures: z.array(turnPicture),
   /**
    * Whether the harness has its own tools as well. Without them it takes a session that nothing can go
    * on from, as for a summary or the last step before a pause.
@@ -188,6 +196,11 @@ export const turnPart = z.discriminatedUnion("kind", [
     isLast: z.boolean(),
     /** The session that a later turn can go on with. Only the last step can have one. */
     session: z.string().max(200).nullable(),
+    /**
+     * The position of the last new message that the model had read when it began this answer. 0 when
+     * there was none in this turn.
+     */
+    through: z.int().nonnegative(),
   }),
   /**
    * The harness asks whether a call of its own may run. `sha` is the SHA-256 of its whole input and
@@ -224,10 +237,14 @@ export const turnPart = z.discriminatedUnion("kind", [
   }),
 ]);
 export type TurnPart = z.infer<typeof turnPart>;
-/** The output of a call, as the AI SDK gives it to a provider, or whether a call of its own may run. */
+/**
+ * The output of a call, as the AI SDK gives it to a provider, or whether a call of its own may run. The
+ * last one is what the person wrote meanwhile, with its position in the thread.
+ */
 export const turnResult = z.union([
   z.object({ callId: z.string(), isAllowed: z.boolean(), message: z.string() }),
   z.object({ callId: z.string(), output: z.json() }),
+  z.object({ position: z.int().positive(), text: z.string() }),
 ]);
 export type TurnResult = z.infer<typeof turnResult>;
 
@@ -235,13 +252,21 @@ export type TurnResult = z.infer<typeof turnResult>;
 export const SOCKET_MESSAGE_LIMIT = 300_000;
 /** The same on that of a device. A whole turn has to fit when it begins. */
 export const DEVICE_MESSAGE_LIMIT = 8_000_000;
+/** How much of it is for the message around a turn or a part of one. */
+export const DEVICE_ENVELOPE = 1000;
 const turnId = id;
 const number = z.int().positive();
 /** What the API sends to a computer that is connected, as JSON. */
 export const toDevice = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping") }),
   z.object({ type: z.literal("begin"), turnId, begin: turnBegin }),
-  z.object({ type: z.literal("result"), turnId, number, result: turnResult }),
+  z.object({
+    type: z.literal("result"),
+    turnId,
+    number,
+    /** A picture goes down right before the result of the call that made it. */
+    result: z.union([turnResult, z.object({ picture: turnPicture })]),
+  }),
   /** A part is saved. Until then the computer keeps it and sends it again after a new connection. */
   z.object({ type: z.literal("ack"), turnId, number }),
   /** Nobody waits for this turn any more. */

@@ -10,7 +10,7 @@ import type { LookBack } from "../repositories/queue.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { placeOf, ruleFor } from "./calls.ts";
-import { deviceTurns } from "./device-turns.ts";
+import { aside, deviceTurns } from "./device-turns.ts";
 import { enterAs } from "./gate.ts";
 import { instructionsFor, requestModel } from "./model-request.ts";
 import { findPlace } from "./models.ts";
@@ -144,8 +144,8 @@ async function look({
       return;
     }
     const onDevice = !("model" in found.ask);
-    const ask =
-      "model" in found.ask ? found.ask : turns.ask(found.ask, () => ({ own: false, from: null }));
+    let session = aside([]);
+    const ask = "model" in found.ask ? found.ask : turns.ask(found.ask, () => session);
     if (modelKey(last.picked) !== modelKey(ask.picked)) {
       return;
     }
@@ -163,6 +163,15 @@ async function look({
       signal,
     };
     const kept = withoutOldReasoning(last.saved, { runId, model: ask.picked });
+    const messages = [
+      ...messagesWithin(kept, last.names, thread.shared, {
+        contextWindow: ask.contextWindow,
+        threadId: null,
+        onDevice: false,
+      }),
+      ...looked,
+    ];
+    session = aside(messages);
     const lost = new AbortController();
     const outcome = await requestModel<ThreadModel>({
       ask,
@@ -174,14 +183,7 @@ async function look({
         now: last.agent.beganAt.toISOString(),
         computerIn: runtime.computers && conversationId,
       }).text,
-      messages: [
-        ...messagesWithin(kept, last.names, thread.shared, {
-          contextWindow: ask.contextWindow,
-          threadId: null,
-          onDevice: false,
-        }),
-        ...looked,
-      ],
+      messages,
       tools: whileLookingBack(toolsFor(context, last.allowed, [], []), onDevice),
       signal: AbortSignal.any([signal, lost.signal]),
       onProgress: async () => {

@@ -1,8 +1,10 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError } from "@ai-sdk/provider";
 import type {
+  LanguageModelV4FilePart,
   LanguageModelV4FunctionTool,
   LanguageModelV4Prompt,
+  LanguageModelV4TextPart,
   LanguageModelV4ToolCall,
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
@@ -10,12 +12,25 @@ import type { ReadyHarness } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
 import { failed, HarnessFailure } from "../src/harness.ts";
-import type { Harness, TurnIO } from "../src/harness.ts";
+import { inputParts } from "../src/render.ts";
+import type { Harness, Input, TurnIO } from "../src/harness.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
 const asked = z.custom<LanguageModelV4Prompt>();
 const usable = z.custom<LanguageModelV4FunctionTool>();
 const answered = z.custom<LanguageModelV4ToolResultPart["output"]>();
+
+const partKinds = {
+  text: (text: string): LanguageModelV4TextPart | LanguageModelV4FilePart => ({
+    type: "text",
+    text,
+  }),
+  picture: (data: string): LanguageModelV4FilePart => ({
+    type: "file",
+    data: { type: "data", data },
+    mediaType: "image/jpeg",
+  }),
+};
 
 function failureOf(error: unknown) {
   if (!APICallError.isInstance(error)) {
@@ -59,6 +74,7 @@ export function scripted(
     prompt: LanguageModelV4Prompt,
     tools: Array<LanguageModelV4FunctionTool>,
     { signal, draft, step }: TurnIO,
+    through: number,
   ) {
     const { stream } = await provider(name).doStream({ prompt, tools, abortSignal: signal });
     let text = "";
@@ -87,6 +103,7 @@ export function scripted(
       tokens,
       isLast: calls.length === 0,
       session: null,
+      through,
     });
     return { text, calls };
   }
@@ -95,17 +112,29 @@ export function scripted(
     name: "scripted",
     report: () =>
       Promise.resolve({ state: "ready", harness: "scripted", pays: "plan", plan: null, models }),
-    run: async ({ model, instructions, prompt: given, tools: offered }, io) => {
+    run: async ({ model, instructions, prompt: given, pictures, tools: offered }, io) => {
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
       const refusal = refusalIn(prompt);
       if (refusal) {
         throw refusal;
       }
+      const inputs: Array<Input> = pictures.map((picture) => ({ picture }));
+      let through = 0;
+      io.onInput((input) => {
+        inputs.push(input);
+        return Promise.resolve();
+      });
       for (;;) {
-        const { text, calls } = await answer(model, prompt, tools, io).catch((error: unknown) => {
-          throw failureOf(error);
-        });
+        for (const input of inputs.splice(0)) {
+          prompt.push({ role: "user", content: inputParts(input, partKinds) });
+          through = "position" in input ? input.position : through;
+        }
+        const { text, calls } = await answer(model, prompt, tools, io, through).catch(
+          (error: unknown) => {
+            throw failureOf(error);
+          },
+        );
         if (calls.length === 0) {
           return;
         }

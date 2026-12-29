@@ -63,7 +63,7 @@ const deviceText = (on: OnDevice | null) => {
   }
   const { person } = on;
   const { ours, own, more } = codingTools[on.harness];
-  return `You run in a coding tool on the own computer of ${person}. Your tools in Runhall are there ${ours}. Do your work with them. What run_command and the browser tools of Runhall use is your own computer, and what these instructions call your computer. The tools of the coding tool itself, such as ${own}, act on the computer of ${person}. Use them only when ${person} asks for something there. When one of them answers that it waits for the person, nothing has happened: say what waits and end your answer. When Runhall tells you that it was allowed, make exactly the same call again.${more}
+  return `You run in a coding tool on the own computer of ${person}. Your tools in Runhall are there ${ours}. Do your work with them. What run_command and the browser tools of Runhall use is your own computer, and what these instructions call your computer. The tools of the coding tool itself, such as ${own}, act on the computer of ${person}. Use them only when ${person} asks for something there. When one of them answers that it waits for the person, nothing has happened: say what waits and end your answer. When Runhall tells you that it was allowed, make exactly the same call again. ${person} can write to you while you work. Before each next action, check whether something new corrects what you are about to do. What has already begun is not taken back.${more}
 
 `;
 };
@@ -87,7 +87,7 @@ For work on ${key}, read_issue first. Its title and description say what to do. 
 /** Each kind of thread that is told more has a version of its own. */
 const extraOf = (issue: string | null, on: OnDevice | null, wasOnDevice: boolean) =>
   (issue === null ? 0 : 2) +
-  (on === null ? 0 : on.harness === "codex" ? 8 : 4) +
+  (on === null ? 0 : on.harness === "codex" ? 20 : 16) +
   (wasOnDevice ? 12 : 0);
 
 interface Clock {

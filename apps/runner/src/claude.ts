@@ -12,6 +12,7 @@ import type {
   SDKAssistantMessageError,
   SDKMessage,
   SDKRateLimitInfo,
+  SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { MAC, macCall } from "@company/shared";
 import type { DeviceHarness, PlanFailure, TurnBegin } from "@company/shared";
@@ -21,13 +22,14 @@ import {
   CHANGED_NOW,
   endingOf,
   failed,
+  givenInputs,
   installed,
   isHarnessFailure,
   oneByOne,
   refused as refusedBy,
   tellRefusal,
 } from "./harness.ts";
-import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
+import type { Harness, HarnessFailure, Input, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
 import {
@@ -41,7 +43,7 @@ import {
   shownText,
 } from "./mask.ts";
 import { startedBy } from "./processes.ts";
-import { asText } from "./render.ts";
+import { asText, inputParts } from "./render.ts";
 import { payerOf, signInOf } from "./sign-in.ts";
 import { runhallTools, TOOL_PREFIX } from "./tools.ts";
 
@@ -138,6 +140,8 @@ interface Response {
   input: number;
   output: number;
   stopReason: string | null;
+  /** The last new message that the model had read when it began this. */
+  through: number;
 }
 
 /** The kinds of events that a response consists of. The SDK does not export their types. */
@@ -186,10 +190,19 @@ const toolResults = z.array(
     z.object({ type: z.string() }),
   ]),
 );
+type Block = Exclude<SDKUserMessage["message"]["content"], string>[number];
+const blocksOf = (input: Input) =>
+  inputParts<Block>(input, {
+    text: (text) => ({ type: "text", text }),
+    picture: (data) => ({
+      type: "image",
+      source: { type: "base64", media_type: "image/jpeg", data },
+    }),
+  });
 const inputOf = (json: string) => macCall.shape.input.parse(JSON.parse(json || "{}"));
 
 /** Takes the messages of Claude Code apart into the steps and calls of a turn. */
-function reading(io: TurnIO, { platform }: Host) {
+function reading(io: TurnIO, { platform }: Host, inputs: ReturnType<typeof givenInputs>) {
   const calls = new Map<string, PromiseWithResolvers<boolean>>();
   /** Calls that Runhall refused already. */
   const refusals = new Set<string>();
@@ -213,7 +226,7 @@ function reading(io: TurnIO, { platform }: Host) {
   };
 
   function send(
-    { text, calls: made, input, output }: Response,
+    { text, calls: made, input, output, through }: Response,
     { isLast = false, session = null }: { isLast?: boolean; session?: string | null } = {},
   ) {
     const shown = made.filter(({ name }) => name !== "ToolSearch");
@@ -235,6 +248,7 @@ function reading(io: TurnIO, { platform }: Host) {
         tokens,
         isLast,
         session,
+        through,
       });
     }
     for (const { id, name } of made) {
@@ -252,7 +266,8 @@ function reading(io: TurnIO, { platform }: Host) {
       for (const { id } of open?.calls ?? []) {
         known(id).resolve(false);
       }
-      open = { text: "", calls: [], input: 0, output: 0, stopReason: null };
+      const through = inputs.through();
+      open = { text: "", calls: [], input: 0, output: 0, stopReason: null, through };
     }
     if (!open) {
       return;
@@ -339,6 +354,12 @@ function reading(io: TurnIO, { platform }: Host) {
   };
 }
 
+const fromPerson = (content: Array<Block>): SDKUserMessage => ({
+  type: "user",
+  message: { role: "user", content },
+  parent_tool_use_id: null,
+});
+
 /** Claude Code of the person, with their own sign-in. `device` is the folder of the device. */
 export function claude(host: Host, device: string): Harness {
   hideSignIns(device);
@@ -416,7 +437,8 @@ export function claude(host: Host, device: string): Harness {
     const made = begin.own ? threadIn(device, begin.conversationId) : device;
     await mkdir(made, { recursive: true, mode: 0o700 });
     const folder = await realpath(made);
-    const turn = reading(io, host);
+    const inputs = givenInputs();
+    const turn = reading(io, host, inputs);
     let child: ChildProcessByStdio<Writable, Readable, null> | undefined;
     let problem: HarnessFailure | null = null;
     const tell = tellRefusal(io);
@@ -470,6 +492,10 @@ export function claude(host: Host, device: string): Harness {
     const goOn: HookCallback = async () => {
       // What came before this is read by then.
       await nextTurn();
+      if (problem && inputs.areWaiting()) {
+        void ending.stop();
+        return Promise.withResolvers<never>().promise;
+      }
       return problem || ending.isOver() ? { continue: false } : {};
     };
 
@@ -492,6 +518,8 @@ export function claude(host: Host, device: string): Harness {
       includePartialMessages: true,
       // Nobody typed a command or a mention of a file into this.
       verbatimPrompts: true,
+      // It says when its model gets a message.
+      extraArgs: { "replay-user-messages": null },
       // The session that it goes on from stays as it is, for the case that this turn is lost.
       ...(resume && { resume: resume.session, forkSession: true }),
       ...(!begin.own && { tools: [], persistSession: false }),
@@ -512,6 +540,8 @@ export function claude(host: Host, device: string): Harness {
         return child;
       },
     };
+    const more = new TransformStream<SDKUserMessage, SDKUserMessage>();
+    const giving = more.writable.getWriter();
     const asking = query({
       prompt: (async function* () {
         // The SDK keeps what it gets sooner, and would hand it over after Stop.
@@ -519,12 +549,11 @@ export function claude(host: Host, device: string): Harness {
         if (io.signal.aborted) {
           return;
         }
-        yield {
-          type: "user" as const,
-          message: { role: "user" as const, content: text },
-          parent_tool_use_id: null,
-        };
-        await over.promise;
+        yield fromPerson([
+          { type: "text", text },
+          ...begin.pictures.flatMap((picture) => blocksOf({ picture })),
+        ]);
+        yield* more.readable;
       })(),
       options,
     });
@@ -535,15 +564,34 @@ export function claude(host: Host, device: string): Harness {
       .then(() => {
         ready.resolve();
       });
+    void over.promise.then(() => giving.close());
+    let isDone = false;
+    io.onInput(async (input) => {
+      if (isDone || ending.isOver()) {
+        return;
+      }
+      const uuid = inputs.give(input);
+      await giving.write({ ...fromPerson(blocksOf(input)), uuid });
+      // The SDK has passed it on by then.
+      await nextTurn();
+    });
 
     /** Its commands have process groups of their own and would outlive it. */
     async function end() {
       const root = child?.pid;
+      const isWaiting = inputs.areWaiting();
+      if (isWaiting) {
+        // After an interrupt alone, it would ask its model about what waits.
+        child?.kill("SIGSTOP");
+      }
       await processes.note();
       const ended = new Promise((done) => {
         child?.once("exit", done);
       });
       const limit = sleep(STOP_MS, undefined, { ref: false });
+      if (isWaiting) {
+        child?.kill("SIGKILL");
+      }
       await Promise.race([asking.interrupt().catch(() => undefined), limit]);
       over.resolve();
       asking.close();
@@ -557,11 +605,14 @@ export function claude(host: Host, device: string): Harness {
 
     try {
       for await (const message of asking) {
-        problem = reasonOf(problem, read(message, turn, begin));
+        problem = reasonOf(problem, read(message, turn, inputs, begin));
         tell(problem);
         // After calls, `goOn` ends it, and what became of them is still said.
         const isRetry = message.type === "system" && message.subtype === "api_retry";
-        if (problem && (isRetry || (problem.part.reason === "extra_usage" && turn.isCutOff()))) {
+        const goesOn =
+          (problem?.part.reason === "extra_usage" && turn.isCutOff()) ||
+          (inputs.areWaiting() && turn.hasAnswer());
+        if (problem && (isRetry || goesOn)) {
           // Leaving the loop first would cut off Claude Code, which then goes on asking for a while.
           await ending.stop();
           throw problem;
@@ -580,17 +631,22 @@ export function claude(host: Host, device: string): Harness {
           if (message.subtype !== "success" || message.is_error) {
             throw failed("retry", "Claude Code ended with an error");
           }
+          if (inputs.areWaiting()) {
+            // It goes on with those by itself.
+            continue;
+          }
+          isDone = true;
           if (!turn.finish(begin.own ? message.session_id : null)) {
             throw failed("failed", "Claude Code ended without an answer");
           }
           return true;
         }
       }
-      throw failed("retry", "Claude Code ended early");
+      throw problem ?? failed("retry", "Claude Code ended early");
     } catch (error) {
       void ending.stop();
       turn.keep();
-      throw isHarnessFailure(error) ? error : failed("retry", "Claude Code broke off");
+      throw isHarnessFailure(error) ? error : (problem ?? failed("retry", "Claude Code broke off"));
     } finally {
       over.resolve();
       asking.close();
@@ -620,6 +676,7 @@ const reasonOf = (before: HarnessFailure | null, now: HarnessFailure | null) =>
 function read(
   message: SDKMessage,
   turn: ReturnType<typeof reading>,
+  inputs: ReturnType<typeof givenInputs>,
   { tools }: TurnBegin,
 ): HarnessFailure | null {
   if (message.type === "rate_limit_event") {
@@ -641,6 +698,9 @@ function read(
   } else if (message.type === "stream_event" && message.parent_tool_use_id === null) {
     turn.stream(message.event);
   } else if (message.type === "user" && message.parent_tool_use_id === null) {
+    if (message.uuid) {
+      inputs.read(message.uuid);
+    }
     turn.results(message.message.content);
   } else if (message.type === "assistant" && message.error) {
     const { content } = message.message;

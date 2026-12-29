@@ -1,4 +1,10 @@
-import { DEVICE_GONE_SECONDS, DEVICE_MESSAGE_LIMIT, STEP_LIMIT, turnPart } from "@company/shared";
+import {
+  DEVICE_ENVELOPE,
+  DEVICE_GONE_SECONDS,
+  DEVICE_MESSAGE_LIMIT,
+  STEP_LIMIT,
+  turnPart,
+} from "@company/shared";
 import type {
   DeviceHarness,
   FromDevice,
@@ -8,7 +14,7 @@ import type {
   TurnResult,
 } from "@company/shared";
 import { isHarnessFailure } from "./harness.ts";
-import type { Failure, Harness } from "./harness.ts";
+import type { Failure, Harness, Input } from "./harness.ts";
 
 /** How often Runhall hears what the model has written so far. */
 const DRAFT_MS = 400;
@@ -16,9 +22,6 @@ const DRAFT_MS = 400;
 const REPORT_MS = 10 * 60_000;
 /** How often this looks whether Runhall is gone. */
 const LOOK_MS = 5000;
-/** The rest of the message around a part. */
-const ENVELOPE = 1000;
-
 type Send = (message: FromDevice) => void;
 
 /** What Runhall says to a call, which can come before the harness asks for it. */
@@ -37,6 +40,12 @@ interface Turn {
   waiting: Map<number, TurnPart>;
   /** The number of the last result. */
   heard: number;
+  /** Brings what Runhall sends to the harness, one after the other. */
+  line: Promise<void>;
+  /** What takes an input. The harness names it once it can. */
+  taker: PromiseWithResolvers<(input: Input) => Promise<void>>;
+  /** Whether the harness must not ask its model anything more. */
+  isRefused: boolean;
   results: Map<string, ReturnType<typeof newAnswer>>;
   draft: { text: string; timer: NodeJS.Timeout } | null;
   /** Nothing more comes from the harness. The turn stays until Runhall has everything. */
@@ -77,6 +86,28 @@ export function openTurns(
     results.set(callId, answer);
     return answer;
   };
+
+  /**
+   * An input goes to the harness before the results that come after it, so that its model has read it when
+   * it goes on.
+   */
+  function pass(turn: Turn, given: Extract<ToDevice, { type: "result" }>["result"]) {
+    if ("callId" in given) {
+      turn.line = turn.line.then(() => {
+        resultOf(turn, given.callId).resolve(given);
+      });
+      return;
+    }
+    turn.line = turn.line
+      .then(async () => {
+        const take = await turn.taker.promise;
+        if (!turn.isOver && !turn.isRefused) {
+          await take(given);
+        }
+      })
+      // The harness is ending, and says so itself.
+      .catch(() => undefined);
+  }
 
   /** Ends the work of the harness. */
   function finish(turn: Turn) {
@@ -149,11 +180,12 @@ export function openTurns(
         signal: stop.signal,
         result: async (callId) => {
           const result = await heard(callId);
-          if ("isAllowed" in result) {
+          if (!("output" in result)) {
             throw new Error("Runhall sent no output");
           }
           return result.output;
         },
+        onInput: turn.taker.resolve,
         ask: async (asks) => {
           if (turn.results.has(asks.callId)) {
             throw new Error("This was asked about before");
@@ -175,6 +207,7 @@ export function openTurns(
           }
         },
         refused: (refusal) => {
+          turn.isRefused = true;
           if (!turn.isOver) {
             add(turn, { kind: "refused", ...refusal, isOver: false });
           }
@@ -201,7 +234,10 @@ export function openTurns(
             return;
           }
           const { data: part } = turnPart.safeParse({ kind: "step", ...step });
-          if (!part || Buffer.byteLength(JSON.stringify(part)) > DEVICE_MESSAGE_LIMIT - ENVELOPE) {
+          if (
+            !part ||
+            Buffer.byteLength(JSON.stringify(part)) > DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE
+          ) {
             say("An answer was too large for Runhall.");
             fail(turn, { kind: "failed", reason: "failed" });
             return;
@@ -264,6 +300,9 @@ export function openTurns(
           sent: 0,
           waiting: new Map(),
           heard: 0,
+          line: Promise.resolve(),
+          taker: Promise.withResolvers(),
+          isRefused: false,
           results: new Map(),
           draft: null,
           isOver: false,
@@ -284,7 +323,7 @@ export function openTurns(
         }
       } else if (message.type === "result" && message.number > turn.heard) {
         turn.heard = message.number;
-        resultOf(turn, message.result.callId).resolve(message.result);
+        pass(turn, message.result);
       } else if (message.type === "stop") {
         finish(turn);
         turns.delete(turnId);

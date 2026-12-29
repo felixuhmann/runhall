@@ -11,6 +11,7 @@ const begin: TurnBegin = {
   model: "works",
   instructions: "",
   prompt: [],
+  pictures: [],
   tools: [],
   own: true,
   resume: null,
@@ -21,6 +22,7 @@ const step = (text: string, ...callIds: Array<string>) => ({
   tokens: { input: null, output: null },
   isLast: callIds.length === 0,
   session: null,
+  through: 0,
 });
 
 const parts = (sent: Array<FromDevice>) =>

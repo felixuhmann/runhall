@@ -25,13 +25,14 @@ import {
   CHANGED_NOW,
   endingOf,
   failed,
+  givenInputs,
   installed,
   isHarnessFailure,
   oneByOne,
   refused as refusedBy,
   tellRefusal,
 } from "./harness.ts";
-import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
+import type { Harness, HarnessFailure, Input, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
 import type { Host } from "./host.ts";
 import {
@@ -44,7 +45,7 @@ import {
   shaOf,
 } from "./mask.ts";
 import { startedBy } from "./processes.ts";
-import { asText, outputText } from "./render.ts";
+import { asText, inputParts, outputText } from "./render.ts";
 
 /** The first version that all of this was tried with. */
 export const LOWEST_VERSION = "0.180.0";
@@ -160,6 +161,9 @@ const written = z.object({
     phase: z.string().nullable(),
   }),
 });
+const given = z.object({
+  item: z.object({ type: z.literal("userMessage"), clientId: z.string() }),
+});
 const patched = z.object({ itemId: z.string(), changes: z.unknown() });
 const spent = z.object({ threadId: z.string(), turnId: z.string(), tokenUsage: usage });
 const toolAsks = z.object({
@@ -221,6 +225,7 @@ interface Call {
   /** What the model had written before it, and what that cost. */
   text: string;
   tokens: { input: number; output: number };
+  through: number;
   /** The question of Codex about it: for a tool of Runhall the call itself. */
   asks: PromiseWithResolvers<Heard>;
   hasAsked: boolean;
@@ -332,6 +337,9 @@ export function codex(host: Host, device: string): Harness {
     let isAnswerOver = false;
     /** What no step says yet. */
     let tokens = { input: 0, output: 0 };
+    const inputs = givenInputs();
+    /** The last new message that the model had read, as far as its words or its tokens show. */
+    let through = 0;
     const count = counting();
     let turnId = "";
     let threadId = "";
@@ -339,7 +347,7 @@ export function codex(host: Host, device: string): Harness {
     /** Codex says what an answer cost only after its calls. Runhall adds this to them. */
     const sendCost = () => {
       if (tokens.input + tokens.output > 0) {
-        io.step({ text: "", calls: [], tokens, isLast: false, session: null });
+        io.step({ text: "", calls: [], tokens, isLast: false, session: null, through });
         tokens = { input: 0, output: 0 };
       }
     };
@@ -380,6 +388,7 @@ export function codex(host: Host, device: string): Harness {
         its,
         text: isFinal ? "" : text,
         tokens,
+        through,
         asks: Promise.withResolvers(),
         hasAsked: false,
         end: Promise.withResolvers(),
@@ -393,7 +402,12 @@ export function codex(host: Host, device: string): Harness {
       return call;
     };
 
-    function send({ text: said, tokens: cost }: Call, callId: string, tool: string, input: string) {
+    function send(
+      { text: said, tokens: cost, through: read }: Call,
+      callId: string,
+      tool: string,
+      input: string,
+    ) {
       unsent -= 1;
       io.step({
         text: masked(said),
@@ -401,7 +415,36 @@ export function codex(host: Host, device: string): Harness {
         tokens: cost,
         isLast: false,
         session: null,
+        through: read,
       });
+    }
+
+    /**
+     * What the model wrote before it read a new message is an answer of its own. Codex breaks off the one
+     * under way, and says neither its end nor what it cost.
+     */
+    function keepText() {
+      if (writing) {
+        text = maskedDraft([text, writing].filter(Boolean).join("\n\n"));
+        writing = "";
+      }
+      if (text) {
+        const step = {
+          text: masked(text),
+          calls: [],
+          tokens,
+          isLast: false,
+          session: null,
+          through,
+        };
+        line = line.then(() => {
+          io.step(step);
+        });
+        text = "";
+        tokens = { input: 0, output: 0 };
+      }
+      isFinal = false;
+      answer = "";
     }
 
     /** A call of a tool of Runhall. */
@@ -524,6 +567,21 @@ export function codex(host: Host, device: string): Harness {
       }
     }
 
+    /** Codex gives it to its model with the next request of this turn, and refuses it after the last one. */
+    async function steer(input: Input) {
+      await checkSignIn();
+      if (isOver || ending.isOver()) {
+        return;
+      }
+      const id = inputs.give(input);
+      const message = { clientUserMessageId: id, input: partsOf(input) };
+      await server
+        .request("turn/steer", { threadId, expectedTurnId: turnId, ...message })
+        .catch(() => {
+          inputs.takeBack(id);
+        });
+    }
+
     function hear(heard: Heard) {
       const { method, params, id } = heard;
       if (id !== undefined) {
@@ -561,6 +619,7 @@ export function codex(host: Host, device: string): Harness {
           break;
         case "item/agentMessage/delta":
           writing += delta.parse(params).delta;
+          through = inputs.through();
           if (unsent === 0) {
             io.draft(maskedDraft([text, writing].filter(Boolean).join("\n\n")));
           }
@@ -580,6 +639,10 @@ export function codex(host: Host, device: string): Harness {
             isFinal = message.item.phase === "final_answer";
             answer = message.item.phase === "commentary" ? "" : message.item.text;
             isAnswerOver = false;
+          }
+          const input = given.safeParse(params).data?.item.clientId;
+          if (input && inputs.read(input)) {
+            keepText();
           }
           const its = itemIn(params);
           if (its) {
@@ -603,6 +666,7 @@ export function codex(host: Host, device: string): Harness {
           if (!threadId || its.threadId === threadId) {
             const { input, output } = count(tokenUsage);
             if (its.turnId === turnId) {
+              through = inputs.through();
               answer = isAnswerOver ? "" : answer;
               isAnswerOver = true;
               tokens = { input: tokens.input + input, output: tokens.output + output };
@@ -661,14 +725,17 @@ export function codex(host: Host, device: string): Harness {
         calls: [],
         tokens,
         isLast: true,
-        session: begin.own ? `${threadId}:${turnId}:${termsOf(begin)}` : null,
+        // Nobody knows whether the thread has a message that its model did not read.
+        session:
+          begin.own && !inputs.areWaiting() ? `${threadId}:${turnId}:${termsOf(begin)}` : null,
+        through,
       });
     } catch (error) {
       void ending.stop();
       if (!io.signal.aborted) {
         // An answer that came before a failure may have cost something.
         if (text) {
-          io.step({ text: masked(text), calls: [], tokens, isLast: false, session: null });
+          io.step({ text: masked(text), calls: [], tokens, isLast: false, session: null, through });
         } else {
           sendCost();
         }
@@ -728,9 +795,13 @@ export function codex(host: Host, device: string): Harness {
       await checkSignIn();
       const turn = await server.request("turn/start", {
         threadId,
-        input: [{ type: "text", text: [...now, news].join("\n\n") }],
+        input: [
+          { type: "text", text: [...now, news].join("\n\n") },
+          ...begin.pictures.flatMap((picture) => partsOf({ picture })),
+        ],
       });
       turnId = turnStarted.parse(turn).turn.id;
+      io.onInput(steer);
       return over.promise;
     }
   }
@@ -747,6 +818,12 @@ const offered = z.object({
     }),
   ),
 });
+
+const partsOf = (input: Input) =>
+  inputParts<object>(input, {
+    text: (text) => ({ type: "text", text }),
+    picture: (jpeg) => ({ type: "image", url: "data:image/jpeg;base64," + jpeg }),
+  });
 
 const idOf = ({ id }: Heard) => z.union([z.string(), z.number()]).parse(id);
 
