@@ -8,6 +8,7 @@ import {
   Globe,
   Link2,
   Mail,
+  Merge,
   MessageSquareOff,
   Pencil,
   Phone,
@@ -16,6 +17,7 @@ import {
   Tag,
   Trash2,
   Undo2,
+  Upload,
   UserMinus,
   UserRound,
   Users,
@@ -39,6 +41,7 @@ import { companyQuery, dealQuery } from "@/lib/queries";
 
 const common = {
   created: Plus,
+  imported: Upload,
   name: Pencil,
   owner: UserRound,
   owner_left: UserMinus,
@@ -46,7 +49,14 @@ const common = {
   trashed: Trash2,
   restored: Undo2,
 };
-const ofCompany = { ...common, website: Globe, about: Pencil, mainContact: Star, label: Tag };
+const ofCompany = {
+  ...common,
+  website: Globe,
+  about: Pencil,
+  mainContact: Star,
+  label: Tag,
+  merged: Merge,
+};
 const ofContact = {
   ...common,
   role: Pencil,
@@ -55,6 +65,7 @@ const ofContact = {
   link: Link2,
   email: Mail,
   doNotContact: MessageSquareOff,
+  merged: Merge,
 };
 const ofDeal = {
   ...common,

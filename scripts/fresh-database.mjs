@@ -45,7 +45,7 @@ export const dropDatabase = (url) => runSql(databaseUrl("postgres"), drop(testNa
 /** Applies the migrations once for each version of them. Every test database is a copy. */
 export async function migrateTemplate() {
   const hash = createHash("sha256");
-  for (const file of readdirSync(MIGRATIONS, { recursive: true }).toSorted()) {
+  for (const file of readdirSync(MIGRATIONS, { encoding: "utf8", recursive: true }).toSorted()) {
     if (file.endsWith(".sql")) {
       hash.update(file).update(readFileSync(resolve(MIGRATIONS, file)));
     }

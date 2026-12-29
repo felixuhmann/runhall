@@ -108,6 +108,10 @@ export function describeCommon(line: Common, kind: SalesKind): string {
   switch (line.kind) {
     case "created":
       return `${who} added this ${kind}`;
+    case "imported":
+      return `${who} imported ${them} from ${line.file}`;
+    case "merged":
+      return `${who} merged ${line.name} into ${them}`;
     case "name":
       return `${who} renamed ${them} from “${line.from}” to “${line.to}”`;
     case "owner":

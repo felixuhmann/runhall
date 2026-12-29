@@ -1496,6 +1496,7 @@ export const problemCode = z.enum([
   "skill_refused",
   "file_too_large",
   "file_gone",
+  "file_unreadable",
   "computer_unavailable",
   "already_recording",
   "recording_gone",
@@ -1511,7 +1512,8 @@ const ofCustomer = z.object({ name: z.string(), customer: z.string() });
  * the teammates who cannot open the thread that a note or a place as its owner is for, and with
  * `weekly_budget_used_up` the one who has nothing left this week. `requests`
  * comes with `request_open` and has the titles of the cards that wait for a person. `detail` comes
- * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
+ * with `skill_refused` and says what is wrong with the folder or its source, and with
+ * `file_unreadable` for a file to import. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
  * `triesLeft` comes with `wrong_code`. `known` comes with `already_known`: the company that has the

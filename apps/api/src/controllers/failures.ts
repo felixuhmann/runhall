@@ -51,6 +51,7 @@ const statuses = {
   skill_gone: 409,
   skill_pinned: 409,
   skill_refused: 422,
+  file_unreadable: 422,
   file_too_large: 413,
   file_gone: 409,
   computer_unavailable: 502,

@@ -605,6 +605,8 @@ function fieldsOf(
       case "field":
         return fieldLine(detail);
       case "created":
+      case "imported":
+      case "merged":
       case "trashed":
       case "restored":
       case "owner_left":
@@ -622,6 +624,10 @@ function sayChange(change: CompanyActivity | ContactActivity): string {
   switch (change.kind) {
     case "created":
       return "Created";
+    case "imported":
+      return `Imported from ${change.file}`;
+    case "merged":
+      return `${change.name} was merged into it`;
     case "trashed":
       return "Moved to Trash";
     case "restored":

@@ -153,6 +153,8 @@ const text = { from: z.string().nullable(), to: z.string().nullable() };
 const person = { from: workPerson.nullable(), to: workPerson.nullable() };
 const plain = [
   line.extend({ kind: z.literal("created") }),
+  /** Made or filled from this file. */
+  line.extend({ kind: z.literal("imported"), file: z.string() }),
   line.extend({ kind: z.literal("name"), from: z.string(), to: z.string() }),
   line.extend({ kind: z.literal("owner"), ...person }),
   /** `who` owned it and left the workspace. */
@@ -161,6 +163,8 @@ const plain = [
   line.extend({ kind: z.literal("trashed") }),
   line.extend({ kind: z.literal("restored") }),
 ] as const;
+/** Another one, with the name it had, became part of this one. */
+const merged = line.extend({ kind: z.literal("merged"), name: z.string() });
 export const companyActivity = z.discriminatedUnion("kind", [
   ...plain,
   line.extend({ kind: z.literal("website"), ...text }),
@@ -169,6 +173,7 @@ export const companyActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("mainContact"), from: named, to: named }),
   /** With the name it had then. */
   line.extend({ kind: z.literal("label"), label, added: z.boolean() }),
+  merged,
 ]);
 export type CompanyActivity = z.infer<typeof companyActivity>;
 export const contactActivity = z.discriminatedUnion("kind", [
@@ -179,6 +184,7 @@ export const contactActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("link"), ...text }),
   line.extend({ kind: z.literal("email"), ...text }),
   line.extend({ kind: z.literal("doNotContact"), from: z.boolean(), to: z.boolean() }),
+  merged,
 ]);
 export type ContactActivity = z.infer<typeof contactActivity>;
 

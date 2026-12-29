@@ -121,6 +121,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   skill_gone: "A skill here is archived or no longer available to you.",
   skill_pinned: "This skill comes from GitHub. Make a copy to change it.",
   skill_refused: "This skill cannot be used.",
+  file_unreadable: "This file cannot be read.",
   file_too_large: `A file can have up to ${FILE_SIZE_LIMIT / 1_000_000} MB.`,
   file_gone: "A file of this message is no longer there. Remove it and add it again.",
   computer_unavailable: "The computer did not answer. Try again.",
@@ -199,7 +200,9 @@ export function explain(error: unknown): string {
   if (triesLeft !== undefined) {
     return `${problems.wrong_code} You have ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`;
   }
-  const detail = codeOf(error) === "skill_refused" ? detailOf(error) : undefined;
+  const detail = ["skill_refused", "file_unreadable"].includes(codeOf(error) ?? "")
+    ? detailOf(error)
+    : undefined;
   if (detail) {
     return detail;
   }

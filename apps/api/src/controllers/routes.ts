@@ -175,6 +175,13 @@ import {
 } from "../services/sales-activity.ts";
 import { logActivity } from "../services/sales-work.ts";
 import { listFields } from "../services/sales-fields.ts";
+import {
+  importSales,
+  listImports,
+  previewImport,
+  readImport,
+  undoImport,
+} from "../services/sales-import.ts";
 import { changeSalesSettings } from "../services/sales-settings.ts";
 import { search } from "../services/search.ts";
 import { readOwnUsage, readSpending } from "../services/spending.ts";
@@ -672,6 +679,17 @@ export function registerRoutes(
   signedIn(endpoints.readSalesNews, (actor, { input, params }) =>
     readSalesNews(runtime, actor, params.workspaceId, input),
   );
+  signedIn(endpoints.previewImport, (actor, { input, params }) =>
+    previewImport(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.importSales, (actor, { input, params }) =>
+    importSales(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.salesImports, (actor, { params }) =>
+    listImports(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.salesImport, (actor, { params }) => readImport(runtime, actor, params));
+  signedIn(endpoints.undoImport, (actor, { params }) => undoImport(runtime, actor, params));
   signedIn(endpoints.trashedCustomers, (actor, { params }) =>
     listTrashedCustomers(runtime, actor, params.workspaceId),
   );
