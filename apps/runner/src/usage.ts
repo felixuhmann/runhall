@@ -1,3 +1,4 @@
+import { MODEL_NAME_LIMIT } from "@company/shared";
 import type { TokenCounts, TurnUsage } from "@company/shared";
 
 const NONE: TokenCounts = { input: 0, cacheRead: 0, cacheWrite: 0, cacheWriteHour: 0, output: 0 };
@@ -19,7 +20,7 @@ export function countingUsage(say: (models: TurnUsage) => void) {
   say([]);
   /** Says what an answer used so far. That takes the place of what was said about it before. */
   return (id: string, model: string, tokens: TokenCounts) => {
-    answers.set(id, { model, tokens });
+    answers.set(id, { model: model.slice(0, MODEL_NAME_LIMIT), tokens });
     say(
       [...Map.groupBy(answers.values(), (it) => it.model)].map(([name, all]) => ({
         model: name,

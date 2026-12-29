@@ -20,16 +20,16 @@ afterEach(() => {
 });
 
 it("asks for the list once a day, says nothing about anyone, and keeps the last good one", async () => {
-  const answers = [list(1), new Response("", { status: 500 }), list(2)];
+  const answers = [list(0.1), new Response("", { status: 500 }), list(0.2)];
   const send = vi.fn((_: string | URL, __?: object) =>
     Promise.resolve(answers.shift() ?? Response.error()),
   );
   const prices = openPrices(send);
   const now = async () => (await prices())?.get("model")?.input;
   expect(send).not.toHaveBeenCalled();
-  expect(await Promise.all([now(), now()])).toEqual([1, 1]);
+  expect(await Promise.all([now(), now()])).toEqual([0.1, 0.1]);
   vi.advanceTimersByTime(23 * 60 * 60_000);
-  expect(await now()).toBe(1);
+  expect(await now()).toBe(0.1);
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0]?.[0]).toBe(
     "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
@@ -41,13 +41,38 @@ it("asks for the list once a day, says nothing about anyone, and keeps the last 
     "signal",
   ]);
   vi.advanceTimersByTime(60 * 60_000);
-  expect(await now()).toBe(1);
-  expect(await now()).toBe(1);
+  expect(await now()).toBe(0.1);
+  expect(await now()).toBe(0.1);
   expect(send).toHaveBeenCalledTimes(2);
   vi.advanceTimersByTime(5 * 60_000);
-  expect(await now()).toBe(2);
+  expect(await now()).toBe(0.2);
 });
 
 it("has no prices when it never got the list", async () => {
   expect(await openPrices(() => Promise.reject(new Error("offline")))()).toBeNull();
 });
+
+it("keeps the last good list when an answer has no prices, and does not ask again at once", async () => {
+  const answers = [list(0.1), Response.json({ message: "Back soon" }), list(0.2)];
+  const send = vi.fn(() => Promise.resolve(answers.shift() ?? Response.error()));
+  const prices = openPrices(send);
+  const now = async () => (await prices())?.get("model")?.input;
+  expect(await now()).toBe(0.1);
+  vi.advanceTimersByTime(24 * 60 * 60_000);
+  expect(await now()).toBe(0.1);
+  expect(await now()).toBe(0.1);
+  expect(send).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(5 * 60_000);
+  expect(await now()).toBe(0.2);
+});
+
+it("waits three seconds for a slow list, which still arrives", async () => {
+  vi.useRealTimers();
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const prices = openPrices(() => promise);
+  const began = performance.now();
+  expect(await prices()).toBeNull();
+  expect(performance.now() - began).toBeLessThan(5000);
+  resolve(list(0.1));
+  expect((await prices())?.get("model")?.input).toBe(0.1);
+}, 15_000);

@@ -983,7 +983,7 @@ flowchart LR
 
 ### What your own plans did
 
-**Your usage has a tab for one’s own plans, with Cost, Tokens and Limits.** It works like the usage screen of T3 Code. Cost is what the same work would cost through the API, because the plan covers it. Only the person sees it, and nothing of it counts in Spending or in a budget.
+**Your usage has a tab for one’s own plans, with Cost, Tokens and Limits.** It works like the usage screen of T3 Code. Cost is what the same work would cost through the API, and not what the person pays. Only the person sees it, and nothing of it counts in Spending or in a budget.
 
 ```mermaid
 flowchart LR
@@ -1001,9 +1001,9 @@ flowchart LR
 
 **Each harness is counted from what its answers say.** Claude Code names the tokens of each answer while it streams, so one that broke off counts too. Its closing sum can hold older turns of a resumed session, so it is not used. Codex says a total for the whole thread, and the runner takes how much that grew.
 
-**Prices come from the public list of [LiteLLM](https://github.com/BerriAI/litellm).** The API gets it from GitHub when someone opens the view and the last copy is older than a day. The request says nothing about anyone. A model counts only under its exact name at Anthropic or OpenAI. Without a price it says **No known price** and never $0. When the list cannot be had, the tokens stay and the last list goes on. Rates are the normal ones, without the higher ones for very long contexts.
+**Prices come from the public list of [LiteLLM](https://github.com/BerriAI/litellm).** The API gets it from GitHub when someone opens the view and the last copy is older than a day. The request says nothing about anyone. A model counts only under its exact name at Anthropic or OpenAI. Without a price it says **No known price** and never $0. When the list cannot be had, the tokens stay and the last list goes on. The view waits for it at most three seconds, and after a failure the API asks again only after five minutes. Rates are the normal ones, without the higher ones for very long contexts.
 
-**Limits come from Claude Code on the device.** The runner asks for them with each report, which asks no model. The screen shows what is left of each, when it resets, and whether that is faster or slower than even spending. They cover all use of the plan, also outside Runhall. Several computers can share a plan, so there is one card, and one chooses the computer it was read on. ChatGPT does not tell apps the limits, so its card says that and has **Manage usage**.
+**Limits come from Claude Code on the device.** The runner asks for them with each report, which asks no model. The screen shows what is left of every window that Claude Code names, when it resets, and whether that is faster or slower than even spending. They cover all use of the plan, also outside Runhall. Several computers can share a plan, so there is one card, and one chooses the computer it was read on. ChatGPT does not tell apps the limits, so its card says that and has **Manage usage**.
 
 **Rows are gone after 92 days or when the person leaves.** `plan_usage` belongs to the person alone. A policy hides it from the owner, admins and every agent, also their own.
 

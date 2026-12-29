@@ -182,7 +182,7 @@ function Summary({
         </CardTitle>
         <CardDescription>
           {measure === "cost"
-            ? "What it would cost through the API. Your plan covers it."
+            ? "What it would cost through the API, not what you pay."
             : "Tokens processed"}
           {missing ? <span className="block">{missing}</span> : null}
         </CardDescription>

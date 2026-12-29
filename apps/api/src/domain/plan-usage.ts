@@ -36,7 +36,8 @@ export const totalOf = (models: TurnUsage) =>
 /** In US dollars for one token. */
 export type Prices = Map<string, TokenCounts>;
 
-const dollars = z.number().nonnegative();
+/** No token costs a dollar. */
+const dollars = z.number().nonnegative().max(1);
 /** What this needs of an entry in the list of LiteLLM. */
 const listed = z.object({
   litellm_provider: z.enum(["anthropic", "openai"]),

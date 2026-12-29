@@ -148,13 +148,18 @@ interface Response {
 }
 
 /** What is left of the plan. Asks no model. Null when Claude Code does not say, which changes nothing. */
-const readLimits = (asking: ReturnType<typeof query>) =>
-  Promise.race([
-    asking
-      .usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
-      .then((said) => limitsOf(said, new Date())),
-    sleep(LIMITS_MS, null, { ref: false }),
-  ]).catch(() => null);
+async function readLimits(asking: ReturnType<typeof query>) {
+  try {
+    const said = await Promise.race([
+      asking.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
+      sleep(LIMITS_MS, null, { ref: false }),
+    ]);
+    return limitsOf(said, new Date());
+  } catch {
+    // A later SDK may not even have it.
+    return null;
+  }
+}
 
 /** The kinds of events that a response consists of. The SDK does not export their types. */
 const usage = z.object({

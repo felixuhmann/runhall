@@ -42,7 +42,8 @@ export const allowDeviceInput = z.object({
 /** The coding tools that Runhall can run on a computer. `scripted` is for its own tests. */
 export const harnessName = z.enum(["claude", "codex", "scripted"]);
 export type HarnessName = z.infer<typeof harnessName>;
-const deviceModelName = z.string().min(1).max(200);
+export const MODEL_NAME_LIMIT = 200;
+const deviceModelName = z.string().min(1).max(MODEL_NAME_LIMIT);
 /** Who pays for what a harness does: a plan of the person, or their own key or cloud account. */
 export const payer = z.enum(["plan", "api_key", "cloud"]);
 export type Payer = z.infer<typeof payer>;

@@ -26,28 +26,33 @@ it("takes the price of each kind of token, for an exact name at its own maker", 
     sample_spec: { litellm_provider: "one of the providers", input_cost_per_token: 0 },
     "claude-sonnet-5-6": {
       litellm_provider: "anthropic",
-      input_cost_per_token: 2,
-      output_cost_per_token: 10,
-      cache_read_input_token_cost: 0.1,
-      cache_creation_input_token_cost: 2.5,
-      cache_creation_input_token_cost_above_1hr: 4,
+      input_cost_per_token: 0.25,
+      output_cost_per_token: 1,
+      cache_read_input_token_cost: 0.125,
+      cache_creation_input_token_cost: 0.5,
+      cache_creation_input_token_cost_above_1hr: 0.75,
     },
-    "gpt-5.2": { litellm_provider: "openai", input_cost_per_token: 3, output_cost_per_token: 12 },
+    "gpt-5.2": { litellm_provider: "openai", input_cost_per_token: 0.5, output_cost_per_token: 1 },
     "claude-other": {
       litellm_provider: "bedrock",
       input_cost_per_token: 1,
       output_cost_per_token: 1,
     },
     "gpt-new": { litellm_provider: "openai", input_cost_per_token: "unknown" },
+    "gpt-absurd": {
+      litellm_provider: "openai",
+      input_cost_per_token: 1e308,
+      output_cost_per_token: 1,
+    },
   });
   expect([...prices.keys()]).toEqual(["claude-sonnet-5-6", "gpt-5.2"]);
   const used = { input: 100, cacheRead: 1000, cacheWrite: 10, cacheWriteHour: 5, output: 7 };
   expect(costOf(used, prices.get("claude-sonnet-5-6"))).toEqual({
-    cost: 200 + 100 + 25 + 20 + 70,
-    saved: 1900,
+    cost: 25 + 125 + 5 + 3.75 + 7,
+    saved: 125,
   });
   expect(costOf({ ...tokens, cacheRead: 2, cacheWriteHour: 1 }, prices.get("gpt-5.2"))).toEqual({
-    cost: 9,
+    cost: 1.5,
     saved: 0,
   });
   // Unknown is not the same as free.

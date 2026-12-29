@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { guardedFetch } from "guarded-fetch";
 import { readPrices } from "../domain/plan-usage.ts";
 import type { Prices } from "../domain/plan-usage.ts";
@@ -10,6 +11,8 @@ const FRESH_MS = 24 * 60 * 60_000;
 /** After a try that failed. */
 const AGAIN_MS = 5 * 60_000;
 const PATIENCE_MS = 10_000;
+/** How long someone waits for the list. It goes on arriving after that. */
+const WAIT_MS = 3000;
 
 /**
  * Gives the public prices of models, and asks for them at most once a day. The request says nothing
@@ -30,7 +33,11 @@ export function openPrices(send: typeof guardedFetch): () => Promise<Prices | nu
       if (!response.ok) {
         throw new Error("The list of prices is not there");
       }
-      prices = readPrices(await response.json());
+      const read = readPrices(await response.json());
+      if (read.size === 0) {
+        throw new Error("The list has no prices");
+      }
+      prices = read;
       asksAgainAt = Date.now() + FRESH_MS;
     } catch (error) {
       logFailure("Getting the prices of models failed", error);
@@ -42,7 +49,7 @@ export function openPrices(send: typeof guardedFetch): () => Promise<Prices | nu
       asking ??= ask().finally(() => {
         asking = undefined;
       });
-      await asking;
+      await Promise.race([asking, sleep(WAIT_MS, undefined, { ref: false })]);
     }
     return prices;
   };
