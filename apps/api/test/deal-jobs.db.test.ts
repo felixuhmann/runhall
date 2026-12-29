@@ -112,7 +112,7 @@ it.runIf(TASKS_ADDRESS)(
     });
 
     await ask(
-      "Northstar accepted our proposal in principle and we are negotiating now. They want to pay 22,000 instead of 24,000 and sign by 12 February 2027.",
+      "Northstar accepted our proposal in principle and we are negotiating now. We agreed on 22,000 instead of 24,000, and they sign by 12 February 2027.",
     );
     expect.soft(await named("Customer portal")).toMatchObject({
       stage: { name: "Negotiation" },
