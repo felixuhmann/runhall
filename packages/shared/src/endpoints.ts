@@ -26,6 +26,7 @@ import {
   salesImport,
   salesImportDetail,
 } from "./sales-import-contracts.ts";
+import { mergeInput, mergePreview } from "./sales-merge-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
 import {
   allowDeviceInput,
@@ -682,6 +683,27 @@ export const endpoints = {
     output: company,
   },
 
+  /**
+   * What two companies become when `otherId` goes into this one. Answers `invalid` for one and the
+   * same. The ID of one that was merged leads to the one that stayed, here and in `company`.
+   */
+  previewCompanyMerge: {
+    method: "GET",
+    path: `${companyPath}/merge/:otherId`,
+    input: nothing,
+    output: mergePreview,
+  },
+  /**
+   * For good. Two that are one already stay as they are. Answers `changed_elsewhere` when a property
+   * changed since the preview, and `invalid` when `take` has one that is not to choose.
+   */
+  mergeCompanies: {
+    method: "POST",
+    path: `${companyPath}/merge/:otherId`,
+    input: mergeInput,
+    output: company,
+  },
+
   /** Without those in Trash, by name. */
   contacts: {
     method: "GET",
@@ -709,6 +731,19 @@ export const endpoints = {
     method: "POST",
     path: `${contactPath}/restore`,
     input: nothing,
+    output: contact,
+  },
+  /** As those of companies. */
+  previewContactMerge: {
+    method: "GET",
+    path: `${contactPath}/merge/:otherId`,
+    input: nothing,
+    output: mergePreview,
+  },
+  mergeContacts: {
+    method: "POST",
+    path: `${contactPath}/merge/:otherId`,
+    input: mergeInput,
     output: contact,
   },
   /** For good, also from the history of others, and whether it is in Trash or not. */

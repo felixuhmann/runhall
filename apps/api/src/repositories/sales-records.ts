@@ -47,10 +47,26 @@ export const lastContactAmong = (activity: Prisma.Sql) => Prisma.sql`(
   ORDER BY a."day" DESC, a."created_at" DESC LIMIT 1
 )`;
 
-/** The names of these companies and contacts, also of those in Trash. */
+/** The ID that a company or contact has since it was merged into another one, or its own. */
+export const idNow = (workspaceId: string, kind: "company" | "contact", id: string) => Prisma.sql`
+  coalesce((
+    SELECT ${Prisma.raw(`"${kind}_id"`)} FROM "former_customer"
+    WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
+  ), ${id}::uuid)`;
+
+/** The names of these companies and contacts, also of those in Trash and of merged ones. */
 export async function customerNames(tx: Transaction, workspaceId: string, ids: Array<string>) {
-  const which = { where: { workspaceId, id: { in: ids } }, select: { id: true, name: true } };
-  const rows = [...(await tx.company.findMany(which)), ...(await tx.contact.findMany(which))];
+  const rows = await tx.$queryRaw<Array<Named>>`
+    WITH wanted AS (
+      SELECT w."id", coalesce(f."company_id", f."contact_id", w."id") AS "now"
+      FROM unnest(${ids}::uuid[]) AS w("id")
+      LEFT JOIN "former_customer" f ON f."workspace_id" = ${workspaceId}::uuid AND f."id" = w."id"
+    )
+    SELECT w."id", c."name" FROM wanted w
+    JOIN "company" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = w."now"
+    UNION
+    SELECT w."id", k."name" FROM wanted w
+    JOIN "contact" k ON k."workspace_id" = ${workspaceId}::uuid AND k."id" = w."now"`;
   const names = new Map(rows.map(({ id, name }) => [id, name]));
   return (id: string) => names.get(id) ?? null;
 }

@@ -163,7 +163,7 @@ const plain = [
   line.extend({ kind: z.literal("trashed") }),
   line.extend({ kind: z.literal("restored") }),
 ] as const;
-/** Another one, with the name it had, became part of this one. */
+/** Another one became part of this one. `name` is the one that is gone. */
 const merged = line.extend({ kind: z.literal("merged"), name: z.string() });
 export const companyActivity = z.discriminatedUnion("kind", [
   ...plain,

@@ -24,7 +24,7 @@ export const plain = [
 ] as const;
 const plainEvent = z.discriminatedUnion("kind", plain);
 type PlainEvent = z.infer<typeof plainEvent>;
-/** The name that the other one had. */
+/** Of the two names, the one that is gone. */
 const merged = z.object({ kind: z.literal("merged"), detail: z.object({ name: z.string() }) });
 /** What happened, without who did it and when. */
 export type Unsigned<Line> = Line extends unknown ? Omit<Line, "by" | "at" | "thread"> : never;

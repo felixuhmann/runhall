@@ -24,6 +24,7 @@ export * from "./sales-activity-contracts.ts";
 export * from "./sales-field-contracts.ts";
 export * from "./sales-field-filter.ts";
 export * from "./sales-import-contracts.ts";
+export * from "./sales-merge-contracts.ts";
 export * from "./search-contracts.ts";
 export * from "./skill-contracts.ts";
 export * from "./spending-contracts.ts";

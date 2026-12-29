@@ -168,14 +168,14 @@ const contactForModel = (
   fields: describeValues(fields, own),
 });
 
-/** The company or the contact with this ID, or why there is none. */
+/** The company or the contact with this ID, also of one that was merged into it, or why there is none. */
 export async function withId<Row extends { trashedAt: Date | null }>(
-  records: { find: (id: string) => Promise<Row | undefined> },
+  records: { now: (id: string) => Promise<Row | undefined> },
   kind: CustomerKind,
   given: string,
 ): Promise<Row | string> {
   const { data: id } = uuid.safeParse(given.trim());
-  const row = id && (await records.find(id));
+  const row = id && (await records.now(id));
   return row && !row.trashedAt ? row : noCustomerCalled(given, kind);
 }
 

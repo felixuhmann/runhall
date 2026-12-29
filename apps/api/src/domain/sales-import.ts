@@ -5,6 +5,7 @@ import {
   domainOfEmails,
   domainOfWebsite,
   formatMoney,
+  formatNumber,
   importProperties,
   nameOfDomain,
   relationship,
@@ -38,7 +39,6 @@ import {
   readUrl,
   readYesNo,
   sayDay,
-  sayNumber,
   typesFor,
 } from "./import-columns.ts";
 
@@ -893,7 +893,7 @@ export function planImport(
     return amount !== null
       ? isMoney
         ? formatMoney(amount, world.currency)
-        : sayNumber(amount)
+        : formatNumber(amount)
       : date && sayDay(date);
   };
   return {

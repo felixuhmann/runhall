@@ -2,7 +2,6 @@ import {
   day,
   emailAddress,
   fieldTarget,
-  formatNumber,
   importProperties,
   oneLine,
   pageTextInput,
@@ -246,7 +245,6 @@ export function typesFor(cells: Array<string>, delimiter: string): Array<FieldTy
 
 const dayText = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 export const sayDay = (iso: string) => dayText.format(new Date(iso));
-export const sayNumber = formatNumber;
 
 /** What a column has, without empty cells. */
 export const cellsOf = ({ rows }: Pick<CsvTable, "rows">, index: number): Array<string> =>

@@ -142,6 +142,12 @@ const mail = {
   agentId: null,
   headers: {},
 };
+const newImport = (fileId: string) => ({
+  kind: "company" as const,
+  fileId,
+  columns: ["name"],
+  stages: {},
+});
 const newCall = (companyId: string) => ({
   kind: "call" as const,
   id: randomUUID(),
@@ -162,6 +168,7 @@ const inputs = (
   asking: { requestId: string; code: string },
   waitingRun: { runId: string; claim: number },
   [companyId, stageId]: [string, string],
+  [customersId, companyState, contactState]: [string, string, string],
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
@@ -218,6 +225,10 @@ const inputs = (
     ["changeActivity", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
     ["followSales", { about: { kind: "company", id: companyId }, following: false }],
     ["readSalesNews", { about: { kind: "company", id: companyId }, through: 1 }],
+    ["previewImport", { ...newImport(customersId), columns: null }],
+    ["importSales", { ...newImport(customersId), id: randomUUID() }],
+    ["mergeCompanies", { take: [], state: companyState }],
+    ["mergeContacts", { take: [], state: contactState }],
     ["changeSalesSettings", { change: "currency", from: "EUR", to: "USD" }],
     ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["editComment", { body: "Taken" }],
@@ -347,6 +358,19 @@ async function world() {
   const [company, contact] = [newCompany(), newContact()];
   await owner.ask(endpoints.createCompany, { workspaceId }, company);
   await owner.ask(endpoints.createContact, { workspaceId }, contact);
+  // One of each kind to merge, with the same ID.
+  const otherId = randomUUID();
+  await owner.ask(endpoints.createCompany, { workspaceId }, { ...newCompany(), id: otherId });
+  await owner.ask(endpoints.createContact, { workspaceId }, { ...newContact(), id: otherId });
+  const both = { workspaceId, companyId: company.id, contactId: contact.id, otherId };
+  const { state: companyState } = await owner.ask(endpoints.previewCompanyMerge, both, null);
+  const { state: contactState } = await owner.ask(endpoints.previewContactMerge, both, null);
+  const { id: customersId } = await owner.upload(workspaceId, "customers.csv", "Name\nNorthstar");
+  const { id: importId } = await owner.ask(
+    endpoints.importSales,
+    { workspaceId },
+    { ...newImport(customersId), id: randomUUID() },
+  );
   const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
   const deal = newDeal(company.id, stages[0]!.id);
   await owner.ask(endpoints.createDeal, { workspaceId }, deal);
@@ -603,6 +627,11 @@ async function world() {
     objectiveId,
     companyId: company.id,
     contactId: contact.id,
+    otherId,
+    importId,
+    customersId,
+    companyState,
+    contactState,
     dealId: deal.id,
     stageId: deal.stageId,
     activityId,
@@ -629,6 +658,7 @@ function inputFor(name: string, endpoint: Endpoint, made: World) {
           { requestId: askingId, code: askingCode },
           { runId: waitingRunId, claim: Number(waitingClaim) },
           [made.companyId, made.stageId],
+          [made.customersId, made.companyState, made.contactState],
         ).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
@@ -749,6 +779,8 @@ const anyParams = {
   objectiveId: randomUUID(),
   companyId: randomUUID(),
   contactId: randomUUID(),
+  otherId: randomUUID(),
+  importId: randomUUID(),
   dealId: randomUUID(),
   stageId: randomUUID(),
   activityId: randomUUID(),
