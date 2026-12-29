@@ -36,6 +36,13 @@ export function fileRecords(tx: Transaction, workspaceId: string) {
 
     find: (id: string) => tx.file.findUnique({ where: ownKey(id), select: shown }),
 
+    ofThread: (conversationId: string) =>
+      tx.file.findMany({
+        where: { workspaceId, conversationId },
+        select: shown,
+        orderBy: { createdAt: "asc" },
+      }),
+
     content: async (id: string) =>
       (await tx.file.findUnique({ where: ownKey(id), select: { content: true } }))?.content,
 

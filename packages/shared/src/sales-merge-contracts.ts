@@ -9,7 +9,7 @@ export const mergeProperty = z.object({
   other: z.string().nullable(),
 });
 export type MergeProperty = z.infer<typeof mergeProperty>;
-/** Where only one of the two has something, that is what counts. */
+/** Where only one of the two has something, that counts, and nobody chooses. */
 export const isToChoose = ({ stays, other }: MergeProperty) =>
   stays !== null && other !== null && stays !== other;
 
@@ -32,6 +32,20 @@ export const mergePreview = z.object({
   state: z.string(),
 });
 export type MergePreview = z.infer<typeof mergePreview>;
+
+/** Such as “2 contacts” and “1 deal”. */
+export const movesInWords = ({ moves }: Pick<MergePreview, "moves">): Array<string> =>
+  (
+    [
+      [moves.contacts, "contact", "contacts"],
+      [moves.deals, "deal", "deals"],
+      [moves.projects, "project", "projects"],
+      [moves.issues, "issue", "issues"],
+      [moves.activity, "entry in the activity", "entries in the activity"],
+    ] as const
+  ).flatMap(([count, one, many]) =>
+    count === 0 ? [] : [`${count.toLocaleString("en")} ${count === 1 ? one : many}`],
+  );
 
 export const mergeInput = z.object({
   /** Keys of properties for which the value of the other one counts. */

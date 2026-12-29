@@ -767,11 +767,18 @@ export const change = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("customer"),
-    did: z.enum(["created", "changed", "logged"]),
+    did: z.enum(["created", "changed", "logged", "merged"]),
     text: z.string(),
     customer: salesRef.nullable(),
   }),
   z.object({ kind: z.literal("salesSettings"), text: z.string(), isDone: z.boolean() }),
+  /** `importId` is null when it only looked at a file, or could not do it. */
+  z.object({
+    kind: z.literal("salesImport"),
+    did: z.enum(["imported", "undone"]),
+    text: z.string(),
+    importId: id.nullable(),
+  }),
   z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
   z.object({
     kind: z.literal("trash"),

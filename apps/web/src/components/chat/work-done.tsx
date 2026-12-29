@@ -26,6 +26,7 @@ import {
   Tag,
   TextSearch,
   Trash2,
+  Upload,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -54,7 +55,7 @@ import {
   withoutOldLooks,
 } from "@/lib/conversations";
 import type { Work } from "@/lib/conversations";
-import { customerPath, manyCustomers } from "@/lib/customers";
+import { customerPath, importPath, manyCustomers } from "@/lib/customers";
 import { issuePath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
@@ -425,6 +426,11 @@ function CustomerLink(customer: SalesRef) {
   return <OpenLink to={customerPath(workspace.id, customer)}>Open {name}</OpenLink>;
 }
 
+function ImportLink({ importId }: { importId: string }) {
+  const { workspace } = useShell();
+  return <OpenLink to={importPath(workspace.id, importId)}>Open the import</OpenLink>;
+}
+
 function ItemLink({ item }: { item: TrashItem }) {
   switch (item.kind) {
     case "issue":
@@ -518,6 +524,14 @@ function ChangeLine({
     return (
       <Opens icon={Handshake} label={change.text}>
         {change.customer ? <CustomerLink {...change.customer} /> : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "salesImport") {
+    return (
+      <Opens icon={Upload} label={change.text}>
+        {change.importId ? <ImportLink importId={change.importId} /> : null}
         <StepResult position={position} place={0} />
       </Opens>
     );

@@ -609,6 +609,8 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["move_to_trash", "ask"],
     ["restore", "ask"],
     ["change_sales_settings", "ask"],
+    ["merge_customers", "ask"],
+    ["import_customers", "ask"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

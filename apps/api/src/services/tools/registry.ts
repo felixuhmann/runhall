@@ -23,6 +23,8 @@ import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
 import { projectTools } from "./projects.ts";
 import { salesActivityTools } from "./sales-activity.ts";
+import { salesImportTools } from "./sales-import.ts";
+import { salesMergeTools } from "./sales-merge.ts";
 import { salesSettingsTools } from "./sales-settings.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
@@ -72,7 +74,10 @@ registerFamily({
   },
 });
 
-registerFamily({ rule: "ask", tools: { ...trashTools, ...salesSettingsTools } });
+registerFamily({
+  rule: "ask",
+  tools: { ...trashTools, ...salesSettingsTools, ...salesMergeTools, ...salesImportTools },
+});
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
 export const changeableTools = (hasComputers: boolean) =>
