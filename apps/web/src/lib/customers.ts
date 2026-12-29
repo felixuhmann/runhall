@@ -38,13 +38,17 @@ export const manyCustomers: Record<SalesKind, string> = {
   deal: "deals",
 };
 export const countRecords = (kind: SalesKind, count: number) =>
-  `${count} ${count === 1 ? kind : manyCustomers[kind]}`;
+  `${count.toLocaleString("en")} ${count === 1 ? kind : manyCustomers[kind]}`;
 
 export const salesPath = (workspaceId: string) => `/w/${workspaceId}/sales`;
+export const importPath = (workspaceId: string, importId: string) =>
+  `${salesPath(workspaceId)}/imports/${importId}`;
 export const renewalsPath = (workspaceId: string) => `${salesPath(workspaceId)}/renewals`;
 export const salesTrashPath = (workspaceId: string) => `${salesPath(workspaceId)}/trash`;
 export const customersPath = (workspaceId: string, kind: SalesKind, view: View = "all") =>
   `${salesPath(workspaceId)}/${manyCustomers[kind]}${view === "all" ? "" : `?view=${view}`}`;
+export const newImportPath = (workspaceId: string, kind: SalesKind) =>
+  `${customersPath(workspaceId, kind)}/import`;
 export const customerPath = (workspaceId: string, { kind, id }: Pick<SalesRef, "kind" | "id">) =>
   `${customersPath(workspaceId, kind)}/${id}`;
 
@@ -109,6 +113,10 @@ export function describeCommon(line: Common, kind: SalesKind): string {
   switch (line.kind) {
     case "created":
       return `${who} added this ${kind}`;
+    case "imported":
+      return `${who} imported ${them} from ${line.file}`;
+    case "merged":
+      return `${who} merged ${line.name} into ${them}`;
     case "name":
       return `${who} renamed ${them} from “${line.from}” to “${line.to}”`;
     case "owner":

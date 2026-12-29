@@ -1,10 +1,10 @@
 import { TRASH_DAYS, endpoints } from "@company/shared";
 import type { Company, Contact, CustomerKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Box, MoreHorizontal, Plus, Trash2, UserX, Users } from "lucide-react";
+import { Box, Merge, MoreHorizontal, Plus, Trash2, UserX, Users } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { CopyLink } from "@/components/copy-link";
@@ -19,6 +19,7 @@ import { CompanyDeals, FewDeals, NewCompanyDeal } from "@/components/sales/compa
 import { CompanyWork } from "@/components/sales/company-work";
 import { ContactTable } from "@/components/sales/customer-table";
 import { DeleteContact } from "@/components/sales/delete-contact";
+import { MergeDialog } from "@/components/sales/merge-dialog";
 import { MissingCustomer } from "@/components/sales/missing-customer";
 import { CompanyProperties, ContactProperties } from "@/components/sales/properties";
 import { CompanyTitle, ContactTitle } from "@/components/sales/title";
@@ -69,13 +70,12 @@ export function CompanyScreen({ tab }: { tab: Tab }) {
       query={useKept(useQuery(companyQuery(workspace.id, companyId)))}
     >
       {(company) => {
-        const shown = (
-          <ScreenTabs
-            base={customerPath(workspace.id, { kind: "company", id: company.id })}
-            tab={tab}
-            tabs={tabs}
-          />
-        );
+        const path = customerPath(workspace.id, { kind: "company", id: company.id });
+        if (company.id !== companyId) {
+          // It became part of this one.
+          return <Navigate to={tab === "overview" ? path : `${path}/${tab}`} replace />;
+        }
+        const shown = <ScreenTabs base={path} tab={tab} tabs={tabs} />;
         return tab === "issues" ? (
           <CompanyIssues key={company.id} company={company} tabs={shown} />
         ) : tab === "projects" ? (
@@ -229,20 +229,25 @@ export function ContactScreen() {
       missing={<MissingCustomer kind="contact" id={contactId} />}
       query={useKept(useQuery(contactQuery(workspace.id, contactId)))}
     >
-      {(contact) => (
-        <Frame key={contact.id} kind="contact" customer={contact}>
-          <IssueLayout
-            text={<ContactTitle contact={contact} />}
-            properties={
-              <>
-                <ContactProperties contact={contact} />
-                <Addresses contact={contact} />
-              </>
-            }
-            activity={<ContactActivity contact={contact} />}
-          />
-        </Frame>
-      )}
+      {(contact) =>
+        contact.id === contactId ? (
+          <Frame key={contact.id} kind="contact" customer={contact}>
+            <IssueLayout
+              text={<ContactTitle contact={contact} />}
+              properties={
+                <>
+                  <ContactProperties contact={contact} />
+                  <Addresses contact={contact} />
+                </>
+              }
+              activity={<ContactActivity contact={contact} />}
+            />
+          </Frame>
+        ) : (
+          // They became part of this one.
+          <Navigate to={customerPath(workspace.id, { kind: "contact", id: contact.id })} replace />
+        )
+      }
     </Shown>
   );
 }
@@ -299,7 +304,7 @@ function Frame({
 function Actions({ kind, customer }: Named) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  const [open, setOpen] = useState<"trash" | "delete" | null>(null);
+  const [open, setOpen] = useState<"merge" | "trash" | "delete" | null>(null);
   const { id, name } = customer;
   const along =
     "contacts" in customer
@@ -327,6 +332,14 @@ function Actions({ kind, customer }: Named) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
           <DropdownMenuItem
+            onClick={() => {
+              setOpen("merge");
+            }}
+          >
+            <Merge />
+            Merge with another {kind}
+          </DropdownMenuItem>
+          <DropdownMenuItem
             variant="destructive"
             onClick={() => {
               setOpen("trash");
@@ -348,6 +361,15 @@ function Actions({ kind, customer }: Named) {
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {open === "merge" ? (
+        <MergeDialog
+          kind={kind}
+          customer={customer}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      ) : null}
       <Confirm
         isOpen={open === "trash"}
         onOpenChange={() => {

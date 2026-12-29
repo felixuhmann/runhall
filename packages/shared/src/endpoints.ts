@@ -20,6 +20,14 @@ import {
   dealList,
 } from "./deal-contracts.ts";
 import { salesField } from "./sales-field-contracts.ts";
+import {
+  importInput,
+  importPreview,
+  previewImportInput,
+  salesImport,
+  salesImportDetail,
+} from "./sales-import-contracts.ts";
+import { mergeInput, mergePreview } from "./sales-merge-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
 import {
   allowDeviceInput,
@@ -219,6 +227,7 @@ const companyPath = `${workspacePath}/companies/:companyId` as const;
 const contactPath = `${workspacePath}/contacts/:contactId` as const;
 const dealPath = `${workspacePath}/deals/:dealId` as const;
 const activityPath = `${workspacePath}/activity/:activityId` as const;
+const importPath = `${workspacePath}/sales-imports/:importId` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
 const viewPath = `${workspacePath}/views/:viewId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
@@ -684,6 +693,27 @@ export const endpoints = {
     output: company,
   },
 
+  /**
+   * What two companies become when `otherId` goes into this one. Answers `invalid` for one and the
+   * same. The ID of one that was merged leads to the one that stayed, here and in `company`.
+   */
+  previewCompanyMerge: {
+    method: "GET",
+    path: `${companyPath}/merge/:otherId`,
+    input: nothing,
+    output: mergePreview,
+  },
+  /**
+   * For good. Two that are one already stay as they are. Answers `changed_elsewhere` when a property
+   * changed since the preview, and `invalid` when `take` has one that is not to choose.
+   */
+  mergeCompanies: {
+    method: "POST",
+    path: `${companyPath}/merge/:otherId`,
+    input: mergeInput,
+    output: company,
+  },
+
   /** Without those in Trash, by name. */
   contacts: {
     method: "GET",
@@ -711,6 +741,19 @@ export const endpoints = {
     method: "POST",
     path: `${contactPath}/restore`,
     input: nothing,
+    output: contact,
+  },
+  /** As those of companies. */
+  previewContactMerge: {
+    method: "GET",
+    path: `${contactPath}/merge/:otherId`,
+    input: nothing,
+    output: mergePreview,
+  },
+  mergeContacts: {
+    method: "POST",
+    path: `${contactPath}/merge/:otherId`,
+    input: mergeInput,
     output: contact,
   },
   /** For good, also from the history of others, and whether it is in Trash or not. */
@@ -813,6 +856,43 @@ export const endpoints = {
     path: `${workspacePath}/activity/read`,
     input: readSalesInput,
     output: nothing,
+  },
+
+  /**
+   * What an import would do, without doing it. Needs a file that the caller uploaded. Answers
+   * `file_unreadable` with the reason, and `invalid` when a column cannot go where it should.
+   */
+  previewImport: {
+    method: "POST",
+    path: `${workspacePath}/sales-imports/preview`,
+    input: previewImportInput,
+    output: importPreview,
+  },
+  /**
+   * Writes everything or nothing. One that is there gets only what it does not have. It is no news
+   * for anybody. Gives the first import for a repeated request. Answers as `previewImport`, and
+   * `forbidden` for new fields unless the caller is the owner or an admin.
+   */
+  importSales: {
+    method: "POST",
+    path: `${workspacePath}/sales-imports`,
+    input: importInput,
+    output: salesImportDetail,
+  },
+  /** Those of the last 30 days, the last one first. */
+  salesImports: {
+    method: "GET",
+    path: `${workspacePath}/sales-imports`,
+    input: nothing,
+    output: z.array(salesImport),
+  },
+  salesImport: { method: "GET", path: importPath, input: nothing, output: salesImportDetail },
+  /** Leaves what somebody changed since. Everyone in the workspace can do it, once. */
+  undoImport: {
+    method: "POST",
+    path: `${importPath}/undo`,
+    input: nothing,
+    output: salesImportDetail,
   },
 
   /** Companies, contacts and deals, the last one first. */

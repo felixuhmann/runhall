@@ -401,7 +401,7 @@ export function summaryOf(work: Array<Work>): string {
       );
       return size > 0 && `${verb} ${size === 1 ? `1 ${of}` : `${size} ${of}s`}`;
     });
-  const didToCustomers = (did: "created" | "changed" | "logged", verb: string = did) =>
+  const didToCustomers = (did: "created" | "changed" | "logged" | "merged", verb: string = did) =>
     customersIn(
       changes.flatMap((it) =>
         it.kind === "customer" && it.did === did && it.customer ? [it.customer] : [],
@@ -411,6 +411,8 @@ export function summaryOf(work: Array<Work>): string {
   const inTrash = (did: "trashed" | "restored") =>
     changes.filter((it) => it.kind === "trash" && it.did === did && it.item).length;
   const [trashed, restored] = [inTrash("trashed"), inTrash("restored")];
+  const imported = (did: "imported" | "undone") =>
+    changes.filter((it) => it.kind === "salesImport" && it.did === did && it.importId).length;
   const labels = changes.filter((it) => it.kind === "label" && it.isDone).length;
   const threads = (isNew: boolean) =>
     new Set(
@@ -453,6 +455,10 @@ export function summaryOf(work: Array<Work>): string {
     ...didToCustomers("created"),
     ...didToCustomers("changed"),
     ...didToCustomers("logged", "wrote on"),
+    ...didToCustomers("merged", "merged another one into"),
+    imported("imported") > 0 &&
+      `imported ${imported("imported") === 1 ? "a file" : `${imported("imported")} files`}`,
+    imported("undone") > 0 && "undid an import",
     labels > 0 && `created ${labels === 1 ? "1 label" : `${labels} labels`}`,
     changes.some((it) => it.kind === "salesSettings" && it.isDone) &&
       "changed the settings of Sales",
@@ -540,6 +546,7 @@ export function changeName(change: Change, person: string | null, workspace: str
     change.kind === "project" ||
     change.kind === "customer" ||
     change.kind === "salesSettings" ||
+    change.kind === "salesImport" ||
     change.kind === "label" ||
     change.kind === "trash"
   ) {

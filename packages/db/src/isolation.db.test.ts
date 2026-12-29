@@ -235,6 +235,35 @@ async function deal(
   });
   return { dealId, stageId };
 }
+/** Adds an import that filled in this company, and merges another company into it. */
+async function importAndMerge(
+  scope: { userId: string; workspaceId: string },
+  { companyId }: Customer,
+) {
+  const { workspaceId, userId } = scope;
+  const importId = randomUUID();
+  const { companyId: otherId } = await customer(scope);
+  await inScope(db, scope, async (tx) => {
+    await tx.salesImport.createMany({ data: importOf(workspaceId, importId, userId) });
+    await tx.salesImportRecord.createMany({
+      data: { workspaceId, importId, companyId, isNew: false, filled: {} },
+    });
+    await tx.$queryRaw`SELECT merge_companies(${companyId}::uuid, ${otherId}::uuid, '{}', NULL)::text`;
+  });
+  return { importId, otherId };
+}
+const importOf = (workspaceId: string, id: string, actorId: string) => ({
+  workspaceId,
+  id,
+  kind: "company" as const,
+  file: "Trade fair.csv",
+  actorId,
+  newCount: 0,
+  knownCount: 1,
+  leftOutCount: 0,
+  companyCount: 0,
+  fieldIds: [],
+});
 const callOf = (workspaceId: string, id: string, authorId: string) => ({
   workspaceId,
   id,
@@ -650,6 +679,7 @@ let secretIssue: string;
 let secretProject: string;
 let secretCustomer: Customer;
 let secretDeal: { dealId: string; stageId: string };
+let secretImport: { importId: string; otherId: string };
 let secretView: string;
 let secretObjective: string;
 
@@ -676,6 +706,7 @@ beforeAll(async () => {
   secretCustomer = await customer({ userId: jay, workspaceId: juniper });
   secretDeal = await deal({ userId: jay, workspaceId: juniper }, secretCustomer);
   await fieldOf({ userId: jay, workspaceId: juniper }, secretDeal.dealId);
+  secretImport = await importAndMerge({ userId: jay, workspaceId: juniper }, secretCustomer);
   await unrestricted((tx) =>
     tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
   );
@@ -815,23 +846,25 @@ describe("a function that reads past the policies", () => {
       { name: "ask_everyone", callers: null },
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
+      { name: "changed_since_import", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
+      { name: "count_sales", callers: ["company_app"] },
       { name: "device_of_key", callers: ["company_app"] },
       { name: "draft_turn", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
       { name: "forget_harness", callers: null },
       { name: "hold_devices", callers: ["company_app"] },
+      { name: "index_changed_customers", callers: null },
       { name: "index_comment", callers: null },
       { name: "index_companies", callers: null },
-      { name: "index_company", callers: null },
-      { name: "index_contact", callers: null },
       { name: "index_contact_email", callers: null },
+      { name: "index_contact_emails", callers: null },
       { name: "index_contacts", callers: null },
-      { name: "index_deal", callers: null },
       { name: "index_deals", callers: null },
       { name: "index_event", callers: null },
       { name: "index_issue", callers: null },
+      { name: "index_new_customers", callers: null },
       { name: "index_page", callers: null },
       { name: "index_project", callers: null },
       { name: "index_sales_activity", callers: null },
@@ -842,6 +875,8 @@ describe("a function that reads past the policies", () => {
       { name: "is_turn_open", callers: null },
       { name: "keep_meanings", callers: ["company_app"] },
       { name: "may_cost_extra", callers: ["company_app"] },
+      { name: "merge_companies", callers: ["company_app"] },
+      { name: "merge_contacts", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "paid_refusal", callers: ["company_app"] },
       { name: "passages_with", callers: ["company_app"] },
@@ -852,6 +887,7 @@ describe("a function that reads past the policies", () => {
       { name: "purge_expired_projects", callers: ["company_app"] },
       { name: "purge_plan_usage", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
+      { name: "purge_sales_imports", callers: ["company_app"] },
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
@@ -862,6 +898,7 @@ describe("a function that reads past the policies", () => {
       { name: "threads_above", callers: ["company_app"] },
       { name: "top_thread", callers: ["company_app"] },
       { name: "turn_news", callers: ["company_app"] },
+      { name: "undo_sales_import", callers: ["company_app"] },
       { name: "unread_passages", callers: ["company_app"] },
       { name: "usable_agents", callers: ["company_app"] },
       { name: "waits_for_person", callers: ["company_app"] },
@@ -2089,6 +2126,23 @@ describe("a customer", () => {
       "fulfilled",
       "fulfilled",
     ]);
+  });
+
+  it("is not merged or imported from another workspace", async () => {
+    const own = await customer(inForma(mira));
+    await inScope(db, inForma(mira), async (tx) => {
+      await tx.$queryRaw`SELECT undo_sales_import(${secretImport.importId}::uuid)::text`;
+      await tx.$queryRaw`SELECT merge_contacts(${own.contactId}::uuid, ${secretCustomer.contactId}::uuid, '{}', NULL)::text`;
+    });
+    await expect(customerCounts(null, secretCustomer)).resolves.toMatchObject({ contacts: 1 });
+    await expect(
+      unrestricted((tx) => tx.salesImport.findFirst({ where: { id: secretImport.importId } })),
+    ).resolves.toMatchObject({ undoneAt: null });
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.salesImport.createMany({ data: importOf(forma, randomUUID(), ana) }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
   });
 
   it("disappears 30 days after it went to Trash", async () => {

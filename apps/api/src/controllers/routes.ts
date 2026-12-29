@@ -177,6 +177,14 @@ import {
 } from "../services/sales-activity.ts";
 import { logActivity } from "../services/sales-work.ts";
 import { listFields } from "../services/sales-fields.ts";
+import {
+  importSales,
+  listImports,
+  previewImport,
+  readImport,
+  undoImport,
+} from "../services/sales-import.ts";
+import { mergeCompanies, mergeContacts, previewMerge } from "../services/sales-merge.ts";
 import { changeSalesSettings } from "../services/sales-settings.ts";
 import { search } from "../services/search.ts";
 import { readOwnUsage, readSpending } from "../services/spending.ts";
@@ -626,6 +634,12 @@ export function registerRoutes(
   signedIn(endpoints.restoreCompany, (actor, { params }) =>
     restoreCompany(runtime, actor, aCompany(params)),
   );
+  signedIn(endpoints.previewCompanyMerge, (actor, { params }) =>
+    previewMerge(runtime, actor, "company", { ...aCompany(params), otherId: params.otherId }),
+  );
+  signedIn(endpoints.mergeCompanies, (actor, { input, params }) =>
+    mergeCompanies(runtime, actor, { ...aCompany(params), otherId: params.otherId }, input),
+  );
   signedIn(endpoints.contacts, (actor, { params }) =>
     listContacts(runtime, actor, params.workspaceId),
   );
@@ -641,6 +655,12 @@ export function registerRoutes(
   );
   signedIn(endpoints.restoreContact, (actor, { params }) =>
     restoreContact(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.previewContactMerge, (actor, { params }) =>
+    previewMerge(runtime, actor, "contact", { ...aContact(params), otherId: params.otherId }),
+  );
+  signedIn(endpoints.mergeContacts, (actor, { input, params }) =>
+    mergeContacts(runtime, actor, { ...aContact(params), otherId: params.otherId }, input),
   );
   signedIn(endpoints.deleteContact, (actor, { params }) =>
     deleteContact(runtime, actor, aContact(params)),
@@ -684,6 +704,17 @@ export function registerRoutes(
   signedIn(endpoints.readSalesNews, (actor, { input, params }) =>
     readSalesNews(runtime, actor, params.workspaceId, input),
   );
+  signedIn(endpoints.previewImport, (actor, { input, params }) =>
+    previewImport(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.importSales, (actor, { input, params }) =>
+    importSales(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.salesImports, (actor, { params }) =>
+    listImports(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.salesImport, (actor, { params }) => readImport(runtime, actor, params));
+  signedIn(endpoints.undoImport, (actor, { params }) => undoImport(runtime, actor, params));
   signedIn(endpoints.trashedCustomers, (actor, { params }) =>
     listTrashedCustomers(runtime, actor, params.workspaceId),
   );

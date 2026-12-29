@@ -12,6 +12,7 @@ import { DealBoard } from "@/components/sales/deal-board";
 import { DealTable } from "@/components/sales/deal-table";
 import { stateIcon } from "@/components/sales/icons";
 import { DealToolbar } from "@/components/sales/deal-toolbar";
+import { ImportButton, ListMenu } from "@/components/sales/list-menu";
 import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/deals";
 import { fieldsInTable } from "@/lib/fields";
 import { useKeys } from "@/lib/keys";
+import { dealsTable } from "@/lib/sales-export";
 
 /** A pipeline has few stages, so every column draws its first cards at once. */
 const noneFar: ReadonlySet<string> = new Set();
@@ -114,9 +116,17 @@ export function DealsScreen() {
           : [{ label: customerViewName.deal.all, to: dealsPath(workspace.id) }]),
       ]}
       actions={
-        <Hint label="New deal" shortcut="C">
-          {create}
-        </Hint>
+        <>
+          <ListMenu
+            kind="deal"
+            title={title}
+            count={deals.length}
+            table={() => dealsTable(deals, fields)}
+          />
+          <Hint label="New deal" shortcut="C">
+            {create}
+          </Hint>
+        </>
       }
       tools={<DealToolbar list={list} isFilterOpen={isFilterOpen} onFilterOpen={setIsFilterOpen} />}
     >
@@ -195,6 +205,7 @@ export function DealsScreen() {
                         body="A deal is something you may sell to a customer. It moves from stage to stage."
                       >
                         {create}
+                        <ImportButton kind="deal" />
                       </EmptyState>
                     ) : (
                       <EmptyState

@@ -19,7 +19,9 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
+import { FirstOptions } from "@/components/first-options";
 import { LabelOptions } from "@/components/issues/labels";
 import {
   assigneeOptions,
@@ -86,9 +88,6 @@ export const changeKeys = (ask: (what: Changed) => void) =>
     ]),
   );
 
-const byName = (_: string, search: string, [name = ""]: Array<string> = []) =>
-  name.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0;
-
 /** Chooses one value for one issue or for many. Labels apply one by one while it stays open. */
 export function ChangeDialog({
   what,
@@ -126,6 +125,8 @@ export function ChangeDialog({
     ...dealsQuery(workspace.id),
     enabled: what === "deal",
   });
+  const [text, setText] = useState("");
+  const wanted = text.trim().toLowerCase();
   const [first] = issues;
   const whose =
     issues.length === 1 && first
@@ -139,30 +140,33 @@ export function ChangeDialog({
     change: (from: Value, to: Value, issue: IssueSummary) => ChangeIssueInput,
     changed = issues,
   ): ReactNode => (
-    <Command label={title} filter={byName}>
-      <CommandInput placeholder={`${title}…`} />
+    <Command label={title} shouldFilter={false}>
+      <CommandInput value={text} onValueChange={setText} placeholder={`${title}…`} />
       <CommandList>
         <CommandEmpty>Nothing has this name.</CommandEmpty>
         <CommandGroup>
-          {options.map(({ value, label, icon }) => (
-            <CommandItem
-              key={value}
-              value={value ?? "none"}
-              keywords={[label]}
-              data-checked={changed.every((issue) => valueOf(issue) === value)}
-              onSelect={() => {
-                onClose();
-                onEdit(
-                  changed
-                    .filter((issue) => valueOf(issue) !== value)
-                    .map((issue) => ({ issue, input: change(valueOf(issue), value, issue) })),
-                );
-              }}
-            >
-              {icon}
-              <span className="truncate">{label}</span>
-            </CommandItem>
-          ))}
+          <FirstOptions
+            options={options.filter(({ label }) => label.toLowerCase().includes(wanted))}
+          >
+            {({ value, label, icon }) => (
+              <CommandItem
+                key={value}
+                value={value ?? "none"}
+                data-checked={changed.every((issue) => valueOf(issue) === value)}
+                onSelect={() => {
+                  onClose();
+                  onEdit(
+                    changed
+                      .filter((issue) => valueOf(issue) !== value)
+                      .map((issue) => ({ issue, input: change(valueOf(issue), value, issue) })),
+                  );
+                }}
+              >
+                {icon}
+                <span className="truncate">{label}</span>
+              </CommandItem>
+            )}
+          </FirstOptions>
         </CommandGroup>
       </CommandList>
     </Command>

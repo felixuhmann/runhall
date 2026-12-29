@@ -54,16 +54,22 @@ export const toContactSummary = ({
   ...summary
 }: ContactRow): ContactSummary => summary;
 
-/** One in Trash gives the same answer as one that is missing. */
-async function liveCompany({ companies }: WorkspaceRecords, id: string): Promise<CompanyRow> {
-  const row = await companies.find(id);
+/**
+ * One in Trash gives the same answer as one that is missing. The ID of one that was merged leads to
+ * the one that stayed.
+ */
+export async function liveCompany(
+  { companies }: WorkspaceRecords,
+  id: string,
+): Promise<CompanyRow> {
+  const row = await companies.now(id);
   if (!row || row.trashedAt) {
     throw new Problem("not_found");
   }
   return row;
 }
-async function liveContact({ contacts }: WorkspaceRecords, id: string): Promise<ContactRow> {
-  const row = await contacts.find(id);
+export async function liveContact({ contacts }: WorkspaceRecords, id: string): Promise<ContactRow> {
+  const row = await contacts.now(id);
   if (!row || row.trashedAt) {
     throw new Problem("not_found");
   }
@@ -101,12 +107,14 @@ export const activityOfContact = async (
 
 export async function describeCompany(
   records: WorkspaceRecords,
-  id: string,
+  given: string,
   actor: Actor,
 ): Promise<Company> {
   const { companies, contacts, salesActivity, threads } = records;
+  const row = await liveCompany(records, given);
+  const { id } = row;
   return {
-    ...toCompanySummary(await liveCompany(records, id)),
+    ...toCompanySummary(row),
     contacts: (await contacts.ofCompany(id)).map(toContactSummary),
     links: await companies.links(id),
     activity: await activityOfCompany(records, id),
@@ -119,7 +127,7 @@ export async function describeContact(records: WorkspaceRecords, id: string): Pr
   return {
     ...toContactSummary(row),
     isMain: row.isMain,
-    activity: await activityOfContact(records, id),
+    activity: await activityOfContact(records, row.id),
   };
 }
 
@@ -251,7 +259,7 @@ async function freeDomain({ companies }: WorkspaceRecords, emails: Array<string>
   return null;
 }
 /** A company that nothing recognizes yet gets the domain of the first address that arrives. */
-async function adoptDomain(records: WorkspaceRecords, id: string, emails: Array<string>) {
+export async function adoptDomain(records: WorkspaceRecords, id: string, emails: Array<string>) {
   const company = await records.companies.find(id);
   if (company?.domain === null) {
     const domain = await freeDomain(records, emails, id);
@@ -284,7 +292,7 @@ export async function addCompany(
   input: CreateCompanyInput,
 ): Promise<void> {
   const { companies } = records;
-  const known = await companies.find(input.id);
+  const known = await companies.now(input.id);
   if (known && !known.trashedAt) {
     return;
   }
@@ -357,7 +365,7 @@ export async function addContact(
   input: CreateContactInput,
 ): Promise<void> {
   const { contacts } = records;
-  const known = await contacts.find(input.id);
+  const known = await contacts.now(input.id);
   if (known && !known.trashedAt) {
     return;
   }
@@ -626,7 +634,7 @@ export async function planContactChange(
 }
 
 /** Whoever moves to another company is no longer the main contact of the old one, also in Trash. */
-async function leaveCompany({ companies }: WorkspaceRecords, by: Signer, row: ContactRow) {
+export async function leaveCompany({ companies }: WorkspaceRecords, by: Signer, row: ContactRow) {
   const old = row.companyId === null ? undefined : await companies.find(row.companyId);
   if (old?.mainContact?.id === row.id) {
     await companies.change(old.id, { mainContactId: null });
@@ -748,7 +756,10 @@ export const restoreContact = (
     return describeContact(records, id);
   });
 
-/** For someone who asks for it. Deleting it twice changes nothing the second time. */
+/**
+ * For someone who asks for it. Deleting it twice changes nothing the second time, and neither does
+ * the ID of one that was merged.
+ */
 export const deleteContact = (
   { database }: Runtime,
   actor: Actor,

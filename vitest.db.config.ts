@@ -8,7 +8,7 @@ export default defineConfig({
     setupFiles: "scripts/db-tests.setup.mjs",
     // On a busy computer a test can take ten times as long. None of them measures speed by this.
     // Dropping a database can pass ten seconds.
-    testTimeout: 60_000,
+    testTimeout: 120_000,
     hookTimeout: 30_000,
     expect: { poll: { timeout: 20_000 } },
     // Most tests of questions wait for a scripted model or a retry, so more than five fit at once.

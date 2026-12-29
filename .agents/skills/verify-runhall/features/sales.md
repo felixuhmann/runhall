@@ -29,10 +29,14 @@ Sales has the companies a team works with, the contacts who work there and the d
 - `labels` are those of issues. The question before deleting one counts issues, companies and deals.
 - `text-links` show the name of a company, a contact or a deal as it is now, on pages, in comments and in answers. Pasting the address of its page makes one.
 - `search` finds companies, contacts and deals by their words, by what they mean and by what was written about them, and makes new ones.
+- `import` brings in companies, contacts and deals from a CSV file. It shows first what is new, known and left out, and which column goes where.
+- `undo-import` takes an import back for 30 days, except what somebody changed or used since, and lists that.
+- `export` saves what a list shows as a CSV file, with all fields of the team.
+- `merge` makes two companies or two contacts one. Where they differ, someone chooses. Old links lead to the one that stays.
 - `trash` takes a company away with its contacts and deals for up to 30 days and brings back the same ones.
 - `delete-now` deletes a contact for good, also from the history of the company.
 - `leaving` counts the companies, contacts and deals of whoever goes, then clears their owner.
-- `agents` find, read, create and change companies, contacts and deals, see the projects and open issues of a company, read, set, clear, filter and order the fields of the team by name, change stages, fields and the currency after someone allowed it, create labels, write comments, calls, meetings and emails, and move companies, contacts, deals, issues, projects and objectives to Trash and back after someone allowed it.
+- `agents` find, read, create and change companies, contacts and deals, see the projects and open issues of a company, read, set, clear, filter and order the fields of the team by name, change stages, fields and the currency after someone allowed it, create labels, write comments, calls, meetings and emails, import a file of the thread, undo that and merge two customers after someone allowed it, and move companies, contacts, deals, issues, projects and objectives to Trash and back after someone allowed it.
 
 ## How to get to it (user POV)
 
@@ -49,7 +53,8 @@ Sales has the companies a team works with, the contacts who work there and the d
 - `…` beside a contact of a company has `Make main contact`. `…` beside an address has `Copy address`, `Edit address` and `Remove address`.
 - `Overview`, `Deals`, `Projects`, `Issues` and `Contacts` are tabs under the name of a company. `+` beside `Deals`, `Projects` and `Open issues` adds one.
 - `⌘K` finds all three. `New company`, `New contact` and `New deal` are there too.
-- `Copy link` and `…` are at the top of each page. `…` has `Move to Trash`, and for a contact also `Delete now`.
+- `Copy link` and `…` are at the top of each page. `…` has `Move to Trash`, `Merge with another company` or `Merge with another contact`, and for a contact also `Delete now`.
+- `…` above each list has `Import from a CSV file` and `Export`. An empty list has the import too. `Imports of the last 30 days` on that page leads to each, with `Undo import`.
 
 ## Driving it with verify-app
 
@@ -109,6 +114,11 @@ add_contact() { # person, name, address
 - **Activity of an agent.** `tell mira 'Calls: [[{"name":"log_activity","input":{"on":"deal","id":"<ID>","kind":"email","day":"2027-01-04","contacts":["<ID>"],"text":"Ren asked for the price.","messageId":"<a1@northstar.example>"}}]]'`. The deal has it with the name of the agent and `Open thread`. The same call again answers that it is there already, and the activity has one.
 - **Work of an agent.** With `use_model follows`, comment `@Cleo Calls: [[{"name":"log_activity","input":{"on":"deal","id":"<ID>","kind":"comment","text":"The offer is ready."}}]]` on the deal. The comment of Cleo stands there and is in the inbox of whoever asked. `{"name":"search_pages","input":{"query":"too expensive"}}` finds the deal by what was said in a call.
 - **Trash by an agent.** `tell mira 'Calls: [[{"name":"move_to_trash","input":{"kind":"issue","id":"FOR-1"}},{"name":"move_to_trash","input":{"kind":"company","id":"<ID>"}}]]'`. Two cards open, and the one of the company names its contacts. Ana still finds both. After `Allow once` on each, both are in Trash. `restore` with the same input asks again and brings them back.
+- **Import.** Write a file with `Name,Email,Company,Badge` and rows for Ren, for two people at `Quill Labs` and an empty one. Open `$WORK/sales/contacts/import` as Mira and choose the file. The preview says 2 new, 1 known and 1 left out, and `Badge` is left out. Choose `New field: Badge (number)` for it, then import. Ana sees both within 5 seconds, each with one line in the activity. The same file again says that everything is here already.
+- **Undo an import.** Change the role of one as Ana. On the page of the import choose `Undo import` as Mira. The other one is gone, and the changed one stays with `Quill Labs` and is listed.
+- **Export.** Filter the companies, choose `Export these N as CSV` in `…` and open the file: it has these rows, in this order, with all fields. The import reads it and finds nothing new.
+- **Merge.** Give two companies a project, an issue, a deal and a contact each, and different websites. On the first choose `Merge with another company`, pick the second, choose its website and merge. The first has all of it. Ana, who has the second open, is led to the first and stays on her tab. The website of the first still finds it when someone adds a company.
+- **Import by an agent.** With `use_model follows`, send a file with `Calls: [[{"name":"import_customers","input":{"action":{"what":"import","file":"<name>","kind":"contact"}}}]]`. The card has the numbers, and nothing is there before `Allow once`. `"what":"look"` needs no card. `{"name":"merge_customers","input":{"kind":"company","stays":"<ID>","other":"<ID>","take":["Website"]}}` asks too.
 - **Proof.** Run `app proof mira sales/company`, `app proof mira sales/deals` and `app proof ana sales/trash`.
 
 ## Gotchas
@@ -133,5 +143,8 @@ add_contact() { # person, name, address
 - A call that was logged late stands at its day, not at the top. The activity opens in full after logging, so it is on the screen.
 - A call, meeting or email is news only for those it names.
 - Changing a comment starts no agent, so the menu offers none there. What an agent writes starts none either.
+- An address makes no company in an import, as it does when someone adds a contact. Only a column for the company does.
+- A row of a deal needs a company and a stage. A stage that is not there has to be chosen below the columns, and so has the word for won and lost deals, which are left out otherwise.
+- A long picker shows 50 names and says how many more there are. Type to find one.
 - `Delete now` leaves pages and threads that name the contact as they are.
 - The list in `Trash` loads when it opens. Reload it to see what someone else moved.
