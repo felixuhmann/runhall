@@ -4,14 +4,10 @@ import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, namedAgent, startedSkillIds } from "./skill-contracts.ts";
 import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
-import {
-  deviceModel,
-  devicePlatform,
-  harnessName,
-  planFailure,
-  readyHarness,
-} from "./device-contracts.ts";
+import { deviceModel, devicePlatform, planPause, readyHarness } from "./device-contracts.ts";
+import type { PlanPause } from "./device-contracts.ts";
 import { budgetUsedUp } from "./recording-contracts.ts";
+import type { DraftProblem } from "./recording-contracts.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -723,17 +719,7 @@ export const pauseReason = z.union([
     "device_lost",
   ]),
   budgetUsedUp,
-  /**
-   * The plan or key of the person does not work now on `device`, which is the name of the computer.
-   * `resetsAt` is when a used up plan works again.
-   */
-  z.object({
-    kind: z.literal("plan_failed"),
-    because: planFailure,
-    harness: harnessName,
-    device: z.string(),
-    resetsAt: instant.nullable(),
-  }),
+  planPause,
 ]);
 /**
  * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
@@ -745,10 +731,10 @@ export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
   (typeof reason === "object"
     ? reason.kind !== "weekly_budget_used_up"
     : ["model_removed", "model_failed", "too_long", "device_lost"].includes(reason));
-type PlanPause = Extract<z.infer<typeof pauseReason>, { kind: "plan_failed" }>;
 /** The plan or key of a device failed. Only its person goes on, because another try may cost them money. */
-export const isPlanPause = (reason: z.infer<typeof waitReason> | null): reason is PlanPause =>
-  typeof reason === "object" && reason?.kind === "plan_failed";
+export const isPlanPause = (
+  reason: z.infer<typeof waitReason> | DraftProblem | null,
+): reason is PlanPause => typeof reason === "object" && reason?.kind === "plan_failed";
 /** The skills that someone started with their words. */
 const startedSkills = z.array(runSkill);
 /**

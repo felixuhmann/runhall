@@ -360,6 +360,31 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     expect((await stored(target.workspaceId)).usage).toEqual([]);
   });
 
+  it("starts a thread without a model when its person allows it after disconnecting", async () => {
+    const it = await open([
+      { acts: [{ tool: "start_thread", input: { text: "Look at the zebra" } }] },
+      text("It waits."),
+    ]);
+    const { mira, workspaceId, agentId } = it;
+    // The workspace has a model that it pays, which nobody chose here.
+    await pickModel(mira, workspaceId, "works");
+    const tool = { workspaceId, agentId, tool: "start_thread" };
+    await mira.ask(endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+    const { target } = await it.newThread();
+    await it.ask(target);
+    await untilAnswer(it, target, "It waits.");
+    const { requestId: deviceId } = it.device;
+    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await it.decide(target, "allow");
+    await vi.waitFor(async () => expect((await it.cards(target))[0]?.isDone).toBe(true), 20_000);
+    const { conversations, usage } = await stored(workspaceId);
+    const started = conversations.find(({ id }) => id !== target.conversationId);
+    expect(started).toMatchObject({ deviceId: null, connectionId: null, model: null });
+    const { run: its } = await read(mira, { workspaceId, conversationId: started?.id ?? "" });
+    expect([its.status, its.reason, usage]).toEqual(["paused", "model_removed", []]);
+    expect(it.api.asked).toHaveLength(2);
+  });
+
   it("asks nothing more once another task was paid with extra usage", async () => {
     const noted = Promise.withResolvers<void>();
     const it = await open([{ acts: [search("a")], until: noted.promise }, text("Done.")]);

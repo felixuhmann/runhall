@@ -8,6 +8,7 @@ import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
+import { ManageUsage } from "@/components/chat-gpt";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { AudienceField } from "@/components/audience-field";
@@ -23,7 +24,7 @@ import { agentPath, agentsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import { formDraft } from "@/lib/leaving";
-import { explainDraft, explain, formatInstant } from "@/lib/messages";
+import { explainDraft, explain, formatInstant, isAboutUsage } from "@/lib/messages";
 import { agentQuery, recordingQuery, useChange } from "@/lib/queries";
 import { encodeText, isChosen, isSameSkill, skillPath } from "@/lib/skills";
 import type { AudienceChoice, SkillValues } from "@/lib/skills";
@@ -185,6 +186,7 @@ function Failed({
         >
           Try again
         </PendingButton>
+        {isAboutUsage(problem) ? <ManageUsage /> : null}
         <Discard recording={recording} thread={thread} />
       </Buttons>
     </>

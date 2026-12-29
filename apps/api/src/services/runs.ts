@@ -20,7 +20,6 @@ import {
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
 import { isOnDevice } from "../domain/turn.ts";
-import type { Refusal } from "../domain/turn.ts";
 import { messagesWithin } from "../domain/share.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { Delivery, Listener } from "../repositories/queue.ts";
@@ -96,8 +95,7 @@ async function pause(work: Work, reason: Reason | null, isCutOff = false) {
   return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
     await records.turns.holdTree(job.conversationId);
     await records.runs.hold(job.conversationId);
-    const refusal = await work.turns.readRefusal(records);
-    const why = refusal ? await planFailed(records, job, refusal) : reason;
+    const why = (await work.turns.readRefusal(records)) ?? reason;
     if (!why) {
       return true;
     }
@@ -123,23 +121,6 @@ async function saveCost({ turns, claim }: Work, { runs }: WorkspaceRecords) {
   if (cost) {
     await runs.saveCost(claim, { ...cost, cost: null, milliseconds: 0, claim: claim.claim });
   }
-}
-
-/** The plan or key of the person does not work now on the device that the thread runs on. */
-async function planFailed(
-  { runs, devices, actingAs }: WorkspaceRecords,
-  { conversationId }: Delivery,
-  { reason: because, resetsAt }: Refusal,
-): Promise<Reason> {
-  const { model, privateTo = null } = (await runs.thread(conversationId)) ?? {};
-  const device =
-    isOnDevice(model) && privateTo !== null
-      ? await actingAs(privateTo, () => devices.find(model.deviceId))
-      : undefined;
-  // Its person can have disconnected the device since.
-  return isOnDevice(model) && device
-    ? { kind: "plan_failed", because, harness: model.harness, device: device.name, resetsAt }
-    : "model_removed";
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
@@ -239,7 +220,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (onMac.length > 0 && !(await settleMacCalls({ ...work, agentId, deviceId }, onMac))) {
     return false;
   }
-  if (work.turns.refusal()) {
+  if (work.turns.isRefused()) {
     return pause(work, null);
   }
   // A turn under way still has steps to read when its device no longer offers the model. The API
@@ -458,7 +439,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     const { spent } = outcome;
     await enterAs(runtime.database, workspaceId, reader, ({ records }) => addUsage(records, spent));
   }
-  if (work.turns.refusal() && outcome.kind !== "done" && outcome.kind !== "cancelled") {
+  if (work.turns.isRefused() && outcome.kind !== "done" && outcome.kind !== "cancelled") {
     return pause(work, null);
   }
   switch (outcome.kind) {
@@ -482,8 +463,9 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   work.tries = 0;
   const { text, spent } = outcome;
-  // A step on a device can come before another one without calling anything.
-  const isAnswer = outcome.isAnswer && !(onDevice && work.turns.openOn());
+  // A step on a device can come before another one without calling anything, but not once the plan failed.
+  const isAnswer =
+    outcome.isAnswer && (work.turns.isRefused() || !(onDevice && work.turns.openOn()));
   if (toSummarize) {
     const { upTo } = toSummarize;
     const summary = { ...spent, text, upTo, claim: claim.claim };
@@ -507,15 +489,10 @@ async function nextRequest(work: Work): Promise<boolean> {
   };
   const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
     const key = { agentId, userId: agent.forId };
-    // Nothing comes after it once the plan failed, so a task ends with it.
-    const isResult =
-      work.turns.refusal() !== null &&
-      outcome.isAnswer &&
-      (await records.tasks.of(job.conversationId))?.endedAt === null;
     const more = await transition(
       records,
       job.conversationId,
-      () => records.runs.saveStep(claim, step, (isAnswer || isResult) && !isLast, key),
+      () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
       (next) => next === false,
     );
     if (more === false) {

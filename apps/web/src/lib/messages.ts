@@ -12,6 +12,7 @@ import type {
   Payer,
   HarnessName,
   PlanFailure,
+  PlanPause,
   DeviceHarness,
   ProblemCode,
   ReadyHarness,
@@ -37,7 +38,8 @@ const usedUp = (reason: BudgetUsedUp) =>
 
 const pauses: Record<Extract<PauseReason, string>, string> = {
   model_failed: "The model did not finish its answer.",
-  model_removed: "The model of this thread was removed. Pick another one to go on.",
+  model_removed:
+    "The model of this thread was removed, or its device was disconnected. Pick another one to go on.",
   too_many_hand_offs:
     "Agents handed work over 8 times in a row. Continue to let this agent take the next turn.",
   too_many_steps: "This took 500 steps. The answer covers what it found until then.",
@@ -47,48 +49,48 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
   device_lost: "The connection to the computer kept breaking during the work.",
 };
 
-type PlanPause = Extract<PauseReason, { kind: "plan_failed" }>;
 /** Why the coding tool on the device of a thread cannot go on. */
-type PlanFailures = Record<PlanFailure, (pause: PlanPause) => string>;
+type PlanFailures = Record<PlanFailure, (pause: PlanPause & { again: string }) => string>;
 const planFailures: PlanFailures = {
-  signed_out: ({ harness, device }) =>
-    `${harnessWords[harness].tool} is signed out on ${device}. Sign in there, then press Continue.`,
-  limit: ({ harness, resetsAt }) => {
+  signed_out: ({ harness, device, again }) =>
+    `${harnessWords[harness].tool} is signed out on ${device}. Sign in there, then press ${again}.`,
+  limit: ({ harness, resetsAt, again }) => {
     const { name } = harnessWords[harness];
     return resetsAt
-      ? `Your ${name} plan is used up. It resets on ${formatReset(resetsAt)}. Press Continue then.`
-      : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press Continue then.`;
+      ? `Your ${name} plan is used up. It resets on ${formatReset(resetsAt)}. Press ${again} then.`
+      : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press ${again} then.`;
   },
   extra_usage: ({ resetsAt }) =>
-    `The last request may have cost money, and another try may cost again. Turn extra usage off or wait until your plan resets${
+    `The last request may have cost money. Turn extra usage off or wait until your plan resets${
       resetsAt ? ` on ${formatReset(resetsAt)}` : ""
-    }.`,
+    }. Try again goes on with this thread and all its tasks, and that can cost money too.`,
   third_party: ({ harness }) =>
     `${harnessWords[harness].maker} says third-party apps now draw from your extra usage. Runhall stopped here.`,
 };
 /** OpenAI says less: neither when a plan resets, nor whether it is used up or the sign-in is gone. */
 const chatGptFailures: PlanFailures = {
   ...planFailures,
-  signed_out: ({ device }) =>
-    `ChatGPT did not accept the sign-in of Codex on ${device}. You may be signed out there, or Runhall may not use your plan any more. Sign in there with the command in Your devices, then press Continue.`,
-  limit: () =>
-    "ChatGPT takes no more requests from Runhall for now. Your plan may be used up, or there were too many at once. Look at Manage usage, then press Continue.",
+  signed_out: ({ device, again }) =>
+    `ChatGPT did not accept the sign-in of Codex on ${device}. You may be signed out there, or Runhall may not use your plan any more. Sign in there with the command in Your devices, then press ${again}.`,
+  limit: ({ again }) =>
+    `ChatGPT takes no more requests from Runhall for now. Your plan may be used up, or there were too many at once. Look at Manage usage, then press ${again}.`,
   third_party: () =>
     "ChatGPT doesn’t allow this account to use its plan here. Runhall stopped here.",
 };
 /** Whether ChatGPT's own page about usage may show why a thread does not go on. */
-export const isAboutUsage = (reason: PauseReason | null) =>
+export const isAboutUsage = (reason: PauseReason | DraftProblem | null) =>
   reason !== null &&
   typeof reason === "object" &&
   reason.kind === "plan_failed" &&
   reason.harness === "codex";
 
-export function pauseText(reason: PauseReason): string {
+/** `again` is the button that goes on. */
+export function pauseText(reason: PauseReason, again = "Continue"): string {
   if (typeof reason === "string") {
     return pauses[reason];
   }
   return reason.kind === "plan_failed"
-    ? harnessWords[reason.harness].failures[reason.because](reason)
+    ? harnessWords[reason.harness].failures[reason.because]({ ...reason, again })
     : usedUp(reason);
 }
 
@@ -165,14 +167,13 @@ export const commandProblems: Record<ComputerProblem, string> = {
 
 const draftProblems: Record<Extract<DraftProblem, string>, string> = {
   model_removed:
-    "The model of this thread was removed. Pick another one in the thread and send a message, then try again.",
-  on_device:
-    "This thread runs on your own device, and a draft needs a model of the workspace. Show the task in another thread.",
+    "The model of this thread was removed, or its device was disconnected. Pick another one in the thread and send a message, then try again.",
+  device_away: "Your computer did not answer. Open Runhall on it, then try again.",
   model_failed: "The model did not write a draft. Try again.",
   too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
 export const explainDraft = (problem: DraftProblem): string =>
-  typeof problem === "string" ? draftProblems[problem] : usedUp(problem);
+  typeof problem === "string" ? draftProblems[problem] : pauseText(problem, "Try again");
 
 const reasons = new Map<string, string>([
   ...Object.entries(problems),
