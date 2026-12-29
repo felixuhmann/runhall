@@ -3,6 +3,7 @@ import type { DealStage, DealSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useFields } from "@/hooks/use-fields";
+import { useFollowUps } from "@/hooks/use-follow-ups";
 import { useShell } from "@/hooks/use-shell";
 import { dealFiltersOf, useDealAddress } from "@/lib/deals";
 import { lookerAt } from "@/lib/issues";
@@ -30,6 +31,7 @@ export function useDealList() {
   const [address, setAddress] = useDealAddress();
   const query = useDeals();
   const { query: fieldsQuery, fields } = useFields("deal");
+  const { query: issuesQuery, followUps } = useFollowUps();
   // A field can be deleted while an address still names it.
   const order =
     fields.find(({ id }) => id === address.order) ??
@@ -42,17 +44,19 @@ export function useDealList() {
       return [];
     }
     const filters = dealFiltersOf(address);
-    const deals = dealsInOrder(data.deals, filters, order, { me: userId, today });
+    const deals = dealsInOrder(data.deals, filters, order, { me: userId, today, followUps });
     return address.layout === "board"
       ? dealsByStage(deals, data.stages, filters).map((column) => ({
           key: column.stage.id,
           ...column,
         }))
       : [{ key: "table", stage: null, deals }];
-  }, [data, address, order, userId, today]);
+  }, [data, address, order, userId, today, followUps]);
   return {
     query,
     fieldsQuery,
+    issuesQuery,
+    followUps,
     fields,
     order,
     address,

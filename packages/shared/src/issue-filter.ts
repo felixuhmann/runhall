@@ -2,13 +2,14 @@ import { z } from "zod";
 import { customerName, uuid as id } from "./contracts.ts";
 import {
   customerOf,
+  dealChoice,
   isOpen,
   issuePriority,
   issueStatus,
   issueSummary,
   label as issueLabel,
 } from "./issue-contracts.ts";
-import type { IssueStatus, IssueSummary } from "./issue-contracts.ts";
+import type { IssueStatus, IssueSummary, Places } from "./issue-contracts.ts";
 import { isOpenProject, projectChoice } from "./project-contracts.ts";
 import type { ProjectChoice } from "./project-contracts.ts";
 import { namedAgent } from "./skill-contracts.ts";
@@ -25,6 +26,8 @@ export const issueFilter = z.object({
   agent: z.array(z.union([z.literal(NONE), id])),
   label: z.array(z.union([z.literal(NONE), id])),
   project: z.array(z.union([z.literal(NONE), id])),
+  /** `any` are all follow-ups. */
+  deal: z.array(z.union([z.enum(["any", NONE]), id])),
   customer: z.array(z.union([z.literal(NONE), id])),
   due: z.array(z.enum(["overdue", "week", NONE])),
 });
@@ -41,6 +44,7 @@ export const noFilter: IssueFilter = {
   agent: [],
   label: [],
   project: [],
+  deal: [],
   customer: [],
   due: [],
 };
@@ -53,6 +57,7 @@ export const issueGroup = z.enum([
   "label",
   "project",
   "customer",
+  "due",
 ]);
 export type IssueGroup = z.infer<typeof issueGroup>;
 export const issueOrder = z.enum(["priority", "manual", "newest", "due"]);
@@ -116,19 +121,20 @@ export const issueList = z.object({
   agents: z.array(namedAgent),
   /** Always all that are not in Trash, by name. */
   projects: z.array(projectChoice),
-  /** Always those that these projects or an issue have as customer, by name, without those in Trash. */
+  /** Always those that an issue stands on, by name, without those in Trash. */
+  deals: z.array(dealChoice),
+  /** Always those that these projects, these deals or an issue have as customer, by name, without those in Trash. */
   companies: z.array(customerName),
   /** Always all of the workspace, by name. */
   views: z.array(savedView),
 });
 export type IssueList = z.infer<typeof issueList>;
 /** Whoever looks, when, and what an issue alone does not say. */
-export interface Looker {
+export interface Looker extends Places {
   /** Null when nobody is `me`. */
   me: string | null;
   /** The day it is in the time zone of the workspace. */
   today: string;
-  /** Those that are not in Trash, by their ID. They say who the customer of an issue is. */
   projects: ReadonlyMap<string, ProjectChoice>;
 }
 
@@ -146,31 +152,69 @@ export function todayIn(timeZone: string, now: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+function dayAfter(day: string, days: number): string {
+  const date = new Date(day);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 /** Monday and Sunday of the week around a day. */
 function weekOf(day: string): [string, string] {
-  const date = new Date(day);
-  const sinceMonday = (date.getUTCDay() + 6) % 7;
-  const shifted = (days: number) => {
-    const other = new Date(date);
-    other.setUTCDate(date.getUTCDate() + days);
-    return other.toISOString().slice(0, 10);
-  };
-  return [shifted(-sinceMonday), shifted(6 - sinceMonday)];
+  const sinceMonday = (new Date(day).getUTCDay() + 6) % 7;
+  return [dayAfter(day, -sinceMonday), dayAfter(day, 6 - sinceMonday)];
 }
 
-function isDue(
-  { dueOn, status }: IssueSummary,
-  when: IssueFilter["due"][number],
-  today: string,
-): boolean {
+type Due = Pick<IssueSummary, "dueOn" | "status">;
+export const isLate = ({ dueOn, status }: Due, today: string) =>
+  dueOn !== null && isOpen(status) && dueOn < today;
+
+function isDue({ dueOn, status }: Due, when: IssueFilter["due"][number], today: string): boolean {
   if (when === NONE) {
     return dueOn === null;
   }
-  if (dueOn === null || !isOpen(status)) {
-    return false;
+  if (when === "overdue") {
+    return isLate({ dueOn, status }, today);
   }
   const [monday, sunday] = weekOf(today);
-  return when === "overdue" ? dueOn < today : monday <= dueOn && dueOn <= sunday;
+  return dueOn !== null && isOpen(status) && monday <= dueOn && dueOn <= sunday;
+}
+
+/** Where an issue stands by its due day. What is closed is due no more. */
+export const dueGroup = z.enum(["overdue", "today", "tomorrow", "week", "later", NONE, "closed"]);
+export type DueGroup = z.infer<typeof dueGroup>;
+export const dueGroupName: Record<DueGroup, string> = {
+  overdue: "Overdue",
+  today: "Today",
+  tomorrow: "Tomorrow",
+  week: "This week",
+  later: "Later",
+  none: "No day",
+  closed: "Closed",
+};
+function dueGroupOf({ dueOn, status }: Due, today: string): DueGroup {
+  if (!isOpen(status)) {
+    return "closed";
+  }
+  if (dueOn === null) {
+    return NONE;
+  }
+  const tomorrow = dayAfter(today, 1);
+  if (dueOn <= tomorrow) {
+    return dueOn < today ? "overdue" : dueOn === today ? "today" : "tomorrow";
+  }
+  return dueOn <= weekOf(today)[1] ? "week" : "later";
+}
+/** The due day of an issue that comes into this group. Undefined when the group has no single one. */
+export function dayIn(group: DueGroup, today: string): string | null | undefined {
+  switch (group) {
+    case "today":
+      return today;
+    case "tomorrow":
+      return dayAfter(today, 1);
+    case NONE:
+      return null;
+    default:
+      return undefined;
+  }
 }
 
 const fits = <Value>(allowed: Array<Value>, test: (value: Value) => boolean) =>
@@ -178,9 +222,10 @@ const fits = <Value>(allowed: Array<Value>, test: (value: Value) => boolean) =>
 
 export function matches(
   issue: IssueSummary,
-  { status, priority, assignee, agent, label, project, customer, due }: IssueFilter,
-  { me, today, projects }: Looker,
+  { status, priority, assignee, agent, label, project, deal, customer, due }: IssueFilter,
+  looker: Looker,
 ): boolean {
+  const { me, today } = looker;
   const userId = issue.assignee?.userId ?? null;
   return (
     fits(status, (value) => value === issue.status) &&
@@ -195,7 +240,10 @@ export function matches(
       value === NONE ? issue.labelIds.length === 0 : issue.labelIds.includes(value),
     ) &&
     fits(project, (value) => value === (issue.assignment?.projectId ?? NONE)) &&
-    fits(customer, (value) => value === (customerOf(issue, projects) ?? NONE)) &&
+    fits(deal, (value) =>
+      value === "any" ? issue.dealId !== null : value === (issue.dealId ?? NONE),
+    ) &&
+    fits(customer, (value) => value === (customerOf(issue, looker) ?? NONE)) &&
     fits(due, (value) => isDue(issue, value, today))
   );
 }
@@ -267,15 +315,33 @@ const ORDERS: Record<IssueOrder, (one: IssueSummary, other: IssueSummary) => num
   due: (one, other) => compare(one.dueOn ?? "~", other.dueOn ?? "~") || byNumber(one, other),
 };
 
-/** `key` is a status, a priority, or the ID of a person, an agent, a label, a project or a company. Without one it is `none`. */
+/** The open follow-ups of each deal, the one that is due first at the beginning. */
+export function followUpsIn(
+  issues: Array<IssueSummary>,
+): ReadonlyMap<string, [IssueSummary, ...Array<IssueSummary>]> {
+  const known = new Map<string, [IssueSummary, ...Array<IssueSummary>]>();
+  for (const issue of issues.toSorted(ORDERS.due)) {
+    if (issue.dealId !== null && isOpen(issue.status)) {
+      const others = known.get(issue.dealId);
+      if (others) {
+        others.push(issue);
+      } else {
+        known.set(issue.dealId, [issue]);
+      }
+    }
+  }
+  return known;
+}
+
+/** `key` is a status, a priority, a `DueGroup`, or the ID of a person, an agent, a label, a project or a company. Without one it is `none`. */
 export interface ArrangedGroup {
   key: string;
-  /** That of whom or what the ID names. A status, a priority and `none` have words of their own. */
+  /** That of whom or what the ID names. All other keys have words of their own. */
   name: string | null;
   issues: Array<IssueSummary>;
 }
 
-function keysOf(issue: IssueSummary, group: IssueGroup, { projects }: Looker) {
+function keysOf(issue: IssueSummary, group: IssueGroup, looker: Looker) {
   const { status, priority, assignee, agentId, labelIds, assignment } = issue;
   switch (group) {
     case "status":
@@ -291,7 +357,9 @@ function keysOf(issue: IssueSummary, group: IssueGroup, { projects }: Looker) {
     case "project":
       return [assignment?.projectId ?? NONE];
     case "customer":
-      return [customerOf(issue, projects) ?? NONE];
+      return [customerOf(issue, looker) ?? NONE];
+    case "due":
+      return [dueGroupOf(issue, looker.today)];
   }
 }
 
@@ -308,8 +376,18 @@ function columnsOf(group: IssueGroup, projects: Looker["projects"]) {
   }
 }
 
-const isAllowed = (allowed: ReadonlyArray<string>, key: string) =>
-  allowed.length === 0 || allowed.includes(key);
+/** Whether an issue that moves into an empty column can still be seen there. */
+function isAllowed(filter: IssueFilter, group: IssueGroup, key: string, today: string) {
+  if (group === "due") {
+    const dueOn = dayIn(dueGroup.parse(key), today);
+    return (
+      dueOn !== undefined &&
+      fits(filter.due, (when) => isDue({ dueOn, status: "todo" }, when, today))
+    );
+  }
+  const allowed: ReadonlyArray<string> = filter[group];
+  return allowed.length === 0 || allowed.includes(key);
+}
 
 const alphabet = new Intl.Collator("en");
 
@@ -324,10 +402,17 @@ export function arrange(
   names: ReadonlyMap<string, string>,
 ): Array<ArrangedGroup> {
   const groups = new Map<string, Array<IssueSummary>>();
-  const fixed = group === "status" ? STATUSES[layout] : group === "priority" ? PRIORITIES : null;
+  const fixed: ReadonlyArray<string> | null =
+    group === "status"
+      ? STATUSES[layout]
+      : group === "priority"
+        ? PRIORITIES
+        : group === "due"
+          ? dueGroup.options
+          : null;
   if (layout === "board") {
     for (const key of fixed ?? columnsOf(group, looker.projects)) {
-      if (filters.every((filter) => isAllowed(filter[group], key))) {
+      if (filters.every((filter) => isAllowed(filter, group, key, looker.today))) {
         groups.set(key, []);
       }
     }

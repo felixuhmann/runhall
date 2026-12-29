@@ -970,6 +970,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       dueOn: null,
       labelIds: [label.id],
       assignment: null,
+      dealId: null,
       companyId: null,
     };
     const { number } = await owner.ask(
@@ -999,6 +1000,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       status: "in_progress" as const,
       startOn: null,
       targetOn: null,
+      dealId: null,
       companyId: null,
     };
     const { id: projectId } = await owner.ask(

@@ -1447,7 +1447,8 @@ export const problemCode = z.enum([
   "request_open",
   "page_loop",
   "issue_loop",
-  "customer_of_project",
+  "customer_given",
+  "two_customers",
   "wrong_account",
   "mail_failed",
   "invite_only",
@@ -1481,6 +1482,7 @@ export const problemCode = z.enum([
   "too_many_requests",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
+const ofCustomer = z.object({ name: z.string(), customer: z.string() });
 /**
  * `agents` comes with `role_held` and names the agents that have the role, and with `still_working`
  * those that work in the thread. `people` comes with `not_a_reader` and names
@@ -1491,7 +1493,8 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
  * `triesLeft` comes with `wrong_code`. `known` comes with `already_known`: the company that has the
- * domain, or the contact that has the address.
+ * domain, or the contact that has the address. `clash` comes with `two_customers`: the project and
+ * the deal that an issue cannot both have, each with its customer.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1503,6 +1506,8 @@ export const problem = z.object({
   blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
   triesLeft: z.int().optional(),
   known: customerRef.extend({ isTrashed: z.boolean() }).optional(),
+  clash: z.object({ project: ofCustomer, deal: ofCustomer }).optional(),
 });
 export type Blocked = NonNullable<z.infer<typeof problem>["blocked"]>;
 export type KnownCustomer = NonNullable<z.infer<typeof problem>["known"]>;
+export type Clash = NonNullable<z.infer<typeof problem>["clash"]>;

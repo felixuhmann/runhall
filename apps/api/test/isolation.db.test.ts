@@ -80,6 +80,7 @@ const newIssue = () => ({
   parent: null,
   labelIds: [],
   assignment: null,
+  dealId: null,
   companyId: null,
 });
 

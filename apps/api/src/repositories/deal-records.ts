@@ -68,8 +68,26 @@ export function dealRecords(tx: Transaction, workspaceId: string) {
     };
     return events.map((event) => ({ dealId: event.dealId, line: toDealActivity(event, names) }));
   };
+  /** What an issue says about them, without those in Trash, by name. */
+  const choices = (which: Prisma.Sql) => tx.$queryRaw<
+    Array<{ id: string; name: string; companyId: string }>
+  >`
+    SELECT "id", "name", "company_id" AS "companyId" FROM "deal"
+    WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL AND ${which}
+    ORDER BY lower("name"), "id"`;
   return {
     ...salesLinks(tx, workspaceId, "deal"),
+
+    choices: () => choices(Prisma.sql`true`),
+
+    /** Those that an issue stands on. */
+    ofIssues: () =>
+      choices(Prisma.sql`"id" IN (
+        SELECT "deal_id" FROM "issue"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL
+      )`),
+
+    choice: async (id: string) => (await choices(Prisma.sql`"id" = ${id}::uuid`))[0],
 
     live: () => rows(Prisma.sql`d."trashed_at" IS NULL`),
 

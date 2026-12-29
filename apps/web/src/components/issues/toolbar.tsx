@@ -2,6 +2,7 @@ import {
   NOBODY,
   NO_AGENT,
   NO_CUSTOMER,
+  NO_DEAL,
   NO_LABEL,
   NO_PROJECT,
   dueName,
@@ -14,6 +15,7 @@ import {
 } from "@company/shared";
 import type {
   CustomerName,
+  DealChoice,
   IssueFilter,
   IssueLayout,
   Label,
@@ -28,6 +30,7 @@ import {
   Building2,
   CalendarClock,
   Columns3,
+  Handshake,
   Layers,
   List,
   ListFilter,
@@ -69,6 +72,7 @@ function fieldsOf(
   agents: ReadonlyMap<string, NamedAgent>,
   labels: Array<Label>,
   projects: Array<ProjectChoice>,
+  deals: Array<DealChoice>,
   companies: Array<CustomerName>,
 ): Array<FilterField<keyof IssueFilter>> {
   return [
@@ -144,6 +148,18 @@ function fieldsOf(
       gone: "Unavailable project",
     },
     {
+      field: "deal",
+      name: "Deal",
+      icon: <Handshake aria-hidden />,
+      choices: [
+        { value: "any", name: "Any deal" },
+        { value: "none", name: NO_DEAL },
+        ...deals.map(({ id, name }) => ({ value: id, name })),
+      ],
+      gone: "Unavailable deal",
+      search: "Find a deal…",
+    },
+    {
       field: "customer",
       name: "Customer",
       icon: <Building2 aria-hidden />,
@@ -216,6 +232,7 @@ export function Toolbar({
   agents,
   labels,
   projects,
+  deals,
   companies,
   children,
 }: {
@@ -227,12 +244,14 @@ export function Toolbar({
   agents: ReadonlyMap<string, NamedAgent>;
   labels: Array<Label>;
   projects: Array<ProjectChoice>;
+  /** Those that have an issue. */
+  deals: Array<DealChoice>;
   /** Those that have an issue or a project here. */
   companies: Array<CustomerName>;
   /** What can be done with the view. */
   children: ReactNode;
 }) {
-  const fields = fieldsOf(members, agents, labels, projects, companies).filter(({ field }) =>
+  const fields = fieldsOf(members, agents, labels, projects, deals, companies).filter(({ field }) =>
     field === "project" ? !address.fromProject : field !== "customer" || !address.fromCompany,
   );
   // Every value comes from the choices of its own field, or stands in the address already.

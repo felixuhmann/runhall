@@ -73,9 +73,11 @@ export function SubIssues({
             status: "todo",
             priority: issue.priority,
             assigneeId: null,
+            dueOn: null,
             labelIds: [],
             // Of the same project. Its milestone says when the parent is due, and not this one.
             assignment: assignmentTo(issue.assignment?.projectId ?? null),
+            dealId: issue.dealId,
             companyId: issue.customer?.id ?? null,
             parent: issue.number,
           }}

@@ -1,11 +1,19 @@
-import { NO_CUSTOMER, byId, givenCustomerOf, issueKey } from "@company/shared";
-import type { ChangeIssueInput, IssueSummary, Label, Member, ProjectChoice } from "@company/shared";
+import { NO_CUSTOMER, NO_DEAL, givenCustomerOf, issueKey } from "@company/shared";
+import type {
+  ChangeIssueInput,
+  IssueSummary,
+  Label,
+  Member,
+  Places,
+  ProjectChoice,
+} from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
   Box,
   Building2,
   ChartNoAxesColumnIncreasing,
   CircleDot,
+  Handshake,
   Tag,
   UserRound,
   X,
@@ -32,10 +40,17 @@ import {
 } from "@/components/ui/command";
 import { useShell } from "@/hooks/use-shell";
 import { assignmentTo, whyGiven } from "@/lib/issues";
-import { companiesQuery } from "@/lib/queries";
+import { companiesQuery, dealsQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
 
-export type Changed = "status" | "priority" | "assignee" | "label" | "project" | "customer";
+export type Changed =
+  | "status"
+  | "priority"
+  | "assignee"
+  | "label"
+  | "project"
+  | "deal"
+  | "customer";
 
 interface Change {
   what: Changed;
@@ -58,6 +73,7 @@ export const changes: Array<Change> = [
   { what: "assignee", words: "Assignee", shortcut: "A", key: "a", icon: UserRound },
   { what: "label", words: "Labels", shortcut: "L", key: "l", icon: Tag },
   { what: "project", words: "Project", shortcut: "Shift+P", key: "P", icon: Box },
+  { what: "deal", words: "Deal", shortcut: "Shift+D", key: "D", icon: Handshake },
   { what: "customer", words: "Customer", shortcut: "Shift+C", key: "C", icon: Building2 },
 ];
 export const changeKeys = (ask: (what: Changed) => void) =>
@@ -81,6 +97,7 @@ export function ChangeDialog({
   members,
   labels,
   projects,
+  places,
   names,
   onClose,
   onEdit,
@@ -93,6 +110,8 @@ export function ChangeDialog({
   members: Array<Member>;
   labels: Array<Label>;
   projects: Array<ProjectChoice>;
+  /** The projects and deals of these issues. */
+  places: Places;
   /** What a company is called, by its ID. */
   names: ReadonlyMap<string, string>;
   onClose: () => void;
@@ -102,6 +121,10 @@ export function ChangeDialog({
   const { data: companies = [] } = useQuery({
     ...companiesQuery(workspace.id),
     enabled: what === "customer",
+  });
+  const { data: { deals = [] } = {} } = useQuery({
+    ...dealsQuery(workspace.id),
+    enabled: what === "deal",
   });
   const [first] = issues;
   const whose =
@@ -144,8 +167,7 @@ export function ChangeDialog({
       </CommandList>
     </Command>
   );
-  const inside = byId(projects);
-  const free = issues.filter((issue) => givenCustomerOf(issue, inside) === null);
+  const free = issues.filter((issue) => givenCustomerOf(issue, places) === null);
   const given = issues.length - free.length;
   const isOn = (id: string) => current.every(({ labelIds }) => labelIds.includes(id));
   const content: Record<Changed, () => ReactNode> = {
@@ -177,17 +199,30 @@ export function ChangeDialog({
           to: assignmentTo(to),
         }),
       ),
+    deal: () =>
+      list(
+        [
+          { value: null, label: NO_DEAL, icon: <Handshake aria-hidden /> },
+          ...deals.map(({ id, name, company }) => ({
+            value: id,
+            label: `${name} · ${company.name}`,
+            icon: <Handshake aria-hidden />,
+          })),
+        ],
+        ({ dealId }) => dealId,
+        (from, to) => ({ property: "deal", from, to }),
+      ),
     customer: () => (
       <>
         {given > 0 ? (
           <p className="px-3 pt-3 text-sm text-muted-foreground">
             {first && issues.length === 1
-              ? whyGiven(first, projects, names)
+              ? whyGiven(first, places, names)
               : given === issues.length
-                ? "These issues have the customer of their project. You can change it there."
+                ? "These issues have the customer of their project or deal. You can change it there."
                 : given === 1
-                  ? "1 of these issues keeps the customer of its project. You can change it there."
-                  : `${given} of these issues keep the customer of their project. You can change it there.`}
+                  ? "1 of these issues keeps the customer of its project or deal. You can change it there."
+                  : `${given} of these issues keep the customer of their project or deal. You can change it there.`}
           </p>
         ) : null}
         {free.length > 0 ? (

@@ -74,6 +74,7 @@ const usual: DealAddress = {
   source: [],
   label: [],
   closes: [],
+  followUp: [],
   fields: [],
   order: "closes",
   layout: "board",

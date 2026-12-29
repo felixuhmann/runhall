@@ -1,5 +1,5 @@
-import { NOBODY, issueKey, priorityName, statusName } from "@company/shared";
-import type { ArrangedGroup, IssueSummary, NamedAgent } from "@company/shared";
+import { NOBODY, customerOf, issueKey, priorityName, statusName } from "@company/shared";
+import type { ArrangedGroup, IssueSummary, Looker, NamedAgent } from "@company/shared";
 import { cn } from "cn";
 import {
   ArrowDown,
@@ -8,6 +8,7 @@ import {
   ArrowUpToLine,
   Box,
   ChevronsDown,
+  Handshake,
   Link2,
   MoreHorizontal,
   SquareArrowOutUpRight,
@@ -20,6 +21,7 @@ import { Link, useNavigate } from "react-router";
 import { changes } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { copyLink } from "@/components/issues/copy-link";
+import { DueDay } from "@/components/issues/due-day";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { LabelChips, LabelCount } from "@/components/issues/labels";
 import { IssueMarks } from "@/components/issues/marks";
@@ -39,12 +41,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
-import { formatDay, issuePath } from "@/lib/issues";
+import { issuePath } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 import type { Ties } from "@/lib/relations";
 
 export interface Items {
   address: IssueAddress;
+  looker: Looker;
   names: ReadonlyMap<string, string>;
   agents: ReadonlyMap<string, NamedAgent>;
   ties: (issue: IssueSummary) => Ties;
@@ -70,8 +73,10 @@ interface ItemProps {
 
 function useItem({ issue, group: { key: from }, items }: ItemProps) {
   const { workspace } = useShell();
-  const { address, names, agents, selected, running, drag } = items;
-  const { id, number, title, assignee, agentId, labelIds, assignment } = issue;
+  const { address, looker, names, agents, selected, running, drag } = items;
+  const { id, number, title, assignee, agentId, labelIds, assignment, dealId } = issue;
+  const deal = dealId ? names.get(dealId) : undefined;
+  const customer = names.get(customerOf(issue, looker) ?? "");
   const mark = drag.over?.group === from && drag.over.mark?.id === id ? drag.over.mark : null;
   return {
     key: issueKey(workspace.issuePrefix, number),
@@ -80,6 +85,8 @@ function useItem({ issue, group: { key: from }, items }: ItemProps) {
     agent: agentId ? agents.get(agentId) : undefined,
     // Within a project everything here is in it.
     project: assignment && !address.fromProject ? names.get(assignment.projectId) : undefined,
+    // On the page of a company nobody has to read who the customer is.
+    deal: deal && [address.fromCompany ? undefined : customer, deal].filter(Boolean).join(" · "),
     labelNames: labelIds
       .flatMap((label) => names.get(label) ?? [])
       .toSorted((one, other) => one.localeCompare(other)),
@@ -258,22 +265,27 @@ const Agent = ({ agent: { face, name } }: { agent: NamedAgent }) => (
     <span className="sr-only">Agent {name}</span>
   </>
 );
-const Due = ({ day }: { day: string }) => (
-  <span className="shrink-0 text-muted-foreground">
-    <span className="sr-only">Due </span>
-    {formatDay(day)}
-  </span>
+const Deal = ({ name }: { name: string }) => (
+  <Badge variant="outline" className="max-w-64 min-w-0 shrink" title={name}>
+    <Handshake aria-hidden />
+    <span className="sr-only">Deal </span>
+    <span className="truncate">{name}</span>
+  </Badge>
 );
 
 /** The title comes first. The narrower the list, the less stands beside it. */
 export function Row(props: ItemProps) {
   const { issue, items } = props;
-  const { key, assignee, agent, project, labelNames, row, look, link, isSelected } = useItem(props);
+  const { key, assignee, agent, project, deal, labelNames, row, look, link, isSelected } =
+    useItem(props);
+  const { address, looker } = items;
+  const due = <DueDay issue={issue} today={looker.today} />;
   return (
     <li
       {...row}
       className={cn(
         look,
+        address.fromSales && "@max-2xl/list:h-14",
         "flex h-11 items-center gap-3 pr-2 pl-4 text-sm @max-2xl/list:gap-2 ring-inset hover:bg-muted/40 has-[[data-issue]:focus-visible]:ring-3 has-[[data-issue]:focus-visible]:ring-ring/50",
         isSelected && "bg-muted/60",
       )}
@@ -284,14 +296,37 @@ export function Row(props: ItemProps) {
         className="flex h-full min-w-0 flex-1 items-center gap-3 outline-none @max-2xl/list:gap-2"
       >
         <Priority priority={issue.priority} />
-        <span className="min-w-16 shrink-0 text-muted-foreground tabular-nums @max-2xl/list:min-w-0">
+        <span
+          className={cn(
+            "min-w-16 shrink-0 text-muted-foreground tabular-nums @max-2xl/list:min-w-0",
+            address.fromSales && "@max-2xl/list:hidden",
+          )}
+        >
           {key}
         </span>
         <Status status={issue.status} />
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate">{issue.title}</span>
-          <IssueMarks ties={items.ties(issue)} />
+        <span className="grid min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate">{issue.title}</span>
+            <IssueMarks ties={items.ties(issue)} />
+          </span>
+          {address.fromSales ? (
+            <span className="flex min-w-0 gap-2 text-xs text-muted-foreground @2xl/list:hidden">
+              <span className="min-w-0 flex-1 truncate">{`${key} · ${deal}`}</span>
+              {due}
+            </span>
+          ) : null}
         </span>
+        {deal ? (
+          <span
+            className={cn(
+              "flex min-w-0 shrink-0 @max-2xl/list:hidden",
+              !address.fromSales && "@max-4xl/list:hidden",
+            )}
+          >
+            <Deal name={deal} />
+          </span>
+        ) : null}
         {project ? (
           <span className="flex min-w-0 shrink-0 @max-4xl/list:hidden">
             <Project name={project} />
@@ -307,11 +342,7 @@ export function Row(props: ItemProps) {
             </span>
           </>
         ) : null}
-        {issue.dueOn ? (
-          <span className="@max-2xl/list:hidden">
-            <Due day={issue.dueOn} />
-          </span>
-        ) : null}
+        {issue.dueOn ? <span className="@max-2xl/list:hidden">{due}</span> : null}
         {agent ? <Agent agent={agent} /> : null}
         <Assignee name={assignee} />
       </Link>
@@ -322,7 +353,8 @@ export function Row(props: ItemProps) {
 
 export function IssueCard(props: ItemProps) {
   const { issue, items } = props;
-  const { key, assignee, agent, project, labelNames, row, look, link, isSelected } = useItem(props);
+  const { key, assignee, agent, project, deal, labelNames, row, look, link, isSelected } =
+    useItem(props);
   return (
     <li
       {...row}
@@ -356,7 +388,8 @@ export function IssueCard(props: ItemProps) {
               <IssueMarks ties={items.ties(issue)} />
               {project ? <Project name={project} /> : null}
               <LabelChips names={labelNames} most={2} />
-              {issue.dueOn ? <Due day={issue.dueOn} /> : null}
+              {deal ? <Deal name={deal} /> : null}
+              <DueDay issue={issue} today={items.looker.today} />
             </span>
           </Link>
         </CardContent>

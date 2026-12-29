@@ -4,6 +4,8 @@ import {
   NO_CUSTOMER,
   NO_LABEL,
   NO_PROJECT,
+  dueGroup,
+  dueGroupName,
   issuePriority,
   issueStatus,
   priorityName,
@@ -11,7 +13,8 @@ import {
 } from "@company/shared";
 import type { ArrangedGroup } from "@company/shared";
 import { cn } from "cn";
-import { Bot, Box, Building2, Plus, Tag } from "lucide-react";
+import { Bot, Box, Building2, Calendar, Plus, Tag } from "lucide-react";
+import type { ReactNode } from "react";
 import { Board, BoardColumn } from "@/components/board";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { IssueCard, Row, ShowMore } from "@/components/issues/issue-item";
@@ -25,9 +28,14 @@ interface Props {
   /** Whether nobody can add an issue to the group or move one there. */
   isClosed: (group: ArrangedGroup) => boolean;
   onAdd: (group: string) => void;
+  /** Stands behind the last group. */
+  end?: ReactNode;
 }
 
-function describe({ address, agents }: Items, { key, name }: ArrangedGroup) {
+function describe(
+  { address, agents }: Items,
+  { key, name }: ArrangedGroup,
+): { name: string; icon: ReactNode; look?: string } {
   switch (address.group) {
     case "status": {
       const status = issueStatus.parse(key);
@@ -65,18 +73,34 @@ function describe({ address, agents }: Items, { key, name }: ArrangedGroup) {
         name: name ?? NO_CUSTOMER,
         icon: <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />,
       };
+    case "due": {
+      const when = dueGroup.parse(key);
+      return {
+        name: dueGroupName[when],
+        icon: (
+          <Calendar
+            aria-hidden
+            className={cn(
+              "size-4 shrink-0",
+              when === "overdue" ? "text-destructive" : "text-muted-foreground",
+            )}
+          />
+        ),
+        look: when === "overdue" ? "text-destructive" : "",
+      };
+    }
   }
 }
 
-function useGroup(group: ArrangedGroup, { items, isClosed, onAdd }: Omit<Props, "groups">) {
-  const { name, icon } = describe(items, group);
+function useGroup(group: ArrangedGroup, { items, isClosed, onAdd }: Omit<Props, "groups" | "end">) {
+  const { name, icon, look } = describe(items, group);
   return {
     section: { "aria-label": name, "data-group": group.key, ...items.drag.group(group) },
     isOver: items.drag.over?.group === group.key,
     header: (
       <>
         {icon}
-        <h2 className="min-w-0 truncate font-medium">{name}</h2>
+        <h2 className={cn("min-w-0 truncate font-medium", look)}>{name}</h2>
         <span className="text-muted-foreground tabular-nums">{group.issues.length}</span>
         {isClosed(group) ? null : (
           <Button
@@ -99,7 +123,7 @@ function useGroup(group: ArrangedGroup, { items, isClosed, onAdd }: Omit<Props, 
 
 export const LIST = "list";
 
-export function IssueList({ groups, ...rest }: Props) {
+export function IssueList({ groups, end, ...rest }: Props) {
   const { shown } = rest.items;
   const parts: Array<{ group: ArrangedGroup; room: number }> = [];
   let room = shown.countIn(LIST);
@@ -119,7 +143,9 @@ export function IssueList({ groups, ...rest }: Props) {
             shown.more(LIST);
           }}
         />
-      ) : null}
+      ) : (
+        end
+      )}
     </div>
   );
 }
@@ -128,7 +154,7 @@ function ListGroup({
   group,
   room,
   ...rest
-}: Omit<Props, "groups"> & { group: ArrangedGroup; room: number }) {
+}: Omit<Props, "groups" | "end"> & { group: ArrangedGroup; room: number }) {
   const { section, isOver, header } = useGroup(group, rest);
   return (
     <section {...section} className={cn(isOver && "bg-muted/40")}>
@@ -142,15 +168,16 @@ function ListGroup({
   );
 }
 
-export const IssueBoard = ({ groups, ...rest }: Props) => (
+export const IssueBoard = ({ groups, end, ...rest }: Props) => (
   <Board>
     {groups.map((group) => (
       <Column key={group.key} group={group} {...rest} />
     ))}
+    {end}
   </Board>
 );
 
-function Column({ group, ...rest }: Omit<Props, "groups"> & { group: ArrangedGroup }) {
+function Column({ group, ...rest }: Omit<Props, "groups" | "end"> & { group: ArrangedGroup }) {
   const { section, isOver, header } = useGroup(group, rest);
   const { shown } = rest.items;
   const count = shown.countIn(group.key);

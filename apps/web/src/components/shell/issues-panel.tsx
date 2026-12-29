@@ -1,4 +1,4 @@
-import { VIEW_FILTER, matchesAll, viewSettings } from "@company/shared";
+import { VIEW_FILTER, byId, matchesAll, viewSettings } from "@company/shared";
 import type { IssueFilter, IssueView, Me, ViewSettings, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Bookmark, CircleDashed, CircleUserRound, Layers, Plus, Trash2, Zap } from "lucide-react";
@@ -44,7 +44,8 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
     const looker = {
       me: userId,
       today,
-      projects: new Map(data?.projects.map((project) => [project.id, project])),
+      projects: byId(data?.projects ?? []),
+      deals: byId(data?.deals ?? []),
     };
     const countIn = (filters: Array<IssueFilter>) =>
       data?.issues.filter((issue) => matchesAll(issue, filters, looker)).length;

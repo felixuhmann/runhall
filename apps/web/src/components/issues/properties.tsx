@@ -1,4 +1,4 @@
-import { byId, givenCustomerOf, issueKey } from "@company/shared";
+import { givenCustomerOf, issueKey } from "@company/shared";
 import type { Assignment, ChangeIssueInput, Issue } from "@company/shared";
 import { ArrowUpRight, Building2 } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -17,10 +17,11 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import { Fact, PropertyRow } from "@/components/property-row";
-import { OpenCompany } from "@/components/sales/open-company";
-import { CustomerPicker } from "@/components/sales/pickers";
+import { OpenCompany, OpenDeal } from "@/components/sales/open-company";
+import { CustomerPicker, DealPicker } from "@/components/sales/pickers";
 import { useIssueEdit } from "@/hooks/use-issue-edit";
 import { useShell } from "@/hooks/use-shell";
+import { placesOf } from "@/lib/issues";
 import { projectPath } from "@/lib/projects";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
@@ -28,7 +29,7 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
   const { workspace } = useShell();
   const { assignee, agent } = issue;
   const project = issue.projects.find(({ id }) => id === issue.assignment?.projectId);
-  const isGiven = givenCustomerOf(issue, byId(issue.projects)) !== null;
+  const given = givenCustomerOf(issue, placesOf(issue));
   /** An agent reads the issue at once, so what someone just wrote has to be there. */
   const saveBefore = async (choose: () => void) => {
     if (!saveText || (await saveText())) {
@@ -141,11 +142,24 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
           {(props) => <MilestonePicker {...props} projects={issue.projects} />}
         </Property>
       ) : null}
-      {isGiven && issue.customer ? (
+      <Property
+        label="Deal"
+        issue={issue}
+        value={issue.dealId}
+        change={(from, to) => ({ property: "deal", from, to })}
+      >
+        {(props) => (
+          <>
+            <DealPicker {...props} known={issue.deal} companyId={issue.customer?.id ?? null} />
+            {issue.deal ? <OpenDeal deal={issue.deal} /> : null}
+          </>
+        )}
+      </Property>
+      {given && issue.customer ? (
         <Fact label="Customer">
           <span className="flex min-w-0 items-center">
             <span
-              title="The customer of its project"
+              title={`The customer of its ${given.by}`}
               className="flex min-w-0 items-center gap-1.5 px-2.5 leading-7"
             >
               <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />

@@ -37,7 +37,7 @@ import { fieldFilters } from "./fields.ts";
 import { formatDay, listOf } from "./issues.ts";
 import { explain } from "./messages.ts";
 
-const { owner, stage, company, source, label, closes } = dealFilter.shape;
+const { owner, stage, company, source, label, closes, followUp } = dealFilter.shape;
 export const dealLayout = ["table", "board"] as const;
 export type DealLayout = (typeof dealLayout)[number];
 /** The list that is open, or the one that an open deal was found in. A default is left out. */
@@ -49,6 +49,7 @@ const address = {
   source: listOf(source.element),
   label: listOf(label.element),
   closes: listOf(closes.element),
+  followUp: listOf(followUp.element),
   fields: fieldFilters,
   /** One of `dealOrder`, or the ID of a field. */
   order: parseAsString.withDefault("closes"),
@@ -65,6 +66,7 @@ export const dealPath = (workspaceId: string, id: string, shown: Partial<DealAdd
 
 export const dealOrderName: Record<DealOrder, string> = {
   closes: "Closing day",
+  followUp: "Follow-up",
   value: "Value",
   name: "Name",
 };

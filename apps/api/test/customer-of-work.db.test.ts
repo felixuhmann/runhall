@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { customerOf, endpoints } from "@company/shared";
+import { byId, customerOf, endpoints } from "@company/shared";
 import type {
   Assignment,
   ChangeIssueInput,
@@ -111,7 +111,7 @@ const shown = ({ customer }: Issue) => customer?.name ?? null;
 
 const invalid = problem(400, "invalid");
 const elsewhere = problem(409, "changed_elsewhere");
-const ofProject = problem(409, "customer_of_project");
+const isGiven = problem(409, "customer_given");
 
 describe("the customer of an issue", () => {
   it("follows its project at once, without a line in its activity", async () => {
@@ -130,8 +130,8 @@ describe("the customer of an issue", () => {
     // An open list hears of it, and nothing was written on the issue.
     const answer = await list(before.cursor);
     await expect(changeOf(issue)).resolves.toEqual(written);
-    const projects = new Map(answer.projects.map((project) => [project.id, project]));
-    expect(before.issues.map((each) => customerOf(each, projects))).toEqual([
+    const places = { projects: byId(answer.projects), deals: byId(answer.deals) };
+    expect(before.issues.map((each) => customerOf(each, places))).toEqual([
       northstar.id,
       halden.id,
     ]);
@@ -203,9 +203,9 @@ describe("the customer of an issue", () => {
   it("cannot be another one than that of its project", async () => {
     const { workspaceId, northstar, halden, pilot, add, read, give } = await team();
     const issue = await add({ assignment: within(pilot) });
-    await expect(outcome(give(issue, northstar.id, halden.id))).resolves.toEqual(ofProject);
-    await expect(outcome(give(issue, northstar.id, null))).resolves.toEqual(ofProject);
-    await expect(outcome(give(issue, null, halden.id))).resolves.toEqual(ofProject);
+    await expect(outcome(give(issue, northstar.id, halden.id))).resolves.toEqual(isGiven);
+    await expect(outcome(give(issue, northstar.id, null))).resolves.toEqual(isGiven);
+    await expect(outcome(give(issue, null, halden.id))).resolves.toEqual(isGiven);
     // What is so already counts as saved, and nothing is stored.
     expect((await give(issue, null, northstar.id)).status).toBe(200);
     expect(await read(issue)).toEqual(issue);
@@ -224,10 +224,11 @@ describe("the customer of an issue", () => {
           parent: null,
           labelIds: [],
           assignment: within(pilot),
+          dealId: null,
           companyId,
         },
       );
-    await expect(outcome(both(halden.id))).resolves.toEqual(ofProject);
+    await expect(outcome(both(halden.id))).resolves.toEqual(isGiven);
     const same = await both(northstar.id);
     expect(same.status).toBe(200);
     await expect(same.json()).resolves.toMatchObject({ companyId: null, customer: northstar });

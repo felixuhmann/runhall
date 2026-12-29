@@ -1,6 +1,7 @@
 import {
   VIEW_FILTER,
   arrange,
+  byId,
   flat,
   matches,
   matchesAll,
@@ -59,22 +60,23 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   pointsTo: [],
   labelIds: [],
   assignment: null,
+  dealId: null,
   companyId: null,
   position: null,
   ...rest,
 });
+const looker = { me: "mira", today: "2027-01-05", projects: new Map(), deals: new Map() };
 const mira = { userId: "mira", name: "Mira" };
 const usual = readAddress("");
 const start = (view: IssueView, filter: Partial<IssueFilter> = {}) =>
-  startIn({ ...usual, ...filter, view }, "mira");
+  startIn({ ...usual, ...filter, view }, looker);
 const within = (group: IssueGroup, key: string, filter?: Partial<IssueFilter>) =>
-  startIn({ ...usual, ...filter, view: filter ? "all" : "mine", group }, "mira", { group, key });
+  startIn({ ...usual, ...filter, view: filter ? "all" : "mine", group }, looker, { group, key });
 const to = (key: string, issues: Array<IssueSummary> = []): ArrangedGroup => ({
   key,
   name: null,
   issues,
 });
-const looker = { me: "mira", today: "2027-01-05", projects: new Map() };
 const opened = (path: string) => readAddress(new URL(path, "http://runhall.test"));
 const answer = (rest: Partial<IssueList>): IssueList => ({
   cursor: "20",
@@ -85,6 +87,7 @@ const answer = (rest: Partial<IssueList>): IssueList => ({
   labels: [],
   agents: [],
   projects: [],
+  deals: [],
   companies: [],
   views: [],
   ...rest,
@@ -208,6 +211,8 @@ describe("a view", () => {
       assigneeId: null,
       labelIds: [],
       assignment: null,
+      dueOn: null,
+      dealId: null,
       companyId: null,
       parent: null,
     };
@@ -257,6 +262,8 @@ describe("a view", () => {
       assigneeId: null,
       labelIds: ["bug"],
       assignment: { projectId: "app", milestoneId: null },
+      dueOn: null,
+      dealId: null,
       companyId: null,
       parent: null,
     });
@@ -278,6 +285,8 @@ describe("a view", () => {
     ] as const) {
       expect(start("all", { assignee: [...assignee] }).assigneeId).toBe(assigneeId);
     }
+    expect(start("all", { deal: ["spring"] })).toMatchObject({ dealId: "spring" });
+    expect(start("all", { deal: ["any"] })).toMatchObject({ dealId: null });
     expect(start("all", { label: ["none"], project: ["none"] })).toMatchObject({
       labelIds: [],
       assignment: null,
@@ -545,8 +554,12 @@ describe("a change that is refused", () => {
     expect(describeRefusal(refusal("invalid"), customer, [], "FOR")).toBe(
       "This company is no longer there. Your change was not saved.",
     );
-    expect(describeRefusal(refusal("customer_of_project"), customer, [], "FOR")).toBe(
-      "Its project belongs to a customer, and so do all its issues. Your change was not saved.",
+    expect(describeRefusal(refusal("customer_given"), customer, [], "FOR")).toBe(
+      "This issue has the customer of its project or its deal.",
+    );
+    const deal = { property: "deal", from: null, to: "spring" } as const;
+    expect(describeRefusal(refusal("invalid"), deal, [], "FOR")).toBe(
+      "That deal is no longer there. Your change was not saved.",
     );
   });
 
@@ -611,6 +624,7 @@ describe("the address of a list", () => {
       agent: [uuid],
       label: [uuid, "none"],
       project: ["none", uuid],
+      deal: ["any", uuid],
       customer: [uuid],
       due: ["overdue"],
       group: "assignee",
@@ -618,12 +632,13 @@ describe("the address of a list", () => {
       layout: "board",
       fromProject: null,
       fromCompany: null,
+      fromSales: false,
       saved: null,
       edit: null,
     };
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(
-      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&agent=${uuid}&label=${uuid},none&project=none,${uuid}&customer=${uuid}&due=overdue&group=assignee&order=manual&layout=board`,
+      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&agent=${uuid}&label=${uuid},none&project=none,${uuid}&deal=any,${uuid}&customer=${uuid}&due=overdue&group=assignee&order=manual&layout=board`,
     );
     expect(opened(path)).toEqual(shown);
   });
@@ -649,7 +664,7 @@ describe("the address of a list", () => {
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(`/w/w1/issues/3?priority=high&fromProject=${uuid}`);
     expect(opened(path)).toEqual(shown);
-    expect(startIn(shown, "mira")).toMatchObject({
+    expect(startIn(shown, looker)).toMatchObject({
       status: "todo",
       assigneeId: null,
       assignment: { projectId: uuid, milestoneId: null },
@@ -668,8 +683,28 @@ describe("the address of a list", () => {
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(`/w/w1/issues/3?priority=high&fromCompany=${uuid}`);
     expect(opened(path)).toEqual(shown);
-    expect(startIn(shown, "mira")).toMatchObject({ assignment: null, companyId: uuid });
+    expect(startIn(shown, looker)).toMatchObject({ assignment: null, companyId: uuid });
     expect(hasFilter({ ...shown, ...noFilter })).toBe(false);
+  });
+
+  it("stays with the follow-ups of Sales, all of them or mine", () => {
+    const all = opened("/x?fromSales=true&view=all&group=due&deal=none");
+    expect(arrangementOf(all).filters).toEqual([
+      { ...noFilter, status: ["backlog", ...VIEW_FILTER.active.status], deal: ["any"] },
+      { ...noFilter, deal: ["none"] },
+    ]);
+    expect(titleOf(all, undefined)).toBe("Follow-ups");
+    const mine: IssueAddress = { ...all, view: "mine", deal: [uuid] };
+    expect(arrangementOf(mine).filters[0]).toMatchObject({ assignee: ["me"], deal: ["any"] });
+    expect(titleOf(mine, undefined)).toBe("My follow-ups");
+    expect(issuesPath("w1", mine)).toBe(`/w/w1/sales/follow-ups?view=mine&deal=${uuid}&group=due`);
+    const path = issuePath("w1", 3, mine);
+    expect(path).toBe(`/w/w1/issues/3?view=mine&deal=${uuid}&group=due&fromSales=true`);
+    expect(opened(path)).toEqual(mine);
+    // Whoever adds one there does it, and the deal is known when they filter by it.
+    expect(startIn(mine, looker)).toMatchObject({ assigneeId: "mira", dealId: uuid });
+    expect(startIn(all, looker)).toMatchObject({ assigneeId: "mira", dealId: null });
+    expect(hasFilter({ ...mine, ...noFilter })).toBe(false);
   });
 
   it("knows whether someone filters", () => {
@@ -681,6 +716,7 @@ describe("the address of a list", () => {
       "agent=none",
       "label=none",
       "project=none",
+      "deal=any",
       "due=week",
     ]) {
       expect(hasFilter(opened(`/x?${field}`))).toBe(true);
@@ -792,7 +828,7 @@ const choice = (id: string, companyId: string | null) => ({
 describe("moving an issue", () => {
   const labelled = issue(3, { assignee: mira, labelIds: ["bug", "idea"] });
   const move = (group: IssueGroup, from: string, key: string) =>
-    moveIssue({ group, order: "newest" }, labelled, from, to(key), 0);
+    moveIssue({ group, order: "newest" }, labelled, from, to(key), 0, looker.today);
 
   it("changes what the group stands for and nothing else", () => {
     expect(move("status", "todo", "done")).toEqual({
@@ -819,7 +855,14 @@ describe("moving an issue", () => {
     // Another project has other milestones.
     const assignment = { projectId: "app", milestoneId: "beta" };
     const place = (from: string, key: string) =>
-      moveIssue({ group: "project", order: "newest" }, issue(1, { assignment }), from, to(key), 0);
+      moveIssue(
+        { group: "project", order: "newest" },
+        issue(1, { assignment }),
+        from,
+        to(key),
+        0,
+        looker.today,
+      );
     expect(place("app", "web")).toEqual({
       property: "project",
       from: assignment,
@@ -835,14 +878,32 @@ describe("moving an issue", () => {
     expect(move("customer", "northstar", "none")).toMatchObject({ from: "northstar", to: null });
   });
 
-  it("says whose the project is, where nobody can choose a customer", () => {
-    const projects = [choice("app", "northstar"), choice("web", null)];
-    const why = (projectId: string | null) =>
+  it("sets the day of a group that stands for one, and none for the others", () => {
+    const due = issue(1, { dueOn: "2027-01-01" });
+    const day = (key: string) =>
+      moveIssue({ group: "due", order: "due" }, due, "overdue", to(key), 0, looker.today);
+    expect(day("today")).toEqual({ property: "due", from: "2027-01-01", to: "2027-01-05" });
+    expect(day("tomorrow")).toMatchObject({ to: "2027-01-06" });
+    expect(day("none")).toMatchObject({ to: null });
+    expect([day("week"), day("later"), day("closed")]).toEqual([null, null, null]);
+    expect(within("due", "tomorrow").dueOn).toBe("2027-01-06");
+    expect(within("due", "later").dueOn).toBeNull();
+  });
+
+  it("says whose the project or the deal is, where nobody can choose a customer", () => {
+    const places = {
+      projects: byId([choice("app", "northstar"), choice("web", null)]),
+      deals: byId([{ id: "spring", name: "Spring campaign", companyId: "northstar" }]),
+    };
+    const why = (projectId: string | null, dealId: string | null = null) =>
       whyGiven(
-        { assignment: assignmentTo(projectId) },
-        projects,
+        { assignment: assignmentTo(projectId), dealId },
+        places,
         new Map([["northstar", "Northstar"]]),
       );
+    expect(why("web", "spring")).toBe(
+      "The deal Spring campaign belongs to Northstar, and so do all its issues. You can change its customer there.",
+    );
     expect(why("app")).toBe(
       "The project app belongs to Northstar, and so do all its issues. You can change its customer there.",
     );
@@ -856,7 +917,7 @@ describe("moving an issue", () => {
     const start = [4, 3, 2, 1].map((number) => issue(number));
     const after = (moved: number, index: number) => {
       const target = start.find(({ number }) => number === moved) ?? issue(moved);
-      const input = moveIssue(by, target, "todo", to("todo", start), index);
+      const input = moveIssue(by, target, "todo", to("todo", start), index, looker.today);
       if (input?.property !== "position") {
         return null;
       }
@@ -875,7 +936,7 @@ describe("moving an issue", () => {
     expect(after(3, 2)).toEqual([4, 2, 3, 1]);
     expect(after(3, 3)).toEqual([4, 2, 1, 3]);
     expect(after(3, 1)).toBeNull();
-    expect(moveIssue(by, labelled, "todo", to("done"), 0)).toMatchObject({
+    expect(moveIssue(by, labelled, "todo", to("done"), 0, looker.today)).toMatchObject({
       property: "position",
       change: { property: "status", from: "todo", to: "done" },
     });

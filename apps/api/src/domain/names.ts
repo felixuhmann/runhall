@@ -1,5 +1,6 @@
 import type {
   CustomerName,
+  DealChoice,
   IssueFilter,
   Label,
   ProjectChoice,
@@ -68,6 +69,7 @@ export const said = (names: Array<string>, own: Record<string, string>) =>
 
 const lower = (name: string) => name.trim().toLowerCase();
 export const isNone = (name: string) => lower(name) === "none";
+export const isAny = (name: string) => lower(name) === "any";
 
 /**
  * The IDs of a filter as people read them. Their names are those of what was found. One of which
@@ -176,6 +178,7 @@ export function filterCalled(
     agent = [],
     label = [],
     project = [],
+    deal = [],
     customer = [],
     due = [],
   }: NamedFilter,
@@ -184,6 +187,7 @@ export function filterCalled(
     agents,
     labels,
     projects,
+    deals,
     companies,
     me,
   }: {
@@ -191,6 +195,7 @@ export function filterCalled(
     agents: Array<{ id: string; name: string }>;
     labels: Array<Label>;
     projects: Array<ProjectChoice>;
+    deals: ReadonlyMap<string, DealChoice>;
     companies: Array<CustomerName>;
     me: string | null;
   },
@@ -212,6 +217,10 @@ export function filterCalled(
   if (unknown !== undefined) {
     return noProjectCalled(unknown);
   }
+  const missing = deal.find((id) => !isNone(id) && !isAny(id) && !deals.has(lower(id)));
+  if (missing !== undefined) {
+    return noCustomerCalled(missing, "deal");
+  }
   const customers = filterOfCustomers(customer, companies);
   if (typeof customers === "string") {
     return customers;
@@ -225,6 +234,7 @@ export function filterCalled(
         agent: working,
         label: labelled,
         project: project.map(lower),
+        deal: deal.map(lower),
         customer: customers,
         due,
       };

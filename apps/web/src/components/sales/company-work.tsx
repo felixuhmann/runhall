@@ -1,10 +1,11 @@
-import { isOpen, isOpenProject, issueStatus } from "@company/shared";
+import { isOpen, isOpenProject } from "@company/shared";
 import type { Company, ProjectSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Box } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Loaded } from "@/components/feedback";
+import { DueDay } from "@/components/issues/due-day";
 import { AssigneeIcon } from "@/components/issues/icons";
 import { IssueLine } from "@/components/issues/issue-line";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
@@ -16,11 +17,9 @@ import { Few, SHOWN } from "@/components/sales/few";
 import { useIssueList } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
-import { formatDay, issuesPath, startIn } from "@/lib/issues";
+import { formatDay, issuesPath, openStatuses, startIn } from "@/lib/issues";
 import { projectPath } from "@/lib/projects";
 import { projectsQuery } from "@/lib/queries";
-
-const openStatuses = issueStatus.options.filter(isOpen);
 
 function ProjectLine({
   project: { id, name, latest, progress, targetOn, lead },
@@ -63,7 +62,16 @@ export function CompanyWork({ company: { id } }: { company: Company }) {
   const { me, workspace } = useShell();
   const [adding, setAdding] = useState<"project" | "issue" | null>(null);
   const projects = useQuery(projectsQuery(workspace.id));
-  const { address, query, groups = [], agents, labels, projects: choices, pathOf } = useIssueList();
+  const {
+    address,
+    query,
+    groups = [],
+    looker: { today },
+    agents,
+    labels,
+    projects: choices,
+    pathOf,
+  } = useIssueList();
   const close = () => {
     setAdding(null);
   };
@@ -114,12 +122,9 @@ export function CompanyWork({ company: { id } }: { company: Company }) {
                 const agent = issue.agentId ? agents.get(issue.agentId) : undefined;
                 return (
                   <IssueLine key={issue.id} issue={issue} address={address}>
-                    {issue.dueOn ? (
-                      <span className="text-muted-foreground max-sm:hidden">
-                        <span className="sr-only">Due </span>
-                        {formatDay(issue.dueOn)}
-                      </span>
-                    ) : null}
+                    <span className="max-sm:hidden">
+                      <DueDay issue={issue} today={today} />
+                    </span>
                     {agent ? (
                       <span title={agent.name}>
                         <AgentFace face={agent.face} />
@@ -137,7 +142,7 @@ export function CompanyWork({ company: { id } }: { company: Company }) {
         <NewProjectDialog kind="project" companyId={id} onClose={close} />
       ) : adding === "issue" ? (
         <NewIssueDialog
-          start={startIn(address, me.user.id)}
+          start={startIn(address, { me: me.user.id, today })}
           labels={labels}
           projects={choices}
           pathOf={pathOf}

@@ -79,6 +79,7 @@ test("an agent answers a comment, tells whom it names and leads to its thread", 
       parent: null,
       labelIds: [],
       assignment: null,
+      dealId: null,
       companyId: null,
     },
   );
@@ -139,6 +140,7 @@ for (const width of [1280, 390]) {
         parent: null,
         labelIds: [label],
         assignment: null,
+        dealId: null,
         companyId: null,
       },
     );

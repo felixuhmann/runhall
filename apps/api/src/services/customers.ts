@@ -681,8 +681,8 @@ export const changeContact = (
 /**
  * Doing either twice changes nothing the second time. A company takes along its contacts and deals
  * that are not in Trash yet, and brings back exactly those. A deal comes back only to a company that
- * is not in Trash. The projects and issues of a company stay and show it as their customer only while
- * it is not in Trash. Needs the workspace alone.
+ * is not in Trash. The projects and issues of a company or a deal stay and show it only while it is
+ * not in Trash. Needs the workspace alone.
  */
 export async function setCustomerTrashed(
   { companies, contacts, deals, issues }: WorkspaceRecords,
@@ -705,8 +705,11 @@ export async function setCustomerTrashed(
   const event = { kind: isTrashed ? "trashed" : "restored", detail: {} } as const;
   const along = await own.setTrashedAt(id, isTrashed ? new Date() : null);
   await own.record(by, id, event);
+  if (kind === "deal") {
+    await issues.touch(await issues.ofCustomer({ dealId: id }));
+  }
   if (along) {
-    await issues.touch(await issues.ofCompany(id));
+    await issues.touch(await issues.ofCustomer({ companyId: id }));
     for (const contactId of along.contacts) {
       await contacts.record(by, contactId, event);
     }
