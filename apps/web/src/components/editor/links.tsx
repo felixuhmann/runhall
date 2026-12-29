@@ -15,25 +15,25 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { IssueName } from "@/components/issues/issue-name";
+import { LiveName } from "@/components/live-name";
 import { useShell } from "@/hooks/use-shell";
-import { issuePath, linkedIssue } from "@/lib/issues";
-import { addressFrom, isOutside, linkedPageId, pagePath } from "@/lib/pages";
+import { pathOf, targetOf } from "@/lib/live-links";
+import { addressFrom, isOutside } from "@/lib/pages";
 import { pagesQuery } from "@/lib/queries";
 import type { TextSession } from "./commands.ts";
-import { attributesOf, pageLink } from "./schema.ts";
+import { attributesOf, liveLinkWithSpace } from "./schema.ts";
 import { elementAt } from "./view.ts";
 
 /** Links the selection, or the whole link at the caret. Without either it adds the words itself. */
 function setLink(editor: Editor, href: string) {
   const chain = editor.chain().focus().extendMarkRange("link");
   if (editor.state.selection.empty && !editor.isActive("link")) {
-    const pageId = linkedPageId(href);
+    const target = targetOf(href);
     const address = [
       { type: "text", text: href, marks: [{ type: "link", attrs: { href } }] },
       { type: "text", text: " " },
     ];
-    chain.insertContent(pageId ? pageLink(pageId) : address).run();
+    chain.insertContent(target ? liveLinkWithSpace(target) : address).run();
   } else {
     chain.setLink({ href }).run();
   }
@@ -160,7 +160,6 @@ export function LinkCard({
 }) {
   const { editor, open } = session;
   const { workspace } = useShell();
-  const { data: pages = [] } = useQuery(pagesQuery(workspace.id));
   const [place, setPlace] = useState<Place | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -214,16 +213,8 @@ export function LinkCard({
     return null;
   }
   const { href, from, to, box } = place;
-  const pageId = linkedPageId(href);
-  const number = linkedIssue(href);
-  const path = pageId
-    ? pagePath(workspace.id, pageId)
-    : number === undefined
-      ? null
-      : issuePath(workspace.id, number, { view: "all" });
-  const name = pageId
-    ? (pages.find(({ id }) => id === pageId)?.title ?? "A page you cannot open")
-    : href.replace(/^(?:https?:\/\/|mailto:)/iu, "");
+  const target = targetOf(href);
+  const address = href.replace(/^(?:https?:\/\/|mailto:)/iu, "");
   const select = () => editor.chain().focus().setTextSelection({ from, to });
   return createPortal(
     <div
@@ -241,8 +232,8 @@ export function LinkCard({
         setPlace(null);
       }}
     >
-      <span className="mr-1 truncate" title={number === undefined ? name : undefined}>
-        {number === undefined ? name : <IssueName number={number} />}
+      <span className="mr-1 truncate" title={target ? undefined : address}>
+        {target ? <LiveName target={target} /> : address}
       </span>
       <Button
         variant="ghost"
@@ -261,8 +252,8 @@ export function LinkCard({
         aria-label="Copy address"
         title="Copy address"
         onClick={() => {
-          const address = path ? location.origin + path : href;
-          void navigator.clipboard.writeText(address).then(() => toast.success("Address copied."));
+          const copied = target ? location.origin + pathOf(workspace.id, target) : href;
+          void navigator.clipboard.writeText(copied).then(() => toast.success("Address copied."));
         }}
       >
         <Copy aria-hidden />

@@ -26,17 +26,15 @@ import { Composer } from "@/components/chat/composer";
 import { SentFiles } from "@/components/chat/files";
 import { History } from "@/components/chat/history";
 import { ErrorText } from "@/components/feedback";
-import { IssueName } from "@/components/issues/issue-name";
-import { PageTitle } from "@/components/page-title";
+import { LiveName } from "@/components/live-name";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { latestAnswer } from "@/lib/conversations";
 import type { Authors, ChatMessage, Started } from "@/lib/conversations";
-import { issuePath, linkedIssue } from "@/lib/issues";
+import { pathOf, targetOf } from "@/lib/live-links";
 import { explain, formatNames } from "@/lib/messages";
 import { isFor } from "@/lib/mentions";
-import { linkedPageId, pagePath } from "@/lib/pages";
 import { useStartable } from "@/lib/queries";
 import { showCard } from "@/lib/requests";
 import { namesIn, skillPath, startedIn } from "@/lib/skills";
@@ -346,22 +344,16 @@ function UserMessage({
   );
 }
 
-const LINK = /(<(?:issue|page):[^\s<>]+>)/u;
+const LINK = /(<(?:issue|page|company|contact|deal):[^\s<>]+>)/u;
 
-/** What a person wrote. In a comment that came here, each issue and page is a link with its name. */
+/** What a person wrote. In a comment that came here, each issue, page and customer is a link with its name. */
 function Written({ text }: { text: string }) {
   const { workspace } = useShell();
   return text.split(LINK).map((part, index) => {
-    const address = part.slice(1, -1);
-    const [number, pageId] = LINK.test(part) ? [linkedIssue(address), linkedPageId(address)] : [];
-    const key = `${index} ${part}`;
-    return number ? (
-      <Link key={key} to={issuePath(workspace.id, number, { view: "all" })} className="underline">
-        <IssueName number={number} />
-      </Link>
-    ) : pageId ? (
-      <Link key={key} to={pagePath(workspace.id, pageId)} className="underline">
-        <PageTitle workspaceId={workspace.id} pageId={pageId} />
+    const target = LINK.test(part) ? targetOf(part.slice(1, -1)) : undefined;
+    return target ? (
+      <Link key={`${index} ${part}`} to={pathOf(workspace.id, target)} className="underline">
+        <LiveName target={target} />
       </Link>
     ) : (
       part

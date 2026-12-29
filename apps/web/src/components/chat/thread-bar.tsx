@@ -5,10 +5,12 @@ import { AlarmClockOff, CircleDot, RotateCcw, Users } from "lucide-react";
 import { useRef, useState } from "react";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { RowMenu } from "@/components/row-menu";
+import { customerIcon } from "@/components/sales/icons";
 import { ThreadDialog } from "@/components/thread-forms";
 import type { ThreadForm } from "@/components/thread-forms";
 import { ThreadMenuItems, describeOwners, describePlace } from "@/components/thread-menu";
 import { useShell } from "@/hooks/use-shell";
+import { customerPath } from "@/lib/customers";
 import { issuePath } from "@/lib/issues";
 import { threadQuery } from "@/lib/queries";
 import { nameOf, useOrganize } from "@/lib/threads";
@@ -31,7 +33,7 @@ export function ThreadBar({ conversationId }: { conversationId: string }) {
     organize.mutate({ thread, change: next });
   };
   const state = describePlace(thread);
-  const { place, revision: base, issueNumber } = thread;
+  const { place, revision: base, issueNumber, sales } = thread;
   return (
     <div ref={bar} className="shrink-0 px-4 md:px-8">
       <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
@@ -64,6 +66,16 @@ export function ThreadBar({ conversationId }: { conversationId: string }) {
             {issueKey(workspace.issuePrefix, issueNumber)}
           </LinkButton>
         )}
+        {sales ? (
+          <LinkButton
+            icon={customerIcon[sales.kind]}
+            variant="outline"
+            size="sm"
+            to={customerPath(workspace.id, sales)}
+          >
+            <span className="max-w-28 truncate sm:max-w-56">{sales.name}</span>
+          </LinkButton>
+        ) : null}
         {state ? (
           <PendingButton
             icon={place.kind === "snoozed" ? AlarmClockOff : RotateCcw}

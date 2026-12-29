@@ -6,13 +6,12 @@ import type { Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/boundary";
-import { IssueName } from "@/components/issues/issue-name";
-import { PageTitle } from "@/components/page-title";
+import { LiveName } from "@/components/live-name";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { remarkCallouts } from "@/lib/callouts";
-import { issuePath, linkedIssue } from "@/lib/issues";
 import type { Named } from "@/lib/comments";
-import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
+import { pathOf, targetOf } from "@/lib/live-links";
+import { isOutside } from "@/lib/pages";
 
 function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -26,19 +25,11 @@ const nameIn = (people: Array<Named>) => (id: string) => people.find((it) => it.
 
 const componentsFor = (workspaceId: string, people: Array<Named>): Components => ({
   a: ({ href = "", children }) => {
-    const pageId = linkedPageId(href);
-    if (pageId) {
+    const target = targetOf(href);
+    if (target) {
       return (
-        <Link to={pagePath(workspaceId, pageId)}>
-          {children === href ? <PageTitle workspaceId={workspaceId} pageId={pageId} /> : children}
-        </Link>
-      );
-    }
-    const number = linkedIssue(href);
-    if (number !== undefined) {
-      return (
-        <Link to={issuePath(workspaceId, number, { view: "all" })}>
-          {children === href ? <IssueName number={number} /> : children}
+        <Link to={pathOf(workspaceId, target)}>
+          {children === href ? <LiveName target={target} /> : children}
         </Link>
       );
     }

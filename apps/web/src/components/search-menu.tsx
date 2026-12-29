@@ -1,11 +1,26 @@
-import { issueKey, searchInput } from "@company/shared";
-import type { IssueMatch, SearchResults } from "@company/shared";
+import { issueKey, salesKind, searchInput } from "@company/shared";
+import type { IssueMatch, SalesKind, SalesMatch, SearchResults } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bot, Box, CircleDot, FileText, Goal, Inbox, Plus, Settings, Trash2 } from "lucide-react";
+import {
+  Bot,
+  Box,
+  CircleDot,
+  FileText,
+  Goal,
+  Inbox,
+  ListTodo,
+  Plus,
+  Settings,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { StatusIcon } from "@/components/issues/icons";
 import { AgentFace } from "@/components/names";
+import { customerIcon } from "@/components/sales/icons";
+import { NewCompanyDialog } from "@/components/sales/new-company-dialog";
+import { NewContactDialog } from "@/components/sales/new-contact-dialog";
+import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Badge } from "@/components/ui/badge";
 import {
   Command,
@@ -18,12 +33,16 @@ import {
 } from "@/components/ui/command";
 import { agentsPath } from "@/lib/agents";
 import { conversationPath } from "@/lib/conversations";
-import { issuePath, issuesPath } from "@/lib/issues";
+import { customerPath, customerViewName, customersPath, salesPath } from "@/lib/customers";
+import { dealPath } from "@/lib/deals";
+import { followUpsPath, issuePath, issuesPath } from "@/lib/issues";
+import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/messages";
 import { useNewPage } from "@/lib/new-page";
 import { pagePath } from "@/lib/pages";
 import { objectivesPath, projectPath, projectsPath } from "@/lib/projects";
 import { searchQuery } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
 /** Opens with a click or with Command or Control and K. */
 export function SearchMenu({
@@ -37,6 +56,11 @@ export function SearchMenu({
 }) {
   // Here, because the panel is gone before the page is there.
   const { create } = useNewPage(workspaceId);
+  const { me } = useShell();
+  const [making, setMaking] = useState<SalesKind | null>(null);
+  const stop = () => {
+    setMaking(null);
+  };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "k" && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
@@ -50,22 +74,34 @@ export function SearchMenu({
     };
   }, [isOpen, onOpenChange]);
   return (
-    <CommandDialog
-      open={isOpen}
-      onOpenChange={onOpenChange}
-      title="Search"
-      description="Find a page, an issue, a project, an objective or a thread by its words or by what it says, or go to a screen."
-    >
-      <SearchPanel
-        workspaceId={workspaceId}
-        onNewPage={() => {
-          create(null);
-        }}
-        onDone={() => {
-          onOpenChange(false);
-        }}
-      />
-    </CommandDialog>
+    <>
+      <CommandDialog
+        open={isOpen}
+        onOpenChange={onOpenChange}
+        title="Search"
+        description="Find a page, an issue, a project, an objective, a company, a contact, a deal or a thread by its words or by what it says, or go to a screen."
+      >
+        <SearchPanel
+          workspaceId={workspaceId}
+          onNewPage={() => {
+            create(null);
+          }}
+          onNew={setMaking}
+          onDone={() => {
+            onOpenChange(false);
+          }}
+        />
+      </CommandDialog>
+      {making === "company" ? <NewCompanyDialog onClose={stop} /> : null}
+      {making === "contact" ? <NewContactDialog onClose={stop} /> : null}
+      {making === "deal" ? (
+        <NewDealDialog
+          start={{ stageId: null, companyId: null, ownerId: me.user.id }}
+          pathOf={({ id }) => dealPath(workspaceId, id)}
+          onClose={stop}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -101,7 +137,7 @@ function IssueResults({
           }}
         >
           <StatusIcon status={status} />
-          <span className="grid min-w-0">
+          <span className="grid min-w-0 flex-1 grid-cols-1">
             <span className="truncate">
               <span className="text-muted-foreground">{issueKey(prefix, number)}</span> {title}
             </span>
@@ -117,15 +153,66 @@ function IssueResults({
   ) : null;
 }
 
+/** With the company of a contact or a deal, which tells two with one name apart. */
+function SalesResults({
+  kind,
+  found,
+  onOpen,
+}: {
+  kind: SalesKind;
+  found: Array<SalesMatch>;
+  onOpen: (id: string) => void;
+}) {
+  const Icon = customerIcon[kind];
+  return found.length > 0 ? (
+    <CommandGroup heading={customerViewName[kind].all}>
+      {found.map(({ id, name, company, snippet }) => (
+        <CommandItem
+          key={id}
+          value={id}
+          onSelect={() => {
+            onOpen(id);
+          }}
+        >
+          <Icon aria-hidden />
+          <span className="grid min-w-0 flex-1 grid-cols-1">
+            <span className="truncate">{name}</span>
+            {company || snippet.length > 0 ? (
+              <span className="flex text-xs text-muted-foreground">
+                {company ? (
+                  <span
+                    className={cn(
+                      "shrink-0 truncate",
+                      snippet.length > 0 ? "max-w-2/5" : "max-w-full",
+                    )}
+                  >
+                    {company.name}
+                  </span>
+                ) : null}
+                <span className="truncate whitespace-pre">
+                  {company && snippet.length > 0 ? " · " : null}
+                  <Marked parts={snippet} />
+                </span>
+              </span>
+            ) : null}
+          </span>
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  ) : null;
+}
+
 const TYPING_MS = 200;
 
 function SearchPanel({
   workspaceId,
   onNewPage,
+  onNew,
   onDone,
 }: {
   workspaceId: string;
   onNewPage: () => void;
+  onNew: (kind: SalesKind) => void;
   onDone: () => void;
 }) {
   const navigate = useNavigate();
@@ -146,15 +233,19 @@ function SearchPanel({
     enabled: input.success,
     placeholderData: keepPreviousData,
   });
-  const { pages, issuePrefix, issues, projects, objectives, threads } = (text.trim() &&
+  const { pages, issuePrefix, issues, projects, objectives, threads, ...found } = (text.trim() &&
     search.data) || {
     pages: [],
     issuePrefix: "",
     issues: [],
     projects: [],
     objectives: [],
+    companies: [],
+    contacts: [],
+    deals: [],
     threads: [],
   };
+  const sales = { company: found.companies, contact: found.contacts, deal: found.deals };
   const isNamed = issues[0]?.isExact === true;
   const isOld = query !== text || search.isPlaceholderData;
   const isSettled = query === text && !search.isFetching;
@@ -168,6 +259,7 @@ function SearchPanel({
     issues[0] ??
     projects[0] ??
     objectives[0] ??
+    salesKind.options.flatMap((kind) => sales[kind])[0] ??
     threads[0]
   )?.id;
   const selected = chosen.among === search.data ? chosen.id : (best ?? chosen.id);
@@ -179,8 +271,28 @@ function SearchPanel({
     { label: "Issues", icon: CircleDot, run: goTo(issuesPath(workspaceId)) },
     { label: "Projects", icon: Box, run: goTo(projectsPath(workspaceId)) },
     { label: "Objectives", icon: Goal, run: goTo(objectivesPath(workspaceId)) },
+    { label: "Sales", icon: customerIcon.deal, run: goTo(salesPath(workspaceId)) },
+    {
+      label: "Companies",
+      icon: customerIcon.company,
+      run: goTo(customersPath(workspaceId, "company")),
+    },
+    {
+      label: "Contacts",
+      icon: customerIcon.contact,
+      run: goTo(customersPath(workspaceId, "contact")),
+    },
+    { label: "Deals", icon: customerIcon.deal, run: goTo(customersPath(workspaceId, "deal")) },
+    { label: "Follow-ups", icon: ListTodo, run: goTo(followUpsPath(workspaceId, "all")) },
     { label: "Agents", icon: Bot, run: goTo(agentsPath(workspaceId)) },
     { label: "New page", icon: Plus, run: onNewPage },
+    ...salesKind.options.map((kind) => ({
+      label: `New ${kind}`,
+      icon: Plus,
+      run: () => {
+        onNew(kind);
+      },
+    })),
     { label: "Trash", icon: Trash2, run: goTo(`${base}/brain/trash`) },
     { label: "Settings", icon: Settings, run: goTo(`${base}/settings`) },
   ].filter(({ label }) => label.toLowerCase().includes(text.trim().toLowerCase()));
@@ -214,7 +326,7 @@ function SearchPanel({
         value={text}
         onValueChange={setText}
         maxLength={200}
-        placeholder="Search pages, issues, projects, objectives and threads, or go to…"
+        placeholder="Search pages, issues, projects, sales and threads, or go to…"
       />
       <CommandList>
         <CommandEmpty>
@@ -237,7 +349,7 @@ function SearchPanel({
                 }}
               >
                 <FileText aria-hidden />
-                <span className="grid min-w-0">
+                <span className="grid min-w-0 flex-1 grid-cols-1">
                   <span className="truncate">{title}</span>
                   <span className="truncate text-xs text-muted-foreground">
                     <Marked parts={snippet} />
@@ -266,7 +378,7 @@ function SearchPanel({
                   }}
                 >
                   <Icon aria-hidden />
-                  <span className="grid min-w-0">
+                  <span className="grid min-w-0 flex-1 grid-cols-1">
                     <span className="truncate">{name}</span>
                     {summary ? (
                       <span className="truncate text-xs text-muted-foreground">{summary}</span>
@@ -277,6 +389,17 @@ function SearchPanel({
             </CommandGroup>
           ) : null,
         )}
+        {salesKind.options.map((kind) => (
+          <SalesResults
+            key={kind}
+            kind={kind}
+            found={sales[kind]}
+            onOpen={(id) => {
+              onDone();
+              void navigate(customerPath(workspaceId, { kind, id }));
+            }}
+          />
+        ))}
         {threads.length > 0 ? (
           <CommandGroup heading="Threads">
             {threads.map(({ id, title, agent, snippet, copiedFrom, isTask }) => (

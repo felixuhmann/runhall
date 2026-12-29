@@ -27,12 +27,12 @@ import type { CommentDraft, CommentDrafts } from "@/lib/comments";
 import { NO_MODEL } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 
-function explainComment(error: unknown, { what, hasAgents }: CommentPlace) {
+function explainComment(error: unknown, { what }: CommentPlace) {
   switch (codeOf(error)) {
     case "not_found":
       return `The ${what} is in Trash or the comment was deleted, so this was not saved. You can still copy your words.`;
     case "invalid":
-      return `Someone you ${hasAgents ? "mention is no longer here, or is an agent you can’t use" : "name is no longer here"}, so this was not saved. Take out the name and try again.`;
+      return "Someone you mention is no longer here, or is an agent you can’t use, so this was not saved. Take out the name and try again.";
     case "model_removed":
       return NO_MODEL;
     default:
@@ -60,7 +60,7 @@ export function CommentBox({
   onSent,
   onCancel,
   isFocused = false,
-  placeholder = "Write a comment, or @ to mention a teammate",
+  placeholder,
   check,
   children,
 }: {
@@ -98,7 +98,7 @@ export function CommentBox({
     setProblem(null);
     drafts.set(name, next.text.trim() && next.text !== first.text ? next : null);
   };
-  const hasAgents = place.hasAgents && start === undefined;
+  const hasAgents = start === undefined;
   const { inputProps, menu } = useMentionMenu(draft, write, input, hasAgents);
   const save = useMutation({
     mutationFn: ({ id, body }: { id: string; body: string }) => send(id, body),
@@ -175,7 +175,8 @@ export function CommentBox({
           ref={input}
           aria-label={label}
           placeholder={
-            hasAgents ? "Write a comment, or @ to ask a teammate or an agent" : placeholder
+            placeholder ??
+            `Write a comment, or @ to ${hasAgents ? "ask a teammate or an agent" : "mention a teammate"}`
           }
           value={draft.text}
           readOnly={isPending}

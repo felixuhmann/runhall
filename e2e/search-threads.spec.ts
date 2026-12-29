@@ -57,7 +57,7 @@ for (const width of [1280, 390]) {
 
     await mira.keyboard.press("ControlOrMeta+k");
     const search = mira.getByPlaceholder(
-      "Search pages, issues, projects, objectives and threads, or go to…",
+      "Search pages, issues, projects, sales and threads, or go to…",
     );
     await expect(search).toBeFocused();
     await mira.keyboard.type("axle");

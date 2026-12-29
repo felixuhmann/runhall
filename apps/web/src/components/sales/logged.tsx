@@ -44,7 +44,7 @@ const checkDay = ({ day }: Details, today: string) =>
     : day > today
       ? "This day is still to come. Log it once it took place."
       : null;
-const PLACEHOLDER = "What was said and what comes next, or @ to mention a teammate";
+const PLACEHOLDER = "What was said and what comes next";
 
 function DetailFields({
   details: { day, contacts },
@@ -176,7 +176,7 @@ export function LogBox({
           label={`About the ${kind}`}
           icon={kinds[kind].icon}
           action={`Log ${kind}`}
-          placeholder={PLACEHOLDER}
+          placeholder={`${PLACEHOLDER}, or @ to ask a teammate or an agent`}
           check={() => checkDay(details, today)}
           send={(id, body) => {
             const contactIds = details.contacts.map((contact) => contact.id);

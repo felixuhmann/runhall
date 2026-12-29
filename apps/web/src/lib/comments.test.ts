@@ -72,6 +72,14 @@ describe("an address in a comment", () => {
     );
   });
 
+  it("becomes one to a company, a contact or a deal too", () => {
+    const written = `${start}/sales/companies/${ID}1, ${start}/sales/contacts/${ID}2 and [it](${start}/sales/deals/${ID}3)`;
+    const saved = `<company:${ID}1>, <contact:${ID}2> and [it](<deal:${ID}3>)`;
+    expect(withLinks(written, here)).toBe(saved);
+    expect(withAddresses(saved, "forma", here)).toBe(written);
+    expect(withLinks(`${start}/sales/deals`, here)).toBe(`${start}/sales/deals`);
+  });
+
   it("stays behind the words that someone gave it", () => {
     const written = `[the bug](${start}/issues/12), [plan](${start}/brain/${ID}1) and ![x](${start}/issues/9)`;
     const saved = `[the bug](<issue:12>), [plan](<page:${ID}1>) and ![x](<issue:9>)`;
