@@ -106,10 +106,13 @@ As a teammate, I want Sales to have a table of companies with a separate contact
 
 ## BIZ-10 Manage deals in a sales table
 
-Draft · Next · [Source](../meetings/2026-12-24/decisions.md#biz)
+Draft · Next · [Source](../meetings/2026-12-28/sales.md#biz)
 
 As a sales lead, I want to scan the pipeline and change a deal without navigating through automation settings.
 
-1. Sales opens to one row per open deal with stage, value, owner, expected close date and next action.
-2. I can filter to my deals, sort by value or close date and see a total for the visible deals in the same currency.
-3. I can add a deal, change a stage inline or open a record to review the related contact and follow-up. Editing a stage is separate from initiating an email.
+1. Sales opens to the open deals, on a board by stage or in a table with one row each. Both show stage, value once and monthly, owner, expected close date and next action.
+2. I can filter to my deals, sort by value or close date and see a total for the visible deals in the same currency. Board and table show the same deals and the same total.
+3. I can add a deal, change a stage inline, drag it to another stage or open a record to review the related contact and follow-up. Editing a stage is separate from initiating an email.
+4. When someone else changed the same property first, I see their value and who set it, and mine is not saved.
+5. Owners and admins rename, add, order and delete stages and choose the currency. Deleting a stage with deals asks where they go, and none is lost.
+6. An agent can do all of this. Changing stages or the currency asks first until an editor chooses otherwise, and works only for someone who may change them.

@@ -48,7 +48,7 @@ Start with `@` in an agent’s chat. Pick a person in a shared thread to leave a
 
 After the run stops, [Share with workspace](requirements/providers.md#model-11-share-a-finished-private-conversation) publishes a reviewed copy. Teammates can continue with company resources. The original conversation, later private messages and provider session stay private. [Research on sharing and host transfers](research/thread-sharing.md) explains why.
 
-Sales opens directly to a table of companies, with contacts beside it. Both are [built](architecture/README.md#customers), with the projects and open issues of each company, and deals, follow-ups and reports [follow](architecture/sales.md). An agent can do there whatever a person can. The workflow editor lives under Automations, alongside templates and run history. Connections sits next to Settings. See the [design research](research/automation-design.md) and [prototype routes](PROTOTYPE.md).
+Sales opens directly to [deals](architecture/README.md#deals), on a board or in a table, with [companies and contacts](architecture/README.md#customers) beside them, each company with its projects and open issues. These are built, and follow-ups and reports [follow](architecture/sales.md). An agent can do there whatever a person can. The workflow editor lives under Automations, alongside templates and run history. Connections sits next to Settings. See the [design research](research/automation-design.md) and [prototype routes](PROTOTYPE.md).
 
 ## The inbox follows thread ownership
 
