@@ -241,16 +241,17 @@ PR 4 has shown two more, with a runner whose process was stopped for five minute
 
 Everything else is the same as on the company server.
 
-| On a device                                                                                                            | Reason                                                               |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Only **Only me** threads run there                                                                                     | A device and its plan belong to one person                           |
-| The agent also has the tools of Claude Code or Codex, with cards for the computer                                      | The coding tool stays as it is                                       |
-| Work waits while the computer is away, and pauses when the plan refuses. A draft says so at once and has **Try again** | A lid can be closed, and only its person decides what may cost more  |
-| A task or a new thread takes over the device of its caller, not the model of its agent                                 | It stays on the plan of the same person                              |
-| A look back has only the tools for skills                                                                              | It is a session of its own, so other tools would only make it longer |
-| Nothing is added to Spending                                                                                           | A plan has no price for each request                                 |
-| Work from an issue starts on the model of the agent                                                                    | Whoever gives work there picks no model                              |
-| A message waits for the next step, and pictures of the screen stay behind                                              | Not built yet, see 5b                                                |
+| On a device                                                                                                                                                                                                | Reason                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Only **Only me** threads run there                                                                                                                                                                         | A device and its plan belong to one person                           |
+| The agent also has the tools of Claude Code or Codex, with cards for the computer                                                                                                                          | The coding tool stays as it is                                       |
+| Work waits while the computer is away, and pauses when the plan refuses. A draft tries for about 100 seconds while the computer is away, and says at once when the plan refuses. Then it has **Try again** | A lid can be closed, and only its person decides what may cost more  |
+| A task or a new thread takes over the device of its caller, not the model of its agent                                                                                                                     | It stays on the plan of the same person                              |
+| A look back has only the tools for skills                                                                                                                                                                  | It is a session of its own, so other tools would only make it longer |
+| With Codex, credits that someone bought can pay for a request without a question                                                                                                                           | OpenAI does not say when they pay                                    |
+| Nothing is added to Spending                                                                                                                                                                               | A plan has no price for each request                                 |
+| Work from an issue starts on the model of the agent                                                                                                                                                        | Whoever gives work there picks no model                              |
+| A message waits for the next step, and pictures of the screen stay behind                                                                                                                                  | Not built yet, see 5b                                                |
 
 ## Verification
 
