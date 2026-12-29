@@ -92,8 +92,8 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads, ${COUNT} is
       INSERT INTO contact (workspace_id, id, name, role, company_id, do_not_contact)
       SELECT ${workspaceId}::uuid, id, 'Person ' || number, left(body, 60), id, false FROM customer`;
       await tx.$executeRaw`
-      INSERT INTO deal (workspace_id, id, name, description, company_id, stage_id)
-      SELECT ${workspaceId}::uuid, id, title, body, id,
+      INSERT INTO deal (workspace_id, id, name, description, company_id, added_on, stage_id)
+      SELECT ${workspaceId}::uuid, id, title, body, id, '2026-12-03',
         (SELECT id FROM deal_stage WHERE workspace_id = ${workspaceId}::uuid AND position = 1) FROM customer`;
       await tx.$executeRaw`
       INSERT INTO sales_activity (workspace_id, id, deal_id, kind, author_id, body, named, day, position)
