@@ -72,14 +72,15 @@ export function CompanyPicker({
   onCreate: (name: string, from: string | null) => void;
 } & Pick<PickerProps<never>, "isPlain" | "onOpen">) {
   const { workspace } = useShell();
-  const { data: companies = [] } = useQuery(companiesQuery(workspace.id));
+  const { data: companies } = useQuery(companiesQuery(workspace.id));
   const [isOpen, setIsOpen] = useState(false);
   const [seen, setSeen] = useState<string | null>(null);
   const [text, setText] = useState("");
   const name = text.trim();
   const wanted = name.toLowerCase();
-  const fitting = companies.filter((it) => it.name.toLowerCase().includes(wanted));
-  const isNew = name !== "" && !companies.some((it) => it.name.toLowerCase() === wanted);
+  const fitting = companies?.filter((it) => it.name.toLowerCase().includes(wanted)) ?? [];
+  // Before the companies are here nobody can tell, and the same name would be there twice.
+  const isNew = name !== "" && companies?.every((it) => it.name.toLowerCase() !== wanted) === true;
   const choose = (id: string | null) => {
     setIsOpen(false);
     if (id !== seen) {
@@ -110,7 +111,9 @@ export function CompanyPicker({
             placeholder="Find or create a company…"
           />
           <CommandList>
-            <CommandEmpty>No companies yet. Type a name to create one.</CommandEmpty>
+            <CommandEmpty>
+              {companies ? "No companies yet. Type a name to create one." : "Loading companies…"}
+            </CommandEmpty>
             <CommandGroup>
               {name === "" ? (
                 <CommandItem

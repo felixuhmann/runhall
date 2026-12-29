@@ -10,6 +10,7 @@ import {
   callApi,
   choose,
   confirm,
+  delayAnswer,
   heading,
   test,
   workspaceIn,
@@ -29,8 +30,8 @@ const item = (page: Page, key: string) =>
 
 async function set(page: Page, field: string, value: string) {
   await button(page, field).click();
-  await page.getByRole("combobox").fill(value);
-  await page.keyboard.press("Enter");
+  await page.getByRole("combobox").fill(value === "No customer" ? "" : value);
+  await page.getByRole("option", { name: value, exact: true }).click();
 }
 async function pick(page: Page, menu: RegExp, name: string) {
   await page.getByRole("button", { name: menu }).click();
@@ -180,6 +181,24 @@ test("a company in Trash is nobody's customer until it is back", async ({
   );
   await expect(issuesIn(ana, "Northstar")).toHaveCount(2);
   await expect(button(mira, "Customer: Northstar")).toBeVisible();
+});
+
+test("a name typed before the companies are there makes no second one", async ({
+  solo: { page, workspace },
+}) => {
+  const { pilot } = await setUp(page, workspace);
+  const companies = await delayAnswer(page, "GET", "**/companies");
+  await page.goto(`${workspace}/projects/${pilot.id}`);
+  await button(page, "Customer: No customer").click();
+  await page.getByRole("combobox").fill("Northstar");
+  await expect(page.getByText("Loading companies…")).toBeVisible();
+  await page.keyboard.press("Enter");
+  companies.release();
+  await expect(page.getByRole("option")).toHaveText(["Northstar"]);
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Customer: Northstar")).toBeVisible();
+  await page.goto(`${workspace}/sales/companies`);
+  await expect(page.getByRole("row", { name: /^Northstar/u })).toHaveCount(1);
 });
 
 test("a view groups by customer for everyone", async ({ team: { mira, ana, workspace } }) => {
