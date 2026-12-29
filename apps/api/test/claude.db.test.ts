@@ -252,14 +252,14 @@ it.concurrent(
       },
       {
         signal: new AbortController().signal,
-        onInput: () => undefined,
         draft: () => undefined,
         did: () => undefined,
         refused: () => undefined,
         usage: () => undefined,
         ask: () => Promise.reject(new Error("It asks nothing")),
         step: ({ text: said }) => steps.push(said),
-        result: () => sleep(65_000, { type: "text", value: "After a while" }),
+        result: () =>
+          sleep(65_000, { output: { type: "text", value: "After a while" }, picture: null }),
       },
     );
     expect(steps).toEqual(["", "Ready."]);

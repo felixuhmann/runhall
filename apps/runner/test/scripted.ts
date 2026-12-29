@@ -8,12 +8,12 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
-import type { PlanLimits, ReadyHarness, TokenCounts } from "@company/shared";
+import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
 import { failed, HarnessFailure } from "../src/harness.ts";
-import { inputParts } from "../src/render.ts";
-import type { Harness, Input, TurnIO } from "../src/harness.ts";
+import { pictureParts } from "../src/render.ts";
+import type { Harness, TurnIO } from "../src/harness.ts";
 import { countingUsage } from "../src/usage.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
@@ -21,16 +21,16 @@ const asked = z.custom<LanguageModelV4Prompt>();
 const usable = z.custom<LanguageModelV4FunctionTool>();
 const answered = z.custom<LanguageModelV4ToolResultPart["output"]>();
 
-const partKinds = {
-  text: (text: string): LanguageModelV4TextPart | LanguageModelV4FilePart => ({
-    type: "text",
-    text,
-  }),
-  picture: (data: string): LanguageModelV4FilePart => ({
-    type: "file",
-    data: { type: "data", data },
-    mediaType: "image/jpeg",
-  }),
+const shown = (pictures: Array<TurnPicture>): LanguageModelV4Prompt => {
+  const content = pictureParts<LanguageModelV4TextPart | LanguageModelV4FilePart>(pictures, {
+    text: (text) => ({ type: "text", text }),
+    picture: (data) => ({
+      type: "file",
+      data: { type: "data", data },
+      mediaType: "image/jpeg",
+    }),
+  });
+  return content.length > 0 ? [{ role: "user", content }] : [];
 };
 
 function failureOf(error: unknown) {
@@ -88,7 +88,6 @@ export function scripted(
     prompt: LanguageModelV4Prompt,
     tools: Array<LanguageModelV4FunctionTool>,
     { signal, draft, step }: TurnIO,
-    through: number,
     onUsage: (counts: TokenCounts) => void,
   ) {
     const { stream } = await provider(name).doStream({ prompt, tools, abortSignal: signal });
@@ -121,7 +120,6 @@ export function scripted(
       tokens,
       isLast: calls.length === 0,
       session: null,
-      through,
     });
     return { text, calls };
   }
@@ -140,23 +138,14 @@ export function scripted(
     run: async ({ model, instructions, prompt: given, pictures, tools: offered }, io) => {
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
+      prompt.push(...shown(pictures));
       const refusal = refusalIn(prompt);
       if (refusal) {
         throw refusal;
       }
-      const inputs: Array<Input> = pictures.map((picture) => ({ picture }));
-      let through = 0;
-      io.onInput((input) => {
-        inputs.push(input);
-        return Promise.resolve();
-      });
       const count = countingUsage(io.usage);
       for (let asked = 1; ; asked += 1) {
-        for (const input of inputs.splice(0)) {
-          prompt.push({ role: "user", content: inputParts(input, partKinds) });
-          through = "position" in input ? input.position : through;
-        }
-        const { text, calls } = await answer(model, prompt, tools, io, through, (counts) => {
+        const { text, calls } = await answer(model, prompt, tools, io, (counts) => {
           count(String(asked), model, counts);
         }).catch((error: unknown) => {
           throw failureOf(error);
@@ -172,12 +161,19 @@ export function scripted(
           ],
         });
         const results: Array<LanguageModelV4ToolResultPart> = [];
+        const seen: Array<TurnPicture> = [];
         // One after the other, as Claude Code does.
         for (const { toolCallId, toolName } of inOrder(calls)) {
-          const output = answered.parse(await io.result(toolCallId));
-          results.push({ type: "tool-result", toolCallId, toolName, output });
+          const { output, picture } = await io.result(toolCallId);
+          results.push({
+            type: "tool-result",
+            toolCallId,
+            toolName,
+            output: answered.parse(output),
+          });
+          seen.push(...(picture ? [picture] : []));
         }
-        prompt.push({ role: "tool", content: results });
+        prompt.push({ role: "tool", content: results }, ...shown(seen));
       }
     },
   };

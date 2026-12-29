@@ -12,13 +12,12 @@ import {
   hasNewSummary,
   isWaitingForPerson,
   LAST_STEP,
-  openCalls,
   reasonToPause,
   sessionOf,
   stepsSinceContinue,
   withoutOldReasoning,
 } from "../domain/run.ts";
-import type { Draft, Reason, Saved } from "../domain/run.ts";
+import type { Draft, Reason } from "../domain/run.ts";
 import { isOnDevice } from "../domain/turn.ts";
 import { messagesWithin } from "../domain/share.ts";
 import type { Reader } from "../repositories/database.ts";
@@ -35,7 +34,7 @@ import { deliver, transition } from "./tasks.ts";
 import { skillNotes } from "../domain/skill-use.ts";
 import { serverAccess } from "./connections.ts";
 import { toolsAtStart } from "./tools/connected.ts";
-import { aside, deviceTurns } from "./device-turns.ts";
+import { ASIDE, deviceTurns } from "./device-turns.ts";
 import type { Session } from "./device-turns.ts";
 import { settingOf, toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
@@ -75,15 +74,7 @@ interface Work {
   withoutPicture: boolean;
   mouse: { computer: Address | null };
   turns: ReturnType<typeof deviceTurns>;
-  /** Whether the harness may go on with the results of the last step before the next request. */
-  passesOn: boolean;
 }
-
-const passOn = async ({ turns, passesOn }: Work) => {
-  if (passesOn) {
-    await turns.passOn();
-  }
-};
 
 /**
  * Pauses for this reason, or for the plan or key of the person when that does not work now. Without a
@@ -211,7 +202,7 @@ async function nextRequest(work: Work): Promise<boolean> {
         },
         { pending, due: open.due },
         connected.tools,
-        () => passOn(work),
+        work.turns.passOn,
       ))
     ) {
       return false;
@@ -237,7 +228,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
-  let session = aside([]);
+  let session: Session = ASIDE;
   const ask = "model" in found.ask ? found.ask : work.turns.ask(found.ask, () => session);
   const { readsPictures } = ask;
   // The last look before the request, so that nothing more goes out after Stop, without access or
@@ -297,21 +288,18 @@ async function nextRequest(work: Work): Promise<boolean> {
     tools.map((tool) => tool.server),
   );
   // A slash command can arrive before the first step has pinned the accounts.
-  const addSkillNotes = (rows: Array<Saved>) => {
-    for (const {
-      event: { content },
-    } of rows) {
-      if ("skills" in content) {
-        for (const skill of content.skills) {
-          const notes = skillNotes(skill.requires, access, "agentId" in reader);
-          if (notes.length) {
-            skill.text += "\n" + notes.join(" ");
-          }
+  for (const {
+    event: { content },
+  } of own) {
+    if ("skills" in content) {
+      for (const skill of content.skills) {
+        const notes = skillNotes(skill.requires, access, "agentId" in reader);
+        if (notes.length) {
+          skill.text += "\n" + notes.join(" ");
         }
       }
     }
-  };
-  addSkillNotes(own);
+  }
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
   const { contextWindow } = ask;
   const canReadOn = settingOf(last.allowed.saved.rules, "read_thread")?.rule !== "off";
@@ -337,17 +325,6 @@ async function nextRequest(work: Work): Promise<boolean> {
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
   const pictures = readsPictures && !toSummarize && !work.withoutPicture ? newPictures(own) : [];
-  const picture = onDevice
-    ? null
-    : await pictureFor(runtime, reader, workspaceId, pictures, own.at(-1)?.position ?? 0);
-  const asked: Session["messages"] = toSummarize
-    ? [{ role: "user", content: summaryPrompt(toSummarize.older, contextWindow) }]
-    : [
-        ...messages,
-        ...(picture ? [picture] : []),
-        ...(isLast ? [{ role: "user" as const, content: LAST_STEP }] : []),
-      ];
-  const latest = saved.at(-1)?.position ?? 0;
   // Without tools of Runhall, the harness has none of its own either.
   const hasTools = !toSummarize && !isLast;
   session = {
@@ -356,9 +333,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       hasTools && work.tries === 0
         ? sessionOf(saved, claim, ask.picked, note?.revision ?? null)
         : null,
-    messages: asked,
     pictures,
-    words: hasTools ? { after: latest, prepare: addSkillNotes } : null,
   };
 
   const instructions = instructionsFor(agent, last.skills, {
@@ -368,6 +343,12 @@ async function nextRequest(work: Work): Promise<boolean> {
     now: work.now,
     computerIn: runtime.computers && claim.conversationId,
   });
+  const picture = onDevice
+    ? null
+    : await pictureFor(runtime, reader, workspaceId, pictures, own.at(-1)?.position ?? 0);
+  if (picture) {
+    messages.push(picture);
+  }
   // No lock is held over a request, so what this one says about the note may be cleared by now.
   if ((await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
     return true;
@@ -387,9 +368,11 @@ async function nextRequest(work: Work): Promise<boolean> {
         lost.abort();
       }
     },
-    messages: asked,
     ...(toSummarize
-      ? { instructions: SUMMARY_INSTRUCTIONS }
+      ? {
+          instructions: SUMMARY_INSTRUCTIONS,
+          messages: [{ role: "user", content: summaryPrompt(toSummarize.older, contextWindow) }],
+        }
       : {
           instructions: [
             instructions.text,
@@ -412,8 +395,9 @@ async function nextRequest(work: Work): Promise<boolean> {
             ...connected.unavailable,
           ].join("\n"),
           ...(isLast
-            ? null
+            ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
             : {
+                messages,
                 tools: toolsFor(
                   {
                     ...work,
@@ -486,12 +470,11 @@ async function nextRequest(work: Work): Promise<boolean> {
   work.isTooLong = false;
   work.withoutPicture = false;
   const step = {
-    ...("deviceId" in spent
-      ? { ...spent, session: work.turns.session(), seen: work.turns.seen(latest) }
-      : { ...spent, seen: latest }),
+    ...("deviceId" in spent ? { ...spent, session: work.turns.session() } : spent),
     messages: outcome.messages,
     instructions: instructions.version,
     note: newestShown(saved, note?.revision ?? null),
+    seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };
   const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
@@ -513,13 +496,8 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
     return more ?? false;
   });
-  // The last step takes another turn, so the harness would ask for one more in this one, with all its
-  // tools. A call of its own may still wait for the results.
-  work.passesOn =
-    stepsSinceContinue(own) < runtime.limits.steps - 2 ||
-    openCalls(outcome.messages).some(({ toolName }) => toolName === MAC);
   if (isMore) {
-    await passOn(work);
+    await work.turns.passOn();
   }
   return isMore;
 }
@@ -552,7 +530,6 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
           claim,
           isHeld: ({ runs }) => runs.keep(claim),
         }),
-        passesOn: true,
       };
       await work.turns.pickUp();
       let isOpen = true;

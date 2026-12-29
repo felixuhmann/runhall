@@ -3,12 +3,19 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { HarnessName, PlanFailure, TurnBegin, TurnPart, TurnUsage } from "@company/shared";
+import type {
+  HarnessName,
+  PlanFailure,
+  TurnBegin,
+  TurnPart,
+  TurnPicture,
+  TurnUsage,
+} from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
 import { claude } from "../src/claude.ts";
 import { codex } from "../src/codex.ts";
 import { isHarnessFailure } from "../src/harness.ts";
-import type { Harness, Input, TurnIO } from "../src/harness.ts";
+import type { Harness, TurnIO } from "../src/harness.ts";
 import { startAnthropic } from "./anthropic.ts";
 import type { Answer, Tokens } from "./anthropic.ts";
 import { claudeHost } from "./claude.ts";
@@ -33,7 +40,9 @@ export interface DeskOptions {
   settings?: object;
   env?: Record<string, string>;
   verdict?: (callId: string) => Verdict | Promise<Verdict>;
-  found?: TurnIO["result"];
+  found?: (callId: string) => Promise<TurnBegin["prompt"][number]>;
+  /** What each of its results shows. */
+  picture?: TurnPicture | null;
   /** Of the test itself where several run at the same time. */
   finished?: typeof onTestFinished;
 }
@@ -55,6 +64,7 @@ function runhall(
   {
     verdict = () => "deny",
     found = (callId) => Promise.resolve({ type: "text", value: "Found " + callId }),
+    picture = null,
   }: DeskOptions,
 ) {
   const begin: TurnBegin = {
@@ -79,16 +89,17 @@ function runhall(
           fail(new Error("Over"));
         });
       });
-    const taker = Promise.withResolvers<(input: Input) => Promise<void>>();
     const io: TurnIO = {
       signal: stop.signal,
-      onInput: taker.resolve,
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
       did: (did) => said.push({ kind: "did", ...did }),
       usage: (models) => usages.push(models),
       refused: (refusal) => said.push({ kind: "refused", ...refusal, isOver: false }),
-      result: (callId) => Promise.race([found(callId), untilStop()]),
+      result: async (callId) => ({
+        output: await Promise.race([found(callId), untilStop()]),
+        picture,
+      }),
       ask: async (asks) => {
         said.push({ kind: "asks", ...asks });
         const isAllowed =
@@ -101,9 +112,7 @@ function runhall(
       (error: unknown) => (isHarnessFailure(error) ? error.part : error),
     );
     const steps = () => said.flatMap((it) => (it.kind === "step" ? [it] : []));
-    /** Resolves once the harness has it. */
-    const give = async (input: Input) => (await taker.promise)(input);
-    return { said, steps, usages, outcome, stop, give };
+    return { said, steps, usages, outcome, stop };
   }
   return { harness, begin, turn };
 }
@@ -218,7 +227,7 @@ const claudeRefusals: Record<Refuses, Answer> = {
   },
 };
 export const asClaude = ({ acts = [], refuses, ...rest }: Same): Answer =>
-  refuses ? claudeRefusals[refuses] : { ...rest, calls: acts.map(claudeCall) };
+  refuses ? { ...claudeRefusals[refuses], ...rest } : { ...rest, calls: acts.map(claudeCall) };
 
 /** What Codex writes to call its command tool. */
 export const command = (
@@ -283,7 +292,7 @@ const codexRefusals: Record<Refuses, OpenAiAnswer> = {
 };
 export const asCodex = ({ acts = [], refuses, ...rest }: Same): OpenAiAnswer =>
   refuses
-    ? codexRefusals[refuses]
+    ? { ...codexRefusals[refuses], ...rest }
     : {
         ...rest,
         ...(acts.length > 0 && {

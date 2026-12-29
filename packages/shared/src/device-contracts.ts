@@ -129,8 +129,9 @@ export const CLOCK = "When you began this reply, it was ";
  * then `about` says so.
  */
 export const turnPicture = z.object({ about: z.string(), jpeg: z.string().nullable() });
+export type TurnPicture = z.infer<typeof turnPicture>;
 
-/** What a harness gets at the start of a turn. The rest are the results of its calls, and new words. */
+/** What a harness gets at the start of a turn. The rest are the results of its calls. */
 export const turnBegin = z.object({
   /** The thread. */
   conversationId: id,
@@ -216,11 +217,6 @@ export const turnPart = z.discriminatedUnion("kind", [
     isLast: z.boolean(),
     /** The session that a later turn can go on with. Only the last step can have one. */
     session: z.string().max(200).nullable(),
-    /**
-     * The position of the last new message that the model had read when it began this answer. 0 when
-     * there was none in this turn.
-     */
-    through: z.int().nonnegative(),
   }),
   /**
    * The harness asks whether a call of its own may run. `sha` is the SHA-256 of its whole input and
@@ -258,13 +254,12 @@ export const turnPart = z.discriminatedUnion("kind", [
 ]);
 export type TurnPart = z.infer<typeof turnPart>;
 /**
- * The output of a call, as the AI SDK gives it to a provider, or whether a call of its own may run. The
- * last one is what the person wrote meanwhile, with its position in the thread.
+ * The output of a call, as the AI SDK gives it to a provider, with the picture that it took, or whether a
+ * call of its own may run.
  */
 export const turnResult = z.union([
   z.object({ callId: z.string(), isAllowed: z.boolean(), message: z.string() }),
-  z.object({ callId: z.string(), output: z.json() }),
-  z.object({ position: z.int().positive(), text: z.string() }),
+  z.object({ callId: z.string(), output: z.json(), picture: turnPicture.nullable() }),
 ]);
 export type TurnResult = z.infer<typeof turnResult>;
 
@@ -299,13 +294,7 @@ export const toDevice = z.discriminatedUnion("type", [
   /** Its person wants to know now what the computer offers. It answers with `report`. */
   z.object({ type: z.literal("report") }),
   z.object({ type: z.literal("begin"), turnId, begin: turnBegin }),
-  z.object({
-    type: z.literal("result"),
-    turnId,
-    number,
-    /** A picture goes down right before the result of the call that made it. */
-    result: z.union([turnResult, z.object({ picture: turnPicture })]),
-  }),
+  z.object({ type: z.literal("result"), turnId, number, result: turnResult }),
   /** A part is saved. Until then the computer keeps it and sends it again after a new connection. */
   z.object({ type: z.literal("ack"), turnId, number }),
   /** Nobody waits for this turn any more. */

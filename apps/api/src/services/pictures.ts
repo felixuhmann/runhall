@@ -1,6 +1,6 @@
 import type { FilePart, TextPart } from "ai";
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, threadFile } from "@company/shared";
-import type { ToDevice } from "@company/shared";
+import type { ToDevice, TurnPicture } from "@company/shared";
 import { z } from "zod";
 import type { Placed } from "../domain/compaction.ts";
 import type { Saved } from "../domain/run.ts";
@@ -64,12 +64,12 @@ export async function pictureFor(
   });
 }
 
-/** Room for the words around a picture. */
+/** Room for the words beside a picture. */
 const WORDS = 200;
 
 /**
- * Puts the pictures into what goes to a device, for its person. Each is whole or missing: the newest ones
- * that fit into one message go along, and the others are only named.
+ * Puts the pictures into what goes to a device, for its person. The newest that fit into one message go
+ * along whole. One line stands for all others, and has its room in the envelope.
  */
 export async function withPictures(
   { database }: Pick<Runtime, "database">,
@@ -77,24 +77,29 @@ export async function withPictures(
   news: SavedNews,
 ): Promise<ToDevice> {
   const { turnId } = news;
-  const show = async (pictures: Array<SavedPicture>, rest: object) => {
+  const show = async (pictures: Array<SavedPicture>, rest: object): Promise<Array<TurnPicture>> => {
     let room = DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE - Buffer.byteLength(JSON.stringify(rest));
-    const shown = [];
+    const shown: Array<TurnPicture> = [];
     for (const { tool, fileId } of pictures.toReversed()) {
       const content = await database.inWorkspace({ workspaceId, userId }, ({ turns }) =>
         turns.picture(turnId, fileId),
       );
       const jpeg = content && Buffer.from(content).toString("base64");
-      room -= WORDS;
-      if (jpeg && jpeg.length <= room) {
-        room -= jpeg.length;
+      if (jpeg && jpeg.length + WORDS <= room) {
+        room -= jpeg.length + WORDS;
         shown.unshift({ about: about(tool), jpeg });
-      } else {
-        const missing = `A picture from ${tool} is missing here. Look again if you need it.`;
-        shown.unshift({ about: missing, jpeg: null });
       }
     }
-    return shown;
+    const missing = pictures.length - shown.length;
+    return missing === 0
+      ? shown
+      : [
+          {
+            about: `Pictures that are missing here: ${missing}. Look again if you need them.`,
+            jpeg: null,
+          },
+          ...shown,
+        ];
   };
   if (news.type === "begin") {
     const { pictures, ...begin } = news.begin;
@@ -107,9 +112,7 @@ export async function withPictures(
   if (!("picture" in result)) {
     return { ...rest, result };
   }
-  const [picture] = await show([result.picture], {});
-  if (!picture) {
-    throw new Error("A picture was lost");
-  }
-  return { ...rest, result: { picture } };
+  const { picture, ...output } = result;
+  const [shown = null] = picture ? await show([picture], output) : [];
+  return { ...rest, result: { ...output, picture: shown } };
 }

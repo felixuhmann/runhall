@@ -757,11 +757,11 @@ sequenceDiagram
 
 **A device takes the place of a provider and of nothing else.** `device-turns.ts` is one more model below `requestModel`. Tools, approvals, receipts, summaries, Stop and the limits on steps are those of every run. `conversation` names either a connection and a model or a device, a harness and a model, and each step keeps which it was. A device costs the workspace nothing, so its steps count toward no budget and are not in **Spending**.
 
-**A turn is one session of the coding tool and can have many steps.** Each step says whether it is the last, also one that only has text. The turn goes on as long as the next request adds only the results of its last step. A changed note, a summary, a later decision or the report of a task begins another turn with the whole history. Each result goes down as soon as it is saved, because a tool can ask for its calls one after the other.
+**A turn is one session of the coding tool and can have many steps.** Each step says whether it is the last, also one that only has text. The turn goes on as long as the next request adds only the results of its last step. Anything else begins another turn with the whole history. While some calls of a step have no result yet, the others get theirs as soon as they are saved, because a tool can ask for its calls one after the other. The last results wait for the next request. Only that knows whether something new ends the turn, and with the results alone the tool would ask its model without it.
 
-**What a person writes during a turn goes into it.** The worker sends the words down in the order of the thread, and the coding tool gives them to its model with the result of the next call. Each step names in `through` the last message that its model had read. The worker orders the history by that, so an answer never stands after a message that it did not know. A message that comes too late for the turn begins the next one, and nothing else follows up. After **Stop** or a refusal of the plan, nothing goes down any more.
+**A message that a person writes meanwhile ends the turn at the end of the call under way.** The next turn begins with the history: each call, its result, and then the message. A call that runs ends first, also one of the coding tool itself, so none is lost and none runs twice. After words without a call the message begins the next turn in the same way. A plan that has refused gets neither. This is the same for Claude Code and Codex, and `harness-news.db.test.ts` runs the same cases with both. A new turn has [its price](devices.md#what-a-new-turn-costs).
 
-**The model sees the screen of the computer of its agent.** A picture goes down right before the result of its call, as a row that names the file, and the API reads the file when it sends it. Runhall finds it only among the files of the same thread. A turn that begins gets the pictures of the step before it. As with a model of the company, a picture that is gone is named as missing.
+**The model sees what its agent sees on the screen of its computer.** The results of `browser_look`, `screen_look` and `screen_act` take their picture along. Only the ID of its file is saved with a turn. The API reads the picture when it sends the result, with the rights of the person and only from the same thread. Claude Code gets it inside the result. Codex turns a picture in a result into text, so there a new picture begins another turn that shows it. A turn begins with the pictures since the last answer of the model and no older ones. When they do not fit into one message, the newest go along, and one line says how many are missing.
 
 **A turn belongs to one claim of a run and to one device.** `is_turn_open` in the database is the only place that says whether it goes on. Stop, a pause and another worker therefore end it without code of their own. A new worker never takes a turn over. It begins one from the saved steps, so a call that has a result does not run again.
 
@@ -942,7 +942,7 @@ An independently opened Claude Code client can also [use the gateway](../researc
 
 ### Codex on your own computer
 
-This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/codex.ts` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming, pauses, [waiting for the device](README.md#when-the-device-is-away), **Continue on company server**, [hand-offs](README.md#hand-offs-on-a-device) and [looking back](README.md#looking-back-on-a-device) are the same code. `harnesses.test.ts`, `inputs.test.ts`, `harnesses.db.test.ts`, `device-bare-turns.db.test.ts`, `device-drafts.db.test.ts`, `mac-crashes.db.test.ts` and `device-waiting-crashes.db.test.ts` run the same cases with both.
+This is the sixth step of the [plan for devices](devices.md). `apps/runner/src/codex.ts` drives the installed, unmodified Codex through `codex app-server`, for **Only me** threads alone. It needs version 0.180.0 or newer. **A person who changes from Claude Code to Codex notices no difference, except for what this section names.** Cards, masking, history, Stop, resuming, pauses, [waiting for the device](README.md#when-the-device-is-away), **Continue on company server**, [hand-offs](README.md#hand-offs-on-a-device) and [looking back](README.md#looking-back-on-a-device) are the same code. `harnesses.test.ts`, `harnesses.db.test.ts`, `device-bare-turns.db.test.ts`, `device-drafts.db.test.ts`, `mac-crashes.db.test.ts` and `device-waiting-crashes.db.test.ts` run the same cases with both.
 
 ```mermaid
 flowchart LR
@@ -975,7 +975,6 @@ flowchart LR
 - One signs in with ChatGPT, agrees to work in the background, and finds **Using ChatGPT plan** and **Manage usage** beside the picker. OpenAI asks for all of it.
 - A card says **Run** and **Change** as for Claude Code, but reading a file is a command such as `cat`. A card for several files shows **Now** and **Then** of each, one below the other, and says which are new, removed or moved.
 - A command can fail once before Codex asks for what it needs.
-- Someone who writes during the last answer gets a second one, as with Claude Code. Codex ends its turn first, and the next one begins with the message.
 - Codex shows a command that still runs to its model after at most 30 seconds, and the model has to wait on. Runhall tells it to. If it answers instead, or its plan is used up by then, the command ends with the turn, and its card says that a part of it may have been done. Claude Code waits by itself.
 - Codex has no list of models while OpenAI does not give one. **Your devices** and the picker say so, and the runner asks again with its next report. A thread that uses Codex keeps its model and goes on, and pauses only for what OpenAI then says.
 - A pause for the limit names no time and can come from too many requests at once, because OpenAI does not say which it was. In each pause of its plan, **Manage usage** comes before **Continue**.
@@ -985,6 +984,7 @@ flowchart LR
 - Codex searches the web without asking, at OpenAI. Some models have no such search.
 - Codex shows its model about 10,000 tokens of a long result, unless the model asks for more.
 - After a change to the instructions or skills of the agent, the next turn begins a new session with the history from Runhall.
+- Each step on the screen of its agent’s computer takes about half a second longer than with Claude Code, because [a new picture begins a turn](devices.md#what-a-new-turn-costs).
 
 ### What your own plans did
 

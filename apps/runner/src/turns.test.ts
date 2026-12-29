@@ -22,7 +22,6 @@ const step = (text: string, ...callIds: Array<string>) => ({
   tokens: { input: null, output: null },
   isLast: callIds.length === 0,
   session: null,
-  through: 0,
 });
 
 const parts = (sent: Array<FromDevice>) =>
@@ -53,7 +52,7 @@ async function desk(work: (io: TurnIO) => Promise<void>) {
     turns.take({ type: "ack", turnId, number });
   };
   const result = (number: number, callId: string, output: string) => {
-    turns.take({ type: "result", turnId, number, result: { callId, output } });
+    turns.take({ type: "result", turnId, number, result: { callId, output, picture: null } });
   };
   return { turns, turnId, run, sent, line, ack, result, stayAwake, slept };
 }
@@ -74,7 +73,7 @@ it("gives a result to a call that asks before or after it, each only once", asyn
     // Some harnesses run a call before they show the step that made it.
     const early = io.result("a");
     io.step(step("", "a", "b"));
-    heard.push(await early, await io.result("b"));
+    heard.push((await early).output, (await io.result("b")).output);
     io.step(step("Done."));
   });
   ack(1);

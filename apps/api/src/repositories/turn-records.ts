@@ -122,21 +122,14 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
 
     /**
      * Returns false when the turn is gone, or when another one said that the plan costs extra. The one
-     * that said so still hears what its last calls gave, and the device ends it then. It gets no new
-     * words, because it would ask its model about them.
+     * that said so still hears what its last calls gave, and the device ends it then.
      */
-    answer: async (
-      { conversationId }: TurnOf,
-      turnId: string,
-      parts: Array<DownPart>,
-      { areWords = false } = {},
-    ) => {
+    answer: async ({ conversationId }: TurnOf, turnId: string, parts: Array<DownPart>) => {
       const [turn] = await tx.$queryRaw<Array<unknown>>`
         SELECT 1 FROM "turn" t WHERE t."workspace_id" = ${workspaceId}::uuid AND t."id" = ${turnId}::uuid
-          AND CASE WHEN EXISTS (
+          AND (paid_refusal(${conversationId}::uuid) IS NULL OR EXISTS (
             SELECT 1 FROM "turn_part" p WHERE p."workspace_id" = t."workspace_id" AND p."turn_id" = t."id"
-              AND p."direction" = 'up' AND p."content"->>'kind' = 'refused'
-          ) THEN NOT ${areWords}::boolean ELSE paid_refusal(${conversationId}::uuid) IS NULL END`;
+              AND p."direction" = 'up' AND p."content"->>'kind' = 'refused'))`;
       if (turn) {
         await tx.turnPart.createMany({
           data: parts.map(({ number, result }) => ({
@@ -155,23 +148,13 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
      * The part with this number, or what the device has written of it so far. `isAway` says that
      * nobody heard from the device for a minute, or that it cannot take the turn now. `isLost` says that
      * nothing more can be expected although it is there, also because it came back without the model
-     * before the turn began. `latest` is the position of the last event in the thread of a run. Null
-     * when the turn is gone.
+     * before the turn began. Null when the turn is gone.
      */
     news: async (turnId: string, number: number) => {
       const [turn] = await tx.$queryRaw<
-        Array<{
-          part: unknown;
-          draft: unknown;
-          latest: number | null;
-          isAway: boolean;
-          isLost: boolean;
-        }>
+        Array<{ part: unknown; draft: unknown; isAway: boolean; isLost: boolean }>
       >`
         SELECT p."content" AS "part", t."draft",
-          (SELECT max(e."position") FROM "run" r JOIN "event" e ON e."workspace_id" = r."workspace_id"
-            AND e."conversation_id" = r."conversation_id"
-            WHERE r."workspace_id" = t."workspace_id" AND r."id" = t."run_id") AS "latest",
           coalesce(d."seen_at", t."created_at") < now() - ${PATIENCE}
             OR (NOT begun."isBegun" AND t."created_at" < now() - ${PATIENCE} AND NOT is_ready(d)) AS "isAway",
           NOT begun."isBegun" AND (t."created_at" < now() - ${PATIENCE}
@@ -191,7 +174,6 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       return {
         part: readPart(turn.part),
         text: written?.number === number ? written.text : "",
-        latest: turn.latest ?? 0,
         isAway: turn.isAway,
         isLost: turn.isLost,
       };

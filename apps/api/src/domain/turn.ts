@@ -17,7 +17,8 @@ export const PATIENCE_SECONDS = DEVICE_GONE_SECONDS;
 const savedPicture = z.object({ tool: z.string(), fileId: z.uuid() });
 export type SavedPicture = z.infer<typeof savedPicture>;
 export const savedBegin = turnBegin.extend({ pictures: z.array(savedPicture) });
-export const savedResult = z.union([turnResult, z.object({ picture: savedPicture })]);
+const [verdict, output] = turnResult.options;
+export const savedResult = z.union([verdict, output.extend({ picture: savedPicture.nullable() })]);
 const turnId = z.uuid();
 const savedNews = z.discriminatedUnion("type", [
   z.object({ type: z.literal("begin"), turnId, begin: savedBegin }),
