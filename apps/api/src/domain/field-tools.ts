@@ -225,10 +225,8 @@ export const valueInWords = ({ field, value }: NamedValue): string | null =>
 export const valuesLine = (values: z.infer<typeof ownValues>): Array<string> =>
   Object.entries(values).map(([name, value]) => `${name}: ${fieldInWords(value)}`);
 
-/** For the descriptions of tools. */
-export const OWN_FIELDS =
-  "ownFields are the fields that this team made for itself, with their type and choices, and fields has the values.";
+/** For the descriptions of tools, which every step sends. So they are short, and a refusal explains the rest. */
+export const OWN_FIELDS = "ownFields are fields that this team made, and fields has their values.";
 export const FIND_FIELDS =
-  "The filter fields takes them by name: choices by name, words of a text, from and to for a number or a day, both included, or none for those without a value. orderField is the name of a field to order by, from the smallest or first, and what has no value comes last.";
-export const SET_FIELDS =
-  "fields sets own fields by name: a text, a number, a day such as 2027-01-29, or the name of a choice, and null clears one.";
+  "The filter fields takes them by name, with choices, words, from and to for a number or a day, or none for no value. orderField orders by one.";
+export const SET_FIELDS = "fields sets own fields by name, and null clears one.";

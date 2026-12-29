@@ -9,7 +9,7 @@ import type { Approvable } from "./tool.ts";
 
 const of = salesKind;
 const field = z.string();
-/** The changes of fields as a model names them. */
+/** The changes of fields as a model names them. Few shapes, because every step sends them. */
 export const fieldSettings = [
   z.object({
     what: z.literal("addField"),
@@ -18,13 +18,15 @@ export const fieldSettings = [
     type: fieldType,
     choices: z.array(z.string()).optional(),
   }),
-  z.object({ what: z.literal("renameField"), of, field, to: z.string() }),
   z.object({ what: z.literal("orderFields"), of, fields: z.array(field) }),
-  z.object({ what: z.literal("deleteField"), of, field }),
-  z.object({ what: z.literal("addChoice"), of, field, name: z.string() }),
-  z.object({ what: z.literal("renameChoice"), of, field, choice: z.string(), to: z.string() }),
   z.object({ what: z.literal("orderChoices"), of, field, choices: z.array(z.string()) }),
-  z.object({ what: z.literal("deleteChoice"), of, field, choice: z.string() }),
+  z.object({
+    what: z.enum(["renameField", "deleteField", "addChoice", "renameChoice", "deleteChoice"]),
+    of,
+    field,
+    choice: z.string().optional(),
+    to: z.string().optional(),
+  }),
 ] as const;
 export type GivenFieldSettings = z.output<(typeof fieldSettings)[number]>;
 
@@ -42,6 +44,7 @@ function allCalled<Row extends object>(names: Array<string>, find: (name: string
   return found;
 }
 
+const NO_NAME = "It needs to, the new name.";
 /** The same change by IDs, or why a field or a choice is not there. */
 export function fieldChangeOf(
   given: GivenFieldSettings,
@@ -65,18 +68,18 @@ export function fieldChangeOf(
     return found;
   }
   const { id: fieldId, name, type, choices } = found;
-  switch (given.what) {
-    case "renameField":
-      return { change: given.what, id: fieldId, from: name, to: given.to };
-    case "deleteField":
-      return { change: given.what, id: fieldId };
-    default:
+  if (given.what === "deleteField") {
+    return given.choice === undefined
+      ? { change: given.what, id: fieldId }
+      : "deleteField deletes the whole field. deleteChoice deletes one choice of it.";
+  }
+  if (given.what === "renameField") {
+    return given.to === undefined
+      ? NO_NAME
+      : { change: given.what, id: fieldId, from: name, to: given.to };
   }
   if (type !== "choice") {
     return `${name} is a ${type}, and only a choice has choices.`;
-  }
-  if (given.what === "addChoice") {
-    return { change: given.what, fieldId, id: randomUUID(), name: given.name };
   }
   if (given.what === "orderChoices") {
     const to = allCalled(given.choices, (choice) => choiceCalled(found, choice));
@@ -84,13 +87,22 @@ export function fieldChangeOf(
       ? to
       : { change: given.what, fieldId, from: idsOf(choices), to: idsOf(to) };
   }
+  if (given.choice === undefined) {
+    return `${given.what} needs choice, the name of the choice.`;
+  }
+  if (given.what === "addChoice") {
+    return { change: given.what, fieldId, id: randomUUID(), name: given.choice };
+  }
   const choice = choiceCalled(found, given.choice);
   if (typeof choice === "string") {
     return choice;
   }
-  return given.what === "renameChoice"
-    ? { change: given.what, fieldId, id: choice.id, from: choice.name, to: given.to }
-    : { change: given.what, fieldId, id: choice.id };
+  if (given.what === "deleteChoice") {
+    return { change: given.what, fieldId, id: choice.id };
+  }
+  return given.to === undefined
+    ? NO_NAME
+    : { change: given.what, fieldId, id: choice.id, from: choice.name, to: given.to };
 }
 
 export interface FieldCard extends Pick<Approvable, "title" | "content"> {
