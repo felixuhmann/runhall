@@ -71,7 +71,11 @@ export function PlanUsageView({ workspaceId }: { workspaceId: string }) {
               </LinkButton>
             </EmptyState>
           ) : view === "limits" ? (
-            <PlanLimitCards plans={usage.plans} now={query.dataUpdatedAt} />
+            <PlanLimitCards
+              workspaceId={workspaceId}
+              plans={usage.plans}
+              now={query.dataUpdatedAt}
+            />
           ) : (
             <div
               aria-busy={query.isPlaceholderData}

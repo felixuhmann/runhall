@@ -1,5 +1,9 @@
+import { endpoints } from "@company/shared";
 import type { HarnessName, PlanLimits, PlanUsage } from "@company/shared";
+import { RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
+import { toast } from "sonner";
+import { PendingButton } from "@/components/buttons";
 import { ManageUsage } from "@/components/chat-gpt";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -20,18 +24,30 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatAgo, planNameOf, toolNameOf } from "@/lib/messages";
+import { call } from "@/lib/api";
+import { explain, formatAgo, planNameOf, toolNameOf } from "@/lib/messages";
 import { limitLeft, limitsByPlan } from "@/lib/plan-usage";
+import { useChange } from "@/lib/queries";
 
 type Reading = PlanUsage["plans"][number];
 
 /** What is left of each plan, one card for each, because several computers can share a plan. */
-export function PlanLimitCards({ plans, now }: Pick<PlanUsage, "plans"> & { now: number }) {
+export function PlanLimitCards({
+  workspaceId,
+  plans,
+  now,
+}: Pick<PlanUsage, "plans"> & { workspaceId: string; now: number }) {
   return limitsByPlan(plans).map(({ harness, readings }) =>
     harness === "codex" ? (
       <ChatGptLimits key={harness} />
     ) : (
-      <LimitsCard key={harness} harness={harness} readings={readings} now={now} />
+      <LimitsCard
+        key={harness}
+        workspaceId={workspaceId}
+        harness={harness}
+        readings={readings}
+        now={now}
+      />
     ),
   );
 }
@@ -53,10 +69,12 @@ function ChatGptLimits() {
 }
 
 function LimitsCard({
+  workspaceId,
   harness,
   readings,
   now,
 }: {
+  workspaceId: string;
   harness: HarnessName;
   readings: Array<Reading>;
   now: number;
@@ -97,7 +115,11 @@ function LimitsCard({
             {limits
               ? `Read on ${device.name}, ${formatAgo(limits.readAt, now)}`
               : `Asked on ${device.name}`}
-            {device.isOnline ? null : <Badge variant="secondary">Offline</Badge>}
+            {device.isOnline ? (
+              <Refresh key={device.id} workspaceId={workspaceId} device={device} />
+            ) : (
+              <Badge variant="secondary">Offline</Badge>
+            )}
           </p>
           {limits ? (
             <p>
@@ -108,6 +130,30 @@ function LimitsCard({
         </div>
       </CardFooter>
     </Card>
+  );
+}
+
+/** The computer reads again by itself only every 10 minutes. */
+function Refresh({
+  workspaceId,
+  device: { id: deviceId, isReading },
+}: Pick<Reading, "device"> & { workspaceId: string }) {
+  const refresh = useChange(workspaceId, () =>
+    call(endpoints.refreshDevice, { workspaceId, deviceId }, null),
+  );
+  const pending = refresh.isPending || isReading;
+  return (
+    <PendingButton
+      icon={RefreshCw}
+      variant="outline"
+      size="sm"
+      pending={pending}
+      onClick={() => {
+        refresh.mutate(undefined, { onError: (error) => toast.error(explain(error)) });
+      }}
+    >
+      {pending ? "Reading" : "Refresh"}
+    </PendingButton>
   );
 }
 

@@ -62,6 +62,7 @@ import {
   listDevices,
   readDeviceRequest,
   readDeviceState,
+  refreshDevice,
   refuseDevice,
   requestDevice,
 } from "../services/devices.ts";
@@ -895,6 +896,7 @@ export function registerRoutes(
   signedIn(endpoints.devices, (actor, { params }) =>
     listDevices(runtime, actor, params.workspaceId, runner.version),
   );
+  signedIn(endpoints.refreshDevice, (actor, { params }) => refreshDevice(runtime, actor, params));
   signedIn(endpoints.disconnectDevice, (actor, { params }) =>
     disconnectDevice(runtime, actor, params),
   );

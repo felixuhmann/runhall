@@ -112,7 +112,7 @@ const on = (name: string, isOnline: boolean, limits: PlanLimits | null) => ({
   harness: "claude" as const,
   plan: "Max",
   limits,
-  device: { id: name, name, isOnline },
+  device: { id: name, name, isOnline, isReading: false },
 });
 
 it("gives one entry for a plan that several computers use, the newest one online first", () => {

@@ -268,7 +268,7 @@ export function openTurns(
       heardAt = Date.now();
     },
 
-    take: (message: Exclude<ToDevice, { type: "ping" }>) => {
+    take: (message: Exclude<ToDevice, { type: "ping" | "report" }>) => {
       const { turnId } = message;
       const turn = turns.get(turnId);
       if (message.type === "begin" && !turn) {

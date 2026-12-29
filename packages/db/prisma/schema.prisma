@@ -1763,6 +1763,8 @@ model Device {
   harnesses   Json           @default("[]")
   /// The connection over which it did. It gets no turn before it has reported over the present one.
   reportedBy  String?        @map("reported_by") @db.Uuid
+  /// When its person asked it to report again. Null once it has. Counts for 30 seconds.
+  askedAt     DateTime?      @map("asked_at") @db.Timestamptz(3)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person  Membership     @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)

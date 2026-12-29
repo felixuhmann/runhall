@@ -105,7 +105,8 @@ export const planUsageQuery = (workspaceId: string, period: PlanPeriod) =>
     queryKey: [...workspaceKey(workspaceId), "plan-usage", period],
     queryFn: ({ signal }) => call(endpoints.planUsage, { workspaceId }, { period }, signal),
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    refetchInterval: ({ state }) =>
+      state.data?.plans.some(({ device }) => device.isReading) ? 1000 : 30_000,
   });
 
 /** The caller’s own. They go offline without telling anyone, so an open list keeps asking. */

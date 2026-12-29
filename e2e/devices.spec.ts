@@ -8,7 +8,7 @@ import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
-import type { PlanUsage } from "../packages/shared/src/index.ts";
+import type { PlanPeriod, PlanUsage } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   MODELS,
@@ -425,6 +425,15 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   await expect(main).toContainText("Read on Studio, ");
   await expect(main.getByRole("button", { name: "24h" })).toHaveCount(0);
   await fits(page);
+  const workspaceId = workspaceIn(workspace);
+  const usage = (period: PlanPeriod) =>
+    callApi(page, endpoints.planUsage, { workspaceId }, { period });
+  const readAt = async () => (await usage("7d")).plans[0]?.limits?.readAt;
+  const before = await readAt();
+  await main.getByRole("button", { name: "Refresh" }).click();
+  await expect(main.getByRole("button", { name: "Reading" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Refresh" })).toBeVisible();
+  expect(await readAt()).not.toBe(before);
 
   // Both plans at once make the widest table.
   await page.route("**/plan-usage", async (route) => {
@@ -455,7 +464,6 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   const ana = await newPerson(browser, "Ana Rivera");
   await invite(page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
-  const workspaceId = workspaceIn(workspace);
   const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
   const userId = members.find(({ name }) => name === "Ana Rivera")?.userId ?? "";
   await callApi(page, endpoints.changeRole, { workspaceId, userId }, { role: "admin" });

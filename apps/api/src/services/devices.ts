@@ -123,6 +123,19 @@ export function listDevices(
   }));
 }
 
+/** Has it read again what it offers and what is left of its plans. */
+export const refreshDevice = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, deviceId }: { workspaceId: string; deviceId: string },
+): Promise<null> =>
+  enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    if (!(await records.devices.askReport(deviceId))) {
+      throw new Problem("not_found");
+    }
+    return null;
+  });
+
 /** Whoever holds its connection notices within a second. */
 export async function disconnectDevice(
   { database }: Runtime,

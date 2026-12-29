@@ -1,3 +1,6 @@
+-- AlterTable
+ALTER TABLE "device" ADD COLUMN "asked_at" TIMESTAMPTZ(3);
+
 -- CreateTable
 CREATE TABLE "plan_usage" (
     "workspace_id" UUID NOT NULL,
@@ -37,6 +40,29 @@ CREATE FUNCTION purge_plan_usage() RETURNS void
   END;
 REVOKE EXECUTE ON FUNCTION purge_plan_usage() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION purge_plan_usage() TO company_app;
+
+GRANT UPDATE ("asked_at") ON "device" TO company_app;
+
+-- As before, and 'asked' instead of 'held' when the computer should report again.
+CREATE OR REPLACE FUNCTION hold_devices(ids uuid[], connections uuid[], answered boolean[])
+  RETURNS TABLE (connection uuid, state text)
+  LANGUAGE sql SECURITY DEFINER SET search_path = ''
+  BEGIN ATOMIC
+    WITH mine AS (
+      SELECT * FROM unnest(ids, connections, answered) AS m(id, connection, has_answered)
+    ), renewed AS (
+      UPDATE public."device" d SET seen_at = now() FROM mine
+      WHERE mine.has_answered AND d.id = mine.id AND d.connection = mine.connection
+        AND public.is_recent(d.seen_at)
+    )
+    SELECT mine.connection, CASE
+      WHEN d.connection IS DISTINCT FROM mine.connection THEN 'replaced'
+      WHEN NOT public.is_recent(d.seen_at) THEN 'expired'
+      WHEN public.is_recent(d.asked_at) THEN 'asked'
+      ELSE 'held'
+    END
+    FROM mine JOIN public."device" d ON d.id = mine.id;
+  END;
 
 -- What a computer reports has a new shape. Each one says it again when it connects.
 UPDATE "device" SET "harnesses" = '[]', "reported_by" = NULL;

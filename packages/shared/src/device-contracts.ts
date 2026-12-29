@@ -265,6 +265,8 @@ const number = z.int().positive();
 /** What the API sends to a computer that is connected, as JSON. */
 export const toDevice = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping") }),
+  /** Its person wants to know now what the computer offers. It answers with `report`. */
+  z.object({ type: z.literal("report") }),
   z.object({ type: z.literal("begin"), turnId, begin: turnBegin }),
   z.object({ type: z.literal("result"), turnId, number, result: turnResult }),
   /** A part is saved. Until then the computer keeps it and sends it again after a new connection. */
@@ -338,7 +340,13 @@ export const planUsage = z.object({
       harness: harnessName,
       plan: z.string().nullable(),
       limits: planLimits.nullable(),
-      device: z.object({ id, name: z.string(), isOnline: z.boolean() }),
+      device: z.object({
+        id,
+        name: z.string(),
+        isOnline: z.boolean(),
+        /** Someone chose Refresh, and it has not answered yet. */
+        isReading: z.boolean(),
+      }),
     }),
   ),
 });

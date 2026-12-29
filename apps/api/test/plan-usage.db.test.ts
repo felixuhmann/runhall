@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import type { PlanPeriod, TokenCounts } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -236,6 +237,58 @@ it("shows bars of hours or days, with the cost where a price is known", async ()
     hasPrices: false,
     rows: [{ model: "priced", input: 200, cost: null }, { model: "unknown" }],
   });
+});
+
+it("has the computer read again once, when its person asks another process for it", async () => {
+  const { mira, workspaceId, deviceId, line } = await bareDesk(origin);
+  const isReading = async () =>
+    (await usageOf(mira, workspaceId)).plans.map(({ device }) => device.isReading);
+  expect(await isReading()).toEqual([false]);
+  const ana = await person("Ana");
+  await join(mira, workspaceId, ana);
+  expect(await ana.call(endpoints.refreshDevice, { workspaceId, deviceId }, null)).toMatchObject({
+    status: 404,
+  });
+  expect(await isReading()).toEqual([false]);
+
+  await mira.ask(endpoints.refreshDevice, { workspaceId, deviceId }, null);
+  expect(await isReading()).toEqual([true]);
+  await line.next("report");
+  await line.next("ping");
+  expect(line.heard.filter(({ type }) => type === "report")).toEqual([]);
+  line.offer(["bare"]);
+  await vi.waitFor(async () => expect(await isReading()).toEqual([false]));
+});
+
+it("can be asked again when the computer went offline or never answered", async () => {
+  const { mira, workspaceId, deviceId, device, line } = await bareDesk(origin);
+  const refresh = () => mira.ask(endpoints.refreshDevice, { workspaceId, deviceId }, null);
+  const isReading = async () =>
+    (await usageOf(mira, workspaceId)).plans.map(({ device: { isReading: it } }) => it);
+  await refresh();
+  await line.next("report");
+  await unrestricted((tx) =>
+    tx.device.updateMany({
+      where: { id: deviceId },
+      data: { askedAt: new Date(Date.now() - 31_000) },
+    }),
+  );
+  expect(await isReading()).toEqual([false]);
+  // The process that holds the connection has to see that too, which takes it a second.
+  await sleep(3000);
+  await refresh();
+  await line.next("report");
+  expect(await isReading()).toEqual([true]);
+
+  await line.hangUp();
+  expect(await isReading()).toEqual([false]);
+  const next = await device.dial();
+  await vi.waitFor(async () => {
+    const [plan] = (await usageOf(mira, workspaceId)).plans;
+    expect(plan?.device).toMatchObject({ isOnline: true, isReading: false });
+  });
+  await refresh();
+  await next.next("report");
 });
 
 it("shows what is left of each plan to its person", async () => {

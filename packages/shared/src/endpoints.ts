@@ -1325,6 +1325,13 @@ export const endpoints = {
   },
   /** Only the caller’s own. Nobody else learns that they are there. */
   devices: { method: "GET", path: `${workspacePath}/devices`, input: nothing, output: devices },
+  /** Has it report again. Until it has, `planUsage` says that it is reading. */
+  refreshDevice: {
+    method: "POST",
+    path: `${workspacePath}/devices/:deviceId/refresh`,
+    input: nothing,
+    output: nothing,
+  },
   /** Ends its connection, and the runner removes itself from the computer. */
   disconnectDevice: {
     method: "DELETE",
