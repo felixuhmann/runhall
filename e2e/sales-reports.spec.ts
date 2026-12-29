@@ -95,9 +95,11 @@ test("forty deals give the numbers that were counted by hand, and each leads to 
   const reports = `${workspace}/sales/reports?period=${YEAR_2026}`;
   await mira.goto(reports);
   await expect(card(mira, "Won once")).toContainText("€209,250.5014 deals");
-  await expect(card(mira, "Won monthly")).toContainText("€4,980New each month, from 7 deals.");
+  await expect(card(mira, "Won monthly")).toContainText(
+    "€4,9807 of 14 won deals bring new money each month.",
+  );
   await expect(card(mira, "Deals won")).toContainText("47 %14 of 30 closed deals");
-  await expect(card(mira, "Days to win")).toContainText("25Half were faster");
+  await expect(card(mira, "Days to win")).toContainText("25Half were faster. 14 won deals");
   const months = mira.getByRole("table", { name: "Won once, by month" }).getByRole("row");
   await expect(months).toHaveText([
     "MonthWon onceDeals",
@@ -146,6 +148,8 @@ test("forty deals give the numbers that were counted by hand, and each leads to 
   const link = (name: string) => mira.getByRole("main").getByRole("link", { name, exact: true });
   for (const [open, count] of [
     [() => link("14 deals").click(), 14],
+    [() => card(mira, "Won monthly").getByRole("link", { name: "14 won deals" }).click(), 14],
+    [() => card(mira, "Days to win").getByRole("link", { name: "14 won deals" }).click(), 14],
     [() => link("30 closed deals").click(), 30],
     [() => link("16 deals").click(), 16],
     [() => link("Referral: 5 won").click(), 5],
@@ -206,7 +210,9 @@ test("the period and the owner stand in the address and count only theirs", asyn
   await expect(card(mira, "Won once")).toContainText("€59,7506 deals");
   await expect(mira).toHaveURL(/\/reports\?period=2026-01-01\.\.2026-12-31&owner=[0-9a-f-]{36}$/u);
   await mira.reload();
-  await expect(card(mira, "Won monthly")).toContainText("€780New each month, from 3 deals.");
+  await expect(card(mira, "Won monthly")).toContainText(
+    "€7803 of 6 won deals bring new money each month.",
+  );
   await expect(card(mira, "Deals won")).toContainText("55 %6 of 11 closed deals");
   await expect(card(mira, "Days to win")).toContainText("21");
   await expect(rows(mira, "Why we lost")).toHaveText(["Bad timing3", "No answer2"]);
@@ -217,6 +223,7 @@ test("the period and the owner stand in the address and count only theirs", asyn
   // A period without a deal says so and shows no number that nobody can know.
   await mira.goto(`${workspace}/sales/reports?period=2024-01-01..2024-01-31`);
   await expect(card(mira, "Won once")).toContainText("€00 deals");
+  await expect(card(mira, "Won monthly")).toContainText("€0No new money each month");
   await expect(card(mira, "Deals won")).toContainText("–None was won or lost");
   await expect(card(mira, "Days to win")).toContainText("–Not known yet");
   await expect(mira.getByText("Nothing was won once in this period.")).toBeVisible();
@@ -260,7 +267,8 @@ for (const width of [1280, 390]) {
     );
     await expect(card(ana, "Won once")).toContainText("€128,500");
     await expect(card(ana, "Deals won")).toContainText("100 %1 of 1 closed deal");
-    await expect(card(ana, "Days to win")).toContainText("0");
+    await expect(card(ana, "Won monthly")).toContainText("1 of 1 won deal brings new money");
+    await expect(card(ana, "Days to win")).toContainText("0Half were faster. 1 won deal");
     await expect(ana.getByText("No deal is open now.")).toBeVisible();
     expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
