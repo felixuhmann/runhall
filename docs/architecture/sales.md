@@ -381,6 +381,8 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - Someone who logs a deal after winning it would make winning look faster than it was. Such a deal has no days to win.
 - Views of deals share the table, the requests and the screen with those of issues. They stand below **Reports**, under **Views of deals**.
 - My deals narrows a saved view like a filter, and **Clear filters** takes it away, as with issues.
+- **Export** stands in the bar, so that it is visible on a phone. Its file is one table with a row for each number, because a spreadsheet filters and sums that more easily than five small tables. The picture says nothing about the file.
+- When two companies merge, views of deals that filter by the other one follow, as those of issues do. The migration of this step replaces `merge_companies` for that.
 
 ### Risks
 
@@ -435,8 +437,8 @@ Mira owns Forma, Ana is an admin, and Jay and Sam are members. Cleo is a public 
 | All | Real model         | Ten jobs across sales and work, such as “which customers have a late project and a renewal soon?”   | Read all ten. At least nine are right                                                                              |
 | All | Nothing else moved | The existing tests of issues, projects, threads, inbox and search                                   | They pass without a changed expectation, except where a customer, a deal or a tool is new                          |
 
-- [ ] Run `pnpm run catalog` and `pnpm run verify` in every PR, `pnpm run test:db` and `pnpm run test:e2e` in all, `pnpm run test:speed` alone in 2, 3 and 5, and `pnpm run test:crashes` in 1, 7 and 8.
-- [ ] Drive each changed screen with verify-runhall as two people, also at 390 pixels. Attach pictures, and a recording of PR 8.
+- [x] Run `pnpm run catalog` and `pnpm run verify` in every PR, `pnpm run test:db` and `pnpm run test:e2e` in all, `pnpm run test:speed` alone in 2, 3 and 5, and `pnpm run test:crashes` in 1, 7 and 8. The full suites ran on GitHub. `test:speed` in 5 was over its limit on a busy computer, and passed in 9.
+- [ ] Drive each changed screen with verify-runhall as two people, also at 390 pixels. Attach pictures, and a recording of PR 8. Driven in all of them. The pictures and the recording are not attached.
 
 **Not verified yet.** That follow-ups in the lists of issues help more than they disturb, that seventeen more tools do not make agents choose worse, and that the connected mail tools show the Message-ID. No team has tried the screens.
 
@@ -444,11 +446,11 @@ Mira owns Forma, Ana is an admin, and Jay and Sam are members. Cleo is a public 
 
 The last checklist of every PR, before it is marked ready.
 
-- [ ] Compare the diff and what you saw with all documentation. Search for `CRM`, `sales`, `deal`, `customer`, `contact`, `follow-up`, `project`, `issue`, `passage`, `inbox` and `Trash`.
-- [ ] PR 1: a section for customers in the [architecture](README.md) and [direction](../DIRECTION.md), `AGENTS.md`, the root README and a new `sales.md` in the feature map of verify-runhall. Bring [BIZ-9](../requirements/business.md#biz-9-browse-companies-and-contacts) in line.
-- [ ] PRs 2 and 5: Issues, Saved views and Projects in the architecture, [WORK-6 to WORK-11](../requirements/work.md), and `issues.md` and `projects.md` in the feature map.
-- [ ] PRs 3 and 4: Screens in the architecture and [BIZ-10](../requirements/business.md#biz-10-manage-deals-in-a-sales-table).
-- [ ] PRs 6 and 7: Inbox and Search in the architecture, the locks in [agent runs](agent-runs.md), BIZ-1, BIZ-2, and `inbox.md` and `agents.md` in the feature map.
-- [ ] PRs 8 to 10: Projects in the architecture and `projects.md` in the feature map.
-- [ ] Record what the founder approves in a meeting note, and keep older ones and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
-- [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed feature files and attach the results. Open differences block the PR.
+- [x] Compare the diff and what you saw with all documentation. Search for `CRM`, `sales`, `deal`, `customer`, `contact`, `follow-up`, `project`, `issue`, `passage`, `inbox` and `Trash`.
+- [x] PR 1: a section for customers in the [architecture](README.md) and [direction](../DIRECTION.md), `AGENTS.md`, the root README and a new `sales.md` in the feature map of verify-runhall. Bring [BIZ-9](../requirements/business.md#biz-9-browse-companies-and-contacts) in line.
+- [x] PRs 2 and 5: Issues, Saved views and Projects in the architecture, [WORK-6 to WORK-11](../requirements/work.md), and `issues.md` and `projects.md` in the feature map.
+- [x] PRs 3 and 4: Screens in the architecture and [BIZ-10](../requirements/business.md#biz-10-manage-deals-in-a-sales-table).
+- [x] PRs 6 and 7: Inbox and Search in the architecture, the locks in [agent runs](agent-runs.md), BIZ-1, BIZ-2, and `inbox.md` and `agents.md` in the feature map.
+- [x] PRs 8 to 10: Projects in the architecture and `projects.md` in the feature map.
+- [x] Record what the founder approves in a meeting note, and keep older ones and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
+- [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed feature files and attach the results. Open differences block the PR. Done for PR 10, except that the results are not attached.

@@ -383,6 +383,7 @@ flowchart LR
   F --> S[Screen, in the browser]
   F --> T[read_sales_report, for agents]
   S -->|each number| L[List of its deals]
+  S -->|Export| C[CSV file]
 ```
 
 **One function counts.** The browser has all deals already, so the screen needs no request of its own, and `read_sales_report` counts the same way in the API. Both are tested with forty deals whose numbers were counted by hand.
@@ -403,6 +404,8 @@ flowchart LR
 **Each number leads to its deals,** with the period and the owner in the filter. **Won monthly** does not, because the filter cannot tell which deals bring new money. The months have a chart, and a table for screen readers that also shows up for whoever gets there by keyboard.
 
 **Agents read the same with `read_sales_report`.** It is On, takes the period and an owner by name, and returns every number of the screen, and the names of the deals when at most ten were won or lost. `find_deals` finds the others with `closed` and `lostReason`.
+
+**Export writes what is on the screen.** The browser makes a CSV file with one row for each number or bar, for the period and the owner that are chosen. Its name has both. Amounts are numbers, and the header says the currency. Open months have the number of their deals too.
 
 ## Fields of your own
 
@@ -485,7 +488,7 @@ flowchart LR
 
 **The browser writes the export** from the rows it shows, with the filter, the order and all own fields. The import reads it again. A cell that a spreadsheet would run as a formula gets a tab before it.
 
-**Merging moves everything to the one that stays.** `merge_companies` and `merge_contacts` in the database move contacts, deals, projects, issues, addresses, labels, own fields, links, activity, followers and threads in one transaction. Where both have a value and differ, someone chooses. `former_customer` keeps the ID and the domain of the other one. So old links lead to the one that stays, and its domain finds it. It cannot be undone.
+**Merging moves everything to the one that stays.** `merge_companies` and `merge_contacts` in the database move contacts, deals, projects, issues, addresses, labels, own fields, links, activity, followers and threads in one transaction. A [saved view](README.md#saved-views) that filters by the other company then has the one that stays. Where both have a value and differ, someone chooses. `former_customer` keeps the ID and the domain of the other one. So old links lead to the one that stays, and its domain finds it. It cannot be undone.
 
 **Agents have two tools for this.** `import_customers` and `merge_customers` start on [Ask](README.md#questions-and-approvals). `import_customers` takes a file of the thread and looks before it imports, which needs no card. The card has the numbers, the columns and what is left out. It undoes an import too. Downloading an export stays with people.
 
