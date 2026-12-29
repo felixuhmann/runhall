@@ -137,7 +137,7 @@ function ContactRow({ contact }: { contact: ContactSummary }) {
         {company ? <CustomerLink kind="company" {...company} /> : "–"}
       </TableCell>
       <TableCell className="hidden @2xl:table-cell">
-        <span className="flex max-w-56 whitespace-normal">
+        <span className="flex w-max max-w-56 whitespace-normal">
           {email === undefined ? (
             "–"
           ) : doNotContact ? (
