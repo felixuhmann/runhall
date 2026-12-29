@@ -15,19 +15,20 @@ Sales has the companies a team works with, the contacts who work there and the d
 - `deals` stand on a board by stage or in a table, with filter, order and the sum of what is visible.
 - `deal` has a description, stage, customer, value once and monthly, closing day, owner, source, who sent it, labels, contacts with a main one, links and the activity.
 - `stages` and the currency are managed in Settings by the owner and admins. Deleting a stage asks where its deals go.
+- `fields` of a team for deals, companies and contacts, as text, number, date or choice, are managed in Settings too. Everyone fills them in on the page. Tables show up to three, and filter and order have all.
 - `labels` are those of issues. The question before deleting one counts issues, companies and deals.
 - `trash` takes a company away with its contacts and deals for up to 30 days and brings back the same ones.
 - `delete-now` deletes a contact for good, also from the history of the company.
 - `leaving` counts the companies, contacts and deals of whoever goes, then clears their owner.
-- `agents` find, read, create and change companies, contacts and deals, see the projects and open issues of a company, change stages and the currency after someone allowed it, create labels, and move companies, contacts, deals, issues, projects and objectives to Trash and back after someone allowed it.
+- `agents` find, read, create and change companies, contacts and deals, see the projects and open issues of a company, read, set, clear, filter and order the fields of the team by name, change stages, fields and the currency after someone allowed it, create labels, and move companies, contacts, deals, issues, projects and objectives to Trash and back after someone allowed it.
 
 ## How to get to it (user POV)
 
 - Choose `Sales` in the sidebar. It opens on `Deals`. `My deals`, `Companies`, `My companies`, `Contacts` and `My contacts` stand below, and `Trash` is at the bottom.
 - `New company` and `New contact` are at the top. `Add contact` on a company adds one who works there.
 - `New deal` is above the deals, on the page of a company and as `+` in a column. `C` opens it too, `F` the filter, `J` and `K` move, and `V` changes between board and table.
-- Stages and the currency are in `Settings`, `Sales`.
-- `Filter` is above each list, with `Order` for deals and the box to find something for the others.
+- Fields, stages and the currency are in `Settings`, `Sales`. `Choices` in the `…` of a field opens the list of its choices, and `All fields` leads back.
+- `Filter` is above each list, with `Order` for deals and the box to find something for the others. These have `Order` once they have a field.
 - The pencil changes the name, the description or role, and the website, phone and link. Relationship, owner, labels and the company of a contact open a menu.
 - `…` beside a contact of a company has `Make main contact`. `…` beside an address has `Copy address`, `Edit address` and `Remove address`.
 - `Overview`, `Deals`, `Projects`, `Issues` and `Contacts` are tabs under the name of a company. `+` beside `Deals`, `Projects` and `Open issues` adds one.
@@ -61,12 +62,16 @@ add_contact() { # person, name, address
 - **Two at one deal.** Open `Stage` as Ana, run `set_property mira Stage Proposal`, then choose `Negotiation` as Ana. She reads `Mira Klein moved it from Lead to Proposal. Your change was not saved.`, and the activity has one line about it.
 - **Board and table.** Add two more deals with values. Run `app as ana goto "$WORK/sales/deals?owner=me&order=value"`, then the same with `&layout=table`. Both have the same deals and the same sum, which equals one added by hand. Drag a card to another column: only its stage changes.
 - **Delete a stage.** Give `Qualified` two deals. In `$WORK/settings/sales`, choose `Delete` in `Actions for Qualified`. The question says `Its 2 deals go to another stage.` Both are in the chosen one afterwards. Sam sees the stages there and cannot change them.
+- **Fields.** In `$WORK/settings/sales`, choose `New field` as Mira, fill `Name` with `Type of work`, choose `Choice` in `Type`, and fill `Choices` with `Website` and `App` on two lines. Add `Hours` as `Number` too. On a deal, run `set_property ana "Type of work" App`, then choose `Hours: None`, fill `Hours` with `10` and press Enter. The activity says `Ana Rivera set Hours to 10`. Give another deal 9 hours. `Order` with `Hours` puts it first, in the table and on the board, whose cards show the hours then. `Hours…` in `Filter` with `From` 10 leaves one.
+- **Two at one field.** Open `Hours` as Ana, set it as Mira, then save another number as Ana. She reads what Mira set, and hers is not saved.
+- **Delete a field.** `Delete` in `Actions for Hours` says how many deals use it. Afterwards it is gone from the deals, the filter and the order, and the activity says what each deal had.
 - **Trash.** Move the company to Trash as Mira. The question says `2 contacts and 3 deals go along.` and that projects and issues stay. They do not show it until the company is restored. `app as ana goto "$WORK/sales/trash"` has all of them, and each says with which company it went. The address of the company offers `Restore Northstar`, which brings all back.
 - **Delete now.** Choose `Delete now` in `…` of Lea. `Delete now` waits until her name is typed. Then she is in no list and not in Trash, and the activity of the company says `a deleted contact` where it named her.
 - **Leaving.** Give Sam two companies, then remove Sam in `Teammates`. The question says `the owner of 2 companies`. Each has `No owner` afterwards, and its activity says why.
 - **Another workspace.** As Ana, create a second workspace and open the company with its ID there: `This item is unavailable`, without its name.
 - **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"create_customer","input":{"kind":"contact","name":"Ada Noor","emails":["ada@cobalt.example"]}}],[{"name":"find_customers","input":{"kind":"company","words":"cobalt"}}]]'`. Open `Searched once and created 1 contact`, then the line `Created the contact “Ada Noor” at the new company “Cobalt”.` and `Open Ada Noor`. A change has the shape `{"kind":"company","id":"<ID>","change":{"property":"relationship","to":"partner"}}` and goes to `change_customer`. The activity names the agent and has `Open thread`.
 - **Deals of an agent.** `tell mira 'Calls: [[{"name":"create_deal","input":{"name":"Shop","customer":"<ID>","once":12000}}],[{"name":"find_deals","input":{"owner":["Mira Klein"],"order":"value"}}]]'`. The deal has `€12,000`. `change_deal` takes several properties at once, such as `{"id":"<ID>","stage":"Proposal","monthly":450}`. `{"name":"change_sales_settings","input":{"change":{"what":"addStage","name":"Contract"}}}` asks first, and for Sam it is refused.
+- **Fields of an agent.** `change_deal` takes `{"id":"<ID>","fields":[{"name":"Type of work","value":"Website"}]}`. With `"Hours"` and `"many"` it answers `Hours takes a number`, with a choice that is not there it lists those that are, and nothing changes. `find_deals` takes `{"fields":[{"name":"Hours","from":10}],"orderField":"Hours"}`.
 - **Trash by an agent.** `tell mira 'Calls: [[{"name":"move_to_trash","input":{"kind":"issue","id":"FOR-1"}},{"name":"move_to_trash","input":{"kind":"company","id":"<ID>"}}]]'`. Two cards open, and the one of the company names its contacts. Ana still finds both. After `Allow once` on each, both are in Trash. `restore` with the same input asks again and brings them back.
 - **Proof.** Run `app proof mira sales/company`, `app proof mira sales/deals` and `app proof ana sales/trash`.
 
@@ -83,5 +88,6 @@ add_contact() { # person, name, address
 - A deal is restored only after its company.
 - A new deal stays in the list where it was made. The notice opens it.
 - An amount is above 0 or none.
+- A new field stands on every page within 5 seconds. A fourth one is in a table only while it orders it.
 - `Delete now` leaves pages and threads that name the contact as they are.
 - The list in `Trash` loads when it opens. Reload it to see what someone else moved.

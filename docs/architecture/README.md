@@ -26,15 +26,16 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/conversations.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. An [issue](README.md#issues) uses the same editor with fewer tools. Command or Control, Shift and P lists every command.
 
-| What a person needs    | Where it always is                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K                                |
-| Where they are         | The bar at the top, left. A page shows the pages above it                                                             |
-| The main action        | The bar at the top, right                                                                                             |
-| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                                       |
-| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                                       |
-| Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it                                             |
+| What a person needs    | Where it always is                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K                                     |
+| Where they are         | The bar at the top, left. A page shows the pages above it                                                                  |
+| The main action        | The bar at the top, right                                                                                                  |
+| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                                            |
+| What a team added      | [Fields of their own](README.md#fields-of-your-own) stand last in the properties and in the filter, up to three in a table |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                                            |
+| Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own      |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it                                                  |
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
@@ -252,7 +253,7 @@ flowchart LR
 
 ## Customers
 
-The founder approved [customers and sales](sales.md) on 28 December 2026. The first three of its ten steps are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), and [deals](README.md#deals). Everyone in the workspace and every agent sees and changes all of them.
+The founder approved [customers and sales](sales.md) on 28 December 2026. The first four of its ten steps are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals), and [fields of your own](README.md#fields-of-your-own). Everyone in the workspace and every agent sees and changes all of them.
 
 ```mermaid
 flowchart LR
@@ -310,9 +311,36 @@ flowchart LR
 
 **Changes, repeated requests, Trash and leaving work as for [customers](README.md#customers).** The contacts of a deal can work anywhere. The main one is always among them. A deal belongs to a company, so it goes to Trash and is deleted with it.
 
-**Agents have four tools for deals and one for the settings.** `find_deals`, `read_deal`, `create_deal` and `change_deal` are On. `find_deals` has the filters and orders of the screen and gives the sum. `change_deal` changes several properties in a call, together or not at all. `change_sales_settings` starts on [Ask](README.md#questions-and-approvals) and works only for someone who may change them.
+**Agents have four tools for deals and one for the settings.** `find_deals`, `read_deal`, `create_deal` and `change_deal` are On. `find_deals` has the filters and orders of the screen and gives the sum. `change_deal` changes several properties in a call, together or not at all. `change_sales_settings` changes stages, [fields](README.md#fields-of-your-own) and the currency. It starts on [Ask](README.md#questions-and-approvals) and works only for someone who may change them.
 
 **The browser loads all deals** and asks again every 5 seconds. It filters, orders and sums by itself, with the code in `deal-filter.ts` that `find_deals` uses too. With 3,009 deals the answer had 1.3 MB, 0.1 MB compressed, and took 50 ms. Another layout took up to 0.35 seconds and another filter up to 0.5 seconds on the development server. A team of 20 has far fewer.
+
+## Fields of your own
+
+A team decides what else it wants to know about a company, a contact or a deal, such as the type of work or the hours. It is the fourth of the ten steps of [customers and sales](sales.md).
+
+```mermaid
+flowchart LR
+  F[Field of deals, companies or contacts] -->|text, number, date or choice, for good| T[Type]
+  F -->|only a choice, in an order| O[Choices]
+  V[Value] --> F
+  V -->|one of the choices| O
+  V -->|one each| R[Deal, company or contact]
+```
+
+**A value is stored by its type.** `sales_field_value` has a column for each of the four, and the database lets a value use only that of its field, and belong to only one record of the right kind. So 9 stands before 10, days stand as days and choices as in Settings. What has no value comes last. A record has at most one value for a field.
+
+**Owners and admins manage fields in Settings, Sales.** They add, rename, order and delete fields and the choices of one. The type stays. A name is there once for each kind of record, whatever the case. Nobody has to fill in a field. Deleting a field or a choice says first how many records use it, takes the value from all of them and writes a line in the activity of each. The activity keeps the names that a field and a choice had then.
+
+**Everyone fills them in on the page.** They stand last in the properties, and a change works as for every other property: it names the value the person saw, and is refused when someone else was faster.
+
+**A table shows three fields.** They are the first three as in Settings, and the one that orders the table comes before them. A wide table gives each a column. In a narrower one, also on a phone, they stand below the name, with the name of the field. All others are on the page of the record. So an admin decides with the order in Settings what everyone sees, and a table stays readable with twenty fields. In the table of deals a value can be changed in its cell. A card on the board shows only the field that orders the board.
+
+**The filter and the order have all of them.** A choice is filtered by choices, a text by words, and a number or a day by from and to, both included. Each can also be filtered by having no value. The words in the search of companies and contacts find them too. The address of the page keeps all of this.
+
+**Agents use the names.** `read_deal`, `find_deals`, `read_customer` and `find_customers` give the values and say which fields there are. The last one of each pair filters and orders by them. `create_deal`, `change_deal`, `create_customer` and `change_customer` set and clear them. A name, a choice or a type that does not fit changes nothing, and the answer lists what exists. `change_sales_settings` manages the fields.
+
+**The browser loads all fields** and asks again every 5 seconds. The code in `sales-field-filter.ts` filters and orders for the browser and the tools.
 
 ## Search
 
