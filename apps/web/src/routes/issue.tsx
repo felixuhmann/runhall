@@ -1,13 +1,11 @@
 import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/boundary";
-import { LinkButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import type { IssueDraft } from "@/components/editor/issue-editor";
 import { IssueLayout } from "@/components/editor/issue-layout";
@@ -18,7 +16,6 @@ import { Activity } from "@/components/issues/activity";
 import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { copyLink } from "@/components/issues/copy-link";
-import { Hint } from "@/components/issues/hint";
 import { IssueThreads } from "@/components/issues/issue-threads";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { Properties } from "@/components/issues/properties";
@@ -27,6 +24,7 @@ import { RestoreIssue } from "@/components/issues/restore-issue";
 import { SubIssues } from "@/components/issues/sub-issues";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Markdown } from "@/components/markdown";
+import { Neighbours } from "@/components/neighbours";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -281,11 +279,8 @@ function Actions({
   const add = () => {
     setIsAdding(true);
   };
-  const go = (to: number | undefined) => {
-    if (to !== undefined) {
-      void navigate(issuePath(workspace.id, to, address));
-    }
-  };
+  const pathOf = (to: number | undefined) =>
+    to === undefined ? undefined : issuePath(workspace.id, to, address);
   useKeys({
     c: add,
     ...changeKeys((what) => {
@@ -301,35 +296,17 @@ function Actions({
         ]);
       }
     },
-    j: () => {
-      go(place?.next);
-    },
-    k: () => {
-      go(place?.previous);
-    },
   });
   return (
     <>
       {place ? (
-        <>
-          <span className="text-sm text-muted-foreground tabular-nums max-sm:hidden">
-            {place.position} of {place.count}
-          </span>
-          <Neighbour
-            label="Previous issue"
-            shortcut="K"
-            icon={ChevronUp}
-            number={place.previous}
-            address={address}
-          />
-          <Neighbour
-            label="Next issue"
-            shortcut="J"
-            icon={ChevronDown}
-            number={place.next}
-            address={address}
-          />
-        </>
+        <Neighbours
+          what="issue"
+          position={place.position}
+          count={place.count}
+          previous={pathOf(place.previous)}
+          next={pathOf(place.next)}
+        />
       ) : null}
       <Button
         variant="ghost"
@@ -399,37 +376,5 @@ function Actions({
         />
       ) : null}
     </>
-  );
-}
-
-function Neighbour({
-  label,
-  shortcut,
-  icon: Icon,
-  number,
-  address,
-}: {
-  label: string;
-  shortcut: string;
-  icon: LucideIcon;
-  number: number | undefined;
-  address: IssueAddress;
-}) {
-  const { workspace } = useShell();
-  return number === undefined ? (
-    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} disabled>
-      <Icon aria-hidden />
-    </Button>
-  ) : (
-    <Hint label={label} shortcut={shortcut}>
-      <LinkButton
-        icon={Icon}
-        variant="ghost"
-        size="icon-sm"
-        to={issuePath(workspace.id, number, address)}
-      >
-        <span className="sr-only">{label}</span>
-      </LinkButton>
-    </Hint>
   );
 }

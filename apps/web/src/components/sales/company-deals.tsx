@@ -1,0 +1,160 @@
+import { dealsInOrder, formatValue, noDealFilter, NO_OWNER } from "@company/shared";
+import type { Company, DealSummary } from "@company/shared";
+import { Handshake, Plus } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router";
+import { EmptyState, Loaded } from "@/components/feedback";
+import { AssigneeIcon } from "@/components/issues/icons";
+import { DealTable } from "@/components/sales/deal-table";
+import { Few, SHOWN } from "@/components/sales/few";
+import { StageIcon } from "@/components/sales/icons";
+import { NewDealDialog } from "@/components/sales/new-deal-dialog";
+import { Button } from "@/components/ui/button";
+import { useDealEdits } from "@/hooks/use-deal-edit";
+import { useDeals } from "@/hooks/use-deal-list";
+import { useShell } from "@/hooks/use-shell";
+import { customerPath } from "@/lib/customers";
+import { dealPath, sumInWords } from "@/lib/deals";
+import { lookerAt } from "@/lib/issues";
+
+/** The deals of a company, and the address of each with a list of only these around it. */
+function useCompanyDeals({ id }: Company) {
+  const { me, workspace } = useShell();
+  const query = useDeals();
+  const { data, dataUpdatedAt } = query;
+  return {
+    query,
+    stages: data?.stages ?? [],
+    deals: dealsInOrder(
+      data?.deals ?? [],
+      [{ ...noDealFilter, company: [id] }],
+      "closes",
+      lookerAt(me, workspace, dataUpdatedAt),
+    ),
+    pathOf: (deal: Pick<DealSummary, "id">) =>
+      dealPath(workspace.id, deal.id, { company: [id], layout: "table" }),
+  };
+}
+
+function AddDeal({ company, onClose }: { company: Company; onClose: () => void }) {
+  const { me } = useShell();
+  const { pathOf } = useCompanyDeals(company);
+  return (
+    <NewDealDialog
+      start={{ stageId: null, companyId: company.id, ownerId: me.user.id }}
+      pathOf={pathOf}
+      onClose={onClose}
+    />
+  );
+}
+
+/** For the overview of a company. */
+export function FewDeals({ company }: { company: Company }) {
+  const { workspace } = useShell();
+  const { query, stages, deals, pathOf } = useCompanyDeals(company);
+  const [isAdding, setIsAdding] = useState(false);
+  return (
+    <>
+      <Loaded query={query}>
+        {() => (
+          <Few
+            title="Deals"
+            count={deals.length}
+            add="New deal"
+            onAdd={() => {
+              setIsAdding(true);
+            }}
+            all={`${customerPath(workspace.id, { kind: "company", id: company.id })}/deals`}
+            nothing="No deal with this company yet."
+          >
+            {deals.slice(0, SHOWN).map((deal) => (
+              <li key={deal.id} className="@container">
+                <Link
+                  to={pathOf(deal)}
+                  title={deal.name}
+                  className="flex min-h-10 items-center gap-3 py-1.5 pr-3 pl-4 outline-none hover:bg-muted/40 focus-visible:bg-muted"
+                >
+                  <StageIcon stages={stages} id={deal.stage.id} />
+                  <span className="min-w-0 flex-1 @xl:flex @xl:items-center @xl:gap-3">
+                    <span className="block truncate font-medium">{deal.name}</span>
+                    <span className="flex shrink-0 grow flex-wrap gap-x-3 text-xs text-muted-foreground @xl:text-sm">
+                      <span className="max-w-40 truncate">{deal.stage.name}</span>
+                      <span className="tabular-nums @xl:ml-auto">
+                        {formatValue(deal, workspace.currency)}
+                      </span>
+                    </span>
+                  </span>
+                  <span title={deal.owner?.name ?? NO_OWNER}>
+                    <AssigneeIcon name={deal.owner?.name} />
+                  </span>
+                  <span className="sr-only">{deal.owner?.name ?? NO_OWNER}</span>
+                </Link>
+              </li>
+            ))}
+          </Few>
+        )}
+      </Loaded>
+      {isAdding ? (
+        <AddDeal
+          company={company}
+          onClose={() => {
+            setIsAdding(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The tab with everything about them. */
+export function CompanyDeals({ company }: { company: Company }) {
+  const { currency } = useShell().workspace;
+  const { query, stages, deals, pathOf } = useCompanyDeals(company);
+  const edits = useDealEdits();
+  return (
+    <Loaded query={query}>
+      {() =>
+        deals.length > 0 ? (
+          <>
+            <p className="px-2 pt-3 pb-1 text-sm text-muted-foreground tabular-nums">
+              {sumInWords(deals, currency)}
+            </p>
+            <DealTable deals={deals} stages={stages} pathOf={pathOf} isOfCompany {...edits} />
+          </>
+        ) : (
+          <EmptyState
+            icon={Handshake}
+            title="No deals yet"
+            body={`What you may sell to ${company.name} shows up here.`}
+          />
+        )
+      }
+    </Loaded>
+  );
+}
+
+/** The button of that tab. */
+export function NewCompanyDeal({ company }: { company: Company }) {
+  const [isAdding, setIsAdding] = useState(false);
+  return (
+    <>
+      <Button
+        size="sm"
+        onClick={() => {
+          setIsAdding(true);
+        }}
+      >
+        <Plus aria-hidden data-icon="inline-start" />
+        New deal
+      </Button>
+      {isAdding ? (
+        <AddDeal
+          company={company}
+          onClose={() => {
+            setIsAdding(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

@@ -3,6 +3,7 @@ import { endpoints } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
+  addDeal,
   addPage,
   addProject,
   callApi,
@@ -108,6 +109,15 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     link: "https://example.com/" + LONG,
     company: { kind: "known", id: company.id },
   });
+  const deal = await addDeal(page, workspace, {
+    name: LONG,
+    description: LONG,
+    companyId: company.id,
+    once: 99_999_999_999,
+    monthly: 99_999_999_999,
+    contactIds: [contact.id],
+    sentById: contact.id,
+  });
   const { id: goneId } = await addContact(page, workspace, { name: LONG });
   await callApi(
     page,
@@ -140,6 +150,11 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [workspace + "/projects?view=trash"]: "Trash",
     [workspace + "/sales/companies"]: "Companies",
     [`${workspace}/sales/companies/${company.id}`]: LONG,
+    [`${workspace}/sales/companies/${company.id}/deals`]: LONG,
+    [`${workspace}/sales/companies/${company.id}/contacts`]: LONG,
+    [workspace + "/sales/deals"]: "Deals",
+    [workspace + "/sales/deals?layout=table"]: "Deals",
+    [`${workspace}/sales/deals/${deal.id}`]: LONG,
     [workspace + "/sales/contacts"]: "Contacts",
     [`${workspace}/sales/contacts/${contact.id}`]: LONG,
     [workspace + "/sales/trash"]: "Trash",
@@ -149,6 +164,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [workspace + "/settings/members"]: "Teammates",
     [workspace + "/settings/roles"]: "Roles",
     [workspace + "/settings/spending"]: "Spending",
+    [workspace + "/settings/sales"]: "Sales",
     [workspace + "/settings/usage"]: "Your usage",
     [workspace + "/settings/devices"]: "Your devices",
     [`/connect/${requestId}`]: "Connect a computer",

@@ -2,9 +2,9 @@ import { z } from "zod";
 import {
   activityLine as line,
   customerName,
-  customerRef,
   emailAddress,
   oneLine,
+  salesRef,
   uuid as id,
   workPerson,
 } from "./contracts.ts";
@@ -114,6 +114,7 @@ export const companySummary = customerName.extend({
   labels: z.array(label),
   mainContact: customerName.nullable(),
   contactCount: z.int(),
+  dealCount: z.int(),
 });
 export type CompanySummary = z.infer<typeof companySummary>;
 export const contactSummary = customerName.extend({
@@ -177,8 +178,8 @@ export const contact = contactSummary.extend({
 });
 export type Contact = z.infer<typeof contact>;
 
-export const trashedCustomer = customerRef.extend({
-  /** The company that took this contact along, and brings it back. */
+export const trashedCustomer = salesRef.extend({
+  /** The company that took this contact or deal along, and brings it back. */
   withCompany: customerName.nullable(),
   daysLeft: z.int(),
 });

@@ -1,14 +1,13 @@
-import type { ArrangedGroup, IssueSummary } from "@company/shared";
 import { useState } from "react";
 import type { DragEvent } from "react";
 
-interface Drag {
+interface Drag<Item> {
   /** As it was when someone took hold of it. */
-  issue: IssueSummary;
+  item: Item;
   from: string;
   over: { group: string; mark: Mark | null } | null;
 }
-/** The line above or below an issue where the dragged one would land. */
+/** The line above or below another one where the dragged one would land. */
 interface Mark {
   id: string;
   side: "above" | "below";
@@ -30,38 +29,40 @@ function markAt({ currentTarget, clientY }: DragEvent): Mark | null {
   return id ? { id, side: next ? "above" : "below" } : null;
 }
 
-/** Dragging one issue into a group, and with the order by hand to a place in it. */
-export function useDrag({
-  hasPlaces,
+/** Dragging an item, such as an issue, into a group, and with an order by hand to a place in it. */
+export function useDrag<Item extends { id: string }, Group extends { key: string }>({
+  placesIn,
   canDrop,
   onDrop,
 }: {
-  hasPlaces: boolean;
-  canDrop: (issue: IssueSummary, from: string, to: ArrangedGroup) => boolean;
-  onDrop: (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => void;
+  /** The items of a group in their order by hand. Null without such an order. */
+  placesIn: ((group: Group) => Array<Item>) | null;
+  canDrop: (item: Item, from: string, to: Group) => boolean;
+  /** Without an order by hand `index` says nothing. */
+  onDrop: (item: Item, from: string, to: Group, index: number) => void;
 }) {
-  const [drag, setDrag] = useState<Drag | null>(null);
+  const [drag, setDrag] = useState<Drag<Item> | null>(null);
   return {
-    dragged: drag?.issue.id,
+    dragged: drag?.item.id,
     over: drag?.over,
-    item: (issue: IssueSummary, from: string, link: string) => ({
+    item: (item: Item, from: string, link: string) => ({
       draggable: true,
       onDragStart: ({ dataTransfer }: DragEvent) => {
         // Dropped into a text, it is a link.
         dataTransfer.setData("text/plain", link);
-        setDrag({ issue, from, over: null });
+        setDrag({ item, from, over: null });
       },
       onDragEnd: () => {
         setDrag(null);
       },
     }),
-    group: (to: ArrangedGroup) => ({
+    group: (to: Group) => ({
       onDragOver: (event: DragEvent) => {
-        if (!drag || !canDrop(drag.issue, drag.from, to)) {
+        if (!drag || !canDrop(drag.item, drag.from, to)) {
           return;
         }
         event.preventDefault();
-        const mark = hasPlaces ? markAt(event) : null;
+        const mark = placesIn ? markAt(event) : null;
         const { over } = drag;
         if (
           over?.group !== to.key ||
@@ -78,19 +79,22 @@ export function useDrag({
         }
       },
       onDrop: (event: DragEvent) => {
-        if (!drag || !canDrop(drag.issue, drag.from, to)) {
+        if (!drag || !canDrop(drag.item, drag.from, to)) {
           return;
         }
         event.preventDefault();
         setDrag(null);
         const mark = markAt(event);
-        const at = mark ? to.issues.findIndex(({ id }) => id === mark.id) : -1;
-        const own = to.issues.findIndex(({ id }) => id === drag.issue.id);
+        const places = placesIn?.(to) ?? [];
+        const at = mark ? places.findIndex(({ id }) => id === mark.id) : -1;
+        const own = places.findIndex(({ id }) => id === drag.item.id);
         // Counted without the dragged one, which leaves its place.
-        const index = mark ? at + (mark.side === "below" ? 1 : 0) : to.issues.length;
-        onDrop(drag.issue, drag.from, to, own !== -1 && own < index ? index - 1 : index);
+        const index = mark ? at + (mark.side === "below" ? 1 : 0) : places.length;
+        onDrop(drag.item, drag.from, to, own !== -1 && own < index ? index - 1 : index);
       },
     }),
   };
 }
-export type Dragging = ReturnType<typeof useDrag>;
+export type Dragging<Item extends { id: string }, Group extends { key: string }> = ReturnType<
+  typeof useDrag<Item, Group>
+>;

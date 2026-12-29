@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Change, CustomerRef, Lookup, ProjectRef, TrashItem } from "@company/shared";
+import type { Change, Lookup, ProjectRef, SalesRef, TrashItem } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArchiveRestore,
@@ -416,7 +416,7 @@ function ProjectLink(project: ProjectRef) {
   return <OpenLink to={projectPath(workspace.id, project)}>Open {name}</OpenLink>;
 }
 
-function CustomerLink(customer: CustomerRef) {
+function CustomerLink(customer: SalesRef) {
   const { workspace } = useShell();
   const { name } = customer;
   return <OpenLink to={customerPath(workspace.id, customer)}>Open {name}</OpenLink>;
@@ -431,6 +431,7 @@ function ItemLink({ item }: { item: TrashItem }) {
       return <ProjectLink {...item} />;
     case "company":
     case "contact":
+    case "deal":
       return <CustomerLink {...item} />;
   }
 }
@@ -514,6 +515,13 @@ function ChangeLine({
     return (
       <Opens icon={Handshake} label={change.text}>
         {change.customer ? <CustomerLink {...change.customer} /> : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "salesSettings") {
+    return (
+      <Opens icon={Handshake} label={change.text}>
         <StepResult position={position} place={0} />
       </Opens>
     );

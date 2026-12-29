@@ -11,6 +11,13 @@ import {
   createContactInput,
   trashedCustomer,
 } from "./customer-contracts.ts";
+import {
+  changeDealInput,
+  changeSalesSettingsInput,
+  createDealInput,
+  deal,
+  dealList,
+} from "./deal-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
 import {
   allowDeviceInput,
@@ -201,6 +208,7 @@ const projectPath = `${workspacePath}/projects/:projectId` as const;
 const objectivePath = `${workspacePath}/objectives/:objectiveId` as const;
 const companyPath = `${workspacePath}/companies/:companyId` as const;
 const contactPath = `${workspacePath}/contacts/:contactId` as const;
+const dealPath = `${workspacePath}/deals/:dealId` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
 const viewPath = `${workspacePath}/views/:viewId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
@@ -656,9 +664,9 @@ export const endpoints = {
    * website, and `invalid` when the owner, the main contact, the label or the page is not there.
    */
   changeCompany: { method: "PATCH", path: companyPath, input: changeCompanyInput, output: company },
-  /** Moves the company to Trash, with its contacts that are not there yet. */
+  /** Moves the company to Trash, with its contacts and deals that are not there yet. */
   trashCompany: { method: "DELETE", path: companyPath, input: nothing, output: nothing },
-  /** Brings back the contacts that it took along, and no others. */
+  /** Brings back the contacts and deals that it took along, and no others. */
   restoreCompany: {
     method: "POST",
     path: `${companyPath}/restore`,
@@ -697,7 +705,41 @@ export const endpoints = {
   },
   /** For good, also from the history of others, and whether it is in Trash or not. */
   deleteContact: { method: "DELETE", path: `${contactPath}/now`, input: nothing, output: nothing },
-  /** Companies and contacts, the last one first. */
+
+  deals: { method: "GET", path: `${workspacePath}/deals`, input: nothing, output: dealList },
+  /**
+   * A repeated request gives the deal as it is now. Answers `already_created` when the ID is of one in
+   * Trash, and `invalid` when a company, stage, owner, contact or label that it names is not there.
+   */
+  createDeal: {
+    method: "POST",
+    path: `${workspacePath}/deals`,
+    input: createDealInput,
+    output: deal,
+  },
+  deal: { method: "GET", path: dealPath, input: nothing, output: deal },
+  /**
+   * Answers `changed_elsewhere` when what it changes is no longer `from`. Choosing what already
+   * applies changes nothing. Answers `invalid` as `createDeal` does. Whoever becomes the main contact
+   * also takes part.
+   */
+  changeDeal: { method: "PATCH", path: dealPath, input: changeDealInput, output: deal },
+  /** Moves the deal to Trash. */
+  trashDeal: { method: "DELETE", path: dealPath, input: nothing, output: nothing },
+  /** Answers `company_in_trash` when its company has to come back first. */
+  restoreDeal: { method: "POST", path: `${dealPath}/restore`, input: nothing, output: deal },
+  /**
+   * For the owner and admins. Answers `stage_exists` when another stage has the name, `stage_in_use`
+   * when a stage to delete has deals and none is named for them, and `invalid` when it is the only one.
+   */
+  changeSalesSettings: {
+    method: "PATCH",
+    path: `${workspacePath}/sales-settings`,
+    input: changeSalesSettingsInput,
+    output: nothing,
+  },
+
+  /** Companies, contacts and deals, the last one first. */
   trashedCustomers: {
     method: "GET",
     path: `${workspacePath}/customers/trash`,

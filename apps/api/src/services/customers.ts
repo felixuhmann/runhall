@@ -10,7 +10,11 @@ import type {
   CreateContactInput,
   CustomerKind,
   CustomerName,
+  Label,
+  LinkTarget,
+  SalesKind,
   TrashedCustomer,
+  WorkLink,
 } from "@company/shared";
 import { companyEvent, contactEvent } from "../domain/customer.ts";
 import type {
@@ -35,7 +39,7 @@ interface Target {
 }
 
 const toCompanySummary = ({ trashedAt: _, ...summary }: CompanyRow): CompanySummary => summary;
-const toContactSummary = ({
+export const toContactSummary = ({
   trashedAt: _,
   companyId: __,
   isMain: ___,
@@ -77,9 +81,9 @@ export async function describeContact(records: WorkspaceRecords, id: string): Pr
 }
 
 /** Whoever writes about customers has the workspace alone, as for projects. */
-const alone = (actor: Actor, workspaceId: string) =>
+export const alone = (actor: Actor, workspaceId: string) =>
   ({ userId: actor.id, workspaceId, lock: true }) as const;
-const together = (actor: Actor, workspaceId: string) =>
+export const together = (actor: Actor, workspaceId: string) =>
   ({ userId: actor.id, workspaceId, isSnapshot: true }) as const;
 
 export function listCompanies(
@@ -117,6 +121,7 @@ export const readContact = (
 export async function trashedCustomers({
   companies,
   contacts,
+  deals,
 }: WorkspaceRecords): Promise<Array<TrashedCustomer>> {
   const rows = [
     ...(await companies.trashed()).map((row) => ({
@@ -125,6 +130,7 @@ export async function trashedCustomers({
       withCompany: null,
     })),
     ...(await contacts.trashed()).map((row) => ({ ...row, kind: "contact" as const })),
+    ...(await deals.trashed()).map((row) => ({ ...row, kind: "deal" as const })),
   ];
   return rows
     .toSorted((one, other) => other.trashedAt.getTime() - one.trashedAt.getTime())
@@ -150,7 +156,7 @@ export async function chosenCustomer(
 }
 
 /** Needs the workspace alone, so that nobody chosen here can go in between. */
-async function checkOwner(records: WorkspaceRecords, userId: string | null) {
+export async function checkOwner(records: WorkspaceRecords, userId: string | null) {
   if (userId !== null && !(await records.member(userId))) {
     throw new Problem("invalid");
   }
@@ -336,13 +342,12 @@ export interface CompanyPlan {
   part: CompanyChange<"label" | "link" | "unlink"> | null;
 }
 
-/** Whether the company has this link already. Only what whoever acts can open can be linked. */
-async function isLinked(
-  { companies, pages }: WorkspaceRecords,
-  id: string,
-  { to }: CompanyChange<"link">,
+/** Whether this link is among those of now. Only what whoever acts can open can be linked. */
+export async function isLinked(
+  { pages }: WorkspaceRecords,
+  links: Array<WorkLink>,
+  to: LinkTarget,
 ): Promise<boolean> {
-  const links = await companies.links(id);
   if (to.kind === "page") {
     const page = await pages.find(to.pageId);
     if (!page || page.trashedAt) {
@@ -357,25 +362,24 @@ async function isLinked(
   return known !== undefined;
 }
 
-/** The label to put on or to take off, or null when it is so already. */
-async function labelPlan(
+/** What to say of a label that goes on or comes off, or null when it is so already. */
+export async function labelEvent(
   { labels }: WorkspaceRecords,
-  row: CompanyRow,
-  input: CompanyChange<"label">,
-): Promise<CompanyPlan | null> {
-  if (row.labels.some(({ id }) => id === input.labelId) === input.isOn) {
+  now: Array<Label>,
+  { labelId, isOn }: { labelId: string; isOn: boolean },
+) {
+  if (now.some(({ id }) => id === labelId) === isOn) {
     return null;
   }
-  const label = (await labels.all()).find(({ id }) => id === input.labelId);
+  const label = (await labels.all()).find(({ id }) => id === labelId);
   if (!label) {
     throw new Problem("invalid");
   }
-  const event = { kind: "label", detail: { label, added: input.isOn } } as const;
-  return { row, values: {}, events: [event], part: input };
+  return { kind: "label", detail: { label, added: isOn } } as const;
 }
 
 /** Whether to save `to`. Refuses when it is neither that nor what the caller saw. */
-function differs<Value>(now: Value, from: Value, to: Value): boolean {
+export function differs<Value>(now: Value, from: Value, to: Value): boolean {
   if (now === to) {
     return false;
   }
@@ -395,13 +399,15 @@ export async function planCompanyChange(
   input: ChangeCompanyInput,
 ): Promise<CompanyPlan | null> {
   if (input.property === "label") {
-    return labelPlan(records, row, input);
+    const event = await labelEvent(records, row.labels, input);
+    return event && { row, values: {}, events: [event], part: input };
   }
   if (input.property === "link" || input.property === "unlink") {
+    const links = await records.companies.links(row.id);
     const isSo =
       input.property === "link"
-        ? await isLinked(records, row.id, input)
-        : !(await records.companies.links(row.id)).some(({ id }) => id === input.id);
+        ? await isLinked(records, links, input.to)
+        : !links.some(({ id }) => id === input.id);
     return isSo ? null : { row, values: {}, events: [], part: input };
   }
   const { property: kind, from, to } = input;
@@ -596,38 +602,43 @@ export const changeContact = (
   });
 
 /**
- * Doing either twice changes nothing the second time. A company takes along its contacts that are
- * not in Trash yet, and brings back exactly those. Its projects and issues stay and show it as their
- * customer only while it is not in Trash. Needs the workspace alone.
+ * Doing either twice changes nothing the second time. A company takes along its contacts and deals
+ * that are not in Trash yet, and brings back exactly those. A deal comes back only to a company that
+ * is not in Trash. The projects and issues of a company stay and show it as their customer only while
+ * it is not in Trash. Needs the workspace alone.
  */
 export async function setCustomerTrashed(
-  { companies, contacts, issues }: WorkspaceRecords,
+  { companies, contacts, deals, issues }: WorkspaceRecords,
   by: Signer,
-  { kind, id }: { kind: CustomerKind; id: string },
+  { kind, id }: { kind: SalesKind; id: string },
   isTrashed: boolean,
 ) {
-  const row = await (kind === "company" ? companies : contacts).find(id);
+  const own = { company: companies, contact: contacts, deal: deals }[kind];
+  const row = await own.find(id);
   if (!row) {
     throw new Problem("not_found");
   }
   if ((row.trashedAt !== null) === isTrashed) {
     return;
   }
-  const trashedAt = isTrashed ? new Date() : null;
-  const event = { kind: isTrashed ? "trashed" : "restored", detail: {} } as const;
-  if (kind === "contact") {
-    await contacts.setTrashedAt(id, trashedAt);
-    await contacts.record(by, id, event);
-    return;
+  const deal = kind === "deal" && !isTrashed ? await deals.find(id) : undefined;
+  if (deal && (await companies.find(deal.company.id))?.trashedAt) {
+    throw new Problem("company_in_trash");
   }
-  const along = await companies.setTrashedAt(id, trashedAt);
-  await companies.record(by, id, event);
-  await issues.touch(await issues.ofCompany(id));
-  for (const contactId of along) {
-    await contacts.record(by, contactId, event);
+  const event = { kind: isTrashed ? "trashed" : "restored", detail: {} } as const;
+  const along = await own.setTrashedAt(id, isTrashed ? new Date() : null);
+  await own.record(by, id, event);
+  if (along) {
+    await issues.touch(await issues.ofCompany(id));
+    for (const contactId of along.contacts) {
+      await contacts.record(by, contactId, event);
+    }
+    for (const dealId of along.deals) {
+      await deals.record(by, dealId, event);
+    }
   }
 }
-type CustomerTarget = Target & { kind: CustomerKind };
+type CustomerTarget = Target & { kind: SalesKind };
 export const trashCustomer = (
   { database }: Runtime,
   actor: Actor,

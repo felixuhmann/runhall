@@ -31,7 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useEdits } from "@/hooks/use-edits";
-import { useFocusedIssue } from "@/hooks/use-focused-issue";
+import { useFocused } from "@/hooks/use-focused";
 import { useIssueList } from "@/hooks/use-issue-list";
 import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
@@ -58,6 +58,7 @@ export function IssuesScreen() {
 }
 
 const nothing: Array<ArrangedGroup> = [];
+const issuesIn = ({ issues }: ArrangedGroup) => issues;
 
 /** So many columns of a board fill a wide screen. Those after them draw their cards as they come near. */
 const NEAR = 8;
@@ -105,7 +106,7 @@ export function IssueView({
   const isBoard = address.layout === "board";
   const far = new Set(isBoard ? groups.slice(NEAR).map(({ key }) => key) : []);
   const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100, far);
-  const { main, focused, move } = useFocusedIssue(groups, (group, index, above) => {
+  const { main, focused, move } = useFocused(groups, issuesIn, (group, index, above) => {
     if (isBoard) {
       shown.reveal(group.key, index);
     } else {
@@ -141,7 +142,7 @@ export function IssueView({
     }
   };
   const drag = useDrag({
-    hasPlaces: address.order === "manual",
+    placesIn: address.order === "manual" ? issuesIn : null,
     canDrop: (issue, from, to) =>
       !running.has(issue.id) &&
       (from === to.key

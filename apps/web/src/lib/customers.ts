@@ -5,6 +5,7 @@ import {
   emailAddress,
   nameOfDomain,
   relationshipName,
+  salesKind,
 } from "@company/shared";
 import type {
   ChangeCompanyInput,
@@ -17,29 +18,33 @@ import type {
   ContactSummary,
   CreateCompanyInput,
   CustomerKind,
-  CustomerRef,
+  DealSummary,
+  SalesKind,
+  SalesRef,
 } from "@company/shared";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { codeOf } from "./api.ts";
 import { listOf } from "./issues.ts";
-import { explain } from "./messages.ts";
+import { explain, formatNames } from "./messages.ts";
 import { addressFrom } from "./pages.ts";
 
-export const manyCustomers: Record<CustomerKind, string> = {
+export const manyCustomers: Record<SalesKind, string> = {
   company: "companies",
   contact: "contacts",
+  deal: "deals",
 };
 
 export const salesPath = (workspaceId: string) => `/w/${workspaceId}/sales`;
 export const salesTrashPath = (workspaceId: string) => `${salesPath(workspaceId)}/trash`;
-export const customersPath = (workspaceId: string, kind: CustomerKind, view: View = "all") =>
+export const customersPath = (workspaceId: string, kind: SalesKind, view: View = "all") =>
   `${salesPath(workspaceId)}/${manyCustomers[kind]}${view === "all" ? "" : `?view=${view}`}`;
-export const customerPath = (workspaceId: string, { kind, id }: Pick<CustomerRef, "kind" | "id">) =>
+export const customerPath = (workspaceId: string, { kind, id }: Pick<SalesRef, "kind" | "id">) =>
   `${customersPath(workspaceId, kind)}/${id}`;
 
-const views = ["all", "mine"] as const;
+export const views = ["all", "mine"] as const;
 export type View = (typeof views)[number];
-export const customerViewName: Record<CustomerKind, Record<View, string>> = {
+export const customerViewName: Record<SalesKind, Record<View, string>> = {
+  deal: { all: "Deals", mine: "My deals" },
   company: { all: "Companies", mine: "My companies" },
   contact: { all: "Contacts", mine: "My contacts" },
 };
@@ -65,14 +70,17 @@ export const useContactAddress = () => useQueryStates(contactAddress);
 export const useCustomerView = () => useQueryStates({ view: list.view })[0].view;
 
 /** Those of a view. `mine` are the ones that this person owns. */
-export const customersIn = <Row extends CompanySummary | ContactSummary>(
+export const customersIn = <Row extends Pick<CompanySummary, "owner">>(
   view: View,
   rows: Array<Row>,
   userId: string,
 ) => (view === "mine" ? rows.filter((row) => row.owner?.userId === userId) : rows);
 
 /** Such as “set the phone number to …”. */
-const describeText = (what: string, { from, to }: { from: string | null; to: string | null }) =>
+export const describeText = (
+  what: string,
+  { from, to }: { from: string | null; to: string | null },
+) =>
   to === null
     ? `removed the ${what} ${from ?? ""}`
     : from === null
@@ -80,9 +88,9 @@ const describeText = (what: string, { from, to }: { from: string | null; to: str
       : `changed the ${what} from ${from} to ${to}`;
 
 type Common = Extract<CompanyActivity, ContactActivity>;
-function describeCommon(line: Common, kind: CustomerKind): string {
+export function describeCommon(line: Common, kind: SalesKind): string {
   const who = line.by.name;
-  const them = kind === "company" ? "it" : "them";
+  const them = kind === "contact" ? "them" : "it";
   switch (line.kind) {
     case "created":
       return `${who} added this ${kind}`;
@@ -103,7 +111,7 @@ function describeCommon(line: Common, kind: CustomerKind): string {
   }
 }
 
-const nameOf = (other: { name: string | null } | null, kind: CustomerKind) =>
+export const nameOf = (other: { name: string | null } | null, kind: CustomerKind) =>
   other?.name ?? `a deleted ${kind}`;
 
 export function describeCompanyActivity(line: CompanyActivity): string {
@@ -152,13 +160,14 @@ export function describeContactActivity(line: ContactActivity): string {
   }
 }
 
-const NOT_SAVED = "Your change was not saved.";
-const gone = (kind: CustomerKind) => `Someone moved this ${kind} to Trash or deleted it.`;
+export const NOT_SAVED = "Your change was not saved.";
+export const gone = (kind: SalesKind) => `Someone moved this ${kind} to Trash or deleted it.`;
 /** Says what somebody else did, from the newest line about it. */
-const changedBy = (line: string | undefined) => `${line ?? "This changed elsewhere"}. ${NOT_SAVED}`;
-const isAbout = (kind: string, property: string) =>
+export const changedBy = (line: string | undefined) =>
+  `${line ?? "This changed elsewhere"}. ${NOT_SAVED}`;
+export const isAbout = (kind: string, property: string) =>
   kind === property || (kind === "owner_left" && property === "owner");
-const ownerLeft = `This person is no longer in the workspace. ${NOT_SAVED}`;
+export const ownerLeft = `This person is no longer in the workspace. ${NOT_SAVED}`;
 
 export function describeCompanyRefusal(
   error: unknown,
@@ -250,25 +259,38 @@ export function companyOfEmail(
   return known ? { known } : { name: nameOfDomain(domain) };
 }
 
-const counted = (count: number, kind: CustomerKind) =>
-  count === 0 ? [] : [count === 1 ? `1 ${kind}` : `${count} ${manyCustomers[kind]}`];
-/** Such as “2 companies and 1 contact”, without those there are none of. */
-export const countCustomers = (companies: number, contacts: number) =>
-  [...counted(companies, "company"), ...counted(contacts, "contact")].join(" and ");
+/** What there is of each kind. */
+export type SalesCount = Record<SalesKind, number>;
+/** Such as “2 companies, 1 contact, and 3 deals”, without those there are none of. */
+export const countCustomers = (counts: Partial<SalesCount>) =>
+  formatNames(
+    salesKind.options.flatMap((kind) => {
+      const count = counts[kind] ?? 0;
+      return count === 0 ? [] : [count === 1 ? `1 ${kind}` : `${count} ${manyCustomers[kind]}`];
+    }),
+  );
 
 /** What someone who leaves should know about their customers, after what `describeLeaving` says. */
 export function describeOwned(
   who: string,
-  companies: Array<CompanySummary>,
-  contacts: Array<ContactSummary>,
+  {
+    companies,
+    contacts,
+    deals,
+  }: {
+    companies: Array<CompanySummary>;
+    contacts: Array<ContactSummary>;
+    deals: Array<DealSummary>;
+  },
   userId: string,
 ) {
-  const [companyCount, contactCount] = [
-    customersIn("mine", companies, userId).length,
-    customersIn("mine", contacts, userId).length,
-  ];
-  const total = companyCount + contactCount;
+  const counts: SalesCount = {
+    company: customersIn("mine", companies, userId).length,
+    contact: customersIn("mine", contacts, userId).length,
+    deal: customersIn("mine", deals, userId).length,
+  };
+  const total = counts.company + counts.contact + counts.deal;
   return total === 0
     ? ""
-    : ` ${who} the owner of ${countCustomers(companyCount, contactCount)}. ${total === 1 ? "It" : "They"} will have no owner.`;
+    : ` ${who} the owner of ${countCustomers(counts)}. ${total === 1 ? "It" : "They"} will have no owner.`;
 }

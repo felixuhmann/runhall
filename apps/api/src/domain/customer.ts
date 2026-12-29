@@ -12,7 +12,8 @@ import { change } from "./issue.ts";
 
 const text = change(z.string().nullable());
 const actor = change(uuid.nullable());
-const plain = [
+/** What can happen to a company, a contact and a deal alike. */
+export const plain = [
   z.object({ kind: z.literal("name"), detail: change(z.string()) }),
   z.object({ kind: z.literal("owner"), detail: actor }),
   z.object({ kind: z.literal("owner_left"), detail: z.object({ userId: uuid }) }),
@@ -20,6 +21,9 @@ const plain = [
 ] as const;
 const plainEvent = z.discriminatedUnion("kind", plain);
 type PlainEvent = z.infer<typeof plainEvent>;
+/** What happened, without who did it and when. */
+export type Unsigned<Line> = Line extends unknown ? Omit<Line, "by" | "at" | "thread"> : never;
+type PlainChange = Extract<Unsigned<CompanyActivity>, { kind: PlainEvent["kind"] }>;
 
 /**
  * What is kept of a change. A contact is only an ID here, so that its name goes with it. Links leave
@@ -41,11 +45,12 @@ export const contactEvent = z.discriminatedUnion("kind", [
 ]);
 export type ContactEvent = z.infer<typeof contactEvent>;
 
-export function ownersIn({ kind, detail }: CompanyEvent | ContactEvent): Array<string> {
-  if (kind === "owner") {
-    return [detail.from, detail.to].filter((id) => id !== null);
+export function ownersIn(event: { kind: string; detail: unknown }): Array<string> {
+  const { data } = plainEvent.safeParse(event);
+  if (data?.kind === "owner") {
+    return [data.detail.from, data.detail.to].filter((id) => id !== null);
   }
-  return kind === "owner_left" ? [detail.userId] : [];
+  return data?.kind === "owner_left" ? [data.detail.userId] : [];
 }
 /** The contacts that an event of a company names, and the companies that one of a contact names. */
 export const customersIn = ({ kind, detail }: CompanyEvent | ContactEvent): Array<string> =>
@@ -53,29 +58,29 @@ export const customersIn = ({ kind, detail }: CompanyEvent | ContactEvent): Arra
     ? [detail.from, detail.to].filter((id) => id !== null)
     : [];
 
-type Signed = Pick<CompanyActivity, "by" | "at" | "thread">;
-interface Names {
+export type Signed = Pick<CompanyActivity, "by" | "at" | "thread">;
+export interface Names {
   person: (userId: string) => string;
   /** Null once it was deleted. */
   customer: (id: string) => string | null;
 }
 
-const namesIn = ({ person, customer }: Names) => ({
+export const namesIn = ({ person, customer }: Names) => ({
   person: (userId: string | null) => (userId === null ? null : { userId, name: person(userId) }),
   customer: (id: string | null) => (id === null ? null : { id, name: customer(id) }),
 });
 
-function toPlain({ kind, detail }: PlainEvent, signed: Signed, names: Names) {
+export function toPlain({ kind, detail }: PlainEvent, names: Names): PlainChange {
   const { person } = namesIn(names);
   switch (kind) {
     case "owner":
-      return { kind, ...signed, from: person(detail.from), to: person(detail.to) };
+      return { kind, from: person(detail.from), to: person(detail.to) };
     case "owner_left":
-      return { kind, ...signed, who: { userId: detail.userId, name: names.person(detail.userId) } };
+      return { kind, who: { userId: detail.userId, name: names.person(detail.userId) } };
     case "name":
-      return { kind, ...signed, ...detail };
+      return { kind, ...detail };
     default:
-      return { kind, ...signed };
+      return { kind };
   }
 }
 
@@ -101,7 +106,7 @@ export function toCompanyActivity(
     case "about":
       return { kind: event.kind, ...signed, ...event.detail };
     default:
-      return toPlain(event, signed, names);
+      return { ...signed, ...toPlain(event, names) };
   }
 }
 
@@ -127,7 +132,7 @@ export function toContactActivity(
     case "email":
       return { kind: event.kind, ...signed, ...event.detail };
     default:
-      return toPlain(event, signed, names);
+      return { ...signed, ...toPlain(event, names) };
   }
 }
 

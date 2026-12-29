@@ -1,7 +1,7 @@
 import { customerKind } from "@company/shared";
-import type { CustomerKind, Me, Workspace } from "@company/shared";
+import type { DealSummary, Me, SalesKind, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, CircleUserRound, Trash2, Users } from "lucide-react";
+import { Building2, CircleUserRound, Handshake, Trash2, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "react-router";
 import { PanelItem } from "@/components/shell/panel-item";
@@ -14,26 +14,29 @@ import {
   useCustomerView,
 } from "@/lib/customers";
 import type { View } from "@/lib/customers";
-import { companiesQuery, contactsQuery } from "@/lib/queries";
+import { companiesQuery, contactsQuery, dealsQuery } from "@/lib/queries";
 
-const icons: Record<CustomerKind, Record<View, LucideIcon>> = {
+const icons: Record<SalesKind, Record<View, LucideIcon>> = {
+  deal: { all: Handshake, mine: CircleUserRound },
   company: { all: Building2, mine: CircleUserRound },
   contact: { all: Users, mine: CircleUserRound },
 };
 
 export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
-  const { data: companies } = useQuery(companiesQuery(workspace.id));
-  const { data: contacts } = useQuery(contactsQuery(workspace.id));
+  const { data: company } = useQuery(companiesQuery(workspace.id));
+  const { data: contact } = useQuery(contactsQuery(workspace.id));
+  const { data: { deals: deal } = {} } = useQuery(dealsQuery(workspace.id));
   const shown = useCustomerView();
   const { pathname } = useLocation();
-  const count = (kind: CustomerKind, view: View) =>
-    kind === "company"
-      ? companies && customersIn(view, companies, me.user.id).length
-      : contacts && customersIn(view, contacts, me.user.id).length;
+  const rows = { company, contact, deal };
+  const count = (kind: SalesKind, view: View) => {
+    const all: Array<Pick<DealSummary, "owner">> | undefined = rows[kind];
+    return all && customersIn(view, all, me.user.id).length;
+  };
   return (
     <>
       <SidebarContent>
-        {customerKind.options.map((kind) => (
+        {(["deal", ...customerKind.options] as const).map((kind) => (
           <SidebarGroup key={kind} className="py-1">
             <SidebarMenu>
               {(["all", "mine"] as const).map((view) => (

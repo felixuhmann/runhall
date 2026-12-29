@@ -3,7 +3,6 @@ import {
   NO_OWNER,
   customerKind,
   customerName,
-  customerRef,
   issueName,
   issuePriority,
   issueStatus,
@@ -11,12 +10,15 @@ import {
   projectStatusName,
   relationship,
   relationshipName,
+  salesRef,
   searchInput,
   statusName,
   trashItem,
 } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
+import { aDeal, dealLine } from "./deal-tools.ts";
+import { said } from "./names.ts";
 import { aProject } from "./project-tools.ts";
 
 const aCompany = customerName.extend({
@@ -30,6 +32,7 @@ const aCompany = customerName.extend({
   mainContact: customerName.nullable(),
   /** How many work there. */
   contactCount: z.int(),
+  dealCount: z.int(),
 });
 const aContact = customerName.extend({
   kind: z.literal("contact"),
@@ -72,6 +75,7 @@ export const readCustomerTool = {
       projects: z.array(aProject.omit({ customer: true })),
       /** Of its projects too. `total` counts also those that are not here. */
       openIssues: z.object({ total: z.int(), issues: z.array(anIssue) }),
+      deals: z.array(aDeal),
       links: z.array(
         z.union([
           /** `id` is of the link. */
@@ -83,16 +87,15 @@ export const readCustomerTool = {
     aContact.extend({ isMain: z.boolean() }),
   ]),
 };
-/** What a tool that saves a company or a contact gives back. */
-export const changedCustomer = z.object({ text: z.string(), customer: customerRef });
+/** What a tool that saves a company, a contact or a deal gives back. */
+export const changedCustomer = z.object({ text: z.string(), customer: salesRef });
 export type ChangedCustomer = z.infer<typeof changedCustomer>;
 export const madeLabel = z.object({ text: z.string(), label: z.object({ id: z.string() }) });
+export const savedSettings = z.object({ text: z.string() });
 export const movedItem = z.object({ text: z.string(), item: trashItem });
 export type MovedItem = z.infer<typeof movedItem>;
 
 type Filter = Omit<z.infer<typeof findCustomersTool.input>, "kind" | "words">;
-const said = (names: Array<string>, own: Record<string, string>) =>
-  names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
 const inWords = ({ owner = [], relationship: values = [], label = [], doNotContact }: Filter) => [
   ...values.map((value) => relationshipName[value]),
   ...said(owner, { me: "Me", none: NO_OWNER }),
@@ -127,16 +130,34 @@ export function customerLookup(toolName: string, input: unknown, output?: unknow
     : null;
 }
 
-const didToCustomer = { create_customer: "created", change_customer: "changed" } as const;
+const didToCustomer = {
+  create_customer: "created",
+  change_customer: "changed",
+  create_deal: "created",
+  change_deal: "changed",
+} as const;
 const didWithTrash = { move_to_trash: "trashed", restore: "restored" } as const;
 
 export function customerChange(tool: string, output: unknown): Change | null {
-  if (tool === "create_customer" || tool === "change_customer") {
+  if (
+    tool === "create_customer" ||
+    tool === "change_customer" ||
+    tool === "create_deal" ||
+    tool === "change_deal"
+  ) {
     const saved = changedCustomer.safeParse(output).data;
     return {
       kind: "customer",
       did: didToCustomer[tool],
       ...(saved ?? { text: String(output), customer: null }),
+    };
+  }
+  if (tool === "change_sales_settings") {
+    const saved = savedSettings.safeParse(output).data;
+    return {
+      kind: "salesSettings",
+      text: saved?.text ?? String(output),
+      isDone: saved !== undefined,
     };
   }
   if (tool === "create_label") {
@@ -195,6 +216,7 @@ export function customersInWords(
           ...(customer.openIssues.total > customer.openIssues.issues.length
             ? [`- ${customer.openIssues.total} open issues in all`]
             : []),
+          ...customer.deals.map((deal) => dealLine(deal, escaped)),
           ...customer.links.map((link) =>
             "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
           ),

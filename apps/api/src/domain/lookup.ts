@@ -15,6 +15,7 @@ import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
 import { changedIssue, findIssuesTool, issueLookup, readIssueTool } from "./issue-tools.ts";
 import { customerChange, customerLookup, customersInWords } from "./customer-tools.ts";
+import { dealLookup, dealsInWords } from "./deal-tools.ts";
 import { projectChange, projectLookup, projectsInWords } from "./project-tools.ts";
 import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
@@ -42,6 +43,7 @@ export const readPageTool = {
     related: z.array(pageName),
     projects: z.array(projectRef),
     companies: z.array(customerName),
+    deals: z.array(customerName),
     readers: readerNames,
     text: z.string(),
     more: z.string().optional(),
@@ -234,7 +236,9 @@ export function resultOf(output: unknown, tool?: string): string {
     return [issue.text, ...comments].join("\n\n");
   }
   const work =
-    projectsInWords(output, { escaped, oneLine }) ?? customersInWords(output, { escaped, oneLine });
+    projectsInWords(output, { escaped, oneLine }) ??
+    customersInWords(output, { escaped, oneLine }) ??
+    dealsInWords(output, escaped);
   if (work !== null) {
     return work;
   }
@@ -316,6 +320,7 @@ export function lookupOf(
     : (issueLookup(toolName, input, output) ??
         projectLookup(toolName, input, output) ??
         customerLookup(toolName, input, output) ??
+        dealLookup(toolName, input, output) ??
         skillLookup(toolName, input, output));
 }
 

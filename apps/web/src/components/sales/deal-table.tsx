@@ -1,0 +1,166 @@
+import { formatValue } from "@company/shared";
+import type { ChangeDealInput, DealStage, DealSummary } from "@company/shared";
+import { cn } from "cn";
+import { Link } from "react-router";
+import { LabelChips } from "@/components/issues/labels";
+import { DayPicker } from "@/components/issues/pickers";
+import { DealMenu } from "@/components/sales/deal-menu";
+import { AmountPicker, OwnerPicker, StagePicker } from "@/components/sales/pickers";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import type { DealEdits } from "@/hooks/use-deal-edit";
+import { useShell } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/issues";
+
+interface Props extends DealEdits {
+  stages: Array<DealStage>;
+  pathOf: (deal: DealSummary) => string;
+  /** On the page of a company nobody has to read who the customer is. */
+  isOfCompany?: boolean;
+}
+
+/** Each property changes right in its row. What finds no column stands below the name. */
+export const DealTable = ({ deals, ...rest }: Props & { deals: Array<DealSummary> }) => (
+  <div data-group="table" className="@container">
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-full">Name</TableHead>
+          <TableHead>
+            <span className="pl-3">Stage</span>
+          </TableHead>
+          <TableHead className="hidden @2xl:table-cell">
+            <span className="pl-3">Once</span>
+          </TableHead>
+          <TableHead className="hidden @2xl:table-cell">
+            <span className="pl-3">Monthly</span>
+          </TableHead>
+          <TableHead className="hidden @4xl:table-cell">
+            <span className="pl-3">Closes</span>
+          </TableHead>
+          <TableHead className="hidden @4xl:table-cell">
+            <span className="pl-3">Owner</span>
+          </TableHead>
+          <TableHead>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {deals.map((deal) => (
+          <DealRow key={deal.id} deal={deal} {...rest} />
+        ))}
+      </TableBody>
+    </Table>
+  </div>
+);
+
+function DealRow({
+  deal,
+  stages,
+  running,
+  edit,
+  pathOf,
+  isOfCompany = false,
+}: Props & { deal: DealSummary }) {
+  const { currency } = useShell().workspace;
+  const { id, name, company, stage, once, monthly, closesOn, owner, labels } = deal;
+  const isBusy = running.has(id);
+  const path = pathOf(deal);
+  const change = (input: ChangeDealInput) => void edit(deal, input);
+  const below = [
+    formatValue(deal, currency),
+    ...(closesOn ? [`closes ${formatDay(closesOn)}`] : []),
+    ...(owner ? [owner.name] : []),
+  ];
+  return (
+    <TableRow data-row={id} aria-busy={isBusy}>
+      <TableCell className="w-full max-w-0">
+        <Link
+          to={path}
+          title={name}
+          className={cn(
+            "flex min-w-0 items-center gap-2 rounded-md py-1 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
+            isBusy && "opacity-50",
+          )}
+        >
+          <span className="truncate font-medium">{name}</span>
+        </Link>
+        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          {isOfCompany ? null : (
+            <span title={company.name} className="truncate">
+              {company.name}
+            </span>
+          )}
+          {labels.length > 0 ? (
+            <span className="hidden min-w-0 gap-1 @2xl:flex">
+              <LabelChips names={labels.map((label) => label.name)} most={2} />
+            </span>
+          ) : null}
+        </span>
+        <p className="text-xs wrap-anywhere whitespace-normal text-muted-foreground @2xl:hidden">
+          {below.join(" · ")}
+        </p>
+      </TableCell>
+      <TableCell className="max-w-40">
+        <StagePicker
+          isPlain
+          stages={stages}
+          value={stage.id}
+          onChange={(to, from) => {
+            change({ property: "stage", from, to });
+          }}
+        />
+      </TableCell>
+      <TableCell className="hidden @2xl:table-cell">
+        <AmountPicker
+          isPlain
+          label="Once"
+          value={once}
+          onChange={(to, from) => {
+            change({ property: "once", from, to });
+          }}
+        />
+      </TableCell>
+      <TableCell className="hidden @2xl:table-cell">
+        <AmountPicker
+          isPlain
+          label="Monthly"
+          value={monthly}
+          onChange={(to, from) => {
+            change({ property: "monthly", from, to });
+          }}
+        />
+      </TableCell>
+      <TableCell className="hidden @4xl:table-cell">
+        <DayPicker
+          isPlain
+          label="Closing"
+          value={closesOn}
+          onChange={(to, from) => {
+            change({ property: "closesOn", from, to });
+          }}
+        />
+      </TableCell>
+      <TableCell className="hidden max-w-44 @4xl:table-cell">
+        <OwnerPicker
+          isPlain
+          value={owner?.userId ?? null}
+          former={owner}
+          onChange={(to, from) => {
+            change({ property: "owner", from, to });
+          }}
+        />
+      </TableCell>
+      <TableCell>
+        <DealMenu deal={deal} stages={stages} path={path} edit={edit} />
+      </TableCell>
+    </TableRow>
+  );
+}

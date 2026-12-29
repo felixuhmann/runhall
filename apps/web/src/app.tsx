@@ -22,7 +22,10 @@ import { IssuesScreen } from "@/routes/issues";
 import { ObjectiveScreen, ProjectScreen } from "@/routes/project";
 import { ObjectivesScreen, ProjectsScreen } from "@/routes/projects";
 import { CompanyScreen, ContactScreen } from "@/routes/customer";
+import { DealScreen } from "@/routes/deal";
+import { DealsScreen } from "@/routes/deals";
 import { CompaniesScreen, ContactsScreen, SalesTrash } from "@/routes/sales";
+import { SalesSettings } from "@/routes/sales-settings";
 import { Join } from "@/routes/join";
 import { McpServers } from "@/routes/mcp-servers";
 import { Models } from "@/routes/models";
@@ -122,14 +125,21 @@ function Screens({ me }: { me: Me | null }) {
             />
           </Route>
           <Route path="sales">
-            <Route index element={<Navigate to="companies" replace />} />
+            <Route index element={<Navigate to="deals" replace />} />
+            <Route path="deals" element={<DealsScreen />} />
+            <Route path="deals/:dealId" element={<DealScreen />} />
             <Route path="companies" element={<CompaniesScreen />} />
             <Route path="companies/:companyId" element={<CompanyScreen tab="overview" />} />
+            <Route path="companies/:companyId/deals" element={<CompanyScreen tab="deals" />} />
             <Route
               path="companies/:companyId/projects"
               element={<CompanyScreen tab="projects" />}
             />
             <Route path="companies/:companyId/issues" element={<CompanyScreen tab="issues" />} />
+            <Route
+              path="companies/:companyId/contacts"
+              element={<CompanyScreen tab="contacts" />}
+            />
             <Route path="contacts" element={<ContactsScreen />} />
             <Route path="contacts/:contactId" element={<ContactScreen />} />
             <Route path="trash" element={<SalesTrash />} />
@@ -140,6 +150,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="roles" element={<Roles />} />
             <Route path="models" element={<Models />} />
             <Route path="spending" element={<Spending />} />
+            <Route path="sales" element={<SalesSettings />} />
             <Route path="usage" element={<YourUsage />} />
             <Route path="devices" element={<Devices />} />
             <Route path="installation" element={<InstallationSettings />} />

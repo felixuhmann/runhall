@@ -21,6 +21,7 @@ const northstar: CompanySummary = {
   labels: [{ id: support, name: "Support" }],
   mainContact: { id: "ren", name: "Ren Ito" },
   contactCount: 1,
+  dealCount: 0,
 };
 const ren: ContactSummary = {
   id: "ren",

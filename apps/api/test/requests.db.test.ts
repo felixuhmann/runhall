@@ -581,6 +581,10 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["read_customer", "on"],
     ["create_customer", "on"],
     ["change_customer", "on"],
+    ["find_deals", "on"],
+    ["read_deal", "on"],
+    ["create_deal", "on"],
+    ["change_deal", "on"],
     ["create_label", "on"],
     ["delegate", "on"],
     ["write_page", "on"],
@@ -603,6 +607,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["screen_act", "on"],
     ["move_to_trash", "ask"],
     ["restore", "ask"],
+    ["change_sales_settings", "ask"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

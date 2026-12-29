@@ -1,0 +1,183 @@
+import {
+  NO_LABEL,
+  NO_OWNER,
+  NO_VALUE,
+  PAGE_BODY_LENGTH,
+  closesName,
+  currency,
+  customerName,
+  dealFilter,
+  dealOrder,
+  dealSource,
+  dealSourceName,
+  formatValue,
+  searchInput,
+} from "@company/shared";
+import type { Currency, Lookup } from "@company/shared";
+import { z } from "zod";
+import { isNone, said } from "./names.ts";
+
+/** Amounts are in the currency itself, such as 1800.5, because that is how a model reads them. */
+const amount = z.number().nullable();
+export const aDeal = customerName.extend({
+  kind: z.literal("deal"),
+  customer: customerName,
+  stage: z.string(),
+  owner: z.string().nullable(),
+  once: amount,
+  monthly: amount,
+  currency,
+  closesOn: z.string().nullable(),
+  source: dealSource.nullable(),
+  sentBy: customerName.nullable(),
+  mainContact: customerName.nullable(),
+  labels: z.array(z.string()),
+});
+type FoundDeal = z.infer<typeof aDeal>;
+
+export const findDealsTool = {
+  /** The filter that people have, with names in place of most IDs. */
+  input: z.object({
+    words: searchInput.shape.query.optional(),
+    owner: z.array(z.string()).optional(),
+    stage: z.array(z.string()).optional(),
+    customer: z.array(z.string()).optional(),
+    source: dealFilter.shape.source.optional(),
+    label: z.array(z.string()).optional(),
+    closes: dealFilter.shape.closes.optional(),
+    order: dealOrder.optional(),
+  }),
+  output: z.object({
+    /** How many fit, also those that are not here. */
+    total: z.int(),
+    /** Of all that fit. */
+    sum: z.object({ once: z.number(), monthly: z.number(), currency }),
+    /** All there are, from left to right. */
+    stages: z.array(z.string()),
+    deals: z.array(aDeal),
+  }),
+};
+export const readDealTool = {
+  input: z.object({
+    id: z.string(),
+    from: z.int().min(0).max(PAGE_BODY_LENGTH).optional(),
+  }),
+  output: aDeal.extend({
+    text: z.string(),
+    more: z.string().optional(),
+    contacts: z.array(
+      customerName.extend({
+        role: z.string().nullable(),
+        company: customerName.nullable(),
+        emails: z.array(z.string()),
+        doNotContact: z.boolean(),
+      }),
+    ),
+    links: z.array(
+      z.union([
+        /** `id` is of the link. */
+        z.object({ id: z.string(), title: z.string(), pageId: z.string() }),
+        z.object({ id: z.string(), title: z.string(), url: z.string() }),
+      ]),
+    ),
+    /** The newest first. */
+    activity: z.array(z.object({ at: z.string(), by: z.string(), what: z.string() })),
+  }),
+};
+
+const filterInWords = (
+  {
+    owner = [],
+    stage = [],
+    customer = [],
+    source = [],
+    label = [],
+    closes = [],
+  }: z.infer<typeof findDealsTool.input>,
+  found: Array<FoundDeal>,
+) => [
+  ...said(owner, { me: "Me", none: NO_OWNER }),
+  ...stage.map((name) => name.trim()),
+  ...customer.map(
+    (id) => found.find((deal) => deal.customer.id === id)?.customer.name ?? "A customer",
+  ),
+  ...source.map((value) => (value === "none" ? "No source" : dealSourceName[value])),
+  ...said(label, { none: NO_LABEL }),
+  ...closes.map((value) => (isNone(value) ? closesName[value] : `Closes: ${closesName[value]}`)),
+];
+
+export function dealLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
+  if (toolName === "find_deals") {
+    const { data: call } = findDealsTool.input.safeParse(input);
+    const { data: result } = findDealsTool.output.safeParse(output);
+    return call
+      ? {
+          kind: "customers",
+          of: "deal",
+          query: call.words ?? null,
+          filter: filterInWords(call, result?.deals ?? []),
+          found: result?.total ?? null,
+        }
+      : null;
+  }
+  return toolName === "read_deal" && readDealTool.input.safeParse(input).success
+    ? {
+        kind: "customer",
+        of: "deal",
+        customer: customerName.safeParse(output).data ?? null,
+        isDone: output !== undefined,
+      }
+    : null;
+}
+
+export const toHundredths = (value: number) => Math.round(value * 100);
+const inHundredths = (value: number | null) => (value === null ? null : toHundredths(value));
+const valueOf = (value: { once: number | null; monthly: number | null }, of: Currency) =>
+  formatValue({ once: inHundredths(value.once), monthly: inHundredths(value.monthly) }, of);
+
+export const dealLine = (deal: FoundDeal, escaped: (text: string) => string) =>
+  [
+    `- **${escaped(deal.name.replaceAll(/\s+/gu, " "))}**`,
+    ...[deal.customer.name, deal.stage, valueOf(deal, deal.currency), deal.owner].flatMap((part) =>
+      part ? [escaped(part)] : [],
+    ),
+  ].join(" · ");
+
+export function dealsInWords(output: unknown, escaped: (text: string) => string): string | null {
+  const { data: found } = findDealsTool.output.safeParse(output);
+  if (found) {
+    const { deals, total, sum } = found;
+    if (total === 0) {
+      return "It found none.";
+    }
+    const value = valueOf(sum, sum.currency);
+    const more = total > deals.length ? [`The first ${deals.length} of ${total}.`] : [];
+    return [
+      deals.map((deal) => dealLine(deal, escaped)).join("\n"),
+      [...more, ...(value === NO_VALUE ? [] : [`Together ${value}.`])].join(" "),
+    ]
+      .filter((part) => part !== "")
+      .join("\n\n");
+  }
+  const { data: deal } = readDealTool.output.safeParse(output);
+  if (!deal) {
+    return null;
+  }
+  return [
+    dealLine(deal, escaped).slice(2),
+    deal.text,
+    [
+      ...deal.contacts.map(({ name, role }) =>
+        [`- **${escaped(name)}**`, ...(role ? [escaped(role)] : [])].join(" · "),
+      ),
+      ...deal.links.map((link) =>
+        "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
+      ),
+    ].join("\n"),
+    deal.activity
+      .map(({ at, by, what }) => `${at.slice(0, 10)} ${escaped(by)}: ${escaped(what)}`)
+      .join("\n"),
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
+}

@@ -9,18 +9,21 @@ import { FormField } from "@/components/form-field";
 import { LeaveGuard } from "@/components/leave-guard";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import type { Answer, EditState } from "@/hooks/use-edit";
 
 /**
- * Asks for one line. It stays open with what someone wrote until that is saved. After somebody else
- * was faster it shows what stands there now, and only that can be replaced by the next try.
+ * Asks for a text, which is one line unless `isLong`. It stays open with what someone wrote until
+ * that is saved. After somebody else was faster it shows what stands there now, and only that can be
+ * replaced by the next try.
  */
 export function TextDialog<Value>({
   title,
   description,
   label,
   start,
+  isLong = false,
   icon = Check,
   action = "Save",
   read,
@@ -33,6 +36,7 @@ export function TextDialog<Value>({
   description: string;
   label: string;
   start: string;
+  isLong?: boolean;
   icon?: LucideIcon;
   action?: string;
   read: (text: string) => z.ZodSafeParseResult<Value>;
@@ -69,7 +73,7 @@ export function TextDialog<Value>({
     }
   };
   return (
-    <FormDialog onClose={close}>
+    <FormDialog onClose={close} className={isLong ? "sm:max-w-2xl" : ""}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
@@ -86,22 +90,38 @@ export function TextDialog<Value>({
       >
         <LeaveGuard draft={draft} />
         <FormField label={label} error={problem}>
-          {(control) => (
-            <Input
-              {...control}
-              value={text}
-              readOnly={isPending}
-              autoComplete="off"
-              onChange={({ target }) => {
-                setText(target.value);
-              }}
-            />
-          )}
+          {(control) =>
+            isLong ? (
+              <Textarea
+                {...control}
+                value={text}
+                readOnly={isPending}
+                className="max-h-96 min-h-48"
+                onChange={({ target }) => {
+                  setText(target.value);
+                }}
+              />
+            ) : (
+              <Input
+                {...control}
+                value={text}
+                readOnly={isPending}
+                autoComplete="off"
+                onChange={({ target }) => {
+                  setText(target.value);
+                }}
+              />
+            )
+          }
         </FormField>
         {refusal ? (
           <ErrorText>
             {refusal}
-            {isReplaced ? ` ${seen ? `It is now “${seen}”.` : "It is empty now."}` : null}
+            {isReplaced
+              ? isLong
+                ? " Save again to replace the new text, or cancel to read it."
+                : ` ${seen ? `It is now “${seen}”.` : "It is empty now."}`
+              : null}
           </ErrorText>
         ) : null}
         <DialogFooter>

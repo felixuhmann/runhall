@@ -2,18 +2,31 @@ import {
   NO_COMPANY,
   NO_CUSTOMER,
   NO_OWNER,
+  createDealInput,
+  dealSource,
+  dealSourceName,
   endpoints,
+  formatMoney,
   relationship,
   relationshipName,
 } from "@company/shared";
-import type { CustomerName, Relationship } from "@company/shared";
+import type {
+  ContactSummary,
+  CustomerName,
+  DealSource,
+  DealStage,
+  Relationship,
+} from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Plus } from "lucide-react";
+import { Building2, Check, CircleUserRound, Coins, Plus, X } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { FormField } from "@/components/form-field";
 import { Picker, assigneeOptions, pickerTrigger } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
-import { RelationshipIcon } from "@/components/sales/icons";
+import { OpenCompany } from "@/components/sales/open-company";
+import { RelationshipIcon, SourceIcon, StageIcon } from "@/components/sales/icons";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -23,12 +36,14 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { newCompany } from "@/lib/customers";
+import { readAmount, writeAmount } from "@/lib/deals";
 import { explain } from "@/lib/messages";
-import { companiesQuery, peopleQuery, useChange } from "@/lib/queries";
+import { companiesQuery, contactsQuery, peopleQuery, useChange } from "@/lib/queries";
 
 export const relationshipOptions = relationship.options.map((value) => ({
   value,
@@ -57,6 +72,7 @@ export function OwnerPicker({
 export function CompanyPicker({
   label = "Company",
   none = NO_COMPANY,
+  isRequired = false,
   current,
   onChoose,
   onCreate,
@@ -66,6 +82,7 @@ export function CompanyPicker({
   /** What the company is here, and what stands there without one. */
   label?: string;
   none?: string;
+  isRequired?: boolean;
   current: CustomerName | null;
   /** `from` is what the person saw when they opened it, also when it changed since. */
   onChoose: (companyId: string | null, from: string | null) => void;
@@ -78,6 +95,7 @@ export function CompanyPicker({
   const [text, setText] = useState("");
   const name = text.trim();
   const wanted = name.toLowerCase();
+  const shown = current?.name ?? (isRequired ? `Choose a ${label.toLowerCase()}` : none);
   const fitting = companies?.filter((it) => it.name.toLowerCase().includes(wanted)) ?? [];
   // Before the companies are here nobody can tell, and the same name would be there twice.
   const isNew = name !== "" && companies?.every((it) => it.name.toLowerCase() !== wanted) === true;
@@ -99,9 +117,9 @@ export function CompanyPicker({
         }
       }}
     >
-      <PopoverTrigger render={<Button {...pickerTrigger(label, current?.name ?? none, isPlain)} />}>
+      <PopoverTrigger render={<Button {...pickerTrigger(label, shown, isPlain)} />}>
         <Building2 aria-hidden />
-        <span className="truncate">{current?.name ?? none}</span>
+        <span className="truncate">{shown}</span>
       </PopoverTrigger>
       <PopoverContent align="start" aria-label={label}>
         <Command shouldFilter={false} label="Companies">
@@ -115,7 +133,7 @@ export function CompanyPicker({
               {companies ? "No companies yet. Type a name to create one." : "Loading companies…"}
             </CommandEmpty>
             <CommandGroup>
-              {name === "" ? (
+              {name === "" && !isRequired ? (
                 <CommandItem
                   value="none"
                   data-checked={seen === null}
@@ -160,6 +178,307 @@ export function CompanyPicker({
   );
 }
 
+/** Makes a company from its name alone, for a picker that offers it. */
+export function useQuickCompany() {
+  const { workspace } = useShell();
+  return useChange(workspace.id, (name: string) =>
+    call(endpoints.createCompany, { workspaceId: workspace.id }, newCompany({ name })),
+  );
+}
+
+/** The company of something, with the way there. A new one is chosen once it is made. */
+export function CompanyProperty({
+  label,
+  company,
+  isRequired = false,
+  children,
+}: {
+  label: string;
+  company: CustomerName | null;
+  isRequired?: boolean;
+  /** The row, which gets what picks the company. */
+  children: (picker: (props: Omit<PickerProps<string | null>, "value">) => ReactNode) => ReactNode;
+}) {
+  const create = useQuickCompany();
+  return (
+    <>
+      {children(({ onChange, onOpen, isPlain = false }) => (
+        <>
+          <CompanyPicker
+            label={label}
+            isRequired={isRequired}
+            isPlain={isPlain}
+            current={company}
+            onOpen={() => {
+              create.reset();
+              onOpen?.();
+            }}
+            onChoose={onChange}
+            onCreate={(name, from) => {
+              create.mutate(name, {
+                onSuccess: ({ id }) => {
+                  onChange(id, from);
+                },
+              });
+            }}
+          />
+          {company ? <OpenCompany company={company} /> : null}
+        </>
+      ))}
+      {create.error ? (
+        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+          {explain(create.error)}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+export const stageOptions = (stages: Array<DealStage>) =>
+  stages.map(({ id, name }) => ({
+    value: id,
+    label: name,
+    icon: <StageIcon stages={stages} id={id} />,
+  }));
+export const StagePicker = ({
+  stages,
+  ...props
+}: PickerProps<string> & { stages: Array<DealStage> }) => (
+  <Picker label="Stage" options={stageOptions(stages)} {...props} />
+);
+
+export const NO_SOURCE = "No source";
+export const sourceOptions = dealSource.options.map((value) => ({
+  value,
+  label: dealSourceName[value],
+  icon: <SourceIcon source={value} />,
+}));
+export const SourcePicker = (props: PickerProps<DealSource | null>) => (
+  <Picker
+    label="Source"
+    options={[
+      { value: null, label: NO_SOURCE, icon: <SourceIcon source={null} /> },
+      ...sourceOptions,
+    ]}
+    {...props}
+  />
+);
+
+const NO_AMOUNT = "Enter an amount such as 1800 or 1800.50.";
+const amount = createDealInput.shape.once;
+/** Asks for an amount in the currency of the workspace. `label` is what it is for, such as Once. */
+export function AmountPicker({
+  label,
+  value,
+  onChange,
+  isPlain = false,
+  onOpen,
+}: PickerProps<number | null> & { label: string }) {
+  const { currency } = useShell().workspace;
+  const [isOpen, setIsOpen] = useState(false);
+  const [seen, setSeen] = useState(value);
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState<string>();
+  const name = value === null ? "None" : formatMoney(value, currency);
+  const choose = (next: number | null) => {
+    setIsOpen(false);
+    if (next !== seen) {
+      onChange(next, seen);
+    }
+  };
+  return (
+    <Popover
+      open={isOpen}
+      onOpenChange={(next) => {
+        setIsOpen(next);
+        if (next) {
+          setSeen(value);
+          setText(writeAmount(value));
+          setProblem(undefined);
+          onOpen?.();
+        }
+      }}
+    >
+      <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
+        {isPlain ? null : <Coins aria-hidden />}
+        <span className={value === null ? "text-muted-foreground" : "truncate tabular-nums"}>
+          {isPlain ? name : `${label}: ${name}`}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent align="start">
+        <form
+          noValidate
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            // The form around it, whose dialog this stands in, is not sent.
+            event.stopPropagation();
+            const read = readAmount(text);
+            const { data, error } = amount.safeParse(read);
+            if (error) {
+              setProblem(read === undefined ? NO_AMOUNT : error.issues[0]?.message);
+            } else {
+              choose(data);
+            }
+          }}
+        >
+          <FormField label={`${label} in ${currency}`} error={problem}>
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="decimal"
+                autoComplete="off"
+                value={text}
+                onChange={({ target }) => {
+                  setText(target.value);
+                }}
+              />
+            )}
+          </FormField>
+          <div className="flex justify-end gap-2">
+            {seen === null ? null : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  choose(null);
+                }}
+              >
+                <X aria-hidden data-icon="inline-start" />
+                Clear
+              </Button>
+            )}
+            <Button type="submit" size="sm">
+              <Check aria-hidden data-icon="inline-start" />
+              Set amount
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Contacts by name, those of one company first. */
+export function ContactOptions({
+  companyId,
+  without = [],
+  chosen = null,
+  onChoose,
+  none,
+  children,
+}: {
+  companyId: string | null;
+  without?: Array<string>;
+  chosen?: string | null;
+  onChoose: (contactId: string | null) => void;
+  none?: string;
+  children?: ReactNode;
+}) {
+  const { workspace } = useShell();
+  const { data: contacts = [] } = useQuery(contactsQuery(workspace.id));
+  const [text, setText] = useState("");
+  const wanted = text.trim().toLowerCase();
+  const fitting = contacts.filter(
+    ({ id, name, company }) =>
+      !without.includes(id) && `${name} ${company?.name ?? ""}`.toLowerCase().includes(wanted),
+  );
+  const isInside = ({ company }: ContactSummary) => companyId !== null && company?.id === companyId;
+  const item = ({ id, name, company }: ContactSummary) => (
+    <CommandItem
+      key={id}
+      value={id}
+      data-checked={id === chosen}
+      onSelect={() => {
+        onChoose(id);
+      }}
+    >
+      <CircleUserRound aria-hidden />
+      <span className="truncate">{name}</span>
+      {company && company.id !== companyId ? (
+        <span className="truncate text-muted-foreground">{company.name}</span>
+      ) : null}
+    </CommandItem>
+  );
+  return (
+    <Command shouldFilter={false} label="Contacts">
+      <CommandInput value={text} onValueChange={setText} placeholder="Find a contact…" />
+      <CommandList>
+        {fitting.length === 0 ? (
+          <CommandEmpty>{wanted ? "No contact matches." : "No more contacts."}</CommandEmpty>
+        ) : null}
+        <CommandGroup>
+          {none !== undefined && wanted === "" ? (
+            <CommandItem
+              value="none"
+              data-checked={chosen === null}
+              onSelect={() => {
+                onChoose(null);
+              }}
+            >
+              <CircleUserRound aria-hidden />
+              {none}
+            </CommandItem>
+          ) : null}
+          {fitting.filter(isInside).map(item)}
+          {fitting.filter((contact) => !isInside(contact)).map(item)}
+        </CommandGroup>
+        {children}
+      </CommandList>
+    </Command>
+  );
+}
+
+export function ContactPicker({
+  label,
+  none,
+  current,
+  companyId,
+  onChange,
+  isPlain = false,
+  onOpen,
+}: Omit<PickerProps<string | null>, "value"> & {
+  label: string;
+  none: string;
+  current: CustomerName | null;
+  companyId: string | null;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [seen, setSeen] = useState<string | null>(null);
+  const name = current?.name ?? none;
+  return (
+    <Popover
+      open={isOpen}
+      onOpenChange={(next) => {
+        setIsOpen(next);
+        if (next) {
+          setSeen(current?.id ?? null);
+          onOpen?.();
+        }
+      }}
+    >
+      <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
+        <CircleUserRound aria-hidden />
+        <span className="truncate">{name}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={label}>
+        <ContactOptions
+          companyId={companyId}
+          chosen={seen}
+          none={none}
+          onChoose={(id) => {
+            setIsOpen(false);
+            if (id !== seen) {
+              onChange(id, seen);
+            }
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** The company with this ID. It is gone when somebody moved it to Trash. */
 export function useCustomer(companyId: string | null) {
   const { workspace } = useShell();
@@ -179,11 +498,8 @@ export function CustomerPicker({
   /** Its name, for as long as the list of companies has not loaded. */
   known?: CustomerName | null;
 }) {
-  const { workspace } = useShell();
   const { company } = useCustomer(value);
-  const create = useChange(workspace.id, (name: string) =>
-    call(endpoints.createCompany, { workspaceId: workspace.id }, newCompany({ name })),
-  );
+  const create = useQuickCompany();
   return (
     <CompanyPicker
       label="Customer"

@@ -30,7 +30,7 @@ for (const width of [1280, 390]) {
   }) => {
     await mira.setViewportSize({ width, height: 820 });
     await mira.goto(`${workspace}/sales`);
-    await expect(mira.getByText("No companies yet")).toBeVisible();
+    await expect(mira.getByText("No deals yet")).toBeVisible();
     await mira.goto(`${workspace}/sales/contacts`);
     await button(mira, "New contact").first().click();
     await dialog(mira).getByLabel("Name").fill("Ren Ito");
@@ -187,7 +187,7 @@ test("a company takes its contacts to Trash and brings them back, and a contact 
   await expect(heading(ana, "Ren Ito")).toBeVisible();
   await mira.goto(`${workspace}/sales/companies/${id}`);
   await choose(mira, "More actions", "Move to Trash");
-  await expect(mira.getByRole("alertdialog")).toContainText("Its 2 contacts go along.");
+  await expect(mira.getByRole("alertdialog")).toContainText("2 contacts go along.");
   await confirm(mira, "Move to Trash");
   await expect(mira.getByText("No companies yet")).toBeVisible();
   await expect(heading(ana, "Ren Ito is in Trash")).toBeVisible();
@@ -228,7 +228,7 @@ test("another workspace never learns of a customer", async ({ team: { mira, ana,
   await ana.goto(`/w/${other}/sales/companies/${id}`);
   await expect(heading(ana, "This item is unavailable")).toBeVisible();
   await expect(ana.getByText("Northstar")).toHaveCount(0);
-  await ana.goto(`/w/${other}/sales`);
+  await ana.goto(`/w/${other}/sales/companies`);
   await expect(ana.getByText("No companies yet")).toBeVisible();
 });
 

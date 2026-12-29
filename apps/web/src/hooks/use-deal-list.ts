@@ -1,0 +1,55 @@
+import { dealsByStage, dealsInOrder } from "@company/shared";
+import type { DealStage, DealSummary } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useShell } from "@/hooks/use-shell";
+import { dealFiltersOf, useDealAddress } from "@/lib/deals";
+import { lookerAt } from "@/lib/issues";
+import { dealsQuery, workspaceQuery } from "@/lib/queries";
+
+/** A column of the board, or the whole table. */
+export interface DealGroup {
+  key: string;
+  /** Null in the table. */
+  stage: DealStage | null;
+  deals: Array<DealSummary>;
+}
+export const dealsIn = ({ deals }: DealGroup) => deals;
+
+/** All deals. Their currency stands with the workspace, so both are asked for again and again. */
+export function useDeals() {
+  const { workspace } = useShell();
+  useQuery({ ...workspaceQuery(workspace.id), refetchInterval: 5000 });
+  return useQuery(dealsQuery(workspace.id));
+}
+
+/** The deals that the address names, for their own screen and for a deal that was opened from it. */
+export function useDealList() {
+  const { me, workspace } = useShell();
+  const [address, setAddress] = useDealAddress();
+  const query = useDeals();
+  const { data, dataUpdatedAt } = query;
+  const { me: userId, today } = lookerAt(me, workspace, dataUpdatedAt);
+  const groups = useMemo((): Array<DealGroup> => {
+    if (!data) {
+      return [];
+    }
+    const filters = dealFiltersOf(address);
+    const deals = dealsInOrder(data.deals, filters, address.order, { me: userId, today });
+    return address.layout === "board"
+      ? dealsByStage(deals, data.stages, filters).map((column) => ({
+          key: column.stage.id,
+          ...column,
+        }))
+      : [{ key: "table", stage: null, deals }];
+  }, [data, address, userId, today]);
+  return {
+    query,
+    address,
+    change: (next: Partial<typeof address>) => void setAddress(next),
+    groups,
+    /** As they are seen, column by column. */
+    deals: useMemo(() => groups.flatMap(dealsIn), [groups]),
+  };
+}
+export type ShownDeals = ReturnType<typeof useDealList>;

@@ -1,4 +1,3 @@
-import type { ArrangedGroup, IssueSummary } from "@company/shared";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { FocusEvent } from "react";
 import { flushSync } from "react-dom";
@@ -11,13 +10,15 @@ interface Place {
 }
 
 /**
- * The issue that the keyboard is on. It is a link, so Tab and Enter work as everywhere. When the issue
- * moves to another group or leaves the list, the keyboard goes with it or to the one that took its place.
+ * The row of a list or a board that the keyboard is on, such as an issue. Its first link has the
+ * focus, so Tab and Enter work as everywhere. When it moves to another group or leaves the list, the
+ * keyboard goes with it or to the one that took its place.
  */
-export function useFocusedIssue(
-  groups: Array<ArrangedGroup>,
-  /** Draws an issue that is not there yet. `above` counts those of the groups before. */
-  reveal: (group: ArrangedGroup, index: number, above: number) => void,
+export function useFocused<Item extends { id: string }, Group extends { key: string }>(
+  groups: Array<Group>,
+  itemsOf: (group: Group) => Array<Item>,
+  /** Draws one that is not there yet. `above` counts those of the groups before. */
+  reveal: (group: Group, index: number, above: number) => void,
 ) {
   const element = useRef<HTMLDivElement>(null);
   const last = useRef<Place | null>(null);
@@ -26,20 +27,19 @@ export function useFocusedIssue(
     let above = 0;
     return groups.flatMap((group) => {
       const before = above;
-      above += group.issues.length;
-      return group.issues.map((issue, index) => ({ issue, group, index, above: before }));
+      const items = itemsOf(group);
+      above += items.length;
+      return items.map((item, index) => ({ item, group, index, above: before }));
     });
   };
   const linkOf = (id: string, group: string) =>
-    [...(element.current?.querySelectorAll<HTMLElement>(`[data-issue="${id}"]`) ?? [])].find(
+    [...(element.current?.querySelectorAll<HTMLElement>(`[data-row="${id}"] a`) ?? [])].find(
       (link) => link.closest<HTMLElement>("[data-group]")?.dataset.group === group,
     );
   const placeOf = (target: Element | null): Place | null => {
     const id = target?.closest<HTMLElement>("[data-row]")?.dataset.row;
     const group = target?.closest<HTMLElement>("[data-group]")?.dataset.group;
-    const index = everything().findIndex(
-      (each) => each.issue.id === id && each.group.key === group,
-    );
+    const index = everything().findIndex((each) => each.item.id === id && each.group.key === group);
     return id && group && index !== -1 ? { id, group, index } : null;
   };
   const go = (index: number, options?: FocusOptions) => {
@@ -48,7 +48,7 @@ export function useFocusedIssue(
       flushSync(() => {
         reveal(target.group, target.index, target.above);
       });
-      linkOf(target.issue.id, target.group.key)?.focus(options);
+      linkOf(target.item.id, target.group.key)?.focus(options);
     }
   };
 
@@ -57,9 +57,9 @@ export function useFocusedIssue(
     if (current && isInside.current && document.activeElement === document.body) {
       const all = everything();
       const same = all.findIndex(
-        ({ issue, group }) => issue.id === current.id && group.key === current.group,
+        ({ item, group }) => item.id === current.id && group.key === current.group,
       );
-      const moved = same === -1 ? all.findIndex(({ issue }) => issue.id === current.id) : same;
+      const moved = same === -1 ? all.findIndex(({ item }) => item.id === current.id) : same;
       queueMicrotask(() => {
         go(moved === -1 ? Math.min(current.index, all.length - 1) : moved);
       });
@@ -81,9 +81,9 @@ export function useFocusedIssue(
         isInside.current = false;
       },
     },
-    focused: (): IssueSummary | undefined => {
+    focused: (): Item | undefined => {
       const place = placeOf(document.activeElement);
-      return place ? everything()[place.index]?.issue : undefined;
+      return place ? everything()[place.index]?.item : undefined;
     },
     move: (step: 1 | -1) => {
       const place = placeOf(document.activeElement);

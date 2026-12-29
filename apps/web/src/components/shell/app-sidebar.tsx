@@ -296,6 +296,7 @@ function SettingsPanel({ me, workspace }: Props) {
         {can(workspace.role, "spending.read") ? (
           <NavItem to={`${base}/spending`} icon={<ChartColumn aria-hidden />} label="Spending" />
         ) : null}
+        <NavItem to={`${base}/sales`} icon={<Handshake aria-hidden />} label="Sales" />
       </NavGroup>
       {me.installation ? (
         <NavGroup label="Server">

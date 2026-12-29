@@ -9,6 +9,7 @@ import { companyRecords } from "./company-records.ts";
 import { connectionRecords } from "./connection-records.ts";
 import { computerRecords } from "./computer-records.ts";
 import { contactRecords } from "./contact-records.ts";
+import { dealRecords } from "./deal-records.ts";
 import { deviceRecords } from "./device-records.ts";
 import { fileRecords } from "./file-records.ts";
 import { issueRecords } from "./issue-records.ts";
@@ -24,6 +25,7 @@ import { readRoleRecords } from "./read-role-records.ts";
 import { recordingRecords } from "./recording-records.ts";
 import { requestRecords } from "./request-records.ts";
 import { searchRecords } from "./search-records.ts";
+import { stageRecords } from "./stage-records.ts";
 import { taskRecords } from "./task-records.ts";
 import { threadReader } from "./thread-reader.ts";
 import { toolRuleRecords } from "./tool-rule-records.ts";
@@ -99,6 +101,8 @@ export function workspaceRecords(
     objectives: projectRecords(tx, workspaceId, "objective"),
     companies: companyRecords(tx, workspaceId),
     contacts: contactRecords(tx, workspaceId),
+    deals: dealRecords(tx, workspaceId),
+    stages: stageRecords(tx, workspaceId),
     comments: commentRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     connections,
@@ -168,6 +172,7 @@ export function workspaceRecords(
           name: true,
           timeZone: true,
           issuePrefix: true,
+          currency: true,
           ownerId: true,
           owner: { select: { user: { select: { name: true } } } },
         },
@@ -192,8 +197,13 @@ export function workspaceRecords(
       return count === 1;
     },
 
-    edit: (values: { name?: string; timeZone?: string; issuePrefix?: string; ownerId?: string }) =>
-      tx.workspace.updateMany({ where: { id: workspaceId }, data: values }),
+    edit: (values: {
+      name?: string;
+      timeZone?: string;
+      issuePrefix?: string;
+      currency?: string;
+      ownerId?: string;
+    }) => tx.workspace.updateMany({ where: { id: workspaceId }, data: values }),
 
     /** Takes everything in the workspace with it. */
     remove: () => tx.workspace.deleteMany({ where: { id: workspaceId } }),

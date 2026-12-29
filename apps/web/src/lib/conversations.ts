@@ -1,15 +1,15 @@
-import { answerIn, customerKind, isPlanPause, isUnderWay } from "@company/shared";
+import { answerIn, isPlanPause, isUnderWay, salesKind } from "@company/shared";
 import type {
   Change,
   CommandOutcome,
   Conversation,
   ConversationEvent,
-  CustomerKind,
   Lookup,
   PauseReason,
   ProjectKind,
   ReaderNames,
   Run,
+  SalesKind,
   ThreadFile,
 } from "@company/shared";
 import { agentPath, agentsPath } from "./agents.ts";
@@ -343,8 +343,8 @@ export const attachedIn = (work: Array<Work>): Array<ThreadFile> =>
   );
 
 /** Such as “read 2 companies”, with each of them once. */
-const customersIn = (all: Array<{ kind: CustomerKind; id: string }>, verb: string) =>
-  customerKind.options.map((kind) => {
+const customersIn = (all: Array<{ kind: SalesKind; id: string }>, verb: string) =>
+  salesKind.options.map((kind) => {
     const { size } = new Set(all.flatMap((it) => (it.kind === kind ? [it.id] : [])));
     return size > 0 && `${verb} ${size === 1 ? `1 ${kind}` : `${size} ${manyCustomers[kind]}`}`;
   });
@@ -453,6 +453,8 @@ export function summaryOf(work: Array<Work>): string {
     ...didToCustomers("created"),
     ...didToCustomers("changed"),
     labels > 0 && `created ${labels === 1 ? "1 label" : `${labels} labels`}`,
+    changes.some((it) => it.kind === "salesSettings" && it.isDone) &&
+      "changed the settings of Sales",
     trashed > 0 && `moved ${trashed === 1 ? "1 item" : `${trashed} items`} to Trash`,
     restored > 0 && `restored ${restored === 1 ? "1 item" : `${restored} items`}`,
     wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
@@ -536,6 +538,7 @@ export function changeName(change: Change, person: string | null, workspace: str
     change.kind === "issue" ||
     change.kind === "project" ||
     change.kind === "customer" ||
+    change.kind === "salesSettings" ||
     change.kind === "label" ||
     change.kind === "trash"
   ) {

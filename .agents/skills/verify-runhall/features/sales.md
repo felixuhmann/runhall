@@ -1,6 +1,6 @@
 # Sales
 
-Sales has the companies a team works with and the contacts who work there. Everyone in the workspace sees and changes all of them, and so can every agent. An email address belongs to one contact and a domain to one company, so nobody is there twice.
+Sales has the companies a team works with, the contacts who work there and the deals with them, from stage to stage. Everyone in the workspace sees and changes all of them, and so can every agent. An email address belongs to one contact and a domain to one company, so nobody is there twice.
 
 ## Sub-features
 
@@ -12,20 +12,25 @@ Sales has the companies a team works with and the contacts who work there. Every
 - `contact` has a role, company, owner, phone, link, email addresses and the activity.
 - `do-not-contact` marks a contact in every list and takes away each link to mail and phone.
 - `links` lead to pages and web addresses. A page names the companies it is linked to, and one that someone may not open is not there for them.
-- `labels` are those of issues. The question before deleting one counts issues and companies.
-- `trash` takes a company away with its contacts for up to 30 days and brings back the same ones.
+- `deals` stand on a board by stage or in a table, with filter, order and the sum of what is visible.
+- `deal` has a description, stage, customer, value once and monthly, closing day, owner, source, who sent it, labels, contacts with a main one, links and the activity.
+- `stages` and the currency are managed in Settings by the owner and admins. Deleting a stage asks where its deals go.
+- `labels` are those of issues. The question before deleting one counts issues, companies and deals.
+- `trash` takes a company away with its contacts and deals for up to 30 days and brings back the same ones.
 - `delete-now` deletes a contact for good, also from the history of the company.
-- `leaving` counts the companies and contacts of whoever goes, then clears their owner.
-- `agents` find, read, create and change companies and contacts, see the projects and open issues of a company, create labels, and move companies, contacts, issues, projects and objectives to Trash and back after someone allowed it.
+- `leaving` counts the companies, contacts and deals of whoever goes, then clears their owner.
+- `agents` find, read, create and change companies, contacts and deals, see the projects and open issues of a company, change stages and the currency after someone allowed it, create labels, and move companies, contacts, deals, issues, projects and objectives to Trash and back after someone allowed it.
 
 ## How to get to it (user POV)
 
-- Choose `Sales` in the sidebar. It opens on `Companies`. `My companies`, `Contacts` and `My contacts` stand below, and `Trash` is at the bottom.
+- Choose `Sales` in the sidebar. It opens on `Deals`. `My deals`, `Companies`, `My companies`, `Contacts` and `My contacts` stand below, and `Trash` is at the bottom.
 - `New company` and `New contact` are at the top. `Add contact` on a company adds one who works there.
-- `Filter` and the box to find something are above each list.
+- `New deal` is above the deals, on the page of a company and as `+` in a column. `C` opens it too, `F` the filter, `J` and `K` move, and `V` changes between board and table.
+- Stages and the currency are in `Settings`, `Sales`.
+- `Filter` is above each list, with `Order` for deals and the box to find something for the others.
 - The pencil changes the name, the description or role, and the website, phone and link. Relationship, owner, labels and the company of a contact open a menu.
 - `…` beside a contact of a company has `Make main contact`. `…` beside an address has `Copy address`, `Edit address` and `Remove address`.
-- `Overview`, `Projects` and `Issues` are tabs under the name of a company. `+` beside `Projects` and `Open issues` adds one.
+- `Overview`, `Deals`, `Projects`, `Issues` and `Contacts` are tabs under the name of a company. `+` beside `Deals`, `Projects` and `Open issues` adds one.
 - `Copy link` and `…` are at the top of each page. `…` has `Move to Trash`, and for a contact also `Delete now`.
 
 ## Driving it with verify-app
@@ -49,16 +54,21 @@ add_contact() { # person, name, address
 - **Properties.** Open `$COMPANY` as both. Run `set_property mira Relationship Customer` and `set_property mira Owner "Sam Stone"`. Choose `Make main contact` in `Actions for Ren Ito`. Ana sees each within 5 seconds.
 - **Two at once.** Open `Owner` as Mira, choose another owner as Ana, then choose one as Mira: nothing is saved, and the screen says what Ana did.
 - **Lists.** Run `app as ana goto "$WORK/sales/companies?relationship=customer"`. Fill `Find companies` with `north`. A reload shows the same. `Clear filters` keeps the words. `My companies` has those with Ana as the owner.
-- **Work.** On `$COMPANY` choose `New project`, which has `Customer: Northstar`, and create `Northstar pilot`. In the tab `Issues` choose `New issue`: the dialog has the customer too. `app as ana goto "$COMPANY"` shows both. Give the issue the project `Northstar pilot`: it stays in the list. Give it a project without a customer: it stays too. The table in the tab `Projects` has no column for the customer.
+- **Work.** On `$COMPANY` choose `New project`, which has `Customer: Northstar`, and create `Northstar pilot`. In the tab `Issues` choose `New issue`: the dialog has the customer too. `app as ana goto "$COMPANY"` shows both. Give the issue the project `Northstar pilot`: it stays in the list. Give it a project without a customer: it stays too. The tables in the tabs `Projects` and `Deals` do not name the customer.
 - **Do not contact.** Turn it on for Lea as Ana. The mark stands beside the name in the list and on the company, and no address is a link.
 - **Links.** `Add link` on the company takes a page or a web address. The page has `Companies` with `Northstar` below its text.
-- **Trash.** Move the company to Trash as Mira. The question says `Its 2 contacts go along.` and that projects and issues stay. They do not show it until it is restored. `app as ana goto "$WORK/sales/trash"` has all three, and each contact says with which company it went. The address of the company offers `Restore Northstar`, which brings back both contacts.
+- **A deal.** `app as mira goto "$COMPANY/deals"`, choose `New deal`, fill `Name` with `Customer portal` and create it. Open it with `Open` in the notice as both. Choose `Once: None`, fill `Once in EUR` with `24000` and press Enter. Ana sees `€24,000` within 5 seconds.
+- **Two at one deal.** Open `Stage` as Ana, run `set_property mira Stage Proposal`, then choose `Negotiation` as Ana. She reads `Mira Klein moved it from Lead to Proposal. Your change was not saved.`, and the activity has one line about it.
+- **Board and table.** Add two more deals with values. Run `app as ana goto "$WORK/sales/deals?owner=me&order=value"`, then the same with `&layout=table`. Both have the same deals and the same sum, which equals one added by hand. Drag a card to another column: only its stage changes.
+- **Delete a stage.** Give `Qualified` two deals. In `$WORK/settings/sales`, choose `Delete` in `Actions for Qualified`. The question says `Its 2 deals go to another stage.` Both are in the chosen one afterwards. Sam sees the stages there and cannot change them.
+- **Trash.** Move the company to Trash as Mira. The question says `2 contacts and 3 deals go along.` and that projects and issues stay. They do not show it until the company is restored. `app as ana goto "$WORK/sales/trash"` has all of them, and each says with which company it went. The address of the company offers `Restore Northstar`, which brings all back.
 - **Delete now.** Choose `Delete now` in `…` of Lea. `Delete now` waits until her name is typed. Then she is in no list and not in Trash, and the activity of the company says `a deleted contact` where it named her.
 - **Leaving.** Give Sam two companies, then remove Sam in `Teammates`. The question says `the owner of 2 companies`. Each has `No owner` afterwards, and its activity says why.
 - **Another workspace.** As Ana, create a second workspace and open the company with its ID there: `This item is unavailable`, without its name.
 - **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"create_customer","input":{"kind":"contact","name":"Ada Noor","emails":["ada@cobalt.example"]}}],[{"name":"find_customers","input":{"kind":"company","words":"cobalt"}}]]'`. Open `Searched once and created 1 contact`, then the line `Created the contact “Ada Noor” at the new company “Cobalt”.` and `Open Ada Noor`. A change has the shape `{"kind":"company","id":"<ID>","change":{"property":"relationship","to":"partner"}}` and goes to `change_customer`. The activity names the agent and has `Open thread`.
+- **Deals of an agent.** `tell mira 'Calls: [[{"name":"create_deal","input":{"name":"Shop","customer":"<ID>","once":12000}}],[{"name":"find_deals","input":{"owner":["Mira Klein"],"order":"value"}}]]'`. The deal has `€12,000`. `change_deal` takes several properties at once, such as `{"id":"<ID>","stage":"Proposal","monthly":450}`. `{"name":"change_sales_settings","input":{"change":{"what":"addStage","name":"Contract"}}}` asks first, and for Sam it is refused.
 - **Trash by an agent.** `tell mira 'Calls: [[{"name":"move_to_trash","input":{"kind":"issue","id":"FOR-1"}},{"name":"move_to_trash","input":{"kind":"company","id":"<ID>"}}]]'`. Two cards open, and the one of the company names its contacts. Ana still finds both. After `Allow once` on each, both are in Trash. `restore` with the same input asks again and brings them back.
-- **Proof.** Run `app proof mira sales/company` and `app proof ana sales/trash`.
+- **Proof.** Run `app proof mira sales/company`, `app proof mira sales/deals` and `app proof ana sales/trash`.
 
 ## Gotchas
 
@@ -70,5 +80,8 @@ add_contact() { # person, name, address
 - The company of a new contact can be in Trash. The dialog keeps the words and says what to do.
 - The activity says nothing of links, and nothing of a project or an issue that gets or loses the company.
 - `Issues` of a company has no saved views and no filter `Customer`.
+- A deal is restored only after its company.
+- A new deal stays in the list where it was made. The notice opens it.
+- An amount is above 0 or none.
 - `Delete now` leaves pages and threads that name the contact as they are.
 - The list in `Trash` loads when it opens. Reload it to see what someone else moved.

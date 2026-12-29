@@ -5,6 +5,8 @@ export * from "./contracts.ts";
 export * from "./customer-contracts.ts";
 export * from "./customer-domain.ts";
 export * from "./customer-filter.ts";
+export * from "./deal-contracts.ts";
+export * from "./deal-filter.ts";
 export * from "./device-contracts.ts";
 export * from "./endpoints.ts";
 export * from "./inbox-contracts.ts";

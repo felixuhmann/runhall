@@ -198,6 +198,44 @@ async function customer(scope: { userId: string; workspaceId: string }) {
   });
   return { companyId, contactId };
 }
+/** Adds a deal of that customer with its stage, its contact, a label, a page and a web address. */
+async function deal(
+  scope: { userId: string; workspaceId: string },
+  { companyId, contactId }: Customer,
+) {
+  const { workspaceId, userId } = scope;
+  const [dealId, stageId, labelId] = [randomUUID(), randomUUID(), randomUUID()];
+  const pageId = await page(scope);
+  await inScope(db, scope, async (tx) => {
+    await tx.dealStage.createMany({ data: stageOf(workspaceId, stageId) });
+    await tx.deal.createMany({
+      data: { ...dealOf(workspaceId, dealId, companyId, stageId), sentById: contactId },
+    });
+    await tx.dealContact.createMany({ data: { workspaceId, dealId, contactId } });
+    await tx.deal.updateMany({ where: { id: dealId }, data: { mainContactId: contactId } });
+    await tx.label.createMany({ data: { workspaceId, id: labelId, name: labelId } });
+    await tx.dealLabel.createMany({ data: { workspaceId, dealId, labelId } });
+    await tx.salesLink.createMany({
+      data: [
+        { workspaceId, dealId, pageId },
+        { workspaceId, dealId, url: "https://example.com/board", title: "Board" },
+      ],
+    });
+    await tx.workEvent.createMany({
+      data: { workspaceId, dealId, actorId: userId, kind: "created", detail: {} },
+    });
+  });
+  return { dealId, stageId };
+}
+const stageOf = (workspaceId: string, id: string) => ({ workspaceId, id, name: id, position: 0 });
+const dealOf = (workspaceId: string, id: string, companyId: string, stageId: string) => ({
+  workspaceId,
+  id,
+  companyId,
+  stageId,
+  name: "Customer portal",
+  description: "",
+});
 const companyOf = (workspaceId: string, id: string) => ({
   workspaceId,
   id,
@@ -591,7 +629,8 @@ let studio: string;
 let secret: string;
 let secretIssue: string;
 let secretProject: string;
-let secretCustomer: { companyId: string; contactId: string };
+let secretCustomer: Customer;
+let secretDeal: { dealId: string; stageId: string };
 let secretView: string;
 let secretObjective: string;
 
@@ -616,6 +655,7 @@ beforeAll(async () => {
   secretProject = (await project({ userId: jay, workspaceId: juniper })).id;
   secretObjective = await objective({ userId: jay, workspaceId: juniper }, secretProject);
   secretCustomer = await customer({ userId: jay, workspaceId: juniper });
+  secretDeal = await deal({ userId: jay, workspaceId: juniper }, secretCustomer);
   await unrestricted((tx) =>
     tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
   );
@@ -2040,6 +2080,118 @@ describe("a customer", () => {
     const made = await customer(scope);
     await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
     await expect(customerCounts(null, made)).resolves.toEqual(none);
+  });
+});
+
+const dealCounts = (scope: Parameters<typeof inScope>[1] | null, dealId: string) => {
+  const count = async (tx: Transaction) => ({
+    deals: await tx.deal.count({ where: { id: dealId } }),
+    contacts: await tx.dealContact.count({ where: { dealId } }),
+    labels: await tx.dealLabel.count({ where: { dealId } }),
+    links: await tx.salesLink.count({ where: { dealId } }),
+    events: await tx.workEvent.count({ where: { dealId } }),
+  });
+  return scope ? inScope(db, scope, count) : unrestricted(count);
+};
+
+describe("a deal", () => {
+  const all = { deals: 1, contacts: 1, labels: 1, links: 2, events: 1 };
+  const none = { deals: 0, contacts: 0, labels: 0, links: 0, events: 0 };
+
+  it("shows itself to its workspace, and to nobody else", async () => {
+    const { dealId } = await deal(inForma(mira), await customer(inForma(mira)));
+    const helpdesk = await publicAgent(inForma(mira));
+    await expect(dealCounts(inForma(mira), dealId)).resolves.toEqual(all);
+    await expect(
+      dealCounts({ workspaceId: forma, agentId: helpdesk, privateTo: null }, dealId),
+    ).resolves.toEqual(all);
+    await expect(dealCounts({ userId: jay, workspaceId: juniper }, dealId)).resolves.toEqual(none);
+    await expect(dealCounts(inForma(mira), secretDeal.dealId)).resolves.toEqual(none);
+  });
+
+  it("cannot be written into another workspace, and names whoever changed it", async () => {
+    const { companyId, contactId } = secretCustomer;
+    const { dealId, stageId } = secretDeal;
+    const workspaceId = juniper;
+    const mine = await deal(inForma(mira), await customer(inForma(mira)));
+    for (const work of [
+      (tx: Transaction) => tx.dealStage.createMany({ data: stageOf(juniper, randomUUID()) }),
+      (tx: Transaction) =>
+        tx.deal.createMany({ data: dealOf(juniper, randomUUID(), companyId, stageId) }),
+      (tx: Transaction) => tx.dealContact.createMany({ data: { workspaceId, dealId, contactId } }),
+      (tx: Transaction) =>
+        tx.dealLabel.createMany({ data: { workspaceId, dealId, labelId: randomUUID() } }),
+      (tx: Transaction) =>
+        tx.salesLink.createMany({
+          data: { workspaceId, dealId, url: "https://example.com", title: "Board" },
+        }),
+      (tx: Transaction) =>
+        tx.workEvent.createMany({
+          data: { workspaceId: forma, dealId: mine.dealId, actorId: jay, kind: "x", detail: {} },
+        }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/row-level security/u);
+    }
+    await expect(inScope(db, inForma(mira), (tx) => tx.deal.deleteMany())).rejects.toThrow(
+      /permission denied/u,
+    );
+  });
+
+  it("keeps its stage, a value above nothing and a main contact who takes part", async () => {
+    const [ren, lea] = [await customer(inForma(mira)), await customer(inForma(mira))];
+    const { dealId, stageId } = await deal(inForma(mira), ren);
+    const change = (data: object) =>
+      inScope(db, inForma(mira), (tx) => tx.deal.updateMany({ where: { id: dealId }, data }));
+    await expect(change({ once: 0 })).rejects.toThrow(/deal_value/u);
+    await expect(change({ monthly: -100 })).rejects.toThrow(/deal_value/u);
+    await expect(change({ mainContactId: lea.contactId })).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    await expect(change({ trashedWithCompany: true })).rejects.toThrow(/deal_trashed_with/u);
+    await expect(
+      inScope(db, inForma(mira), (tx) => tx.dealStage.deleteMany({ where: { id: stageId } })),
+    ).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.dealStage.createMany({
+          data: { ...stageOf(forma, randomUUID()), name: stageId.toUpperCase() },
+        }),
+      ),
+    ).rejects.toThrow(/[Uu]nique/u);
+  });
+
+  it("outlives its contacts, and whoever sent it", async () => {
+    const ren = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), ren);
+    await inScope(db, inForma(mira), (tx) =>
+      tx.contact.deleteMany({ where: { id: ren.contactId } }),
+    );
+    await expect(
+      unrestricted((tx) => tx.deal.findFirst({ where: { id: dealId } })),
+    ).resolves.toMatchObject({ mainContactId: null, sentById: null });
+    await expect(dealCounts(null, dealId)).resolves.toEqual({ ...all, contacts: 0 });
+  });
+
+  it("disappears 30 days after it went to Trash", async () => {
+    const made = async (days: number) => {
+      const { dealId } = await deal(inForma(mira), await customer(inForma(mira)));
+      await unrestricted((tx) =>
+        tx.deal.updateMany({ where: { id: dealId }, data: { trashedAt: daysAgo(days) } }),
+      );
+      return dealId;
+    };
+    const [old, recent] = [await made(30.01), await made(29.99)];
+    await expect(dealCounts(inForma(mira), old)).resolves.toEqual(none);
+    await expect(dealCounts(inForma(mira), recent)).resolves.toEqual(all);
+    await db.$queryRaw`SELECT purge_expired_customers(${forma}::uuid)::text`;
+    await expect(dealCounts(null, old)).resolves.toEqual(none);
+    await expect(dealCounts(null, recent)).resolves.toEqual(all);
+  });
+
+  it("goes with its workspace, in one statement", async () => {
+    const gone = await workspace(mira);
+    const scope = { userId: mira, workspaceId: gone };
+    const { dealId } = await deal(scope, await customer(scope));
+    await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
+    await expect(dealCounts(null, dealId)).resolves.toEqual(none);
   });
 });
 

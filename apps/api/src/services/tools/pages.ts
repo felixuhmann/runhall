@@ -56,7 +56,7 @@ export const pageTools = {
   read_page: reads({
     setting: { title: "Read pages", about: "Opens the pages it has access to." },
     description:
-      "Returns the text of a page, who can open it, the parent page it stands below, the related pages its text links to and the projects and companies that link to it. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
+      "Returns the text of a page, who can open it, the parent page it stands below, the related pages its text links to and the projects, companies and deals that link to it. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
     input: readPageTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
@@ -67,7 +67,8 @@ export const pageTools = {
       }
       try {
         const page = await readPageWithRelations(runtime, reader, { workspaceId, pageId });
-        const { id, title, lastEdit, parent, related, projects, companies, readers, body } = page;
+        const { id, title, lastEdit, parent, related, projects, companies, deals, readers, body } =
+          page;
         return {
           id,
           title,
@@ -76,6 +77,7 @@ export const pageTools = {
           related,
           projects,
           companies,
+          deals,
           readers,
           ...partOf(body, from),
         };

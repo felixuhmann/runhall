@@ -1,26 +1,18 @@
-import {
-  createCompanyInput,
-  createContactInput,
-  domainOfWebsite,
-  endpoints,
-} from "@company/shared";
+import { createCompanyInput, createContactInput, domainOfWebsite } from "@company/shared";
 import type { ChangeCompanyInput, ChangeContactInput, Company, Contact } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import type { ComponentProps } from "react";
 import { LabelPicker } from "@/components/issues/labels";
 import { Fact, PropertyRow } from "@/components/property-row";
-import { OpenCompany } from "@/components/sales/open-company";
-import { CompanyPicker, OwnerPicker, RelationshipPicker } from "@/components/sales/pickers";
+import { CompanyProperty, OwnerPicker, RelationshipPicker } from "@/components/sales/pickers";
 import { Outside, TextProperty } from "@/components/sales/text-property";
 import { Switch } from "@/components/ui/switch";
 import { useCompanyEdit, useContactEdit } from "@/hooks/use-customer-edit";
 import { savesText } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api";
-import { newCompany, shortAddress, typedAddress } from "@/lib/customers";
-import { explain } from "@/lib/messages";
-import { labelsQuery, useChange } from "@/lib/queries";
+import { shortAddress, typedAddress } from "@/lib/customers";
+import { labelsQuery } from "@/lib/queries";
 
 /** Each choice applies at once. */
 export function CompanyProperties({ company }: { company: Company }) {
@@ -164,50 +156,20 @@ function ContactRow<Value>({
   return <PropertyRow {...row} edit={useContactEdit(contact)} />;
 }
 
-function WorksAt({ contact }: { contact: Contact }) {
-  const { workspace } = useShell();
-  const { company } = contact;
-  const create = useChange(workspace.id, (name: string) =>
-    call(endpoints.createCompany, { workspaceId: workspace.id }, newCompany({ name })),
-  );
-  return (
-    <>
+const WorksAt = ({ contact }: { contact: Contact }) => (
+  <CompanyProperty label="Company" company={contact.company}>
+    {(picker) => (
       <ContactRow
         label="Company"
         contact={contact}
-        value={company?.id ?? null}
+        value={contact.company?.id ?? null}
         change={(from, to) => ({ property: "company", from, to })}
       >
-        {({ onChange, onOpen, isPlain }) => (
-          <>
-            <CompanyPicker
-              isPlain={isPlain ?? false}
-              current={company}
-              onOpen={() => {
-                create.reset();
-                onOpen?.();
-              }}
-              onChoose={onChange}
-              onCreate={(name, from) => {
-                create.mutate(name, {
-                  onSuccess: ({ id }) => {
-                    onChange(id, from);
-                  },
-                });
-              }}
-            />
-            {company ? <OpenCompany company={company} /> : null}
-          </>
-        )}
+        {picker}
       </ContactRow>
-      {create.error ? (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {explain(create.error)}
-        </p>
-      ) : null}
-    </>
-  );
-}
+    )}
+  </CompanyProperty>
+);
 
 function DoNotContact({ contact }: { contact: Contact }) {
   const id = useId();

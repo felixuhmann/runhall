@@ -35,6 +35,29 @@ const issuePrefix = z
   .string()
   .regex(/^[A-Z][A-Z0-9]{1,4}$/u, "Use 2 to 5 capital letters or digits, a letter first.");
 
+/** All of them count in hundredths. */
+export const currency = z.enum([
+  "EUR",
+  "USD",
+  "GBP",
+  "CHF",
+  "AUD",
+  "BRL",
+  "CAD",
+  "CZK",
+  "DKK",
+  "INR",
+  "MXN",
+  "NOK",
+  "NZD",
+  "PLN",
+  "RON",
+  "SEK",
+  "SGD",
+  "ZAR",
+]);
+export type Currency = z.infer<typeof currency>;
+
 /** Better Auth serves these at /api/auth. It enforces the same password length. */
 export const PASSWORD_LENGTH = { min: 8, max: 128 };
 const newPassword = z
@@ -75,6 +98,7 @@ export const timeZoneInput = z.object({ timeZone });
 export const workspace = workspaceSummary.extend({
   timeZone: z.string(),
   issuePrefix: z.string(),
+  currency,
   owner: z.object({ userId: id, name: z.string() }),
   lastEdit: z.object({ by: z.string(), at: instant }).nullable(),
 });
@@ -235,6 +259,10 @@ export type CustomerName = z.infer<typeof customerName>;
 /** Names either of the two. */
 export const customerRef = customerName.extend({ kind: customerKind });
 export type CustomerRef = z.infer<typeof customerRef>;
+export const salesKind = z.enum([...customerKind.options, "deal"]);
+export type SalesKind = z.infer<typeof salesKind>;
+export const salesRef = customerName.extend({ kind: salesKind });
+export type SalesRef = z.infer<typeof salesRef>;
 
 export const page = z.object({
   id,
@@ -249,6 +277,7 @@ export const page = z.object({
   projects: z.array(projectRef),
   /** Those that link to it, by name. */
   companies: z.array(customerName),
+  deals: z.array(customerName),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
 export const pageRevisionSummary = activityLine.extend({ number: z.int(), title: z.string() });
@@ -577,8 +606,9 @@ const threadName = z.object({ id, title: z.string(), agentId: id });
 export const issueName = z.object({ number: z.int(), key: z.string(), title: z.string() });
 /** What an agent can move to Trash and restore. */
 export const trashItem = z.discriminatedUnion("kind", [
-  customerRef.extend({ kind: z.literal("company") }),
-  customerRef.extend({ kind: z.literal("contact") }),
+  salesRef.extend({ kind: z.literal("company") }),
+  salesRef.extend({ kind: z.literal("contact") }),
+  salesRef.extend({ kind: z.literal("deal") }),
   projectRef.extend({ kind: z.literal("project") }),
   projectRef.extend({ kind: z.literal("objective") }),
   issueName.extend({ kind: z.literal("issue") }),
@@ -628,14 +658,14 @@ export const lookup = z.discriminatedUnion("kind", [
   /** `filter` is as for issues. */
   z.object({
     kind: z.literal("customers"),
-    of: customerKind,
+    of: salesKind,
     query: z.string().nullable(),
     filter: z.array(z.string()),
     found: z.int().nullable(),
   }),
   z.object({
     kind: z.literal("customer"),
-    of: customerKind,
+    of: salesKind,
     customer: customerName.nullable(),
     isDone: z.boolean(),
   }),
@@ -725,8 +755,9 @@ export const change = z.discriminatedUnion("kind", [
     kind: z.literal("customer"),
     did: z.enum(["created", "changed"]),
     text: z.string(),
-    customer: customerRef.nullable(),
+    customer: salesRef.nullable(),
   }),
+  z.object({ kind: z.literal("salesSettings"), text: z.string(), isDone: z.boolean() }),
   z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
   z.object({
     kind: z.literal("trash"),
@@ -1397,6 +1428,9 @@ export const problemCode = z.enum([
   "role_exists",
   "role_held",
   "label_exists",
+  "stage_exists",
+  "stage_in_use",
+  "company_in_trash",
   "not_a_reader",
   "still_working",
   "not_finished",

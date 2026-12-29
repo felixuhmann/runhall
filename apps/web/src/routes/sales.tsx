@@ -1,6 +1,4 @@
 import {
-  NO_LABEL,
-  NO_OWNER,
   TRASH_DAYS,
   companyFilter,
   companyHasWords,
@@ -13,7 +11,13 @@ import {
   relationship,
   relationshipName,
 } from "@company/shared";
-import type { CompanyFilter, ContactFilter, CustomerKind, TrashedCustomer } from "@company/shared";
+import type {
+  CompanyFilter,
+  ContactFilter,
+  CustomerKind,
+  SalesKind,
+  TrashedCustomer,
+} from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
@@ -23,9 +27,7 @@ import {
   MessageSquareOff,
   Plus,
   Star,
-  Tag,
   Trash2,
-  UserRound,
   UserX,
   X,
 } from "lucide-react";
@@ -35,9 +37,9 @@ import { LinkButton } from "@/components/buttons";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { FilterChips, FilterChoices } from "@/components/filters";
 import type { FilterField } from "@/components/filters";
-import { AssigneeIcon } from "@/components/issues/icons";
 import { CompanyTable, ContactTable } from "@/components/sales/customer-table";
 import { DeleteContact } from "@/components/sales/delete-contact";
+import { useLabelField, useOwnerField } from "@/components/sales/filter-fields";
 import { RelationshipIcon, customerIcon } from "@/components/sales/icons";
 import { NewCompanyDialog } from "@/components/sales/new-company-dialog";
 import { NewContactDialog } from "@/components/sales/new-contact-dialog";
@@ -69,38 +71,11 @@ import {
   useContactAddress,
 } from "@/lib/customers";
 import type { View } from "@/lib/customers";
-import {
-  companiesQuery,
-  contactsQuery,
-  labelsQuery,
-  peopleQuery,
-  trashedCustomersQuery,
-} from "@/lib/queries";
-
-function useOwnerField(): FilterField<"owner"> {
-  const { workspace } = useShell();
-  const { data } = useQuery(peopleQuery(workspace.id));
-  return {
-    field: "owner",
-    name: "Owner",
-    icon: <UserRound aria-hidden />,
-    choices: [
-      { value: "me", name: "Me", icon: <UserRound aria-hidden /> },
-      { value: "none", name: NO_OWNER, icon: <AssigneeIcon name={undefined} /> },
-      ...(data?.members ?? []).map(({ userId, name }) => ({
-        value: userId,
-        name,
-        icon: <AssigneeIcon name={name} />,
-      })),
-    ],
-    gone: "Former teammate",
-  };
-}
+import { companiesQuery, contactsQuery, trashedCustomersQuery } from "@/lib/queries";
 
 export function CompaniesScreen() {
   const { me, workspace } = useShell();
   const [address, setAddress] = useCompanyAddress();
-  const { data: labels = [] } = useQuery(labelsQuery(workspace.id));
   const fields: Array<FilterField<keyof CompanyFilter>> = [
     {
       field: "relationship",
@@ -114,16 +89,7 @@ export function CompaniesScreen() {
       gone: "",
     },
     useOwnerField(),
-    {
-      field: "label",
-      name: "Label",
-      icon: <Tag aria-hidden />,
-      choices: [
-        { value: "none", name: NO_LABEL },
-        ...labels.map(({ id, name }) => ({ value: id, name })),
-      ],
-      gone: "Deleted label",
-    },
+    useLabelField(),
   ];
   return (
     <CustomerList
@@ -365,7 +331,7 @@ function CustomerList<Row extends Parameters<typeof customersIn>[1][number]>({
   );
 }
 
-const lifetime = `Companies and contacts are deleted for good ${TRASH_DAYS} days after they were moved here.`;
+const lifetime = `Companies, contacts and deals are deleted for good ${TRASH_DAYS} days after they were moved here.`;
 
 export function SalesTrash() {
   const { workspace } = useShell();
@@ -422,6 +388,12 @@ export function SalesTrash() {
   );
 }
 
+const kindName: Record<SalesKind, string> = {
+  company: "Company",
+  contact: "Contact",
+  deal: "Deal",
+};
+
 function TrashRow({ customer, onDelete }: { customer: TrashedCustomer; onDelete: () => void }) {
   const { kind, name, withCompany, daysLeft } = customer;
   const Icon = customerIcon[kind];
@@ -435,7 +407,7 @@ function TrashRow({ customer, onDelete }: { customer: TrashedCustomer; onDelete:
           </span>
         </span>
         <span className="flex min-w-0 items-center gap-1 pl-7 text-xs text-muted-foreground">
-          {kind === "company" ? "Company" : "Contact"}
+          {kindName[kind]}
           {withCompany ? (
             <>
               {" · went along with "}

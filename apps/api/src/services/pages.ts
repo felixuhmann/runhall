@@ -54,6 +54,7 @@ const toPage = async (row: PageRow, entry: Entry, actor: Reader): Promise<Page> 
   canManageAccess: isManager(row, entry, actor),
   projects: await entry.records.projects.ofPage(row.id),
   companies: await entry.records.companies.ofPage(row.id),
+  deals: await entry.records.deals.ofPage(row.id),
 });
 
 /** A page in Trash gives the same answer as one that is missing or hidden from this person. */
@@ -170,7 +171,8 @@ export function readPageWithRelations(
     const related = named(linkedPageIds(page.body).filter((id) => id !== pageId));
     const projects = await records.projects.ofPage(pageId);
     const companies = await records.companies.ofPage(pageId);
-    return { ...page, parent, related, projects, companies };
+    const deals = await records.deals.ofPage(pageId);
+    return { ...page, parent, related, projects, companies, deals };
   });
 }
 

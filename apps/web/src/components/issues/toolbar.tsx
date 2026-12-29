@@ -169,7 +169,7 @@ export const Words = ({ children }: { children: ReactNode }) => (
   <span className="max-sm:sr-only">{children}</span>
 );
 
-function Choose<Value extends string>({
+export function Choose<Value extends string>({
   label,
   icon: Icon,
   options,
