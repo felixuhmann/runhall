@@ -323,7 +323,7 @@ function Lists<Picked extends ThreadModel>({
           </Command>
         ) : null}
         <CommandList className="max-h-none min-w-0 flex-1 max-sm:pt-1 sm:pl-1">
-          {source ? null : <CommandEmpty>No model matches.</CommandEmpty>}
+          {source || sources.length === 0 ? null : <CommandEmpty>No model matches.</CommandEmpty>}
           {source?.note ? (
             <p className="px-2 py-1.5 text-xs text-muted-foreground">{source.note}</p>
           ) : null}
