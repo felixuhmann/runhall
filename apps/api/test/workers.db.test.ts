@@ -181,9 +181,9 @@ describe("a worker process", () => {
     await say(owner, target, "Zanzibar once more");
     await untilRun(owner, target, "complete");
 
-    await pickModel(owner, workspaceId, "notes-15-within-1500", {
+    await pickModel(owner, workspaceId, "notes-15-within-1700", {
       key: MODEL_KEY,
-      contextWindow: 1500,
+      contextWindow: 1700,
     });
     const long = await askNew(owner, workspaceId, question);
     await say(owner, long, "And Zanzibar");
