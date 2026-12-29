@@ -63,6 +63,7 @@ function FieldPicker({ field, value, ...props }: Props) {
         return error ? { problem: error.issues[0]?.message } : { value: data };
       }}
       input={type === "number" ? { type: "number", step: "any" } : {}}
+      isLong={type === "text"}
     />
   );
 }
@@ -109,7 +110,7 @@ export const FieldCells = ({
   children: (field: SalesField) => ReactNode;
 }) =>
   fields.map((field, index) => (
-    <TableCell key={field.id} className={cn("max-w-40", COLUMNS[index]?.column)}>
+    <TableCell key={field.id} className={cn("max-w-40 min-w-28", COLUMNS[index]?.column)}>
       {children(field)}
     </TableCell>
   ));

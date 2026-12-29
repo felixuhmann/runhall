@@ -275,6 +275,7 @@ export function TypedPicker<Value>({
   start,
   read,
   input,
+  isLong = false,
   onChange,
   isPlain = false,
   onOpen,
@@ -289,6 +290,8 @@ export function TypedPicker<Value>({
   /** The value of what someone typed, or what is wrong with it. */
   read: (text: string) => { value: Value | null } | { problem: string | undefined };
   input: ComponentProps<typeof Input>;
+  /** Whether it can take two lines. */
+  isLong?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [seen, setSeen] = useState(value);
@@ -321,7 +324,9 @@ export function TypedPicker<Value>({
           className={
             value === null
               ? "text-muted-foreground"
-              : "line-clamp-2 text-left wrap-anywhere whitespace-normal tabular-nums"
+              : isLong
+                ? "line-clamp-2 text-left wrap-anywhere whitespace-normal"
+                : "tabular-nums"
           }
         >
           {isPlain ? name : `${label}: ${name}`}
