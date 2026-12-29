@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { LEAST_OF_BEST } from "../domain/search.ts";
 import type { Term } from "../domain/search.ts";
 
 /** What to look for: the words, and what the model for search made of the query. */
@@ -18,7 +19,6 @@ export interface Wanted {
  * docs/architecture.
  */
 const LEAST = 0.1;
-export const LEAST_OF_BEST = 0.4;
 /** The similarity of two texts that have nothing to do with each other, and of a very good match. */
 const [FAR, NEAR] = [0.25, 0.6];
 /** A word in the heading counts twice. From this rank on, more of the same word adds nothing. */

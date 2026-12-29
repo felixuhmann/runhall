@@ -49,8 +49,10 @@ export const pageTools = {
       const wanted = await wantedBy(runtime, data.query);
       const [pages, sales] = await Promise.all([
         searchPages(runtime, reader, workspaceId, wanted, PASSAGE_LENGTH),
-        enterAs(runtime.database, workspaceId, reader, ({ records }) =>
-          searchSales(records, wanted, { limit: SALES_LIMIT, length: PASSAGE_LENGTH }),
+        searchSales(
+          (work) => enterAs(runtime.database, workspaceId, reader, ({ records }) => work(records)),
+          wanted,
+          { limit: SALES_LIMIT, length: PASSAGE_LENGTH },
         ),
       ]);
       return {

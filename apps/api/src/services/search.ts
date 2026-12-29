@@ -45,8 +45,10 @@ export async function search(
       { userId, workspaceId },
       async ({ records }) => (await records.objectives.search(wanted, SEARCH_LIMIT, null)).found,
     ),
-    enter(runtime.database, { userId, workspaceId }, ({ records }) =>
-      searchSales(records, wanted, { limit: SEARCH_LIMIT, length: SNIPPET_LENGTH }),
+    searchSales(
+      (work) => enter(runtime.database, { userId, workspaceId }, ({ records }) => work(records)),
+      wanted,
+      { limit: SEARCH_LIMIT, length: SNIPPET_LENGTH },
     ),
   ]);
   const ofKind = (wantedKind: SalesKind) => sales.filter(({ kind }) => kind === wantedKind);
