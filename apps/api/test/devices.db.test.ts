@@ -267,7 +267,11 @@ describe.concurrent("a connected computer", () => {
     expect(Date.now() - started).toBeLessThan(5000);
     expect(existsSync(first.folder)).toBe(false);
     expect(await listOf(sam, workspaceId)).toMatchObject([
-      { id: second.requestId, isOnline: true },
+      {
+        id: second.requestId,
+        isOnline: true,
+        threadsFolder: `~/data/devices/${second.requestId}/threads`,
+      },
     ]);
     expect(existsSync(second.folder)).toBe(true);
 
@@ -413,6 +417,7 @@ const asking = () => ({
   name: "MacBook",
   platform: "macos" as const,
   keyHash: hashToken(randomUUID()),
+  folder: "~/.runhall/devices",
 });
 
 describe("what works without a session", () => {

@@ -65,7 +65,7 @@ const planFailures: PlanFailures = {
       : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press ${again} then.`;
   },
   extra_usage: (pause) =>
-    `${mayHaveCost(pause)} Try again goes on with this thread and all its tasks, and that can cost money too.`,
+    `${mayHaveCost(pause)} Try again or a new message goes on with this thread and all its tasks, and that can cost money too.`,
   third_party: ({ harness }) =>
     `${harnessWords[harness].maker} says third-party apps now draw from your extra usage. Runhall stopped here.`,
 };

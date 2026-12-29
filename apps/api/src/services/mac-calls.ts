@@ -148,7 +148,7 @@ async function answer(
   pending: Pending,
   { sha, stamp, folder }: Asks,
 ): Promise<boolean> {
-  const { runs, requests, threads } = records;
+  const { runs, requests, threads, devices } = records;
   const { conversationId } = claim;
   const { step, call, toolCallId, input, seen } = pending;
   // A worker that was lost can have said yes already.
@@ -196,6 +196,11 @@ async function answer(
     return true;
   }
   if (!open) {
+    const personId = (await runs.thread(conversationId))?.privateTo;
+    const device = personId && (await records.actingAs(personId, () => devices.find(deviceId)));
+    if (!device) {
+      return false;
+    }
     open = { id: randomUUID(), step, call };
     await requests.open({
       ...open,
@@ -206,7 +211,7 @@ async function answer(
       tool: MAC,
       kind: "approval",
       input: { ...asked, deviceId, sha, stamp, folder } satisfies MacAsk,
-      ...macCard({ ...asked, folder }),
+      ...macCard({ ...asked, folder }, `${device.threadsFolder}/${conversationId}`),
     });
     await threads.wake(conversationId);
   }

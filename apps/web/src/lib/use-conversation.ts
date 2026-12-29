@@ -1,7 +1,7 @@
 import { endpoints, isUnderWay } from "@company/shared";
 import type { SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
 import { mergeConversation, mergeResponse } from "./conversations.ts";
 import { conversationQuery, modelChoicesQuery } from "./queries.ts";
@@ -69,23 +69,25 @@ export function useSay(
 ) {
   const client = useQueryClient();
   // The same for every try, so that sending again says it once.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const id = useRef<string>(crypto.randomUUID());
   return useMutation({
+    // One after the other, because each needs an ID of its own.
+    scope: { id: conversationId },
     mutationFn: (words: Pick<SayInput, "text" | "files" | "skills" | "mention">) =>
       call(
         endpoints.say,
         { workspaceId, conversationId },
-        { id, ...words, ...(model && { model }) },
+        { id: id.current, ...words, ...(model && { model }) },
       ),
     onSuccess: (update) => {
-      setId(crypto.randomUUID());
+      id.current = crypto.randomUUID();
       const { queryKey } = conversationQuery(workspaceId, conversationId);
       client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
       onTaken();
     },
     onError: async (error) => {
       if (codeOf(error) === "already_created") {
-        setId(crypto.randomUUID());
+        id.current = crypto.randomUUID();
       }
       if (["model_removed", "changed_elsewhere"].includes(codeOf(error) ?? "")) {
         onTaken();

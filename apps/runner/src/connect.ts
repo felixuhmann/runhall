@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DEVICE_REQUEST_MINUTES, endpoints, problem } from "@company/shared";
 import type { z } from "zod";
-import { removeFolder, saveDevice } from "./folder.ts";
+import { devicesFolder, removeFolder, saveDevice } from "./folder.ts";
 import { openInBrowser } from "./host.ts";
 import type { Host } from "./host.ts";
 
@@ -92,6 +92,7 @@ export async function connect(
       name: (name ?? (await ownName(host))).slice(0, 60),
       platform: host.platform,
       keyHash: createHash("sha256").update(key).digest("hex"),
+      folder: devicesFolder(host),
     }),
   });
   if (!made || "error" in made) {

@@ -125,12 +125,13 @@ export function Chat({
     const chosen = new Map(picked);
     picked.clear();
     const canSend = uploads.areReady() && !refused;
+    const own = { text, files };
     const restoreFiles = canSend ? uploads.take() : undefined;
     try {
       if (!canSend) {
         throw new Error("Not sent");
       }
-      setSending({ text, files });
+      setSending(own);
       const known = namesIn(text).length > 0 ? await latest().catch(explained) : [];
       await send({
         text,
@@ -151,7 +152,8 @@ export function Chat({
       const { composer: box } = runtime.thread;
       box.setText([text, box.getState().text].filter(Boolean).join("\n"));
     } finally {
-      setSending(undefined);
+      // Another one may be on its way already.
+      setSending((now) => (now === own ? undefined : now));
       if (canSend && messages.length === 0) {
         // It may still say that the box is locked.
         uploads.refuse(null);

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
-import { logIn, programIn, readDevice, saveDevice } from "./folder.ts";
+import { devicesFolder, logIn, programIn, readDevice, saveDevice } from "./folder.ts";
 import type { Host } from "./host.ts";
 import { keepRunning, run } from "./run.ts";
 import { install, uninstall } from "./service.ts";
@@ -192,6 +192,14 @@ it("leaves what a harness made for the person", async () => {
     "threads/one",
     "threads/one/offer.txt",
   ]);
+});
+
+it("says where its devices are, without the name of the home folder", async () => {
+  const { host } = await computer("macos");
+  expect(devicesFolder({ ...host, data: resolve(host.home, ".runhall") })).toBe(
+    "~/.runhall/devices",
+  );
+  expect(devicesFolder({ ...host, data: host.home + "-2" })).toBe(host.home + "-2/devices");
 });
 
 it("never takes another folder for a device", async () => {

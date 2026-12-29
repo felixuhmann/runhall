@@ -497,6 +497,7 @@ const device = (workspaceId: string, userId: string) => ({
   name: "MacBook",
   platform: "macos" as const,
   keyHash: randomUUID(),
+  folder: "~/.runhall/devices",
 });
 const turnOn = ({ workspaceId, id }: { workspaceId: string; id: string }, runId: string) => ({
   workspaceId,

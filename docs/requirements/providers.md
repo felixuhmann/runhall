@@ -78,7 +78,7 @@ As a member, I want to connect a computer to one workspace so I can run agents o
 
 1. My computer shows a link and a short code. I sign in, choose the workspace, enter the code and allow the computer that the page names. The code only confirms the computer and is never in the link. After ten minutes, after use and after five wrong tries, the link and the code connect nothing.
 2. Only I see my devices. Show availability, eligible providers, access and billing for each one. Connecting alone imports no files, credentials or other workspace data. Connect the same device separately in each workspace.
-3. I can disconnect just that device from that workspace. It stops accepting work, and its runner removes itself, at the latest when the computer is on again. The same happens when I leave the workspace. Other devices and shared workers continue independently.
+3. I can disconnect just that device from that workspace. It stops accepting work, and its runner removes itself, at the latest when the computer is on again. The files of my threads stay, and the question before it says where. The same happens when I leave the workspace. Other devices and shared workers continue independently.
 
 ## MODEL-7 Choose where an agent runs
 

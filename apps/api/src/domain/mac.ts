@@ -158,7 +158,10 @@ function patchOf(input: MacCall["input"]) {
 
 type Shown = MacCall & Pick<MacAsk, "folder">;
 /** The card of the call. It has every field, also those of a tool that nobody thought of here. */
-export function macCard(call: Shown): {
+export function macCard(
+  call: Shown,
+  threadFolder: string,
+): {
   title: string;
   content: RequestContent;
 } {
@@ -169,7 +172,7 @@ export function macCard(call: Shown): {
     content: {
       kind: "mac",
       platform: call.platform,
-      folder: call.folder && shown(call.folder),
+      folder: shown(call.folder ?? threadFolder),
       // A command also runs somewhere, and that counts when it is not the folder of the thread.
       hasPath: hasPath && (call.tool !== "exec_command" || call.folder === null),
       parts: parts.map(({ fields, edits }) => ({
@@ -206,7 +209,7 @@ function partsOf(input: MacCall["input"]) {
 
 /** Whether a person sees the same on the cards of both calls. */
 export const looksSame = (one: Shown, other: Shown) =>
-  isDeepStrictEqual(macCard(one), macCard(other));
+  isDeepStrictEqual(macCard(one, ""), macCard(other, ""));
 
 export const macResultOf = (
   call: MacCall,

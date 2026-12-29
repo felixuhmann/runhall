@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
@@ -182,6 +183,7 @@ async function publicAgent(page: Page, workspace: string) {
 async function allowOffer(page: Page, files: () => Promise<Array<string>>) {
   const card = page.getByRole("group", { name: /Write offer\.txt/u });
   await expect(card).toContainText("Nine euros");
+  await expect(card).toContainText(/, in ~\/\S+\/devices\/[\w-]+\/threads\/[\w-]+\./u);
   await expect(card).toContainText("Parts are hidden");
   await expect(card).not.toContainText("hunter2000");
   await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
@@ -347,6 +349,77 @@ async function fits(page: Page) {
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
+test("whoever connected a computer sees what comes next, and what stays there", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2"),
+  );
+  const main = page.getByRole("main");
+  await expect(main.getByText("Next, start an Only me thread.")).toBeVisible();
+  await fits(page);
+  await main.getByRole("link", { name: "New Only me thread" }).click();
+  const audience = page.getByRole("button", { name: /^Who sees this thread/u });
+  const model = page.getByRole("button", { name: /^(Pick a model$|Model: )/u });
+  const hint = page.getByText("The models of your own computer are only in Only me threads.");
+  const offered = page.getByRole("option", { name: "steps-2", exact: true });
+  await expect(audience).toHaveAccessibleName("Who sees this thread: Only me");
+  await audience.click();
+  await page.getByRole("menuitemradio", { name: /^Shared/u }).click();
+  await model.click();
+  await expect(hint).toBeVisible();
+  await expect(offered).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await audience.click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await model.click();
+  await expect(hint).toHaveCount(0);
+  await offered.click();
+  await send(page, "Look it up");
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
+
+  await page.goto(workspace + "/settings/devices");
+  await page.getByRole("button", { name: "Disconnect Studio" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(
+    /The files of your threads stay there, in ~\/Studio\/devices\/[\w-]+\/threads\./u,
+  );
+  await fits(page);
+});
+
+test("two messages sent right after each other both arrive", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2"),
+  );
+  await ask("Look it up", "steps-2");
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
+  // The second one leaves before the first has its answer.
+  await page.route("**/messages", async (route) => {
+    await sleep(500);
+    await route.continue();
+  });
+  const answers: Array<number> = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith("/messages")) {
+      answers.push(response.status());
+    }
+  });
+  const box = page.getByLabel("Message");
+  for (const words of ["First thing", "Second thing"]) {
+    await box.fill(words);
+    await box.press("Enter");
+  }
+  await expect.poll(() => answers).toEqual([200, 200]);
+  const both = page.getByRole("main").getByText(/^(First|Second) thing$/u);
+  await expect(both).toHaveText(["First thing", "Second thing"]);
+  await expect(box).toHaveValue("");
+});
+
 test("work waits for one's own computer and goes on by itself", async ({
   browser,
   connect,
@@ -506,7 +579,7 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   // Also above the composer, because writing there can cost the same.
   await expect(
     main.getByText(
-      /^The last request may have cost money\. .* Try again goes on with this thread and all its tasks/u,
+      /^The last request may have cost money\. .* Try again or a new message goes on with this thread and all its tasks/u,
     ),
   ).toHaveCount(2);
   await expect(go).toHaveCount(0);
