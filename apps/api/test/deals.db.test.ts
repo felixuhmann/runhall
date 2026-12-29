@@ -140,6 +140,7 @@ describe("a new deal", () => {
       sentBy: { id: kai.id, name: "Kai Brandt" },
       mainContact: { id: ren.id, name: "Ren Ito" },
       labels: [label],
+      fields: {},
     };
     expect(deals).toEqual([summary]);
     const deal = await readDeal(workspaceId, input.id, sam);
