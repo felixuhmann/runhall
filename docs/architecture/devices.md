@@ -1,6 +1,6 @@
 # MODEL-3, MODEL-6, MODEL-7, MODEL-8, MODEL-9, MODEL-11 · Agents on your own plan
 
-**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), PR 3, [Claude Code](README.md#claude-code-on-your-own-computer), PR 4, [waiting and limits](README.md#when-the-device-is-away), PRs 5a and 5c, [hand-offs](README.md#hand-offs-on-a-device), [looking back](README.md#looking-back-on-a-device) and [every tool](devices.md#what-still-differs), PR 6, [Codex](README.md#codex-on-your-own-computer), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), PR 3, [Claude Code](README.md#claude-code-on-your-own-computer), PR 4, [waiting and limits](README.md#when-the-device-is-away), PRs 5a and 5c, [hand-offs](README.md#hand-offs-on-a-device), [looking back](README.md#looking-back-on-a-device) and [every tool](devices.md#what-still-differs), PR 6, [Codex](README.md#codex-on-your-own-computer), PR 7, [Share with workspace](README.md#share-after-a-private-run), and PR 8, [what your own plans did](README.md#what-your-own-plans-did), are built. The rest is not.**
 
 ```mermaid
 flowchart LR
@@ -175,13 +175,14 @@ The copy holds the messages and their authors. It leaves out tool calls, files y
 
 ## Implementation
 
-Seven PRs against `main` at `58d4d88f`. No prerequisites outside this plan.
+Eight PRs against `main`, which was at `58d4d88f` for the first. No prerequisites outside this plan.
 
 ```mermaid
 flowchart LR
     P1[1 Your devices] --> P2[2 Turns on a device] --> P3[3 Claude Code] --> P4[4 Waiting and limits] --> P5[5 Hand-offs and long threads]
     P3 --> P6[6 Codex]
     P7[7 Share with workspace]
+    P6 --> P8[8 Your own plans in Your usage]
 ```
 
 7 can run at the same time as the others in its own worktree.
@@ -197,6 +198,7 @@ flowchart LR
 | 5c  | **Built.** A thread on a device drafts skills, starts and wakes threads and answers its tasks like any other, as [decided on 29 December](../meetings/2026-12-29/decisions.md)                                                                                                                                                                                                                                                                                                                                             | `services/{drafts,device-turns}.ts`, `services/tools/{threads,agents}.ts`                                                                                                                                                                                                                                       |
 | 6   | **Built.** Drive the installed Codex through `codex app-server`, as Claude Code is driven: its own instructions and tools, the same cards, history, Stop and resuming. Add Sign in with ChatGPT under the name Runhall, with a consent that names work in the background and one lasting ID for each device. Keep the login only on the device and renew it. Show **Using ChatGPT plan** and **Manage usage**                                                                                                              | `apps/runner/src/{codex,codex-items,app-server,chatgpt,chatgpt-sign-in}.ts` (new), `domain/mac.ts`, `routes/devices.tsx`, `components/chat-gpt.tsx` (new)                                                                                                                                                       |
 | 7   | **Built.** Add **Share with workspace** with preview, omissions and a request ID, so that pressing twice makes one copy                                                                                                                                                                                                                                                                                                                                                                                                    | `packages/shared/src/{contracts,endpoints}.ts`, `services/sharing.ts` (new), `repositories/run-records.ts`, `domain/run.ts`, `components/chat/{thread-bar,share-dialog}.tsx`                                                                                                                                    |
+| 8   | **Built.** Add **Your plans** to Your usage, with Cost, Tokens and Limits. The runner says what each turn used so far and what Claude Code says about the limits                                                                                                                                                                                                                                                                                                                                                           | `apps/runner/src/{usage,limits,claude,codex}.ts`, `services/{plan-usage,prices}.ts` (new), `repositories/plan-usage-records.ts` (new), `components/plan-{usage,chart,limits}.tsx` (new)                                                                                                                         |
 
 Proposed names: `device`, `turn`, `turn_part`, `apps/runner`, `runhall connect`.
 
@@ -286,6 +288,8 @@ Start each case with the baseline of the [verify-runhall](../../.agents/skills/v
 | 6   | ChatGPT plan       | Sign in, work past the renewal of the login, then turn the plan off for Runhall in ChatGPT | ChatGPT lists Runhall with its usage. The thread goes on after the renewal. Then it pauses with the reason. No token is in the database or the logs |
 | 7   | Share once         | Share, leave out one message and press twice                                               | One Shared thread without that message. The original stays private and unchanged                                                                    |
 | 7   | Not yet            | Share while it runs, waits or is paused                                                    | Not offered, and the API refuses                                                                                                                    |
+| 8   | Right numbers      | Work on a plan, press **Stop** once, and compare with what Claude Code says itself         | Same tokens for each model. Nothing in Spending                                                                                                     |
+| 8   | Only for oneself   | Open the view as the owner, an admin and another member                                    | They see only their own                                                                                                                             |
 
 - [ ] Run `pnpm run catalog`, `pnpm run verify`, `pnpm run test:db` and `pnpm run test:e2e` in every PR.
 - [ ] Run `pnpm run test:crashes` in 2, 4 and 5 and `pnpm run test:computer` in 3 and 5.
@@ -300,6 +304,8 @@ Start each case with the baseline of the [verify-runhall](../../.agents/skills/v
 | What does the thread keep of the work on your Mac?           | The same as of other tools: the call, the decision and the result, masked and cut. Not only one line                  |
 | Does **Continue on company server** stay in the same thread? | Yes, because it stays Only me. MODEL-8 asks for a new private run, and this is one                                    |
 
+**Left out of the view of one’s own plans:** resets that one can buy, own prices, a widget for the phone, use of the plan outside Runhall, what Claude Code asks beside the work, such as for its own compaction, the higher rates for very long contexts, cost and tokens by type for each day, details for each model, how many sessions there were, filters by provider and computer, days in local time, and which model answered when Codex changes it more than once in a turn. Codex names only the first change, so the rest of the turn counts under that model.
+
 **Left out, for later:** the macOS app and recording computer audio, choosing a project folder on your Mac, Gemini through Antigravity, using Runhall’s tools from your own Claude Code or Codex ([LINK-8](../requirements/integrations.md#link-8-connect-a-local-harness-to-the-workspace-gateway)), Windows, and managed hosting ([MODEL-5](../requirements/providers.md#model-5-offer-managed-hosting)). “Runhall Cloud” as a place for a single thread goes away. Managed hosting means that we run the whole installation, and devices connect to it in the same way.
 
 ## Final step · Update and verify documentation
@@ -312,5 +318,6 @@ Every PR ends with this list.
 - [ ] PRs 2 to 5 (all but 5b done): MODEL-3, MODEL-7, MODEL-8 and MODEL-9, [agent runs](agent-runs.md), “Shared thread state” in the architecture, [DIRECTION](../DIRECTION.md), [NON_FUNCTIONAL](../NON_FUNCTIONAL.md) and the verification files `agents`, `conversations`, `models` and `spending`.
 - [x] PR 6: “Codex on your own computer” in the architecture replaces “on the paired Mac”. The [notes on Codex](../research/t3-codex.md), the setup in the root README and the verification file `devices`.
 - [x] PR 7: [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation), “Share after a private run” in the architecture and the verification file `conversations`.
+- [x] PR 8: “What your own plans did” in the architecture, [MODEL-2](../requirements/providers.md#model-2-account-for-usage) and the verification files `spending` and `devices`.
 - [ ] Leave older notes and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
 - [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed verification files and attach the results.

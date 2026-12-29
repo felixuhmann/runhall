@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { claudeDesk, forever, harnesses } from "../test/desk.ts";
+import { claudeDesk, costOf, forever, harnesses, onPlan } from "../test/desk.ts";
 import type { Answer } from "../test/anthropic.ts";
 import type { Said } from "../test/desk.ts";
 import { JPEG } from "../test/picture.ts";
@@ -78,6 +78,31 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     expect(steps().map(({ isLast }) => isLast)).toEqual([false, true]);
     expect(steps().at(-1)?.session).not.toBeNull();
     expect(timesIn(api.asked, "Use blue")).toEqual([[0], [1]]);
+  });
+
+  it("counts each request that a message leads to once in what the turn used", async () => {
+    let asked = 0;
+    const { turn, api } = await desk(
+      () => {
+        asked += 1;
+        const tokens = { input: 10 ** asked, cacheRead: 3, output: 1 };
+        return asked === 1 ? { acts: [{ search: "a" }], tokens } : { text: "Blue it is.", tokens };
+      },
+      {
+        settings: onPlan,
+        found: async () => {
+          await one.give(words(12, "Use blue"));
+          return { type: "text", value: "Found" };
+        },
+      },
+    );
+    const one = turn();
+    expect(await one.outcome).toBeNull();
+    const { input = 0, cacheRead = 0, output = 0 } = one.usages.at(-1)?.[0] ?? {};
+    // A digit for each request. Codex does not say what an answer used that it broke off.
+    expect(String(input)).toMatch(name === "claude" ? /^110$/u : /^1[01]*10$/u);
+    expect(String(input)).toHaveLength(api.asked.length + 1);
+    expect(costOf(one.steps())).toEqual([input + cacheRead, output]);
   });
 
   it("reads nothing that comes after its turn, and its session does not know it", async () => {

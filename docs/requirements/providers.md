@@ -35,6 +35,7 @@ As a founder, I want to see usage by function and limit it for each provider and
 5. The owner and admins can set a weekly budget for each person, in dollars or tokens. It covers all their work and starts again on Monday. When it is used up, that work pauses and says to ask the owner or an admin. Everyone else goes on. Only the person, the owner and admins see the amount.
 6. The owner and admins can see cost and tokens for each of the last 12 calendar months, and by person, role, agent, provider and model. Someone with several roles counts in each of them, and the page says so.
 7. I can see my own usage and what is left of my weekly budget behind my picture, and nobody else’s.
+8. For my own Claude and ChatGPT plans I can see what my work in Runhall would cost through the API, its tokens by model and by day or hour, and what is left of the limits where the provider says so. Nobody else sees it, and it counts in no budget.
 
 ## MODEL-3 Use a personal client
 

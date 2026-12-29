@@ -161,6 +161,7 @@ model Membership {
   computers   Computer[]
   recordings  Recording[]
   devices     Device[]
+  planUsage   PlanUsage[]
   budget      PersonBudget?
   follows     IssueFollower[]
 
@@ -1763,6 +1764,8 @@ model Device {
   harnesses   Json           @default("[]")
   /// The connection over which it did. It gets no turn before it has reported over the present one.
   reportedBy  String?        @map("reported_by") @db.Uuid
+  /// When its person asked it to report again. Null once it has. Counts for 30 seconds.
+  askedAt     DateTime?      @map("asked_at") @db.Timestamptz(3)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person  Membership     @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
@@ -1803,6 +1806,27 @@ model Turn {
   @@unique([workspaceId, recordingId])
   @@index([workspaceId, deviceId])
   @@map("turn")
+}
+
+/// What a turn used of the plan of its person, as their device last said. It outlives the turn, and goes
+/// after 92 days. No company pays for it, so it is in no budget. Only the person sees it.
+model PlanUsage {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  turnId      String   @map("turn_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  harness     String
+  /// When the turn began.
+  at          DateTime @db.Timestamptz(3)
+  /// The tokens of each model that answered in it.
+  models      Json
+  /// All of these tokens together. What a device says can come twice or late, and only more counts.
+  total       BigInt
+
+  person Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, turnId])
+  @@index([workspaceId, userId, at])
+  @@map("plan_usage")
 }
 
 /// Up comes from the device, and down goes to it.

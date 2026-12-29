@@ -62,9 +62,12 @@ export function openTurns(
   { say, stayAwake }: { say: (line: string) => void; stayAwake: () => () => void },
 ) {
   const turns = new Map<string, Turn>();
+  /** What each turn used so far. It stays when the turn is given up, until the next connection. */
+  const usages = new Map<string, Extract<FromDevice, { type: "usage" }>>();
   let send: Send | null = null;
   let sleep: (() => void) | null = null;
   let reports: NodeJS.Timeout | undefined;
+  let newest = 0;
   let reported: Array<DeviceHarness> = [];
   /** By the clock on the wall, because the time that the computer slept counts too. */
   let heardAt = Date.now();
@@ -159,10 +162,12 @@ export function openTurns(
 
   async function report() {
     const to = send;
+    newest += 1;
+    const number = newest;
     clearTimeout(reports);
     const offers = await Promise.all(harnesses.map((harness) => harness.report()));
-    // Another connection has begun meanwhile, and reports for itself.
-    if (to && send === to) {
+    // One that began later knows better, also on another connection.
+    if (to && send === to && number === newest) {
       to({ type: "report", harnesses: offers });
       reported = offers;
       clearTimeout(reports);
@@ -229,6 +234,12 @@ export function openTurns(
           };
           turn.draft = draft;
         },
+        // Also when the turn is over, because it still cost that.
+        usage: (models) => {
+          const usage = { type: "usage", turnId: id, models } as const;
+          usages.set(id, usage);
+          send?.(usage);
+        },
         step: (step) => {
           if (turn.isOver) {
             return;
@@ -272,6 +283,12 @@ export function openTurns(
         type: "resume",
         turns: [...turns.values()].map(({ id, heard }) => ({ turnId: id, heard })),
       });
+      for (const [id, usage] of usages) {
+        to(usage);
+        if (!turns.has(id)) {
+          usages.delete(id);
+        }
+      }
       for (const { id, waiting } of turns.values()) {
         for (const [number, part] of waiting) {
           to({ type: "part", turnId: id, number, part });
@@ -290,7 +307,7 @@ export function openTurns(
       heardAt = Date.now();
     },
 
-    take: (message: Exclude<ToDevice, { type: "ping" }>) => {
+    take: (message: Exclude<ToDevice, { type: "ping" | "report" }>) => {
       const { turnId } = message;
       const turn = turns.get(turnId);
       if (message.type === "begin" && !turn) {
@@ -327,6 +344,7 @@ export function openTurns(
       } else if (message.type === "stop") {
         finish(turn);
         turns.delete(turnId);
+        usages.delete(turnId);
         if (turns.size === 0) {
           clearInterval(looking);
           looking = undefined;

@@ -12,6 +12,7 @@ import type { Mailer } from "./mail.ts";
 import { createModelFetch } from "./model-endpoint.ts";
 import type { ModelFetch } from "./model-endpoint.ts";
 import type { Embed } from "./passages.ts";
+import { openPrices } from "./prices.ts";
 
 export interface RuntimeOptions {
   /** The public origin, without a trailing slash. */
@@ -53,6 +54,7 @@ export interface Runtime {
   limits: typeof RUN_LIMITS;
   /** Downloads repositories. It reaches nothing but GitHub. */
   gitHub: typeof guardedFetch;
+  prices: ReturnType<typeof openPrices>;
   privateModelOrigins: Array<string>;
   computers: ComputerOptions | null;
   /** Null in the API, and in a worker of an installation without Docker. */
@@ -90,6 +92,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
   });
   const modelFetch = createModelFetch(privateModelOrigins);
   const limits = { ...RUN_LIMITS, ...options.limits };
+  const gitHub = options.gitHubMirror ? mirrored(options.gitHubMirror) : guardedFetch;
   return {
     database,
     auth,
@@ -102,7 +105,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     testToolOrigins: options.testToolOrigins ?? [],
     harnesses: options.harnesses,
     limits,
-    gitHub: options.gitHubMirror ? mirrored(options.gitHubMirror) : guardedFetch,
+    gitHub,
+    prices: openPrices(gitHub),
     privateModelOrigins,
     computers,
     docker: null,

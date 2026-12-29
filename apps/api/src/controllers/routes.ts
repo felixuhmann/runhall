@@ -62,6 +62,7 @@ import {
   listDevices,
   readDeviceRequest,
   readDeviceState,
+  refreshDevice,
   refuseDevice,
   requestDevice,
 } from "../services/devices.ts";
@@ -155,6 +156,7 @@ import { search } from "../services/search.ts";
 import { readOwnUsage, readSpending } from "../services/spending.ts";
 import { listTools, setTool, skillServers } from "../services/tool-rules.ts";
 import { listPlugins, removePlugin } from "../services/plugins.ts";
+import { readPlanUsage } from "../services/plan-usage.ts";
 import {
   applySkillUpdate,
   archiveSkill,
@@ -435,6 +437,9 @@ export function registerRoutes(
   );
   signedIn(endpoints.ownUsage, (actor, { input, params }) =>
     readOwnUsage(runtime, actor, params.workspaceId, input.month),
+  );
+  signedIn(endpoints.planUsage, (actor, { input, params }) =>
+    readPlanUsage(runtime, actor, params.workspaceId, input.period),
   );
   signedIn(endpoints.changeRole, (actor, { input, params }) =>
     changeRole(runtime, actor, params, input.role),
@@ -891,6 +896,7 @@ export function registerRoutes(
   signedIn(endpoints.devices, (actor, { params }) =>
     listDevices(runtime, actor, params.workspaceId, runner.version),
   );
+  signedIn(endpoints.refreshDevice, (actor, { params }) => refreshDevice(runtime, actor, params));
   signedIn(endpoints.disconnectDevice, (actor, { params }) =>
     disconnectDevice(runtime, actor, params),
   );

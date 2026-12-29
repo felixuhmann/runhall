@@ -1,5 +1,5 @@
 import { relative } from "node:path";
-import type { MacCall } from "@company/shared";
+import type { MacCall, TokenCounts } from "@company/shared";
 import { z } from "zod";
 import { shownText } from "./mask.ts";
 
@@ -131,7 +131,14 @@ export function toolOf(
   }
 }
 
-const tokens = z.object({ inputTokens: z.number(), outputTokens: z.number() });
+const tokens = z.object({
+  /** With what came from the cache and went into it. */
+  inputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  cacheWriteInputTokens: z.number(),
+  /** With what the model thought. */
+  outputTokens: z.number(),
+});
 /** Of the whole thread, and of its last answer. */
 export const usage = z.object({ total: tokens, last: tokens });
 /**
@@ -140,15 +147,22 @@ export const usage = z.object({ total: tokens, last: tokens });
  */
 export function counting() {
   let before: z.infer<typeof tokens> | null = null;
-  return ({ total, last }: z.infer<typeof usage>) => {
-    const since =
-      before && total.inputTokens >= before.inputTokens && total.outputTokens >= before.outputTokens
-        ? before
-        : null;
+  return ({ total, last }: z.infer<typeof usage>): TokenCounts => {
+    const known = before;
     before = total;
+    const grown = known && {
+      inputTokens: total.inputTokens - known.inputTokens,
+      cachedInputTokens: total.cachedInputTokens - known.cachedInputTokens,
+      cacheWriteInputTokens: total.cacheWriteInputTokens - known.cacheWriteInputTokens,
+      outputTokens: total.outputTokens - known.outputTokens,
+    };
+    const used = grown && Object.values(grown).every((it) => it >= 0) ? grown : last;
     return {
-      input: since ? total.inputTokens - since.inputTokens : last.inputTokens,
-      output: since ? total.outputTokens - since.outputTokens : last.outputTokens,
+      input: Math.max(0, used.inputTokens - used.cachedInputTokens - used.cacheWriteInputTokens),
+      cacheRead: used.cachedInputTokens,
+      cacheWrite: used.cacheWriteInputTokens,
+      cacheWriteHour: 0,
+      output: used.outputTokens,
     };
   };
 }

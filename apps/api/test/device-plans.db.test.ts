@@ -57,7 +57,9 @@ it("names the coding tool that was signed out, not the one chosen since", async 
   const models = [{ name: "newer", title: "Newer", contextWindow: null }];
   line.send({
     type: "report",
-    harnesses: [{ harness: "codex", state: "ready", pays: "plan", plan: null, models }],
+    harnesses: [
+      { harness: "codex", state: "ready", pays: "plan", plan: null, limits: null, models },
+    ],
   });
   await vi.waitFor(async () => {
     const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);

@@ -3,14 +3,14 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { HarnessName, PlanFailure, TurnBegin, TurnPart } from "@company/shared";
+import type { HarnessName, PlanFailure, TurnBegin, TurnPart, TurnUsage } from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
 import { claude } from "../src/claude.ts";
 import { codex } from "../src/codex.ts";
 import { isHarnessFailure } from "../src/harness.ts";
 import type { Harness, Input, TurnIO } from "../src/harness.ts";
 import { startAnthropic } from "./anthropic.ts";
-import type { Answer } from "./anthropic.ts";
+import type { Answer, Tokens } from "./anthropic.ts";
 import { claudeHost } from "./claude.ts";
 import { codexHost, installRunner, signedIn } from "./codex.ts";
 import { MODELS, startOpenAi } from "./openai.ts";
@@ -71,6 +71,7 @@ function runhall(
   /** Runs a turn. Runhall answers its calls at once. */
   function turn(change: Partial<TurnBegin> = {}) {
     const said: Array<Said> = [];
+    const usages: Array<TurnUsage> = [];
     const stop = new AbortController();
     const untilStop = () =>
       new Promise<never>((_, fail) => {
@@ -85,6 +86,7 @@ function runhall(
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
       did: (did) => said.push({ kind: "did", ...did }),
+      usage: (models) => usages.push(models),
       refused: (refusal) => said.push({ kind: "refused", ...refusal, isOver: false }),
       result: (callId) => Promise.race([found(callId), untilStop()]),
       ask: async (asks) => {
@@ -101,7 +103,7 @@ function runhall(
     const steps = () => said.flatMap((it) => (it.kind === "step" ? [it] : []));
     /** Resolves once the harness has it. */
     const give = async (input: Input) => (await taker.promise)(input);
-    return { said, steps, outcome, stop, give };
+    return { said, steps, usages, outcome, stop, give };
   }
   return { harness, begin, turn };
 }
@@ -158,12 +160,16 @@ type Refuses = Exclude<PlanFailure, "extra_usage">;
 export interface Same {
   text?: string | Array<string>;
   acts?: Array<Act>;
-  tokens?: { input: number; output: number };
+  tokens?: Tokens;
   /** Its provider refuses it because of the plan. */
   refuses?: Refuses;
+  /** Its connection breaks after its text and calls. */
+  isLost?: boolean;
   /** Waits for this before it ends. */
   until?: Promise<unknown>;
 }
+/** The settings of someone whose plan pays for Claude Code. That of Codex always pays. */
+export const onPlan = { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } };
 
 const pageOf = (title: string) => ({ title, body: "Costs fell.", readers: "everyone" });
 type Ours = Extract<Act, { search: string } | { page: string } | { tool: string }>;

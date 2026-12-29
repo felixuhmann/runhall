@@ -82,7 +82,7 @@ export function UsageSummary({ report: { month, months } }: { report: UsageRepor
   );
 }
 
-function Figure({
+export function Figure({
   label,
   note,
   children,

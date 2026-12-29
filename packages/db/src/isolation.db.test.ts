@@ -506,6 +506,15 @@ const turnOn = ({ workspaceId, id }: { workspaceId: string; id: string }, runId:
   deviceId: id,
   begin: { instructions: "Salaries" },
 });
+const planUsed = (workspaceId: string, userId: string, days = 0) => ({
+  workspaceId,
+  turnId: randomUUID(),
+  userId,
+  harness: "claude",
+  at: daysAgo(days),
+  models: [],
+  total: 1,
+});
 const partOf = ({ workspaceId, id }: { workspaceId: string; id: string }) => ({
   workspaceId,
   turnId: id,
@@ -658,6 +667,7 @@ beforeAll(async () => {
     const turn = turnOn(mac, runId);
     await tx.turn.createMany({ data: turn });
     await tx.turnPart.createMany({ data: partOf(turn) });
+    await tx.planUsage.createMany({ data: planUsed(juniper, jay) });
   });
 });
 afterAll(() => db.$disconnect());
@@ -719,6 +729,7 @@ describe("a function that reads past the policies", () => {
       { name: "purge_expired_issues", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "purge_expired_projects", callers: ["company_app"] },
+      { name: "purge_plan_usage", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
@@ -4178,6 +4189,34 @@ describe("a file and a computer", () => {
       ).rejects.toThrow(/row-level security/u);
     }
     await expect(count(inTeam(ana))).resolves.toEqual([1, 1]);
+  });
+
+  it("shows what plans were used for to their person only, to no agent, and for 92 days", async () => {
+    const mine = planUsed(team, ana);
+    await inScope(db, inTeam(ana), (tx) =>
+      tx.planUsage.createMany({ data: [mine, planUsed(team, ana, 91), planUsed(team, ana, 93)] }),
+    );
+    const count = (scope: Scope) => inScope(db, scope, (tx) => tx.planUsage.count());
+    await expect(count(inTeam(ana))).resolves.toBe(3);
+    for (const scope of [
+      inTeam(mira),
+      inTeam(kim),
+      { userId: ana, workspaceId: forma },
+      asAgent(helpdesk),
+      asAgent(helpdesk, ana),
+      { ...inTeam(ana), actorId: payroll },
+    ]) {
+      await expect(count(scope)).resolves.toBe(0);
+      const { count: changed } = await inScope(db, scope, (tx) =>
+        tx.planUsage.updateMany({ where: { turnId: mine.turnId }, data: { total: 2 } }),
+      );
+      expect(changed).toBe(0);
+      await expect(
+        inScope(db, scope, (tx) => tx.planUsage.createMany({ data: planUsed(team, ana) })),
+      ).rejects.toThrow(/row-level security/u);
+    }
+    await db.$executeRaw`SELECT purge_plan_usage()`;
+    await expect(count(inTeam(ana))).resolves.toBe(2);
   });
 
   it("lets a thread run on a device of its own person only", async () => {

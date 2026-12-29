@@ -8,12 +8,13 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
-import type { ReadyHarness } from "@company/shared";
+import type { PlanLimits, ReadyHarness, TokenCounts } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
 import { failed, HarnessFailure } from "../src/harness.ts";
 import { inputParts } from "../src/render.ts";
 import type { Harness, Input, TurnIO } from "../src/harness.ts";
+import { countingUsage } from "../src/usage.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
 const asked = z.custom<LanguageModelV4Prompt>();
@@ -40,6 +41,19 @@ function failureOf(error: unknown) {
   const isTooLong = /too long|maximum context/u.test(message + responseBody);
   return failed(isTooLong ? "too_long" : isRetryable ? "retry" : "failed", message);
 }
+
+const MINUTE = 60_000;
+/** Always the same is left. */
+const limitsAt = (now: number): PlanLimits => {
+  const resetsIn = (minutes: number) => new Date(now + minutes * MINUTE).toISOString();
+  return {
+    readAt: resetsIn(0),
+    windows: [
+      { label: "Session", minutes: 300, used: 38, resetsAt: resetsIn(130) },
+      { label: "Weekly", minutes: 10_080, used: 60, resetsAt: resetsIn(7200) },
+    ],
+  };
+};
 
 /** `Refuse: limit` in the last message says that the plan does not work now, until another message. */
 function refusalIn(prompt: LanguageModelV4Prompt) {
@@ -75,6 +89,7 @@ export function scripted(
     tools: Array<LanguageModelV4FunctionTool>,
     { signal, draft, step }: TurnIO,
     through: number,
+    onUsage: (counts: TokenCounts) => void,
   ) {
     const { stream } = await provider(name).doStream({ prompt, tools, abortSignal: signal });
     let text = "";
@@ -89,6 +104,9 @@ export function scripted(
       } else if (part.type === "finish") {
         const { inputTokens, outputTokens } = part.usage;
         tokens = { input: inputTokens.total ?? null, output: outputTokens.total ?? null };
+        const { noCache = 0, cacheRead = 0, cacheWrite = 0 } = inputTokens;
+        const output = outputTokens.total ?? 0;
+        onUsage({ input: noCache, cacheRead, cacheWrite, cacheWriteHour: 0, output });
       } else if (part.type === "error") {
         throw part.error;
       }
@@ -111,7 +129,14 @@ export function scripted(
   return {
     name: "scripted",
     report: () =>
-      Promise.resolve({ state: "ready", harness: "scripted", pays: "plan", plan: null, models }),
+      Promise.resolve({
+        state: "ready",
+        harness: "scripted",
+        pays: "plan",
+        plan: null,
+        limits: limitsAt(Date.now()),
+        models,
+      }),
     run: async ({ model, instructions, prompt: given, pictures, tools: offered }, io) => {
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
@@ -125,16 +150,17 @@ export function scripted(
         inputs.push(input);
         return Promise.resolve();
       });
-      for (;;) {
+      const count = countingUsage(io.usage);
+      for (let asked = 1; ; asked += 1) {
         for (const input of inputs.splice(0)) {
           prompt.push({ role: "user", content: inputParts(input, partKinds) });
           through = "position" in input ? input.position : through;
         }
-        const { text, calls } = await answer(model, prompt, tools, io, through).catch(
-          (error: unknown) => {
-            throw failureOf(error);
-          },
-        );
+        const { text, calls } = await answer(model, prompt, tools, io, through, (counts) => {
+          count(String(asked), model, counts);
+        }).catch((error: unknown) => {
+          throw failureOf(error);
+        });
         if (calls.length === 0) {
           return;
         }

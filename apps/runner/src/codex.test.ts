@@ -32,6 +32,7 @@ describe("what Codex is here", { timeout: 30_000 }, () => {
       harness: "codex",
       pays: "plan",
       plan: null,
+      limits: null,
       models: [{ name: "gpt-6.2-sol", title: "GPT-6.2 Sol", contextWindow: null }],
     };
     expect(await harness.report()).toEqual(ready);
@@ -375,9 +376,11 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
     await rm(program);
     const real = resolve(import.meta.dirname, "../test/asks-twice.ts");
     await writeFile(program, `#!${process.execPath}\nimport("${real}");\n`, { mode: 0o755 });
-    const { said, outcome } = turn();
+    const { said, usages, outcome } = turn();
     expect(await outcome).toBeNull();
     expect(heard(said)).toEqual(["calls mac", "asks", "done", "Done"]);
+    // Its price is that of the model that answered.
+    expect(usages.at(-1)).toMatchObject([{ model: "another", input: 10, output: 5 }]);
     expect(JSON.parse(await readFile(resolve(folder, "answers.json"), "utf8"))).toEqual({
       first: "accept",
       child: "decline",
@@ -466,6 +469,13 @@ const failing = (status: number, code: string, message = "No"): OpenAiAnswer => 
   status,
   error: { code, message },
 });
+const tokens = (all: number) => ({
+  inputTokens: all,
+  cachedInputTokens: all / 2,
+  cacheWriteInputTokens: all / 5,
+  outputTokens: all / 10,
+});
+
 describe("what a turn cost", { timeout: 30_000 }, () => {
   it("counts each answer once, also when OpenAI does not say for one, and not those of before", async () => {
     const { turn } = await codexDesk([
@@ -505,12 +515,15 @@ describe("what a turn cost", { timeout: 30_000 }, () => {
   it("begins to count anew when the total of the thread goes down", () => {
     const count = counting();
     const use = (total: number, last: number) =>
-      count({
-        total: { inputTokens: total, outputTokens: total / 10 },
-        last: { inputTokens: last, outputTokens: last / 10 },
-      });
+      count({ total: tokens(total), last: tokens(last) });
     expect([use(140, 40), use(140, 40), use(200, 60), use(50, 30), use(70, 20)]).toEqual(
-      [40, 0, 60, 30, 20].map((input) => ({ input, output: input / 10 })),
+      [40, 0, 60, 30, 20].map((all) => ({
+        input: all * 0.3,
+        cacheRead: all / 2,
+        cacheWrite: all / 5,
+        cacheWriteHour: 0,
+        output: all / 10,
+      })),
     );
   });
 });
