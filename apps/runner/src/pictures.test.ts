@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { claudeDesk, harnesses } from "../test/desk.ts";
+import { codexDesk, harnesses } from "../test/desk.ts";
 import { JPEG } from "../test/picture.ts";
 
 const shown = (tool: string, jpeg: string | null) => ({ about: `Picture from ${tool}.`, jpeg });
@@ -31,18 +31,23 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     }
     expect(timesIn(api.asked[1], "/help me", "Hurry")).toEqual([1, 1]);
   });
+
+  it("shows its model a picture in the result of its call", async () => {
+    const { turn, api } = await desk([{ acts: [{ search: "a" }] }, { text: "I see it." }], {
+      picture: shown("screen_look", JPEG),
+    });
+    expect(await turn().outcome).toBeNull();
+    expect(api.asked).toHaveLength(2);
+    expect(timesIn(api.asked[1], "Found ", "from screen_look", image)).toEqual([1, 1, 1]);
+    expect(JSON.stringify(api.asked[1])).toContain(JPEG);
+  });
 });
 
-it("shows the model of Claude a picture in the result of its call", async () => {
-  const { turn, api } = await claudeDesk(
-    [{ calls: [["mcp__runhall__search_pages", { query: "a" }]] }, { text: "I see it." }],
-    { picture: shown("screen_look", JPEG) },
-  );
+it("leaves the model of Codex without a picture that its script does not show", async () => {
+  const code = String.raw`text((await tools.search_pages({ query: "a" })).split("\n")[0]);`;
+  const { turn, api } = await codexDesk([{ code }, { text: "I looked." }], {
+    picture: shown("screen_look", JPEG),
+  });
   expect(await turn().outcome).toBeNull();
-  const results = api.asked[1]?.messages.flatMap(({ content }) =>
-    Array.isArray(content) ? content : [],
-  );
-  const result = results?.find((it) => JSON.stringify(it).includes('"tool_result"'));
-  expect(timesIn(result, "Found ", "from screen_look", '"type":"image"')).toEqual([1, 1, 1]);
-  expect(api.asked).toHaveLength(2);
+  expect(timesIn(api.asked[1], "from screen_look", '"type":"input_image"')).toEqual([0, 0]);
 }, 40_000);

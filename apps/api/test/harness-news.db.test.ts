@@ -164,13 +164,12 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     await it.ask(target);
     await untilAnswer(it, target, "I see it.");
     expect(it.api.asked).toHaveLength(3);
+    // Only a model that writes scripts has to be told how it sees one.
+    expect(it.requests()[0]?.includes("image(lines.pop())")).toBe(name === "codex");
     const [, second = "", third = ""] = it.requests();
-    // Claude Code keeps its own thread, and Codex begins a new turn with the newest one.
-    const all = name === "claude" ? 2 : 1;
-    expect([second, third].map((asked) => asked.split(image).length - 1)).toEqual([1, all]);
+    expect([second, third].map((asked) => asked.split(image).length - 1)).toEqual([1, 2]);
     expect([second, third].map((asked) => asked.split("picture kept").length - 1)).toEqual([1, 2]);
-    expect(it.begun).toHaveLength(name === "claude" ? 1 : 3);
-    // Each request counts for the plan, also one whose turn ended before Codex could say its cost.
+    expect(it.begun).toHaveLength(1);
     await vi.waitFor(async () => {
       const used = await mira.ask(endpoints.planUsage, { workspaceId }, { period: "7d" });
       expect(used.rows).toMatchObject([{ input: 3 * 40, output: 3 * 6 }]);
@@ -181,7 +180,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     // Codex runs a command that changes nothing without a question, and Claude Code reads a file so.
     const reads: Act = name === "claude" ? { read: "a.txt" } : { run: "sleep 3; cat a.txt" };
     const writes: Act = { run: "sleep 1; echo x >> log.txt; echo zebra$((40+2))", writes: ["."] };
-    it("ends one that runs before a picture or a message begins a turn", async () => {
+    it("ends one that runs before a message begins a turn", async () => {
       const one = Promise.withResolvers<void>();
       const it = await withScreen([
         { acts: [look, reads], isAtOnce: true },
@@ -196,11 +195,58 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
       one.resolve();
       await untilAnswer(it, target, "Done.");
       const second = it.requests()[1] ?? "";
-      expect(second).toMatch(/picture kept.*zebra42/u);
+      expect(second).toContain("picture kept");
+      expect(second).toContain("zebra42");
       expect(second.split(image)).toHaveLength(2);
       // Claude Code may ask with the results alone before it hears that something new came.
-      expect(it.requests().at(-1)).toMatch(/zebra42.*horse.*zebra42.*Hurry/u);
+      expect(it.requests().at(-1)).toMatch(/zebra42.*zebra42.*Hurry/u);
       expect((await ends(it, target)).map(([, , end]) => end)).toEqual([]);
+    });
+
+    it("reads a message also when its model answered while the turn ended", async () => {
+      const slow: Act = name === "claude" ? reads : { run: "sleep 9; cat a.txt" };
+      const [asked, one] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      const it = await withScreen([
+        { acts: [look, slow], isAtOnce: true, patience: 4000, until: asked.promise },
+        { text: "Red.", until: one.promise },
+        text("Done."),
+      ]);
+      const { mira, target } = it;
+      await it.ask(target, "First");
+      await it.untilAsked(1);
+      asked.resolve();
+      await it.untilAsked(2);
+      // Codex shows the picture to its model at once, while its command goes on.
+      expect(it.requests()[1]?.split(image)).toHaveLength(2);
+      await say(mira, target, "Hurry");
+      await sleep(1000);
+      one.resolve();
+      await untilAnswer(it, target, "Done.");
+      // Claude Code has nothing to end here, so its answer can be cut short.
+      expect(it.requests().at(-1)).toMatch(
+        name === "codex" ? /First.*Red\..*Hurry/u : /First.*Hurry/u,
+      );
+      expect(it.api.asked).toHaveLength(3);
+    });
+
+    it("shows a picture that a message kept from the model, because its script had more to do", async () => {
+      const long: Act = { run: "echo x >> log.txt; sleep 4", writes: ["."] };
+      const it = await withScreen([
+        { acts: [long] },
+        text("It waits."),
+        { acts: [look, long, search("horse")] },
+        text("Done."),
+        text("Done."),
+      ]);
+      const { mira, target, log } = it;
+      await it.ask(target, "First");
+      await untilAnswer(it, target, "It waits.");
+      await it.decide(target, "allow");
+      await vi.waitFor(async () => expect(await log()).toBe("x\n"), 30_000);
+      await say(mira, target, "Hurry");
+      await untilAnswer(it, target, "Done.");
+      expect(it.requests().at(-1)).toMatch(/picture kept.*Hurry/u);
+      expect(it.requests().slice(3).join()).toContain(image);
     });
 
     it("shows the card of one that waits, and does one that was allowed once", async () => {

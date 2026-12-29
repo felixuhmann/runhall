@@ -18,7 +18,7 @@ import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enterAs } from "./gate.ts";
 import { REPLY_LIMIT } from "./model-request.ts";
 import type { DeviceInUse } from "./models.ts";
-import { picturesOf } from "./pictures.ts";
+import { howToShow, picturesOf } from "./pictures.ts";
 import type { Seen } from "./pictures.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -41,7 +41,7 @@ interface Turn {
   calls: Set<string>;
   last: Set<string>;
   waiting: Set<string>;
-  /** Up to where its model has read. */
+  /** Up to where its harness has read. */
   read: Read;
   /** Something new ends it. What it still says comes first. */
   isClosing: boolean;
@@ -259,7 +259,7 @@ export function deviceTurns({
   /**
    * Lets the device end the turn for something new. Codex can run calls of its own beside the last one,
    * and this may not have heard of them. Returns whether a step comes first, and otherwise lets the turn
-   * go. A new one looks by itself whether the device is away.
+   * go, also after Stop. A new one looks by itself whether the device is away.
    */
   async function close(open: Turn, signal: AbortSignal | undefined): Promise<boolean> {
     if (!open.isClosing) {
@@ -287,7 +287,8 @@ export function deviceTurns({
       if (
         part?.kind === "failed" ||
         (part?.kind === "refused" && part.isOver) ||
-        (!part && (!news || news.isAway || news.isLost))
+        (!part &&
+          (!news || news.isAway || news.isLost || !(await whileHeld(() => Promise.resolve(true)))))
       ) {
         turn = null;
         return false;
@@ -327,7 +328,8 @@ export function deviceTurns({
           ? [
               {
                 name: tool.name,
-                description: tool.description ?? "",
+                description:
+                  (tool.description ?? "") + (harness === "codex" ? howToShow(tool.name) : ""),
                 inputSchema: tool.inputSchema,
               },
             ]
@@ -375,9 +377,7 @@ export function deviceTurns({
   async function turnFor(on: DeviceInUse, options: LanguageModelV4CallOptions, wanted: Session) {
     const prompt = withoutSystem(options.prompt);
     const isSame = turn !== null && modelKey(turn.on.picked) === modelKey(on.picked);
-    // The scripts of Codex turn a picture in a result into text, so its model sees one only at the start.
-    const isShown = on.picked.harness !== "codex" || wanted.pictures.length === 0;
-    const answers = turn && isSame && isShown && !turn.isClosing ? onlyAnswers(turn, prompt) : null;
+    const answers = turn && isSame && !turn.isClosing ? onlyAnswers(turn, prompt) : null;
     if (turn && answers) {
       turn.prompt = prompt;
       turn.read = wanted.read;
@@ -469,7 +469,11 @@ export function deviceTurns({
         open.isOver = part.isLast;
         hasStarted = !part.isLast;
         session = part.session;
-        read = open.read;
+        // A script of Codex can make many calls in many steps, and its model reads their results only once
+        // it asked again. Then a step says what the answer before had cost.
+        if (open.calls.size === 0 || part.tokens.input) {
+          read = open.read;
+        }
         open.last = new Set(part.calls.map(({ callId }) => callId));
         open.waiting = new Set(part.calls.flatMap((it) => (it.tool === MAC ? [] : [it.callId])));
         for (const { callId, tool, input } of part.calls) {

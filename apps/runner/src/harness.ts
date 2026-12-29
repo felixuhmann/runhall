@@ -43,7 +43,8 @@ export interface TurnIO {
   usage: (models: TurnUsage) => void;
   /**
    * Aborts when the turn should end for something new. The harness then takes no call of Runhall any
-   * more, says what becomes of each call of its own, asks its model nothing and fails.
+   * more, says what becomes of each call of its own and fails. A script of Codex can still have its
+   * model answer first.
    */
   closing: AbortSignal;
   /** Aborts when nobody waits for the turn any more. */

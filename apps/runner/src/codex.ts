@@ -445,7 +445,13 @@ export function codex(host: Host, device: string): Harness {
       const found = outputText(result.output);
       await checkSignIn();
       server.reply(idOf(heard), {
-        contentItems: [{ type: "inputText", text: found }],
+        contentItems: [
+          { type: "inputText", text: found },
+          ...pictureParts<object>(result.picture ? [result.picture] : [], {
+            text: (its) => ({ type: "inputText", text: its }),
+            picture: (jpeg) => ({ type: "inputImage", imageUrl: jpegUrl(jpeg) }),
+          }),
+        ],
         success: true,
       });
     }
@@ -773,7 +779,7 @@ export function codex(host: Host, device: string): Harness {
           { type: "text", text: [...now, news].join("\n\n") },
           ...pictureParts<object>(begin.pictures, {
             text: (its) => ({ type: "text", text: its }),
-            picture: (jpeg) => ({ type: "image", url: "data:image/jpeg;base64," + jpeg }),
+            picture: (jpeg) => ({ type: "image", url: jpegUrl(jpeg) }),
           }),
         ],
       });
@@ -794,6 +800,8 @@ const offered = z.object({
     }),
   ),
 });
+
+const jpegUrl = (jpeg: string) => "data:image/jpeg;base64," + jpeg;
 
 const idOf = ({ id }: Heard) => z.union([z.string(), z.number()]).parse(id);
 

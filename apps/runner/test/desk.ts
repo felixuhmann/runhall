@@ -173,6 +173,8 @@ export interface Same {
   acts?: Array<Act>;
   /** Codex starts them side by side, as Claude Code does by itself where that is safe. */
   isAtOnce?: boolean;
+  /** Milliseconds after which Codex asks its model again, while the script goes on. */
+  patience?: number;
   tokens?: Tokens;
   /** Its provider refuses it because of the plan. */
   refuses?: Refuses;
@@ -230,7 +232,13 @@ const claudeRefusals: Record<Refuses, Answer> = {
     },
   },
 };
-export const asClaude = ({ acts = [], isAtOnce: _, refuses, ...rest }: Same): Answer =>
+export const asClaude = ({
+  acts = [],
+  isAtOnce: _,
+  patience: __,
+  refuses,
+  ...rest
+}: Same): Answer =>
   refuses ? { ...claudeRefusals[refuses], ...rest } : { ...rest, calls: acts.map(claudeCall) };
 
 /** What Codex writes to call its command tool. */
@@ -259,16 +267,21 @@ export const patch = (...lines: Array<string>) =>
 /** One call after the other, whatever comes of each. */
 export const script = (...calls: Array<string>) =>
   calls.map((it) => `try { text(await ${it}); } catch (error) { text(String(error)); }`).join("\n");
-const atOnce = (calls: Array<string>) =>
-  `text(JSON.stringify(await Promise.allSettled([${calls.join()}])));`;
+/** Passes a result on as its tool says, with its picture. */
+const SHOW = String.raw`const show = (it) => {
+  const lines = typeof it === "string" ? it.split("\n") : [];
+  if (lines.at(-1)?.startsWith("data:")) { image(lines.pop()); text(lines.join("\n")); } else { text(it); }
+};
+`;
+const shown = (call: string) => `${call}.then(show, (error) => text(String(error)))`;
 
 /**
  * Codex lets its model go on after ten seconds, and a command ends with the answer. This is the
  * longest that it can wait, so that a test does not depend on how fast the computer is.
  */
 const PATIENCE_MS = 30_000;
-const patiently = (code: string) =>
-  `// @exec: ${JSON.stringify({ yield_time_ms: PATIENCE_MS })}\n${code}`;
+const patiently = (code: string, patience = PATIENCE_MS) =>
+  `// @exec: ${JSON.stringify({ yield_time_ms: patience })}\n${code}`;
 
 const codexCall = (act: Act) => {
   if (isOurs(act)) {
@@ -296,13 +309,19 @@ const codexRefusals: Record<Refuses, OpenAiAnswer> = {
     error: { code: "subscription_sharing_user_not_eligible", message: "No" },
   },
 };
-export const asCodex = ({ acts = [], isAtOnce, refuses, ...rest }: Same): OpenAiAnswer =>
+export const asCodex = ({ acts = [], isAtOnce, patience, refuses, ...rest }: Same): OpenAiAnswer =>
   refuses
     ? { ...codexRefusals[refuses], ...rest }
     : {
         ...rest,
         ...(acts.length > 0 && {
-          code: patiently(isAtOnce ? atOnce(acts.map(codexCall)) : script(...acts.map(codexCall))),
+          code: patiently(
+            SHOW +
+              (isAtOnce
+                ? `await Promise.all([${acts.map((act) => shown(codexCall(act))).join()}]);`
+                : acts.map((act) => `await ${shown(codexCall(act))};`).join("\n")),
+            patience,
+          ),
           calls: acts.map((act) => (isOurs(act) ? ourCall(act) : ["exec_command", act])),
         }),
       };
