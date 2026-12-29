@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { endpoints, noDealFilter } from "@company/shared";
 import type {
   ActivityTarget,
   ChangeCompanyInput,
@@ -515,6 +515,39 @@ describe.concurrent("two companies that become one", () => {
     await all.mergeCompanies(stays, other);
     const { views: saved } = await ana.ask(endpoints.issues, { workspaceId }, { since: null });
     expect(saved.map(({ settings }) => settings.customer)).toEqual([[stays], [stays], [stays]]);
+  });
+
+  it("follows in a view of deals that has the other one as its company", async () => {
+    const all = await team();
+    const { workspaceId } = all;
+    const [stays, other] = [await all.addCompany("Kestrel"), await all.addCompany("Falcon")];
+    for (const [name, company] of Object.entries({
+      "1 other": [other],
+      "2 both": [stays, other],
+      "3 stays": [stays],
+      "4 none": [],
+    })) {
+      const settings = {
+        ...noDealFilter,
+        company,
+        view: "all" as const,
+        order: "closes" as const,
+        layout: "table" as const,
+      };
+      await ana.ask(
+        endpoints.createView,
+        { workspaceId },
+        { id: randomUUID(), kind: "deal", name, settings },
+      );
+    }
+    await all.mergeCompanies(stays, other);
+    const { views } = await ana.ask(endpoints.deals, { workspaceId }, null);
+    expect(views.map(({ settings, revision }) => [settings.company, revision])).toEqual([
+      [[stays], 2],
+      [[stays], 2],
+      [[stays], 1],
+      [[], 1],
+    ]);
   });
 });
 
