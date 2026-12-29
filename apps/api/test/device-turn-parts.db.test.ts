@@ -71,9 +71,9 @@ describe.concurrent("the parts of a turn", () => {
     tell(2, step);
     tell(2, step);
     const results = [await line.next("result"), await line.next("result")];
-    expect(results.map(({ number, result }) => [number, result.callId])).toEqual([
-      [1, "a"],
-      [2, "b"],
+    expect(results).toMatchObject([
+      { number: 1, result: { callId: "a" } },
+      { number: 2, result: { callId: "b" } },
     ]);
     tell(2, step);
     tell(3, stepOf("Nothing there."));

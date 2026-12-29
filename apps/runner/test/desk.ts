@@ -83,6 +83,7 @@ function runhall(
     const said: Array<Said> = [];
     const usages: Array<TurnUsage> = [];
     const stop = new AbortController();
+    const closing = new AbortController();
     const untilStop = () =>
       new Promise<never>((_, fail) => {
         stop.signal.addEventListener("abort", () => {
@@ -90,6 +91,7 @@ function runhall(
         });
       });
     const io: TurnIO = {
+      closing: closing.signal,
       signal: stop.signal,
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
@@ -112,7 +114,7 @@ function runhall(
       (error: unknown) => (isHarnessFailure(error) ? error.part : error),
     );
     const steps = () => said.flatMap((it) => (it.kind === "step" ? [it] : []));
-    return { said, steps, usages, outcome, stop };
+    return { said, steps, usages, outcome, stop, closing };
   }
   return { harness, begin, turn };
 }
@@ -169,6 +171,8 @@ type Refuses = Exclude<PlanFailure, "extra_usage">;
 export interface Same {
   text?: string | Array<string>;
   acts?: Array<Act>;
+  /** Codex starts them side by side, as Claude Code does by itself where that is safe. */
+  isAtOnce?: boolean;
   tokens?: Tokens;
   /** Its provider refuses it because of the plan. */
   refuses?: Refuses;
@@ -226,7 +230,7 @@ const claudeRefusals: Record<Refuses, Answer> = {
     },
   },
 };
-export const asClaude = ({ acts = [], refuses, ...rest }: Same): Answer =>
+export const asClaude = ({ acts = [], isAtOnce: _, refuses, ...rest }: Same): Answer =>
   refuses ? { ...claudeRefusals[refuses], ...rest } : { ...rest, calls: acts.map(claudeCall) };
 
 /** What Codex writes to call its command tool. */
@@ -255,6 +259,8 @@ export const patch = (...lines: Array<string>) =>
 /** One call after the other, whatever comes of each. */
 export const script = (...calls: Array<string>) =>
   calls.map((it) => `try { text(await ${it}); } catch (error) { text(String(error)); }`).join("\n");
+const atOnce = (calls: Array<string>) =>
+  `text(JSON.stringify(await Promise.allSettled([${calls.join()}])));`;
 
 /**
  * Codex lets its model go on after ten seconds, and a command ends with the answer. This is the
@@ -290,13 +296,13 @@ const codexRefusals: Record<Refuses, OpenAiAnswer> = {
     error: { code: "subscription_sharing_user_not_eligible", message: "No" },
   },
 };
-export const asCodex = ({ acts = [], refuses, ...rest }: Same): OpenAiAnswer =>
+export const asCodex = ({ acts = [], isAtOnce, refuses, ...rest }: Same): OpenAiAnswer =>
   refuses
     ? { ...codexRefusals[refuses], ...rest }
     : {
         ...rest,
         ...(acts.length > 0 && {
-          code: patiently(script(...acts.map(codexCall))),
+          code: patiently(isAtOnce ? atOnce(acts.map(codexCall)) : script(...acts.map(codexCall))),
           calls: acts.map((act) => (isOurs(act) ? ourCall(act) : ["exec_command", act])),
         }),
       };

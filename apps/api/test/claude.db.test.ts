@@ -256,6 +256,7 @@ it.concurrent(
         resume: null,
       },
       {
+        closing: new AbortController().signal,
         signal: new AbortController().signal,
         draft: () => undefined,
         did: () => undefined,

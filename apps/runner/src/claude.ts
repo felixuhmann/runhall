@@ -20,6 +20,7 @@ import { z } from "zod";
 import { stateOf, threadIn } from "./folder.ts";
 import {
   CHANGED_NOW,
+  closed,
   endingOf,
   failed,
   installed,
@@ -366,6 +367,8 @@ function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof coun
     hasAnswer: () => open === null && held !== null,
     /** Whether Claude Code would ask again, because the model did not finish that answer. */
     isCutOff: () => open === null && held !== null && held.stopReason !== "end_turn",
+    /** Whether a call of its own is under way, or can be in the answer that comes now. */
+    isBusy: () => (open?.calls.length ?? 0) > 0 || [...own].some((id) => !done.has(id)),
     /** Whether a call of its own has a result. */
     isDone: (id: string) => done.has(id),
     /** Sends the answer that came before a failure. It may have cost something. */
@@ -518,7 +521,7 @@ export function claude(host: Host, device: string): Harness {
     const goOn: HookCallback = async () => {
       // What came before this is read by then.
       await nextTurn();
-      return problem || ending.isOver() ? { continue: false } : {};
+      return problem || ending.isOver() || io.closing.aborted ? { continue: false } : {};
     };
 
     const { resume } = begin;
@@ -615,6 +618,14 @@ export function claude(host: Host, device: string): Harness {
       await processes.end();
     }
     const ending = endingOf(io.signal, end);
+    const closeIdle = async () => {
+      if (io.closing.aborted && !turn.isBusy()) {
+        // What became of the last call goes out first.
+        await nextTurn();
+        await ending.stop();
+      }
+    };
+    io.closing.addEventListener("abort", () => void closeIdle());
 
     try {
       for await (const message of asking) {
@@ -646,8 +657,9 @@ export function claude(host: Host, device: string): Harness {
           }
           return true;
         }
+        await closeIdle();
       }
-      throw failed("retry", "Claude Code ended early");
+      throw io.closing.aborted ? closed() : failed("retry", "Claude Code ended early");
     } catch (error) {
       void ending.stop();
       turn.keep();

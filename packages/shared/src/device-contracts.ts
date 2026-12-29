@@ -259,11 +259,13 @@ export const turnPart = z.discriminatedUnion("kind", [
 export type TurnPart = z.infer<typeof turnPart>;
 /**
  * The output of a call, as the AI SDK gives it to a provider, with the picture that it took, or whether a
- * call of its own may run.
+ * call of its own may run. `isClosing` says that the turn should end, because something new came. No
+ * call of Runhall gets a result any more, and those of the harness itself still end.
  */
 export const turnResult = z.union([
   z.object({ callId: z.string(), isAllowed: z.boolean(), message: z.string() }),
   z.object({ callId: z.string(), output: z.json(), picture: turnPicture.nullable() }),
+  z.object({ isClosing: z.literal(true) }),
 ]);
 export type TurnResult = z.infer<typeof turnResult>;
 

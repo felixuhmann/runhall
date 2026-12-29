@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError } from "@ai-sdk/provider";
 import type {
@@ -11,7 +12,7 @@ import type {
 import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
-import { failed, HarnessFailure } from "../src/harness.ts";
+import { closed, failed, HarnessFailure } from "../src/harness.ts";
 import { pictureParts } from "../src/render.ts";
 import type { Harness, TurnIO } from "../src/harness.ts";
 import { countingUsage } from "../src/usage.ts";
@@ -135,7 +136,8 @@ export function scripted(
         limits: limitsAt(Date.now()),
         models,
       }),
-    run: async ({ model, instructions, prompt: given, pictures, tools: offered }, io) => {
+    run: async (begin, io) => {
+      const { model, instructions, prompt: given, pictures, tools: offered } = begin;
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
       prompt.push(...shown(pictures));
@@ -144,6 +146,7 @@ export function scripted(
         throw refusal;
       }
       const count = countingUsage(io.usage);
+      const closing = once(io.closing, "abort").then(() => null);
       for (let asked = 1; ; asked += 1) {
         const { text, calls } = await answer(model, prompt, tools, io, (counts) => {
           count(String(asked), model, counts);
@@ -164,7 +167,11 @@ export function scripted(
         const seen: Array<TurnPicture> = [];
         // One after the other, as Claude Code does.
         for (const { toolCallId, toolName } of inOrder(calls)) {
-          const { output, picture } = await io.result(toolCallId);
+          const result = await Promise.race([io.result(toolCallId), closing]);
+          if (!result) {
+            throw closed();
+          }
+          const { output, picture } = result;
           results.push({
             type: "tool-result",
             toolCallId,

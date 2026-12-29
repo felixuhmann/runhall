@@ -10,6 +10,7 @@ import type {
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, MAC, modelKey } from "@company/shared";
 import type { DeviceModel, TurnPart } from "@company/shared";
 import { answersIn } from "../domain/run.ts";
+import type { ContentOf } from "../domain/run.ts";
 import { savedBegin, savedResult } from "../domain/turn.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { TurnOf } from "../repositories/turn-records.ts";
@@ -40,8 +41,15 @@ interface Turn {
   calls: Set<string>;
   last: Set<string>;
   waiting: Set<string>;
+  /** Up to where its model has read. */
+  read: Read;
+  /** Something new ends it. What it still says comes first. */
+  isClosing: boolean;
   isOver: boolean;
 }
+
+/** The last event and the note about the person that a request had. */
+type Read = Pick<ContentOf<"step">, "seen" | "note">;
 
 type StepPart = Extract<TurnPart, { kind: "step" }>;
 /** It only says what an answer cost whose calls came before. */
@@ -58,12 +66,18 @@ export interface Session {
   own: boolean;
   /** The session of the harness that ended with the last answer in the thread. */
   from: string | null;
-  /** Those since the last answer in the thread. */
+  /** Those that no model has seen yet. */
   pictures: Array<Seen>;
+  read: Read;
 }
 
 /** One beside the work in the thread. */
-export const ASIDE: Session = { own: false, from: null, pictures: [] };
+export const ASIDE: Session = {
+  own: false,
+  from: null,
+  pictures: [],
+  read: { seen: 0, note: null },
+};
 
 type Answers = Iterable<readonly [callId: string, output: unknown]>;
 
@@ -136,6 +150,7 @@ export function deviceTurns({
   let isWaiting = false;
   /** The session that ends with the last step. */
   let session: string | null = null;
+  let read = ASIDE.read;
   /** What answers cost that no step says yet. */
   let cost: Cost | null = null;
   const addCost = ({ picked }: DeviceInUse, { tokens: { input, output } }: StepPart) => {
@@ -241,10 +256,57 @@ export function deviceTurns({
     }
   }
 
+  /**
+   * Lets the device end the turn for something new. Codex can run calls of its own beside the last one,
+   * and this may not have heard of them. Returns whether a step comes first, and otherwise lets the turn
+   * go. A new one looks by itself whether the device is away.
+   */
+  async function close(open: Turn, signal: AbortSignal | undefined): Promise<boolean> {
+    if (!open.isClosing) {
+      open.isClosing = true;
+      const part = { number: open.told + 1, result: { isClosing: true as const } };
+      if (!(await whileHeld((turns) => turns.answer(claim, open.id, [part])))) {
+        turn = null;
+        return false;
+      }
+      open.told += 1;
+    }
+    let wait = SOONEST_MS;
+    for (;;) {
+      const news = await asPerson((turns) => turns.news(open.id, open.heard + 1));
+      const { part } = news ?? {};
+      if (part?.kind === "step" && (part.isLast || part.calls.length > 0 || part.text.trim())) {
+        return true;
+      }
+      open.heard += part ? 1 : 0;
+      if (part?.kind === "step") {
+        addCost(open.on, part);
+      } else if (part?.kind === "refused") {
+        isRefused = true;
+      }
+      if (
+        part?.kind === "failed" ||
+        (part?.kind === "refused" && part.isOver) ||
+        (!part && (!news || news.isAway || news.isLost))
+      ) {
+        turn = null;
+        return false;
+      }
+      if (!part) {
+        await sleep(wait, undefined, signal ? { signal } : {}).catch(() => undefined);
+        wait = Math.min(wait * 2, LATEST_MS);
+      }
+      if (signal?.aborted) {
+        turn = null;
+        return false;
+      }
+    }
+  }
+
   async function begin(
     on: DeviceInUse,
     { prompt, tools = [] }: LanguageModelV4CallOptions,
-    { own, from, pictures }: Session,
+    { own, from, pictures, read: known }: Session,
   ): Promise<Turn | keyof typeof failures> {
     const { deviceId, harness, model } = on.picked;
     const messages = withoutSystem(prompt);
@@ -302,6 +364,8 @@ export function deviceTurns({
           calls: new Set(),
           last: new Set(),
           waiting: new Set(),
+          read: known,
+          isClosing: false,
           isOver: false,
         }
       : "retry";
@@ -313,16 +377,18 @@ export function deviceTurns({
     const isSame = turn !== null && modelKey(turn.on.picked) === modelKey(on.picked);
     // The scripts of Codex turn a picture in a result into text, so its model sees one only at the start.
     const isShown = on.picked.harness !== "codex" || wanted.pictures.length === 0;
-    const answers = turn && isSame && isShown ? onlyAnswers(turn, prompt) : null;
+    const answers = turn && isSame && isShown && !turn.isClosing ? onlyAnswers(turn, prompt) : null;
     if (turn && answers) {
       turn.prompt = prompt;
+      turn.read = wanted.read;
       await tell(turn, answers, wanted.pictures);
-    } else {
+    } else if (!turn || !isSame || turn.isOver || !(await close(turn, options.abortSignal))) {
       turn = null;
     }
     if (turn) {
       return turn;
     }
+    options.abortSignal?.throwIfAborted();
     const begun = await begin(on, options, wanted);
     turn = typeof begun === "string" ? null : begun;
     return begun;
@@ -403,6 +469,7 @@ export function deviceTurns({
         open.isOver = part.isLast;
         hasStarted = !part.isLast;
         session = part.session;
+        read = open.read;
         open.last = new Set(part.calls.map(({ callId }) => callId));
         open.waiting = new Set(part.calls.flatMap((it) => (it.tool === MAC ? [] : [it.callId])));
         for (const { callId, tool, input } of part.calls) {
@@ -510,6 +577,16 @@ export function deviceTurns({
     isWaiting: () => isWaiting,
 
     session: () => session,
+
+    /** What the model had read that made the last step. */
+    read: () => read,
+
+    /**
+     * Before a request that takes no step with calls, such as a summary. Returns whether the turn under
+     * way still has one, which then has to come first.
+     */
+    isBehind: async (signal: AbortSignal) =>
+      turn !== null && !turn.isOver && (await close(turn, signal)),
 
     /** What answers cost that no step says, once. */
     takeCost: () => {

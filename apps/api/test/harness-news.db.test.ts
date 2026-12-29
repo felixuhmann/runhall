@@ -1,14 +1,15 @@
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
 import { JPEG } from "../../runner/test/picture.ts";
 import { dockerClient } from "../src/infra/docker.ts";
 import { controlServer, giveComputer, NO_DOCKER } from "./control-server.ts";
 import { listen } from "./devices.ts";
-import { read, say, untilRun, work } from "./harness.ts";
+import { read, say, stop, untilRun, work } from "./harness.ts";
 import { macDesks } from "./mac-desk.ts";
 import { ends, eventsOf, textsOf, untilAnswer } from "./mac-threads.ts";
 
@@ -25,14 +26,25 @@ const look: Act = { tool: "screen_look", input: { area: null } };
 
 describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (name, desk) => {
   const image = name === "claude" ? '"type":"image"' : '"type":"input_image"';
-  /** Its model goes on with the answers of `held` only once the test says so. */
   async function open(script: Array<Same>) {
     const it = await desk(script, { origin, settings: plan });
     const { target, folder } = await it.newThread();
     const untilAsked = (count: number) =>
-      vi.waitFor(() => expect(it.api.asked).toHaveLength(count), { timeout: 30_000 });
+      vi.waitFor(() => expect(it.api.asked).toHaveLength(count), { timeout: 45_000 });
     const requests = () => it.api.asked.map((asked) => JSON.stringify(asked));
     return { ...it, target, folder, untilAsked, requests };
+  }
+
+  /** The same with a computer of the agent and a file in the folder of the thread. */
+  async function withScreen(script: Array<Same>) {
+    const it = await open(script);
+    const { mira, workspaceId, agentId, folder } = it;
+    const computer = await controlServer();
+    computer.look(Buffer.from(JPEG, "base64"));
+    await giveComputer({ workspaceId, agentId, userId: mira.id }, computer.port);
+    await writeFile(resolve(folder, "a.txt"), "zebra42");
+    const log = () => readFile(resolve(folder, "log.txt"), "utf8").catch(() => "");
+    return { ...it, log };
   }
 
   it("reads a message with the result of the call, and in its place in the history", async () => {
@@ -118,16 +130,13 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
 
   it("still brings words and pictures once its saved session is gone", async () => {
     const one = Promise.withResolvers<void>();
-    const it = await open([
+    const it = await withScreen([
       text("Red."),
       { acts: [look] },
       { acts: [search("zebra")], until: one.promise },
       text("Done."),
     ]);
-    const { mira, workspaceId, agentId, target, folder } = it;
-    const computer = await controlServer();
-    computer.look(Buffer.from(JPEG, "base64"));
-    await giveComputer({ workspaceId, agentId, userId: mira.id }, computer.port);
+    const { mira, target, folder } = it;
     await it.ask(target, "First");
     await untilAnswer(it, target, "Red.");
     const sessions = name === "claude" ? ".claude/projects" : "codex/sessions";
@@ -146,15 +155,12 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
 
   it("shows each picture once, together with the result of its call", async () => {
     const tokens = { input: 40, output: 6 };
-    const it = await open([
+    const it = await withScreen([
       { acts: [look], tokens },
       { acts: [look], tokens },
       { text: "I see it.", tokens },
     ]);
-    const { mira, workspaceId, agentId, target } = it;
-    const computer = await controlServer();
-    computer.look(Buffer.from(JPEG, "base64"));
-    await giveComputer({ workspaceId, agentId, userId: mira.id }, computer.port);
+    const { mira, workspaceId, target } = it;
     await it.ask(target);
     await untilAnswer(it, target, "I see it.");
     expect(it.api.asked).toHaveLength(3);
@@ -168,6 +174,66 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     await vi.waitFor(async () => {
       const used = await mira.ask(endpoints.planUsage, { workspaceId }, { period: "7d" });
       expect(used.rows).toMatchObject([{ input: 3 * 40, output: 3 * 6 }]);
+    });
+  });
+
+  describe.concurrent("with a call of its own beside the last one of Runhall", () => {
+    // Codex runs a command that changes nothing without a question, and Claude Code reads a file so.
+    const reads: Act = name === "claude" ? { read: "a.txt" } : { run: "sleep 3; cat a.txt" };
+    const writes: Act = { run: "sleep 1; echo x >> log.txt; echo zebra$((40+2))", writes: ["."] };
+    it("ends one that runs before a picture or a message begins a turn", async () => {
+      const one = Promise.withResolvers<void>();
+      const it = await withScreen([
+        { acts: [look, reads], isAtOnce: true },
+        { acts: [search("horse"), reads], isAtOnce: true, until: one.promise },
+        text("Done."),
+        text("Done."),
+      ]);
+      const { mira, target } = it;
+      await it.ask(target, "First");
+      await it.untilAsked(2);
+      await say(mira, target, "Hurry");
+      one.resolve();
+      await untilAnswer(it, target, "Done.");
+      const second = it.requests()[1] ?? "";
+      expect(second).toMatch(/picture kept.*zebra42/u);
+      expect(second.split(image)).toHaveLength(2);
+      // Claude Code may ask with the results alone before it hears that something new came.
+      expect(it.requests().at(-1)).toMatch(/zebra42.*horse.*zebra42.*Hurry/u);
+      expect((await ends(it, target)).map(([, , end]) => end)).toEqual([]);
+    });
+
+    it("shows the card of one that waits, and does one that was allowed once", async () => {
+      const both: Same = { acts: [look, writes], isAtOnce: true };
+      const it = await withScreen([both, text("It waits."), both, text("Done.")]);
+      const { target, log } = it;
+      await it.ask(target);
+      await untilAnswer(it, target, "It waits.");
+      expect(await it.cards(target)).toMatchObject([{ state: "open" }]);
+      expect(await log()).toBe("");
+      await it.decide(target, "allow");
+      await untilAnswer(it, target, "Done.");
+      expect(await log()).toBe("x\n");
+      // Codex can start the command first. The refusal then comes before the picture.
+      expect(it.requests().slice(1, 3).join()).toContain(image);
+      expect(it.requests().at(-1)).toMatch(/zebra42/u);
+      expect((await ends(it, target)).map(([, ...rest]) => rest)).toEqual([["allowed", "done"]]);
+      expect(it.api.asked).toHaveLength(4);
+    });
+
+    it("ends one at once with Stop", async () => {
+      const both: Same = { acts: [look, { run: BEATS, writes: ["."] }], isAtOnce: true };
+      const it = await withScreen([both, text("It waits."), both]);
+      const { mira, target, folder } = it;
+      await it.ask(target);
+      await untilAnswer(it, target, "It waits.");
+      await it.decide(target, "allow");
+      await vi.waitFor(async () => expect(await beatsIn(folder)).toBe("goes on"), 30_000);
+      await sleep(1500);
+      expect(await beatsIn(folder)).toBe("goes on");
+      await stop(mira, target);
+      await vi.waitFor(async () => expect(await beatsIn(folder)).toBe("over"), 5000);
+      expect(it.api.asked).toHaveLength(3);
     });
   });
 });

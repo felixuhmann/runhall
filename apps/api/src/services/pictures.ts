@@ -27,15 +27,16 @@ export const picturesOf = (
     return picture ? [{ callId, tool, fileId: picture.id }] : [];
   });
 
-/** Those since the last answer. An approval can finish on a later run. */
-export const newPictures = (events: Array<Saved>): Array<Seen> =>
-  picturesOf(
-    events
-      .slice(events.findLastIndex(({ event }) => event.kind === "step") + 1)
-      .flatMap(({ event }) =>
-        event.kind === "result" || event.kind === "made" ? [event.content] : [],
-      ),
+/** Those that the model of the last answer had not seen. An approval can finish on a later run. */
+export function newPictures(events: Array<Saved>): Array<Seen> {
+  const last = events.findLast(({ event }) => event.kind === "step")?.event;
+  const seen = last?.kind === "step" ? last.content.seen : -1;
+  return picturesOf(
+    events.flatMap(({ position, event }) =>
+      position > seen && (event.kind === "result" || event.kind === "made") ? [event.content] : [],
+    ),
   );
+}
 
 /** Only views since the last answer go on the wire. Neither the event log
  * nor the summary contains image bytes. */
@@ -84,11 +85,15 @@ export async function withPictures(
       const content = await database.inWorkspace({ workspaceId, userId }, ({ turns }) =>
         turns.picture(turnId, fileId),
       );
-      const jpeg = content && Buffer.from(content).toString("base64");
-      if (jpeg && jpeg.length + WORDS <= room) {
-        room -= jpeg.length + WORDS;
-        shown.unshift({ about: about(tool), jpeg });
+      if (!content) {
+        continue;
       }
+      const jpeg = Buffer.from(content).toString("base64");
+      room -= jpeg.length + WORDS;
+      if (room < 0) {
+        break;
+      }
+      shown.unshift({ about: about(tool), jpeg });
     }
     const missing = pictures.length - shown.length;
     return missing === 0

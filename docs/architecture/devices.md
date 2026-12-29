@@ -265,6 +265,7 @@ Measured on 29 December 2026 with ten `screen_act` calls in one thread, with the
 | Size of the request                       | 179 KB, then 184 KB after ten      | 138 KB, then 1,053 KB after ten | 79 KB, then 83 KB after ten     |
 | Pictures in it                            | Only the newest                    | All since the turn began        | None                            |
 
+- **Closing a turn came later and is not in the table.** The runner now [ends its own calls first](README.md#turns-on-a-device), which costs one message down and one up. With the Mac under heavy load, the time for a picture with Codex was 2.7 s with it and 2.0 s without, as the median of eight.
 - **Starting Codex takes 0.3 to 0.4 s of that.** The rest is Runhall, which waits for the next request before the result goes down.
 - **The provider can reuse the beginning, but not the history.** Codex tells its model the path of a folder that has a new name in every turn. The first 78,000 characters before it, with the instructions and tools, were the same in every request. That was 94 to 99% of the words here. The history and the picture come after it and are read anew each time, so a long thread pays for its whole history at each new turn. Within one turn of Codex, everything before the new call stays the same.
 - **Each new turn has a new key for the cache of OpenAI.** From GPT-5.6 on, [OpenAI finds the cache without the key](https://developers.openai.com/api/docs/guides/prompt-caching). It can still count such a request as not cached. No real plan was used to measure that.

@@ -321,8 +321,11 @@ async function nextRequest(work: Work): Promise<boolean> {
       : history;
   const isFull =
     contextWindow !== null && contextSize(saved, kept, messages) >= contextWindow * CONTEXT_SHARE;
-  const toSummarize = work.isTooLong || isFull ? older : null;
-  const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
+  const isLong = older !== null && (work.isTooLong || isFull);
+  const isAtLimit = stepsSinceContinue(own) === runtime.limits.steps - 1;
+  const isBehind = (isLong || isAtLimit) && (await work.turns.isBehind(signal));
+  const toSummarize = isLong && !isBehind ? older : null;
+  const isLast = isAtLimit && !isBehind;
 
   const pictures = readsPictures && !toSummarize && !work.withoutPicture ? newPictures(own) : [];
   // Without tools of Runhall, the harness has none of its own either.
@@ -334,6 +337,7 @@ async function nextRequest(work: Work): Promise<boolean> {
         ? sessionOf(saved, claim, ask.picked, note?.revision ?? null)
         : null,
     pictures,
+    read: { seen: saved.at(-1)?.position ?? 0, note: newestShown(saved, note?.revision ?? null) },
   };
 
   const instructions = instructionsFor(agent, last.skills, {
@@ -473,8 +477,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     ...("deviceId" in spent ? { ...spent, session: work.turns.session() } : spent),
     messages: outcome.messages,
     instructions: instructions.version,
-    note: newestShown(saved, note?.revision ?? null),
-    seen: saved.at(-1)?.position ?? 0,
+    ...("deviceId" in spent ? work.turns.read() : session.read),
     claim: claim.claim,
   };
   const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
