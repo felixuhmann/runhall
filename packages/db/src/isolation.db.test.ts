@@ -646,6 +646,7 @@ beforeAll(async () => {
   secretObjective = await objective({ userId: jay, workspaceId: juniper }, secretProject);
   secretCustomer = await customer({ userId: jay, workspaceId: juniper });
   secretDeal = await deal({ userId: jay, workspaceId: juniper }, secretCustomer);
+  await fieldOf({ userId: jay, workspaceId: juniper }, secretDeal.dealId);
   await unrestricted((tx) =>
     tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
   );
@@ -2177,6 +2178,114 @@ describe("a deal", () => {
     const { dealId } = await deal(scope, await customer(scope));
     await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
     await expect(dealCounts(null, dealId)).resolves.toEqual(none);
+  });
+});
+
+/** Adds a field of deals with a choice, and gives this deal the value. */
+async function fieldOf(scope: { userId: string; workspaceId: string }, dealId: string) {
+  const { workspaceId } = scope;
+  const [fieldId, choiceId] = [randomUUID(), randomUUID()];
+  await inScope(db, scope, async (tx) => {
+    await tx.salesField.createMany({ data: salesFieldOf(workspaceId, fieldId) });
+    await tx.salesFieldChoice.createMany({
+      data: { workspaceId, id: choiceId, fieldId, name: "App", position: 0 },
+    });
+    await tx.salesFieldValue.createMany({ data: { workspaceId, fieldId, dealId, choiceId } });
+  });
+  return { fieldId, choiceId };
+}
+const salesFieldOf = (workspaceId: string, id: string) => ({
+  workspaceId,
+  id,
+  kind: "deal" as const,
+  name: id,
+  type: "choice" as const,
+  position: 0,
+});
+const fieldCounts = (scope: Parameters<typeof inScope>[1] | null, fieldId: string) => {
+  const count = async (tx: Transaction) => [
+    await tx.salesField.count({ where: { id: fieldId } }),
+    await tx.salesFieldChoice.count({ where: { fieldId } }),
+    await tx.salesFieldValue.count({ where: { fieldId } }),
+  ];
+  return scope ? inScope(db, scope, count) : unrestricted(count);
+};
+
+describe("a field of sales", () => {
+  it("shows itself and its values to its workspace, and to nobody else", async () => {
+    const { dealId } = await deal(inForma(mira), await customer(inForma(mira)));
+    const { fieldId } = await fieldOf(inForma(mira), dealId);
+    await expect(fieldCounts(inForma(mira), fieldId)).resolves.toEqual([1, 1, 1]);
+    await expect(fieldCounts({ userId: jay, workspaceId: juniper }, fieldId)).resolves.toEqual([
+      0, 0, 0,
+    ]);
+    await unrestricted((tx) =>
+      tx.deal.updateMany({ where: { id: dealId }, data: { trashedAt: daysAgo(31) } }),
+    );
+    await expect(fieldCounts(inForma(mira), fieldId)).resolves.toEqual([1, 1, 0]);
+  });
+
+  it("cannot be written into another workspace", async () => {
+    const workspaceId = juniper;
+    const { dealId } = secretDeal;
+    const { fieldId, choiceId } = await fieldOf({ userId: jay, workspaceId }, dealId);
+    for (const work of [
+      (tx: Transaction) => tx.salesField.createMany({ data: salesFieldOf(juniper, randomUUID()) }),
+      (tx: Transaction) =>
+        tx.salesFieldChoice.createMany({
+          data: { workspaceId, id: randomUUID(), fieldId, name: "Website", position: 1 },
+        }),
+      (tx: Transaction) =>
+        tx.salesFieldValue.createMany({ data: { workspaceId, fieldId, dealId, choiceId } }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("keeps one value for one record, a choice of its own, and each name once", async () => {
+    const made = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), made);
+    const [{ fieldId, choiceId }, other] = [
+      await fieldOf(inForma(mira), dealId),
+      await fieldOf(inForma(mira), dealId),
+    ];
+    const add = (data: object) =>
+      inScope(db, inForma(mira), (tx) =>
+        tx.salesFieldValue.createMany({ data: { workspaceId: forma, fieldId, ...data } }),
+      );
+    const { companyId } = made;
+    await expect(add({ dealId, choiceId })).rejects.toThrow(/[Uu]nique/u);
+    await expect(add({ companyId, dealId, choiceId })).rejects.toThrow(/sales_field_value_of_one/u);
+    await expect(add({ companyId })).rejects.toThrow(/sales_field_value_is_one/u);
+    await expect(add({ companyId, choiceId, number: 7 })).rejects.toThrow(
+      /sales_field_value_is_one/u,
+    );
+    await expect(add({ companyId, choiceId: other.choiceId })).rejects.toThrow(
+      /[Ff]oreign ?[Kk]ey/u,
+    );
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.salesField.createMany({
+          data: { ...salesFieldOf(forma, randomUUID()), name: fieldId.toUpperCase() },
+        }),
+      ),
+    ).rejects.toThrow(/[Uu]nique/u);
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.salesFieldChoice.createMany({
+          data: { workspaceId: forma, id: randomUUID(), fieldId, name: "APP", position: 1 },
+        }),
+      ),
+    ).rejects.toThrow(/[Uu]nique/u);
+  });
+
+  it("goes with its workspace, in one statement", async () => {
+    const gone = await workspace(mira);
+    const scope = { userId: mira, workspaceId: gone };
+    const { dealId } = await deal(scope, await customer(scope));
+    const { fieldId } = await fieldOf(scope, dealId);
+    await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
+    await expect(fieldCounts(null, fieldId)).resolves.toEqual([0, 0, 0]);
   });
 });
 
