@@ -1,15 +1,19 @@
+import { once } from "node:events";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError } from "@ai-sdk/provider";
 import type {
+  LanguageModelV4FilePart,
   LanguageModelV4FunctionTool,
   LanguageModelV4Prompt,
+  LanguageModelV4TextPart,
   LanguageModelV4ToolCall,
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
-import type { PlanLimits, ReadyHarness, TokenCounts } from "@company/shared";
+import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
-import { failed, HarnessFailure } from "../src/harness.ts";
+import { closed, failed, HarnessFailure } from "../src/harness.ts";
+import { pictureParts } from "../src/render.ts";
 import type { Harness, TurnIO } from "../src/harness.ts";
 import { countingUsage } from "../src/usage.ts";
 
@@ -17,6 +21,18 @@ import { countingUsage } from "../src/usage.ts";
 const asked = z.custom<LanguageModelV4Prompt>();
 const usable = z.custom<LanguageModelV4FunctionTool>();
 const answered = z.custom<LanguageModelV4ToolResultPart["output"]>();
+
+const shown = (pictures: Array<TurnPicture>): LanguageModelV4Prompt => {
+  const content = pictureParts<LanguageModelV4TextPart | LanguageModelV4FilePart>(pictures, {
+    text: (text) => ({ type: "text", text }),
+    picture: (data) => ({
+      type: "file",
+      data: { type: "data", data },
+      mediaType: "image/jpeg",
+    }),
+  });
+  return content.length > 0 ? [{ role: "user", content }] : [];
+};
 
 function failureOf(error: unknown) {
   if (!APICallError.isInstance(error)) {
@@ -120,14 +136,17 @@ export function scripted(
         limits: limitsAt(Date.now()),
         models,
       }),
-    run: async ({ model, instructions, prompt: given, tools: offered }, io) => {
+    run: async (begin, io) => {
+      const { model, instructions, prompt: given, pictures, tools: offered } = begin;
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
+      prompt.push(...shown(pictures));
       const refusal = refusalIn(prompt);
       if (refusal) {
         throw refusal;
       }
       const count = countingUsage(io.usage);
+      const closing = once(io.closing, "abort").then(() => null);
       for (let asked = 1; ; asked += 1) {
         const { text, calls } = await answer(model, prompt, tools, io, (counts) => {
           count(String(asked), model, counts);
@@ -145,12 +164,23 @@ export function scripted(
           ],
         });
         const results: Array<LanguageModelV4ToolResultPart> = [];
+        const seen: Array<TurnPicture> = [];
         // One after the other, as Claude Code does.
         for (const { toolCallId, toolName } of inOrder(calls)) {
-          const output = answered.parse(await io.result(toolCallId));
-          results.push({ type: "tool-result", toolCallId, toolName, output });
+          const result = await Promise.race([io.result(toolCallId), closing]);
+          if (!result) {
+            throw closed();
+          }
+          const { output, picture } = result;
+          results.push({
+            type: "tool-result",
+            toolCallId,
+            toolName,
+            output: answered.parse(output),
+          });
+          seen.push(...(picture ? [picture] : []));
         }
-        prompt.push({ role: "tool", content: results });
+        prompt.push({ role: "tool", content: results }, ...shown(seen));
       }
     },
   };

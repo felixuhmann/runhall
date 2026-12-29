@@ -202,6 +202,7 @@ export async function startOpenAi(
     const code = hasScripts ? script : undefined;
     const calls = hasScripts ? [] : functions;
     if (error) {
+      await until;
       json(res, status, { error: { type: "invalid_request_error", ...error } });
       return;
     }

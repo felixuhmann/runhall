@@ -128,6 +128,13 @@ export type DeviceModel = z.infer<typeof deviceModel>;
 /** How the one line of the instructions begins that is new in every turn. */
 export const CLOCK = "When you began this reply, it was ";
 
+/**
+ * What the agent saw on the screen of its computer, as a JPEG in base64. Null when it is missing, and
+ * then `about` says so.
+ */
+export const turnPicture = z.object({ about: z.string(), jpeg: z.string().nullable() });
+export type TurnPicture = z.infer<typeof turnPicture>;
+
 /** What a harness gets at the start of a turn. The rest are the results of its calls. */
 export const turnBegin = z.object({
   /** The thread. */
@@ -137,6 +144,8 @@ export const turnBegin = z.object({
   instructions: z.string(),
   /** Every message so far, as the AI SDK gives them to a provider. */
   prompt: z.array(z.json()),
+  /** Those since the last answer, oldest first. */
+  pictures: z.array(turnPicture),
   /**
    * Whether the harness has its own tools as well. Without them it takes a session that nothing can go
    * on from, as for a summary or the last step before a pause.
@@ -248,10 +257,15 @@ export const turnPart = z.discriminatedUnion("kind", [
   }),
 ]);
 export type TurnPart = z.infer<typeof turnPart>;
-/** The output of a call, as the AI SDK gives it to a provider, or whether a call of its own may run. */
+/**
+ * The output of a call, as the AI SDK gives it to a provider, with the picture that it took, or whether a
+ * call of its own may run. `isClosing` says that the turn should end, because something new came. No
+ * call of Runhall gets a result any more, and those of the harness itself still end.
+ */
 export const turnResult = z.union([
   z.object({ callId: z.string(), isAllowed: z.boolean(), message: z.string() }),
-  z.object({ callId: z.string(), output: z.json() }),
+  z.object({ callId: z.string(), output: z.json(), picture: turnPicture.nullable() }),
+  z.object({ isClosing: z.literal(true) }),
 ]);
 export type TurnResult = z.infer<typeof turnResult>;
 
@@ -276,6 +290,8 @@ export type TurnUsage = z.infer<typeof turnUsage>;
 export const SOCKET_MESSAGE_LIMIT = 300_000;
 /** The same on that of a device. A whole turn has to fit when it begins. */
 export const DEVICE_MESSAGE_LIMIT = 8_000_000;
+/** How much of it is for the message around a turn or a part of one. */
+export const DEVICE_ENVELOPE = 1000;
 const turnId = id;
 const number = z.int().positive();
 /** What the API sends to a computer that is connected, as JSON. */

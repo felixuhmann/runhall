@@ -29,22 +29,24 @@ export function CloseButtons({ deal }: { deal: Deal }) {
           <Button
             variant="outline"
             size="sm"
+            title="Lost"
             onClick={() => {
               setOpen("lost");
             }}
           >
             <Ban aria-hidden data-icon="inline-start" />
-            Lost
+            <span className="max-sm:sr-only">Lost</span>
           </Button>
           <Button
             variant="outline"
             size="sm"
+            title="Won"
             onClick={() => {
               setOpen("won");
             }}
           >
             <Trophy aria-hidden data-icon="inline-start" />
-            Won
+            <span className="max-sm:sr-only">Won</span>
           </Button>
         </>
       ) : (

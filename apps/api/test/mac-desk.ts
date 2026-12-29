@@ -43,7 +43,7 @@ const withClaude = (settings?: object) => async (next: () => Answer, home: strin
   return { api, harness, model: { harness: "claude", model: "sonnet" } as const };
 };
 
-async function withCodex(next: () => OpenAiAnswer, home: string) {
+async function withCodex(next: (asked: object) => OpenAiAnswer, home: string) {
   const api = await startOpenAi(next);
   const harness = codex(await codexHost(home, api), home);
   await installRunner(home);
@@ -66,7 +66,7 @@ export const macDesks = {
       options,
     ),
   codex: (script: Array<Same>, options: Options) =>
-    macDesk(script, (next, home) => withCodex(() => asCodex(next()), home), options),
+    macDesk(script, (next, home) => withCodex((asked) => asCodex(next(), asked), home), options),
 };
 export type MacDesk = Awaited<ReturnType<(typeof macDesks)[keyof typeof macDesks]>>;
 

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdir, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -23,6 +24,7 @@ import type { Item, OwnItem } from "./codex-items.ts";
 import { keyIn, logIn, programIn, stateOf, threadIn } from "./folder.ts";
 import {
   CHANGED_NOW,
+  closed,
   endingOf,
   failed,
   installed,
@@ -44,7 +46,7 @@ import {
   shaOf,
 } from "./mask.ts";
 import { startedBy } from "./processes.ts";
-import { asText, outputText } from "./render.ts";
+import { asText, outputText, pictureParts } from "./render.ts";
 import { countingUsage } from "./usage.ts";
 
 /** The first version that all of this was tried with. */
@@ -361,6 +363,16 @@ export function codex(host: Host, device: string): Harness {
     const over = Promise.withResolvers<z.infer<typeof completed>["turn"]>();
     /** Takes the calls one after the other, as Codex began them. */
     let line = Promise.resolve();
+    const closing = once(io.closing, "abort").then(() => null);
+    // Calls of its own can run beside the one that waits for Runhall, which has not heard of them yet.
+    void closing.then(async () => {
+      let last;
+      while (last !== line) {
+        last = line;
+        await last.catch(() => undefined);
+      }
+      over.reject(closed());
+    });
 
     // Its sandbox lets it start itself again, and does not follow a link.
     const real = await realpath(program);
@@ -414,8 +426,8 @@ export function codex(host: Host, device: string): Harness {
     /** A call of a tool of Runhall. */
     async function takeOurs(call: Call) {
       const heard = await Promise.race([call.asks.promise, call.end.promise]);
-      if (!heard || !("method" in heard)) {
-        // Codex found its input wrong. The words before it belong to the next step.
+      if (!heard || !("method" in heard) || io.closing.aborted) {
+        // Codex found its input wrong, or Runhall takes no more. The words before it belong to the next step.
         unsent -= 1;
         text = [call.text, text].filter(Boolean).join("\n\n");
         tokens = {
@@ -426,10 +438,20 @@ export function codex(host: Host, device: string): Harness {
       }
       const { callId, tool, arguments: input } = toolAsks.parse(heard.params);
       send(call, callId, tool, maskedInput(input));
-      const found = outputText(await io.result(callId));
+      const result = await Promise.race([io.result(callId), closing]);
+      if (!result) {
+        return;
+      }
+      const found = outputText(result.output);
       await checkSignIn();
       server.reply(idOf(heard), {
-        contentItems: [{ type: "inputText", text: found }],
+        contentItems: [
+          { type: "inputText", text: found },
+          ...pictureParts<object>(result.picture ? [result.picture] : [], {
+            text: (its) => ({ type: "inputText", text: its }),
+            picture: (jpeg) => ({ type: "inputImage", imageUrl: jpegUrl(jpeg) }),
+          }),
+        ],
         success: true,
       });
     }
@@ -455,6 +477,10 @@ export function codex(host: Host, device: string): Harness {
             status: "not_run",
             text: "The answer was over before this could begin. Nothing was done.",
           });
+          return;
+        }
+        if (!isAllowed && io.closing.aborted) {
+          // Codex would ask its model about that.
           return;
         }
         server.reply(idOf(heard), { decision: isAllowed ? "accept" : "decline" });
@@ -507,6 +533,9 @@ export function codex(host: Host, device: string): Harness {
         io.did({ callId: its.id, status: "not_run", text: no });
       } else if (isAllowed) {
         return true;
+      }
+      if (io.closing.aborted) {
+        return false;
       }
       const about = `${tool} ${JSON.stringify(input).slice(0, 300)}`;
       const note = `Note from Runhall, not from a person, about your call ${about}\n${no}`;
@@ -746,7 +775,13 @@ export function codex(host: Host, device: string): Harness {
       await checkSignIn();
       const turn = await server.request("turn/start", {
         threadId,
-        input: [{ type: "text", text: [...now, news].join("\n\n") }],
+        input: [
+          { type: "text", text: [...now, news].join("\n\n") },
+          ...pictureParts<object>(begin.pictures, {
+            text: (its) => ({ type: "text", text: its }),
+            picture: (jpeg) => ({ type: "image", url: jpegUrl(jpeg) }),
+          }),
+        ],
       });
       turnId = turnStarted.parse(turn).turn.id;
       return over.promise;
@@ -765,6 +800,8 @@ const offered = z.object({
     }),
   ),
 });
+
+const jpegUrl = (jpeg: string) => "data:image/jpeg;base64," + jpeg;
 
 const idOf = ({ id }: Heard) => z.union([z.string(), z.number()]).parse(id);
 

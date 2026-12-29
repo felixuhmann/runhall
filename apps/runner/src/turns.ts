@@ -1,4 +1,10 @@
-import { DEVICE_GONE_SECONDS, DEVICE_MESSAGE_LIMIT, STEP_LIMIT, turnPart } from "@company/shared";
+import {
+  DEVICE_ENVELOPE,
+  DEVICE_GONE_SECONDS,
+  DEVICE_MESSAGE_LIMIT,
+  STEP_LIMIT,
+  turnPart,
+} from "@company/shared";
 import type {
   DeviceHarness,
   FromDevice,
@@ -16,8 +22,6 @@ const DRAFT_MS = 400;
 const REPORT_MS = 10 * 60_000;
 /** How often this looks whether Runhall is gone. */
 const LOOK_MS = 5000;
-/** The rest of the message around a part. */
-const ENVELOPE = 1000;
 
 type Send = (message: FromDevice) => void;
 
@@ -41,6 +45,7 @@ interface Turn {
   draft: { text: string; timer: NodeJS.Timeout } | null;
   /** Nothing more comes from the harness. The turn stays until Runhall has everything. */
   isOver: boolean;
+  closing: AbortController;
   stop: AbortController;
 }
 
@@ -145,19 +150,20 @@ export function openTurns(
   }
 
   async function start(turn: Turn) {
-    const { begin, id, stop } = turn;
+    const { begin, id, closing, stop } = turn;
     const harness = harnesses.find(({ name }) => name === begin.harness);
     const heard = (callId: string) =>
       turn.isOver ? Promise.reject(new Error("The turn is over")) : resultOf(turn, callId).promise;
     try {
       await harness?.run(begin, {
+        closing: closing.signal,
         signal: stop.signal,
         result: async (callId) => {
           const result = await heard(callId);
-          if ("isAllowed" in result) {
+          if (!("picture" in result)) {
             throw new Error("Runhall sent no output");
           }
-          return result.output;
+          return result;
         },
         ask: async (asks) => {
           if (turn.results.has(asks.callId)) {
@@ -212,7 +218,10 @@ export function openTurns(
             return;
           }
           const { data: part } = turnPart.safeParse({ kind: "step", ...step });
-          if (!part || Buffer.byteLength(JSON.stringify(part)) > DEVICE_MESSAGE_LIMIT - ENVELOPE) {
+          if (
+            !part ||
+            Buffer.byteLength(JSON.stringify(part)) > DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE
+          ) {
             say("An answer was too large for Runhall.");
             fail(turn, { kind: "failed", reason: "failed" });
             return;
@@ -284,6 +293,7 @@ export function openTurns(
           results: new Map(),
           draft: null,
           isOver: false,
+          closing: new AbortController(),
           stop: new AbortController(),
         };
         turns.set(turnId, begun);
@@ -301,7 +311,11 @@ export function openTurns(
         }
       } else if (message.type === "result" && message.number > turn.heard) {
         turn.heard = message.number;
-        resultOf(turn, message.result.callId).resolve(message.result);
+        if ("isClosing" in message.result) {
+          turn.closing.abort();
+        } else {
+          resultOf(turn, message.result.callId).resolve(message.result);
+        }
       } else if (message.type === "stop") {
         finish(turn);
         turns.delete(turnId);

@@ -1,10 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { lookBack } from "../src/services/look-back.ts";
 import { createRuntime } from "../src/services/runtime.ts";
 import { bareDesk, listen, stepOf } from "./devices.ts";
-import { options, read, say, stored, untilRun, work } from "./harness.ts";
+import { options, read, say, stop, stored, unrestricted, untilRun, work } from "./harness.ts";
 import { lessonsIn } from "./learning-harness.ts";
 import { macDesks } from "./mac-desk.ts";
 import { unique } from "./skill-harness.ts";
@@ -79,6 +79,22 @@ it("lets the turn before the last step ask nothing more", async () => {
   expect(line.heard.filter(({ type }) => type === "result")).toEqual([]);
   last.say(2, stepOf("That is all."));
   await untilRun(mira, target, "paused");
+});
+
+it("lets go of a stopped turn that still has to close before the last step", async () => {
+  const { mira, workspaceId, line, ask } = await bareDesk(origin);
+  line.busy.isBusy = true;
+  const target = await ask("Look");
+  const call = { callId: "a", tool: "tasks", input: { action: "list" } };
+  (await line.begin()).say(2, stepOf("", call));
+  await vi.waitFor(() => expect(JSON.stringify(line.heard)).toContain("isClosing"));
+  await stop(mira, target);
+  // The worker removes the turn once it has nothing more to do with the run.
+  await vi.waitFor(
+    async () =>
+      expect(await unrestricted((tx) => tx.turn.count({ where: { workspaceId } }))).toBe(0),
+    5000,
+  );
 });
 
 it("forgets a look back without its worker once the person writes again", async () => {

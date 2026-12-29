@@ -14,7 +14,7 @@ type Part<Kind extends TurnPart["kind"]> = Extract<TurnPart, { kind: Kind }>;
 type Step = Omit<Part<"step">, "kind">;
 type Did = Omit<Part<"did">, "kind">;
 type Verdict = Extract<TurnResult, { isAllowed: boolean }>;
-type Result = Exclude<TurnResult, Verdict>;
+type Result = Extract<TurnResult, { picture: unknown }>;
 export type Failure = Part<"failed" | "refused">;
 
 /** What a harness has of its turn. */
@@ -24,10 +24,10 @@ export interface TurnIO {
   /** Sends a step once it is complete. Waits for nothing, so that calls can run meanwhile. */
   step: (step: Step) => void;
   /**
-   * What Runhall says to a call, whether the harness asks before or after that arrives. Rejects when
-   * the turn is over.
+   * What Runhall says to a call, whether the harness asks before or after that arrives. Codex never gets
+   * a picture with it. Rejects when the turn is over.
    */
-  result: (callId: string) => Promise<Result["output"]>;
+  result: (callId: string) => Promise<Omit<Result, "callId">>;
   /** Asks whether a call of its own may run now. Rejects as `result` does. */
   ask: (asks: Omit<Part<"asks">, "kind">) => Promise<Verdict>;
   /** Says what became of a call of its own. */
@@ -41,6 +41,12 @@ export interface TurnIO {
    * Says all that the turn has used so far of a plan. A key or a cloud account of the person says nothing.
    */
   usage: (models: TurnUsage) => void;
+  /**
+   * Aborts when the turn should end for something new. The harness then takes no call of Runhall any
+   * more, says what becomes of each call of its own and fails. A script of Codex can still have its
+   * model answer first.
+   */
+  closing: AbortSignal;
   /** Aborts when nobody waits for the turn any more. */
   signal: AbortSignal;
 }
@@ -88,6 +94,9 @@ export function tellRefusal(io: TurnIO) {
     }
   };
 }
+
+/** How a turn ends that Runhall closes. It begins the next one from the history. */
+export const closed = () => failed("retry", "Runhall has something new");
 
 /** Where the program of a harness is, or what is wrong with it. Its command has the same name. */
 export async function installed(

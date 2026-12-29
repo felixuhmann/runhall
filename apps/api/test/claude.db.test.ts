@@ -253,10 +253,12 @@ it.concurrent(
         tools: [
           { name: "search_pages", description: "Finds pages", inputSchema: { type: "object" } },
         ],
+        pictures: [],
         own: true,
         resume: null,
       },
       {
+        closing: new AbortController().signal,
         signal: new AbortController().signal,
         draft: () => undefined,
         did: () => undefined,
@@ -264,7 +266,8 @@ it.concurrent(
         usage: () => undefined,
         ask: () => Promise.reject(new Error("It asks nothing")),
         step: ({ text: said }) => steps.push(said),
-        result: () => sleep(65_000, { type: "text", value: "After a while" }),
+        result: () =>
+          sleep(65_000, { output: { type: "text", value: "After a while" }, picture: null }),
       },
     );
     expect(steps).toEqual(["", "Ready."]);

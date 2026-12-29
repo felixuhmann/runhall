@@ -2,8 +2,9 @@ import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-
 import type { TurnBegin } from "@company/shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { ContentBlock } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { outputText } from "./render.ts";
+import { outputText, pictureParts } from "./render.ts";
 import type { TurnIO } from "./harness.ts";
 
 /** What Claude Code puts before the names of the tools of Runhall. */
@@ -43,7 +44,16 @@ export function runhallTools(
     if (!(await known(callId))) {
       throw new Error("Runhall does not know this call");
     }
-    return { content: [{ type: "text", text: outputText(await result(callId)) }] };
+    const { output, picture } = await result(callId);
+    return {
+      content: [
+        { type: "text", text: outputText(output) },
+        ...pictureParts<ContentBlock>(picture ? [picture] : [], {
+          text: (text) => ({ type: "text", text }),
+          picture: (data) => ({ type: "image", data, mimeType: "image/jpeg" }),
+        }),
+      ],
+    };
   });
   return { type: "sdk", name: "runhall", instance, timeout: LONGEST_CALL_MS };
 }

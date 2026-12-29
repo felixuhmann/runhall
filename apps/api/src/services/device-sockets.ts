@@ -7,6 +7,7 @@ import type { DeviceOfKey } from "../repositories/device-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
 import { isProblem } from "./problem.ts";
+import { withPictures } from "./pictures.ts";
 import type { Runtime } from "./runtime.ts";
 
 /** The runner connects again after this one. */
@@ -116,14 +117,16 @@ export function deviceSockets({ database, limits }: Runtime) {
           : [],
       ),
     );
-    for (const { connection, message } of news) {
+    for (const { connection, message: saved } of news) {
+      const device = held.get(connection)?.device;
+      const message = device && (await withPictures({ database }, device, saved));
       const one = held.get(connection);
-      if (one?.turns && "turnId" in message) {
-        const { type, turnId } = message;
-        if (type === "stop") {
+      if (one?.turns && message) {
+        const { turnId } = saved;
+        if (saved.type === "stop") {
           one.turns.delete(turnId);
         } else {
-          one.turns.set(turnId, "number" in message ? message.number : 0);
+          one.turns.set(turnId, "number" in saved ? saved.number : 0);
         }
         send(one.socket, message);
       }

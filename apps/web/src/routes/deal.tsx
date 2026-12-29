@@ -141,13 +141,15 @@ function Actions({
   return (
     <>
       {place ? (
-        <Neighbours
-          what="deal"
-          position={place.position}
-          count={place.count}
-          previous={pathOf(place.previous)}
-          next={pathOf(place.next)}
-        />
+        <div className="flex items-center gap-2 max-sm:hidden">
+          <Neighbours
+            what="deal"
+            position={place.position}
+            count={place.count}
+            previous={pathOf(place.previous)}
+            next={pathOf(place.next)}
+          />
+        </div>
       ) : null}
       <CopyLink path={dealPath(workspace.id, deal.id)} />
       <DropdownMenu>

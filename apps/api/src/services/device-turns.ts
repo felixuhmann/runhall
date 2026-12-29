@@ -7,23 +7,24 @@ import type {
   LanguageModelV4Prompt,
   LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
-import { DEVICE_MESSAGE_LIMIT, MAC, modelKey, turnBegin, turnResult } from "@company/shared";
+import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, MAC, modelKey } from "@company/shared";
 import type { DeviceModel, TurnPart } from "@company/shared";
 import { answersIn } from "../domain/run.ts";
+import type { ContentOf } from "../domain/run.ts";
+import { savedBegin, savedResult } from "../domain/turn.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { TurnOf } from "../repositories/turn-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enterAs } from "./gate.ts";
 import { REPLY_LIMIT } from "./model-request.ts";
 import type { DeviceInUse } from "./models.ts";
+import { howToShow, picturesOf } from "./pictures.ts";
+import type { Seen } from "./pictures.ts";
 import type { Runtime } from "./runtime.ts";
 
 /** How often a worker looks for the next part. It waits longer while nothing comes. */
 const SOONEST_MS = 100;
 const LATEST_MS = 1000;
-
-/** The rest of the message that brings a turn to the device. */
-const ENVELOPE = 1000;
 
 interface Turn {
   id: string;
@@ -40,8 +41,15 @@ interface Turn {
   calls: Set<string>;
   last: Set<string>;
   waiting: Set<string>;
+  /** Up to where its harness has read. */
+  read: Read;
+  /** Something new ends it. What it still says comes first. */
+  isClosing: boolean;
   isOver: boolean;
 }
+
+/** The last event and the note about the person that a request had. */
+type Read = Pick<ContentOf<"step">, "seen" | "note">;
 
 type StepPart = Extract<TurnPart, { kind: "step" }>;
 /** It only says what an answer cost whose calls came before. */
@@ -58,7 +66,18 @@ export interface Session {
   own: boolean;
   /** The session of the harness that ended with the last answer in the thread. */
   from: string | null;
+  /** Those that no model has seen yet. */
+  pictures: Array<Seen>;
+  read: Read;
 }
+
+/** One beside the work in the thread. */
+export const ASIDE: Session = {
+  own: false,
+  from: null,
+  pictures: [],
+  read: { seen: 0, note: null },
+};
 
 type Answers = Iterable<readonly [callId: string, output: unknown]>;
 
@@ -129,8 +148,11 @@ export function deviceTurns({
   /** Whether the harness had begun something that no saved step says. */
   let hasStarted = false;
   let isWaiting = false;
+  /** Whether a turn has closed for something new, and more can have come meanwhile. */
+  let hasClosed = false;
   /** The session that ends with the last step. */
   let session: string | null = null;
+  let read = ASIDE.read;
   /** What answers cost that no step says yet. */
   let cost: Cost | null = null;
   const addCost = ({ picked }: DeviceInUse, { tokens: { input, output } }: StepPart) => {
@@ -212,16 +234,20 @@ export function deviceTurns({
       return outcome;
     });
 
-  /** Sends each result once. Without its turn, the next request begins one that has them all. */
-  async function tell(open: Turn, answers: Answers) {
+  /** Sends each result once, with its picture. Without its turn, the next request begins one that has them all. */
+  async function tell(open: Turn, answers: Answers, pictures: Array<Seen>) {
     const results = [...answers].filter(([callId]) => open.waiting.has(callId));
     if (results.length === 0) {
       return;
     }
-    const parts = results.map(([callId, output], index) => ({
-      number: open.told + index + 1,
-      result: turnResult.parse({ callId, output }),
-    }));
+    const parts = results.map(([callId, output], index) => {
+      const seen = pictures.find((it) => it.callId === callId);
+      const picture = seen ? { tool: seen.tool, fileId: seen.fileId } : null;
+      return {
+        number: open.told + index + 1,
+        result: savedResult.parse({ callId, output, picture }),
+      };
+    });
     if (await whileHeld((turns) => turns.answer(claim, open.id, parts))) {
       open.told += parts.length;
       for (const [callId] of results) {
@@ -232,10 +258,64 @@ export function deviceTurns({
     }
   }
 
+  /**
+   * Lets the device end the turn for something new. Codex can run calls of its own beside the last one,
+   * and this may not have heard of them. Returns whether a step comes first, and otherwise lets the turn
+   * go, also after Stop. A new one looks by itself whether the device is away.
+   */
+  async function close(open: Turn, signal: AbortSignal | undefined): Promise<boolean> {
+    if (await hasStep(open, signal)) {
+      return true;
+    }
+    turn = null;
+    hasClosed = true;
+    return false;
+  }
+
+  async function hasStep(open: Turn, signal: AbortSignal | undefined): Promise<boolean> {
+    if (!open.isClosing) {
+      open.isClosing = true;
+      const part = { number: open.told + 1, result: { isClosing: true as const } };
+      if (!(await whileHeld((turns) => turns.answer(claim, open.id, [part])))) {
+        return false;
+      }
+      open.told += 1;
+    }
+    let wait = SOONEST_MS;
+    for (;;) {
+      const news = await asPerson((turns) => turns.news(open.id, open.heard + 1));
+      const { part } = news ?? {};
+      if (part?.kind === "step" && (part.isLast || part.calls.length > 0 || part.text.trim())) {
+        return true;
+      }
+      open.heard += part ? 1 : 0;
+      if (part?.kind === "step") {
+        addCost(open.on, part);
+      } else if (part?.kind === "refused") {
+        isRefused = true;
+      }
+      if (
+        part?.kind === "failed" ||
+        (part?.kind === "refused" && part.isOver) ||
+        (!part &&
+          (!news || news.isAway || news.isLost || !(await whileHeld(() => Promise.resolve(true)))))
+      ) {
+        return false;
+      }
+      if (!part) {
+        await sleep(wait, undefined, signal ? { signal } : {}).catch(() => undefined);
+        wait = Math.min(wait * 2, LATEST_MS);
+      }
+      if (signal?.aborted) {
+        return false;
+      }
+    }
+  }
+
   async function begin(
     on: DeviceInUse,
     { prompt, tools = [] }: LanguageModelV4CallOptions,
-    { own, from }: Session,
+    { own, from, pictures, read: known }: Session,
   ): Promise<Turn | keyof typeof failures> {
     const { deviceId, harness, model } = on.picked;
     const messages = withoutSystem(prompt);
@@ -248,6 +328,7 @@ export function deviceTurns({
         .flatMap((message) => (message.role === "system" ? [message.content] : []))
         .join("\n"),
       prompt: messages,
+      pictures: pictures.map(({ tool, fileId }) => ({ tool, fileId })),
       own,
       resume: from !== null && news < messages.length ? { session: from, from: news } : null,
       tools: tools.flatMap((tool) =>
@@ -255,20 +336,21 @@ export function deviceTurns({
           ? [
               {
                 name: tool.name,
-                description: tool.description ?? "",
+                description:
+                  (tool.description ?? "") + (harness === "codex" ? howToShow(tool.name) : ""),
                 inputSchema: tool.inputSchema,
               },
             ]
           : [],
       ),
     });
-    if (Buffer.byteLength(sent) > DEVICE_MESSAGE_LIMIT - ENVELOPE) {
+    if (Buffer.byteLength(sent) > DEVICE_MESSAGE_LIMIT - DEVICE_ENVELOPE) {
       return "too_long";
     }
     if ((await letGo(deviceId)) !== "back") {
       return "retry";
     }
-    const next = turnBegin.parse(JSON.parse(sent));
+    const next = savedBegin.parse(JSON.parse(sent));
     const id = randomUUID();
     const begun = await enterAs(database, workspaceId, reader, async ({ records }) => {
       await records.turns.holdTree(claim.conversationId);
@@ -292,6 +374,8 @@ export function deviceTurns({
           calls: new Set(),
           last: new Set(),
           waiting: new Set(),
+          read: known,
+          isClosing: false,
           isOver: false,
         }
       : "retry";
@@ -301,16 +385,21 @@ export function deviceTurns({
   async function turnFor(on: DeviceInUse, options: LanguageModelV4CallOptions, wanted: Session) {
     const prompt = withoutSystem(options.prompt);
     const isSame = turn !== null && modelKey(turn.on.picked) === modelKey(on.picked);
-    const answers = turn && isSame ? onlyAnswers(turn, prompt) : null;
+    const answers = turn && isSame && !turn.isClosing ? onlyAnswers(turn, prompt) : null;
     if (turn && answers) {
       turn.prompt = prompt;
-      await tell(turn, answers);
-    } else {
+      turn.read = wanted.read;
+      await tell(turn, answers, wanted.pictures);
+    } else if (!turn || !isSame || turn.isOver) {
       turn = null;
+    } else if (!(await close(turn, options.abortSignal)) && wanted !== ASIDE) {
+      // The next request reads the thread again.
+      return "retry";
     }
     if (turn) {
       return turn;
     }
+    options.abortSignal?.throwIfAborted();
     const begun = await begin(on, options, wanted);
     turn = typeof begun === "string" ? null : begun;
     return begun;
@@ -391,6 +480,7 @@ export function deviceTurns({
         open.isOver = part.isLast;
         hasStarted = !part.isLast;
         session = part.session;
+        read = open.read;
         open.last = new Set(part.calls.map(({ callId }) => callId));
         open.waiting = new Set(part.calls.flatMap((it) => (it.tool === MAC ? [] : [it.callId])));
         for (const { callId, tool, input } of part.calls) {
@@ -452,14 +542,18 @@ export function deviceTurns({
           };
         },
       } satisfies LanguageModelV4,
-      readsPictures: false,
+      readsPictures: true,
       silence: Infinity,
     }),
 
     /** What the turn under way runs on. Null once its last step came. */
     openOn: () => (turn && !turn.isOver ? turn.on : null),
 
-    /** Lets the harness go on with every call that has a saved result, before the others have one. */
+    /**
+     * Lets the harness go on to the other calls of a step while some have no result yet. The last results
+     * wait for the next request, because only that knows whether something new ends the turn. The
+     * harness would ask its model without it.
+     */
     passOn: async () => {
       const open = turn;
       if (!run || !open?.waiting.size || open.isOver) {
@@ -468,8 +562,9 @@ export function deviceTurns({
       const last = await enterAs(database, workspaceId, reader, ({ records }) =>
         records.runs.lastStep(run.runId),
       );
-      if (last) {
-        await tell(open, answersIn(last.step.messages, last.results));
+      const answers = last && answersIn(last.step.messages, last.results);
+      if (answers && [...open.last].some((callId) => !answers.has(callId))) {
+        await tell(open, answers, picturesOf(last.results));
       }
     },
 
@@ -493,6 +588,23 @@ export function deviceTurns({
     isWaiting: () => isWaiting,
 
     session: () => session,
+
+    /** What the model had read that made the last step. */
+    read: () => read,
+
+    /**
+     * Before a request that takes no step with calls, such as a summary. Returns whether the turn under
+     * way still has one, which then has to come first.
+     */
+    isBehind: async (signal: AbortSignal) =>
+      turn !== null && !turn.isOver && (await close(turn, signal)),
+
+    /** Whether a turn has closed since the last look. The thread has to be read again then. */
+    takeClosed: () => {
+      const taken = hasClosed;
+      hasClosed = false;
+      return taken;
+    },
 
     /** What answers cost that no step says, once. */
     takeCost: () => {
