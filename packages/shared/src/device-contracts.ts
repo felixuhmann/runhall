@@ -113,7 +113,11 @@ export const turnBegin = z.object({
   instructions: z.string(),
   /** Every message so far, as the AI SDK gives them to a provider. */
   prompt: z.array(z.json()),
-  /** Without any, the harness has none of its own either. */
+  /**
+   * Whether the harness has its own tools as well. Without them it takes a session that nothing can go
+   * on from, as for a summary or the last step before a pause.
+   */
+  own: z.boolean(),
   tools: z.array(z.object({ name: z.string(), description: z.string(), inputSchema: z.json() })),
   /**
    * A session of the harness that ended with the last answer in `prompt`. Only the messages after

@@ -443,6 +443,8 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await expect(page.getByText("Offline. Work waits until it is back.")).toBeVisible();
   await page.getByRole("option", { name: "steps-0", exact: true }).click();
   await send(page, "Back home");
+  // The plan there cost extra before, and nobody has said yet that it may do so again.
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(waiting(page)).toBeVisible();
   await computer.back();
   await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
@@ -497,6 +499,47 @@ test("what someone allows while the computer is away says when it happens", asyn
     await expect(card).toContainText("Done.");
     await expect(card).not.toContainText(later);
   }
+});
+
+/** What `teammate` does with a message. */
+const calls = (name: string, input: object) => "Calls: " + JSON.stringify([{ name, input }]);
+
+test("tasks of an agent on one's own computer stay there, wait with it and pause with its plan", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "teammate"),
+  );
+  const questions = [{ question: "Which month?", choices: ["May", "June"] }];
+  const tasks = [
+    { title: "Figures", task: calls("ask_person", { questions }) },
+    { title: "Outline", task: "Refuse: limit" },
+  ];
+  // The words that make the plan refuse are for the task alone.
+  await ask(calls("delegate", { tasks }).replace("Refuse:", String.raw`Refuse\u003a`), "teammate");
+  const main = page.getByRole("main");
+  const row = (title: string) =>
+    main.getByRole("listitem").filter({ has: page.getByRole("button", { name: `Stop ${title}` }) });
+  await expect(row("Figures")).toContainText("Waiting for your decision");
+  await expect(row("Outline")).toContainText("is used up");
+
+  // Its own thread says what to do, so nothing is asked of the plan before that.
+  await row("Outline").getByRole("button", { name: "Continue Outline" }).click();
+  const thread = page.getByRole("dialog");
+  await expect(thread.getByRole("button", { name: "Continue on company server" })).toBeVisible();
+  await expect(thread.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await computer.away();
+  await main.getByRole("button", { name: /^May/u }).click();
+  await expect(row("Figures")).toContainText("Waiting for Studio");
+  await fits(page);
+  await computer.back();
+  await expect(main.getByText(/ · Figures/u).first()).toBeVisible();
+  await expect(row("Figures")).toHaveCount(0);
+  await expect(main.getByText("Done ·")).toBeVisible();
 });
 
 test("work whose computer has its model no more moves to the workspace only in the dialog", async ({

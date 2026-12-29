@@ -12,6 +12,7 @@ const begin: TurnBegin = {
   instructions: "",
   prompt: [],
   tools: [],
+  own: true,
   resume: null,
 };
 const step = (text: string, ...callIds: Array<string>) => ({

@@ -1,4 +1,4 @@
-import { endpoints, isUnderWay, mayChangeModel } from "@company/shared";
+import { endpoints, isPlanPause, isUnderWay, mayChangeModel } from "@company/shared";
 import type { Conversation, Task, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -79,8 +79,7 @@ export function Thread({
   const [interrupted, setInterrupted] = useState<Interrupted>();
   const isWorking = isUnderWay(run.status);
   // Its device may say that it is signed out, and then offers nothing until Continue tried it again.
-  const refusal =
-    typeof run.reason === "object" && run.reason?.kind === "plan_failed" ? run.reason : null;
+  const refusal = isPlanPause(run.reason) ? run.reason : null;
   const signedOut =
     refusal?.because === "signed_out" && conversation.model && "deviceId" in conversation.model
       ? sourceIdOf(conversation.model)

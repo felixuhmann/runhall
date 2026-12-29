@@ -26,7 +26,7 @@ import type { Person, Target } from "./harness.ts";
 const api = await listen();
 
 beforeAll(async () => {
-  await work({ limits: { retries: [100, 100], quiet: 0, lookBackSteps: 1 } });
+  await work({ limits: { retries: [100, 100] } });
 });
 
 const desk = () => bareDesk(api.origin);
@@ -64,8 +64,9 @@ describe.concurrent("the parts of a turn", () => {
     expect(JSON.stringify(begin.prompt)).toContain("Look twice");
     const names = begin.tools.map(({ name }) => name);
     expect(names).toContain("search_pages");
-    // Work in other threads comes with a later step of the plan.
-    for (const other of ["delegate", "start_thread", "message_thread"]) {
+    expect(names).toEqual(expect.arrayContaining(["delegate", "tasks"]));
+    // Someone else may pay for the work in those threads.
+    for (const other of ["start_thread", "message_thread"]) {
       expect(names).not.toContain(other);
     }
     const step = stepOf("I look.", search("a"), page("b", "Report"));
@@ -139,7 +140,7 @@ describe.concurrent("the parts of a turn", () => {
       }
       const summary = await line.begin();
       expect(summary.begin.instructions).toContain("summarization");
-      expect(summary.begin.tools).toEqual([]);
+      expect([summary.begin.own, summary.begin.tools]).toEqual([false, []]);
       summary.say(2, { ...stepOf("I sum up."), isLast: false });
       summary.say(3, stepOf("The short version."));
       const again = await line.begin();
@@ -234,21 +235,6 @@ describe.concurrent("the parts of a turn", () => {
       run: { reason: "model_failed" },
     });
     expect(await written(workspaceId)).toEqual([]);
-  });
-
-  it("does not learn from work on a device yet", async () => {
-    const { mira, workspaceId, line, ask } = await desk();
-    const target = await ask("Correct me");
-    const { say: tell } = await line.begin();
-    tell(2, stepOf("", search("a")));
-    await line.next("result");
-    tell(3, stepOf("Done."));
-    await untilRun(mira, target, "complete");
-    const jobs = await unrestricted(
-      (tx) => tx.$queryRaw<Array<unknown>>`
-        SELECT 1 FROM pgboss.job WHERE name LIKE 'look%' AND data->>'workspaceId' = ${workspaceId}`,
-    );
-    expect(jobs).toEqual([]);
   });
 });
 
@@ -448,6 +434,25 @@ describe.concurrent("what ends a turn", () => {
     await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
   });
 
+  it("goes on with a model that its person picks while the turn on the old one is open", async () => {
+    const { mira, workspaceId, picked, line, ask } = await desk();
+    const target = await ask("Write");
+    const { say: tell } = await line.begin();
+    line.offer(["newer"]);
+    await vi.waitFor(async () => {
+      const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+      expect(JSON.stringify(devices)).toContain("newer");
+    });
+    const model = { ...picked, model: "newer" };
+    await say(mira, target, "Go on", undefined, model);
+    tell(2, stepOf("I look.", search("a")));
+    const { begin, say: tellNext } = await line.begin();
+    expect(begin.model).toBe("newer");
+    expect(JSON.stringify(begin.prompt)).toContain("I look.");
+    tellNext(2, stepOf("Here."));
+    await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
+  });
+
   it("pauses when the device is disconnected, and goes on with another model", async () => {
     const { mira, workspaceId, agentId, deviceId, picked, line, ask } = await desk();
     const target = await ask("Write");
@@ -548,13 +553,13 @@ async function teammateOf(mira: Person, workspaceId: string) {
 
 const calls = (name: string, input: object) => "Calls: " + JSON.stringify([{ name, input }]);
 
-/** Waits until a thread has heard of so many questions of its tasks, and has said something to it. */
-const untilAsked = (mira: Person, target: Target, times: number) =>
+/** Waits until a thread has heard of one question of its task, and has said something to it. */
+const untilAsked = (mira: Person, target: Target) =>
   vi.waitFor(
     async () => {
       const { run, tasks, events } = await read(mira, target);
       expect([run.status, tasks[0]?.state]).toEqual(["complete", "waiting"]);
-      expect(events.filter(({ kind }) => kind === "results")).toHaveLength(times);
+      expect(events.filter(({ kind }) => kind === "results")).toHaveLength(1);
       return tasks[0]?.conversationId ?? "";
     },
     { timeout: 20_000 },
@@ -574,7 +579,7 @@ async function handedOver(mira: Person, workspaceId: string) {
     files: [],
     skills: [],
   });
-  const conversationId = await untilAsked(mira, target, 1);
+  const conversationId = await untilAsked(mira, target);
   return {
     target,
     child: { workspaceId, conversationId },
@@ -583,7 +588,7 @@ async function handedOver(mira: Person, workspaceId: string) {
 }
 
 describe.concurrent("agents on the server and on a device", () => {
-  it("lets no agent on a device start or continue the work of another", async () => {
+  it("lets no agent on a device start or continue work that someone else pays for", async () => {
     const { mira, workspaceId, picked, line } = await desk();
     const { target, child, models } = await handedOver(mira, workspaceId);
     const { connectionId } = models.parent;
@@ -597,7 +602,6 @@ describe.concurrent("agents on the server and on a device", () => {
     const answer = { action: "answer", questionId: question?.id, answers: ["May"] };
     const refused = {
       tasks: answer,
-      delegate: { tasks: [{ title: "Look", task: "Look" }] },
       start_thread: { text: "Look" },
       message_thread: { threadId: child.conversationId, text: "Look", wake: true, files: [] },
     };
@@ -609,10 +613,13 @@ describe.concurrent("agents on the server and on a device", () => {
         ...Object.entries(refused).map(([tool, input]) => ({ callId: tool, tool, input })),
       ),
     );
-    for (const name of Object.keys(refused)) {
-      expect(names).not.toContain(name);
-      await line.next("result");
+    const results = [];
+    for (const _ of Object.keys(refused)) {
+      results.push(await line.next("result"));
     }
+    expect(JSON.stringify(results)).toContain("Someone else may pay for that task");
+    expect(names).not.toContain("start_thread");
+    expect(names).not.toContain("message_thread");
     expect((await read(mira, child)).requests).toMatchObject([{ state: "open" }]);
     const after = await stored(workspaceId);
     expect([after.runs.length, after.usage]).toEqual([before.runs.length + 1, before.usage]);
@@ -629,18 +636,22 @@ describe.concurrent("agents on the server and on a device", () => {
     tell(2, stepOf("", { callId: "a", tool: "ask_person", input: { questions } }));
     await line.next("result");
     tell(3, stepOf(""));
-    await untilAsked(mira, target, 2);
-    const [question] = (await read(mira, child)).requests.filter(({ state }) => state === "open");
+    const { requests } = await untilRun(mira, child, "complete");
+    const [question] = requests.filter(({ state }) => state === "open");
+    expect(question).toBeDefined();
     const said = async (name: string, input: object) => {
       await say(mira, target, calls(name, input));
       await untilRun(mira, target, "complete");
     };
     const { conversationId: threadId } = child;
-    const about = "device of its person";
     const answer = { action: "answer", questionId: question?.id, answers: ["May"] };
     await said("tasks", answer);
     await said("message_thread", { threadId, text: "Look", wake: true, files: [] });
-    expect(JSON.stringify(await logOf(target)).split(about)).toHaveLength(3);
+    // It heard of the first question only, while the workspace paid for both.
+    await untilAsked(mira, target);
+    const heard = JSON.stringify(await logOf(target));
+    expect(heard).toContain("Someone else may pay for that task");
+    expect(heard).toContain("device of its person");
     expect((await read(mira, child)).requests.filter(({ state }) => state === "open")).toHaveLength(
       1,
     );

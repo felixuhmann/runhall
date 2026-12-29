@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { endpoints, isPlanPause } from "@company/shared";
 import type { Conversation, Task } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Cpu, Play, Square } from "lucide-react";
@@ -73,6 +73,9 @@ function labelOf({ state, reason, activity, agent, waitingOn }: Task) {
   if (!activity) {
     return "Working";
   }
+  if (activity.waitsFor) {
+    return `Waiting for ${activity.waitsFor}`;
+  }
   if (activity.status === "queued") {
     return "Waiting to start";
   }
@@ -141,6 +144,9 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
   const usedUp = typeof reason === "object" && reason?.kind === "budget_used_up" ? reason : null;
   const canPick = usedUp !== null || blocked !== undefined;
   const needsModel = reason === "model_removed";
+  // The thread itself says what another try may cost, and how to go on without the device.
+  const isPlan = reason !== "deleted" && isPlanPause(reason);
+  const goesOnThere = needsModel || isPlan;
   const pick = useMutation({
     mutationFn: async () => {
       // Every row above the paused thread repeats its reason and its agent.
@@ -175,7 +181,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
     },
   });
   const needsHelp =
-    (needsModel || canPick) &&
+    (goesOnThere || canPick) &&
     (!conversationId || pick.data === false || codeOf(pick.error) === "not_found");
   return (
     <li className="flex flex-wrap items-center gap-1 p-2">
@@ -201,13 +207,13 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
         {state === "waiting" &&
         reason !== "deleted" &&
         reason !== "request" &&
-        !(needsModel && needsHelp) ? (
+        !(goesOnThere && needsHelp) ? (
           <Button
             size="sm"
             variant="outline"
             aria-label={`Continue ${title}`}
             disabled={change.isPending || pick.isPending}
-            onClick={needsModel ? () => pick.mutate() : () => change.mutate("continueTask")}
+            onClick={goesOnThere ? () => pick.mutate() : () => change.mutate("continueTask")}
           >
             <Play aria-hidden data-icon="inline-start" />
             Continue
@@ -246,7 +252,8 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
       {needsHelp ? (
         <p className="text-sm wrap-anywhere text-muted-foreground">
           Ask someone who can open the thread with{" "}
-          {blocked?.agent ?? task.waitingOn?.name ?? agent.name} to pick a model.
+          {blocked?.agent ?? task.waitingOn?.name ?? agent.name} to{" "}
+          {isPlan ? "continue there" : "pick a model"}.
         </p>
       ) : pick.error ? (
         <SendFailed error={pick.error} />

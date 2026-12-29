@@ -175,7 +175,19 @@ it("does not use the key of the company for what someone showed in a thread on a
   );
   const customer = "Jay " + randomUUID();
   await teach(place, customer);
-  await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({ problem: "on_device" });
+  const refused = { draft: { state: "failed", problem: "on_device" } };
+  // At once, so nothing is left that a model of the workspace could still take.
+  expect(await owner.ask(endpoints.recording, take, null)).toMatchObject(refused);
+  expect(await owner.ask(endpoints.retryDraft, take, null)).toMatchObject(refused);
+  await unrestricted((tx) =>
+    tx.recording.updateMany({ where: { id: take.recordingId }, data: { question: "For whom?" } }),
+  );
+  expect(await owner.ask(endpoints.answerDraft, take, { answer: "Jay" })).toMatchObject(refused);
+  const jobs = await unrestricted(
+    (tx) => tx.$queryRaw<Array<unknown>>`
+      SELECT 1 FROM pgboss.job WHERE name = 'drafts' AND data->>'recordingId' = ${take.recordingId}`,
+  );
+  expect(jobs).toEqual([]);
   expect(requestsAbout(customer)).toHaveLength(0);
   await expect(tokensUsed(workspaceId)).resolves.toBe(before);
 });

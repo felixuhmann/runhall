@@ -16,6 +16,8 @@ export interface OpenAiAnswer {
   text?: string | Array<string>;
   /** What the model writes for its one tool, which runs JavaScript. */
   code?: string;
+  /** What it calls instead where Codex gives it no such tool. */
+  calls?: Array<[name: string, input: object]>;
   /** A search of OpenAI's own. */
   searched?: string;
   /** Null when OpenAI does not say. */
@@ -182,7 +184,8 @@ export async function startOpenAi(
     const id = String(asked.length);
     const {
       text: words = [],
-      code,
+      code: script,
+      calls: functions = [],
       searched,
       tokens = { input: 10, output: 5 },
       status = 200,
@@ -191,9 +194,12 @@ export async function startOpenAi(
       isLost = false,
       gaveUp,
       until,
-      phase = code === undefined ? "final_answer" : "commentary",
+      phase = script === undefined ? "final_answer" : "commentary",
       lingers,
     } = await next(question);
+    const hasScripts = JSON.stringify(question.input).includes('"type":"custom","name":"exec"');
+    const code = hasScripts ? script : undefined;
+    const calls = hasScripts ? [] : functions;
     if (error) {
       json(res, status, { error: { type: "invalid_request_error", ...error } });
       return;
@@ -238,6 +244,15 @@ export async function startOpenAi(
         id: "ct_" + id,
         call_id: "exec_" + id,
         input: code,
+      });
+    }
+    for (const [name, input] of calls) {
+      done({
+        type: "function_call",
+        namespace: "functions",
+        name,
+        call_id: "call_" + randomUUID(),
+        arguments: JSON.stringify(input),
       });
     }
     await until;

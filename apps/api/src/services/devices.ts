@@ -124,11 +124,12 @@ export function listDevices(
 }
 
 /** Whoever holds its connection notices within a second. */
-export function disconnectDevice(
+export async function disconnectDevice(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, deviceId }: { workspaceId: string; deviceId: string },
 ): Promise<null> {
+  await database.queue.ready();
   // For itself, because threads on the device change with it.
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
     const waiting = await records.runs.waitingOn(deviceId);

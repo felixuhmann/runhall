@@ -35,6 +35,7 @@ import {
   stored,
   unrestricted,
   untilRun,
+  untilWants,
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
@@ -51,21 +52,6 @@ const desk = () => bareDesk(api.origin);
 
 /** On an API of its own, because that looks at one device after the other. */
 const lockable = async () => bareDesk((await listen()).origin);
-/** Waits until a statement like this waits for a lock that this transaction has. */
-const untilWants = (tx: Transaction, statement: RegExp) =>
-  vi.waitFor(async () => {
-    await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
-    const waiting = await tx.$queryRaw<Array<{ query: string }>>`
-      WITH RECURSIVE behind AS (
-        SELECT pg_backend_pid() AS pid
-        UNION
-        SELECT l.pid FROM pg_locks l JOIN behind ON behind.pid = ANY(pg_blocking_pids(l.pid))
-        WHERE NOT l.granted
-      )
-      SELECT a."query" FROM pg_stat_activity a JOIN behind USING (pid)
-      WHERE a.pid <> pg_backend_pid()`;
-    expect(waiting.map(({ query }) => query).join("\n")).toMatch(statement);
-  }, 10_000);
 /** Runs `during` while everything that would change the row of the device waits. */
 const locked = <T>({ deviceId }: Desk, during: (tx: Transaction) => Promise<T>) =>
   unrestricted(
@@ -573,8 +559,9 @@ describe.concurrent("a plan or key that does not work", () => {
     const refusal = { kind: "refused" as const, reason: "extra_usage" as const, resetsAt: null };
     tell(2, { ...refusal, isOver: false });
     tell(3, stepOf("I look.", onMac("a"), page("b", "Report")));
-    tell(4, { kind: "did", callId: "a", status: "done", text: "Two files" });
+    // Only then, because the turn ends once both calls have.
     await line.next("result");
+    tell(4, { kind: "did", callId: "a", status: "done", text: "Two files" });
     tell(5, { ...refusal, isOver: true });
     await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
       run: { reason: { because: "extra_usage" } },

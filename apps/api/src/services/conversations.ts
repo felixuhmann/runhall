@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import {
   conversation as conversationContract,
+  isPlanPause,
   isUnderWay,
   mayChangeModel,
   modelKey,
@@ -342,16 +343,40 @@ async function continuePaused(
   words: Words,
   model?: ThreadModel,
 ) {
-  await checkAllowed(runtime, entry, conversationId, run.forId, model, { reason: run.reason });
   const { records } = entry;
-  const edge = await records.tasks.of(conversationId);
-  await transition(records, conversationId, () =>
-    records.runs.continue(
-      { conversationId, runId: run.id, claim: run.claim, reason: run.reason },
-      words,
-      edge && !edge.endedAt ? run.requestId : undefined,
-    ),
-  );
+  const { runs, turns } = records;
+  const going = [{ id: conversationId, run, said: words }];
+  const isPaid = isPlanPause(run.reason) && run.reason.because === "extra_usage";
+  // The person says it once for everything that paused because the plan began to cost extra. All locks
+  // on runs come first, as in `continueTask`.
+  for (const id of isPaid ? await turns.paidPauses(conversationId) : []) {
+    const other = id === conversationId ? undefined : await runs.hold(id);
+    if (other?.status === "paused") {
+      const said = {
+        ...words,
+        id: randomUUID(),
+        text: null,
+        delegateTo: null,
+        skillIds: [],
+        files: [],
+      };
+      going.push({ id, run: other, said });
+    }
+  }
+  await checkAllowed(runtime, entry, conversationId, run.forId, model, { reason: run.reason });
+  for (const { id, run: paused, said } of going) {
+    const edge = await records.tasks.of(id);
+    await transition(records, id, () =>
+      runs.continue(
+        { conversationId: id, runId: paused.id, claim: paused.claim, reason: paused.reason },
+        said,
+        edge && !edge.endedAt ? paused.requestId : undefined,
+      ),
+    );
+  }
+  if (isPaid) {
+    await turns.mayCostExtra(conversationId);
+  }
 }
 
 /**
@@ -421,6 +446,7 @@ export async function say(
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
     const { runs } = records;
+    await records.turns.holdTree(conversationId);
     const run = await runs.hold(conversationId);
     const thread = await runs.thread(conversationId);
     if (!run || !thread) {
@@ -455,10 +481,9 @@ export async function say(
     }
     // The browser may not know that its message arrived before the pause, and wants to continue. Only
     // Continue does that once a plan or key failed, because the next request may cost its person money.
-    const isPlan = typeof run.reason === "object" && run.reason?.kind === "plan_failed";
     const isContinue =
       !said ||
-      (!isPlan &&
+      (!isPlanPause(run.reason) &&
         said.kind === "message" &&
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
@@ -621,12 +646,14 @@ export async function continueTask(
         );
       });
     }
+    await records.turns.holdTree(conversationId);
     // An agent that writes into another thread holds two as well, in the same order. All locks on runs
     // come first, because whoever continues one also wakes the threads above it.
     const held = [];
     for (const id of paused.toSorted()) {
       const run = await records.asThreadReader(id, () => runs.hold(id));
-      if (run?.status === "paused") {
+      // A plan or key goes on only from its own thread, which says what another try may cost.
+      if (run?.status === "paused" && !isPlanPause(run.reason)) {
         held.push({ id, run });
       }
     }

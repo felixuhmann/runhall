@@ -12,6 +12,7 @@ import {
   hasNewSummary,
   isWaitingForPerson,
   LAST_STEP,
+  openCalls,
   reasonToPause,
   sessionOf,
   stepsSinceContinue,
@@ -36,6 +37,7 @@ import { skillNotes } from "../domain/skill-use.ts";
 import { serverAccess } from "./connections.ts";
 import { toolsAtStart } from "./tools/connected.ts";
 import { deviceTurns } from "./device-turns.ts";
+import type { Session } from "./device-turns.ts";
 import { settingOf, toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
@@ -74,18 +76,31 @@ interface Work {
   withoutPicture: boolean;
   mouse: { computer: Address | null };
   turns: ReturnType<typeof deviceTurns>;
+  /** Whether the harness may go on with the results of the last step before the next request. */
+  passesOn: boolean;
 }
 
+const passOn = async ({ turns, passesOn }: Work) => {
+  if (passesOn) {
+    await turns.passOn();
+  }
+};
+
 /**
- * Pauses for this reason, or for the plan or key of the person when that does not work now. Returns true
- * when the run cannot pause yet, because an allowed call has to run first.
+ * Pauses for this reason, or for the plan or key of the person when that does not work now. Without a
+ * reason only for the latter. Returns true when the run goes on, because an allowed call has to run first
+ * or the person tried again meanwhile.
  */
-async function pause(work: Work, reason: Reason, isCutOff = false) {
+async function pause(work: Work, reason: Reason | null, isCutOff = false) {
   const { runtime, job, reader, claim } = work;
   return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
+    await records.turns.holdTree(job.conversationId);
     await records.runs.hold(job.conversationId);
     const refusal = await work.turns.readRefusal(records);
     const why = refusal ? await planFailed(records, job, refusal) : reason;
+    if (!why) {
+      return true;
+    }
     const outcome = await transition(
       records,
       job.conversationId,
@@ -215,7 +230,7 @@ async function nextRequest(work: Work): Promise<boolean> {
         },
         { pending, due: open.due },
         connected.tools,
-        work.turns.passOn,
+        () => passOn(work),
       ))
     ) {
       return false;
@@ -224,33 +239,25 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (onMac.length > 0 && !(await settleMacCalls({ ...work, agentId, deviceId }, onMac))) {
     return false;
   }
-  // `pause` says that it was the plan.
   if (work.turns.refusal()) {
-    return pause(work, "model_failed");
+    return pause(work, null);
   }
   // A turn under way still has steps to read when its device no longer offers the model. The API
-  // gives a device no other turn on that one.
-  const openOn = onDevice ? work.turns.openOn() : null;
-  const found = openOn
-    ? { ask: openOn }
-    : await findPlace(runtime, reader, workspaceId, thread.model, {
-        personId: agent.forId,
-        privateTo: thread.privateTo,
-        isKept: true,
-      });
+  // gives a device no other turn on that one. Its person can have picked another model since.
+  const openOn = work.turns.openOn();
+  const found =
+    openOn && thread.model && modelKey(openOn.picked) === modelKey(thread.model)
+      ? { ask: openOn }
+      : await findPlace(runtime, reader, workspaceId, thread.model, {
+          personId: agent.forId,
+          privateTo: thread.privateTo,
+          isKept: true,
+        });
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
-  let session: string | null = null;
-  const ask =
-    "model" in found.ask
-      ? found.ask
-      : {
-          ...found.ask,
-          model: work.turns.model(found.ask, () => session),
-          readsPictures: false,
-          silence: Infinity,
-        };
+  let session: Session = { own: true, from: null };
+  const ask = "model" in found.ask ? found.ask : work.turns.ask(found.ask, () => session);
   const { readsPictures } = ask;
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
@@ -345,10 +352,15 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
-  session =
-    toSummarize || work.tries > 0
-      ? null
-      : sessionOf(saved, claim, ask.picked, note?.revision ?? null);
+  // Without tools of Runhall, the harness has none of its own either.
+  const hasTools = !toSummarize && !isLast;
+  session = {
+    own: hasTools,
+    from:
+      hasTools && work.tries === 0
+        ? sessionOf(saved, claim, ask.picked, note?.revision ?? null)
+        : null,
+  };
 
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread.shared,
@@ -447,7 +459,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     await enterAs(runtime.database, workspaceId, reader, ({ records }) => addUsage(records, spent));
   }
   if (work.turns.refusal() && outcome.kind !== "done" && outcome.kind !== "cancelled") {
-    return pause(work, "model_failed");
+    return pause(work, null);
   }
   switch (outcome.kind) {
     case "cancelled":
@@ -495,10 +507,15 @@ async function nextRequest(work: Work): Promise<boolean> {
   };
   const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
     const key = { agentId, userId: agent.forId };
+    // Nothing comes after it once the plan failed, so a task ends with it.
+    const isResult =
+      work.turns.refusal() !== null &&
+      outcome.isAnswer &&
+      (await records.tasks.of(job.conversationId))?.endedAt === null;
     const more = await transition(
       records,
       job.conversationId,
-      () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
+      () => records.runs.saveStep(claim, step, (isAnswer || isResult) && !isLast, key),
       (next) => next === false,
     );
     if (more === false) {
@@ -512,8 +529,13 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
     return more ?? false;
   });
+  // The last step takes another turn, so the harness would ask for one more in this one, with all its
+  // tools. A call of its own may still wait for the results.
+  work.passesOn =
+    stepsSinceContinue(own) < runtime.limits.steps - 2 ||
+    openCalls(outcome.messages).some(({ toolName }) => toolName === MAC);
   if (isMore) {
-    await work.turns.passOn();
+    await passOn(work);
   }
   return isMore;
 }
@@ -539,7 +561,14 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
         isTooLong: false,
         withoutPicture: false,
         mouse: { computer: null },
-        turns: deviceTurns({ runtime, workspaceId: job.workspaceId, reader, claim }),
+        turns: deviceTurns({
+          runtime,
+          workspaceId: job.workspaceId,
+          reader,
+          claim,
+          isHeld: ({ runs }) => runs.keep(claim),
+        }),
+        passesOn: true,
       };
       await work.turns.pickUp();
       let isOpen = true;

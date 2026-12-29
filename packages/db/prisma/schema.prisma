@@ -633,6 +633,9 @@ model Conversation {
   revision     Int       @default(1)
   /// The position up to which its agent looked back for something to learn.
   lookedBackTo Int       @default(0) @map("looked_back_to")
+  /// What a device said when its plan began to cost extra, here or in a task below. Only on the thread at
+  /// the top.
+  refused      Json?
   /// The issue that it is the work on. A unique index allows one for each agent, and for each person
   /// with a private agent.
   issueNumber  Int?      @map("issue_number")
@@ -1771,12 +1774,14 @@ model Device {
 }
 
 /// What a device works on for a run: one session of a harness that can take many steps. It is open while
-/// the run is running under this claim. Only the person of the device sees it.
+/// the run is running under this claim, or while its agent looks back. Only the person of the device
+/// sees it.
 model Turn {
   workspaceId String   @map("workspace_id") @db.Uuid
   id          String   @default(uuid()) @db.Uuid
   runId       String   @map("run_id") @db.Uuid
-  /// The claim of the worker that began it. Another worker begins its own.
+  /// The claim of the worker that began it, or the negative number of the look back. Another worker
+  /// begins its own.
   claim       Int
   deviceId    String   @map("device_id") @db.Uuid
   /// Everything that the harness needs to begin.

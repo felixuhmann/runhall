@@ -338,6 +338,47 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     },
   );
 
+  it("hands work over on the same computer, and reads what came of it", async () => {
+    const tasks = [{ title: "Costs", task: "Look at the zebra costs" }];
+    const it = await open([
+      { acts: [{ tool: "delegate", input: { tasks } }] },
+      // The task and the end of this answer can come in either order.
+      text("Looked."),
+      text("Looked."),
+      text("Costs fell."),
+    ]);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    const { tasks: made } = await untilAnswer(it, target, "Costs fell.");
+    expect(made).toMatchObject([{ title: "Costs", state: "complete", open: false }]);
+    const [caller, task, ...rest] = it.begun;
+    expect(task).toMatchObject({ harness: name, model: caller?.model, own: true });
+    expect(task?.conversationId).toBe(made[0]?.conversationId);
+    expect(JSON.stringify(task?.prompt)).toContain("Look at the zebra costs");
+    expect(rest.map(({ conversationId }) => conversationId)).toEqual([target.conversationId]);
+    expect(it.api.asked).toHaveLength(4);
+    expect((await stored(target.workspaceId)).usage).toEqual([]);
+  });
+
+  it("asks nothing more once another task was paid with extra usage", async () => {
+    const noted = Promise.withResolvers<void>();
+    const it = await open([{ acts: [search("a")], until: noted.promise }, text("Done.")]);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    await vi.waitFor(() => expect(it.api.asked).toHaveLength(1), { timeout: 30_000 });
+    // As another turn of these threads says it, which Codex cannot.
+    const refused = { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false };
+    await unrestricted((tx) =>
+      tx.conversation.updateMany({ where: { id: target.conversationId }, data: { refused } }),
+    );
+    noted.resolve();
+    const { run: paused } = await untilRun(it.mira, target, "paused");
+    expect(paused.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
+    await say(it.mira, target, null);
+    await untilAnswer(it, target, "Done.");
+    expect(it.api.asked).toHaveLength(2);
+  });
+
   it("counts an answer that was paid before the plan refused the next one", async () => {
     const it = await open([
       { acts: [search("a")], tokens: { input: 40, output: 6 } },

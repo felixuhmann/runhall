@@ -53,6 +53,14 @@ type Cost = DeviceModel & { tokens: { input: number; output: number } };
 export type Word = Extract<TurnPart, { kind: "asks" | "did" }>;
 const isWord = (part: TurnPart): part is Word => part.kind === "asks" || part.kind === "did";
 
+/** What a new turn begins with. */
+export interface Session {
+  /** Whether the harness has its own tools. */
+  own: boolean;
+  /** The session of the harness that ended with the last answer in the thread. */
+  from: string | null;
+}
+
 type Answers = Iterable<readonly [callId: string, output: unknown]>;
 
 const withoutSystem = (prompt: LanguageModelV4Prompt) =>
@@ -96,18 +104,22 @@ const failures = {
 /**
  * Has a device of the thread's person take the place of a provider for one claim of a run. A turn is
  * one session of the harness there and can take many steps, so it stays open between the requests of
- * the worker.
+ * the worker. A look back has the negative number of its attempt as the claim. It holds no run, so it
+ * never waits for the device.
  */
 export function deviceTurns({
   runtime: { database },
   workspaceId,
   reader,
   claim,
+  isHeld,
 }: {
   runtime: Runtime;
   workspaceId: string;
   reader: Reader;
   claim: Claim;
+  /** Whether the work still goes on and is that of this worker. */
+  isHeld: (records: WorkspaceRecords) => Promise<boolean>;
 }) {
   const personId = "userId" in reader ? reader.userId : reader.privateTo;
   let turn: Turn | null = null;
@@ -139,20 +151,18 @@ export function deviceTurns({
   /** Does nothing and returns null once the run was stopped or another worker has it. */
   const whileHeld = <T>(work: (turns: WorkspaceRecords["turns"]) => Promise<T>) =>
     enterAs(database, workspaceId, reader, async ({ records }) =>
-      personId !== null && (await records.runs.keep(claim))
+      personId !== null && (await isHeld(records))
         ? records.actingAs(personId, () => work(records.turns))
         : null,
     );
 
   /**
    * Why the plan or key failed, also when nobody has read that yet, because a message can have ended the
-   * turn before. Comes before anything that deletes a turn. Needs `hold`, so that no part comes after it.
+   * turn before, or null once its person tried again. Comes before anything that deletes a turn. Needs
+   * `hold`, so that no part comes after it.
    */
   const readRefusal = async ({ actingAs, turns }: WorkspaceRecords) => {
-    if (!refusal && personId !== null) {
-      const parts = await actingAs(personId, () => turns.left(claim.runId));
-      refusal = parts.findLast((part) => part.kind === "refused") ?? null;
-    }
+    refusal = personId === null ? null : await actingAs(personId, () => turns.refusal(claim));
     return refusal;
   };
 
@@ -211,7 +221,7 @@ export function deviceTurns({
       number: open.told + index + 1,
       result: turnResult.parse({ callId, output }),
     }));
-    if (await whileHeld((turns) => turns.answer(open.id, parts))) {
+    if (await whileHeld((turns) => turns.answer(claim, open.id, parts))) {
       open.told += parts.length;
       for (const [callId] of results) {
         open.waiting.delete(callId);
@@ -224,7 +234,7 @@ export function deviceTurns({
   async function begin(
     on: DeviceInUse,
     { prompt, tools = [] }: LanguageModelV4CallOptions,
-    from: string | null,
+    { own, from }: Session,
   ): Promise<Turn | keyof typeof failures> {
     const { deviceId, harness, model } = on.picked;
     const messages = withoutSystem(prompt);
@@ -237,6 +247,7 @@ export function deviceTurns({
         .flatMap((message) => (message.role === "system" ? [message.content] : []))
         .join("\n"),
       prompt: messages,
+      own,
       resume: from !== null && news < messages.length ? { session: from, from: news } : null,
       tools: tools.flatMap((tool) =>
         tool.type === "function" && tool.name !== MAC
@@ -259,8 +270,9 @@ export function deviceTurns({
     const next = turnBegin.parse(JSON.parse(sent));
     const id = randomUUID();
     const begun = await enterAs(database, workspaceId, reader, async ({ records }) => {
+      await records.turns.holdTree(claim.conversationId);
       await records.runs.hold(claim.conversationId);
-      if (personId === null || !(await records.runs.keep(claim))) {
+      if (personId === null || !(await isHeld(records))) {
         return { isBegun: false };
       }
       const last = await records.actingAs(personId, () =>
@@ -285,11 +297,7 @@ export function deviceTurns({
   }
 
   /** The turn under way with the results of its last step, or a new one. */
-  async function turnFor(
-    on: DeviceInUse,
-    options: LanguageModelV4CallOptions,
-    from: string | null,
-  ) {
+  async function turnFor(on: DeviceInUse, options: LanguageModelV4CallOptions, wanted: Session) {
     const prompt = withoutSystem(options.prompt);
     const isSame = turn !== null && modelKey(turn.on.picked) === modelKey(on.picked);
     const answers = turn && isSame ? onlyAnswers(turn, prompt) : null;
@@ -302,7 +310,7 @@ export function deviceTurns({
     if (turn) {
       return turn;
     }
-    const begun = await begin(on, options, from);
+    const begun = await begin(on, options, wanted);
     turn = typeof begun === "string" ? null : begun;
     return begun;
   }
@@ -310,10 +318,10 @@ export function deviceTurns({
   async function* answer(
     on: DeviceInUse,
     options: LanguageModelV4CallOptions,
-    from: string | null,
+    wanted: Session,
   ): AsyncGenerator<LanguageModelV4StreamPart> {
     yield { type: "stream-start", warnings: [] };
-    const open = await turnFor(on, options, from);
+    const open = await turnFor(on, options, wanted);
     // Without tools, as for a summary, only the step that ends the turn counts.
     const isWhole = !options.tools?.length;
     let failure: keyof typeof failures | null = typeof open === "string" ? open : null;
@@ -416,33 +424,35 @@ export function deviceTurns({
   }
 
   return {
-    /**
-     * The device as one more model for `requestModel`. Each request is one step. `from` gives the
-     * session of the harness that ended with the last answer in the thread.
-     */
-    model: (on: DeviceInUse, from: () => string | null): LanguageModelV4 => ({
-      specificationVersion: "v4",
-      provider: "runhall.device",
-      modelId: on.picked.model,
-      supportedUrls: {},
-      doGenerate: () => {
-        throw new Error("A device only streams");
-      },
-      doStream: async (options) => {
-        const parts = answer(on, options, from());
-        return {
-          stream: new ReadableStream<LanguageModelV4StreamPart>({
-            pull: async (controller) => {
-              const next = await parts.next();
-              if (next.done) {
-                controller.close();
-              } else {
-                controller.enqueue(next.value);
-              }
-            },
-          }),
-        };
-      },
+    /** The device as one more model for `requestModel`. Each request is one step. */
+    ask: (on: DeviceInUse, wanted: () => Session) => ({
+      ...on,
+      model: {
+        specificationVersion: "v4",
+        provider: "runhall.device",
+        modelId: on.picked.model,
+        supportedUrls: {},
+        doGenerate: () => {
+          throw new Error("A device only streams");
+        },
+        doStream: async (options) => {
+          const parts = answer(on, options, wanted());
+          return {
+            stream: new ReadableStream<LanguageModelV4StreamPart>({
+              pull: async (controller) => {
+                const next = await parts.next();
+                if (next.done) {
+                  controller.close();
+                } else {
+                  controller.enqueue(next.value);
+                }
+              },
+            }),
+          };
+        },
+      } satisfies LanguageModelV4,
+      readsPictures: false,
+      silence: Infinity,
     }),
 
     /** What the turn under way runs on. Null once its last step came. */
@@ -555,8 +565,9 @@ export function deviceTurns({
         return false;
       }
       const part = { number: open.told + 1, result: { callId, ...verdict } };
-      const isTold = await actingAs(personId, () => turns.answer(open.id, [part]));
+      const isTold = await actingAs(personId, () => turns.answer(claim, open.id, [part]));
       open.told += isTold ? 1 : 0;
+      turn = isTold ? open : null;
       return isTold;
     },
 
