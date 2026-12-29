@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type { FieldType, FieldValue, SalesKind } from "../packages/shared/src/index.ts";
+import { say, withDesk } from "./desk.ts";
 import {
   addCompany,
   addContact,
@@ -222,7 +223,42 @@ test("a field someone else just changed is not overwritten", async ({
   await expect(mira.getByRole("alert")).toHaveText(
     "Ana Rivera set Hours to 9. Your change was not saved.",
   );
-  await expect(button(mira, "Hours: 9")).toBeVisible();
+  await button(mira, "Hours: 9").click();
+  await button(mira, "Clear").click();
+  await expect(button(mira, "Hours: None")).toBeVisible();
+  await expect(activity(mira)).toContainText("Mira Klein cleared Hours, which was 9");
+});
+
+test("an agent fills in a field, and asks before it adds one", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { path } = await withDesk(mira, workspace);
+  await addField(mira, workspace, "Type of work", "choice", { choices: ["Website", "App"] });
+  const { id: companyId } = await addCompany(mira, workspace);
+  const { id } = await addDeal(mira, workspace, { companyId });
+  await ana.goto(`${workspace}/sales/deals/${id}`);
+  await mira.goto(path);
+  await say(mira, [
+    {
+      name: "change_deal",
+      input: { id, fields: [{ name: "Type of work", value: "Website" }] },
+    },
+  ]);
+  await expect(button(ana, "Type of work: Website")).toBeVisible();
+  await expect(activity(ana)).toContainText("Desk set Type of work to Website");
+
+  await mira.goto(path);
+  await say(mira, [
+    {
+      name: "change_sales_settings",
+      input: { change: { what: "addField", of: "deal", name: "Hours", type: "number" } },
+    },
+  ]);
+  const request = mira.getByRole("group", { name: "Add the field “Hours” to deals" });
+  await expect(request).toBeVisible();
+  await expect(button(ana, "Hours: None")).toHaveCount(0);
+  await request.getByRole("button", { name: "Allow once" }).click();
+  await expect(button(ana, "Hours: None")).toBeVisible();
 });
 
 test("companies and contacts have fields of their own", async ({ team: { mira, workspace } }) => {
