@@ -215,7 +215,7 @@ describe("a comment", () => {
     await expect(outcome(change(ana, at, top, "Back"))).resolves.toEqual(missing);
   });
 
-  it("names members, and no agent yet", async () => {
+  it("names nobody who is not here", async () => {
     const at = await team();
     for (const mention of [`<person:${randomUUID()}>`, `<agent:${randomUUID()}>`]) {
       await expect(outcome(send(ana, at, comment(at.deal, mention)))).resolves.toEqual(invalid);

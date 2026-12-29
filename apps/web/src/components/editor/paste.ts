@@ -2,9 +2,9 @@ import { Extension } from "@tiptap/core";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import type { Mark, Node as DocNode, Schema } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
-import { pastedIssue } from "@/lib/issues";
-import { pastedPage } from "@/lib/pages";
+import { pastedTarget } from "@/lib/live-links";
 import { readMarkdown } from "./markdown.ts";
+import { liveNode } from "./schema.ts";
 import { tableAround } from "./tables.ts";
 
 const isBlock = "p,div,ul,ol,li,h1,h2,h3,h4,h5,h6,blockquote,pre,table,br";
@@ -140,11 +140,9 @@ export const Paste = Extension.create({
               return false;
             }
             const text = clipboardData?.getData("text/plain") ?? "";
-            const [number, pageId] = [pastedIssue(text, location), pastedPage(text, location)];
-            const node = number
-              ? schema.node("issueLink", { issueNumber: number })
-              : pageId && schema.node("pageLink", { pageId });
-            if (node && selection.empty) {
+            const target = pastedTarget(text, location);
+            if (target && selection.empty) {
+              const node = schema.nodeFromJSON(liveNode(target));
               view.dispatch(tr.replaceSelectionWith(node).scrollIntoView());
               return true;
             }

@@ -169,7 +169,7 @@ describe.concurrent("the note about a person", () => {
   });
 
   it("is in every request of a long run, and in no summary", async () => {
-    const { agent } = await team(PUBLIC, { model: "notes-28-within-1700", contextWindow: 1700 });
+    const { agent } = await team(PUBLIC, { model: "notes-28-within-1900", contextWindow: 1900 });
     const wish = `Quokka ${randomUUID()}`;
     await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
     const question = `List them ${randomUUID()}`;

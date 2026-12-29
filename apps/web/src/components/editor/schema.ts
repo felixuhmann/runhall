@@ -1,5 +1,5 @@
 import { Extension, InputRule, Node } from "@tiptap/core";
-import type { Extensions } from "@tiptap/core";
+import type { AnyExtension, Extensions } from "@tiptap/core";
 import { Code } from "@tiptap/extension-code";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { Heading } from "@tiptap/extension-heading";
@@ -9,8 +9,9 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
 import { CALLOUT_KINDS, calloutAttributes } from "@/lib/callouts";
 import type { CalloutKind } from "@/lib/callouts";
-import { linkedIssue } from "@/lib/issues";
-import { isOutside, linkedPageId } from "@/lib/pages";
+import { addressOf, targetOf } from "@/lib/live-links";
+import type { LiveTarget } from "@/lib/live-links";
+import { isOutside } from "@/lib/pages";
 
 const known = createLowlight(common);
 const lowlight = {
@@ -24,6 +25,9 @@ export type Attributes = {
   align?: "left" | "center" | "right" | null;
   alt?: string;
   checked?: boolean;
+  companyId?: string;
+  contactId?: string;
+  dealId?: string;
   href?: string;
   issueNumber?: number;
   kind?: CalloutKind;
@@ -107,43 +111,62 @@ const Image = Node.create({
   },
 });
 
-/** The address of a link without words of its own, and null for any other node. */
-export function addressOf(node: { readonly attrs: Attributes }): string | null {
-  const { pageId, issueNumber } = attributesOf(node);
-  return pageId ? `page:${pageId}` : issueNumber ? `issue:${issueNumber}` : null;
-}
+/** The attribute that names the target of each kind of link without words of its own. */
+const named = {
+  page: "pageId",
+  issue: "issueNumber",
+  company: "companyId",
+  contact: "contactId",
+  deal: "dealId",
+} as const;
+const liveKinds = ["page", "issue", "company", "contact", "deal"] as const;
 
+/** Where a link without words of its own leads. Undefined for any other node. */
+export function targetIn(node: { readonly attrs: Attributes }): LiveTarget | undefined {
+  const attributes = attributesOf(node);
+  const kind = liveKinds.find((each) => attributes[named[each]]);
+  return kind && targetOf(`${kind}:${attributes[named[kind]]}`);
+}
+/** The node for such a link. */
+export const liveNode = (target: LiveTarget) => ({
+  type: `${target.kind}Link`,
+  attrs: { [named[target.kind]]: target.kind === "issue" ? target.number : target.id },
+});
+
+const writtenAddress = (node: { readonly attrs: Attributes }) => {
+  const target = targetIn(node);
+  return target ? addressOf(target) : "";
+};
 /** A link that shows what its target is called now. In Markdown it has no words, as in `<page:ID>`. */
-const liveLink = (
-  kind: "page" | "issue",
-  attribute: "pageId" | "issueNumber",
-  read: (value: string) => string | number,
-) =>
+const liveLink = (kind: LiveTarget["kind"]) =>
   Node.create({
     name: `${kind}Link`,
     group: "inline",
     inline: true,
     atom: true,
-    addAttributes: () => ({ [attribute]: { default: "" } }),
+    addAttributes: () => ({ [named[kind]]: { default: "" } }),
     parseHTML: () => [
       {
         tag: `a[data-${kind}]`,
         priority: 60,
-        getAttrs: ({ dataset }) => ({ [attribute]: read(dataset[kind] ?? "") }),
+        getAttrs: ({ dataset }) => {
+          const target = targetOf(`${kind}:${dataset[kind]}`);
+          return target ? liveNode(target).attrs : false;
+        },
       },
     ],
     renderHTML: ({ node }) => [
       "a",
-      { [`data-${kind}`]: attributesOf(node)[attribute], href: addressOf(node) },
-      addressOf(node) ?? "",
+      { [`data-${kind}`]: attributesOf(node)[named[kind]], href: writtenAddress(node) },
+      writtenAddress(node),
     ],
-    renderText: ({ node }) => addressOf(node) ?? "",
+    renderText: ({ node }) => writtenAddress(node),
   });
-export const PageLink = liveLink("page", "pageId", String);
-export const IssueLink = liveLink("issue", "issueNumber", Number);
+const liveLinks: Extensions = liveKinds.map(liveLink);
+export const isLiveLink = (extension: AnyExtension) => liveLinks.includes(extension);
 
-export const pageLink = (pageId: string) => [
-  { type: "pageLink", attrs: { pageId } },
+export const liveLinkWithSpace = (target: LiveTarget) => [
+  liveNode(target),
   { type: "text", text: " " },
 ];
 
@@ -225,8 +248,7 @@ const oneLine = <Options>(cell: Node<Options>) =>
     },
   });
 
-export const canLink = (address: string) =>
-  isOutside(address) || linkedPageId(address) !== undefined || linkedIssue(address) !== undefined;
+export const canLink = (address: string) => isOutside(address) || targetOf(address) !== undefined;
 
 export const schemaExtensions: Extensions = [
   StarterKit.configure({
@@ -254,8 +276,7 @@ export const schemaExtensions: Extensions = [
   oneLine(TableCell),
   Callout,
   Image,
-  PageLink,
-  IssueLink,
+  ...liveLinks,
   written("writtenBlock", "div"),
   written("writtenInline", "span"),
 ];

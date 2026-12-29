@@ -653,6 +653,9 @@ model Conversation {
   /// The issue that it is the work on. A unique index allows one for each agent, and for each person
   /// with a private agent.
   issueNumber  Int?      @map("issue_number")
+  /// The company or the deal that it is the work on, by the same rule. It is about one thing at most.
+  companyId    String?   @map("company_id") @db.Uuid
+  dealId       String?   @map("deal_id") @db.Uuid
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person     Membership?     @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
@@ -666,6 +669,9 @@ model Conversation {
   putter     Actor?          @relation("putter", fields: [workspaceId, putAsideBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `issueNumber` to null.
   issue      Issue?          @relation(fields: [workspaceId, issueNumber], references: [workspaceId, number], onDelete: SetNull, onUpdate: NoAction)
+  /// The migration sets only `companyId` to null, and only `dealId`.
+  company    Company?        @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  deal       Deal?           @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
   runs       Run[]
   task       Task?
   requests   RequestThread[]
@@ -798,7 +804,8 @@ model Event {
 }
 
 /// A part of what the search looks in: of the current text of a page or an issue, of the words of an
-/// event, or the name and the summary of a project.
+/// event, of the name and the summary of a project, or of what is known about a company, contact or
+/// deal.
 /// Triggers write it in the transaction that changes the text. The application role only reads it.
 model Passage {
   workspaceId    String                       @map("workspace_id") @db.Uuid
@@ -810,7 +817,14 @@ model Passage {
   /// Set beside its issue for what a comment says.
   commentId      String?                      @map("comment_id") @db.Uuid
   projectId      String?                      @map("project_id") @db.Uuid
-  /// The title of the page or the issue, or the name of the thread or the project. Empty for a comment.
+  companyId      String?                      @map("company_id") @db.Uuid
+  contactId      String?                      @map("contact_id") @db.Uuid
+  dealId         String?                      @map("deal_id") @db.Uuid
+  /// Set beside its company or deal for a comment, call, meeting or email.
+  activityId     String?                      @map("activity_id") @db.Uuid
+  /// The title of the page or the issue, or the name of the thread, the project, the company, the
+  /// contact or the deal. The last two also have the name of their company, and a company its domain.
+  /// Empty for a comment, call, meeting or email.
   heading        String
   text           String
   /// What the model for search made of the heading and the text. Null until a worker has read it.
@@ -818,13 +832,17 @@ model Passage {
   /// Generated from the heading and the text.
   words          Unsupported("tsvector")      @default(dbgenerated())
 
-  page    Page?         @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  event   Event?        @relation(fields: [workspaceId, conversationId, position], references: [workspaceId, conversationId, position], onDelete: Cascade, onUpdate: NoAction)
-  issue   Issue?        @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  comment IssueComment? @relation(fields: [workspaceId, issueId, commentId], references: [workspaceId, issueId, id], onDelete: Cascade, onUpdate: NoAction)
-  project Project?      @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  page     Page?          @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  event    Event?         @relation(fields: [workspaceId, conversationId, position], references: [workspaceId, conversationId, position], onDelete: Cascade, onUpdate: NoAction)
+  issue    Issue?         @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  comment  IssueComment?  @relation(fields: [workspaceId, issueId, commentId], references: [workspaceId, issueId, id], onDelete: Cascade, onUpdate: NoAction)
+  project  Project?       @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  company  Company?       @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact  Contact?       @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal     Deal?          @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  activity SalesActivity? @relation(fields: [workspaceId, activityId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
-  /// The migration adds a unique index of the projects alone.
+  /// The migration adds a unique index of the projects alone, and one of each kind of Sales.
   @@id([workspaceId, id])
   @@index([workspaceId, pageId])
   @@index([workspaceId, conversationId, position])
@@ -1934,6 +1952,8 @@ model Company {
   activity    SalesActivity[]
   followers   SalesFollower[]
   fields      SalesFieldValue[]
+  threads     Conversation[]
+  passages    Passage[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, domain])
@@ -1969,6 +1989,7 @@ model Contact {
   sent      Deal[]
   activity  SalesActivityContact[]
   fields    SalesFieldValue[]
+  passages  Passage[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, companyId, id])
@@ -2077,6 +2098,8 @@ model Deal {
   followers   SalesFollower[]
   fields      SalesFieldValue[]
   followUps   Issue[]
+  threads     Conversation[]
+  passages    Passage[]
 
   @@id([workspaceId, id])
   @@index([workspaceId, companyId])
@@ -2265,6 +2288,7 @@ model SalesActivity {
   /// The migration sets only `runId` to null.
   run      Run?                   @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
   contacts SalesActivityContact[]
+  passages Passage[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, messageId])

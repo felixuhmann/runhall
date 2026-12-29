@@ -263,6 +263,10 @@ export const salesKind = z.enum([...customerKind.options, "deal"]);
 export type SalesKind = z.infer<typeof salesKind>;
 export const salesRef = customerName.extend({ kind: salesKind });
 export type SalesRef = z.infer<typeof salesRef>;
+/** What people write about and agents work on. A contact has none of its own. */
+export const aboutKind = salesKind.exclude(["contact"]);
+export const aboutSales = customerName.extend({ kind: aboutKind });
+export type AboutSales = z.infer<typeof aboutSales>;
 
 export const page = z.object({
   id,
@@ -618,7 +622,13 @@ export type TrashItem = z.infer<typeof trashItem>;
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("search"), query: z.string(), found: z.int().nullable() }),
+  /** `found` counts pages, and `inSales` companies, contacts and deals. */
+  z.object({
+    kind: z.literal("search"),
+    query: z.string(),
+    found: z.int().nullable(),
+    inSales: z.int(),
+  }),
   z.object({
     kind: z.literal("read"),
     page: z.object({ id, title: z.string() }).nullable(),
@@ -1205,6 +1215,8 @@ export const thread = z.object({
   isWaiting: z.boolean(),
   /** The issue that it is the work on. Null for any other thread, and while the issue is in Trash. */
   issueNumber: z.int().nullable(),
+  /** The company or deal that it is the work on, by the same rule. */
+  sales: aboutSales.nullable(),
   /** When something last happened in it, or a snooze ended. */
   at: instant,
   /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */
@@ -1216,6 +1228,16 @@ export const thread = z.object({
   /** Rises when a person writes, work fails, or someone snoozes, settles or wakes the thread. */
   revision: z.int(),
 });
+/** The work of an agent on an issue, a company or a deal. */
+export const workThread = thread.pick({
+  id: true,
+  agent: true,
+  status: true,
+  waitsForDevice: true,
+  isWaiting: true,
+  at: true,
+});
+export type WorkThread = z.infer<typeof workThread>;
 /** What someone calls a thread. Empty takes the name away. */
 export const threadTitle = z
   .string()

@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { WorkLinks } from "@/components/work-links";
+import { WorkThreads } from "@/components/work-threads";
 import { useCompanyEdit } from "@/hooks/use-customer-edit";
 import { useIssueList } from "@/hooks/use-issue-list";
 import { useFields } from "@/hooks/use-fields";
@@ -120,6 +121,7 @@ export function CompanyScreen({ tab }: { tab: Tab }) {
                   <CompanyProperties company={company} />
                   <CompanyContacts company={company} />
                   <CompanyLinks company={company} />
+                  <WorkThreads threads={company.threads} />
                 </>
               }
               activity={<CompanyActivity company={company} />}

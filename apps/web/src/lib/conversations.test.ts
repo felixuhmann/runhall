@@ -30,7 +30,7 @@ const question = {
   by: mira,
   skills: [],
 };
-const search = { kind: "search" as const, query: "launch", found: 1 };
+const search = { kind: "search" as const, query: "launch", found: 1, inSales: 0 };
 type Draft = NonNullable<Conversation["run"]["draft"]>;
 const step = (position: number, reply: Partial<Pick<Draft, "text" | "lookups">>) => ({
   position,

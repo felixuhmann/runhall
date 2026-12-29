@@ -1,11 +1,33 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { NAME_LENGTH } from "../domain/thread.ts";
-import type { Place } from "../domain/thread.ts";
+import type { About } from "../domain/sales-activity.ts";
+import type { Place, Work, WorkOn } from "../domain/thread.ts";
 
 /** How the first event `e` of a thread begins, or the name of its first file when it has no words. */
 export const FIRST_WORDS = Prisma.sql`left(coalesce(
   nullif(e."content"->>'text', ''), e."content"->'files'->0->>'name'), ${NAME_LENGTH})`;
+
+/** The column of a thread that names what it is the work on. */
+export const workColumn = (on: WorkOn) =>
+  on.kind === "issue"
+    ? { issueNumber: on.number }
+    : on.kind === "company"
+      ? { companyId: on.id }
+      : { dealId: on.id };
+
+/** The company or deal that `thread` is the work on, unless that is in Trash. */
+export const salesOf = (thread: "c" | "t") => {
+  const [workspace, company, deal] = ["workspace_id", "company_id", "deal_id"].map((column) =>
+    Prisma.raw(`${thread}."${column}"`),
+  );
+  return Prisma.sql`(
+    SELECT json_build_object('kind', 'company', 'id', it."id", 'name', it."name") FROM "company" it
+    WHERE it."workspace_id" = ${workspace} AND it."id" = ${company} AND it."trashed_at" IS NULL
+    UNION ALL SELECT json_build_object('kind', 'deal', 'id', it."id", 'name', it."name") FROM "deal" it
+    WHERE it."workspace_id" = ${workspace} AND it."id" = ${deal} AND it."trashed_at" IS NULL
+  )`;
+};
 
 interface Person {
   userId: string;
@@ -30,6 +52,7 @@ export type ThreadRow = {
   waitsForDevice: boolean;
   isWaiting: boolean;
   issueNumber: number | null;
+  sales: About | null;
   revision: number;
 } & (
   | { place: "active" }
@@ -96,7 +119,7 @@ const AT = Prisma.sql`greatest(last."created_at", ${quietSince(READ_AT)})`;
  * does. The run has a limit for the same reason as `LAST`.
  */
 export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
-  SELECT c."id", c."agent_id", c."issue_number", c."title", c."model", c."device_id", c."private_to" IS NULL AS "shared", c."started_by",
+  SELECT c."workspace_id", c."id", c."agent_id", c."issue_number", c."company_id", c."deal_id", c."title", c."model", c."device_id", c."private_to" IS NULL AS "shared", c."started_by",
     c."put_aside_by", c."snoozed_until" AS "snoozedUntil", c."revision",
     coalesce(held."isWaiting", false) AS "isWaiting",
     ${WAITS_FOR_DEVICE} OR (r."status" = 'complete' AND c."device_id" IS NOT NULL AND coalesce(tasks."areAway", false)) AS "waitsForDevice",
@@ -142,7 +165,8 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       GROUP BY o."conversation_id"
     )
     SELECT t."id", t."title", t."model", d."name" AS "device", t."shared", t."status", t."at", t."place", t."snoozedUntil",
-      t."settlesAt", t."isWaiting", t."waitsForDevice", t."revision", i."number" AS "issueNumber", (
+      t."settlesAt", t."isWaiting", t."waitsForDevice", t."revision", i."number" AS "issueNumber",
+      ${salesOf("t")} AS "sales", (
         SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
@@ -216,25 +240,28 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       return (await tx.$queryRaw<Array<ThreadRow>>`${threads}`).at(0);
     },
 
-    /** The threads of these agents on an issue, in the order in which they are locked. */
-    onIssue: (issueNumber: number, agentIds: Array<string>) =>
+    /** The threads of these agents on it, in the order in which they are locked. */
+    workBy: (agentIds: Array<string>, on: WorkOn) =>
       tx.conversation.findMany({
-        where: { workspaceId, issueNumber, agentId: { in: agentIds } },
+        where: { workspaceId, ...workColumn(on), agentId: { in: agentIds } },
         select: { id: true, agentId: true },
         orderBy: { id: "asc" },
       }),
 
-    /** The work on an issue as its screen shows it. The latest activity first. */
-    ofIssue: (issueNumber: number) => tx.$queryRaw<
-      Array<Pick<ThreadRow, "id" | "agent" | "status" | "waitsForDevice" | "isWaiting" | "at">>
-    >`
+    /** The work on it as its screen shows it. The latest activity first. */
+    workOn: async (on: WorkOn): Promise<Array<Work>> => {
+      const which =
+        on.kind === "issue"
+          ? Prisma.sql`c."issue_number" = ${on.number}`
+          : Prisma.sql`${Prisma.raw(`c."${on.kind}_id"`)} = ${on.id}::uuid`;
+      const rows = await tx.$queryRaw<Array<Omit<Work, "at"> & { at: Date }>>`
       SELECT t."id", t."status", t."waitsForDevice", t."isWaiting", t."at",
         json_build_object('id', a."id", 'name', a."name", 'face', a."face") AS "agent"
-      FROM (${threadsWhere(
-        Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."issue_number" = ${issueNumber}`,
-      )}) t
+      FROM (${threadsWhere(Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND ${which}`)}) t
       JOIN "actor" a ON a."workspace_id" = ${workspaceId}::uuid AND a."id" = t."agent_id"
-      ORDER BY t."at" DESC, t."id" DESC`,
+      ORDER BY t."at" DESC, t."id" DESC`;
+      return rows.map(({ at, ...thread }) => ({ ...thread, at: at.toISOString() }));
+    },
 
     /** What keeps the thread from being settled now, here and in the tasks at any depth below. */
     holds: (conversationId: string) => tx.$queryRaw<

@@ -9,7 +9,7 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 - `shared` is a thread of a public agent that everyone with its roles reads and writes in, with a name on each message. `@` and a teammate’s name at the start writes to them without an answer.
 - `mention` chooses an agent to hand work to or a person to leave a note for.
 - `tasks` shows each agent, task, current work and elapsed time. A row opens a thread beside the caller. `Stop` on a row stops that branch. Stop in the composer ends all open work. A paused row names the agent that is paused, also several levels below, and `Continue` on it goes on there. Anyone who can write to the caller can stop or continue the work. Choosing a replacement model requires access to the paused thread.
-- `issue` is the work on one issue, begun there by choosing the agent or by a mention. The bar of the thread leads back to the issue.
+- `issue` is the work on one issue, begun there by choosing the agent or by a mention. The bar of the thread leads back to the issue. The work on a [deal or a company](sales.md) begins with a mention.
 - `results` shows `Results came back` with the tasks that returned and `Paused` beside waiting siblings, where the agent speaks again.
 - `questions` is a card with up to four questions. A choice, a digit key inside the card or own words answer it. A message to the agent closes it.
 - `approvals` is a card with exactly what a tool will do. `Allow once`, `More` with `Allow in this thread` and `Always allow`, or `Don’t allow` with a reason. The first decision counts. The menu names the tool and says where it needs no permission. `Ask again` on a decided card takes back what that card allowed. The card shows in every thread above the one that asked.

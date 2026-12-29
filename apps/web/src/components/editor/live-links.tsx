@@ -1,31 +1,19 @@
 import { NodeViewWrapper } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
-import { IssueName } from "@/components/issues/issue-name";
-import { PageTitle } from "@/components/page-title";
-import { useShell } from "@/hooks/use-shell";
-import { attributesOf } from "./schema.ts";
+import { LiveName } from "@/components/live-name";
+import { addressOf } from "@/lib/live-links";
+import { targetIn } from "./schema.ts";
 
-/** A link to a page in the text, with the title the page has now. */
-export function PageLinkView({ node }: NodeViewProps) {
-  const { workspace } = useShell();
-  const { pageId = "" } = attributesOf(node);
+/** A link in the text that shows what its target is called now. */
+export function LiveLinkView({ node }: NodeViewProps) {
+  const target = targetIn(node);
   return (
     <NodeViewWrapper as="span">
-      <a data-page={pageId} href={`page:${pageId}`}>
-        <PageTitle workspaceId={workspace.id} pageId={pageId} />
-      </a>
-    </NodeViewWrapper>
-  );
-}
-
-/** A link to an issue in the text, with its title and how it stands now. */
-export function IssueLinkView({ node }: NodeViewProps) {
-  const { issueNumber = 0 } = attributesOf(node);
-  return (
-    <NodeViewWrapper as="span">
-      <a data-issue={issueNumber} href={`issue:${issueNumber}`}>
-        <IssueName number={issueNumber} />
-      </a>
+      {target ? (
+        <a data-live="" href={addressOf(target)}>
+          <LiveName target={target} />
+        </a>
+      ) : null}
     </NodeViewWrapper>
   );
 }

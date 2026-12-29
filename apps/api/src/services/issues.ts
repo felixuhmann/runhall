@@ -138,10 +138,7 @@ async function describeIssue({ records }: Pick<Entry, "records">, row: IssueRow)
   return {
     ...toSummary(row),
     agent: row.agent,
-    threads: (await records.threads.ofIssue(row.number)).map(({ at, ...thread }) => ({
-      ...thread,
-      at: at.toISOString(),
-    })),
+    threads: await records.threads.workOn({ kind: "issue", number: row.number }),
     body: row.body,
     revision: row.revision,
     lastEdit: {

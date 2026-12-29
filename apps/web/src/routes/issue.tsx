@@ -16,7 +16,6 @@ import { Activity } from "@/components/issues/activity";
 import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { copyLink } from "@/components/issues/copy-link";
-import { IssueThreads } from "@/components/issues/issue-threads";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { Properties } from "@/components/issues/properties";
 import { Relations } from "@/components/issues/relations";
@@ -38,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useEdits } from "@/hooks/use-edits";
+import { WorkThreads } from "@/components/work-threads";
 import { useIssueList } from "@/hooks/use-issue-list";
 import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
@@ -225,7 +225,7 @@ function IssueView({
             <Properties issue={issue} saveText={autosave?.flush} />
             {issue.dealId ? <ContactsOfDeal dealId={issue.dealId} /> : null}
             <Relations issue={issue} />
-            <IssueThreads threads={issue.threads} />
+            <WorkThreads threads={issue.threads} />
           </>
         }
         activity={<Activity issue={issue} drafts={comments} saveText={autosave?.flush} />}

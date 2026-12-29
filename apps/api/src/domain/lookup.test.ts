@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { changeBy, lookupOf, resultOf } from "./lookup.ts";
 
@@ -142,4 +143,23 @@ it("says of copied history who wrote it, and that it was", () => {
   expect(resultOf({ ...place, thread: { id: "1", title: "Plan", agentId: "2" }, messages })).toBe(
     `**Jay**\n\nThanks\n\n**Agent "Desk"**\n\n_${history}_\n\nChange it`,
   );
+});
+
+const searchFor = (output?: object) =>
+  lookupOf({ toolName: "search_pages", input: { query: "fee" } }, output);
+
+it("shows and counts what a search found, in Sales too", () => {
+  const [deal, company] = [randomUUID(), randomUUID()];
+  const pages = [{ id: "1", title: "Prices", snippet: "€100" }];
+  const sales = [
+    { kind: "deal", id: deal, name: "Portal", company: "Northstar", snippet: "The fee\nis high." },
+    { kind: "company", id: company, name: "Northstar", company: null, snippet: "" },
+  ];
+  const both = { pages, sales };
+  expect(resultOf(both)).toBe(
+    `- [Prices](page:1) €100\n- [Portal · Northstar](deal:${deal}) The fee is high.\n- [Northstar](company:${company}) `,
+  );
+  expect(resultOf({ pages: [], sales: [] })).toBe("It found nothing.");
+  expect(searchFor()).toEqual({ kind: "search", query: "fee", found: null, inSales: 0 });
+  expect(searchFor(both)).toEqual({ kind: "search", query: "fee", found: 1, inSales: 2 });
 });

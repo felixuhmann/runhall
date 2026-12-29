@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { WorkLinks } from "@/components/work-links";
+import { WorkThreads } from "@/components/work-threads";
 import { useDealEdit } from "@/hooks/use-deal-edit";
 import { useDealList } from "@/hooks/use-deal-list";
 import { useShell } from "@/hooks/use-shell";
@@ -87,6 +88,7 @@ function DealView({ deal }: { deal: Deal }) {
             <DealProperties deal={deal} />
             <DealContacts deal={deal} />
             <DealLinks deal={deal} />
+            <WorkThreads threads={deal.threads} />
           </>
         }
         activity={<DealActivity deal={deal} />}

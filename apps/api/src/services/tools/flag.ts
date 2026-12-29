@@ -12,11 +12,14 @@ export const flagTools = {
       if (task && !task.endedAt) {
         return "Nothing was flagged, because this is a task. Say it in your answer, which goes back to the agent that asked.";
       }
-      // The comment on the issue is news already, and the same result would arrive twice. In Trash the
-      // issue takes no comment.
+      // The comment there is news already, and the same result would arrive twice. What is in Trash
+      // takes no comment.
       const thread = await records.runs.thread(job.conversationId);
-      return thread?.issueNumber
-        ? "Nothing was flagged, because this thread is the work on an issue. Report the result there with comment_on_issue, once. Its people hear of that."
+      if (thread?.issueNumber) {
+        return "Nothing was flagged, because this thread is the work on an issue. Report the result there with comment_on_issue, once. Its people hear of that.";
+      }
+      return thread?.sales
+        ? `Nothing was flagged, because this thread is the work on a ${thread.sales.kind}. Report the result there with a comment of log_activity, once. Its people hear of that.`
         : { line };
     },
   }),

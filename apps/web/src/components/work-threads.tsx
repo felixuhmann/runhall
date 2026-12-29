@@ -1,5 +1,5 @@
 import { isUnderWay } from "@company/shared";
-import type { IssueThread } from "@company/shared";
+import type { WorkThread } from "@company/shared";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { AgentFace } from "@/components/names";
@@ -15,7 +15,7 @@ import { useShell } from "@/hooks/use-shell";
 import { conversationPath } from "@/lib/conversations";
 import { formatAgo, formatInstant } from "@/lib/messages";
 
-const stateOf = ({ isWaiting, waitsForDevice, status }: IssueThread) =>
+const stateOf = ({ isWaiting, waitsForDevice, status }: WorkThread) =>
   isWaiting
     ? "Waits for an answer"
     : waitsForDevice
@@ -24,12 +24,12 @@ const stateOf = ({ isWaiting, waitsForDevice, status }: IssueThread) =>
         ? "Working"
         : { paused: "Paused", stopped: "Stopped", complete: "Finished" }[status];
 
-/** Where agents work on an issue. Everyone sees only the threads that they can open. */
-export function IssueThreads({ threads }: { threads: Array<IssueThread> }) {
+/** Where agents work on something. Everyone sees only the threads that they can open. */
+export function WorkThreads({ threads }: { threads: Array<WorkThread> }) {
   const { workspace } = useShell();
   return threads.length === 0 ? null : (
     <section aria-label="Threads" className="grid gap-2 pt-6">
-      <h2 className="text-sm font-medium">Threads</h2>
+      <h2 className="text-muted-foreground">Threads</h2>
       <ul className="grid gap-2">
         {threads.map((thread) => (
           <li key={thread.id}>

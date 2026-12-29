@@ -305,7 +305,7 @@ test("the long names of a provider and a model fit a phone once the budget is us
 test("a long question shows every step and where a summary took over", async ({
   solo: { page, workspace },
 }) => {
-  const model = await pickModel(page, workspace, "notes-20-within-1500");
+  const model = await pickModel(page, workspace, "notes-20-within-1700");
   await ask(page, await addAgent(page, workspace, "Helper", model), "What do the notes say?");
   await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 20 notes.", {
     timeout: 20_000,

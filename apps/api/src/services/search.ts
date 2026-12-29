@@ -1,5 +1,5 @@
 import { SEARCH_LIMIT } from "@company/shared";
-import type { SearchResults } from "@company/shared";
+import type { SalesKind, SearchResults } from "@company/shared";
 import { namedBy, writerOf } from "../domain/run.ts";
 import { snippetOf } from "../domain/search.ts";
 import { enter } from "./gate.ts";
@@ -7,6 +7,7 @@ import { searchIssues } from "./issues.ts";
 import { searchPages } from "./pages.ts";
 import { wantedBy } from "./passages.ts";
 import type { Actor, Runtime } from "./runtime.ts";
+import { searchSales } from "./sales-search.ts";
 
 /** The menu shows one line of it. */
 const SNIPPET_LENGTH = 240;
@@ -20,7 +21,7 @@ export async function search(
 ): Promise<SearchResults> {
   const userId = actor.id;
   const wanted = await wantedBy(runtime, query);
-  const [pages, { issuePrefix, issues }, threads, projects, objectives] = await Promise.all([
+  const [pages, { issuePrefix, issues }, threads, projects, objectives, sales] = await Promise.all([
     searchPages(runtime, { userId }, workspaceId, wanted, SNIPPET_LENGTH),
     enter(runtime.database, { userId, workspaceId }, async (entry) => ({
       ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
@@ -44,13 +45,22 @@ export async function search(
       { userId, workspaceId },
       async ({ records }) => (await records.objectives.search(wanted, SEARCH_LIMIT, null)).found,
     ),
+    searchSales(
+      (work) => enter(runtime.database, { userId, workspaceId }, ({ records }) => work(records)),
+      wanted,
+      { limit: SEARCH_LIMIT, length: SNIPPET_LENGTH },
+    ),
   ]);
+  const ofKind = (wantedKind: SalesKind) => sales.filter(({ kind }) => kind === wantedKind);
   return {
     pages,
     issuePrefix,
     issues,
     projects,
     objectives,
+    companies: ofKind("company"),
+    contacts: ofKind("contact"),
+    deals: ofKind("deal"),
     threads: threads.map(({ id, title, agent, handedOverBy, hit, copiedFrom }) => ({
       id,
       title,

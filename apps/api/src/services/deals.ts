@@ -62,6 +62,7 @@ async function describeDeal(records: WorkspaceRecords, id: string, actor: Actor)
     contacts: (await records.contacts.ofDeal(id)).map(toContactSummary),
     links: await records.deals.links(id),
     activity: await activityOfDeal(records, id),
+    threads: await records.threads.workOn({ kind: "deal", id }),
     ...(await records.salesActivity.followed({ kind: "deal", id }, actor.id)),
   };
 }

@@ -113,8 +113,8 @@ const pageLink = /^page:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/iu;
 export const linkedPageId = (address: string) => pageLink.exec(address)?.[1]?.toLowerCase();
 
 export type Here = Pick<Location, "origin" | "pathname">;
-/** What names an issue or a page in its address, when that is all of the text and in this workspace. */
-export function addressIn(area: "issues" | "brain", text: string, here: Here): string {
+/** What names something in its address below `area`, when that is all of the text and in this workspace. */
+export function addressIn(area: string, text: string, here: Here): string {
   const [workspace = ""] = /^\/w\/[^/]+/u.exec(here.pathname) ?? [];
   const [, address = ""] = /^([^\s?#]+?)\/?(?:[?#]\S*)?$/u.exec(text.trim()) ?? [];
   const start = `${here.origin}${workspace}/${area}/`;

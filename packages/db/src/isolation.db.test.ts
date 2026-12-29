@@ -822,10 +822,18 @@ describe("a function that reads past the policies", () => {
       { name: "forget_harness", callers: null },
       { name: "hold_devices", callers: ["company_app"] },
       { name: "index_comment", callers: null },
+      { name: "index_companies", callers: null },
+      { name: "index_company", callers: null },
+      { name: "index_contact", callers: null },
+      { name: "index_contact_email", callers: null },
+      { name: "index_contacts", callers: null },
+      { name: "index_deal", callers: null },
+      { name: "index_deals", callers: null },
       { name: "index_event", callers: null },
       { name: "index_issue", callers: null },
       { name: "index_page", callers: null },
       { name: "index_project", callers: null },
+      { name: "index_sales_activity", callers: null },
       { name: "index_title", callers: null },
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
@@ -1530,7 +1538,7 @@ describe("an issue", () => {
     await expect(add("private", mira)).resolves.toEqual({ count: 1 });
     await expect(add("public", null)).rejects.toThrow(/[Uu]nique/u);
     await expect(add("private", mira)).rejects.toThrow(/[Uu]nique/u);
-    await expect(add("public", mira)).rejects.toThrow(/conversation_issue_audience/u);
+    await expect(add("public", mira)).rejects.toThrow(/conversation_work_audience/u);
     await expect(add("public", null, 999_999)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
     await expect(
       inScope(db, inForma(mira), (tx) =>
@@ -1927,6 +1935,7 @@ const customerCounts = (
     labels: await tx.companyLabel.count({ where: { companyId } }),
     links: await tx.salesLink.count({ where: { companyId } }),
     events: await tx.workEvent.count({ where: { OR: [{ companyId }, { contactId }] } }),
+    passages: await tx.passage.count({ where: { OR: [{ companyId }, { contactId }] } }),
   });
   return scope ? inScope(db, scope, count) : unrestricted(count);
 };
@@ -1938,8 +1947,16 @@ const trashCustomer = ({ companyId, contactId }: Partial<Customer>, days: number
   });
 
 describe("a customer", () => {
-  const all = { companies: 1, contacts: 1, emails: 1, labels: 1, links: 2, events: 2 };
-  const none = { companies: 0, contacts: 0, emails: 0, labels: 0, links: 0, events: 0 };
+  const all = { companies: 1, contacts: 1, emails: 1, labels: 1, links: 2, events: 2, passages: 2 };
+  const none = {
+    companies: 0,
+    contacts: 0,
+    emails: 0,
+    labels: 0,
+    links: 0,
+    events: 0,
+    passages: 0,
+  };
   let ana: string;
 
   beforeAll(async () => {
@@ -2112,13 +2129,14 @@ const dealCounts = (scope: Parameters<typeof inScope>[1] | null, dealId: string)
     calls: await tx.salesActivity.count({ where: { dealId } }),
     called: await tx.salesActivityContact.count({ where: { activity: { dealId } } }),
     followers: await tx.salesFollower.count({ where: { dealId } }),
+    passages: await tx.passage.count({ where: { dealId } }),
   });
   return scope ? inScope(db, scope, count) : unrestricted(count);
 };
 
 describe("a deal", () => {
   const written = { calls: 1, called: 1, followers: 1 };
-  const all = { deals: 1, contacts: 1, labels: 1, links: 2, events: 1, ...written };
+  const all = { deals: 1, contacts: 1, labels: 1, links: 2, events: 1, passages: 2, ...written };
   const none = {
     deals: 0,
     contacts: 0,
@@ -2128,6 +2146,7 @@ describe("a deal", () => {
     calls: 0,
     called: 0,
     followers: 0,
+    passages: 0,
   };
 
   it("shows itself to its workspace, and to nobody else", async () => {
@@ -2337,6 +2356,52 @@ describe("a field of sales", () => {
 
 const callOn = async (dealId: string) =>
   (await unrestricted((tx) => tx.salesActivity.findFirstOrThrow({ where: { dealId } }))).id;
+describe("the thread of a deal or a company", () => {
+  it("is one shared with a public agent, and one for each person with a private agent", async () => {
+    const { companyId, contactId } = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), { companyId, contactId });
+    const [helpdesk, scout] = [await publicAgent(inForma(mira)), await agent(inForma(mira))];
+    const add = (kind: "private" | "public", privateTo: string | null, on: object) =>
+      inScope(db, inForma(mira), (tx) =>
+        tx.conversation.createMany({
+          data: {
+            ...thread(forma, mira, kind === "public" ? helpdesk : scout, kind),
+            privateTo,
+            ...on,
+          },
+        }),
+      );
+    for (const on of [{ dealId }, { companyId }]) {
+      await expect(add("public", null, on)).resolves.toEqual({ count: 1 });
+      await expect(add("private", mira, on)).resolves.toEqual({ count: 1 });
+      await expect(add("public", null, on)).rejects.toThrow(/[Uu]nique/u);
+      await expect(add("private", mira, on)).rejects.toThrow(/[Uu]nique/u);
+      await expect(add("public", mira, on)).rejects.toThrow(/conversation_work_audience/u);
+    }
+    await expect(add("public", null, { dealId, companyId })).rejects.toThrow(
+      /conversation_work_on_one/u,
+    );
+    await expect(add("public", null, { dealId: secretDeal.dealId })).rejects.toThrow(
+      /[Ff]oreign ?[Kk]ey/u,
+    );
+    await expect(
+      inScope(db, inForma(mira), (tx) => tx.conversation.updateMany({ data: { dealId: null } })),
+    ).rejects.toThrow(/permission denied/u);
+    // The thread outlives the deal and the company.
+    await unrestricted((tx) => tx.company.deleteMany({ where: { id: companyId } }));
+    const left = await inScope(db, inForma(mira), (tx) =>
+      tx.conversation.findMany({
+        where: { agentId: helpdesk },
+        select: { dealId: true, companyId: true },
+      }),
+    );
+    expect(left).toEqual([
+      { dealId: null, companyId: null },
+      { dealId: null, companyId: null },
+    ]);
+  });
+});
+
 describe("what someone wrote about a deal", () => {
   let ana: string;
   beforeAll(async () => {
@@ -2961,7 +3026,13 @@ describe("an agent", () => {
   });
 });
 
-type Of = { threadId: string } | { pageId: string } | { issueId: string };
+type Of =
+  | { threadId: string }
+  | { pageId: string }
+  | { issueId: string }
+  | { companyId: string }
+  | { contactId: string }
+  | { dealId: string };
 const passagesOf = (scope: Parameters<typeof inScope>[1], of: Of) =>
   inScope(db, scope, (tx) =>
     tx.passage.findMany({
@@ -3062,12 +3133,63 @@ describe("a passage", () => {
     }
   });
 
-  it("belongs to one page, message or issue", async () => {
+  it("of a company, a contact and a deal is there for everyone in its workspace, and for nobody else", async () => {
+    const { companyId, contactId } = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), { companyId, contactId });
+    const helpdesk = await publicAgent(inForma(mira));
+    const asAgent = { workspaceId: forma, agentId: helpdesk, privateTo: null };
+    for (const scope of [inForma(mira), asAgent]) {
+      await expect(passagesOf(scope, { companyId })).resolves.toHaveLength(1);
+      await expect(passagesOf(scope, { contactId })).resolves.toHaveLength(1);
+      // What was said in the call has its own.
+      await expect(passagesOf(scope, { dealId })).resolves.toHaveLength(2);
+    }
+    for (const scope of [inJuniper(), {}]) {
+      for (const of of [{ companyId }, { contactId }, { dealId }]) {
+        await expect(passagesOf(scope, of)).resolves.toEqual([]);
+      }
+    }
+  });
+
+  it("of a contact and a deal follows the name of their company and the addresses", async () => {
+    const { companyId, contactId } = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), { companyId, contactId });
+    const write = (work: (tx: Transaction) => Promise<{ count: number }>) =>
+      inScope(db, inForma(mira), work);
+    await write((tx) =>
+      tx.company.updateMany({ where: { id: companyId }, data: { name: "Okapi" } }),
+    );
+    await write((tx) =>
+      tx.contactEmail.createMany({
+        data: { workspaceId: forma, contactId, address: `new@${companyId}.example` },
+      }),
+    );
+    const [contact] = await passagesOf(inForma(mira), { contactId });
+    expect(contact?.heading).toMatch(/ · Okapi$/u);
+    expect(contact?.text).toContain(`new@${companyId}.example`);
+    const headings = (await passagesOf(inForma(mira), { dealId })).map(({ heading }) => heading);
+    expect(headings.toSorted()).toEqual(["", expect.stringMatching(/ · Okapi$/u)]);
+    // What was said keeps its passage when the deal changes, and loses it when it is deleted.
+    const id = await callOn(dealId);
+    await write((tx) => tx.salesActivity.updateMany({ where: { id }, data: { body: null } }));
+    await expect(passagesOf(inForma(mira), { dealId })).resolves.toHaveLength(1);
+  });
+
+  it("belongs to one page, message, issue, company, contact or deal", async () => {
     const [pageId, issueId] = [await page(inForma(mira)), await issue(inForma(mira))];
-    for (const of of [{}, { pageId, issueId }, { pageId, commentId: issueId }]) {
+    const { companyId, contactId } = await customer(inForma(mira));
+    const { dealId } = await deal(inForma(mira), { companyId, contactId });
+    const activityId = await callOn(dealId);
+    for (const of of [
+      {},
+      { pageId, issueId },
+      { pageId, commentId: issueId },
+      { companyId, dealId },
+      { contactId, activityId },
+    ]) {
       const data = { workspaceId: forma, heading: "x", text: "x", ...of };
       await expect(unrestricted((tx) => tx.passage.createMany({ data }))).rejects.toThrow(
-        /passage_of_(?:one|comment)/u,
+        /passage_of_(?:one|comment|activity)/u,
       );
     }
   });

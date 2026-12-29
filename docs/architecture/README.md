@@ -367,7 +367,7 @@ flowchart LR
 
 ## Activity of Sales
 
-People write what was said on the deal or the company it is about. It is the sixth of the ten steps of [customers and sales](sales.md).
+People write what was said on the deal or the company it is about. An agent named there works on it. These are the sixth and seventh of the ten steps of [customers and sales](sales.md).
 
 ```mermaid
 flowchart LR
@@ -378,9 +378,11 @@ flowchart LR
   L -->|the newest day| Z[Last contact]
   T -->|followers and who is named| N[News in the inbox]
   L -->|only who is named| N
+  T & L -->|an agent who is named| W[Its thread for this deal or company]
+  W -->|log_activity| T
 ```
 
-**Comments are those of issues.** The box, the replies, `@` for teammates and the rule that only the author changes or deletes one are the same code, with `use-comment-place.ts` saying where it is saved. They have a table of their own, `sales_activity`, because the key of a comment of an issue contains the issue. An agent cannot be named there yet.
+**Comments are those of issues.** The box, the replies, `@` for teammates and agents and the rule that only the author changes or deletes one are the same code, with `use-comment-place.ts` saying where it is saved. They have a table of their own, `sales_activity`, because the key of a comment of an issue contains the issue.
 
 **A call, a meeting or an email has a day, contacts and a short text.** The day cannot be one to come, counted in the time zone of the workspace. The activity shows the newest first, and these stand at their day, so one that is logged late does not look new. What someone wrote belongs to a deal or to a company, never to both, and goes to Trash and is deleted with it. A contact who is deleted for good leaves the entry without the name.
 
@@ -392,13 +394,17 @@ flowchart LR
 
 **Agents write with one tool.** `log_activity` is On and writes a comment, call, meeting or email. `read_deal` and `read_customer` return the newest 30 lines of the activity and say how to read older ones. An agent does not change or delete what it wrote, as on issues.
 
+**An agent works on a deal or a company as on an [issue](README.md#an-agent-works-on-an-issue).** When a person names it in something new, also in a call, a meeting or an email, it gets the whole text once. `agent-work.ts` has the part that both share: finding the threads, locking them, and starting or continuing one. `conversation.deal_id` and `company_id` name what a thread is about, with one thread for each of them and agent, and with a private agent one for each person. The page lists the threads below its properties for those who can open them, and the bar of the thread leads back. The thread is told to read the deal or the company first and to answer each message with one comment there, which is mostly a reply. `flag_result` does nothing there, and in Trash the thread is like any other. Changing a text starts nothing, and neither does what an agent writes. There is no agent as a property, because a deal has an owner and its work is in its issues.
+
+**A link is `<company:ID>`, `<contact:ID>` or `<deal:ID>`.** It shows the name as it is now, wherever [`<issue:12>`](README.md#issues) does, and pasting the address of such a page makes one. One in Trash or gone says so. Agents are told to write these too.
+
 ## Search
 
-People search in the menu, and agents with `search_pages`, `find_issues`, `find_projects` and `find_threads`. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Only `find_issues` has filters.
+People search in the menu, and agents with `search_pages`, `find_issues`, `find_projects` and `find_threads`. `search_pages` also finds companies, contacts and deals. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Only `find_issues` has filters.
 
 ```mermaid
 flowchart LR
-  Save[Page, issue, project, comment, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
+  Save[Page, issue, project, company, contact, deal, comment, call, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
   Worker -- meaning of new passages --> Passage
   Worker -- words that are there --> Word[(word)]
   Query --> Words[Words, beginnings, similar words]
@@ -406,11 +412,13 @@ flowchart LR
   Passage --> Words
   Word --> Words
   Passage --> Meaning
-  Words -- half --> Fit[Best passage of each page, issue, project or thread]
+  Words -- half --> Fit[Best passage of each page, issue, project, thread, company, contact or deal]
   Meaning -- half --> Fit
 ```
 
 **A passage is what is searched.** Triggers cut each page, issue, comment and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. A passage of a comment has no title, because the words of the title belong to the issue and would count for every comment. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page, an issue or a thread takes the place of its best passage, and the menu and the agent see that passage. So an issue comes once, also when only a comment fits. The words of a comment show the names of people as they are now. A search does not find a comment by a name after `@`, because the comment keeps an ID there. A deleted comment loses its passages with its words. An issue in Trash keeps them, and no search looks at them. A project or an objective has one passage, its name and its summary. Its home is a page and is found as one.
+
+**Companies, contacts and deals are found by what they say and by what was written about them.** A company has a passage with its name, its domain and its line, a contact with its role, addresses, phone and link, and a deal with its description. That of a contact and a deal has the name of the company in its title, so the name of a customer brings its people and deals too. A new name changes them in the same transaction. A comment, call, meeting or email has passages that belong to its deal or company. So a deal is found by a reason that stands only in a call. Short texts mean a little of everything, so what reaches less than 40% of the best of the three kinds is left out of all three. Everyone in the workspace finds them, because everyone sees Sales. `find_deals` and `find_customers` keep their filter by words, which is the one on the screen, so their counts and sums stay exact.
 
 **`FOR-12` is looked up and not ranked.** With the prefix of now or as `#12`, in any case, that issue comes before everything else. `12` alone is a word like others, so an amount or a year never puts an issue first.
 
@@ -422,9 +430,9 @@ flowchart LR
 
 **"Quoted words" have to stand together as written, `or` offers a choice and `-word` leaves out.** Otherwise not every word has to be there.
 
-**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words among the pages, the threads, the issues or the projects of this workspace past the policies, and how often, but no text. The words of each kind have an index of their own, so a search for pages does not weigh the words of comments. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
+**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words among the pages, the threads, the issues, the projects, the companies, the contacts or the deals of this workspace past the policies, and how often, but no text. The words of each kind have an index of their own, so a search for pages does not weigh the words of comments. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
 
-**It reads every vector of the kind that it looks for.** That is exact and needs no index for vectors. The menu looks for pages, threads, issues, projects and objectives at the same time. Among 5,000 pages, threads and issues each, with a comment on every issue and 25,000 passages, that takes 69 ms, and 83 ms at the 95th percentile, on a Mac with two processors for the database. With one processor it takes 170 and 229 ms. The time grows with everything that is written. Only for the results that are shown does the database look up the rest, such as the status of a thread.
+**It reads every vector of the kind that it looks for.** That is exact and needs no index for vectors. The menu looks for pages, threads, issues, projects, objectives and Sales at the same time. Among 5,000 pages, threads and issues each, with a comment on every issue and 25,000 passages, that takes 69 ms, and 83 ms at the 95th percentile, on a Mac with two processors for the database. With one processor it takes 170 and 229 ms. Another 1,000 companies, each with a contact, a deal and five calls, add 35 to 55 ms, measured on a busier Mac. The time grows with everything that is written. Only for the results that are shown does the database look up the rest, such as the status of a thread.
 
 **Two tests hold the quality.** [One](../../apps/api/test/search-quality.db.test.ts) asks 165 queries of six kinds about 20 pages among 288 others and 60 comments, and fails when too few find the right page first or among the first five, or when a code is not found. [The other](../../apps/api/test/search-speed.db.test.ts) needs an answer within 300 ms at the 95th percentile. The first weights were picked with 86 of the queries. The other 79 came later, so they say more about how good the search is for others. The [meeting notes](../meetings/2026-12-27/search.md) have the measurements and what was left out.
 

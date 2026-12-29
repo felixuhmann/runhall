@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { LEAST_OF_BEST } from "../domain/search.ts";
 import type { Term } from "../domain/search.ts";
 
 /** What to look for: the words, and what the model for search made of the query. */
@@ -18,7 +19,6 @@ export interface Wanted {
  * docs/architecture.
  */
 const LEAST = 0.1;
-const LEAST_OF_BEST = 0.4;
 /** The similarity of two texts that have nothing to do with each other, and of a very good match. */
 const [FAR, NEAR] = [0.25, 0.6];
 /** A word in the heading counts twice. From this rank on, more of the same word adds nothing. */
@@ -34,14 +34,24 @@ const SIMILAR = 5;
 export const vector = (meaning: Array<number>) =>
   "[" + meaning.map((value) => value.toPrecision(5)).join() + "]";
 
+type Owner =
+  | "page_id"
+  | "conversation_id"
+  | "issue_id"
+  | "project_id"
+  | "company_id"
+  | "contact_id"
+  | "deal_id";
+
 /**
- * Common table expressions that end with `best`: the best passage of each page, thread, issue or
- * project, with its `fit`. `seen` selects the IDs of those that whoever acts can see, and only these are counted, so
- * that the order says nothing about the others. `of` is the column of the passage that names them.
+ * Common table expressions that end with `best`: the best passage of each page, thread, issue,
+ * project, company, contact or deal, with its `fit`. `seen` selects the IDs of those that whoever acts
+ * can see, and only these are counted, so that the order says nothing about the others. `of` is the
+ * column of the passage that names them.
  */
 export const ranked = (
   { terms, said, meaning, isReadable }: Wanted,
-  { seen, of }: { seen: Prisma.Sql; of: "page_id" | "conversation_id" | "issue_id" | "project_id" },
+  { seen, of }: { seen: Prisma.Sql; of: Owner },
 ) => {
   const owner = Prisma.raw(`p."${of}"`);
   /** The passages of `mine` that have `query` of `from`, where each match counts by its "factor". */

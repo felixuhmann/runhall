@@ -8,8 +8,6 @@ import { issueScope, reloadWorkspace, saveInIssue } from "@/lib/queries";
 /** Where someone comments, and how it is saved there. */
 export interface CommentPlace {
   what: "issue" | ActivityTarget["kind"];
-  /** Whether a comment can ask an agent, beside teammates. */
-  hasAgents: boolean;
   /** What saves in one place goes one after another. */
   scope: string;
   add: (comment: { id: string; parentId: string | null; body: string }) => Promise<void>;
@@ -27,7 +25,6 @@ export function useIssueComments(number: number): CommentPlace {
   };
   return {
     what: "issue",
-    hasAgents: true,
     scope: issueScope(workspace.id, number),
     add: (comment) => save(() => call(endpoints.createComment, target, comment)),
     edit: (commentId, body) =>
@@ -63,7 +60,6 @@ export function useSalesComments(about: ActivityTarget): SalesPlace {
   return {
     what: about.kind,
     about,
-    hasAgents: false,
     scope: `${about.kind} ${workspace.id} ${about.id}`,
     add: (comment) =>
       save(() => call(endpoints.logActivity, target, { kind: "comment", about, ...comment })),

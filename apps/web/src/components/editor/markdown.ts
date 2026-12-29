@@ -14,10 +14,9 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 import { calloutOf } from "@/lib/callouts";
-import { linkedIssue } from "@/lib/issues";
-import { linkedPageId } from "@/lib/pages";
+import { addressOf, targetOf } from "@/lib/live-links";
 import { isQuickToRender, limitDepth } from "@company/shared";
-import { addressOf, attributesOf, canLink } from "./schema.ts";
+import { attributesOf, canLink, liveNode, targetIn } from "./schema.ts";
 import type { Attributes } from "./schema.ts";
 
 type Block = BlockContent | DefinitionContent;
@@ -101,13 +100,10 @@ function reader(schema: Schema, text: string) {
         case "delete":
           return marked(schema.mark(EMPHASIS[node.type]));
         case "link": {
-          const pageId = isBare(node) && linkedPageId(node.url);
-          if (pageId) {
-            return single(active, "pageLink", { pageId });
-          }
-          const number = isBare(node) && linkedIssue(node.url);
-          if (number) {
-            return single(active, "issueLink", { issueNumber: number });
+          const target = isBare(node) && targetOf(node.url);
+          if (target) {
+            const { type, attrs } = liveNode(target);
+            return single(active, type, attrs);
           }
           return canLink(node.url)
             ? marked(schema.mark("link", { href: node.url, title: node.title ?? null }))
@@ -267,11 +263,10 @@ function leaf(node: DocNode): PhrasingContent {
       return { type: "break" };
     case "image":
       return { type: "image", url: src, alt, title };
-    case "pageLink":
-    case "issueLink":
-      return asIs(`<${addressOf(node)}>`);
-    default:
-      return asIs(text);
+    default: {
+      const target = targetIn(node);
+      return asIs(target ? `<${addressOf(target)}>` : text);
+    }
   }
 }
 

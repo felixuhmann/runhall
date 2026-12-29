@@ -50,16 +50,10 @@ export async function office() {
     return id;
   };
   const agentId = await create("Office", { kind: "public", reads: [], edits: [] });
-  /** Prints what the agent did and returns its answer. */
-  const ask = async (question: string) => {
-    const target = { workspaceId, conversationId: randomUUID() };
-    let thread = await owner.ask(endpoints.ask, target, {
-      question,
-      agentId,
-      shared: true,
-      files: [],
-      skills: [],
-    });
+  /** Waits for the work in a thread, prints what the agent did and returns its answer. */
+  const done = async (conversationId: string, question: string) => {
+    const target = { workspaceId, conversationId };
+    let thread = await read(owner, target);
     while (["queued", "running"].includes(thread.run.status)) {
       await sleep(500);
       thread = await read(owner, target);
@@ -78,7 +72,16 @@ export async function office() {
     expect.soft(thread.run.status).toBe("complete");
     return answer;
   };
+  const ask = async (question: string) => {
+    const conversationId = randomUUID();
+    await owner.ask(
+      endpoints.ask,
+      { workspaceId, conversationId },
+      { question, agentId, shared: true, files: [], skills: [] },
+    );
+    return done(conversationId, question);
+  };
   const issue = (number: number) =>
     owner.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
-  return { owner, ana, ben, workspaceId, agentId, create, ask, issue };
+  return { owner, ana, ben, workspaceId, agentId, create, ask, done, issue };
 }

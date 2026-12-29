@@ -9,10 +9,10 @@ import {
   pageTextInput,
   projectName,
   savePageInput,
-  thread,
   uuid as id,
   words,
   workPerson,
+  workThread,
 } from "./contracts.ts";
 import { projectChoice } from "./project-contracts.ts";
 import type { Clash } from "./contracts.ts";
@@ -250,17 +250,6 @@ export const issueActivity = z.discriminatedUnion("kind", [
 ]);
 export type IssueActivity = z.infer<typeof issueActivity>;
 
-/** The work of an agent on an issue. */
-export const issueThread = thread.pick({
-  id: true,
-  agent: true,
-  status: true,
-  waitsForDevice: true,
-  isWaiting: true,
-  at: true,
-});
-export type IssueThread = z.infer<typeof issueThread>;
-
 const issueRelation = z.object({
   side: issueSide,
   issue: issueSummary.pick({ id: true, number: true, title: true, status: true, assignee: true }),
@@ -270,7 +259,7 @@ export type IssueRelation = z.infer<typeof issueRelation>;
 export const issue = issueSummary.extend({
   agent: namedAgent.nullable(),
   /** Those that the caller can open. The latest activity first. */
-  threads: z.array(issueThread),
+  threads: z.array(workThread),
   body: z.string(),
   revision: z.int(),
   /** Of the title and the text. */

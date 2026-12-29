@@ -172,9 +172,9 @@ import {
   changeActivity,
   deleteActivity,
   followSales,
-  logActivity,
   readSalesNews,
 } from "../services/sales-activity.ts";
+import { logActivity } from "../services/sales-work.ts";
 import { listFields } from "../services/sales-fields.ts";
 import { changeSalesSettings } from "../services/sales-settings.ts";
 import { search } from "../services/search.ts";

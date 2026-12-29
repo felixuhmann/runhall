@@ -10,14 +10,19 @@ import {
   searchPagesTool,
 } from "../../domain/lookup.ts";
 import { paired } from "../../domain/run.ts";
+import type { Snippet } from "../../domain/search.ts";
 import { enterAs } from "../gate.ts";
 import { readPageWithRelations, searchPages } from "../pages.ts";
 import { wantedBy } from "../passages.ts";
 import { isProblem } from "../problem.ts";
+import { searchSales } from "../sales-search.ts";
 import { reads } from "./tool.ts";
 
 /** Of one that was found, for a model. */
 export const PASSAGE_LENGTH = 400;
+/** Of companies, contacts and deals together, beside the pages. */
+const SALES_LIMIT = 10;
+const textOf = (snippet: Snippet) => snippet.map(({ text }) => text).join("");
 
 /**
  * Reads as the person of the thread or as its public agent, with the access they have at the moment
@@ -25,9 +30,12 @@ export const PASSAGE_LENGTH = 400;
  */
 export const pageTools = {
   search_pages: reads({
-    setting: { title: "Search pages", about: "Finds pages by their words and by what they say." },
+    setting: {
+      title: "Search pages",
+      about: "Finds pages, companies, contacts and deals by their words and by what they say.",
+    },
     description:
-      'Finds pages by the words and the meaning of the query, the best match first. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use "quotes" for words that must stand together and -word to leave pages out. The text is the passage that fits best.',
+      'Finds pages by the words and the meaning of the query, the best match first, and in sales the companies, contacts and deals that fit, also by what people wrote about them in comments, calls, meetings and emails. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use "quotes" for words that must stand together and -word to leave something out. The text is the passage that fits best. Read a page with read_page, a deal with read_deal, and a company or contact with read_customer.',
     input: searchPagesTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
@@ -35,21 +43,30 @@ export const pageTools = {
     ): Promise<z.output<typeof searchPagesTool.output>> => {
       // A model may ask with a whole paragraph.
       const { data } = searchInput.safeParse({ query: input.query.slice(0, 200) });
-      const pages = data
-        ? await searchPages(
-            runtime,
-            reader,
-            workspaceId,
-            await wantedBy(runtime, data.query),
-            PASSAGE_LENGTH,
-          )
-        : [];
+      if (!data) {
+        return { pages: [], sales: [] };
+      }
+      const wanted = await wantedBy(runtime, data.query);
+      const [pages, sales] = await Promise.all([
+        searchPages(runtime, reader, workspaceId, wanted, PASSAGE_LENGTH),
+        searchSales(
+          (work) => enterAs(runtime.database, workspaceId, reader, ({ records }) => work(records)),
+          wanted,
+          { limit: SALES_LIMIT, length: PASSAGE_LENGTH },
+        ),
+      ]);
       return {
-        pages: pages.map(({ id, title, snippet }) => ({
-          id,
-          title,
-          snippet: snippet.map(({ text }) => text).join(""),
-        })),
+        pages: pages.map(({ id, title, snippet }) => ({ id, title, snippet: textOf(snippet) })),
+        sales: sales
+          .toSorted((one, other) => other.fit - one.fit)
+          .slice(0, SALES_LIMIT)
+          .map(({ kind, id, name, company, snippet }) => ({
+            kind,
+            id,
+            name,
+            company: company?.name ?? null,
+            snippet: textOf(snippet),
+          })),
       };
     },
   }),

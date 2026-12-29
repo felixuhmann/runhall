@@ -324,6 +324,11 @@ for (const width of [1280, 390]) {
     await page.keyboard.type("Three");
     await page.keyboard.press("Enter");
     await expect(main(page).getByText(/^FOR-\d+$/u)).toHaveCount(3);
+    // On a phone the notice lies over the tabs, and it stays as long as the mouse is on it.
+    const notice = page.getByRole("listitem").filter({ hasText: "FOR-4 created" });
+    await expect(notice).toBeVisible();
+    await page.mouse.move(0, 800);
+    await expect(notice).toHaveCount(0);
 
     await page.getByRole("tab", { name: "Projects" }).click();
     await expect(main(page).getByRole("row")).toHaveCount(3);

@@ -432,6 +432,81 @@ describe.concurrent("a thread on a device", () => {
     expect(await everything()).toEqual(before);
   });
 
+  it("works on a deal as the server does, and answers there", async () => {
+    const { mira, workspaceId, on, begun } = await desk();
+    const agentId = randomUUID();
+    const model = await pickModel(mira, workspaceId, "works");
+    const access = { kind: "private" as const };
+    const settings = { name: "Scout", face: "🔭", instructions: "Help.", skillIds: [] };
+    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, { ...settings, model, access });
+    const [companyId, dealId] = [randomUUID(), randomUUID()];
+    const { stages } = await mira.ask(endpoints.deals, { workspaceId }, null);
+    const nobody = { ownerId: null, labelIds: [] };
+    await mira.ask(
+      endpoints.createCompany,
+      { workspaceId },
+      {
+        ...nobody,
+        id: companyId,
+        name: "Northstar",
+        website: null,
+        about: null,
+        relationship: "prospect",
+      },
+    );
+    await mira.ask(
+      endpoints.createDeal,
+      { workspaceId },
+      {
+        ...nobody,
+        id: dealId,
+        name: "Portal",
+        description: "",
+        companyId,
+        stageId: stages[0]?.id ?? "",
+        once: null,
+        monthly: null,
+        closesOn: null,
+        source: null,
+        sentById: null,
+        contactIds: [],
+      },
+    );
+    const comment = (words: string) =>
+      mira.ask(
+        endpoints.logActivity,
+        { workspaceId },
+        {
+          kind: "comment",
+          id: randomUUID(),
+          about: { kind: "deal", id: dealId },
+          parentId: null,
+          body: `<agent:${agentId}> ${words}`,
+        },
+      );
+    const deal = () => mira.ask(endpoints.deal, { workspaceId, dealId }, null);
+    await comment("look");
+    const [thread] = (await deal()).threads;
+    const target = { workspaceId, conversationId: thread!.id };
+    await untilRun(mira, target, "complete");
+    expect(begun).toEqual([]);
+    await replaceModel(mira, mira, target, "follows");
+    await say(mira, target, "Go on here", undefined, on("follows"));
+    await untilRun(mira, target, "complete");
+    const input = { kind: "comment", on: "deal", id: dealId, text: "The offer is ready." };
+    await comment(calls([{ name: "log_activity", input }]));
+    await untilRun(mira, target, "complete");
+    expect(begun).toHaveLength(2);
+    expect(begun[1]?.instructions).toContain(
+      `This thread is the work on the deal <deal:${dealId}>`,
+    );
+    const { threads, activity } = await deal();
+    expect(threads.map(({ id }) => id)).toEqual([target.conversationId]);
+    expect(
+      activity.find((line) => line.kind === "comment" && line.by.name === "Scout"),
+    ).toMatchObject({ body: "The offer is ready." });
+  });
+
   it("starts the next thread on what its person picked last", async () => {
     const { mira, workspaceId, agentId, deviceId, on, ask } = await desk();
     const lastPicked = async () =>

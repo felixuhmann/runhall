@@ -633,7 +633,7 @@ test("an agent creates a project for everyone, and the thread and the search lea
   await expect(row(ana, "Billing v2")).toBeVisible();
   await ana.keyboard.press("ControlOrMeta+k");
   await ana
-    .getByPlaceholder("Search pages, issues, projects, objectives and threads, or go to…")
+    .getByPlaceholder("Search pages, issues, projects, sales and threads, or go to…")
     .fill("pay");
   await ana.getByRole("option", { name: "Billing v2 Customers pay by invoice" }).click();
   await expect(heading(ana, "Billing v2")).toBeVisible();
