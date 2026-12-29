@@ -398,7 +398,9 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await send(page, "Refuse: extra_usage");
   // Also above the composer, because writing there can cost the same.
   await expect(
-    main.getByText(/^The last request may have cost money, and another try may cost again/u),
+    main.getByText(
+      /^The last request may have cost money\. .* Try again goes on with this thread and all its tasks/u,
+    ),
   ).toHaveCount(2);
   await expect(go).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -558,7 +560,11 @@ test("work whose computer has its model no more moves to the workspace only in t
   await send(page, "Look again");
   await expect(waiting(page)).toBeVisible();
   await computer.back("steps-1");
-  await expect(main.getByText(/^Paused\. The model of this thread was removed\./u)).toBeVisible();
+  await expect(
+    main.getByText(
+      /^Paused\. The model of this thread was removed, or its device was disconnected\./u,
+    ),
+  ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Pick a model" }).click();
   await expect(page.getByRole("option", { name: "steps-1" })).toBeVisible();
@@ -690,7 +696,9 @@ test("a thread of one's own thinks on one's own computer", async ({
   await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
   await threads.getByRole("link", { name: /Look it up/u }).click();
-  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
 
   // What the API says about a model that is gone counts until another one is picked.
@@ -701,7 +709,9 @@ test("a thread of one's own thinks on one's own computer", async ({
   const refusal = page.getByText("This model is not offered now. Pick another one.");
   await pickOther();
   await send(page, "Is it there?");
-  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toBeVisible();
   await pickOther();
   await expect(page.getByRole("button", { name: "Model: other" })).toBeVisible();
   await expect(refusal).toHaveCount(0);
@@ -710,7 +720,9 @@ test("a thread of one's own thinks on one's own computer", async ({
   await offer(null);
   await page.reload();
   await expect(page.getByTitle("steps-2", { exact: true })).toBeVisible();
-  await expect(page.getByText("The model of this thread was removed.")).toHaveCount(0);
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toHaveCount(0);
 
   // A new thread needs one that is offered now. This one was picked in the last thread.
   await page.goto(`${workspace}/agents/${agentId}`);
