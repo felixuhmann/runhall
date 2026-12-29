@@ -24,6 +24,7 @@ import type {
 } from "@company/shared";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { codeOf } from "./api.ts";
+import { fieldFilters, writeValue } from "./fields.ts";
 import { listOf } from "./issues.ts";
 import { explain, formatNames } from "./messages.ts";
 import { addressFrom } from "./pages.ts";
@@ -33,6 +34,8 @@ export const manyCustomers: Record<SalesKind, string> = {
   contact: "contacts",
   deal: "deals",
 };
+export const countRecords = (kind: SalesKind, count: number) =>
+  `${count} ${count === 1 ? kind : manyCustomers[kind]}`;
 
 export const salesPath = (workspaceId: string) => `/w/${workspaceId}/sales`;
 export const salesTrashPath = (workspaceId: string) => `${salesPath(workspaceId)}/trash`;
@@ -52,6 +55,8 @@ export const customerViewName: Record<SalesKind, Record<View, string>> = {
 const list = {
   view: parseAsStringLiteral(views).withDefault("all"),
   find: parseAsString.withDefault(""),
+  /** The name, or the ID of a field. */
+  order: parseAsString.withDefault("name"),
 };
 const { relationship, owner, label } = companyFilter.shape;
 const companyAddress = {
@@ -59,11 +64,13 @@ const companyAddress = {
   relationship: listOf(relationship.element),
   owner: listOf(owner.element),
   label: listOf(label.element),
+  fields: fieldFilters,
 };
 const contactAddress = {
   ...list,
   owner: listOf(contactFilter.shape.owner.element),
   contact: listOf(contactFilter.shape.contact.element),
+  fields: fieldFilters,
 };
 export const useCompanyAddress = () => useQueryStates(companyAddress);
 export const useContactAddress = () => useQueryStates(contactAddress);
@@ -104,6 +111,17 @@ export function describeCommon(line: Common, kind: SalesKind): string {
         : `${who} removed the owner ${line.from?.name ?? ""}`;
     case "owner_left":
       return `${line.who.name} left the workspace, so this ${kind} has no owner`;
+    case "field": {
+      const { name, type } = line.field;
+      const [from, to] = [line.from, line.to].map((value) =>
+        value === null ? null : writeValue(type, value),
+      );
+      return to === null
+        ? `${who} cleared ${name}, which was ${from}`
+        : from === null
+          ? `${who} set ${name} to ${to}`
+          : `${who} changed ${name} from ${from} to ${to}`;
+    }
     case "trashed":
       return `${who} moved ${them} to Trash`;
     case "restored":
@@ -165,8 +183,15 @@ export const gone = (kind: SalesKind) => `Someone moved this ${kind} to Trash or
 /** Says what somebody else did, from the newest line about it. */
 export const changedBy = (line: string | undefined) =>
   `${line ?? "This changed elsewhere"}. ${NOT_SAVED}`;
-export const isAbout = (kind: string, property: string) =>
-  kind === property || (kind === "owner_left" && property === "owner");
+/** Whether a line of the activity is about what this change wanted to change. */
+export const isAbout = (
+  line: { kind: string; field?: { id: string } },
+  change: { property: string; fieldId?: string },
+) =>
+  line.kind === change.property
+    ? line.field?.id === change.fieldId
+    : line.kind === "owner_left" && change.property === "owner";
+export const fieldGone = `Someone deleted this field or choice. ${NOT_SAVED}`;
 export const ownerLeft = `This person is no longer in the workspace. ${NOT_SAVED}`;
 
 export function describeCompanyRefusal(
@@ -181,6 +206,9 @@ export function describeCompanyRefusal(
   }
   if (code === "invalid" && property === "owner") {
     return ownerLeft;
+  }
+  if (code === "invalid" && property === "field") {
+    return fieldGone;
   }
   if (code === "invalid" && property === "mainContact") {
     return `This contact is no longer at the company. ${NOT_SAVED}`;
@@ -200,15 +228,16 @@ export function describeCompanyRefusal(
       ? `This address is already linked as “${known.title}”.`
       : "This changed elsewhere. The link was not added.";
   }
-  const line = activity.findLast(({ kind }) => isAbout(kind, property));
+  const line = activity.findLast((each) => isAbout(each, input));
   return changedBy(line && describeCompanyActivity(line));
 }
 
 export function describeContactRefusal(
   error: unknown,
-  { property }: ChangeContactInput,
+  input: ChangeContactInput,
   { activity }: Pick<Contact, "activity">,
 ): string {
+  const { property } = input;
   const code = codeOf(error);
   if (code === "not_found") {
     return gone("contact");
@@ -216,13 +245,16 @@ export function describeContactRefusal(
   if (code === "invalid" && property === "owner") {
     return ownerLeft;
   }
+  if (code === "invalid" && property === "field") {
+    return fieldGone;
+  }
   if (code === "invalid" && property === "company") {
     return `This company is no longer there. ${NOT_SAVED}`;
   }
   if (code !== "changed_elsewhere") {
     return explain(error);
   }
-  const line = activity.findLast(({ kind }) => isAbout(kind, property));
+  const line = activity.findLast((each) => isAbout(each, input));
   return changedBy(line && describeContactActivity(line));
 }
 
@@ -266,7 +298,7 @@ export const countCustomers = (counts: Partial<SalesCount>) =>
   formatNames(
     salesKind.options.flatMap((kind) => {
       const count = counts[kind] ?? 0;
-      return count === 0 ? [] : [count === 1 ? `1 ${kind}` : `${count} ${manyCustomers[kind]}`];
+      return count === 0 ? [] : [countRecords(kind, count)];
     }),
   );
 

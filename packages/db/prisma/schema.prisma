@@ -135,6 +135,7 @@ model Workspace {
   contacts    Contact[]
   stages      DealStage[]
   deals       Deal[]
+  fields      SalesField[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -1909,18 +1910,19 @@ model Company {
   mainContactId String?      @map("main_contact_id") @db.Uuid
   trashedAt     DateTime?    @map("trashed_at") @db.Timestamptz(3)
 
-  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration makes this key deferrable.
-  owner       Actor?         @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owner       Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `mainContactId` to null.
-  mainContact Contact?       @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, companyId, id], onDelete: NoAction, onUpdate: NoAction)
-  contacts    Contact[]      @relation("works at")
+  mainContact Contact?          @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  contacts    Contact[]         @relation("works at")
   labels      CompanyLabel[]
   links       SalesLink[]
   events      WorkEvent[]
   projects    Project[]
   issues      Issue[]
   deals       Deal[]
+  fields      SalesFieldValue[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, domain])
@@ -1944,16 +1946,17 @@ model Contact {
   /// Its company took it along, so restoring the company brings it back.
   trashedWithCompany Boolean   @default(false) @map("trashed_with_company")
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration sets only `companyId` to null.
-  company   Company?       @relation("works at", fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  company   Company?          @relation("works at", fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration makes this key deferrable.
-  owner     Actor?         @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  mainOf    Company[]      @relation("main")
+  owner     Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  mainOf    Company[]         @relation("main")
   emails    ContactEmail[]
   events    WorkEvent[]
   deals     DealContact[]
   sent      Deal[]
+  fields    SalesFieldValue[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, companyId, id])
@@ -2043,19 +2046,20 @@ model Deal {
   /// Its company took it along, so restoring the company brings it back.
   trashedWithCompany Boolean     @default(false) @map("trashed_with_company")
 
-  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  company     Company       @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  company     Company           @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration makes this key deferrable, as that of the owner.
-  stage       DealStage     @relation(fields: [workspaceId, stageId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  owner       Actor?        @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  stage       DealStage         @relation(fields: [workspaceId, stageId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owner       Actor?            @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `sentById` to null.
-  sentBy      Contact?      @relation(fields: [workspaceId, sentById], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  sentBy      Contact?          @relation(fields: [workspaceId, sentById], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `mainContactId` to null.
-  mainContact DealContact?  @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
-  contacts    DealContact[] @relation("takes part")
+  mainContact DealContact?      @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
+  contacts    DealContact[]     @relation("takes part")
   labels      DealLabel[]
   links       SalesLink[]
   events      WorkEvent[]
+  fields      SalesFieldValue[]
 
   @@id([workspaceId, id])
   @@index([workspaceId, companyId])
@@ -2115,4 +2119,85 @@ model SalesLink {
   @@unique([workspaceId, dealId, url])
   @@index([workspaceId, pageId])
   @@map("sales_link")
+}
+
+enum SalesKind {
+  company
+  contact
+  deal
+
+  @@map("sales_kind")
+}
+
+enum SalesFieldType {
+  text
+  number
+  date
+  choice
+
+  @@map("sales_field_type")
+}
+
+/// What a team wants to know about each company, contact or deal besides the usual.
+model SalesField {
+  workspaceId String         @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String         @db.Uuid
+  kind        SalesKind
+  /// The migration keeps it unique within the kind without regard to case.
+  name        String
+  type        SalesFieldType
+  /// Its place among those of the same kind.
+  position    Int
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  choices   SalesFieldChoice[]
+  values    SalesFieldValue[]
+
+  @@id([workspaceId, id])
+  @@map("sales_field")
+}
+
+/// One of the values that a field of the type choice can have.
+model SalesFieldChoice {
+  workspaceId String @map("workspace_id") @db.Uuid
+  id          String @db.Uuid
+  fieldId     String @map("field_id") @db.Uuid
+  /// The migration keeps it unique within the field without regard to case.
+  name        String
+  position    Int
+
+  field  SalesField        @relation(fields: [workspaceId, fieldId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  values SalesFieldValue[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, fieldId, id])
+  @@map("sales_field_choice")
+}
+
+/// The value of a field for one company, contact or deal, in the column of its type.
+model SalesFieldValue {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  id          String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fieldId     String    @map("field_id") @db.Uuid
+  companyId   String?   @map("company_id") @db.Uuid
+  contactId   String?   @map("contact_id") @db.Uuid
+  dealId      String?   @map("deal_id") @db.Uuid
+  text        String?
+  number      Float?
+  day         DateTime? @db.Date
+  choiceId    String?   @map("choice_id") @db.Uuid
+
+  field   SalesField        @relation(fields: [workspaceId, fieldId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  choice  SalesFieldChoice? @relation(fields: [workspaceId, fieldId, choiceId], references: [workspaceId, fieldId, id], onDelete: Cascade, onUpdate: NoAction)
+  company Company?          @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact Contact?          @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  deal    Deal?             @relation(fields: [workspaceId, dealId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, fieldId])
+  @@unique([workspaceId, contactId, fieldId])
+  @@unique([workspaceId, dealId, fieldId])
+  @@index([workspaceId, fieldId, choiceId])
+  @@map("sales_field_value")
 }

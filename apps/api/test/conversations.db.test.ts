@@ -1048,11 +1048,25 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       { property: "label", labelId: label.id, isOn: true },
     );
     const { stages } = await owner.ask(endpoints.deals, { workspaceId: place }, null);
+    const dealId = randomUUID();
+    const [fieldId, choiceId] = [randomUUID(), randomUUID()];
+    await owner.ask(
+      endpoints.changeSalesSettings,
+      { workspaceId: place },
+      {
+        change: "addField",
+        id: fieldId,
+        kind: "deal",
+        name: "Type of work",
+        type: "choice",
+        choices: [{ id: choiceId, name: "App" }],
+      },
+    );
     await owner.ask(
       endpoints.createDeal,
       { workspaceId: place },
       {
-        id: randomUUID(),
+        id: dealId,
         name: "Payroll",
         description: "",
         companyId,
@@ -1066,6 +1080,11 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
         contactIds: [contactId],
         labelIds: [label.id],
       },
+    );
+    await owner.ask(
+      endpoints.changeDeal,
+      { workspaceId: place, dealId },
+      { property: "field", fieldId, from: null, to: choiceId },
     );
     await owner.ask(
       endpoints.allowDevice,

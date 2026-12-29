@@ -18,6 +18,7 @@ import {
   deal,
   dealList,
 } from "./deal-contracts.ts";
+import { salesField } from "./sales-field-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
 import {
   allowDeviceInput,
@@ -728,9 +729,17 @@ export const endpoints = {
   trashDeal: { method: "DELETE", path: dealPath, input: nothing, output: nothing },
   /** Answers `company_in_trash` when its company has to come back first. */
   restoreDeal: { method: "POST", path: `${dealPath}/restore`, input: nothing, output: deal },
+  /** Those of companies, contacts and deals, from the first to the last of each. */
+  salesFields: {
+    method: "GET",
+    path: `${workspacePath}/sales-fields`,
+    input: nothing,
+    output: z.array(salesField),
+  },
   /**
-   * For the owner and admins. Answers `stage_exists` when another stage has the name, `stage_in_use`
-   * when a stage to delete has deals and none is named for them, and `invalid` when it is the only one.
+   * For the owner and admins. Answers `stage_exists`, `field_exists` or `choice_exists` when another
+   * one has the name, `stage_in_use` when a stage to delete has deals and none is named for them, and
+   * `invalid` when it is the only one.
    */
   changeSalesSettings: {
     method: "PATCH",

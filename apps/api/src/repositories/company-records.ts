@@ -4,6 +4,7 @@ import { companyEvent, customersIn, ownersIn, toCompanyActivity } from "../domai
 import type { CompanyEvent, CompanyRow, CompanyValues } from "../domain/customer.ts";
 import { namesOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
+import { fieldsOf } from "./sales-field-records.ts";
 import {
   customerNames,
   historyOf,
@@ -38,7 +39,7 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
       ) AS "contactCount", (
         SELECT count(*)::int FROM "deal" d
         WHERE d."workspace_id" = c."workspace_id" AND d."company_id" = c."id" AND d."trashed_at" IS NULL
-      ) AS "dealCount"
+      ) AS "dealCount", ${fieldsOf("company", "c")} AS "fields"
     FROM "company" c LEFT JOIN "user" person ON person."id" = c."owner_id"
     LEFT JOIN "contact" main ON main."workspace_id" = c."workspace_id"
       AND main."id" = c."main_contact_id" AND main."trashed_at" IS NULL

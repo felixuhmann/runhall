@@ -16,6 +16,8 @@ const statuses = {
   role_held: 409,
   label_exists: 409,
   stage_exists: 409,
+  field_exists: 409,
+  choice_exists: 409,
   stage_in_use: 409,
   company_in_trash: 409,
   not_a_reader: 409,

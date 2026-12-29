@@ -14,13 +14,34 @@ import {
   todayIn,
   uuid,
 } from "@company/shared";
-import type { ChangeDealInput, Currency, DealStage, DealSummary } from "@company/shared";
+import type {
+  ChangeDealInput,
+  Currency,
+  DealStage,
+  DealSummary,
+  SalesField,
+} from "@company/shared";
 import { z } from "zod";
 import type { ChangedCustomer } from "../../domain/customer-tools.ts";
 import { customersOf, toDealChange } from "../../domain/deal.ts";
 import type { DealChange, DealRow } from "../../domain/deal.ts";
 import { findDealsTool, readDealTool, toHundredths } from "../../domain/deal-tools.ts";
 import { applyEdits, explainRefusal } from "../../domain/edits.ts";
+import {
+  FIND_FIELDS,
+  OWN_FIELDS,
+  SET_FIELDS,
+  describeFields,
+  describeValues,
+  fieldCalled,
+  fieldInWords,
+  filtersCalled,
+  givenValues,
+  namedIds,
+  valueInWords,
+  valuesCalled,
+} from "../../domain/field-tools.ts";
+import type { NamedValue } from "../../domain/field-tools.ts";
 import { NOT_FOUND } from "../../domain/lookup.ts";
 import {
   filterOfLabels,
@@ -52,7 +73,8 @@ interface Field {
 }
 
 const inCurrency = (hundredths: number | null) => (hundredths === null ? null : hundredths / 100);
-export const dealForModel = (deal: DealSummary, currency: Currency) => ({
+/** `own` are the fields of deals. */
+export const dealForModel = (deal: DealSummary, currency: Currency, own: Array<SalesField>) => ({
   kind: "deal" as const,
   id: deal.id,
   name: deal.name,
@@ -67,6 +89,7 @@ export const dealForModel = (deal: DealSummary, currency: Currency) => ({
   sentBy: deal.sentBy,
   mainContact: deal.mainContact,
   labels: deal.labels.map(({ name }) => name),
+  fields: describeValues(deal.fields, own),
 });
 
 /** The stage with this name, or why it is not there. */
@@ -123,19 +146,30 @@ function findDeals(
       return noCustomerCalled(unknown, "company");
     }
     const { source = [], closes = [] } = given;
+    const own = (await records.fields.all()).filter(({ kind }) => kind === "deal");
+    const fields = filtersCalled(own, "deal", given.fields ?? []);
+    if (typeof fields === "string") {
+      return fields;
+    }
+    const field =
+      given.orderField === undefined ? null : fieldCalled(own, "deal", given.orderField);
+    if (typeof field === "string") {
+      return field;
+    }
     const found = dealsInOrder(
       await records.deals.live(),
-      [{ owner, stage: stage.map(({ id }) => id), company, source, label, closes }],
-      order,
+      [{ owner, stage: stage.map(({ id }) => id), company, source, label, closes, fields }],
+      field ?? order,
       { me, today: todayIn(workspace.timeZone, new Date()) },
-    ).filter((deal) => dealHasWords(deal, words));
+    ).filter((deal) => dealHasWords(deal, words, own));
     const currency = currencies.parse(workspace.currency);
     const { once, monthly } = sumOfDeals(found);
     return {
       total: found.length,
       sum: { once: once / 100, monthly: monthly / 100, currency },
       stages: stages.map(({ name }) => name),
-      deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, currency)),
+      ownFields: describeFields(own),
+      deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, currency, own)),
     };
   });
 }
@@ -223,6 +257,10 @@ function inWords(change: DealChange, currency: Currency): Field {
         name: change.added ? "Adds the label" : "Removes the label",
         value: change.label.name,
       };
+    case "field": {
+      const said = (value: typeof change.from) => (value === null ? null : fieldInWords(value));
+      return line(change.field.name, said(change.from), said(change.to));
+    }
     case "owner_left":
       return { name: "Owner", value: `${change.who.name} left the workspace` };
     case "description":
@@ -247,6 +285,7 @@ const properties = {
   closesOn: text.optional(),
   source: dealSource.nullable().optional(),
   sentBy: text.optional(),
+  fields: givenValues.optional(),
 };
 const createInput = z.object({
   name: z.string(),
@@ -306,6 +345,10 @@ async function planNew(
   if (!isAmount(once) || !isAmount(monthly)) {
     return refused(NO_CENTS);
   }
+  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
+  if (typeof values === "string") {
+    return refused(values);
+  }
   const { data, error } = createDealInput.safeParse({
     id: randomUUID(),
     name: given.name,
@@ -339,6 +382,7 @@ async function planNew(
     ["Sent by", data.sentById && (await called(data.sentById))],
     ["Contacts", listOf(people.flatMap((name) => name ?? []))],
     ["Labels", listOf(labels.map(({ name }) => name))],
+    ...values.map((it): [string, string | null] => [it.field.name, valueInWords(it)]),
     ["Description", data.description],
     ["Readers", "Everyone in the workspace"],
   ];
@@ -348,9 +392,19 @@ async function planNew(
       kind: "fields",
       fields: fields.flatMap(([name, value]) => (value ? [{ name, value }] : [])),
     },
-    plan: { ids: [data.stageId, ...(owner ? [owner.userId] : []), ...data.labelIds] },
+    plan: {
+      ids: [
+        data.stageId,
+        ...(owner ? [owner.userId] : []),
+        ...data.labelIds,
+        ...values.flatMap(namedIds),
+      ],
+    },
     run: async () => {
       await addDeal(records, signerOf(call), data);
+      for (const { field, value } of values) {
+        await records.fields.set(data.id, field, value);
+      }
       const { id, name } = data;
       return saved({
         text: `Created the deal “${name}” for “${company}” in ${stage.name}.`,
@@ -372,6 +426,7 @@ function changesOf(
     stage: DealStage | null;
     added: Array<{ id: string }>;
     removed: Array<{ id: string }>;
+    values: Array<NamedValue>;
     description: string;
   },
 ): Array<unknown> {
@@ -399,6 +454,12 @@ function changesOf(
     })),
     ...(given.addLinks ?? []).map((web) => ({ property: "link", to: { kind: "web", ...web } })),
     ...(given.removeLinks ?? []).map((id) => ({ property: "unlink", id: id.trim() })),
+    ...named.values.map(({ field: { id }, value }) => ({
+      property: "field",
+      fieldId: id,
+      from: row.fields[id] ?? null,
+      to: value,
+    })),
     ...set("description", row.description, given.edits && named.description),
   ];
 }
@@ -446,12 +507,17 @@ async function planChange(
   if (!isAmount(given.once) || !isAmount(given.monthly)) {
     return refused(NO_CENTS);
   }
+  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
+  if (typeof values === "string") {
+    return refused(values);
+  }
   const { data: inputs, error } = z.array(changeDealInput).safeParse(
     changesOf(row, given, {
       ownerId: owner?.userId ?? null,
       stage,
       added,
       removed,
+      values,
       description: edited.text,
     }),
   );
@@ -513,6 +579,7 @@ async function planChange(
         .map(({ id }) => id)
         .concat(
           given.owner === undefined ? [] : [owner, row.owner].flatMap((it) => it?.userId ?? []),
+          values.flatMap(namedIds),
         ),
     },
     run: async () => {
@@ -537,10 +604,10 @@ export const dealTools = {
   find_deals: reads({
     setting: {
       title: "Find deals",
-      about: "Finds deals by words, stage, owner, customer, source, label and closing day.",
+      about:
+        "Finds deals by words, stage, owner, customer, source, label, closing day and own fields.",
     },
-    description:
-      "Finds deals, what the team wants to sell and to whom. total says how many there are, sum what all of them are worth together, once and each month, and at most 20 come. So for a question such as how much is in Negotiation, give the filter and take sum. stages are all stages there are, from the first to the last. words must all be somewhere in one: its name, customer, stage, contact, whoever sent it or labels. Everything else is a filter: a deal has to fit one value of each that you give. owner has names of members, me for the one person you work for, or none. stage has names of stages. customer has IDs of companies from find_customers. source is referral, existing_customer, inbound, outreach, event, other or none. label has names of labels, or none. closes is overdue, month for this month, or none. order is closes with the next day first, value with the most in the first year first, or name.",
+    description: `Finds deals, what the team wants to sell and to whom. total says how many there are, sum what all of them are worth together, once and each month, and at most 20 come. So for a question such as how much is in Negotiation, give the filter and take sum. stages are all stages there are, from the first to the last. words must all be somewhere in one: its name, customer, stage, contact, whoever sent it, labels or own fields. Everything else is a filter: a deal has to fit one value of each that you give. owner has names of members, me for the one person you work for, or none. stage has names of stages. customer has IDs of companies from find_customers. source is referral, existing_customer, inbound, outreach, event, other or none. label has names of labels, or none. closes is overdue, month for this month, or none. order is closes with the next day first, value with the most in the first year first, or name. ${OWN_FIELDS} ${FIND_FIELDS}`,
     input: findDealsTool.input,
     run: findDeals,
   }),
@@ -550,7 +617,7 @@ export const dealTools = {
       about: "Opens a deal with its description, contacts, pages, links and history.",
     },
     description:
-      "Returns a deal: its customer, stage, owner, what it is worth once and each month, the day it should close, source, who sent it, labels, its description as text, the contacts who take part, pages and links, and what happened to it, the newest first. id comes from find_deals or read_customer. A long description comes in parts. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
+      "Returns a deal: its customer, stage, owner, what it is worth once and each month, the day it should close, source, who sent it, labels, own fields, its description as text, the contacts who take part, pages and links, and what happened to it, the newest first. id comes from find_deals or read_customer. A long description comes in parts. Never write to a contact with doNotContact. Open a page with read_page. Pages that you cannot open are left out.",
     input: readDealTool.input,
     run: ({ runtime, reader, job: { workspaceId } }, { id: given, from }) =>
       enterAs(
@@ -563,9 +630,11 @@ export const dealTools = {
             return row;
           }
           const currency = currencies.parse(workspace.currency);
+          const own = (await records.fields.all()).filter(({ kind }) => kind === "deal");
           const activity = (await records.deals.activity(row.id)).slice(-HISTORY).toReversed();
           return {
-            ...dealForModel(row, currency),
+            ...dealForModel(row, currency, own),
+            ownFields: describeFields(own),
             ...partOf(row.description, from),
             contacts: (await records.contacts.ofDeal(row.id)).map(
               ({ id, name, role, company, emails, doNotContact }) => ({
@@ -590,8 +659,7 @@ export const dealTools = {
   }),
   create_deal: writes({
     setting: { title: "Create deals", about: "Adds a deal under its own name." },
-    description:
-      "Creates a deal under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_deals first, so that nothing is there twice. customer is the ID of a company from find_customers. create_customer makes a new one. stage is the name of a stage, and the first one unless you say otherwise. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5. Leave out what nobody has said yet. closesOn is the day it should close, such as 2027-01-29. sentBy is the ID of the contact who sent it, and then source is mostly referral. contacts are IDs of who takes part, the main one first. labels are names of labels that exist. description is Markdown.",
+    description: `Creates a deal under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_deals first, so that nothing is there twice. customer is the ID of a company from find_customers. create_customer makes a new one. stage is the name of a stage, and the first one unless you say otherwise. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5. Leave out what nobody has said yet. closesOn is the day it should close, such as 2027-01-29. sentBy is the ID of the contact who sent it, and then source is mostly referral. contacts are IDs of who takes part, the main one first. labels are names of labels that exist. description is Markdown. ${SET_FIELDS}`,
     input: createInput,
     // Nobody deletes the stage or the customer, and nobody leaves while they become the owner.
     exclusive: () => true,
@@ -602,8 +670,7 @@ export const dealTools = {
       title: "Change deals",
       about: "Changes a deal, also its stage, value, contacts and links.",
     },
-    description:
-      "Changes a deal for everyone, under your name. Read it first, and give only what should change. stage is the name of a stage. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5, closesOn a day such as 2027-01-29, sentBy the ID of a contact, and customer the ID of a company. null clears any of these but stage and customer. addContacts and removeContacts have IDs of contacts, and mainContact is one ID, who then takes part too. addLabels and removeLabels are names of labels that exist. addPages has IDs of pages, addLinks web addresses with a title, and removeLinks the IDs of links from read_deal. edits change passages of the description: old is copied exactly from read_deal and must occur once, an empty old adds new as a line at the end, and an empty new removes old. Everything in one call is saved together or not at all. Everyone in the workspace sees the change, also when you work in an Only me thread.",
+    description: `Changes a deal for everyone, under your name. Read it first, and give only what should change. stage is the name of a stage. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5, closesOn a day such as 2027-01-29, sentBy the ID of a contact, and customer the ID of a company. null clears any of these but stage and customer. addContacts and removeContacts have IDs of contacts, and mainContact is one ID, who then takes part too. addLabels and removeLabels are names of labels that exist. addPages has IDs of pages, addLinks web addresses with a title, and removeLinks the IDs of links from read_deal. edits change passages of the description: old is copied exactly from read_deal and must occur once, an empty old adds new as a line at the end, and an empty new removes old. ${SET_FIELDS} Everything in one call is saved together or not at all. Everyone in the workspace sees the change, also when you work in an Only me thread.`,
     input: changeInput,
     exclusive: () => true,
     ...prepared(planChange),

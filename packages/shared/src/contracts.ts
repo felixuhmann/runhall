@@ -1430,6 +1430,8 @@ export const problemCode = z.enum([
   "label_exists",
   "stage_exists",
   "stage_in_use",
+  "field_exists",
+  "choice_exists",
   "company_in_trash",
   "not_a_reader",
   "still_working",

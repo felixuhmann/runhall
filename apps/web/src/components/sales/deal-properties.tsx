@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import { LabelPicker } from "@/components/issues/labels";
 import { DayPicker } from "@/components/issues/pickers";
 import { PropertyRow } from "@/components/property-row";
+import { rowOf } from "@/components/sales/fields";
 import {
   AmountPicker,
   CompanyProperty,
@@ -13,6 +14,7 @@ import {
   StagePicker,
 } from "@/components/sales/pickers";
 import { useDealEdit } from "@/hooks/use-deal-edit";
+import { useFields } from "@/hooks/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { dealsQuery, labelsQuery } from "@/lib/queries";
 
@@ -26,6 +28,7 @@ export function DealProperties({ deal }: { deal: Deal }) {
     ...known,
     ...deal.labels.filter(({ id }) => !known.some((label) => label.id === id)),
   ];
+  const { fields } = useFields("deal");
   const { stage, company, owner, once, monthly, closesOn, source, sentBy } = deal;
   return (
     <section aria-label="Properties" className="grid content-start gap-1">
@@ -130,6 +133,9 @@ export function DealProperties({ deal }: { deal: Deal }) {
       >
         {(props) => <LabelPicker {...props} labels={labels} />}
       </Row>
+      {fields.map((field) => (
+        <Row key={field.id} deal={deal} {...rowOf(field, deal.fields)} />
+      ))}
     </section>
   );
 }

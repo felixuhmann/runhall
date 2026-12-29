@@ -115,4 +115,5 @@ As a sales lead, I want to scan the pipeline and change a deal without navigatin
 3. I can add a deal, change a stage inline, drag it to another stage or open a record to review the related contact and follow-up. Editing a stage is separate from initiating an email.
 4. When someone else changed the same property first, I see their value and who set it, and mine is not saved.
 5. Owners and admins rename, add, order and delete stages and choose the currency. Deleting a stage with deals asks where they go, and none is lost.
-6. An agent can do all of this. Changing stages or the currency asks first until an editor chooses otherwise, and works only for someone who may change them.
+6. Owners and admins add fields of the type text, number, date or choice to companies, contacts and deals. They rename, order and delete them, and deleting says first how many records use one. Everyone fills them in, and can filter and order by them. Nobody has to.
+7. An agent can do all of this. Changing stages, fields or the currency asks first until an editor chooses otherwise, and works only for someone who may change them.

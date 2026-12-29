@@ -1,5 +1,6 @@
 import {
   TRASH_DAYS,
+  byField,
   companyFilter,
   companyHasWords,
   companyMatches,
@@ -13,14 +14,18 @@ import {
 } from "@company/shared";
 import type {
   CompanyFilter,
+  CompanySummary,
   ContactFilter,
   CustomerKind,
+  FieldFilter,
+  SalesField,
   SalesKind,
   TrashedCustomer,
 } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
+  ArrowUpDown,
   Building2,
   Layers,
   ListFilter,
@@ -32,13 +37,15 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { LinkButton } from "@/components/buttons";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { FilterChips, FilterChoices } from "@/components/filters";
 import type { FilterField } from "@/components/filters";
+import { Choose } from "@/components/issues/toolbar";
 import { CompanyTable, ContactTable } from "@/components/sales/customer-table";
 import { DeleteContact } from "@/components/sales/delete-contact";
+import { useFieldFilters } from "@/components/sales/field-filters";
 import { useLabelField, useOwnerField } from "@/components/sales/filter-fields";
 import { RelationshipIcon, customerIcon } from "@/components/sales/icons";
 import { NewCompanyDialog } from "@/components/sales/new-company-dialog";
@@ -60,6 +67,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useFields } from "@/hooks/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import {
   customerViewName,
@@ -71,12 +79,14 @@ import {
   useContactAddress,
 } from "@/lib/customers";
 import type { View } from "@/lib/customers";
+import { fieldsInTable, nameById } from "@/lib/fields";
 import { companiesQuery, contactsQuery, trashedCustomersQuery } from "@/lib/queries";
 
 export function CompaniesScreen() {
   const { me, workspace } = useShell();
   const [address, setAddress] = useCompanyAddress();
-  const fields: Array<FilterField<keyof CompanyFilter>> = [
+  const { fields: own } = useFields("company");
+  const fields: Array<FilterField<Exclude<keyof CompanyFilter, "fields">>> = [
     {
       field: "relationship",
       name: "Relationship",
@@ -94,13 +104,12 @@ export function CompaniesScreen() {
   return (
     <CustomerList
       kind="company"
-      view={address.view}
       query={useQuery(companiesQuery(workspace.id))}
       match={(company) =>
-        companyMatches(company, address, me.user.id) && companyHasWords(company, address.find)
+        companyMatches(company, address, me.user.id) && companyHasWords(company, address.find, own)
       }
-      find={address.find}
-      onFind={(find) => void setAddress({ find })}
+      address={address}
+      change={(next) => void setAddress(next)}
       isFiltered={fields.some(({ field }) => address[field].length > 0)}
       clear={() => void setAddress(noCompanyFilter)}
       choices={
@@ -119,7 +128,7 @@ export function CompaniesScreen() {
           onChange={(field) => void setAddress({ [field]: [] })}
         />
       }
-      table={(rows) => <CompanyTable rows={rows} />}
+      table={CompanyTable}
     />
   );
 }
@@ -127,7 +136,8 @@ export function CompaniesScreen() {
 export function ContactsScreen() {
   const { me, workspace } = useShell();
   const [address, setAddress] = useContactAddress();
-  const fields: Array<FilterField<keyof ContactFilter>> = [
+  const { fields: own } = useFields("contact");
+  const fields: Array<FilterField<Exclude<keyof ContactFilter, "fields">>> = [
     useOwnerField(),
     {
       field: "contact",
@@ -143,13 +153,12 @@ export function ContactsScreen() {
   return (
     <CustomerList
       kind="contact"
-      view={address.view}
       query={useQuery(contactsQuery(workspace.id))}
       match={(contact) =>
-        contactMatches(contact, address, me.user.id) && contactHasWords(contact, address.find)
+        contactMatches(contact, address, me.user.id) && contactHasWords(contact, address.find, own)
       }
-      find={address.find}
-      onFind={(find) => void setAddress({ find })}
+      address={address}
+      change={(next) => void setAddress(next)}
       isFiltered={fields.some(({ field }) => address[field].length > 0)}
       clear={() => void setAddress(noContactFilter)}
       choices={
@@ -168,7 +177,7 @@ export function ContactsScreen() {
           onChange={(field) => void setAddress({ [field]: [] })}
         />
       }
-      table={(rows) => <ContactTable rows={rows} />}
+      table={ContactTable}
     />
   );
 }
@@ -196,35 +205,45 @@ const none: Record<CustomerKind, Record<View, { title: string; body: string }>> 
   },
 };
 
-function CustomerList<Row extends Parameters<typeof customersIn>[1][number]>({
+interface Listed {
+  view: View;
+  find: string;
+  order: string;
+  fields: Array<FieldFilter>;
+}
+function CustomerList<Row extends Pick<CompanySummary, "owner" | "fields">>({
   kind,
-  view,
+  address: { view, find, order, fields: filters },
+  change,
   query,
   match,
-  find,
-  onFind,
   isFiltered,
   clear,
   choices,
   chips,
-  table,
+  table: Rows,
 }: {
   kind: CustomerKind;
-  view: View;
+  address: Listed;
+  change: (next: Partial<Omit<Listed, "view">>) => void;
   query: UseQueryResult<Array<Row>>;
   match: (row: Row) => boolean;
-  find: string;
-  onFind: (words: string) => void;
   isFiltered: boolean;
   clear: () => void;
   choices: ReactNode;
   chips: ReactNode;
-  table: (rows: Array<Row>) => ReactNode;
+  table: ComponentType<{ rows: Array<Row>; fields: Array<SalesField> }>;
 }) {
   const { me, workspace } = useShell();
   const [isAdding, setIsAdding] = useState(false);
   const many = manyCustomers[kind];
   const names = customerViewName[kind];
+  const { query: fieldsQuery, fields } = useFields(kind);
+  const orderField = fields.find(({ id }) => id === order) ?? null;
+  const ownFilters = useFieldFilters(fields, filters, (next) => {
+    change({ fields: next });
+  });
+  const hasFilter = isFiltered || filters.length > 0;
   const add = () => {
     setIsAdding(true);
   };
@@ -256,7 +275,7 @@ function CustomerList<Row extends Parameters<typeof customersIn>[1][number]>({
             className="h-7 w-full sm:w-64"
             value={find}
             onChange={({ target }) => {
-              onFind(target.value);
+              change({ find: target.value });
             }}
           />
           <DropdownMenu>
@@ -264,15 +283,32 @@ function CustomerList<Row extends Parameters<typeof customersIn>[1][number]>({
               <ListFilter aria-hidden data-icon="inline-start" />
               Filter
             </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-48">{choices}</DropdownMenuContent>
+            <DropdownMenuContent className="w-48">
+              {choices}
+              {ownFilters.choices}
+            </DropdownMenuContent>
           </DropdownMenu>
-          {isFiltered ? (
+          {ownFilters.dialog}
+          {fields.length > 0 ? (
+            <Choose
+              label="Order"
+              icon={ArrowUpDown}
+              options={["name", ...fields.map(({ id }) => id)]}
+              names={{ name: "Name", ...nameById(fields) }}
+              value={orderField?.id ?? "name"}
+              onChange={(next) => {
+                change({ order: next });
+              }}
+            />
+          ) : null}
+          {hasFilter ? (
             <div
               role="group"
               aria-label="Filters"
               className="flex min-w-0 flex-wrap items-center gap-2"
             >
               {chips}
+              {ownFilters.chips}
               <Button variant="ghost" size="xs" onClick={clear}>
                 <X aria-hidden data-icon="inline-start" />
                 Clear filters
@@ -282,45 +318,59 @@ function CustomerList<Row extends Parameters<typeof customersIn>[1][number]>({
         </div>
       }
     >
-      <Loaded query={query}>
-        {(rows) => {
-          const all = customersIn(view, rows, me.user.id);
-          const shown = all.filter(match);
-          if (shown.length > 0) {
-            return <div className="h-full overflow-y-auto border-t px-4 pb-16">{table(shown)}</div>;
-          }
-          if (all.length > 0) {
-            return (
-              <EmptyState
-                icon={ListFilter}
-                title={`No ${many} match`}
-                body={`Other ${many} in this list are hidden by your words and filters.`}
-              >
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    clear();
-                    onFind("");
-                  }}
-                >
-                  <X aria-hidden data-icon="inline-start" />
-                  Clear all
-                </Button>
-              </EmptyState>
-            );
-          }
-          return (
-            <EmptyState icon={customerIcon[kind]} {...none[kind][view]}>
-              {view === "all" ? (
-                create
-              ) : (
-                <LinkButton icon={Layers} variant="outline" to={customersPath(workspace.id, kind)}>
-                  All {many}
-                </LinkButton>
-              )}
-            </EmptyState>
-          );
-        }}
+      <Loaded query={fieldsQuery}>
+        {() => (
+          <Loaded query={query}>
+            {(rows) => {
+              const all = customersIn(view, rows, me.user.id);
+              const shown = all.filter(match);
+              // Without a field they stay in the order of their names.
+              const inOrder = orderField ? shown.toSorted(byField(orderField)) : shown;
+              if (shown.length > 0) {
+                return (
+                  <div className="h-full overflow-y-auto border-t px-4 pb-16">
+                    <Rows rows={inOrder} fields={fieldsInTable(fields, orderField)} />
+                  </div>
+                );
+              }
+              if (all.length > 0) {
+                return (
+                  <EmptyState
+                    icon={ListFilter}
+                    title={`No ${many} match`}
+                    body={`Other ${many} in this list are hidden by your words and filters.`}
+                  >
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        clear();
+                        change({ find: "" });
+                      }}
+                    >
+                      <X aria-hidden data-icon="inline-start" />
+                      Clear all
+                    </Button>
+                  </EmptyState>
+                );
+              }
+              return (
+                <EmptyState icon={customerIcon[kind]} {...none[kind][view]}>
+                  {view === "all" ? (
+                    create
+                  ) : (
+                    <LinkButton
+                      icon={Layers}
+                      variant="outline"
+                      to={customersPath(workspace.id, kind)}
+                    >
+                      All {many}
+                    </LinkButton>
+                  )}
+                </EmptyState>
+              );
+            }}
+          </Loaded>
+        )}
       </Loaded>
       {!isAdding ? null : kind === "company" ? (
         <NewCompanyDialog onClose={close} />

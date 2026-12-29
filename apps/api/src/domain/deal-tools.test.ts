@@ -20,7 +20,7 @@ it("says which deals it looks for before it knows what it finds", () => {
   };
   const find = (output?: unknown) => lookupOf({ toolName: "find_deals", input }, output);
   expect(find()).toEqual({ ...asked, filter: [...asked.filter, "No closing day"], found: null });
-  expect(find({ total: 0, sum, stages: [], deals: [] })).toMatchObject({ found: 0 });
+  expect(find({ total: 0, sum, stages: [], deals: [], ownFields: [] })).toMatchObject({ found: 0 });
 });
 
 it("says which deal it opened, and that it found none", () => {

@@ -22,6 +22,7 @@ const northstar: CompanySummary = {
   mainContact: { id: "ren", name: "Ren Ito" },
   contactCount: 1,
   dealCount: 0,
+  fields: {},
 };
 const ren: ContactSummary = {
   id: "ren",
@@ -33,6 +34,7 @@ const ren: ContactSummary = {
   link: null,
   owner: null,
   doNotContact: true,
+  fields: {},
 };
 
 const companyFits = (filter: Partial<typeof noCompanyFilter>, me: string | null = mira) =>
@@ -63,12 +65,12 @@ it("fits a contact by its owner and by whether one may write to them", () => {
 });
 
 it("finds a customer by words in any order, without accents and capitals", () => {
-  expect(companyHasWords(northstar, " ren CAFE ")).toBe(true);
-  expect(companyHasWords(northstar, "hikers northstar.example")).toBe(true);
-  expect(companyHasWords(northstar, "hikers kyoto")).toBe(false);
-  expect(contactHasWords(ren, "product northstar")).toBe(true);
-  expect(contactHasWords(ren, "REN@northstar.example")).toBe(true);
-  expect(contactHasWords(ren, "lea")).toBe(false);
-  expect(contactHasWords(ren, '"Ren Ito"')).toBe(true);
-  expect(contactHasWords({ ...ren, name: "Ren O’Neil" }, "o'neil")).toBe(true);
+  expect(companyHasWords(northstar, " ren CAFE ", [])).toBe(true);
+  expect(companyHasWords(northstar, "hikers northstar.example", [])).toBe(true);
+  expect(companyHasWords(northstar, "hikers kyoto", [])).toBe(false);
+  expect(contactHasWords(ren, "product northstar", [])).toBe(true);
+  expect(contactHasWords(ren, "REN@northstar.example", [])).toBe(true);
+  expect(contactHasWords(ren, "lea", [])).toBe(false);
+  expect(contactHasWords(ren, '"Ren Ito"', [])).toBe(true);
+  expect(contactHasWords({ ...ren, name: "Ren O’Neil" }, "o'neil", [])).toBe(true);
 });

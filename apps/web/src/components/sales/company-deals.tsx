@@ -12,9 +12,11 @@ import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Button } from "@/components/ui/button";
 import { useDealEdits } from "@/hooks/use-deal-edit";
 import { useDeals } from "@/hooks/use-deal-list";
+import { useFields } from "@/hooks/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
 import { dealPath, sumInWords } from "@/lib/deals";
+import { fieldsInTable } from "@/lib/fields";
 import { lookerAt } from "@/lib/issues";
 
 /** The deals of a company, and the address of each with a list of only these around it. */
@@ -110,6 +112,7 @@ export function FewDeals({ company }: { company: Company }) {
 export function CompanyDeals({ company }: { company: Company }) {
   const { currency } = useShell().workspace;
   const { query, stages, deals, pathOf } = useCompanyDeals(company);
+  const { fields } = useFields("deal");
   const edits = useDealEdits();
   return (
     <Loaded query={query}>
@@ -119,7 +122,14 @@ export function CompanyDeals({ company }: { company: Company }) {
             <p className="px-2 pt-3 pb-1 text-sm text-muted-foreground tabular-nums">
               {sumInWords(deals, currency)}
             </p>
-            <DealTable deals={deals} stages={stages} pathOf={pathOf} isOfCompany {...edits} />
+            <DealTable
+              deals={deals}
+              stages={stages}
+              fields={fieldsInTable(fields, null)}
+              pathOf={pathOf}
+              isOfCompany
+              {...edits}
+            />
           </>
         ) : (
           <EmptyState

@@ -26,6 +26,7 @@ const deal = (once: number | null, monthly: number | null): DealSummary => ({
   sentBy: null,
   mainContact: null,
   labels: [],
+  fields: {},
 });
 
 describe("an amount", () => {
@@ -72,6 +73,7 @@ const usual: DealAddress = {
   source: [],
   label: [],
   closes: [],
+  fields: [],
   order: "closes",
   layout: "board",
 };
@@ -124,6 +126,10 @@ const by = (name: string) => ({
 const ren = { id: "ren", name: "Ren Ito" };
 const sam = { userId: "sam", name: "Sam" };
 
+const hours = { id: "hours", name: "Hours", type: "number" } as const;
+const starts = { id: "starts", name: "Starts", type: "date" } as const;
+const work = { id: "work", name: "Type of work", type: "choice" } as const;
+
 describe("what happened to a deal", () => {
   it.each<[DealActivity, string]>([
     [{ ...by("Ana"), kind: "created" }, "Ana added this deal"],
@@ -160,6 +166,15 @@ describe("what happened to a deal", () => {
       { ...by("Kim"), kind: "owner_left", who: sam },
       "Sam left the workspace, so this deal has no owner",
     ],
+    [{ ...by("Ana"), kind: "field", field: hours, from: null, to: 1200 }, "Ana set Hours to 1,200"],
+    [
+      { ...by("Ana"), kind: "field", field: starts, from: "2020-01-29", to: "2020-02-01" },
+      "Ana changed Starts from 29 Jan 2020 to 1 Feb 2020",
+    ],
+    [
+      { ...by("Ana"), kind: "field", field: work, from: "App", to: null },
+      "Ana cleared Type of work, which was App",
+    ],
     [{ ...by("Ana"), kind: "trashed" }, "Ana moved it to Trash"],
   ])("%# reads as a sentence", (line, text) => {
     expect(describeDealActivity(line, "EUR")).toBe(text);
@@ -176,12 +191,15 @@ const refused = (code: string, input: ChangeDealInput) =>
         { ...by("Ana"), kind: "stage", from: "Lead", to: "Qualified" },
         { ...by("Sam"), kind: "stage", from: "Qualified", to: "Proposal" },
         { ...by("Ana"), kind: "once", from: null, to: 100 },
+        { ...by("Sam"), kind: "field", field: hours, from: null, to: 9 },
+        { ...by("Ana"), kind: "field", field: work, from: null, to: "App" },
       ],
     },
     "EUR",
   );
 
 describe("a change of a deal that was refused", () => {
+  const setHours = { property: "field", fieldId: "hours", from: null, to: 10 } as const;
   const stage = { property: "stage", from: "lead", to: "proposal" } as const;
 
   it("says what someone else did instead", () => {
@@ -191,6 +209,7 @@ describe("a change of a deal that was refused", () => {
     expect(refused("changed_elsewhere", { property: "monthly", from: null, to: 5 })).toBe(
       `This changed elsewhere. ${NOT_SAVED}`,
     );
+    expect(refused("changed_elsewhere", setHours)).toBe(`Sam set Hours to 9. ${NOT_SAVED}`);
   });
 
   it("says what is gone", () => {
@@ -198,6 +217,7 @@ describe("a change of a deal that was refused", () => {
     expect(refused("invalid", { property: "contact", contactId: "ren", isOn: true })).toBe(
       `This contact is no longer there. ${NOT_SAVED}`,
     );
+    expect(refused("invalid", setHours)).toBe(`Someone deleted this field or choice. ${NOT_SAVED}`);
     expect(refused("not_found", stage)).toBe("Someone moved this deal to Trash or deleted it.");
   });
 });

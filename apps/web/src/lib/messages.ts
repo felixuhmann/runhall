@@ -124,6 +124,8 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
     "An earlier try already created a workspace. You find it under Your workspaces. Create workspace now adds this one too.",
   already_known: "Another one already has this address.",
   stage_exists: "Another stage already has this name.",
+  field_exists: "Another field already has this name.",
+  choice_exists: "Another choice already has this name.",
   stage_in_use: "This stage has deals by now. Choose where they go.",
   company_in_trash: "Its company is in Trash. Restore the company first.",
   changed_elsewhere: "This changed in another tab or by someone else.",

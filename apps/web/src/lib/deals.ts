@@ -1,7 +1,6 @@
 import {
   NO_VALUE,
   dealFilter,
-  dealOrder,
   dealSourceName,
   formatMoney,
   noDealFilter,
@@ -17,7 +16,7 @@ import type {
   DealOrder,
   DealSummary,
 } from "@company/shared";
-import { createSerializer, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { createSerializer, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { inferParserType } from "nuqs";
 import { codeOf } from "./api.ts";
 import {
@@ -27,12 +26,14 @@ import {
   customersPath,
   describeCommon,
   describeText,
+  fieldGone,
   gone,
   isAbout,
   nameOf,
   ownerLeft,
   views,
 } from "./customers.ts";
+import { fieldFilters } from "./fields.ts";
 import { formatDay, listOf } from "./issues.ts";
 import { explain } from "./messages.ts";
 
@@ -48,7 +49,9 @@ const address = {
   source: listOf(source.element),
   label: listOf(label.element),
   closes: listOf(closes.element),
-  order: parseAsStringLiteral(dealOrder.options).withDefault("closes"),
+  fields: fieldFilters,
+  /** One of `dealOrder`, or the ID of a field. */
+  order: parseAsString.withDefault("closes"),
   layout: parseAsStringLiteral(dealLayout).withDefault("board"),
 };
 export type DealAddress = inferParserType<typeof address>;
@@ -182,6 +185,7 @@ export function describeDealActivity(line: DealActivity, currency: Currency): st
 
 const missing: Partial<Record<ChangeDealInput["property"], string>> = {
   owner: ownerLeft,
+  field: fieldGone,
   company: `This company is no longer there. ${NOT_SAVED}`,
   stage: `This stage is no longer there. ${NOT_SAVED}`,
   sentBy: `This contact is no longer there. ${NOT_SAVED}`,
@@ -193,7 +197,7 @@ const missing: Partial<Record<ChangeDealInput["property"], string>> = {
 /** Why a change was refused. `activity` is that of the deal as it is now. */
 export function describeDealRefusal(
   error: unknown,
-  { property }: ChangeDealInput,
+  input: ChangeDealInput,
   { activity }: Pick<Deal, "activity">,
   currency: Currency,
 ): string {
@@ -202,8 +206,8 @@ export function describeDealRefusal(
     return gone("deal");
   }
   if (code === "changed_elsewhere") {
-    const line = activity.findLast(({ kind }) => isAbout(kind, property));
+    const line = activity.findLast((each) => isAbout(each, input));
     return changedBy(line && describeDealActivity(line, currency));
   }
-  return (code === "invalid" ? missing[property] : undefined) ?? explain(error);
+  return (code === "invalid" ? missing[input.property] : undefined) ?? explain(error);
 }

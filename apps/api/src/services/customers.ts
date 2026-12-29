@@ -29,9 +29,12 @@ import { daysLeft } from "../domain/page.ts";
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { differs } from "./changes.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
+import { planField } from "./sales-fields.ts";
+import type { FieldPlan } from "./sales-fields.ts";
 
 interface Target {
   workspaceId: string;
@@ -340,6 +343,7 @@ export interface CompanyPlan {
   values: Partial<CompanyValues>;
   events: Array<CompanyEvent>;
   part: CompanyChange<"label" | "link" | "unlink"> | null;
+  field: FieldPlan | null;
 }
 
 /** Whether this link is among those of now. Only what whoever acts can open can be linked. */
@@ -378,17 +382,6 @@ export async function labelEvent(
   return { kind: "label", detail: { label, added: isOn } } as const;
 }
 
-/** Whether to save `to`. Refuses when it is neither that nor what the caller saw. */
-export function differs<Value>(now: Value, from: Value, to: Value): boolean {
-  if (now === to) {
-    return false;
-  }
-  if (now !== from) {
-    throw new Problem("changed_elsewhere");
-  }
-  return true;
-}
-
 /**
  * What it takes to change a company, or null when it is so already. It writes nothing. Needs the
  * workspace alone and the row as it is then.
@@ -400,7 +393,11 @@ export async function planCompanyChange(
 ): Promise<CompanyPlan | null> {
   if (input.property === "label") {
     const event = await labelEvent(records, row.labels, input);
-    return event && { row, values: {}, events: [event], part: input };
+    return event && { row, values: {}, events: [event], part: input, field: null };
+  }
+  if (input.property === "field") {
+    const field = await planField(records, "company", row.fields, input);
+    return field && { row, values: {}, events: [field.event], part: null, field };
   }
   if (input.property === "link" || input.property === "unlink") {
     const links = await records.companies.links(row.id);
@@ -408,7 +405,7 @@ export async function planCompanyChange(
       input.property === "link"
         ? await isLinked(records, links, input.to)
         : !links.some(({ id }) => id === input.id);
-    return isSo ? null : { row, values: {}, events: [], part: input };
+    return isSo ? null : { row, values: {}, events: [], part: input, field: null };
   }
   const { property: kind, from, to } = input;
   const now = {
@@ -424,6 +421,7 @@ export async function planCompanyChange(
     values,
     events: [companyEvent.parse({ kind, detail: { from, to } })],
     part: null,
+    field: null,
   });
   switch (kind) {
     case "owner":
@@ -446,9 +444,9 @@ export async function planCompanyChange(
 }
 
 export async function saveCompanyChange(
-  { companies }: WorkspaceRecords,
+  { companies, fields }: WorkspaceRecords,
   by: Signer,
-  { row: { id }, values, events, part }: CompanyPlan,
+  { row: { id }, values, events, part, field }: CompanyPlan,
 ) {
   if (Object.keys(values).length > 0) {
     await companies.change(id, values);
@@ -464,6 +462,9 @@ export async function saveCompanyChange(
   }
   if (part?.property === "unlink") {
     await companies.removeLink(id, part.id);
+  }
+  if (field) {
+    await fields.set(id, field.field, field.to);
   }
 }
 export const changeCompany = (
@@ -485,6 +486,7 @@ export interface ContactPlan {
   values: Partial<ContactValues>;
   events: Array<ContactEvent>;
   email: { from: string | null; to: string | null } | null;
+  field: FieldPlan | null;
 }
 
 /** What to do with the addresses, or null when they are as asked already. */
@@ -521,7 +523,13 @@ export async function planContactChange(
 ): Promise<ContactPlan | null> {
   if (input.property === "email") {
     const email = await emailPlan(records, row, input);
-    return email && { row, values: {}, events: [{ kind: "email", detail: email }], email };
+    return (
+      email && { row, values: {}, events: [{ kind: "email", detail: email }], email, field: null }
+    );
+  }
+  if (input.property === "field") {
+    const field = await planField(records, "contact", row.fields, input);
+    return field && { row, values: {}, events: [field.event], email: null, field };
   }
   const { property: kind, from, to } = input;
   const now = { ...row, owner: row.owner?.userId ?? null, company: row.company?.id ?? null }[kind];
@@ -533,6 +541,7 @@ export async function planContactChange(
     values,
     events: [contactEvent.parse({ kind, detail: { from, to } })],
     email: null,
+    field: null,
   });
   switch (kind) {
     case "owner":
@@ -565,7 +574,7 @@ async function leaveCompany({ companies }: WorkspaceRecords, by: Signer, row: Co
 export async function saveContactChange(
   records: WorkspaceRecords,
   by: Signer,
-  { row, values, events, email }: ContactPlan,
+  { row, values, events, email, field }: ContactPlan,
 ) {
   const { contacts } = records;
   if (values.companyId !== undefined) {
@@ -581,6 +590,9 @@ export async function saveContactChange(
     await contacts.replaceEmail(row.id, email.from, email.to);
   } else if (email && email.to !== null) {
     await contacts.addEmail(row.id, email.to);
+  }
+  if (field) {
+    await records.fields.set(row.id, field.field, field.to);
   }
   const now = await contacts.find(row.id);
   if (now?.companyId && (values.companyId || email?.to)) {

@@ -20,7 +20,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Check, CircleUserRound, Coins, Plus, X } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
 import { FormField } from "@/components/form-field";
 import { Picker, assigneeOptions, pickerTrigger } from "@/components/issues/pickers";
@@ -264,23 +264,41 @@ export const SourcePicker = (props: PickerProps<DealSource | null>) => (
   />
 );
 
-const NO_AMOUNT = "Enter an amount such as 1800 or 1800.50.";
-const amount = createDealInput.shape.once;
-/** Asks for an amount in the currency of the workspace. `label` is what it is for, such as Once. */
-export function AmountPicker({
+/** Asks for a value that someone types. `label` is what it is for, and `question` asks for it. */
+export function TypedPicker<Value>({
   label,
+  question,
+  icon,
+  action,
   value,
+  show,
+  start,
+  read,
+  input,
+  isLong = false,
   onChange,
   isPlain = false,
   onOpen,
-}: PickerProps<number | null> & { label: string }) {
-  const { currency } = useShell().workspace;
+}: PickerProps<Value | null> & {
+  label: string;
+  question: string;
+  icon: ReactNode;
+  action: string;
+  show: (value: Value) => string;
+  /** The value as someone would type it. */
+  start: (value: Value) => string;
+  /** The value of what someone typed, or what is wrong with it. */
+  read: (text: string) => { value: Value | null } | { problem: string | undefined };
+  input: ComponentProps<typeof Input>;
+  /** Whether it can take two lines. */
+  isLong?: boolean;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [seen, setSeen] = useState(value);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string>();
-  const name = value === null ? "None" : formatMoney(value, currency);
-  const choose = (next: number | null) => {
+  const name = value === null ? "None" : show(value);
+  const choose = (next: Value | null) => {
     setIsOpen(false);
     if (next !== seen) {
       onChange(next, seen);
@@ -293,15 +311,24 @@ export function AmountPicker({
         setIsOpen(next);
         if (next) {
           setSeen(value);
-          setText(writeAmount(value));
+          setText(value === null ? "" : start(value));
           setProblem(undefined);
           onOpen?.();
         }
       }}
     >
       <PopoverTrigger render={<Button {...pickerTrigger(label, name, isPlain)} />}>
-        {isPlain ? null : <Coins aria-hidden />}
-        <span className={value === null ? "text-muted-foreground" : "truncate tabular-nums"}>
+        {isPlain ? null : icon}
+        <span
+          title={name}
+          className={
+            value === null
+              ? "text-muted-foreground"
+              : isLong
+                ? "line-clamp-2 text-left wrap-anywhere whitespace-normal"
+                : "tabular-nums"
+          }
+        >
           {isPlain ? name : `${label}: ${name}`}
         </span>
       </PopoverTrigger>
@@ -313,20 +340,19 @@ export function AmountPicker({
             event.preventDefault();
             // The form around it, whose dialog this stands in, is not sent.
             event.stopPropagation();
-            const read = readAmount(text);
-            const { data, error } = amount.safeParse(read);
-            if (error) {
-              setProblem(read === undefined ? NO_AMOUNT : error.issues[0]?.message);
+            const answer = read(text);
+            if ("problem" in answer) {
+              setProblem(answer.problem);
             } else {
-              choose(data);
+              choose(answer.value);
             }
           }}
         >
-          <FormField label={`${label} in ${currency}`} error={problem}>
+          <FormField label={question} error={problem}>
             {(control) => (
               <Input
                 {...control}
-                inputMode="decimal"
+                {...input}
                 autoComplete="off"
                 value={text}
                 onChange={({ target }) => {
@@ -351,12 +377,37 @@ export function AmountPicker({
             )}
             <Button type="submit" size="sm">
               <Check aria-hidden data-icon="inline-start" />
-              Set amount
+              {action}
             </Button>
           </div>
         </form>
       </PopoverContent>
     </Popover>
+  );
+}
+
+const NO_AMOUNT = "Enter an amount such as 1800 or 1800.50.";
+const amount = createDealInput.shape.once;
+/** Asks for an amount in the currency of the workspace. `label` is what it is for, such as Once. */
+export function AmountPicker(props: PickerProps<number | null> & { label: string }) {
+  const { currency } = useShell().workspace;
+  return (
+    <TypedPicker
+      {...props}
+      question={`${props.label} in ${currency}`}
+      icon={<Coins aria-hidden />}
+      action="Set amount"
+      show={(value) => formatMoney(value, currency)}
+      start={writeAmount}
+      read={(text) => {
+        const typed = readAmount(text);
+        const { data, error } = amount.safeParse(typed);
+        return error
+          ? { problem: typed === undefined ? NO_AMOUNT : error.issues[0]?.message }
+          : { value: data };
+      }}
+      input={{ inputMode: "decimal" }}
+    />
   );
 }
 

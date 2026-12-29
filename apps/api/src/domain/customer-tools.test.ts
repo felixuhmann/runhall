@@ -14,7 +14,7 @@ describe.each(["company", "contact"] as const)("a call about a %s", (kind: Custo
       );
     const asked = { kind: "customers", of: kind, query: "north", filter: ["Me", "Jay"] };
     expect(find()).toEqual({ ...asked, found: null });
-    expect(find({ total: 0, customers: [] })).toEqual({ ...asked, found: 0 });
+    expect(find({ total: 0, customers: [], ownFields: [] })).toEqual({ ...asked, found: 0 });
     const open = (output?: unknown) =>
       lookupOf({ toolName: "read_customer", input: { kind, id: customer.id } }, output);
     const opened = { kind: "customer", of: kind };

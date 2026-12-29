@@ -1,14 +1,13 @@
 import type { ChangeSalesSettingsInput, DealStage } from "@company/shared";
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
-import { differs } from "./customers.ts";
+import { differs, isMoved } from "./changes.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
+import { planFieldSettings } from "./sales-fields.ts";
 
-const isSame = (one: Array<string>, other: Array<string>) =>
-  one.length === other.length && one.every((id, index) => id === other[index]);
 const checkName = (stages: Array<DealStage>, id: string, name: string) => {
   if (stages.some((it) => it.id !== id && it.name.toLowerCase() === name.toLowerCase())) {
     throw new Problem("stage_exists");
@@ -16,8 +15,8 @@ const checkName = (stages: Array<DealStage>, id: string, name: string) => {
 };
 
 /**
- * What saves a change of the stages or the currency, or null when it is so already. Before that it
- * writes nothing. Needs the workspace alone.
+ * What saves a change of the stages, the currency or the fields, or null when it is so already.
+ * Before that it writes nothing. Needs the workspace alone.
  */
 export async function planSalesSettings(
   { records, workspace }: Pick<Entry, "records" | "workspace">,
@@ -48,19 +47,8 @@ export async function planSalesSettings(
       checkName(stages, input.id, input.to);
       return () => records.stages.rename(input.id, input.to);
     }
-    case "orderStages": {
-      const now = stages.map(({ id }) => id);
-      if (isSame(now, input.to)) {
-        return null;
-      }
-      if (!isSame(now, input.from)) {
-        throw new Problem("changed_elsewhere");
-      }
-      if (!isSame(now.toSorted(), input.to.toSorted())) {
-        throw new Problem("invalid");
-      }
-      return () => records.stages.order(input.to);
-    }
+    case "orderStages":
+      return isMoved(stages, input.from, input.to) ? () => records.stages.order(input.to) : null;
     case "deleteStage": {
       const stage = stages.find(({ id }) => id === input.id);
       if (!stage) {
@@ -77,6 +65,8 @@ export async function planSalesSettings(
       }
       return (by) => records.stages.remove(by, stage, next);
     }
+    default:
+      return planFieldSettings(records, input);
   }
 }
 

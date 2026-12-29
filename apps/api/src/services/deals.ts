@@ -10,10 +10,10 @@ import type { DealEvent, DealRow, DealValues } from "../domain/deal.ts";
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { differs } from "./changes.ts";
 import {
   alone,
   checkOwner,
-  differs,
   isLinked,
   labelEvent,
   setCustomerTrashed,
@@ -23,6 +23,8 @@ import {
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
+import { planField } from "./sales-fields.ts";
+import type { FieldPlan } from "./sales-fields.ts";
 
 interface Target {
   workspaceId: string;
@@ -146,6 +148,7 @@ export interface DealPlan {
   values: Partial<DealValues>;
   events: Array<DealEvent>;
   part: DealPart | null;
+  field: FieldPlan | null;
 }
 
 async function planPart(
@@ -153,7 +156,13 @@ async function planPart(
   row: DealRow,
   part: DealPart,
 ): Promise<DealPlan | null> {
-  const plan = (...events: Array<DealEvent>): DealPlan => ({ row, values: {}, events, part });
+  const plan = (...events: Array<DealEvent>): DealPlan => ({
+    row,
+    values: {},
+    events,
+    part,
+    field: null,
+  });
   switch (part.property) {
     case "label": {
       const event = await labelEvent(records, row.labels, part);
@@ -193,6 +202,10 @@ export async function planDealChange(
   ) {
     return planPart(records, row, input);
   }
+  if (input.property === "field") {
+    const field = await planField(records, "deal", row.fields, input);
+    return field && { row, values: {}, events: [field.event], part: null, field };
+  }
   const { property: kind, from, to } = input;
   const now = {
     ...row,
@@ -210,6 +223,7 @@ export async function planDealChange(
     values,
     events: [dealEvent.parse({ kind, detail })],
     part: null,
+    field: null,
   });
   switch (kind) {
     case "description":
@@ -236,10 +250,13 @@ export async function planDealChange(
 }
 
 export async function saveDealChange(
-  { deals }: WorkspaceRecords,
+  { deals, fields }: WorkspaceRecords,
   by: Signer,
-  { row: { id }, values, events, part }: DealPlan,
+  { row: { id }, values, events, part, field }: DealPlan,
 ) {
+  if (field) {
+    await fields.set(id, field.field, field.to);
+  }
   // Whoever becomes the main contact takes part.
   if (values.mainContactId) {
     await deals.setContact(id, values.mainContactId, true);

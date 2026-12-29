@@ -168,6 +168,7 @@ import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { previewShare, shareThread } from "../services/sharing.ts";
+import { listFields } from "../services/sales-fields.ts";
 import { changeSalesSettings } from "../services/sales-settings.ts";
 import { search } from "../services/search.ts";
 import { readOwnUsage, readSpending } from "../services/spending.ts";
@@ -649,6 +650,9 @@ export function registerRoutes(
   );
   signedIn(endpoints.restoreDeal, (actor, { params }) =>
     restoreDeal(runtime, actor, aDeal(params)),
+  );
+  signedIn(endpoints.salesFields, (actor, { params }) =>
+    listFields(runtime, actor, params.workspaceId),
   );
   signedIn(endpoints.changeSalesSettings, (actor, { input, params }) =>
     changeSalesSettings(runtime, actor, params.workspaceId, input),

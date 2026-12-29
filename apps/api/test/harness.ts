@@ -695,6 +695,11 @@ export function stored(workspaceId: string) {
       orderBy: { id: "asc" },
     }),
     stages: await tx.dealStage.findMany({ where: { workspaceId }, orderBy: { position: "asc" } }),
+    fields: await tx.salesField.findMany({
+      where: { workspaceId },
+      include: { choices: { orderBy: { id: "asc" } }, values: { orderBy: { id: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
     deals: await tx.deal.findMany({
       where: { workspaceId },
       include: {
