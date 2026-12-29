@@ -8,6 +8,7 @@ import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
+import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { linkFor } from "./mail.ts";
 import {
   MODELS,
@@ -229,6 +230,9 @@ test("a computer becomes a device of the person who allowed it, until they disco
   await expect(devices(mira)).toHaveCount(0);
 
   await device.getByRole("button", { name: "Disconnect Studio" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(
+    "Work under way on this computer pauses.",
+  );
   await confirm(page, "Disconnect");
   await expect(device).toHaveCount(0);
   await expect(computer.ended).resolves.toBe(0);
@@ -398,7 +402,9 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await send(page, "Refuse: extra_usage");
   // Also above the composer, because writing there can cost the same.
   await expect(
-    main.getByText(/^The last request may have cost money, and another try may cost again/u),
+    main.getByText(
+      /^The last request may have cost money\. .* Try again goes on with this thread and all its tasks/u,
+    ),
   ).toHaveCount(2);
   await expect(go).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -540,6 +546,52 @@ test("tasks of an agent on one's own computer stay there, wait with it and pause
   await expect(main.getByText(/ · Figures/u).first()).toBeVisible();
   await expect(row("Figures")).toHaveCount(0);
   await expect(main.getByText("Done ·")).toBeVisible();
+
+  const extra = [{ title: "Extras", task: "Refuse: extra_usage" }];
+  await send(
+    page,
+    calls("delegate", { tasks: extra }).replace("Refuse:", String.raw`Refuse\u003a`),
+  );
+  await row("Extras").getByRole("button", { name: "Try again Extras" }).click();
+  await expect(thread.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("what someone showed in a thread on one's own computer becomes a draft there", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "follows"),
+  );
+  await ask("Begin", "follows");
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(1);
+  const thread = page.url();
+  // As if the computer had been away after Done, without the computer of the agent.
+  const recordingId = randomUUID();
+  await runSql(databaseUrl("runhall_test_e2e"), {
+    text: `INSERT INTO recording (workspace_id, id, conversation_id, user_id, actions, problem)
+      SELECT workspace_id, $1::uuid, id, private_to, $2::jsonb, $3::jsonb FROM conversation WHERE id = $4`,
+    values: [
+      recordingId,
+      JSON.stringify([{ url: "https://shop.example", text: "Click the button “Send”" }]),
+      JSON.stringify("device_away"),
+      thread.split("/").at(-1),
+    ],
+  });
+  await page.goto(`${thread}/drafts/${recordingId}`);
+  await expect(page.getByText("Your computer did not answer.")).toBeVisible();
+  await fits(page);
+  await computer.away();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Waiting for Studio")).toBeVisible();
+  await computer.back();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("send-order-fur-buro", {
+    timeout: 45_000,
+  });
+  await page.goto(workspace + "/settings/spending");
+  await expect(heading(page, "Spending")).toBeVisible();
+  await expect(page.getByText("follows")).toHaveCount(0);
 });
 
 test("work whose computer has its model no more moves to the workspace only in the dialog", async ({
@@ -558,7 +610,11 @@ test("work whose computer has its model no more moves to the workspace only in t
   await send(page, "Look again");
   await expect(waiting(page)).toBeVisible();
   await computer.back("steps-1");
-  await expect(main.getByText(/^Paused\. The model of this thread was removed\./u)).toBeVisible();
+  await expect(
+    main.getByText(
+      /^Paused\. The model of this thread was removed, or its device was disconnected\./u,
+    ),
+  ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Pick a model" }).click();
   await expect(page.getByRole("option", { name: "steps-1" })).toBeVisible();
@@ -690,7 +746,9 @@ test("a thread of one's own thinks on one's own computer", async ({
   await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
   await threads.getByRole("link", { name: /Look it up/u }).click();
-  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
 
   // What the API says about a model that is gone counts until another one is picked.
@@ -701,7 +759,9 @@ test("a thread of one's own thinks on one's own computer", async ({
   const refusal = page.getByText("This model is not offered now. Pick another one.");
   await pickOther();
   await send(page, "Is it there?");
-  await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toBeVisible();
   await pickOther();
   await expect(page.getByRole("button", { name: "Model: other" })).toBeVisible();
   await expect(refusal).toHaveCount(0);
@@ -710,7 +770,9 @@ test("a thread of one's own thinks on one's own computer", async ({
   await offer(null);
   await page.reload();
   await expect(page.getByTitle("steps-2", { exact: true })).toBeVisible();
-  await expect(page.getByText("The model of this thread was removed.")).toHaveCount(0);
+  await expect(
+    page.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toHaveCount(0);
 
   // A new thread needs one that is offered now. This one was picked in the last thread.
   await page.goto(`${workspace}/agents/${agentId}`);

@@ -438,33 +438,36 @@ describe.concurrent("an answer that the plan no longer covers", () => {
     expect(begunOn(line)).toEqual([]);
   });
 
-  it.each([
-    ["ends its turn", true],
-    ["has its turn ended by the coding tool", false],
-  ])(
-    "completes the task and pauses its caller before the next request, when it %s",
-    async (_, isLast) => {
-      const it = await desk();
-      const { mira, line } = it;
-      const { target, threads } = await handedOver(it, ["costs"]);
-      const task = await turnOf(line, threads[0]!);
-      task.say(2, paid);
-      task.say(3, { ...stepOf("They fell by 7%."), isLast });
-      if (!isLast) {
-        task.say(4, { ...paid, isOver: true });
-      }
-      await untilPaused(mira, target);
-      await untilTask(mira, target, { state: "complete" });
-      expect((await read(mira, threads[0]!)).run.status).toBe("complete");
-      expect(begunOn(line)).toEqual([]);
-      await say(mira, target, null);
-      const caller = await turnOf(line, target);
-      expect(JSON.stringify(caller.begin.prompt)).toContain("They fell by 7%.");
-      caller.say(2, stepOf("Costs fell."));
-      await untilRun(mira, target, "complete");
-      expect(await resultsIn(mira, target)).toHaveLength(1);
-    },
-  );
+  it("completes the task and pauses its caller before the next request", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const task = await turnOf(line, threads[0]!);
+    task.say(2, paid);
+    task.say(3, stepOf("They fell by 7%."));
+    await untilPaused(mira, target);
+    await untilTask(mira, target, { state: "complete" });
+    expect((await read(mira, threads[0]!)).run.status).toBe("complete");
+    expect(begunOn(line)).toEqual([]);
+    await say(mira, target, null);
+    const caller = await turnOf(line, target);
+    expect(JSON.stringify(caller.begin.prompt)).toContain("They fell by 7%.");
+    caller.say(2, stepOf("Costs fell."));
+    await untilRun(mira, target, "complete");
+    expect(await resultsIn(mira, target)).toHaveLength(1);
+  });
+
+  it("pauses the task when the coding tool did not finish the answer", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const task = await turnOf(line, threads[0]!);
+    task.say(2, paid);
+    task.say(3, { ...stepOf("They fell by"), isLast: false });
+    task.say(4, { ...paid, isOver: true });
+    await untilTask(mira, target, { state: "waiting", reason: { because: "extra_usage" } });
+    expect(await resultsIn(mira, target)).toEqual([]);
+  });
 
   it.each([
     ["was paid", false],
@@ -516,8 +519,7 @@ describe.concurrent("an answer that the plan no longer covers", () => {
     task.say(2, stepOf("", { callId: "ask", tool: "ask_person", input: { questions } }));
     await line.next("result");
     task.say(3, paid);
-    task.say(4, { ...stepOf("I wait."), isLast: false });
-    task.say(5, { ...paid, isOver: true });
+    task.say(4, stepOf("I wait."));
     await untilPaused(mira, target);
     expect(begunOn(line)).toEqual([]);
   });
@@ -533,8 +535,7 @@ describe.concurrent("an answer that the plan no longer covers", () => {
     const [below] = (await read(mira, middle)).tasks;
     const june = await turnOf(line, { workspaceId, conversationId: below?.conversationId ?? "" });
     task.say(3, paid);
-    task.say(4, { ...stepOf("I wait."), isLast: false });
-    task.say(5, { ...paid, isOver: true });
+    task.say(4, stepOf("I wait."));
     await untilRun(mira, middle, "complete");
     june.say(2, stepOf("June was dear."));
     await untilPaused(mira, middle);

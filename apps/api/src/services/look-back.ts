@@ -200,7 +200,7 @@ async function look({
       await inRecords(({ models }) => models.addUsage(spender, spent));
     }
     // The next request to a plan that has just refused could cost its person money.
-    if (outcome.kind !== "done" || turns.refusal()) {
+    if (outcome.kind !== "done" || turns.isRefused()) {
       return;
     }
     const calls = openCalls(outcome.messages);

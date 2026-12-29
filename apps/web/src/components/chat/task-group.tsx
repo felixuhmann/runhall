@@ -1,7 +1,7 @@
 import { endpoints, isPlanPause } from "@company/shared";
 import type { Conversation, Task } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Cpu, Play, Square } from "lucide-react";
+import { ChevronRight, Cpu, Play, RotateCcw, Square } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
 import { SendFailed } from "@/components/chat/send-failed";
 import { ErrorText } from "@/components/feedback";
@@ -147,6 +147,8 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
   // The thread itself says what another try may cost, and how to go on without the device.
   const isPlan = reason !== "deleted" && isPlanPause(reason);
   const goesOnThere = needsModel || isPlan;
+  const [Icon, again] =
+    isPlan && reason.because === "extra_usage" ? [RotateCcw, "Try again"] : [Play, "Continue"];
   const pick = useMutation({
     mutationFn: async () => {
       // Every row above the paused thread repeats its reason and its agent.
@@ -211,12 +213,12 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
           <Button
             size="sm"
             variant="outline"
-            aria-label={`Continue ${title}`}
+            aria-label={`${again} ${title}`}
             disabled={change.isPending || pick.isPending}
             onClick={goesOnThere ? () => pick.mutate() : () => change.mutate("continueTask")}
           >
-            <Play aria-hidden data-icon="inline-start" />
-            Continue
+            <Icon aria-hidden data-icon="inline-start" />
+            {again}
           </Button>
         ) : null}
         {canPick && !needsHelp ? (

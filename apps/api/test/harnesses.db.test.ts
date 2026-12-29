@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -360,6 +361,41 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     expect((await stored(target.workspaceId)).usage).toEqual([]);
   });
 
+  it("starts a thread without a model when its person allows it after disconnecting", async () => {
+    const financeId = randomUUID();
+    const input = { text: "Look at the zebra", agentId: financeId };
+    const it = await open([{ acts: [{ tool: "start_thread", input }] }, text("It waits.")]);
+    const { mira, workspaceId, agentId } = it;
+    // The other agent has a model that the workspace pays, which nobody chose here.
+    await mira.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId: financeId },
+      {
+        name: "Finance",
+        face: "📊",
+        instructions: "Look at costs.",
+        model: await pickModel(mira, workspaceId, "works"),
+        access: { kind: "private" },
+        skillIds: [],
+      },
+    );
+    const tool = { workspaceId, agentId, tool: "start_thread" };
+    await mira.ask(endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+    const { target } = await it.newThread();
+    await it.ask(target);
+    await untilAnswer(it, target, "It waits.");
+    const { requestId: deviceId } = it.device;
+    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await it.decide(target, "allow");
+    await vi.waitFor(async () => expect((await it.cards(target))[0]?.isDone).toBe(true), 20_000);
+    const { conversations, usage } = await stored(workspaceId);
+    const started = conversations.find(({ id }) => id !== target.conversationId);
+    expect(started).toMatchObject({ deviceId: null, connectionId: null, model: null });
+    const { run: its } = await read(mira, { workspaceId, conversationId: started?.id ?? "" });
+    expect([its.status, its.reason, usage]).toEqual(["paused", "model_removed", []]);
+    expect(it.api.asked).toHaveLength(2);
+  });
+
   it("asks nothing more once another task was paid with extra usage", async () => {
     const noted = Promise.withResolvers<void>();
     const it = await open([{ acts: [search("a")], until: noted.promise }, text("Done.")]);
@@ -367,7 +403,13 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     await it.ask(target);
     await vi.waitFor(() => expect(it.api.asked).toHaveLength(1), { timeout: 30_000 });
     // As another turn of these threads says it, which Codex cannot.
-    const refused = { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false };
+    const refused = {
+      kind: "plan_failed",
+      because: "extra_usage",
+      harness: name,
+      device: "Sam’s MacBook",
+      resetsAt: null,
+    };
     await unrestricted((tx) =>
       tx.conversation.updateMany({ where: { id: target.conversationId }, data: { refused } }),
     );

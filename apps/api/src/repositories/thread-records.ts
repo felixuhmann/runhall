@@ -91,11 +91,15 @@ const LAST = Prisma.sql`
   ) last ON true`;
 const AT = Prisma.sql`greatest(last."created_at", ${quietSince(READ_AT)})`;
 
-/** The threads that match, each with its place. The run has a limit for the same reason as `LAST`. */
+/**
+ * The threads that match, each with its place. One also waits for its device while every task under way
+ * does. The run has a limit for the same reason as `LAST`.
+ */
 export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
   SELECT c."id", c."agent_id", c."issue_number", c."title", c."model", c."device_id", c."private_to" IS NULL AS "shared", c."started_by",
     c."put_aside_by", c."snoozed_until" AS "snoozedUntil", c."revision",
-    coalesce(held."isWaiting", false) AS "isWaiting", ${WAITS_FOR_DEVICE} AS "waitsForDevice",
+    coalesce(held."isWaiting", false) AS "isWaiting",
+    ${WAITS_FOR_DEVICE} OR (r."status" = 'complete' AND c."device_id" IS NOT NULL AND coalesce(tasks."areAway", false)) AS "waitsForDevice",
     CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
       WHEN held."isWorking" THEN 'running' ELSE 'paused' END AS "status",
     ${AT} AS "at", ${SETTLES_AT} AS "settlesAt", ${PLACE} AS "place"
@@ -106,8 +110,12 @@ export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
     WHERE "workspace_id" = c."workspace_id" AND "conversation_id" = c."id" AND "id" = last."run_id" LIMIT 1
   ) r ON true
   CROSS JOIN LATERAL (
-    SELECT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id"
-      AND t."caller_conversation_id" = c."id" AND t."reported_at" IS NULL) AS "areOpen"
+    SELECT count(*) > 0 AS "areOpen", bool_and(EXISTS (
+      SELECT 1 FROM "run" r WHERE r."workspace_id" = t."workspace_id" AND r."conversation_id" = t."conversation_id"
+        AND ${WAITS_FOR_DEVICE}
+    )) FILTER (WHERE t."state" = 'working') AS "areAway"
+    FROM "task" t WHERE t."workspace_id" = c."workspace_id" AND t."caller_conversation_id" = c."id"
+      AND t."reported_at" IS NULL
   ) tasks
   ${HELD}
   WHERE ${which}`;

@@ -4138,11 +4138,17 @@ describe("a file and a computer", () => {
     await expect(count(inTeam(ana))).resolves.toBe(1);
   });
 
-  it("shows the turns on a device to its person only, and to no agent", async () => {
+  it.each(["run", "draft"])("shows a %s on a device to its person only", async (kind) => {
     const mac = device(team, ana);
-    const turn = turnOn(mac, await conversation(inTeam(ana), payroll));
+    const runId = await conversation(inTeam(ana), payroll);
+    const shown = recording(team, runId, ana);
+    const turn =
+      kind === "run"
+        ? turnOn(mac, runId)
+        : { ...turnOn(mac, runId), claim: -1, runId: null, recordingId: shown.id };
     await inScope(db, inTeam(ana), async (tx) => {
       await tx.device.createMany({ data: mac });
+      await tx.recording.createMany({ data: shown });
       await tx.turn.createMany({ data: turn });
       await tx.turnPart.createMany({ data: partOf(turn) });
     });
@@ -4168,7 +4174,7 @@ describe("a file and a computer", () => {
         inScope(db, scope, (tx) => tx.turnPart.createMany({ data: other })),
       ).rejects.toThrow(/row-level security/u);
       await expect(
-        inScope(db, scope, (tx) => tx.turn.createMany({ data: turnOn(mac, turn.runId) })),
+        inScope(db, scope, (tx) => tx.turn.createMany({ data: { ...turn, id: randomUUID() } })),
       ).rejects.toThrow(/row-level security/u);
     }
     await expect(count(inTeam(ana))).resolves.toEqual([1, 1]);

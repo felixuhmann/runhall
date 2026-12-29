@@ -128,7 +128,7 @@ export async function stopMacCalls(records: WorkspaceRecords, key: RunKey, text:
   const { runs, turns } = records;
   const calls = (await runs.pending(key.runId)).filter(({ toolName }) => toolName === MAC);
   const privateTo = calls.length > 0 && (await runs.thread(key.conversationId))?.privateTo;
-  const parts = privateTo ? await records.actingAs(privateTo, () => turns.left(key.runId)) : [];
+  const parts = privateTo ? await records.actingAs(privateTo, () => turns.left(key)) : [];
   const done = new Map(parts.flatMap((it) => (it.kind === "did" ? [[it.callId, it]] : [])));
   for (const call of calls) {
     const unknown = { status: "unknown" as const, text: MAC_STOPPED };
