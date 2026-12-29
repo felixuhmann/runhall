@@ -203,6 +203,14 @@ describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, ()
     expect((await stored(target.workspaceId)).usage).toEqual([]);
   });
 
+  it("pauses when the paid answer was cut off", async () => {
+    const it = await desk([{ ...extra, isCut: true }], plan);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    const { run } = await untilRun(it.mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
+  });
+
   it("shows on the page of devices and in the choice of models who pays", async () => {
     const withKey = await desk([]);
     const withPlan = await desk([], plan);

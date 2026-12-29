@@ -26,8 +26,7 @@ it("lets an answer stand that was paid as extra usage, and asks before the next 
   const refused = { kind: "refused" as const, reason: "extra_usage" as const, resetsAt: null };
   const { say: tell } = await line.begin();
   tell(2, { ...refused, isOver: false });
-  tell(3, { ...stepOf("They fell."), isLast: false });
-  tell(4, { ...refused, isOver: true });
+  tell(3, stepOf("They fell."));
   const { events } = await untilRun(mira, target, "complete");
   expect(events.at(-1)).toMatchObject({ kind: "step", text: "They fell." });
   await say(mira, target, "And now?");
@@ -35,6 +34,20 @@ it("lets an answer stand that was paid as extra usage, and asks before the next 
   expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
   expect(begunOn(it)).toEqual([]);
 });
+
+it.each(["limit", "extra_usage"] as const)(
+  "pauses when the coding tool did not finish its answer before this: %s",
+  async (reason) => {
+    const it = await bareDesk(origin);
+    const target = await it.ask("How are the costs?");
+    const { say: tell } = await it.line.begin();
+    tell(2, { kind: "refused", reason, resetsAt: null, isOver: false });
+    tell(3, { ...stepOf("I look them up."), isLast: false });
+    tell(4, { kind: "refused", reason, resetsAt: null, isOver: true });
+    const { run } = await untilRun(it.mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: reason });
+  },
+);
 
 it("names the coding tool that was signed out, not the one chosen since", async () => {
   const it = await bareDesk(origin);

@@ -463,9 +463,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   work.tries = 0;
   const { text, spent } = outcome;
-  // A step on a device can come before another one without calling anything, but not once the plan failed.
-  const isAnswer =
-    outcome.isAnswer && (work.turns.isRefused() || !(onDevice && work.turns.openOn()));
+  // A step on a device can come before another one without calling anything.
+  const isAnswer = outcome.isAnswer && !(onDevice && work.turns.openOn());
   if (toSummarize) {
     const { upTo } = toSummarize;
     const summary = { ...spent, text, upTo, claim: claim.claim };

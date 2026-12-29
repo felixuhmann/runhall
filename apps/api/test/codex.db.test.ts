@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { command, script } from "../../runner/test/desk.ts";
+import { asCodex, command, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
 import { listen, untilWaits } from "./devices.ts";
 import { say, stored, untilRun, work } from "./harness.ts";
@@ -50,6 +50,17 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     await it.decide(target, "allow");
     await untilAnswer(it, target, "Done.");
     expect([folder, dir].map((it) => existsSync(resolve(it, "made")))).toEqual([false, true]);
+  });
+
+  it("pauses when the plan is used up after words that were not the answer", async () => {
+    const it = await desk([
+      { text: "I look them up.", phase: "commentary", code: "text(1+2)" },
+      asCodex({ refuses: "limit" }),
+    ]);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    const { run } = await untilRun(it.mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "limit" });
   });
 
   it("keeps the model of its threads while OpenAI does not say which there are", async () => {
