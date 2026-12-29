@@ -168,6 +168,7 @@ model Membership {
   computers   Computer[]
   recordings  Recording[]
   devices     Device[]
+  planUsage   PlanUsage[]
   budget      PersonBudget?
   follows     IssueFollower[]
   watches     SalesFollower[]
@@ -646,6 +647,9 @@ model Conversation {
   revision     Int       @default(1)
   /// The position up to which its agent looked back for something to learn.
   lookedBackTo Int       @default(0) @map("looked_back_to")
+  /// What a device said when its plan began to cost extra, here or in a task below. Only on the thread at
+  /// the top.
+  refused      Json?
   /// The issue that it is the work on. A unique index allows one for each agent, and for each person
   /// with a private agent.
   issueNumber  Int?      @map("issue_number")
@@ -1344,6 +1348,7 @@ model Recording {
 
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   person       Membership   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  turn         Turn?
 
   @@id([workspaceId, id])
   @@index([workspaceId, conversationId])
@@ -1790,6 +1795,8 @@ model DeviceRequest {
   keyHash    String         @unique @map("key_hash")
   /// SHA-256 of the ID and the code that the computer shows.
   codeHash   String         @map("code_hash")
+  /// Where the computer keeps its devices, with ~ for the home folder.
+  folder     String
   wrongTries Int            @default(0) @map("wrong_tries")
   expiresAt  DateTime       @map("expires_at") @db.Timestamptz(3)
 
@@ -1806,6 +1813,8 @@ model Device {
   name        String
   platform    DevicePlatform
   keyHash     String         @unique @map("key_hash")
+  /// As in its request. Its own folder in there has the name of its ID.
+  folder      String
   /// The open connection that counts, in any process of the API. A newer one takes its place.
   connection  String?        @db.Uuid
   /// When the computer last answered over it.
@@ -1814,6 +1823,8 @@ model Device {
   harnesses   Json           @default("[]")
   /// The connection over which it did. It gets no turn before it has reported over the present one.
   reportedBy  String?        @map("reported_by") @db.Uuid
+  /// When its person asked it to report again. Null once it has. Counts for 30 seconds.
+  askedAt     DateTime?      @map("asked_at") @db.Timestamptz(3)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person  Membership     @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
@@ -1826,12 +1837,16 @@ model Device {
 }
 
 /// What a device works on for a run: one session of a harness that can take many steps. It is open while
-/// the run is running under this claim. Only the person of the device sees it.
+/// the run is running under this claim, or while its agent looks back. Only the person of the device
+/// sees it.
 model Turn {
   workspaceId String   @map("workspace_id") @db.Uuid
   id          String   @default(uuid()) @db.Uuid
-  runId       String   @map("run_id") @db.Uuid
-  /// The claim of the worker that began it. Another worker begins its own.
+  /// What it is for: a run, or the draft of a recording.
+  runId       String?  @map("run_id") @db.Uuid
+  recordingId String?  @map("recording_id") @db.Uuid
+  /// The claim of the worker that began it, or the negative number of the look back. Another worker
+  /// begins its own. It is -1 for a draft.
   claim       Int
   deviceId    String   @map("device_id") @db.Uuid
   /// Everything that the harness needs to begin.
@@ -1840,14 +1855,37 @@ model Turn {
   draft       Json?
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  run    Run        @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  device Device     @relation(fields: [workspaceId, deviceId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  parts  TurnPart[]
+  run       Run?       @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  recording Recording? @relation(fields: [workspaceId, recordingId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  device    Device     @relation(fields: [workspaceId, deviceId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  parts     TurnPart[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, runId])
+  @@unique([workspaceId, recordingId])
   @@index([workspaceId, deviceId])
   @@map("turn")
+}
+
+/// What a turn used of the plan of its person, as their device last said. It outlives the turn, and goes
+/// after 92 days. No company pays for it, so it is in no budget. Only the person sees it.
+model PlanUsage {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  turnId      String   @map("turn_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  harness     String
+  /// When the turn began.
+  at          DateTime @db.Timestamptz(3)
+  /// The tokens of each model that answered in it.
+  models      Json
+  /// All of these tokens together. What a device says can come twice or late, and only more counts.
+  total       BigInt
+
+  person Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, turnId])
+  @@index([workspaceId, userId, at])
+  @@map("plan_usage")
 }
 
 /// Up comes from the device, and down goes to it.

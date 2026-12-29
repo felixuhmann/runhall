@@ -3,6 +3,7 @@ import {
   costOf,
   formatMonth,
   formatShortMonth,
+  formatAxis,
   formatSum,
   readWhose,
   withoutPrice,
@@ -50,4 +51,15 @@ it("keeps whose spending it is in an address", () => {
   for (const other of ["", "person", "agent.a"]) {
     expect(readWhose(other)).toBeNull();
   }
+});
+
+it.each([
+  [0, "$0"],
+  [0.3, "$0.30"],
+  [0.015, "$0.015"],
+  [3, "$3"],
+  [4.5, "$4.50"],
+  [1234.5, "$1.23K"],
+])("names %d dollars at the side of a chart", (amount, text) => {
+  expect(formatAxis("usd", amount)).toBe(text);
 });

@@ -125,7 +125,9 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   // The open window learns it from the refusal, and keeps what was typed.
   await message(ana).fill("And who decided?");
   await ana.keyboard.press("Enter");
-  await expect(ana.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(
+    ana.getByText("The model of this thread was removed, or its device was disconnected."),
+  ).toBeVisible();
   await expect(message(ana)).toHaveValue("And who decided?");
   await ana.getByRole("button", { name: "Pick a model" }).click();
   await ana.getByRole("option", { name: /researcher/u }).click();
@@ -164,7 +166,9 @@ test("a run whose model is removed pauses, and continues with the one picked nex
   await expect(ana.getByRole("button", { name: "Stop" })).toBeVisible();
   await callApi(mira, endpoints.removeConnection, target, null);
   await held.release();
-  await expect(ana.getByRole("status")).toContainText("The model of this thread was removed.");
+  await expect(ana.getByRole("status")).toContainText(
+    "The model of this thread was removed, or its device was disconnected.",
+  );
   await ana.getByRole("button", { name: "Pick a model" }).click();
   await ana.getByRole("option", { name: /researcher/u }).click();
   await ana.getByRole("button", { name: "Continue" }).click();

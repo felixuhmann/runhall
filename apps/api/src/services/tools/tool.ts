@@ -4,7 +4,9 @@ import type { RequestContent } from "@company/shared";
 import type { Draft } from "../../domain/run.ts";
 import type { z } from "zod";
 import { SWITCHED_OFF } from "../../domain/request.ts";
+import { isOnDevice } from "../../domain/turn.ts";
 import type { Reader } from "../../repositories/database.ts";
+import { pickedModel } from "../../repositories/picked-model.ts";
 import type { Plan } from "../agent-pages.ts";
 import type { ServerAccess, UsedSkill } from "../../domain/skill-use.ts";
 import type { Job } from "../../repositories/queue.ts";
@@ -245,6 +247,29 @@ export const writes = <Input>({
     card: (call) => card(call, input),
     run: (call) => run(call, input),
   }));
+
+/**
+ * Whether the plan or key has failed in the turn that makes this call. What starts or goes on because
+ * of it would make another request there before its person says so.
+ */
+export const isPlanOut = async ({ records, reader, job }: Call) => {
+  const personId = "userId" in reader ? reader.userId : reader.privateTo;
+  return (
+    personId !== null &&
+    (await records.actingAs(personId, () => records.turns.refusal(job))) !== null
+  );
+};
+
+/**
+ * What the threads run on that this call starts. Work on a device stays on it, and other work has the
+ * model of its agent. What has lost its model never moves to one that the workspace pays. The caller is
+ * held, so this is what it runs on now, also when someone allowed the call later.
+ */
+export const modelChooser = async ({ records, job }: Call) => {
+  const own = (await records.runs.thread(job.conversationId))?.model ?? null;
+  return (agent: Parameters<typeof pickedModel>[0]) =>
+    own && !isOnDevice(own) ? pickedModel(agent) : own;
+};
 
 export const refusal = (output: string): Outcome => ({ output, isDone: false });
 

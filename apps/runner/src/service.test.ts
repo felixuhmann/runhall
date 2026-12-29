@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
-import { logIn, programIn, readDevice, saveDevice } from "./folder.ts";
+import { devicesFolder, logIn, programIn, readDevice, saveDevice } from "./folder.ts";
 import type { Host } from "./host.ts";
 import { keepRunning, run } from "./run.ts";
 import { install, uninstall } from "./service.ts";
@@ -27,6 +27,7 @@ async function computer(platform: Host["platform"], failing = "nothing") {
     programs: [],
     env: {},
     hasDesktop: false,
+    chatGpt: { auth: "", api: "" },
     run: (command, args) => {
       const line = [command, ...args].join(" ");
       told.push(line);
@@ -58,7 +59,7 @@ it("keeps the key and the program for this person only", async () => {
   expect(await mode(folder)).toBe(0o700);
   expect(await mode(resolve(folder, "device.json"))).toBe(0o600);
   expect(await mode(programIn(folder))).toBe(0o700);
-  expect(await readDevice(folder)).toEqual(device);
+  expect(readDevice(folder)).toEqual(device);
 });
 
 it("starts the runner at every login on a Mac, and again when it fails", async () => {
@@ -119,7 +120,7 @@ it.each([
   const { host, folder, jobs } = await computer(platform, failing);
   expect(await install(host, folder, vi.fn())).toBe(false);
   expect(await readdir(jobs)).toEqual([]);
-  expect(await readDevice(folder)).toEqual(device);
+  expect(readDevice(folder)).toEqual(device);
 });
 
 it.each(["macos", "linux"] as const)(
@@ -155,7 +156,7 @@ it.each(["macos", "linux"] as const)(
     );
     expect(existsSync(folder)).toBe(false);
     expect(await readdir(jobs)).toHaveLength(1);
-    expect(await readDevice(other)).toEqual(device);
+    expect(readDevice(other)).toEqual(device);
 
     told.length = 0;
     await uninstall(host, folder);
@@ -191,6 +192,14 @@ it("leaves what a harness made for the person", async () => {
     "threads/one",
     "threads/one/offer.txt",
   ]);
+});
+
+it("says where its devices are, without the name of the home folder", async () => {
+  const { host } = await computer("macos");
+  expect(devicesFolder({ ...host, data: resolve(host.home, ".runhall") })).toBe(
+    "~/.runhall/devices",
+  );
+  expect(devicesFolder({ ...host, data: host.home + "-2" })).toBe(host.home + "-2/devices");
 });
 
 it("never takes another folder for a device", async () => {

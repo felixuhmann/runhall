@@ -314,6 +314,7 @@ const inputs = (
     ["setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
     ["spending", { month: null, whose: { kind: "person", id: memberId } }],
     ["ownUsage", { month: null }],
+    ["planUsage", { period: "7d" }],
     ["allowDevice", { ...asking, userId: owner.id }],
     ["answerDraft", { answer: "Ours" }],
     [

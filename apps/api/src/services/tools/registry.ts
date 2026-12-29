@@ -83,12 +83,6 @@ export const changeableTools = (hasComputers: boolean) =>
       : [],
   );
 
-/** These start or continue the work of another agent, which would cost the workspace. */
-const startOthers = new Set(["delegate", "tasks", "start_thread", "message_thread"]);
-
-const isOffered = (context: RunContext, name: string, { offered }: ToolSpec) =>
-  !(context.onDevice && startOthers.has(name)) && offered(context);
-
 interface Saved {
   rules: ReadonlyArray<SavedRule>;
   grants: ReadonlyArray<Grant>;
@@ -149,7 +143,7 @@ export function toolsFor(
     );
   };
   for (const [name, { spec }] of tools) {
-    if (isOffered(context, name, spec) && ruleOf(saved, name, place) !== "off") {
+    if (spec.offered(context) && ruleOf(saved, name, place) !== "off") {
       offered[name] =
         spec.effect === "read" ? spec.tool(context, () => isSwitchedOff(name)) : spec.tool;
     }
@@ -174,7 +168,5 @@ export function prepareWrite(
     };
   }
   const spec = tools.get(name)?.spec;
-  return spec && spec.effect !== "read" && isOffered(context, name, spec)
-    ? spec.prepare(input)
-    : null;
+  return spec && spec.effect !== "read" && spec.offered(context) ? spec.prepare(input) : null;
 }

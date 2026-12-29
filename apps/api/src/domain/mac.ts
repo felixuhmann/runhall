@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { MAC, macCall, macChange } from "@company/shared";
 import type { MacCall, RequestContent } from "@company/shared";
 import { z } from "zod";
@@ -38,11 +39,58 @@ const inTitle = (value: unknown) => {
 const fileIn = (value: unknown) =>
   inTitle(typeof value === "string" ? value.split("/").at(-1) : "");
 
+/** What a patch of Codex does to one file. The end can be cut off. */
+const patched = z.object({
+  changes: z
+    .array(
+      z.object({
+        change: z.enum(["add", "update", "delete"]).catch("update"),
+        file_path: z.string().catch(""),
+        moved_to: z.string().optional(),
+        diff: z.string().catch(""),
+      }),
+    )
+    .catch([]),
+});
+const verbs = { add: "Write", update: "Change", delete: "Delete" };
+
+const isChanged = (line: string) => /^[+-]/u.test(line);
+
+/** The places that a diff changes, each with a line beside it when something is only added. */
+const editsIn = (diff: string) =>
+  diff
+    .split(/^@@.*\n/mu)
+    .filter(Boolean)
+    .map((hunk) => {
+      const lines = hunk.split("\n").filter((it) => it && !it.startsWith("\\"));
+      const start = lines.findIndex(isChanged);
+      const isOnlyMore = !lines.some((it) => it.startsWith("-"));
+      const end = lines.findLastIndex(isChanged) + 1;
+      const own = isOnlyMore
+        ? lines.slice(Math.max(start - 1, 0), start === 0 ? end + 1 : end)
+        : lines.slice(start, end);
+      const without = (sign: string) =>
+        own
+          .filter((it) => !it.startsWith(sign))
+          .map((it) => it.slice(1))
+          .join("\n");
+      return { old: without("+"), new: without("-") };
+    });
+
 /** What the call does, in the words of a person. A tool that is not here goes by its name. */
 export function macTitle({ tool, input }: MacCall): string {
   switch (tool) {
+    case "apply_patch": {
+      const { changes } = patched.parse(input);
+      const [only] = changes;
+      return only && changes.length === 1
+        ? `${verbs[only.change]} ${fileIn(only.file_path)}`
+        : `Change ${changes.length} files`;
+    }
+    case "exec_command":
     case "Bash":
       return "Run " + inTitle(input.command);
+    case "view_image":
     case "Read":
       return "Read " + fileIn(input.file_path);
     case "Edit":
@@ -53,6 +101,7 @@ export function macTitle({ tool, input }: MacCall): string {
       return "Write " + fileIn(input.file_path);
     case "WebFetch":
       return "Open " + inTitle(input.url);
+    case "web_search":
     case "WebSearch":
       return `Search the web for “${inTitle(input.query)}”`;
     default:
@@ -69,39 +118,98 @@ const names = new Map([
   ["notebook_path", "Notebook"],
   ["content", "Text"],
   ["replace_all", "Every place where it stands"],
+  ["read", "May also read"],
+  ["write", "May change"],
+  ["network", "May use the network"],
+  ["access", "May use"],
   ["description", "What it says about it"],
   ["url", "Address"],
   ["query", "Search"],
 ]);
 
+/** A patch in the words of the other calls, with one part for each file. */
+function patchOf(input: MacCall["input"]) {
+  const { changes } = patched.parse(input);
+  return {
+    hasPath: changes.some((it) => it.file_path.startsWith("/")),
+    parts: changes.map(({ change, file_path: file, moved_to: next, diff }) => ({
+      fields: [
+        {
+          name:
+            change === "delete"
+              ? "Removed file"
+              : change === "add" && changes.length > 1
+                ? "New file"
+                : "File",
+          value: file,
+        },
+        ...(next === undefined ? [] : [{ name: "Moved to", value: next }]),
+        ...(change === "add" ? [{ name: "Text", value: diff }] : []),
+      ],
+      edits:
+        change === "update"
+          ? editsIn(diff)
+          : change === "delete" && diff
+            ? [{ old: diff, new: "" }]
+            : [],
+    })),
+  };
+}
+
+type Shown = MacCall & Pick<MacAsk, "folder">;
 /** The card of the call. It has every field, also those of a tool that nobody thought of here. */
-export function macCard(call: MacCall & Pick<MacAsk, "folder">): {
+export function macCard(
+  call: Shown,
+  threadFolder: string,
+): {
   title: string;
   content: RequestContent;
 } {
-  const { old_string: old, new_string: next, ...rest } = call.input;
-  const isEdit = typeof old === "string" && typeof next === "string";
-  const input = isEdit ? rest : call.input;
-  const known = [...names.keys()].filter((name) => name in input);
-  const path = input.file_path ?? input.notebook_path;
-  const others = Object.keys(input).filter((name) => !names.has(name));
+  const { hasPath, parts } =
+    call.tool === "apply_patch" ? patchOf(call.input) : partsOf(call.input);
   return {
     title: `${places[call.platform]}: ${macTitle(call)}`,
     content: {
       kind: "mac",
       platform: call.platform,
-      folder: call.folder && shown(call.folder),
-      hasPath: typeof path === "string" && path.startsWith("/"),
-      fields: [...known, ...others].map((name) => ({
-        name: names.get(name) ?? shown(name),
-        value: shown(typeof input[name] === "string" ? input[name] : JSON.stringify(input[name])),
+      folder: shown(call.folder ?? threadFolder),
+      // A command also runs somewhere, and that counts when it is not the folder of the thread.
+      hasPath: hasPath && (call.tool !== "exec_command" || call.folder === null),
+      parts: parts.map(({ fields, edits }) => ({
+        fields: fields.map(({ name, value }) => ({ name: shown(name), value: shown(value) })),
+        edits: edits.map((it) => ({ old: shown(it.old), new: shown(it.new) })),
       })),
-      edits: isEdit ? [{ old: shown(old), new: shown(next) }] : [],
       isMasked: call.isMasked,
       isCut: call.isCut,
     },
   };
 }
+
+function partsOf(input: MacCall["input"]) {
+  const { old_string: old, new_string: next, ...rest } = input;
+  const isEdit = typeof old === "string" && typeof next === "string";
+  const kept = isEdit ? rest : input;
+  const known = [...names.keys()].filter((name) => name in kept);
+  const others = Object.keys(kept).filter((name) => !names.has(name));
+  const { file_path: file, notebook_path: notebook, read, write } = input;
+  const fields = [...known, ...others].map((name) => {
+    const value = typeof kept[name] === "string" ? kept[name] : JSON.stringify(kept[name]);
+    return {
+      name: names.get(name) ?? name,
+      value: ["read", "write"].includes(name)
+        ? value.replace(/^\.$/mu, "The folder of this thread")
+        : value,
+    };
+  });
+  return {
+    hasPath: [file, notebook, read, write].some((it) => typeof it === "string" && /^\//mu.test(it)),
+    parts: [{ fields, edits: isEdit ? [{ old, new: next }] : [] }],
+  };
+}
+
+/** Whether a person sees the same on the cards of both calls. */
+export const looksSame = (one: Shown, other: Shown) =>
+  isDeepStrictEqual(macCard(one, ""), macCard(other, ""));
 
 export const macResultOf = (
   call: MacCall,
@@ -131,7 +239,7 @@ export const MAC_NOT_TOLD =
 export const FILE_CHANGED =
   "The file changed after you allowed this, so nothing was done. A new card asks again.";
 export const NOT_REPEATED =
-  "It was allowed, but Claude did not make the call again. Nothing was done. A new call asks again.";
+  "It was allowed, but the agent did not make the call again. Nothing was done. A new call asks again.";
 
 /**
  * Someone allowed a call. The coding tool ended its turn meanwhile, so it has to make it again. A model
@@ -145,7 +253,7 @@ export const macAllowed = (
 ) => {
   const allowed = `Note from Runhall, not from a person: ${who} allowed ${nameOf(card)} (${tool}). Nothing was done yet.`;
   return onDevice
-    ? `${allowed} Make exactly this call again now, before anything else. If it was in another folder than that of the thread, go there first, with nothing but cd. A different call or folder asks again.\n${JSON.stringify(input)}${
+    ? `${allowed} Make exactly this call again now, before anything else. ${tool === "exec_command" ? "Use the same workdir and permissions." : "If it was in another folder than that of the thread, go there first, with nothing but cd."} A different call or folder asks again.\n${JSON.stringify(input)}${
         isMasked || isCut ? "\nParts are left out here. Write them as you did before." : ""
       }`
     : allowed;
