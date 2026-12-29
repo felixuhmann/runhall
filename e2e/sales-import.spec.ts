@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
+import { say, withDesk } from "./desk.ts";
 import {
   addCompany,
   addContact,
@@ -231,3 +232,30 @@ for (const width of [1280, 390]) {
     await expect(ana.getByRole("link", { name: /^Deal /u })).toHaveCount(2);
   });
 }
+
+test("an agent imports the file of a message once someone allows it, and the thread leads to it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const desk = await withDesk(mira, workspace);
+  await mira.goto(desk.path);
+  await mira.locator('input[type="file"]').setInputFiles(clients);
+  await expect(mira.getByText("12.1 kB")).toBeVisible();
+  await say(mira, [
+    {
+      name: "import_customers",
+      input: { action: { what: "import", file: "Clients and leads.csv", kind: "contact" } },
+    },
+  ]);
+  const card = mira.getByRole("group", { name: /Import 204 contacts/u });
+  await expect(card).toContainText("204 contacts at 42 companies, 42 of them new");
+  await expect(card).toContainText("No name and no email address: 8");
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await mira.getByRole("button", { name: /imported a file/iu }).click();
+  await mira.getByRole("button", { name: /^Imported Clients and leads.csv/u }).click();
+  await link(mira, "Open the import").click();
+  await expect(rows(mira).first()).toContainText("204");
+  await ana.goto(`${workspace}/sales/contacts`);
+  await expect(ana.getByRole("row")).toHaveCount(101);
+  await ana.getByRole("row").last().scrollIntoViewIfNeeded();
+  await expect(ana.getByRole("row")).toHaveCount(201);
+});

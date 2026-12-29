@@ -48,7 +48,7 @@ import { ShowMore } from "@/components/issues/issue-item";
 import { Choose } from "@/components/issues/toolbar";
 import { useShown } from "@/components/issues/use-shown";
 import { CompanyTable, ContactTable } from "@/components/sales/customer-table";
-import { ListMenu } from "@/components/sales/list-menu";
+import { ImportButton, ListMenu } from "@/components/sales/list-menu";
 import { DeleteContact } from "@/components/sales/delete-contact";
 import { useFieldFilters } from "@/components/sales/field-filters";
 import { useLabelField, useOwnerField } from "@/components/sales/filter-fields";
@@ -393,7 +393,10 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
               return (
                 <EmptyState icon={customerIcon[kind]} {...none[kind][view]}>
                   {view === "all" ? (
-                    create
+                    <>
+                      {create}
+                      <ImportButton kind={kind} />
+                    </>
                   ) : (
                     <LinkButton
                       icon={Layers}

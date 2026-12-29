@@ -1,6 +1,7 @@
 import type { SalesKind } from "@company/shared";
 import { Download, MoreHorizontal, Upload } from "lucide-react";
 import { Link } from "react-router";
+import { LinkButton } from "@/components/buttons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,6 +13,16 @@ import { useShell, useToday } from "@/hooks/use-shell";
 import { newImportPath } from "@/lib/customers";
 import { download } from "@/lib/sales-export";
 import type { Table } from "@/lib/sales-export";
+
+/** For a list that is empty. */
+export function ImportButton({ kind }: { kind: SalesKind }) {
+  const { workspace } = useShell();
+  return (
+    <LinkButton icon={Upload} variant="outline" size="sm" to={newImportPath(workspace.id, kind)}>
+      Import from a CSV file
+    </LinkButton>
+  );
+}
 
 /** Brings a table in from a file, and saves the one that is seen as a file. */
 export function ListMenu({

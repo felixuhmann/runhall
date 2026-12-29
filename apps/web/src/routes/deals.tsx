@@ -11,7 +11,7 @@ import { useShown } from "@/components/issues/use-shown";
 import { DealBoard } from "@/components/sales/deal-board";
 import { DealTable } from "@/components/sales/deal-table";
 import { DealToolbar } from "@/components/sales/deal-toolbar";
-import { ListMenu } from "@/components/sales/list-menu";
+import { ImportButton, ListMenu } from "@/components/sales/list-menu";
 import { NewDealDialog } from "@/components/sales/new-deal-dialog";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
@@ -182,6 +182,7 @@ export function DealsScreen() {
                         body="A deal is something you may sell to a customer. It moves from stage to stage."
                       >
                         {create}
+                        <ImportButton kind="deal" />
                       </EmptyState>
                     ) : (
                       <EmptyState

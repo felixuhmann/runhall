@@ -24,6 +24,7 @@ import { Building2, Check, CircleUserRound, Coins, Handshake, Plus, X } from "lu
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
+import { FirstOptions } from "@/components/first-options";
 import { FormField } from "@/components/form-field";
 import { Picker, assigneeOptions, pickerTrigger } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
@@ -147,19 +148,21 @@ export function CompanyPicker({
                   {none}
                 </CommandItem>
               ) : null}
-              {fitting.map((company) => (
-                <CommandItem
-                  key={company.id}
-                  value={company.id}
-                  data-checked={company.id === seen}
-                  onSelect={() => {
-                    choose(company.id);
-                  }}
-                >
-                  <Building2 aria-hidden />
-                  <span className="truncate">{company.name}</span>
-                </CommandItem>
-              ))}
+              <FirstOptions options={fitting}>
+                {(company) => (
+                  <CommandItem
+                    key={company.id}
+                    value={company.id}
+                    data-checked={company.id === seen}
+                    onSelect={() => {
+                      choose(company.id);
+                    }}
+                  >
+                    <Building2 aria-hidden />
+                    <span className="truncate">{company.name}</span>
+                  </CommandItem>
+                )}
+              </FirstOptions>
               {isNew ? (
                 <CommandItem
                   value="create"
@@ -477,8 +480,14 @@ export function ContactOptions({
               {none}
             </CommandItem>
           ) : null}
-          {fitting.filter(isInside).map(item)}
-          {fitting.filter((contact) => !isInside(contact)).map(item)}
+          <FirstOptions
+            options={[
+              ...fitting.filter(isInside),
+              ...fitting.filter((contact) => !isInside(contact)),
+            ]}
+          >
+            {item}
+          </FirstOptions>
         </CommandGroup>
         {children}
       </CommandList>
@@ -654,23 +663,27 @@ export function DealPicker({
                   {NO_DEAL}
                 </CommandItem>
               )}
-              {[
-                ...fitting.filter(({ company }) => company.id === companyId),
-                ...fitting.filter(({ company }) => company.id !== companyId),
-              ].map((each) => (
-                <CommandItem
-                  key={each.id}
-                  value={each.id}
-                  data-checked={each.id === seen}
-                  onSelect={() => {
-                    choose(each.id);
-                  }}
-                >
-                  <Handshake aria-hidden />
-                  <span className="truncate">{each.name}</span>
-                  <span className="truncate text-muted-foreground">{each.company.name}</span>
-                </CommandItem>
-              ))}
+              <FirstOptions
+                options={[
+                  ...fitting.filter(({ company }) => company.id === companyId),
+                  ...fitting.filter(({ company }) => company.id !== companyId),
+                ]}
+              >
+                {(each) => (
+                  <CommandItem
+                    key={each.id}
+                    value={each.id}
+                    data-checked={each.id === seen}
+                    onSelect={() => {
+                      choose(each.id);
+                    }}
+                  >
+                    <Handshake aria-hidden />
+                    <span className="truncate">{each.name}</span>
+                    <span className="truncate text-muted-foreground">{each.company.name}</span>
+                  </CommandItem>
+                )}
+              </FirstOptions>
             </CommandGroup>
           </CommandList>
         </Command>

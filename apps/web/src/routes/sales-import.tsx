@@ -436,7 +436,7 @@ function Columns({
 }) {
   const { workspace } = useShell();
   return (
-    <Table>
+    <Table className="table-fixed">
       <TableHeader>
         <TableRow>
           <TableHead className="sm:w-1/4">Column in your file</TableHead>
@@ -455,9 +455,12 @@ function Columns({
             <TableRow key={index}>
               <TableCell className="wrap-anywhere whitespace-normal">
                 {name}
-                <span className="block text-xs text-muted-foreground sm:hidden">{example}</span>
+                <span className="block text-xs text-muted-foreground sm:hidden">
+                  {example}
+                  {readAs ? `, read as ${readAs}` : ""}
+                </span>
               </TableCell>
-              <TableCell className="hidden max-w-0 sm:table-cell">
+              <TableCell className="hidden sm:table-cell">
                 <div className="text-muted-foreground">
                   <p title={example ?? undefined} className="truncate">
                     {example ?? "Empty"}
@@ -471,9 +474,9 @@ function Columns({
                   value={to}
                   none="Leave out"
                   groups={[
-                    { name: "Properties", goals: goals.properties },
-                    { name: "Your fields", goals: goals.fields },
                     { name: "New field", goals: goals.newFields },
+                    { name: "Your fields", goals: goals.fields },
+                    { name: "Properties", goals: goals.properties },
                   ]}
                   onChange={(next) => {
                     onChange(columns.map((it, place) => (place === index ? next : it.to)));
@@ -554,11 +557,11 @@ function Stages({
       <h3 id={id} className="text-sm font-medium">
         Stages that you do not have
       </h3>
-      <Table>
+      <Table className="table-fixed">
         <TableHeader>
           <TableRow>
             <TableHead>In your file</TableHead>
-            <TableHead className="hidden text-right sm:table-cell">Deals</TableHead>
+            <TableHead className="hidden w-20 text-right sm:table-cell">Deals</TableHead>
             <TableHead className="w-1/2 sm:w-2/5">Goes to</TableHead>
           </TableRow>
         </TableHeader>

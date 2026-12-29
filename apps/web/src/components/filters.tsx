@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { FirstOptions } from "@/components/first-options";
 import { Badge } from "@/components/ui/badge";
 import {
   Command,
@@ -70,9 +71,10 @@ function SearchedChoices({
       <CommandList>
         <CommandEmpty>Nothing has this name.</CommandEmpty>
         <CommandGroup>
-          {choices
-            .filter((choice) => choice.name.toLowerCase().includes(wanted))
-            .map((choice) => {
+          <FirstOptions
+            options={choices.filter((choice) => choice.name.toLowerCase().includes(wanted))}
+          >
+            {(choice) => {
               const isOn = chosen.includes(choice.value);
               return (
                 <CommandItem
@@ -88,7 +90,8 @@ function SearchedChoices({
                   <span className="truncate">{choice.name}</span>
                 </CommandItem>
               );
-            })}
+            }}
+          </FirstOptions>
         </CommandGroup>
       </CommandList>
     </Command>

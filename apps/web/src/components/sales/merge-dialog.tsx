@@ -8,6 +8,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText, Loaded } from "@/components/feedback";
+import { FirstOptions } from "@/components/first-options";
 import { CancelButton } from "@/components/form-dialog";
 import { customerIcon } from "@/components/sales/icons";
 import { Button } from "@/components/ui/button";
@@ -80,7 +81,6 @@ export function MergeDialog({
   );
 }
 
-const MOST = 50;
 function Others({
   kind,
   without,
@@ -114,19 +114,21 @@ function Others({
       <CommandList>
         <CommandEmpty>{all ? `No other ${kind} matches.` : "Loading…"}</CommandEmpty>
         <CommandGroup>
-          {fitting.slice(0, MOST).map(({ id, name, note }) => (
-            <CommandItem
-              key={id}
-              value={id}
-              onSelect={() => {
-                onChoose({ id, name });
-              }}
-            >
-              <Icon aria-hidden />
-              <span className="truncate">{name}</span>
-              <span className="truncate text-muted-foreground">{note}</span>
-            </CommandItem>
-          ))}
+          <FirstOptions options={fitting}>
+            {({ id, name, note }) => (
+              <CommandItem
+                key={id}
+                value={id}
+                onSelect={() => {
+                  onChoose({ id, name });
+                }}
+              >
+                <Icon aria-hidden />
+                <span className="truncate">{name}</span>
+                <span className="truncate text-muted-foreground">{note}</span>
+              </CommandItem>
+            )}
+          </FirstOptions>
         </CommandGroup>
       </CommandList>
     </Command>
@@ -326,8 +328,8 @@ function Rest({ preview }: { preview: MergePreview }) {
         {moves.length > 0
           ? `${formatNames(moves)} of ${other.name} ${moves.length === 1 && moves[0]?.startsWith("1 ") ? "goes" : "go"} to ${stays.name}. `
           : ""}
-        Labels, addresses, links and followers are kept from both. Old links to {other.name} open{" "}
-        {stays.name}.
+        What only one of them has is kept, and so are the labels, addresses, links and followers of
+        both. Old links to {other.name} open {stays.name}.
       </p>
       {agents.length > 0 ? (
         <p>
