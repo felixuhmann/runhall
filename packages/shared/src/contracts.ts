@@ -160,6 +160,18 @@ export const oneLine = (missing: string) =>
     .min(1, missing)
     .max(200, "Use 200 characters or fewer.")
     .regex(printable, UNPRINTABLE);
+/** What every list keeps under a name. `revision` counts how often the settings were saved. */
+export const savedViewOf = <Kind extends string, Settings extends z.ZodType>(
+  kind: Kind,
+  settings: Settings,
+) =>
+  z.object({
+    kind: z.literal(kind),
+    id,
+    name: z.string().trim().min(1, "Enter a name.").max(80, "Use 80 characters or fewer."),
+    settings,
+    revision: z.int().positive(),
+  });
 const pageTitle = oneLine("Enter a title.");
 const pageBody = z
   .string()

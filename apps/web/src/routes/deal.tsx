@@ -53,7 +53,7 @@ export function DealScreen() {
 
 function DealView({ deal }: { deal: Deal }) {
   const { workspace } = useShell();
-  const { address, deals } = useDealList();
+  const { address, savedView, deals } = useDealList();
   return (
     <Screen
       isFilled
@@ -62,7 +62,7 @@ function DealView({ deal }: { deal: Deal }) {
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
         {
-          label: dealListName(address),
+          label: dealListName(address, savedView),
           to: dealsPath(workspace.id, address),
         },
       ]}

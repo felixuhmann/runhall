@@ -234,7 +234,7 @@ export function listIssues(
         projects: await records.projects.choices(),
         deals: await records.deals.ofIssues(),
         companies: await records.companies.ofWork(),
-        views: await records.views.all(),
+        views: await records.views.all("issue"),
       };
     },
   );

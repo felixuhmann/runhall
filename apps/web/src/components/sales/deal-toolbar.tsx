@@ -1,26 +1,33 @@
 import {
-  closesName,
+  closesChoices,
+  closesInWords,
   dealFilter,
+  dealLayout,
   dealOrder,
   dealState,
   dealStateName,
   followUpName,
-  noDealFilter,
+  lostReason,
+  lostReasonName,
+  namedPeriod,
+  periodInWords,
 } from "@company/shared";
-import type { DealFilter } from "@company/shared";
+import type { DealFilter, DealLayout } from "@company/shared";
 import {
   ArrowUpDown,
+  CalendarCheck,
   CalendarClock,
   CircleDot,
   Columns3,
   List,
   ListFilter,
   ListTodo,
+  MessageCircleQuestion,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { FilterChips, FilterChoices } from "@/components/filters";
+import { Chip, FilterChips, FilterChoices } from "@/components/filters";
 import type { FilterField } from "@/components/filters";
 import { Hint } from "@/components/issues/hint";
 import { Choose, Words } from "@/components/issues/toolbar";
@@ -37,8 +44,14 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ShownDeals } from "@/hooks/use-deal-list";
 import { useShell } from "@/hooks/use-shell";
-import { dealLayout, dealOrderName, hasDealFilter, sumInWords } from "@/lib/deals";
-import type { DealLayout } from "@/lib/deals";
+import { customerViewName } from "@/lib/customers";
+import {
+  dealOrderName,
+  hasDealFilter,
+  hasDealScope,
+  sumInWords,
+  withoutDealFilters,
+} from "@/lib/deals";
 import { nameById } from "@/lib/fields";
 
 const layouts: Record<DealLayout, { name: string; icon: LucideIcon }> = {
@@ -58,10 +71,13 @@ export function DealToolbar({
   list: { query, fields: own, order, address, isBoard, change, deals },
   isFilterOpen,
   onFilterOpen,
+  children,
 }: {
   list: ShownDeals;
   isFilterOpen: boolean;
   onFilterOpen: (isOpen: boolean) => void;
+  /** What can be done with the view. */
+  children: ReactNode;
 }) {
   const { currency } = useShell().workspace;
   const { stages = [], deals: all = [] } = query.data ?? {};
@@ -77,7 +93,7 @@ export function DealToolbar({
       })),
       gone: "",
     },
-    useOwnerField(),
+    useOwnerField(all),
     {
       field: "stage",
       name: "Stage",
@@ -90,10 +106,28 @@ export function DealToolbar({
       field: "closes",
       name: "Closes",
       icon: <CalendarClock aria-hidden />,
-      choices: dealFilter.shape.closes.element.options.map((value) => ({
+      // Two days are chosen in Reports, and stay a choice while they are on.
+      choices: [...new Set([...closesChoices, ...address.closes])].map((value) => ({
         value,
-        name: closesName[value],
+        name: closesInWords(value),
       })),
+      gone: "",
+    },
+    {
+      field: "closed",
+      name: "Closed",
+      icon: <CalendarCheck aria-hidden />,
+      choices: [...new Set([...namedPeriod.options, ...address.closed])].map((value) => ({
+        value,
+        name: periodInWords(value),
+      })),
+      gone: "",
+    },
+    {
+      field: "lostReason",
+      name: "Lost because",
+      icon: <MessageCircleQuestion aria-hidden />,
+      choices: lostReason.options.map((value) => ({ value, name: lostReasonName[value] })),
       gone: "",
     },
     {
@@ -152,6 +186,7 @@ export function DealToolbar({
           change({ order: next });
         }}
       />
+      {children}
       {deals.length > 0 ? (
         <p className="text-sm text-muted-foreground tabular-nums max-sm:order-last max-sm:w-full">
           {sumInWords(deals, currency)}
@@ -166,13 +201,13 @@ export function DealToolbar({
         value={[isBoard ? "board" : "table"]}
         onValueChange={([layout]) => {
           // Pressing the one that is on would leave none.
-          const next = dealLayout.find((each) => each === layout);
+          const next = dealLayout.options.find((each) => each === layout);
           if (next) {
             change({ layout: next });
           }
         }}
       >
-        {dealLayout.map((layout) => {
+        {dealLayout.options.map((layout) => {
           const { name, icon: Icon } = layouts[layout];
           return (
             <Hint key={layout} label="Table or board" shortcut="V">
@@ -186,13 +221,22 @@ export function DealToolbar({
       </ToggleGroup>
       {hasDealFilter(address) ? (
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+          {hasDealScope(address) ? (
+            <Chip
+              words={`In ${customerViewName.deal.mine}`}
+              removes={`Remove In ${customerViewName.deal.mine}`}
+              onRemove={() => {
+                change({ view: "all" });
+              }}
+            />
+          ) : null}
           <FilterChips fields={fields} values={address} onChange={set} />
           {ownFilters.chips}
           <Button
             variant="ghost"
             size="xs"
             onClick={() => {
-              change(noDealFilter);
+              change(withoutDealFilters(address));
             }}
           >
             <X aria-hidden data-icon="inline-start" />

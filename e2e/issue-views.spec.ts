@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import type { SavedView } from "../packages/shared/src/index.ts";
+import type { IssueViewSettings } from "../packages/shared/src/index.ts";
 import {
   addIssue,
   addProject,
@@ -54,7 +54,7 @@ const addView = (
   page: Page,
   workspace: string,
   name: string,
-  settings: Partial<SavedView["settings"]> = {},
+  settings: Partial<IssueViewSettings> = {},
 ) =>
   callApi(
     page,
@@ -62,6 +62,7 @@ const addView = (
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
+      kind: "issue",
       name,
       settings: {
         view: "active",

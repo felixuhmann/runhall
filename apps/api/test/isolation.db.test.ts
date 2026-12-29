@@ -200,7 +200,7 @@ const inputs = (
     ["renameLabel", { name: "Taken" }],
     ["createView", newView()],
     ["renameView", { name: "Taken" }],
-    ["updateView", { revision: 1, settings: viewOf({ layout: "board" }) }],
+    ["updateView", { kind: "issue", revision: 1, settings: viewOf({ layout: "board" }) }],
     ["changeIssue", { property: "priority", from: "none", to: "high" }],
     ["createProject", newProject()],
     ["changeProject", { property: "name", from: "Salaries", to: "Taken" }],

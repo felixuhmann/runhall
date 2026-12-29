@@ -15,14 +15,13 @@ import {
   issuePriority,
   issueStatus,
   issueView,
+  issueViewSettings,
   noFilter,
   partOf,
   positionBetween,
   priorityName,
   statusName,
   todayIn,
-  uuid,
-  viewSettings,
 } from "@company/shared";
 import type {
   ArrangedGroup,
@@ -47,8 +46,7 @@ import type {
   Me,
   Placement,
   Places,
-  SavedView,
-  ViewSettings,
+  SavedIssueView,
   Workspace,
 } from "@company/shared";
 import {
@@ -57,7 +55,6 @@ import {
   createSerializer,
   parseAsArrayOf,
   parseAsBoolean,
-  parseAsInteger,
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
@@ -68,6 +65,7 @@ import { codeOf } from "./api.ts";
 import { explain } from "./messages.ts";
 import { addressIn } from "./pages.ts";
 import type { Here } from "./pages.ts";
+import { linked, parseAsId, useViews, viewAddress, viewsOf } from "./views.ts";
 
 export const viewName: Record<IssueView | "trash", string> = {
   mine: "My issues",
@@ -109,11 +107,6 @@ export const listOf = <Value extends string>(schema: {
     }),
   ).withDefault([]);
 
-const parseAsId = createParser<string | null>({
-  parse: (text) => uuid.safeParse(text).data ?? null,
-  serialize: String,
-});
-
 /** The list that is open, or the one that an open issue was found in. A default is left out. */
 const address = {
   view: parseAsStringLiteral([...issueView.options, "trash"]).withDefault("active"),
@@ -135,51 +128,18 @@ const address = {
   fromCompany: parseAsId,
   /** Whether the follow-ups of Sales are open. Then `view` is `mine` or `all`. */
   fromSales: parseAsBoolean.withDefault(false),
-  /** The ID of a saved view. Alone it stands for the view as it is now. */
-  saved: parseAsId,
-  /** The revision that someone began to change. Then everything else here is what they chose. */
-  edit: parseAsInteger,
+  ...viewAddress,
 };
 export type IssueAddress = inferParserType<typeof address>;
 export const readAddress = createLoader(address);
 const withAddress = createSerializer(address);
 const usual = readAddress("");
 
-/** What an address shows, or null for a saved view that is not among these. */
-export function resolveAddress(
-  written: IssueAddress,
-  views: Array<SavedView>,
-): IssueAddress | null {
-  const { saved, edit } = written;
-  if (saved === null || edit !== null) {
-    return written;
-  }
-  const view = views.find(({ id }) => id === saved);
-  return view ? { ...usual, ...view.settings, saved } : null;
-}
-
-/** With the first change to a saved view the address holds all of what it showed. */
-export const changeOf = (
-  shown: IssueAddress,
-  next: Partial<IssueAddress>,
-  view: SavedView | undefined,
-): Partial<IssueAddress> =>
-  view && shown.edit === null ? { ...shown, ...next, edit: view.revision } : next;
-
-/**
- * Once `sent` is saved as `revision` the address stands for the view again. What someone changed
- * while that was on its way stays theirs.
- */
-export const afterUpdate = (
-  written: IssueAddress,
-  sent: ViewSettings,
-  revision: number,
-): Partial<IssueAddress> =>
-  JSON.stringify(viewSettings.parse(written)) === JSON.stringify(viewSettings.parse(sent))
-    ? { ...usual, saved: written.saved }
-    : { edit: revision };
-
-const noViews: Array<SavedView> = [];
+export const issueViews = viewsOf<IssueAddress, SavedIssueView>(usual, (shown) => ({
+  kind: "issue",
+  settings: issueViewSettings.parse(shown),
+}));
+const noViews: Array<SavedIssueView> = [];
 
 type Whose = Pick<IssueAddress, "fromProject" | "fromCompany" | "fromSales">;
 /** Whether these are the issues of a project or a company, or the follow-ups, where there are no views. */
@@ -203,30 +163,8 @@ export function useIssueAddress(views = noViews) {
     const isMine = from.fromSales && query.view === "mine";
     return isWithin(from) ? { ...query, ...from, view: isMine ? "mine" : "all" } : query;
   }, [projectId, companyId, isInSales, query]);
-  const shown = useMemo(() => resolveAddress(written, views), [written, views]);
-  const savedView = views.find(({ id }) => id === written.saved);
-  return {
-    /** Of a saved view that is not there, or not yet, this has only the ID. */
-    address: shown ?? written,
-    isThere: shown !== null,
-    savedView,
-    change: (next: Partial<IssueAddress>) => {
-      if (shown) {
-        void setQuery(changeOf(shown, next, savedView));
-      }
-    },
-    reset: () => {
-      void setQuery({ ...usual, saved: written.saved });
-    },
-    finishUpdate: (sent: ViewSettings, revision: number) => {
-      void setQuery((now) => afterUpdate(now, sent, revision));
-    },
-  };
+  return useViews(issueViews, written, setQuery, views);
 }
-
-/** A saved view without changes is named by its ID alone, so that a link shows what it is by then. */
-const linked = (shown: Partial<IssueAddress>): Partial<IssueAddress> =>
-  shown.saved && !shown.edit ? { saved: shown.saved } : shown;
 
 export function issuesPath(workspaceId: string, shown: Partial<IssueAddress> = {}) {
   const { fromProject, fromCompany, fromSales } = shown;
@@ -282,7 +220,7 @@ export const viewOf = ({ view }: Pick<IssueAddress, "view">): IssueView =>
 /** Someone who changes a view that is gone keeps their list, but not its name. */
 export const titleOf = (
   { view, saved, fromSales }: IssueAddress,
-  savedView: SavedView | undefined,
+  savedView: SavedIssueView | undefined,
 ) =>
   fromSales
     ? followUpsName[view === "mine" ? "mine" : "all"]

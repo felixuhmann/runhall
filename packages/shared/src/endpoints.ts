@@ -17,7 +17,6 @@ import {
   changeSalesSettingsInput,
   createDealInput,
   deal,
-  dealList,
 } from "./deal-contracts.ts";
 import { salesField } from "./sales-field-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
@@ -117,6 +116,7 @@ import {
   workspaceSummary,
   writtenText,
 } from "./contracts.ts";
+import { dealList } from "./deal-filter.ts";
 import { inbox } from "./inbox-contracts.ts";
 import {
   changeIssueInput,
@@ -132,14 +132,7 @@ import {
   saveIssueTextInput,
   trashedIssue,
 } from "./issue-contracts.ts";
-import {
-  createViewInput,
-  issueList,
-  issuesInput,
-  renameViewInput,
-  savedView,
-  updateViewInput,
-} from "./issue-filter.ts";
+import { issueList, issuesInput } from "./issue-filter.ts";
 import {
   changeObjectiveInput,
   changeProjectInput,
@@ -194,6 +187,7 @@ import {
   signInResult,
   mcpServer,
 } from "./tool-contracts.ts";
+import { createViewInput, renameViewInput, savedView, updateViewInput } from "./view-contracts.ts";
 
 interface Endpoint {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -549,7 +543,7 @@ export const endpoints = {
     input: updateViewInput,
     output: savedView,
   },
-  /** For everyone, and nobody can undo that. The issues stay as they are. */
+  /** For everyone, and nobody can undo that. The issues or deals in it stay as they are. */
   deleteView: { method: "DELETE", path: viewPath, input: nothing, output: nothing },
 
   /** Without those in Trash, by name. */

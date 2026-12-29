@@ -1698,15 +1698,24 @@ model Label {
   @@map("label")
 }
 
+/// What a saved view lists.
+enum ViewKind {
+  issue
+  deal
+
+  @@map("view_kind")
+}
+
 model SavedView {
-  workspaceId String @map("workspace_id") @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
   /// Chosen by whoever creates it, so that repeating the request finds it.
-  id          String @db.Uuid
+  id          String   @db.Uuid
+  kind        ViewKind
   name        String
-  /// `ViewSettings` in the contract.
+  /// Those of its kind: `IssueViewSettings` or `DealViewSettings` in the contract.
   settings    Json
   /// Counts how often the settings were saved.
-  revision    Int    @default(1)
+  revision    Int      @default(1)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 

@@ -1,13 +1,4 @@
-import {
-  VIEW_FILTER,
-  arrange,
-  byId,
-  flat,
-  matches,
-  matchesAll,
-  noFilter,
-  viewSettings,
-} from "@company/shared";
+import { VIEW_FILTER, arrange, byId, flat, matches, matchesAll, noFilter } from "@company/shared";
 import type {
   ArrangedGroup,
   IssueFilter,
@@ -16,20 +7,19 @@ import type {
   IssueSummary,
   IssueView,
   ProblemCode,
-  SavedView,
+  SavedIssueView,
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  afterUpdate,
   arrangementOf,
   assignmentTo,
-  changeOf,
   describeActivity,
   describeLeaving,
   describeRefusal,
   formatDay,
   hasFilter,
   issuePath,
+  issueViews,
   issuesPath,
   linkedIssue,
   matchingIssues,
@@ -38,7 +28,6 @@ import {
   pastedIssue,
   placeIn,
   readAddress,
-  resolveAddress,
   sinceOf,
   startIn,
   titleOf,
@@ -119,7 +108,7 @@ describe("the list", () => {
     const urgent = {
       id: "urgent",
       name: "Urgent",
-      settings: viewSettings.parse(readAddress("?priority=urgent")),
+      ...issueViews.keep(readAddress("?priority=urgent")),
       revision: 1,
     };
     const known = answer({ all: true, issues: [issue(1)], views: [urgent] });
@@ -738,25 +727,25 @@ describe("the address of a list", () => {
 });
 
 /** What an address shows while there are these saved views. */
-const shownBy = (path: string, views: Array<SavedView>) => {
-  const shown = resolveAddress(opened(path), views);
+const shownBy = (path: string, views: Array<SavedIssueView>) => {
+  const shown = issueViews.resolve(opened(path), views);
   expect(shown).not.toBeNull();
   return shown ?? opened("/x");
 };
 
 /** Applies a change to an address, as the browser does. */
-const changed = (path: string, next: Partial<IssueAddress>, saved: SavedView) => {
+const changed = (path: string, next: Partial<IssueAddress>, saved: SavedIssueView) => {
   const written = opened(path);
   const shown = shownBy(path, [saved]);
-  return issuesPath("w1", { ...written, ...changeOf(shown, next, saved) });
+  return issuesPath("w1", { ...written, ...issueViews.changeOf(shown, next, saved) });
 };
 
 describe("a saved view", () => {
   const id = "0b7c1f7e-6d0c-4b53-9d0a-0a4f5d3c2b1a";
-  const view = (query: string, revision = 1): SavedView => ({
+  const view = (query: string, revision = 1): SavedIssueView => ({
     id,
     name: "Urgent work",
-    settings: viewSettings.parse(readAddress(query)),
+    ...issueViews.keep(readAddress(query)),
     revision,
   });
   const board = view("?priority=high&group=label&order=newest&layout=board");
@@ -768,7 +757,7 @@ describe("a saved view", () => {
     expect(shownBy(short, [list])).toMatchObject(list.settings);
     // Whatever else stands there without a revision does not count.
     expect(shownBy(`${short}&priority=urgent`, [list])).toMatchObject(list.settings);
-    expect(resolveAddress(opened(short), [])).toBeNull();
+    expect(issueViews.resolve(opened(short), [])).toBeNull();
     const shown = shownBy(short, [board]);
     expect(issuesPath("w1", shown)).toBe(short);
     expect(issuePath("w1", 3, shown)).toBe(`/w/w1/issues/3?saved=${id}`);
@@ -792,10 +781,12 @@ describe("a saved view", () => {
 
   it("stands behind its short address again once my changes are saved", () => {
     const shown = shownBy(`/x?saved=${id}&edit=1&priority=low&view=all`, [board]);
-    const sent = viewSettings.parse(shown);
-    expect(issuesPath("w1", afterUpdate(shown, sent, 2))).toBe(`/w/w1/issues?saved=${id}`);
+    expect(issuesPath("w1", issueViews.afterUpdate(shown, shown, 2))).toBe(
+      `/w/w1/issues?saved=${id}`,
+    );
     // What I changed meanwhile stays mine and begins from what I saved.
-    expect(afterUpdate({ ...shown, priority: ["high"] }, sent, 2)).toEqual({ edit: 2 });
+    const more = { ...shown, priority: ["high" as const] };
+    expect(issueViews.afterUpdate(more, shown, 2)).toEqual({ ...more, edit: 2 });
   });
 
   it("lets go of the view it began from like of a filter", () => {
