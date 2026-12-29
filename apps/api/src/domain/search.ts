@@ -3,6 +3,9 @@ import type { SalesMatch } from "@company/shared";
 /** A company, a contact or a deal that was found, and how well it fits. */
 export type FoundSales = SalesMatch & { fit: number };
 
+/** What fits less than this share of the best match is left out. */
+export const LEAST_OF_BEST = 0.4;
+
 /** One word of a query, or several in quotes that stand together. */
 export interface Term {
   /** Terms with `or` between them share one. Finding any of them is enough. */

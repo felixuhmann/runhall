@@ -242,7 +242,7 @@ test("a comment reaches exactly the agents that were picked and still stand in i
   await mira.keyboard.press("Enter");
   // In any thread a person can write what a comment brings along.
   await expect(mira.getByRole("link", { name: /FOR-1 Offer|Offer/u }).first()).toBeVisible();
-  await expect(mira.getByText("Look at")).not.toContainText("<issue:1>");
+  await expect(mira.getByText("Look at FOR-1 Offer, please.")).toBeVisible();
 });
 
 test("nobody works on a comment that replaced the name of the agent", async ({
