@@ -167,19 +167,19 @@ flowchart LR
 
 ### Saved views
 
-**A saved view is a name and what the address of a list says.** `saved_view` keeps the built-in view it began from, the filters, the grouping, the order and the layout in one column that `viewSettings` checks. Everyone in the workspace sees, changes and deletes every view, and there is no Trash for them. `me` stays `me`, so My mobile bugs shows each person their own. All views come with every answer of the list, like labels, so the browser counts them with `matchesAll`. The Issues tab of a project has none, and agents have no tool for them.
+**A saved view is a name and what the address of a list says.** There are views of issues and of [deals](README.md#deals), in one table. `saved_view` has the kind, which nobody can change, and one column with the built-in view it began from, the filters, the order and the layout, and for issues the grouping. `issueViewSettings` or `dealViewSettings` checks it by the kind. Everyone in the workspace sees, changes and deletes every view, and there is no Trash for them. `me` stays `me`, so My mobile bugs shows each person their own. The views of a kind come with every answer of its list, like labels, so the browser counts them itself. The Issues tab of a project has none, and agents have no tool for them.
 
 | Address                  | What it shows                                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `?saved=ID`              | The view as it is now, whoever changed it last                                                          |
 | `?saved=ID&edit=3&…`     | What someone made of revision 3. The rest of the address holds all of it, so others change nothing here |
-| `?saved=ID`, but deleted | **This view is unavailable**, with the way to Active                                                    |
+| `?saved=ID`, but deleted | **This view is unavailable**, with the way to Active or Deals                                           |
 
-**Only Update view changes it for others.** The first change to an open view writes the whole choice into the address. **Reset** goes back to the short one. Reloading, a copied address and the way back from an issue keep what stands there. `resolveAddress` in `lib/issues.ts` is the one place that reads this, for the list, the panel and the screen of an issue.
+**Only Update view changes it for others.** The first change to an open view writes the whole choice into the address. **Reset** goes back to the short one. Reloading, a copied address and the way back from an issue keep what stands there. `viewsOf` in `lib/views.ts` is the one place that reads this, for both kinds, in the list, the panel and the screen of an issue or a deal.
 
 **An update names the revision it began from.** If someone else saved other settings since, nothing is saved, the screen says so and the changes stay in the address. The same settings count as saved, so sending again after a lost answer is safe. A name has no revision, and the last one wins. The browser chooses the ID, so saving a view twice makes one.
 
-**What a view began from can go like a filter.** It stands as **In Active** before the filters, and **Clear filters** takes it away too. So an update can also make a view show more. When a label, a project, a person or an agent in a filter is gone, the view stays as it is. The filter says that it is gone, and someone can remove it.
+**What a view began from can go like a filter.** It stands as **In Active** or **In My deals** before the filters, and **Clear filters** takes it away too. So an update can also make a view show more. When a label, a project, a person, an agent, a stage or a customer in a filter is gone, the view stays as it is. The filter says that it is gone, and someone can remove it.
 
 ### An agent works on an issue
 
@@ -253,7 +253,7 @@ flowchart LR
 
 ## Customers
 
-The founder approved [customers and sales](sales.md) on 28 December 2026. Of its ten steps these are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals) with their [follow-ups](README.md#follow-ups), [fields of your own](README.md#fields-of-your-own), the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals, and [won and lost deals with their renewals](README.md#won-lost-and-renewals). Everyone in the workspace and every agent sees and changes all of them.
+The founder approved [customers and sales](sales.md) on 28 December 2026. Of its ten steps these are built: companies and contacts under **Sales** in the rail, the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals) with their [follow-ups](README.md#follow-ups), [fields of your own](README.md#fields-of-your-own), the [comments, calls, meetings and emails](README.md#activity-of-sales) on companies and deals, [won and lost deals with their renewals](README.md#won-lost-and-renewals), and [reports](README.md#reports). Everyone in the workspace and every agent sees and changes all of them.
 
 ```mermaid
 flowchart LR
@@ -304,7 +304,9 @@ flowchart LR
   W --> S
 ```
 
-**The board has a column for each stage, and the table a row for each deal.** Both have the open deals until someone filters, the same ones, filters, order and sum, and the address of the page keeps them. The sum is of what is visible, and shows once and monthly apart. **Value** orders by the first year, which is once and twelve times monthly. The board shares its columns, dragging and keys with that of issues. A deal has no place of its own in a column, so dragging changes only the stage.
+**The board has a column for each stage, and the table a row for each deal.** Both have the open deals until someone filters, the same ones, filters, order and sum, and the address of the page keeps them. The sum is of what is visible, and shows once and monthly apart. **Value** orders by the first year, which is once and twelve times monthly. The board shares its columns, dragging and keys with that of issues. A deal has no place of its own in a column, so dragging changes only the stage. A list can be kept as a [saved view](README.md#saved-views).
+
+**Closed** and **Lost because** in the filter find deals by the day they were won or lost and by the reason, also without **State**. A period is a name such as `quarter`, which moves on with the calendar, or two days such as `2026-03-01..2026-03-31`. `period.ts` in `packages/shared` reads it for the address, saved views, [reports](README.md#reports) and agents.
 
 **Amounts are whole hundredths in one currency for the workspace.** None is stored as nothing, never as 0. The list of currencies has only those with hundredths. Changing it converts nothing, which the screen says. Agents read and write whole units with up to two decimals.
 
@@ -369,6 +371,38 @@ flowchart LR
 **What reports need is kept.** The lines `won` and `lost` in the activity have the day, the values of that day and the reason, and later corrections of the deal leave them. The deal has its state, day, reason, source and the day it was added.
 
 **Agents close deals with `close_deal`.** It takes what the dialogs take. Its card names the values, the project with lead and home page, and what happens to each follow-up. When something it relies on changed since, it asks again. `find_deals` filters by state and by renewal, `create_deal` with `renews` starts a renewal, and `change_deal` changes the start, the end, the project and whether it will be renewed.
+
+### Reports
+
+**Reports** in Sales says what was won and lost in a period and what is open now, for everyone or one owner. It is the last of the ten steps of [customers and sales](sales.md).
+
+```mermaid
+flowchart LR
+  D[All deals not in Trash] --> F[salesReport in packages/shared]
+  P[Period and owner] --> F
+  F --> S[Screen, in the browser]
+  F --> T[read_sales_report, for agents]
+  S -->|each number| L[List of its deals]
+```
+
+**One function counts.** The browser has all deals already, so the screen needs no request of its own, and `read_sales_report` counts the same way in the API. Both are tested with forty deals whose numbers were counted by hand.
+
+| Number                        | What it means                                                                                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which deals count             | By the day they were won or lost, both ends of the period included, with the values they have now. Not those in Trash or reopened                                                             |
+| Won once                      | What the won deals bring once, together and for each month until today                                                                                                                        |
+| Won monthly                   | New money each month. A renewal counts only with what it adds to the old deal, never below 0. If the old deal is in Trash or deleted, it counts in full                                       |
+| Deals won                     | Won of all that were won or lost, in whole percent. A dash when none was                                                                                                                      |
+| Days to win                   | The median from the day a deal was added to the day it was won. One that was added after it was won does not count here. A dash when there is none                                            |
+| Open deals, by expected month | Those open now, whatever the period, by the month of their closing day. Months that have passed are one row, **Before this month**, and those without a day another. Bars show the first year |
+| Where won deals came from     | For each source how many were won, and of how many that were won or lost                                                                                                                      |
+| Why we lost                   | Lost deals by reason                                                                                                                                                                          |
+
+**Period and owner stand in the address.** The usual period is the last 12 months, which end with this one. **Other days…** takes any two. An owner who has left can be chosen while closed deals keep the name. A period of more than a year begins its months with the first won deal.
+
+**Each number leads to its deals,** with the period and the owner in the filter. **Won monthly** does not, because the filter cannot tell which deals bring new money. The months have a chart, and a table for screen readers that also shows up for whoever gets there by keyboard.
+
+**Agents read the same with `read_sales_report`.** It is On, takes the period and an owner by name, and returns every number of the screen, and the names of the deals when at most ten were won or lost. `find_deals` finds the others with `closed` and `lostReason`.
 
 ## Fields of your own
 
