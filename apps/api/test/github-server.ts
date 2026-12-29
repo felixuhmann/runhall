@@ -5,9 +5,9 @@ import { json } from "node:stream/consumers";
 import { zipSync } from "fflate";
 import { z } from "zod";
 
-/** In place of the list of LiteLLM, for two of the scripted models. In dollars for a token. */
+/** In place of the list of LiteLLM, for a few models. In dollars for a token. */
 const prices = Object.fromEntries(
-  ["priced", "follows"].map((name) => [
+  ["priced", "steps-2", "steps-4", "gpt-6.2-sol"].map((name) => [
     name,
     {
       litellm_provider: "openai",

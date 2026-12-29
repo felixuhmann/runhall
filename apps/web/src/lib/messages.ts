@@ -315,16 +315,36 @@ export const ownComputer: Record<Device["platform"], string> = {
   linux: "your Linux computer",
 };
 
-/** What people call a coding tool with its plan, the tool itself, who makes it, and why it cannot go on. */
+/** What people call a coding tool with its plan, the tool itself, the plan, who makes it, and why it cannot go on. */
 const harnessWords: Record<
   HarnessName,
-  { name: string; tool: string; maker: string; failures: PlanFailures }
+  { name: string; tool: string; plan: string; maker: string; failures: PlanFailures }
 > = {
-  claude: { name: "Claude", tool: "Claude Code", maker: "Anthropic", failures: planFailures },
-  codex: { name: "Codex", tool: "Codex", maker: "OpenAI", failures: chatGptFailures },
-  scripted: { name: "Scripted", tool: "Scripted", maker: "Scripted", failures: planFailures },
+  claude: {
+    name: "Claude",
+    tool: "Claude Code",
+    plan: "Claude",
+    maker: "Anthropic",
+    failures: planFailures,
+  },
+  codex: {
+    name: "Codex",
+    tool: "Codex",
+    plan: "ChatGPT",
+    maker: "OpenAI",
+    failures: chatGptFailures,
+  },
+  scripted: {
+    name: "Scripted",
+    tool: "Scripted",
+    plan: "Scripted",
+    maker: "Scripted",
+    failures: planFailures,
+  },
 };
 export const harnessNameOf = (harness: HarnessName) => harnessWords[harness].name;
+export const toolNameOf = (harness: HarnessName) => harnessWords[harness].tool;
+export const planNameOf = (harness: HarnessName) => harnessWords[harness].plan;
 const payers: Record<Payer, string> = {
   plan: "your plan",
   api_key: "your own API key",

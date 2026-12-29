@@ -6,7 +6,7 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
-import type { ReadyHarness, TokenCounts } from "@company/shared";
+import type { PlanLimits, ReadyHarness, TokenCounts } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
 import { failed, HarnessFailure } from "../src/harness.ts";
@@ -26,6 +26,19 @@ function failureOf(error: unknown) {
   const isTooLong = /too long|maximum context/u.test(message + responseBody);
   return failed(isTooLong ? "too_long" : isRetryable ? "retry" : "failed", message);
 }
+
+const MINUTE = 60_000;
+/** Always the same is left. */
+const limitsAt = (now: number): PlanLimits => {
+  const resetsIn = (minutes: number) => new Date(now + minutes * MINUTE).toISOString();
+  return {
+    readAt: resetsIn(0),
+    windows: [
+      { label: "Session", minutes: 300, used: 38, resetsAt: resetsIn(130) },
+      { label: "Weekly", minutes: 10_080, used: 60, resetsAt: resetsIn(7200) },
+    ],
+  };
+};
 
 /** `Refuse: limit` in the last message says that the plan does not work now, until another message. */
 function refusalIn(prompt: LanguageModelV4Prompt) {
@@ -104,7 +117,7 @@ export function scripted(
         harness: "scripted",
         pays: "plan",
         plan: null,
-        limits: null,
+        limits: limitsAt(Date.now()),
         models,
       }),
     run: async ({ model, instructions, prompt: given, tools: offered }, io) => {

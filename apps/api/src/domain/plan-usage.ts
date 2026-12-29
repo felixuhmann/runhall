@@ -1,6 +1,10 @@
 import type { PlanPeriod, TokenCounts, TurnUsage } from "@company/shared";
 import { z } from "zod";
 
+/** Repositories know what a turn used under these names. */
+export type UsedTokens = TokenCounts;
+export type UsedModels = TurnUsage;
+
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const bars = {

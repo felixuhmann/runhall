@@ -305,7 +305,7 @@ async function withComputer(
     await page.goto(`${workspace}/agents/${agentId}`);
     await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
     await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
-    await page.getByRole("button", { name: "Pick a model" }).click();
+    await page.getByRole("button", { name: /^(Pick a model$|Model: )/u }).click();
     await page.getByRole("option", { name: model, exact: true }).click();
     await send(page, question);
   };
@@ -368,6 +368,69 @@ test("work waits for one's own computer and goes on by itself", async ({
   await expect(waiting(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
   await expect(row).not.toContainText("Waiting");
+});
+
+test("one's own plan shows what its work would cost, its tokens and what is left", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2,steps-0"),
+  );
+  const answer = page.getByRole("region", { name: "Answer" });
+  const main = page.getByRole("main");
+  await choose(page, "Mira Klein", "Your usage");
+  await page.getByRole("tab", { name: "Your plans" }).click();
+  await expect(page.getByText("Nothing used yet")).toBeVisible();
+  await ask("Look it up", "steps-2");
+  await expect(answer).toContainText("Done after 2 steps");
+  await ask("Say hello", "steps-0");
+  await expect(answer).toContainText("Done after 0 steps");
+
+  await choose(page, "Mira Klein", "Your usage");
+  await expect(main.getByRole("table", { name: "Agents" })).toContainText("Nothing was used");
+  await page.getByRole("tab", { name: "Your plans" }).click();
+  await expect(main).toContainText("$1.35What it would cost through the API.");
+  await expect(main).toContainText("Without 25 tokens that have no known price");
+  const models = main.getByRole("table", { name: "Models" }).getByRole("row");
+  await expect(models).toHaveText([/^Name/u, "steps-2$1.3575100%", "steps-0No known price25"]);
+  await expect(page.getByRole("application", { name: "Daily cost" })).toBeVisible();
+  await fits(page);
+
+  await main.getByRole("button", { name: "Tokens" }).click();
+  await main.getByRole("button", { name: "24h" }).click();
+  await expect(main).toContainText("100Tokens processed");
+  await expect(models.last()).toHaveText("steps-0No known price2525%");
+  await expect(main.getByRole("table", { name: "Hours" }).getByRole("row").nth(1)).toContainText(
+    /, \d\d:00/u,
+  );
+  await page.reload();
+  await expect(main).toContainText("100Tokens processed");
+  await fits(page);
+
+  await main.getByRole("button", { name: "Limits" }).click();
+  const left = main.getByRole("list", { name: "What is left" }).getByRole("listitem");
+  await expect(left).toHaveText([
+    /^Session62% left.*Resets in 2h \d+m, slower than even$/u,
+    /^Weekly40% left.*Resets in (5d|4d 23h), faster than even$/u,
+  ]);
+  await expect(main).toContainText("Read on Studio, ");
+  await expect(main.getByRole("button", { name: "24h" })).toHaveCount(0);
+  await fits(page);
+
+  // The admin sees nothing of it, only that they have no plan here themselves.
+  const ana = await newPerson(browser, "Ana Rivera");
+  await invite(page, workspace, ana.email);
+  await joinAsNewAccount(ana, await linkFor(ana.email));
+  const workspaceId = workspaceIn(workspace);
+  const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
+  const userId = members.find(({ name }) => name === "Ana Rivera")?.userId ?? "";
+  await callApi(page, endpoints.changeRole, { workspaceId, userId }, { role: "admin" });
+  await ana.page.goto(workspace + "/settings/usage?tab=plans&view=tokens");
+  await expect(ana.page.getByText("No plan is connected")).toBeVisible();
+  await ana.page.getByRole("main").getByRole("link", { name: "Your devices" }).click();
+  await expect(heading(ana.page, "Your devices")).toBeVisible();
 });
 
 test("each pause of a plan says what to do, and only a choice lets the workspace pay", async ({
