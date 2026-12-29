@@ -16,13 +16,16 @@ Sales has the companies a team works with, the contacts who work there and the d
 - `deal` has a description, stage, customer, value once and monthly, closing day, owner, source, who sent it, labels, contacts with a main one, links and the activity.
 - `follow-ups` of a deal are its [issues](issues.md). The page of the deal lists them, the card and the row show the open one that is due first, and `No follow-up` marks a deal without one.
 - `follow-up-list` has the open ones of all deals by due day, with the deals that have none at its end.
-- `comments` on a company and a deal have replies and `@` for teammates, as on issues. Followers get them in the [inbox](inbox.md).
+- `comments` on a company and a deal have replies and `@` for teammates and agents, as on issues. Followers get them in the [inbox](inbox.md).
 - `logged` calls, meetings and emails have a day, contacts and a text. Whoever wrote one changes or deletes it.
+- `mention-agent` starts or continues one thread of that agent for the deal or company. `Threads` on the page lists those that someone can open, and the bar of the thread leads back.
 - `last-contact` is the day of the newest call, meeting or email, on all three and in the lists of companies and contacts.
 - `one-activity` of a company has its own, that of its deals and the updates of its projects.
 - `stages` and the currency are managed in Settings by the owner and admins. Deleting a stage asks where its deals go.
 - `fields` of a team for deals, companies and contacts, as text, number, date or choice, are managed in Settings too. Everyone fills them in on the page. Tables show up to three, and filter and order have all.
 - `labels` are those of issues. The question before deleting one counts issues, companies and deals.
+- `text-links` show the name of a company, a contact or a deal as it is now, on pages, in comments and in answers. Pasting the address of its page makes one.
+- `search` finds companies, contacts and deals by their words, by what they mean and by what was written about them, and makes new ones.
 - `trash` takes a company away with its contacts and deals for up to 30 days and brings back the same ones.
 - `delete-now` deletes a contact for good, also from the history of the company.
 - `leaving` counts the companies, contacts and deals of whoever goes, then clears their owner.
@@ -41,6 +44,7 @@ Sales has the companies a team works with, the contacts who work there and the d
 - The pencil changes the name, the description or role, and the website, phone and link. Relationship, owner, labels and the company of a contact open a menu.
 - `…` beside a contact of a company has `Make main contact`. `…` beside an address has `Copy address`, `Edit address` and `Remove address`.
 - `Overview`, `Deals`, `Projects`, `Issues` and `Contacts` are tabs under the name of a company. `+` beside `Deals`, `Projects` and `Open issues` adds one.
+- `⌘K` finds all three. `New company`, `New contact` and `New deal` are there too.
 - `Copy link` and `…` are at the top of each page. `…` has `Move to Trash`, and for a contact also `Delete now`.
 
 ## Driving it with verify-app
@@ -77,6 +81,9 @@ add_contact() { # person, name, address
 - **Last contact.** Open the deal as Mira. Choose `Call`, fill `Day` with `2027-01-03`, keep Ren, write `They want the board first.` and choose `Log call`. `Last contact` says that day on the deal, on `$COMPANY`, on Ren and in both tables. Write a comment: it stays.
 - **Mention on a deal.** As Ana, comment `Can you look, @Sam` with the menu. `app see sam "Ana Rivera mentioned you"` finds it in the inbox with `Open deal`, and Ana has nothing. Sam replies, and Ana gets that.
 - **One activity.** `$COMPANY` shows the call and the comment, each with a link to `Customer portal`, and an update of `Northstar pilot`. Answering is only on the deal.
+- **An agent on a deal.** With `use_model works` and a public agent Cleo, comment `@Cleo what is open?` on the deal as Mira. `Threads` below the properties has `Cleo`, for Ana too. Ana comments `@Cleo and what else?`: there is still one thread, with both comments. Its bar has `Customer portal`, which leads back. The page of a company does the same. A private agent of Mira shows no thread to Ana, only what it wrote.
+- **Links in text.** Copy the address of the deal, the company and Ren with `Copy link` and paste each into a page. Each becomes a link with its name. Change the name of the deal as Ana: the page follows within 5 seconds. With Ren in Trash the link says `A contact that is gone`. An address in a comment becomes one when the comment is sent.
+- **Search.** `⌘K` and `northstar` finds the company, Ren and the deal, each with its company. Words that stand only in the call find the deal, and so does what they mean once the worker has read them. `new deal` and Enter opens the dialog.
 - **Own words.** Ana has no menu on the call of Mira. Mira changes its day and deletes it, and `Last contact` follows.
 - **Delete a stage.** Give `Qualified` two deals. In `$WORK/settings/sales`, choose `Delete` in `Actions for Qualified`. The question says `Its 2 deals go to another stage.` Both are in the chosen one afterwards. Sam sees the stages there and cannot change them.
 - **Fields.** In `$WORK/settings/sales`, choose `New field` as Mira, fill `Name` with `Type of work`, choose `Choice` in `Type`, and fill `Choices` with `Website` and `App` on two lines. Add `Hours` as `Number` too. On a deal, run `set_property ana "Type of work" App`, then choose `Hours: None`, fill `Hours` with `10` and press Enter. The activity says `Ana Rivera set Hours to 10`. Give another deal 9 hours. `Order` with `Hours` puts it first, in the table and on the board, whose cards show the hours then. `Hours…` in `Filter` with `From` 10 leaves one.
@@ -91,6 +98,7 @@ add_contact() { # person, name, address
 - **Follow-ups of an agent.** `create_issue` and `change_issue` take `"deal":"<ID>"`, `find_issues` takes `{"deal":["any"]}`, and `find_deals` takes `{"followUp":["none"]}`. A project of another customer answers with the sentence of the screen, and nothing changes.
 - **Fields of an agent.** `change_deal` takes `{"id":"<ID>","fields":[{"name":"Type of work","value":"Website"}]}`. With `"Hours"` and `"many"` it answers `Hours takes a number`, with a choice that is not there it lists those that are, and nothing changes. `find_deals` takes `{"fields":[{"name":"Hours","from":10}],"orderField":"Hours"}`.
 - **Activity of an agent.** `tell mira 'Calls: [[{"name":"log_activity","input":{"on":"deal","id":"<ID>","kind":"email","day":"2027-01-04","contacts":["<ID>"],"text":"Ren asked for the price.","messageId":"<a1@northstar.example>"}}]]'`. The deal has it with the name of the agent and `Open thread`. The same call again answers that it is there already, and the activity has one.
+- **Work of an agent.** With `use_model follows`, comment `@Cleo Calls: [[{"name":"log_activity","input":{"on":"deal","id":"<ID>","kind":"comment","text":"The offer is ready."}}]]` on the deal. The comment of Cleo stands there and is in the inbox of whoever asked. `{"name":"search_pages","input":{"query":"too expensive"}}` finds the deal by what was said in a call.
 - **Trash by an agent.** `tell mira 'Calls: [[{"name":"move_to_trash","input":{"kind":"issue","id":"FOR-1"}},{"name":"move_to_trash","input":{"kind":"company","id":"<ID>"}}]]'`. Two cards open, and the one of the company names its contacts. Ana still finds both. After `Allow once` on each, both are in Trash. `restore` with the same input asks again and brings them back.
 - **Proof.** Run `app proof mira sales/company`, `app proof mira sales/deals` and `app proof ana sales/trash`.
 
@@ -112,5 +120,6 @@ add_contact() { # person, name, address
 - A new field stands on every page within 5 seconds. A fourth one is in a table only while it orders it.
 - A call that was logged late stands at its day, not at the top. The activity opens in full after logging, so it is on the screen.
 - A call, meeting or email is news only for those it names.
+- Changing a comment starts no agent, so the menu offers none there. What an agent writes starts none either.
 - `Delete now` leaves pages and threads that name the contact as they are.
 - The list in `Trash` loads when it opens. Reload it to see what someone else moved.
