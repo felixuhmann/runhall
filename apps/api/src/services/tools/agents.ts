@@ -6,14 +6,13 @@ import { handedOver } from "../../domain/computer.ts";
 import { HAND_OFFS } from "../../domain/limits.ts";
 import { partOf } from "../../domain/lookup.ts";
 import { isForPerson } from "../../domain/request.ts";
-import { isOnDevice, isSamePayer } from "../../domain/turn.ts";
-import { modelColumns, pickedModel } from "../../repositories/picked-model.ts";
+import { modelColumns } from "../../repositories/picked-model.ts";
 import { answersTo, carryOn } from "../decisions.ts";
 import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { questionsOf, resultOfTask, stopTree } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
-import { reads, works, writes } from "./tool.ts";
+import { isPlanOut, modelChooser, reads, works, writes } from "./tool.ts";
 import type { Call, Outcome } from "./tool.ts";
 
 const listAgents = reads({
@@ -39,18 +38,6 @@ const assignment = z.object({
 const assignments = z.object({ tasks: z.array(assignment).min(1).max(10) });
 type Assignments = z.infer<typeof assignments>;
 
-/**
- * Whether the plan or key has failed in the turn that makes this call. What starts or goes on because
- * of it would make another request there before its person says so.
- */
-const isPlanOut = async ({ records, reader, job }: Call) => {
-  const personId = "userId" in reader ? reader.userId : reader.privateTo;
-  return (
-    personId !== null &&
-    (await records.actingAs(personId, () => records.turns.refusal(job))) !== null
-  );
-};
-
 /** Uses the agents as they are given and looks nothing up again. */
 async function handOver(
   call: Call,
@@ -66,8 +53,7 @@ async function handOver(
   const { conversationId: caller, runId } = job;
   const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
   const { tasks, runs } = records;
-  // The caller is held, so this is still what it runs on, also when someone allowed the call later.
-  const own = (await runs.thread(caller))?.model ?? null;
+  const modelFor = await modelChooser(call);
   const receipts = [];
   let accepted = 0;
   const handOffs = run.handOffs + 1;
@@ -81,8 +67,7 @@ async function handOver(
     }
     const taskId = randomUUID();
     const conversationId = randomUUID();
-    // Work on a device stays on it. What has lost its model never moves to one that the workspace pays.
-    const model = own && !isOnDevice(own) ? pickedModel(agent) : own;
+    const model = modelFor(agent);
     const reason = handOffs > HAND_OFFS ? "too_many_hand_offs" : !model ? "model_removed" : null;
     await tasks.create(
       {
@@ -203,12 +188,11 @@ async function answerTask(
 ) {
   const { records, run, job, agentId: by } = call;
   const found = await records.requests.find(questionId);
-  const thread = found && (await records.runs.thread(found.conversationId));
   if (
     !found ||
-    !thread ||
     !own.some(({ conversationId }) => conversationId === found.conversationId) ||
-    !found.threads.some(({ conversationId }) => conversationId === job.conversationId)
+    !found.threads.some(({ conversationId }) => conversationId === job.conversationId) ||
+    !(await records.runs.thread(found.conversationId))
   ) {
     return "None of your tasks asks a question with that ID.";
   }
@@ -217,10 +201,6 @@ async function answerTask(
   }
   if (isForPerson(found.input)) {
     return "The question is for a person by name, so only people answer it. Nothing was changed.";
-  }
-  const caller = await records.runs.thread(job.conversationId);
-  if (!isSamePayer(caller?.model ?? null, thread.model)) {
-    return "Someone else may pay for that task, so only people answer it. Nothing was changed.";
   }
   if (await isPlanOut(call)) {
     return "Nothing was answered, because the plan or key of the person stopped working. Answer again if the question is still open.";
@@ -277,7 +257,7 @@ const tasks = works({
     }
     const own = await records.tasks.from(job.conversationId);
     if (input.action === "list") {
-      const asked = await questionsOf(records, job.conversationId, own);
+      const asked = await questionsOf(records, own);
       return own.map(({ id, title, state, waitingFor }) => ({
         taskId: id,
         title,
