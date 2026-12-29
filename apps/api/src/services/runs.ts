@@ -324,10 +324,14 @@ async function nextRequest(work: Work): Promise<boolean> {
   const isLong = older !== null && (work.isTooLong || isFull);
   const isAtLimit = stepsSinceContinue(own) === runtime.limits.steps - 1;
   const isBehind = (isLong || isAtLimit) && (await work.turns.isBehind(signal));
+  if (work.turns.takeClosed()) {
+    return true;
+  }
   const toSummarize = isLong && !isBehind ? older : null;
   const isLast = isAtLimit && !isBehind;
 
-  const pictures = readsPictures && !toSummarize && !work.withoutPicture ? newPictures(own) : [];
+  const pictures =
+    readsPictures && !toSummarize && !work.withoutPicture ? newPictures(own, onDevice) : [];
   // Without tools of Runhall, the harness has none of its own either.
   const hasTools = !toSummarize && !isLast;
   session = {
@@ -423,6 +427,9 @@ async function nextRequest(work: Work): Promise<boolean> {
 
   if (work.turns.isWaiting()) {
     return false;
+  }
+  if (work.turns.takeClosed()) {
+    return true;
   }
   /** Nothing on a device costs the workspace anything. */
   const addUsage = async ({ models }: WorkspaceRecords, spent: Spent) => {

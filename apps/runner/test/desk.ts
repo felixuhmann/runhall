@@ -12,6 +12,7 @@ import type {
   TurnUsage,
 } from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
+import { z } from "zod";
 import { claude } from "../src/claude.ts";
 import { codex } from "../src/codex.ts";
 import { isHarnessFailure } from "../src/harness.ts";
@@ -261,13 +262,18 @@ export const patch = (...lines: Array<string>) =>
 /** One call after the other, whatever comes of each. */
 export const script = (...calls: Array<string>) =>
   calls.map((it) => `try { text(await ${it}); } catch (error) { text(String(error)); }`).join("\n");
-/** Passes a result on as its tool says, with its picture. */
-const SHOW = String.raw`const show = (it) => {
-  const lines = typeof it === "string" ? it.split("\n") : [];
-  if (lines.at(-1)?.startsWith("data:")) { image(lines.pop()); text(lines.join("\n")); } else { text(it); }
-};
-`;
-const shown = (call: string) => `${call}.then(show, (error) => text(String(error)))`;
+/** What Codex writes for a call. It runs the example in the description of a tool as it stands there. */
+function passedOn(act: Act, asked: object) {
+  const name = "tool" in act ? act.tool : "";
+  const [example] =
+    new RegExp(`\\{ const lines = \\(await tools\\.${name}\\(.*?text\\(lines.*?\\}`, "u").exec(
+      JSON.stringify(asked),
+    ) ?? [];
+  const call = example
+    ? `(async () => ${z.string().parse(JSON.parse(`"${example}"`))})()`
+    : `${codexCall(act)}.then(text)`;
+  return `${call}.catch((error) => text(String(error)))`;
+}
 
 /**
  * Codex lets its model go on after ten seconds, and a command ends with the answer. This is the
@@ -303,19 +309,21 @@ const codexRefusals: Record<Refuses, OpenAiAnswer> = {
     error: { code: "subscription_sharing_user_not_eligible", message: "No" },
   },
 };
-export const asCodex = ({ acts = [], isAtOnce, yields, refuses, ...rest }: Same): OpenAiAnswer =>
+export const asCodex = (
+  { acts = [], isAtOnce, yields, refuses, ...rest }: Same,
+  asked: object = {},
+): OpenAiAnswer =>
   refuses
     ? { ...codexRefusals[refuses], ...rest }
     : {
         ...rest,
         ...(acts.length > 0 && {
           code: patiently(
-            SHOW +
-              (isAtOnce
-                ? `await Promise.all([${acts.map((act) => shown(codexCall(act))).join()}]);`
-                : acts
-                    .map((act) => `await ${shown(codexCall(act))};`)
-                    .join(yields ? "\nyield_control();\n" : "\n")),
+            isAtOnce
+              ? `await Promise.all([${acts.map((act) => passedOn(act, asked)).join()}]);`
+              : acts
+                  .map((act) => `await ${passedOn(act, asked)};`)
+                  .join(yields ? "\nyield_control();\n" : "\n"),
           ),
           calls: acts.map((act) => (isOurs(act) ? ourCall(act) : ["exec_command", act])),
         }),

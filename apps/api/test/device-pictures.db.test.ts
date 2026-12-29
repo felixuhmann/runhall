@@ -12,7 +12,7 @@ import {
   steps,
 } from "./control-server.ts";
 import { bareDesk, listen, stepOf } from "./devices.ts";
-import { askNew, options, person, stored, unrestricted, untilRun, work } from "./harness.ts";
+import { askNew, options, person, say, stored, unrestricted, untilRun, work } from "./harness.ts";
 import type { Target } from "./harness.ts";
 
 // Pictures of the screen of an agent's computer, for a model on the computer of its person.
@@ -91,6 +91,23 @@ describe.concurrent("a picture of the screen of the agent", () => {
     tell(3, { kind: "failed", reason: "retry" });
     const { begin } = await line.begin();
     expect(begin.pictures).toEqual([missing(1), shown("browser_look", large)]);
+  });
+
+  it("begins the turn after a message, also when a later step came before it", async () => {
+    const it = await desk();
+    const { mira, line, ask } = it;
+    const target = await ask("Look");
+    const one = await line.begin();
+    one.say(2, stepOf("", look("a")));
+    await downOn(it);
+    one.say(3, stepOf("", { callId: "b", tool: "tasks", input: { action: "list" } }));
+    await downOn(it);
+    await say(mira, target, "Hurry");
+    one.say(4, stepOf("", { callId: "c", tool: "tasks", input: { action: "list" } }));
+    const two = await line.begin();
+    expect(two.begin.pictures).toEqual([shown("screen_look", "picture-screen")]);
+    two.say(2, stepOf("I see it."));
+    await untilRun(mira, target, "complete");
   });
 
   it("is counted when its file is gone, and left out when the model finds it too long", async () => {

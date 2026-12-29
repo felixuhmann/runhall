@@ -102,6 +102,23 @@ describe.concurrent("a message while the agent works on a computer", () => {
     }
   });
 
+  it("is read at once when it comes while the turn closes for another one", async () => {
+    const it = await bareDesk(origin);
+    const { mira, line, ask } = it;
+    line.busy.isBusy = true;
+    const target = await ask("First");
+    const one = await line.begin();
+    await say(mira, target, "Hurry");
+    one.say(2, stepOf("", search("a")));
+    await vi.waitFor(() => expect(JSON.stringify(line.heard)).toContain("isClosing"));
+    await say(mira, target, "Hurry");
+    one.say(3, { kind: "failed", reason: "retry" });
+    const two = await line.begin();
+    expect(historyOf(two.begin)).toEqual(["First", "call a", "result a", "Hurry", "Hurry"]);
+    two.say(2, stepOf("Done."));
+    await untilRun(mira, target, "complete");
+  });
+
   it("does not reach a turn that Stop has ended", async () => {
     const it = await bareDesk(origin);
     const { mira, line, ask } = it;

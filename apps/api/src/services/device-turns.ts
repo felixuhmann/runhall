@@ -148,6 +148,8 @@ export function deviceTurns({
   /** Whether the harness had begun something that no saved step says. */
   let hasStarted = false;
   let isWaiting = false;
+  /** Whether a turn has closed for something new, and more can have come meanwhile. */
+  let hasClosed = false;
   /** The session that ends with the last step. */
   let session: string | null = null;
   let read = ASIDE.read;
@@ -262,11 +264,19 @@ export function deviceTurns({
    * go, also after Stop. A new one looks by itself whether the device is away.
    */
   async function close(open: Turn, signal: AbortSignal | undefined): Promise<boolean> {
+    if (await hasStep(open, signal)) {
+      return true;
+    }
+    turn = null;
+    hasClosed = true;
+    return false;
+  }
+
+  async function hasStep(open: Turn, signal: AbortSignal | undefined): Promise<boolean> {
     if (!open.isClosing) {
       open.isClosing = true;
       const part = { number: open.told + 1, result: { isClosing: true as const } };
       if (!(await whileHeld((turns) => turns.answer(claim, open.id, [part])))) {
-        turn = null;
         return false;
       }
       open.told += 1;
@@ -290,7 +300,6 @@ export function deviceTurns({
         (!part &&
           (!news || news.isAway || news.isLost || !(await whileHeld(() => Promise.resolve(true)))))
       ) {
-        turn = null;
         return false;
       }
       if (!part) {
@@ -298,7 +307,6 @@ export function deviceTurns({
         wait = Math.min(wait * 2, LATEST_MS);
       }
       if (signal?.aborted) {
-        turn = null;
         return false;
       }
     }
@@ -382,8 +390,11 @@ export function deviceTurns({
       turn.prompt = prompt;
       turn.read = wanted.read;
       await tell(turn, answers, wanted.pictures);
-    } else if (!turn || !isSame || turn.isOver || !(await close(turn, options.abortSignal))) {
+    } else if (!turn || !isSame || turn.isOver) {
       turn = null;
+    } else if (!(await close(turn, options.abortSignal)) && wanted !== ASIDE) {
+      // The next request reads the thread again.
+      return "retry";
     }
     if (turn) {
       return turn;
@@ -469,11 +480,7 @@ export function deviceTurns({
         open.isOver = part.isLast;
         hasStarted = !part.isLast;
         session = part.session;
-        // A script of Codex can make many calls in many steps, and its model reads their results only once
-        // it asked again. Then a step says what the answer before had cost.
-        if (open.calls.size === 0 || part.tokens.input) {
-          read = open.read;
-        }
+        read = open.read;
         open.last = new Set(part.calls.map(({ callId }) => callId));
         open.waiting = new Set(part.calls.flatMap((it) => (it.tool === MAC ? [] : [it.callId])));
         for (const { callId, tool, input } of part.calls) {
@@ -591,6 +598,13 @@ export function deviceTurns({
      */
     isBehind: async (signal: AbortSignal) =>
       turn !== null && !turn.isOver && (await close(turn, signal)),
+
+    /** Whether a turn has closed since the last look. The thread has to be read again then. */
+    takeClosed: () => {
+      const taken = hasClosed;
+      hasClosed = false;
+      return taken;
+    },
 
     /** What answers cost that no step says, once. */
     takeCost: () => {

@@ -164,7 +164,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     await it.ask(target);
     await untilAnswer(it, target, "I see it.");
     expect(it.api.asked).toHaveLength(3);
-    // Only a model that writes scripts has to be told how it sees one.
+    // Only a model that writes scripts is told how it sees one. The stand-in runs just that example.
     expect(it.requests()[0]?.includes("image(lines.pop())")).toBe(name === "codex");
     const [, second = "", third = ""] = it.requests();
     expect([second, third].map((asked) => asked.split(image).length - 1)).toEqual([1, 2]);
@@ -258,8 +258,8 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
       await it.decide(target, "allow");
       await untilAnswer(it, target, "Done.");
       expect(await log()).toBe("x\n");
-      // Codex can start the command first. The refusal then comes before the picture.
-      expect(it.requests().slice(1, 3).join()).toContain(image);
+      // Codex can start the command first. The refusal then comes before the first picture.
+      expect(it.requests().at(-1)).toContain(image);
       expect(it.requests().at(-1)).toMatch(/zebra42/u);
       expect((await ends(it, target)).map(([, ...rest]) => rest)).toEqual([["allowed", "done"]]);
       expect(it.api.asked).toHaveLength(4);

@@ -33,9 +33,13 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
   });
 
   it("shows its model a picture in the result of its call", async () => {
-    const { turn, api } = await desk([{ acts: [{ search: "a" }] }, { text: "I see it." }], {
-      picture: shown("screen_look", JPEG),
-    });
+    const options = { picture: shown("screen_look", JPEG) };
+    const code = String.raw`const lines = (await tools.search_pages({ query: "a" })).split("\n");
+      image(lines.pop()); text(lines.join("\n"));`;
+    const { turn, api } =
+      name === "codex"
+        ? await codexDesk([{ code }, { text: "I see it." }], options)
+        : await desk([{ acts: [{ search: "a" }] }, { text: "I see it." }], options);
     expect(await turn().outcome).toBeNull();
     expect(api.asked).toHaveLength(2);
     expect(timesIn(api.asked[1], "Found ", "from screen_look", image)).toEqual([1, 1, 1]);

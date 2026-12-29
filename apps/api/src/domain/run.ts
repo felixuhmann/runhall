@@ -271,6 +271,9 @@ const partsOf = (messages: Array<ModelMessage>) =>
     return message.role === "assistant" || message.role === "tool" ? message.content : [];
   });
 
+export const hasCalls = ({ messages }: Step) =>
+  partsOf(messages).some((part) => part.type === "tool-call");
+
 /** Reads already answered inside the step need no second result. `call` counts all of them from 1. */
 export function openCalls(messages: Array<ModelMessage>) {
   const parts = partsOf(messages);
