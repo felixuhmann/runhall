@@ -127,7 +127,7 @@ describe.concurrent("a picture of the screen of the agent", () => {
     expect((await line.begin()).begin.pictures).toEqual([]);
   });
 
-  it("begins the next turn when a person has allowed it, and not the one after", async () => {
+  it("begins the next turn when a person has allowed it, and those after it in the same run", async () => {
     const it = await desk();
     const { mira, workspaceId, agentId, line, ask } = it;
     await mira.ask(
@@ -150,7 +150,7 @@ describe.concurrent("a picture of the screen of the agent", () => {
     expect(two.begin.pictures).toEqual([shown("screen_look", "picture-screen")]);
     two.say(2, { ...stepOf("I see it."), isLast: false });
     two.say(3, { kind: "failed", reason: "retry" });
-    expect((await line.begin()).begin.pictures).toEqual([]);
+    expect((await line.begin()).begin.pictures).toEqual(two.begin.pictures);
   });
 
   it("never makes a message too long, however many there are", async () => {

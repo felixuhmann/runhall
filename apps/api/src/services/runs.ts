@@ -367,8 +367,9 @@ async function nextRequest(work: Work): Promise<boolean> {
     ask,
     mayBeEmpty: onDevice && !toSummarize && isWaitingForPerson(own),
     signal: AbortSignal.any([signal, lost.signal]),
-    onProgress: async (reply) => {
-      const isEmpty = !reply.text && reply.lookups.length === 0;
+    onProgress: async ({ lookups, text }) => {
+      const reply = { lookups, text: text || (onDevice ? work.turns.draft() : "") };
+      const isEmpty = !reply.text && lookups.length === 0;
       draft = toSummarize
         ? { text: "", lookups: [], doing: "summarizing", command: null }
         : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null, command: null };

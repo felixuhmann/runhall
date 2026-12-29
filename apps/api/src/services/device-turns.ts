@@ -150,6 +150,8 @@ export function deviceTurns({
   let isWaiting = false;
   /** Whether a turn has closed for something new, and more can have come meanwhile. */
   let hasClosed = false;
+  /** What the harness has written of the next step so far. That step can come without it. */
+  let draft = "";
   /** The session that ends with the last step. */
   let session: string | null = null;
   let read = ASIDE.read;
@@ -415,7 +417,7 @@ export function deviceTurns({
     // Without tools, as for a summary, only the step that ends the turn counts.
     const isWhole = !options.tools?.length;
     let failure: keyof typeof failures | null = typeof open === "string" ? open : null;
-    let text = "";
+    draft = "";
     let size = 0;
     let wait = SOONEST_MS;
     while (typeof open !== "string" && !failure) {
@@ -426,7 +428,6 @@ export function deviceTurns({
         open.heard += 1;
         continue;
       }
-      const written = part?.kind === "step" ? part.text : (news?.text ?? "");
       if (part && part.kind !== "step") {
         open.heard += 1;
         if (part.kind === "refused") {
@@ -443,37 +444,24 @@ export function deviceTurns({
         failure = (await letGo(on.picked.deviceId)) === "back" ? null : "retry";
         continue;
       }
-      if (part ? !written.startsWith(text) || repeatsCall(open, part) : !news || news.isLost) {
+      if (part ? repeatsCall(open, part) : !news || news.isLost) {
         failure = part ? "failed" : "retry";
         continue;
       }
       if (part) {
-        size += written.length + part.calls.reduce((sum, { input }) => sum + input.length, 0);
+        size += part.text.length + part.calls.reduce((sum, { input }) => sum + input.length, 0);
         if (size > REPLY_LIMIT) {
           failure = "failed";
           continue;
         }
-        if (!part.isLast && !part.calls.length && (isWhole || !written.trim())) {
+        if (!part.isLast && !part.calls.length && (isWhole || !part.text.trim())) {
           addCost(on, part);
           open.heard += 1;
           continue;
         }
-      }
-      if (
-        (part || !isWhole) &&
-        written.trim() &&
-        written.length > text.length &&
-        written.startsWith(text)
-      ) {
-        if (!text) {
+        if (part.text.trim()) {
           yield { type: "text-start", id: "0" };
-        }
-        yield { type: "text-delta", id: "0", delta: written.slice(text.length) };
-        text = written;
-        wait = SOONEST_MS;
-      }
-      if (part) {
-        if (text) {
+          yield { type: "text-delta", id: "0", delta: part.text };
           yield { type: "text-end", id: "0" };
         }
         open.heard += 1;
@@ -505,6 +493,10 @@ export function deviceTurns({
           },
         };
         return;
+      }
+      if (!isWhole && news?.text.trim() && news.text !== draft) {
+        draft = news.text;
+        wait = SOONEST_MS;
       }
       await sleep(wait, undefined, options.abortSignal ? { signal: options.abortSignal } : {});
       wait = Math.min(wait * 2, LATEST_MS);
@@ -588,6 +580,8 @@ export function deviceTurns({
     isWaiting: () => isWaiting,
 
     session: () => session,
+
+    draft: () => draft,
 
     /** What the model had read that made the last step. */
     read: () => read,

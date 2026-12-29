@@ -3,23 +3,27 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { endpoints } from "@company/shared";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { asCodex, command, script } from "../../runner/test/desk.ts";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { asCodex, command, forever, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
+import { JPEG } from "../../runner/test/picture.ts";
+import { dockerClient } from "../src/infra/docker.ts";
+import { controlServer, giveComputer, NO_DOCKER } from "./control-server.ts";
 import { listen, listOf, untilWaits } from "./devices.ts";
-import { say, stored, untilRun, work } from "./harness.ts";
+import { read, say, stored, untilRun, work } from "./harness.ts";
 import { codexDesk } from "./mac-desk.ts";
-import { untilAnswer } from "./mac-threads.ts";
+import { eventsOf, textsOf, untilAnswer } from "./mac-threads.ts";
 
 // What only Codex does. The rest is in harnesses.db.test.ts.
 const { origin } = await listen();
 beforeAll(async () => {
-  await work({ limits: { retries: [100, 100] } });
+  await work({ limits: { retries: [100, 100] } }, dockerClient(NO_DOCKER));
 });
 const desk = (answers: Array<OpenAiAnswer>) => codexDesk(answers, { origin });
 const touchIn = (workdir: string) => ({
   code: script(command("touch made", { writes: ["."], workdir })),
 });
+const later = (ms: number) => `await new Promise((done) => setTimeout(done, ${ms}));`;
 const text = (words: string): OpenAiAnswer => ({ text: words });
 const refused: OpenAiAnswer = { status: 403, error: { code: "not_eligible", message: "No" } };
 
@@ -55,6 +59,55 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     await it.decide(target, "allow");
     await untilAnswer(it, target, "Done.");
     expect([folder, dir].map((it) => existsSync(resolve(it, "made")))).toEqual([false, true]);
+  });
+
+  it.each([false, true])(
+    "takes a command that its script starts while the model writes, also with a message: %s",
+    async (hasMessage) => {
+      const written = Promise.withResolvers<void>();
+      const it = await desk([
+        { code: `yield_control(); ${later(4000)} text(await ${command("echo zebra")});` },
+        { text: ["I look ", "around."], until: written.promise },
+        text("Done."),
+      ]);
+      const { mira } = it;
+      const { target } = await it.newThread();
+      await it.ask(target);
+      await vi.waitFor(
+        async () => expect((await read(mira, target)).run.draft?.text).toContain("I look"),
+        30_000,
+      );
+      if (hasMessage) {
+        await say(mira, target, "Hurry");
+      }
+      await vi.waitFor(async () => expect(await eventsOf(target, "step")).toHaveLength(1), 30_000);
+      written.resolve();
+      const seen = await untilAnswer(it, target, hasMessage ? "Done." : "I look around.");
+      expect(textsOf(seen)[0]).toBe("");
+    },
+  );
+
+  it("brings the newest picture into a new turn, also after words without a call", async () => {
+    const it = await desk([
+      {
+        // Its command has begun before its model writes.
+        code: `await tools.screen_look({ area: null }); const slow = ${command("sleep 6")};
+          ${later(1500)} yield_control(); text(await slow);`,
+      },
+      { text: "I look on.", phase: "commentary", lingers: forever() },
+      text("Done."),
+    ]);
+    const { mira, workspaceId, agentId } = it;
+    const computer = await controlServer();
+    computer.look(Buffer.from(JPEG, "base64"));
+    await giveComputer({ workspaceId, agentId, userId: mira.id }, computer.port);
+    const { target } = await it.newThread();
+    await it.ask(target);
+    await vi.waitFor(async () => expect(await eventsOf(target, "step")).toHaveLength(2), 30_000);
+    await say(mira, target, "Hurry");
+    const seen = await untilAnswer(it, target, "Done.");
+    expect(textsOf(seen)).toEqual(["", "", "I look on.", "Done."]);
+    expect(JSON.stringify(it.api.asked.at(-1))).toContain('"type":"input_image"');
   });
 
   it("pauses when the plan is used up after words that were not the answer", async () => {
