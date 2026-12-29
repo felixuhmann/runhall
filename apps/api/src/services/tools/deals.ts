@@ -334,7 +334,7 @@ export function inWords(change: DealChange, currency: Currency): Field {
     case "renewal":
       return { name: "Renewal", value: `started as “${change.deal.name}”` };
     case "willRenew":
-      return { name: "Renewal", value: change.to ? "expected again" : "nobody will renew it" };
+      return { name: "Renewal", value: change.to ? "expected again" : "not expected any more" };
     case "company":
     case "sentBy":
     case "mainContact":
