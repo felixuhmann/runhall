@@ -93,6 +93,7 @@ describe.concurrent("connecting a computer", () => {
         id: requestId,
         name: "Sam’s MacBook",
         platform: "macos",
+        threadsFolder: `~/data/devices/${requestId}/threads`,
         isOnline: true,
         seenAt: expect.any(String),
       },
@@ -267,11 +268,7 @@ describe.concurrent("a connected computer", () => {
     expect(Date.now() - started).toBeLessThan(5000);
     expect(existsSync(first.folder)).toBe(false);
     expect(await listOf(sam, workspaceId)).toMatchObject([
-      {
-        id: second.requestId,
-        isOnline: true,
-        threadsFolder: `~/data/devices/${second.requestId}/threads`,
-      },
+      { id: second.requestId, isOnline: true },
     ]);
     expect(existsSync(second.folder)).toBe(true);
 

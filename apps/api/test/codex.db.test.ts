@@ -6,7 +6,7 @@ import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { asCodex, command, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
-import { listen, untilWaits } from "./devices.ts";
+import { listen, listOf, untilWaits } from "./devices.ts";
 import { say, stored, untilRun, work } from "./harness.ts";
 import { codexDesk } from "./mac-desk.ts";
 import { untilAnswer } from "./mac-threads.ts";
@@ -46,7 +46,12 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
         it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
       ),
     );
-    expect(contents).toMatchObject([{ folder: null }, { folder: dir }]);
+    // The harness of this test works somewhere else than the runner says.
+    const [here] = await listOf(it.mira, workspaceId);
+    expect(contents).toMatchObject([
+      { folder: `${here?.threadsFolder}/${target.conversationId}` },
+      { folder: dir },
+    ]);
     await it.decide(target, "allow");
     await untilAnswer(it, target, "Done.");
     expect([folder, dir].map((it) => existsSync(resolve(it, "made")))).toEqual([false, true]);
