@@ -7,11 +7,17 @@ import { readLines } from "../domain/recording.ts";
 import type { Lines } from "../domain/recording.ts";
 import type { Queue } from "./queue.ts";
 
+interface Recording {
+  id: string;
+  userId: string;
+  conversationId: string;
+}
+
 /** Row-level security shows only what the acting person recorded in the last day. */
 export function recordingRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   /** Has another draft written when `where` holds. Repeating it adds no job. */
   const beginDraft = async (
-    { id, userId }: { id: string; userId: string },
+    { id, userId }: Recording,
     where: Prisma.RecordingWhereInput,
     data: Prisma.RecordingUpdateManyMutationInput,
   ) => {
@@ -21,6 +27,8 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       data: { ...data, drafting: attempt, problem: Prisma.DbNull },
     });
     if (count === 1) {
+      // What a computer said in an attempt that was lost does not count for this one.
+      await tx.turn.deleteMany({ where: { workspaceId, recordingId: id } });
       await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
     }
   };
@@ -70,7 +78,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       }),
 
     /** Only the first answer counts. An empty one leaves the draft as it is. */
-    answer: async (recording: { id: string; userId: string }, answer: string) => {
+    answer: async (recording: Recording, answer: string) => {
       const isOpen = { question: { not: null }, answer: null };
       if (answer) {
         await beginDraft(recording, isOpen, { answer });
@@ -82,7 +90,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       }
     },
 
-    tryAgain: (recording: { id: string; userId: string }) =>
+    tryAgain: (recording: Recording) =>
       beginDraft(recording, { problem: { not: Prisma.DbNull } }, {}),
 
     /** Changes nothing when this attempt is over. */

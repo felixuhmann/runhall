@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
-import type { MacCall, PickedModel, ThreadModel } from "@company/shared";
+import type { MacCall, PickedModel, ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   bareDesk,
@@ -35,6 +35,7 @@ import {
   stored,
   unrestricted,
   untilRun,
+  untilWants,
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
@@ -51,21 +52,6 @@ const desk = () => bareDesk(api.origin);
 
 /** On an API of its own, because that looks at one device after the other. */
 const lockable = async () => bareDesk((await listen()).origin);
-/** Waits until a statement like this waits for a lock that this transaction has. */
-const untilWants = (tx: Transaction, statement: RegExp) =>
-  vi.waitFor(async () => {
-    await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`;
-    const waiting = await tx.$queryRaw<Array<{ query: string }>>`
-      WITH RECURSIVE behind AS (
-        SELECT pg_backend_pid() AS pid
-        UNION
-        SELECT l.pid FROM pg_locks l JOIN behind ON behind.pid = ANY(pg_blocking_pids(l.pid))
-        WHERE NOT l.granted
-      )
-      SELECT a."query" FROM pg_stat_activity a JOIN behind USING (pid)
-      WHERE a.pid <> pg_backend_pid()`;
-    expect(waiting.map(({ query }) => query).join("\n")).toMatch(statement);
-  }, 10_000);
 /** Runs `during` while everything that would change the row of the device waits. */
 const locked = <T>({ deviceId }: Desk, during: (tx: Transaction) => Promise<T>) =>
   unrestricted(
@@ -224,31 +210,59 @@ describe.concurrent("work without its device", () => {
     expect(line.socket.readyState).toBe(line.socket.OPEN);
   });
 
-  it.each(["the report", "the wait"])(
-    "goes on when both happen at the same moment and %s comes first",
-    async (first) => {
-      const it = await lockable();
-      await it.line.hangUp();
-      const back = await it.device.dial([], null);
-      const target = await locked(it, async (tx) => {
-        if (first === "the report") {
-          back.offer(["bare"]);
-          await untilWants(tx, /"reported_by" =/u);
-        }
+  // Each time the first one has the device and waits for a run. The API notes every second
+  // that it heard from the device, which lets those that only queue for the device change places.
+  it("goes on when both happen at the same moment and the report comes first", async () => {
+    const it = await lockable();
+    await it.line.hangUp();
+    const earlier = await it.ask("Earlier");
+    await untilWaits(it.mira, earlier);
+    const back = await it.device.dial([], null);
+    const target = await unrestricted(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT 1 FROM "run" WHERE "conversation_id" = ${earlier.conversationId}::uuid FOR UPDATE`;
+        back.offer(["bare"]);
+        await untilWants(tx, /WITH waiting AS/u);
         const asked = await it.ask("Hello");
-        await untilWants(tx, /FOR NO KEY UPDATE/u);
-        if (first === "the wait") {
-          back.offer(["bare"]);
-          await untilWants(tx, /"reported_by" =/u);
-        }
+        await untilWants(tx, /FROM "device".*FOR NO KEY UPDATE/su);
         return asked;
-      });
-      (await back.begin()).say(2, stepOf("Here."));
-      await untilRun(it.mira, target, "complete");
-      expect(await waitsOf(target)).toHaveLength(first === "the wait" ? 1 : 0);
-      expect(begunOn(back)).toEqual([]);
-    },
-  );
+      },
+      { timeout: 20_000 },
+    );
+    (await back.begin()).say(2, stepOf("Here."));
+    (await back.begin()).say(2, stepOf("Here."));
+    await untilRun(it.mira, earlier, "complete");
+    await untilRun(it.mira, target, "complete");
+    expect(await waitsOf(target)).toEqual([]);
+    expect(begunOn(back)).toEqual([]);
+  });
+
+  it("goes on when both happen at the same moment and the wait comes first", async () => {
+    const it = await lockable();
+    await it.line.hangUp();
+    const back = await it.device.dial([], null);
+    const target = await unrestricted(
+      async (tx) => {
+        const asked = await locked(it, async (device) => {
+          const { conversationId } = await it.ask("Hello");
+          await untilWants(device, /FROM "device".*FOR NO KEY UPDATE/su);
+          await tx.$queryRaw`
+            SELECT 1 FROM "run" WHERE "conversation_id" = ${conversationId}::uuid FOR UPDATE`;
+          return { workspaceId: it.workspaceId, conversationId };
+        });
+        await untilWants(tx, /FROM "run".*FOR UPDATE/su);
+        back.offer(["bare"]);
+        await untilWants(tx, /"reported_by" =/u);
+        return asked;
+      },
+      { timeout: 20_000 },
+    );
+    (await back.begin()).say(2, stepOf("Here."));
+    await untilRun(it.mira, target, "complete");
+    expect(await waitsOf(target)).toHaveLength(1);
+    expect(begunOn(back)).toEqual([]);
+  });
 
   it("pauses when the connection breaks again and again after the start", async () => {
     const it = await desk();
@@ -503,6 +517,7 @@ const unread = async (it: Desk, isOver: boolean) => {
   return target;
 };
 
+const limit = { kind: "refused" as const, reason: "limit" as const, resetsAt: null };
 describe.concurrent("a plan or key that does not work", () => {
   const resetsAt = "2030-03-17T17:46:40.000Z";
   it.each(["signed_out", "limit", "extra_usage", "third_party"] as const)(
@@ -544,8 +559,9 @@ describe.concurrent("a plan or key that does not work", () => {
     const refusal = { kind: "refused" as const, reason: "extra_usage" as const, resetsAt: null };
     tell(2, { ...refusal, isOver: false });
     tell(3, stepOf("I look.", onMac("a"), page("b", "Report")));
-    tell(4, { kind: "did", callId: "a", status: "done", text: "Two files" });
+    // Only then, because the turn ends once both calls have.
     await line.next("result");
+    tell(4, { kind: "did", callId: "a", status: "done", text: "Two files" });
     tell(5, { ...refusal, isOver: true });
     await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
       run: { reason: { because: "extra_usage" } },
@@ -553,6 +569,35 @@ describe.concurrent("a plan or key that does not work", () => {
     expect(await titlesOf(it.workspaceId)).toEqual(["Report"]);
     expect(JSON.stringify(await logOf(target))).toContain("Two files");
     expect(begunOn(line)).toEqual([]);
+  });
+
+  it.each<[string, TurnPart]>([
+    ["before the plan refuses", { ...limit, isOver: true }],
+    ["while its command still runs", { ...limit, isOver: false }],
+    ["before the device loses the model", { kind: "failed", reason: "failed" }],
+  ])("adds what an answer cost that is known only after its call, %s", async (_, end) => {
+    const it = await desk();
+    const { mira, line } = it;
+    const target = await it.ask("Hello");
+    const { say: tell } = await line.begin();
+    const [free, paid] = [
+      { input: 0, output: 0 },
+      { input: 40, output: 6 },
+    ];
+    tell(2, { ...stepOf("I look.", onMac("a")), tokens: free });
+    const isLate = end.kind === "refused" && !end.isOver;
+    const did = { kind: "did" as const, callId: "a", status: "done" as const, text: "Two files" };
+    const cost = { ...stepOf(""), tokens: paid, isLast: false };
+    for (const [at, part] of (isLate ? [cost, end, did] : [did, cost, end]).entries()) {
+      tell(at + 3, part);
+    }
+    if (isLate) {
+      tell(6, { ...limit, isOver: true });
+    }
+    const { run, events } = await untilRun(mira, target, "paused");
+    expect(run.used).toMatchObject({ tokens: 46 });
+    expect(events.filter(({ kind }) => kind === "step")).toHaveLength(1);
+    expect(JSON.stringify(await logOf(target))).toContain("Two files");
   });
 
   it("pauses for a paid answer instead of waiting when the device goes away during its command", async () => {

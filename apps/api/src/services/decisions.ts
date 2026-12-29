@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { requestContent } from "@company/shared";
+import { isPlanPause, requestContent } from "@company/shared";
 import type { z } from "zod";
 import { HAND_OFFS } from "../domain/limits.ts";
 import type { decided } from "../domain/request.ts";
@@ -12,11 +12,7 @@ type Latest = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>
 type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]>>>;
 
 /** Its plan or key must not get another request before a person says so. */
-const isPlanOut = ({ status, reason }: Latest) =>
-  status === "paused" &&
-  reason !== null &&
-  typeof reason === "object" &&
-  reason.kind === "plan_failed";
+const isPlanOut = ({ status, reason }: Latest) => status === "paused" && isPlanPause(reason);
 
 const isTooFar = (handOffs: number | null) => handOffs !== null && handOffs > HAND_OFFS;
 
