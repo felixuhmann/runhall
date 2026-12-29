@@ -56,7 +56,8 @@ async function addFour(page: Page, workspace: string) {
       endsOn: null,
       project: { kind: "none" },
       followUps: [],
-      makeCustomer: true,
+      customerFrom: "prospect",
+      saw: { once: 2_400_000, monthly: null, startsOn: null, endsOn: null, projectId: null },
     },
   );
   await callApi(

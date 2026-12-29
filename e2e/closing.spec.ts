@@ -42,7 +42,8 @@ const win = (page: Page, workspace: string, dealId: string, input: Partial<Winni
       endsOn: null,
       project: { kind: "none" },
       followUps: [],
-      makeCustomer: false,
+      customerFrom: null,
+      saw: { once: null, monthly: null, startsOn: null, endsOn: null, projectId: null },
       ...input,
     },
   );
@@ -108,6 +109,48 @@ test("two people win a deal at once, and there is one project with all that goes
   await ana.goto(`${workspace}/sales/companies/${northstar.id}`);
   await expect(button(ana, "Relationship: Customer")).toBeVisible();
   await expect(region(ana, "Deals")).toContainText("Won");
+});
+
+test("whoever wins a deal hears of a change meanwhile, and keeps what they typed", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { id: companyId } = await addCompany(mira, workspace, { relationship: "prospect" });
+  const { id: projectId } = await addProject(mira, workspace, { name: "Portal", companyId });
+  const deal = await addDeal(mira, workspace, { companyId, once: 1_000_000, monthly: 50_000 });
+  await mira.goto(pageOf(workspace, deal));
+  await button(mira, "Won").click();
+  const form = dialog(mira);
+  await form.getByLabel("Once in EUR").fill("9000");
+  const target = { workspaceId: workspaceIn(workspace), dealId: deal.id };
+  for (const input of [
+    { property: "once", from: 1_000_000, to: 1_500_000 },
+    { property: "monthly", from: 50_000, to: 70_000 },
+    { property: "endsOn", from: null, to: "2040-01-31" },
+    { property: "project", from: null, to: projectId },
+  ] as const) {
+    await callApi(ana, endpoints.changeDeal, target, input);
+  }
+  // The deal behind the dialog has the new amount before she sends hers.
+  await expect(mira.locator("main")).toContainText("€15,000");
+  await button(mira, "Mark as won").click();
+  const alert = form.getByRole("alert");
+  await expect(alert).toContainText("from €10,000 to €15,000");
+  await expect(alert).toContainText("from €500 to €700");
+  await expect(alert).toContainText("linked the project Portal");
+  await expect(alert).toContainText("The deal is not won yet.");
+  await expect(form.getByLabel("Once in EUR")).toHaveValue("9000");
+  await expect(form.getByLabel("Monthly in EUR")).toHaveValue("700");
+  await expect(form.getByLabel("Ends")).toHaveValue("2040-01-31");
+  await expect(button(mira, "Project: Portal").last()).toBeVisible();
+  await button(mira, "Mark as won").click();
+  await expect(form).toHaveCount(0);
+  await expect(callApi(ana, endpoints.deal, target, null)).resolves.toMatchObject({
+    state: "won",
+    once: 900_000,
+    monthly: 70_000,
+    endsOn: "2040-01-31",
+    project: { id: projectId },
+  });
 });
 
 test("a project that exists is taken, unless it is of another customer", async ({

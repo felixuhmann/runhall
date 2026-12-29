@@ -254,7 +254,8 @@ for (const width of [1280, 390]) {
         endsOn: null,
         project: { kind: "none" },
         followUps: [],
-        makeCustomer: true,
+        customerFrom: "prospect",
+        saw: { once: 12_850_000, monthly: 180_000, startsOn: null, endsOn: null, projectId: null },
       },
     );
     await expect(card(ana, "Won once")).toContainText("€128,500");

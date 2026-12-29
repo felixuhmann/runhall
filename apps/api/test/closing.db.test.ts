@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { deal as dealOutput, dayAfter, endpoints, todayIn } from "@company/shared";
+import { deal as dealOutput, dayAfter, endpoints, sawOf, todayIn } from "@company/shared";
 import type {
   ChangeDealInput,
   CloseDealInput,
@@ -135,7 +135,8 @@ const won = (input: Partial<Winning> = {}): Winning => ({
   endsOn: dayAfter(today, 364),
   project: NO_PROJECT,
   followUps: [],
-  makeCustomer: false,
+  customerFrom: null,
+  saw: { once: 2_400_000, monthly: 180_000, startsOn: null, endsOn: null, projectId: null },
   ...input,
 });
 const newProject = (input: object = {}) => ({
@@ -160,7 +161,8 @@ const lost = (input: Partial<Losing> = {}): Losing => ({
 const said = (activity: Deal["activity"]) =>
   activity.map(({ at: _, thread: _thread, by, ...line }) => ({ ...line, by: by.name }));
 
-const take = (id: string) => won({ project: { kind: "known", id, withLinks: true } });
+const take = (id: string, input: Partial<Winning> = {}) =>
+  won({ project: { kind: "known", id, withLinks: true }, ...input });
 
 describe("winning", () => {
   it("makes one project when two people win at once and one request is repeated", async () => {
@@ -202,7 +204,7 @@ describe("winning", () => {
         { number: call.number, then: "done" },
         { number: order.number, then: "move" },
       ],
-      makeCustomer: true,
+      customerFrom: "prospect",
     });
     await close(ana, byAna);
     const now = await read();
@@ -322,6 +324,56 @@ describe("winning", () => {
       },
       { kind: "once", from: 2_000_000, to: 1_000_000, by: "Ana" },
     ]);
+  });
+});
+
+describe("winning what somebody else changed meanwhile", () => {
+  it.each<[string, Extract<ChangeDealInput, { from: unknown; to: unknown }>]>([
+    ["amount", { property: "once", from: 2_400_000, to: 1_500_000 }],
+    ["monthly amount", { property: "monthly", from: 180_000, to: null }],
+    ["start", { property: "startsOn", from: null, to: "2027-02-01" }],
+    ["end", { property: "endsOn", from: null, to: "2030-01-31" }],
+  ])("is refused with another %s, and goes through once that was seen", async (_, input) => {
+    const { close, read, change } = await team();
+    const { saw } = won();
+    const byJay = won({ once: 1_000_000, monthly: 90_000 });
+    await expect(change(input)).resolves.toMatchObject([200, expect.anything()]);
+    await expect(outcome(close(sam, byJay))).resolves.toEqual(changed);
+    const now = await read();
+    expect(now).toMatchObject({ state: "open", [input.property]: input.to });
+    expect((await close(sam, { ...byJay, saw: { ...saw, ...sawOf(now) } })).status).toBe(200);
+    await expect(read()).resolves.toMatchObject({
+      state: "won",
+      once: 1_000_000,
+      monthly: 90_000,
+      startsOn: today,
+    });
+  });
+
+  it("is refused with another project or relationship, but not with what it asks for", async () => {
+    const { workspaceId, northstar, close, read, change, addProject } = await team();
+    const [portal, shop] = [await addProject("Portal", null), await addProject("Shop", null)];
+    await change({ property: "project", from: null, to: portal });
+    for (const project of [
+      NO_PROJECT,
+      newProject(),
+      { kind: "known", id: shop, withLinks: true } as const,
+    ]) {
+      await expect(outcome(close(sam, won({ project })))).resolves.toEqual(changed);
+    }
+    const { projects } = await ana.ask(endpoints.issues, { workspaceId }, { since: null });
+    expect(projects.map(({ name }) => name).toSorted()).toEqual(["Portal", "Shop"]);
+    await ana.ask(
+      endpoints.changeCompany,
+      { workspaceId, companyId: northstar.id },
+      { property: "relationship", from: "prospect", to: "partner" },
+    );
+    const sure = { ...take(portal), customerFrom: "prospect" } as const;
+    await expect(outcome(close(sam, sure))).resolves.toEqual(changed);
+    await expect(read()).resolves.toMatchObject({ state: "open", once: 2_400_000 });
+    await change({ property: "once", from: 2_400_000, to: 2_000_000 });
+    expect((await close(sam, take(portal, { once: 2_000_000 }))).status).toBe(200);
+    await expect(read()).resolves.toMatchObject({ state: "won", project: { id: portal } });
   });
 });
 

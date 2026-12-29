@@ -1,4 +1,4 @@
-import { closeDealInput } from "@company/shared";
+import { closeDealInput, sawOf } from "@company/shared";
 import type { Deal, DealSummary, Winning } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Circle, CircleCheck, Trophy } from "lucide-react";
@@ -66,6 +66,14 @@ const isAsSent = (made: Deal, sent: Winning) =>
   (made.project?.id ?? null) === (sent.project.kind === "none" ? null : sent.project.id) &&
   (sent.project.kind !== "new" || made.project?.name === sent.project.name);
 
+/** What the dialog shows of a deal before someone types. */
+const textOf = ({ once, monthly, startsOn, endsOn }: Winning["saw"], today: string) => ({
+  once: writeAmount(once),
+  monthly: writeAmount(monthly),
+  startsOn: startsOn ?? today,
+  endsOn: endsOn ?? "",
+});
+
 type Problems = Partial<Record<"on" | "once" | "monthly" | "endsOn" | "name" | "form", string>>;
 const fieldOf = (path: Array<PropertyKey>): keyof Problems => {
   const [first, second] = path;
@@ -85,16 +93,11 @@ function WonForm({ deal, onClose }: Props) {
   const { company } = useCustomer(deal.company.id);
   // The same for every try, so that sending again after a lost answer wins it once.
   const [ids] = useState(() => ({ request: crypto.randomUUID(), project: crypto.randomUUID() }));
-  const [text, setText] = useState({
-    once: writeAmount(deal.once),
-    monthly: writeAmount(deal.monthly),
-    on: today,
-    startsOn: deal.startsOn ?? today,
-    endsOn: deal.endsOn ?? "",
-    name: deal.name,
-  });
-  const [kind, setKind] = useState<ProjectOf>(deal.project ? "known" : "new");
-  const [knownId, setKnownId] = useState(deal.project?.id ?? null);
+  /** What this replaces. It stays when the deal behind the dialog changes, so that nobody misses that. */
+  const [saw, setSaw] = useState(() => sawOf(deal));
+  const [text, setText] = useState({ ...textOf(saw, today), on: today, name: deal.name });
+  const [kind, setKind] = useState<ProjectOf>(saw.projectId === null ? "new" : "known");
+  const [knownId, setKnownId] = useState(saw.projectId);
   /** Undefined until someone chooses. Then it is the owner of the deal. */
   const [chosenLead, setLead] = useState<string | null>();
   const [targetOn, setTargetOn] = useState<string | null>(null);
@@ -103,7 +106,33 @@ function WonForm({ deal, onClose }: Props) {
   const [then, setThen] = useState<Record<number, Then>>({});
   const [isTouched, setIsTouched] = useState(false);
   const [wrong, setWrong] = useState<Problems>({});
-  const { close, isPending, problem, setProblem } = useCloseDeal(deal);
+  /** Whatever nobody touched follows the deal, and the rest stays as it was typed. */
+  const follow = (now: Deal) => {
+    if (now.state !== "open") {
+      return;
+    }
+    const next = sawOf(now);
+    const [before, after] = [textOf(saw, today), textOf(next, today)];
+    const shown = { ...text };
+    for (const field of ["once", "monthly", "startsOn", "endsOn"] as const) {
+      if (shown[field] === before[field]) {
+        shown[field] = after[field];
+      }
+    }
+    setText(shown);
+    const isProjectTouched =
+      kind !== (saw.projectId === null ? "new" : "known") ||
+      knownId !== saw.projectId ||
+      text.name !== deal.name ||
+      chosenLead !== undefined ||
+      targetOn !== null;
+    if (!isProjectTouched) {
+      setKind(next.projectId === null ? "new" : "known");
+      setKnownId(next.projectId);
+    }
+    setSaw(next);
+  };
+  const { close, isPending, problem, setProblem } = useCloseDeal(deal, follow);
   const draft = useFormDraft(isTouched, "", isPending);
   const owner = deal.owner?.userId;
   const leadId =
@@ -155,7 +184,8 @@ function WonForm({ deal, onClose }: Props) {
         const chosen = thenOf(number);
         return chosen === "leave" ? [] : { number, then: chosen };
       }),
-      makeCustomer: isNew && makeCustomer,
+      customerFrom: isNew && makeCustomer ? company.relationship : null,
+      saw,
     });
     if (error || data.to !== "won") {
       const issue = error?.issues[0];

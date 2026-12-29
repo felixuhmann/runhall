@@ -1,4 +1,4 @@
-import { dayAfter, isOpen, renewalName } from "@company/shared";
+import { dayAfter, isOpen, renewalName, sawOf } from "@company/shared";
 import type {
   CloseDealInput,
   CreateDealInput,
@@ -14,6 +14,7 @@ import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { alone, checkOwner, planCompanyChange, saveCompanyChange } from "./customers.ts";
 import { addDeal, describeDeal, liveDeal, todayAt } from "./deals.ts";
+import { differs } from "./changes.ts";
 import { enter } from "./gate.ts";
 import { plannedChange, savePlannedChange } from "./issues.ts";
 import type { IssueRow } from "./issues.ts";
@@ -27,7 +28,10 @@ interface Target {
   id: string;
 }
 
-/** Refuses an end that cannot be. It writes nothing. Needs the workspace alone. */
+/**
+ * Refuses an end that cannot be, or one that writes over what somebody changed since. It writes
+ * nothing. Needs the workspace alone.
+ */
 export async function checkClosing(
   records: WorkspaceRecords,
   row: DealRow,
@@ -38,6 +42,14 @@ export async function checkClosing(
   }
   if (input.on > (await todayAt(records))) {
     throw new Problem("invalid");
+  }
+  if (input.to === "won") {
+    const now = sawOf(row);
+    const { saw, project } = input;
+    for (const property of ["once", "monthly", "startsOn", "endsOn"] as const) {
+      differs(now[property], saw[property], input[property]);
+    }
+    differs(now.projectId, saw.projectId, project.kind === "none" ? null : project.id);
   }
   if (input.to === "won" && input.project.kind === "new") {
     await checkOwner(records, input.project.leadId);
@@ -125,17 +137,17 @@ async function settleFollowUps(
 
 async function win(records: WorkspaceRecords, by: Signer, row: DealRow, input: Winning) {
   const { companies, deals, salesActivity } = records;
-  const { id: request, on, once, monthly, startsOn, endsOn, makeCustomer } = input;
+  const { id: request, on, once, monthly, startsOn, endsOn, customerFrom } = input;
   const project = await projectOf(records, by, row, input);
   await joinProject(records, by, row, project?.id ?? null);
   await settleFollowUps(records, by, row.id, input.followUps, project?.id ?? null);
-  if (makeCustomer) {
+  if (customerFrom) {
     const company = await companies.find(row.company.id);
     const plan =
       company &&
       (await planCompanyChange(records, company, {
         property: "relationship",
-        from: company.relationship,
+        from: customerFrom,
         to: "customer",
       }));
     if (plan) {

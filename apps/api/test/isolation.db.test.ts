@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { endpoints, sawOf } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
@@ -402,7 +402,8 @@ async function world() {
       endsOn: "2027-12-31",
       project: { kind: "none" },
       followUps: [],
-      makeCustomer: false,
+      customerFrom: null,
+      saw: sawOf({ ...wonDeal, startsOn: null, endsOn: null, project: null }),
     },
   );
   const { id: activityId } = await owner.ask(

@@ -5,6 +5,7 @@ import {
   emailAddress,
   oneLine,
   projectName,
+  relationship,
   salesRef,
   uuid as id,
   workPerson,
@@ -20,16 +21,6 @@ import {
   writtenLines,
 } from "./sales-activity-contracts.ts";
 import { changeFieldInput, fieldActivity, fieldValues } from "./sales-field-contracts.ts";
-
-export const relationship = z.enum(["prospect", "customer", "former_customer", "partner", "other"]);
-export type Relationship = z.infer<typeof relationship>;
-export const relationshipName: Record<Relationship, string> = {
-  prospect: "Prospect",
-  customer: "Customer",
-  former_customer: "Former customer",
-  partner: "Partner",
-  other: "Other",
-};
 
 export const NO_OWNER = "No owner";
 export const NO_COMPANY = "No company";
