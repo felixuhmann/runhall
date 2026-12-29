@@ -25,6 +25,8 @@ interface Options {
   /** Of its person, for Claude Code. */
   settings?: object;
   isApart?: boolean;
+  /** What the end of each turn waits for, as for a slow command. */
+  untilEnd?: Promise<void>;
 }
 interface StandIn {
   url: string;
@@ -77,7 +79,7 @@ export type MacDesk = Awaited<ReturnType<(typeof macDesks)[keyof typeof macDesks
 async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends StandIn>(
   script: Array<Given>,
   open: (next: () => Given | { text: string }, home: string) => Promise<Tool<Api>>,
-  { origin, isApart = false }: Options,
+  { origin, isApart = false, untilEnd }: Options,
 ) {
   const home = await realpath(await mkdtemp(resolve(tmpdir(), "runhall-mac-")));
   const answers = [...script];
@@ -96,9 +98,13 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
   const harnesses: Array<Harness> = [
     {
       ...harness,
-      run: (begin, io) => {
+      run: async (begin, io) => {
         begun.push(begin);
-        return harness.run(begin, io);
+        try {
+          return await harness.run(begin, io);
+        } finally {
+          await untilEnd;
+        }
       },
     },
   ];
