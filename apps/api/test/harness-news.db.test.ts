@@ -205,18 +205,16 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
 
     it("reads a message also when its model answered while the turn ended", async () => {
       const slow: Act = name === "claude" ? reads : { run: "sleep 9; cat a.txt" };
-      const [asked, one] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      const one = Promise.withResolvers<void>();
       const it = await withScreen([
-        { acts: [look, slow], isAtOnce: true, patience: 4000, until: asked.promise },
+        { acts: [look, slow], yields: true },
         { text: "Red.", until: one.promise },
         text("Done."),
       ]);
       const { mira, target } = it;
       await it.ask(target, "First");
-      await it.untilAsked(1);
-      asked.resolve();
       await it.untilAsked(2);
-      // Codex shows the picture to its model at once, while its command goes on.
+      // The command of Codex still runs.
       expect(it.requests()[1]?.split(image)).toHaveLength(2);
       await say(mira, target, "Hurry");
       await sleep(1000);

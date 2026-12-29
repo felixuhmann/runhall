@@ -173,8 +173,8 @@ export interface Same {
   acts?: Array<Act>;
   /** Codex starts them side by side, as Claude Code does by itself where that is safe. */
   isAtOnce?: boolean;
-  /** Milliseconds after which Codex asks its model again, while the script goes on. */
-  patience?: number;
+  /** Codex asks its model again after the first of them, while its script does the others. */
+  yields?: boolean;
   tokens?: Tokens;
   /** Its provider refuses it because of the plan. */
   refuses?: Refuses;
@@ -232,13 +232,7 @@ const claudeRefusals: Record<Refuses, Answer> = {
     },
   },
 };
-export const asClaude = ({
-  acts = [],
-  isAtOnce: _,
-  patience: __,
-  refuses,
-  ...rest
-}: Same): Answer =>
+export const asClaude = ({ acts = [], isAtOnce: _, yields: __, refuses, ...rest }: Same): Answer =>
   refuses ? { ...claudeRefusals[refuses], ...rest } : { ...rest, calls: acts.map(claudeCall) };
 
 /** What Codex writes to call its command tool. */
@@ -280,8 +274,8 @@ const shown = (call: string) => `${call}.then(show, (error) => text(String(error
  * longest that it can wait, so that a test does not depend on how fast the computer is.
  */
 const PATIENCE_MS = 30_000;
-const patiently = (code: string, patience = PATIENCE_MS) =>
-  `// @exec: ${JSON.stringify({ yield_time_ms: patience })}\n${code}`;
+const patiently = (code: string) =>
+  `// @exec: ${JSON.stringify({ yield_time_ms: PATIENCE_MS })}\n${code}`;
 
 const codexCall = (act: Act) => {
   if (isOurs(act)) {
@@ -309,7 +303,7 @@ const codexRefusals: Record<Refuses, OpenAiAnswer> = {
     error: { code: "subscription_sharing_user_not_eligible", message: "No" },
   },
 };
-export const asCodex = ({ acts = [], isAtOnce, patience, refuses, ...rest }: Same): OpenAiAnswer =>
+export const asCodex = ({ acts = [], isAtOnce, yields, refuses, ...rest }: Same): OpenAiAnswer =>
   refuses
     ? { ...codexRefusals[refuses], ...rest }
     : {
@@ -319,8 +313,9 @@ export const asCodex = ({ acts = [], isAtOnce, patience, refuses, ...rest }: Sam
             SHOW +
               (isAtOnce
                 ? `await Promise.all([${acts.map((act) => shown(codexCall(act))).join()}]);`
-                : acts.map((act) => `await ${shown(codexCall(act))};`).join("\n")),
-            patience,
+                : acts
+                    .map((act) => `await ${shown(codexCall(act))};`)
+                    .join(yields ? "\nyield_control();\n" : "\n")),
           ),
           calls: acts.map((act) => (isOurs(act) ? ourCall(act) : ["exec_command", act])),
         }),
