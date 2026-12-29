@@ -9,6 +9,8 @@ export interface DeviceRequest {
   platform: "macos" | "linux";
   keyHash: string;
   codeHash: string;
+  /** Where the computer keeps its devices. */
+  folder: string;
 }
 export type DeviceOfKey = NonNullable<
   Awaited<ReturnType<ReturnType<typeof deviceLookups>["ofKey"]>>
@@ -37,9 +39,11 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
         isReading: boolean;
         seenAt: Date | null;
         harnesses: unknown;
+        threadsFolder: string;
       }>
     >`
-      SELECT "id"::text, "name", "platform"::text, "seen_at" AS "seenAt", "harnesses",
+      SELECT "id"::text, "name", "platform"::text, "folder" || '/' || "id" || '/threads' AS "threadsFolder",
+        "seen_at" AS "seenAt", "harnesses",
         "connection" IS NOT NULL AND is_recent("seen_at") AS "isOnline",
         "connection" IS NOT NULL AND is_recent("seen_at") AND is_recent("asked_at") AS "isReading"
       FROM "device" WHERE "workspace_id" = ${workspaceId}::uuid ORDER BY "created_at", "id"`;
@@ -94,7 +98,7 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
       await tx.$queryRaw`SELECT 1 FROM "device_request" WHERE "id" = ${id}::uuid FOR UPDATE`;
       const [request] = await tx.$queryRaw<Array<DeviceRequest & { wrongTries: number }>>`
         SELECT "id"::text, "name", "platform"::text, "key_hash" AS "keyHash",
-          "code_hash" AS "codeHash", "wrong_tries" AS "wrongTries"
+          "code_hash" AS "codeHash", "folder", "wrong_tries" AS "wrongTries"
         FROM "device_request" WHERE "id" = ${id}::uuid
           AND "expires_at" > clock_timestamp() AND "wrong_tries" < ${tries}`;
       return request ?? null;
@@ -104,9 +108,11 @@ export function deviceRecords(tx: Transaction, workspaceId: string) {
       tx.deviceRequest.updateMany({ where: { id }, data: { wrongTries: { increment: 1 } } }),
 
     /** Uses the request up. */
-    add: async ({ id, name, platform, keyHash }: DeviceRequest, userId: string) => {
+    add: async ({ id, name, platform, keyHash, folder }: DeviceRequest, userId: string) => {
       await tx.deviceRequest.deleteMany({ where: { id } });
-      await tx.device.createMany({ data: { workspaceId, id, userId, name, platform, keyHash } });
+      await tx.device.createMany({
+        data: { workspaceId, id, userId, name, platform, keyHash, folder },
+      });
     },
 
     /** Returns false when it is gone. */
@@ -130,12 +136,12 @@ export function deviceLookups(db: Database) {
   return {
     /** Returns false when `most` requests are open. A race can let a few more in. */
     addRequest: async (
-      { id, name, platform, keyHash, codeHash }: DeviceRequest,
+      { id, name, platform, keyHash, codeHash, folder }: DeviceRequest,
       { minutes, most }: { minutes: number; most: number },
     ) =>
       (await db.$executeRaw`
-        INSERT INTO "device_request" ("id", "name", "platform", "key_hash", "code_hash", "expires_at")
-        SELECT ${id}::uuid, ${name}, ${platform}::"device_platform", ${keyHash}, ${codeHash},
+        INSERT INTO "device_request" ("id", "name", "platform", "key_hash", "code_hash", "folder", "expires_at")
+        SELECT ${id}::uuid, ${name}, ${platform}::"device_platform", ${keyHash}, ${codeHash}, ${folder},
           now() + make_interval(mins => ${minutes}::int)
         WHERE (SELECT count(*) FROM "device_request" WHERE "expires_at" > now()) < ${most}`) > 0,
 

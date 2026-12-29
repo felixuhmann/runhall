@@ -833,7 +833,12 @@ export async function askingComputer() {
   const { id: requestId, code } = await browser().ask(
     endpoints.requestDevice,
     {},
-    { name: "MacBook", platform: "macos", keyHash: hashToken(randomUUID()) },
+    {
+      name: "MacBook",
+      platform: "macos",
+      keyHash: hashToken(randomUUID()),
+      folder: "~/.runhall/devices",
+    },
   );
   return { requestId, code };
 }

@@ -182,6 +182,7 @@ async function publicAgent(page: Page, workspace: string) {
 async function allowOffer(page: Page, files: () => Promise<Array<string>>) {
   const card = page.getByRole("group", { name: /Write offer\.txt/u });
   await expect(card).toContainText("Nine euros");
+  await expect(card).toContainText(/, in ~\/\S+\/devices\/[\w-]+\/threads\/[\w-]+\./u);
   await expect(card).toContainText("Parts are hidden");
   await expect(card).not.toContainText("hunter2000");
   await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
@@ -347,6 +348,45 @@ async function fits(page: Page) {
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
+test("whoever connected a computer sees what comes next, and what stays there", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2"),
+  );
+  const main = page.getByRole("main");
+  await expect(main.getByText("Next, start an Only me thread.")).toBeVisible();
+  await fits(page);
+  await main.getByRole("link", { name: "New Only me thread" }).click();
+  const audience = page.getByRole("button", { name: /^Who sees this thread/u });
+  const model = page.getByRole("button", { name: /^(Pick a model$|Model: )/u });
+  const hint = page.getByText("The models of your own computer are only in Only me threads.");
+  const offered = page.getByRole("option", { name: "steps-2", exact: true });
+  await expect(audience).toHaveAccessibleName("Who sees this thread: Only me");
+  await audience.click();
+  await page.getByRole("menuitemradio", { name: /^Shared/u }).click();
+  await model.click();
+  await expect(hint).toBeVisible();
+  await expect(offered).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await audience.click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await model.click();
+  await expect(hint).toHaveCount(0);
+  await offered.click();
+  await send(page, "Look it up");
+  await expect(page.getByRole("region", { name: "Answer" })).toContainText("Done after 2 steps");
+
+  await page.goto(workspace + "/settings/devices");
+  await page.getByRole("button", { name: "Disconnect Studio" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(
+    /The files of your threads stay there, in ~\/Studio\/devices\/[\w-]+\/threads\./u,
+  );
+  await fits(page);
+});
+
 test("work waits for one's own computer and goes on by itself", async ({
   browser,
   connect,
@@ -506,7 +546,7 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   // Also above the composer, because writing there can cost the same.
   await expect(
     main.getByText(
-      /^The last request may have cost money\. .* Try again goes on with this thread and all its tasks/u,
+      /^The last request may have cost money\. .* Try again or a new message goes on with this thread and all its tasks/u,
     ),
   ).toHaveCount(2);
   await expect(go).toHaveCount(0);

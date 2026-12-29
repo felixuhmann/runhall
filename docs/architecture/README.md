@@ -731,7 +731,7 @@ This is the first step of the [plan for devices](devices.md). A person connects 
 
 **An installation gives out its own runner.** `apps/runner` is built into one file without dependencies, and the API serves it as a package for `npx`. The address holds its version, because `npx` keeps what it once loaded from an address. A runner with another version is refused, loads the new file, checks its hash and starts again. The person agrees to that before **Allow**.
 
-**The computer starts it.** Each device has a folder below `~/.runhall/devices`, which only that person can read, and a job of its own in launchd or systemd. `--foreground` runs it in the terminal instead. That is also what happens where neither of the two exists.
+**The computer starts it.** Each device has a folder below `~/.runhall/devices`, which only that person can read, and a job of its own in launchd or systemd. The runner says where that is with its request, with `~` for the home folder, so a card and the question before **Disconnect** can name the folder of a thread. `--foreground` runs it in the terminal instead. That is also what happens where neither of the two exists.
 
 ### Turns on a device
 
@@ -922,7 +922,7 @@ flowchart LR
 
 **Its own tools act on the Mac, and Claude Code decides what needs a question.** A question becomes a card under **On your Mac**, or **On your Linux computer**. `mac-calls.ts` keeps the rules:
 
-- **Allow** counts once, for exactly this call in the same folder. A hash of the whole input and the folder decides, because the card can be masked and cut. If the call changes a file, that file must also be as it was when the card was made. The card names the folder when an earlier command moved out of that of the thread.
+- **Allow** counts once, for exactly this call in the same folder. A hash of the whole input and the folder decides, because the card can be masked and cut. If the call changes a file, that file must also be as it was when the card was made. The card names the folder where the call runs, unless the call itself has a whole path.
 - The worker marks the card as used before the computer hears of it. If the computer or the worker is lost after that, the result is unknown and the call is not made again.
 - For a command, the card promises the text of the command and its folder. It says nothing about what the programs in it do.
 - **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. So a program that a very short command left in the background can go on after **Stop**, and so can one that leaves its group on purpose. A command whose runner was killed can go on too, and the thread says that nobody knows what came of it.

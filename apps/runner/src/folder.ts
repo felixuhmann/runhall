@@ -20,6 +20,12 @@ export const threadIn = (folder: string, conversationId: string) =>
 /** The key that the device signs in to Runhall with. */
 export const keyIn = (folder: string) => resolve(folder, "device.json");
 
+/** Where a person finds all devices, without the name of their home folder. */
+export function devicesFolder({ data, home }: Host): string {
+  const folder = resolve(data, DEVICES);
+  return folder.startsWith(home + "/") ? "~" + folder.slice(home.length) : folder;
+}
+
 /** Removing a device removes its folder, so nothing else may ever pass for one. */
 export const isDeviceFolder = (folder: string) =>
   basename(dirname(folder)) === DEVICES &&

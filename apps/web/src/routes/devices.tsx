@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
 import type { Device, DeviceHarness } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, Laptop, Unplug } from "lucide-react";
+import { Copy, Laptop, SquarePen, Unplug } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
+import { LinkButton } from "@/components/buttons";
 import { ManageUsage } from "@/components/chat-gpt";
 import { Confirm } from "@/components/confirm";
 import { Loaded } from "@/components/feedback";
@@ -29,8 +30,9 @@ import {
 } from "@/components/ui/item";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
+import { onlyMePath } from "@/lib/agents";
 import { formatInstant, harnessText, platformName } from "@/lib/messages";
-import { devicesQuery, useChange } from "@/lib/queries";
+import { agentsQuery, devicesQuery, useChange } from "@/lib/queries";
 
 /** The computers that this person connected to this workspace. */
 export function Devices() {
@@ -51,6 +53,9 @@ export function Devices() {
                 ))}
               </ItemGroup>
             ) : null}
+            {devices.some(({ harnesses }) => harnesses.some(({ state }) => state === "ready")) ? (
+              <NextStep />
+            ) : null}
             <AddDevice command={command} />
           </>
         )}
@@ -59,8 +64,28 @@ export function Devices() {
   );
 }
 
+/** What someone does with a computer that is ready. */
+function NextStep() {
+  const { workspace } = useShell();
+  const { data: agents } = useQuery(agentsQuery(workspace.id));
+  const agent = agents?.find(({ canUse }) => canUse);
+  return (
+    <div className="grid justify-items-start gap-3">
+      <p className="text-sm">
+        Next, start an Only me thread. In its model picker, choose a model under the name of your
+        computer. It uses your own plan or key.
+      </p>
+      {agent ? (
+        <LinkButton icon={SquarePen} to={onlyMePath(workspace.id, agent.id)} size="sm">
+          New Only me thread
+        </LinkButton>
+      ) : null}
+    </div>
+  );
+}
+
 function DeviceItem({
-  device: { id, name, platform, isOnline, seenAt, harnesses },
+  device: { id, name, platform, threadsFolder, isOnline, seenAt, harnesses },
   chatGptCommand,
 }: {
   device: Device;
@@ -116,7 +141,7 @@ function DeviceItem({
         onOpenChange={setIsAsking}
         icon={Unplug}
         title={`Disconnect ${name}?`}
-        body="Work under way on this computer pauses. The runner stops and removes itself from it. If it is off now, that happens when it is on again. Run the command to connect it again."
+        body={`Work under way on this computer pauses. The runner stops and removes itself from it. If it is off now, that happens when it is on again. The files of your threads stay there, in ${threadsFolder}. Run the command to connect it again.`}
         action="Disconnect"
         mutation={disconnect}
         onDone={() => toast.success(`${name} is disconnected.`)}

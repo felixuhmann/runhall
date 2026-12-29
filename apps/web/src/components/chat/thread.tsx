@@ -16,6 +16,7 @@ import {
   sourcesOf,
   stillOffered,
   usesChatGpt,
+  withoutDevices,
   withoutNewCosts,
 } from "@/components/chat/model-picker";
 import { WaitingRequests } from "@/components/chat/waiting-requests";
@@ -232,6 +233,7 @@ export function Thread({
                     sources={sources}
                     preferred={choices.data.default}
                     value={picked ?? model}
+                    hint={withoutDevices(choices.data, conversation.shared)}
                     onOpen={() => void choices.refetch()}
                     onChange={(next) => {
                       setPicked(next);

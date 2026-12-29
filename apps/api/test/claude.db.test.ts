@@ -12,7 +12,7 @@ import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeHost } from "../../runner/test/claude.ts";
 import { claudeDesk } from "./mac-desk.ts";
 import { eventsOf, untilAnswer } from "./mac-threads.ts";
-import { listen } from "./devices.ts";
+import { listen, listOf } from "./devices.ts";
 import { read, say, stored, untilRun, work } from "./harness.ts";
 
 // The real Claude Code, API and worker against a stand-in for Anthropic's API.
@@ -65,7 +65,12 @@ describe.concurrent("a call of Claude Code on the Mac", { timeout: 120_000 }, ()
         it.mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
       ),
     );
-    expect(contents).toMatchObject([{ folder: null }, { folder: dir }]);
+    // The harness of this test works somewhere else than the runner says.
+    const [here] = await listOf(it.mira, workspaceId);
+    expect(contents).toMatchObject([
+      { folder: `${here?.threadsFolder}/${target.conversationId}` },
+      { folder: dir },
+    ]);
 
     await it.decide(target, "allow");
     await untilAnswer(it, target, "Done.");

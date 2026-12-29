@@ -17,10 +17,11 @@ const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}
 
 const patch = (changes: Array<Record<string, string>>) => call("apply_patch", { changes });
 
+const HERE = "~/.runhall/devices/1/threads/2";
 const card = (input: MacCall["input"], folder: string | null = null) =>
-  macCard({ ...call("exec_command", input), folder }).content;
+  macCard({ ...call("exec_command", input), folder }, HERE).content;
 const patchCard = (changes: Array<Record<string, string>>) =>
-  macCard({ ...patch(changes), folder: null }).content;
+  macCard({ ...patch(changes), folder: null }, HERE).content;
 
 describe("a call on the computer of the person", () => {
   it.each<[MacCall, string]>([
@@ -53,12 +54,15 @@ describe("a call on the computer of the person", () => {
       new_string: "nine",
       replace_all: true,
     };
-    const { title, content } = macCard({ ...call("Edit", input, { isCut: true }), folder: null });
+    const { title, content } = macCard(
+      { ...call("Edit", input, { isCut: true }), folder: null },
+      HERE,
+    );
     expect(title).toBe("On your Mac: Change offer.txt");
     expect(content).toEqual({
       kind: "mac",
       platform: "macos",
-      folder: null,
+      folder: HERE,
       hasPath: true,
       parts: [
         {
@@ -140,10 +144,10 @@ describe("a call on the computer of the person", () => {
   });
 
   it("gives characters that nobody can see a name", () => {
-    const { title, content } = macCard({
-      ...call("Bash", { command: "rm \u202Ea\u200B\tb\nc" }),
-      folder: "/tmp/\u202Ea",
-    });
+    const { title, content } = macCard(
+      { ...call("Bash", { command: "rm \u202Ea\u200B\tb\nc" }), folder: "/tmp/\u202Ea" },
+      HERE,
+    );
     expect(title).toBe("On your Mac: Run rm \\u{202e}a\\u{200b}\tb…");
     expect(content).toMatchObject({
       folder: String.raw`/tmp/\u{202e}a`,
@@ -155,6 +159,7 @@ describe("a call on the computer of the person", () => {
   it("does not say that a command stays in the folder when it asks for another place", () => {
     expect(card({ command: "ls", write: ".\nsub" })).toMatchObject({
       hasPath: false,
+      folder: HERE,
       parts: [{ fields: [{}, { name: "May change", value: "The folder of this thread\nsub" }] }],
     });
     expect(card({ command: "cat /a", read: ".\n/a" })).toMatchObject({ hasPath: true });

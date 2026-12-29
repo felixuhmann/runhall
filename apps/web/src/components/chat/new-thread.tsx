@@ -4,11 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { AudiencePicker } from "@/components/chat/audience";
 import { ChatGptPlan } from "@/components/chat-gpt";
 import { Chat } from "@/components/chat/chat";
-import { ModelPicker, offeredNow, sourcesOf, usesChatGpt } from "@/components/chat/model-picker";
+import {
+  ModelPicker,
+  offeredNow,
+  sourcesOf,
+  usesChatGpt,
+  withoutDevices,
+} from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useShell } from "@/hooks/use-shell";
@@ -38,7 +44,8 @@ export function NewThread({
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const [picked, setPicked] = useState<ThreadModel | null>(null);
   const isPublic = agent.access.kind === "public";
-  const [isShared, setIsShared] = useState(true);
+  const [search] = useSearchParams();
+  const [isShared, setIsShared] = useState(search.get("for") !== "me");
   const shared = isPublic && isShared;
   const sources = choices.data && sourcesOf(choices.data, shared);
   // One that was picked on a device stays behind when the thread becomes a shared one.
@@ -82,6 +89,7 @@ export function NewThread({
             sources={sources}
             preferred={choices.data.default}
             value={model}
+            hint={withoutDevices(choices.data, shared)}
             onOpen={() => void choices.refetch()}
             onChange={(next) => {
               setPicked(next);
