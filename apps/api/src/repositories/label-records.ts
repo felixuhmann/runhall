@@ -42,8 +42,8 @@ export function labelRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Says on every issue that has the label and is not in Trash that the acting person removed it.
-     * Returns the IDs of these issues.
+     * Says on every issue and company that has the label and is not in Trash that the acting person
+     * removed it. Returns the IDs of these issues.
      */
     recordRemoval: async (label: { id: string; name: string }) => {
       const detail = JSON.stringify({ label, added: false });
@@ -55,10 +55,17 @@ export function labelRecords(tx: Transaction, workspaceId: string) {
         WHERE il."workspace_id" = ${workspaceId}::uuid AND il."label_id" = ${label.id}::uuid
           AND i."trashed_at" IS NULL
         RETURNING "issue_id"::text AS "issueId"`;
+      await tx.$executeRaw`
+        INSERT INTO "work_event" ("workspace_id", "company_id", "actor_id", "kind", "detail")
+        SELECT c."workspace_id", c."id", scope_actor(), 'label', ${detail}::jsonb
+        FROM "company_label" cl
+        JOIN "company" c ON c."workspace_id" = cl."workspace_id" AND c."id" = cl."company_id"
+        WHERE cl."workspace_id" = ${workspaceId}::uuid AND cl."label_id" = ${label.id}::uuid
+          AND c."trashed_at" IS NULL`;
       return rows.map(({ issueId }) => issueId);
     },
 
-    /** Also takes it off the issues that still have it. */
+    /** Also takes it off the issues and companies that still have it. */
     remove: async (id: string) => {
       await tx.label.deleteMany({ where: { workspaceId, id } });
     },

@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import {
+  addCompany,
+  addContact,
   addPage,
   addProject,
   callApi,
@@ -92,6 +94,26 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     property: "link",
     to: { kind: "web", url: "https://example.com/" + LONG, title: LONG },
   });
+  const company = await addCompany(page, workspace, {
+    name: LONG,
+    website: "https://example.com/" + LONG,
+    about: LONG,
+  });
+  const contact = await addContact(page, workspace, {
+    name: LONG,
+    emails: ["w".repeat(60) + "@example.com"],
+    role: LONG,
+    phone: "+49 40 1234567890123456789",
+    link: "https://example.com/" + LONG,
+    company: { kind: "known", id: company.id },
+  });
+  const { id: goneId } = await addContact(page, workspace, { name: LONG });
+  await callApi(
+    page,
+    endpoints.trashContact,
+    { workspaceId: workspaceIn(workspace), contactId: goneId },
+    null,
+  );
   const { id: requestId } = await callApi(
     page,
     endpoints.requestDevice,
@@ -115,6 +137,11 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [`${workspace}/projects/${project.id}`]: LONG,
     [`${workspace}/projects/${project.id}/issues`]: LONG,
     [workspace + "/projects?view=trash"]: "Trash",
+    [workspace + "/sales/companies"]: "Companies",
+    [`${workspace}/sales/companies/${company.id}`]: LONG,
+    [workspace + "/sales/contacts"]: "Contacts",
+    [`${workspace}/sales/contacts/${contact.id}`]: LONG,
+    [workspace + "/sales/trash"]: "Trash",
     [workspace + "/settings"]: "General",
     [workspace + "/settings/installation"]: "This item is unavailable",
     [workspace + "/settings/models"]: "Models",

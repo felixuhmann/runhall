@@ -26,6 +26,7 @@ const statuses = {
   invite_only: 403,
   already_registered: 409,
   already_created: 409,
+  already_known: 409,
   changed_elsewhere: 409,
   too_many_emails: 429,
   key_required: 409,
@@ -62,7 +63,7 @@ export const onError: ErrorHandler = (error, c) => {
   if (error.cause) {
     logFailure(what, error.cause);
   }
-  const { code, agents, people, requests, detail, provider, blocked, triesLeft } = error;
+  const { code, agents, people, requests, detail, provider, blocked, triesLeft, known } = error;
   return c.json(
     {
       error: code,
@@ -73,6 +74,7 @@ export const onError: ErrorHandler = (error, c) => {
       ...(provider && { provider }),
       ...(blocked && { blocked }),
       ...(triesLeft !== undefined && { triesLeft }),
+      ...(known && { known }),
     },
     statuses[code],
   );

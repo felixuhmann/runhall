@@ -1,0 +1,317 @@
+# BIZ-1, BIZ-2, BIZ-9, BIZ-10 · Customers and sales
+
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/sales.md). Step 1, [companies and contacts](README.md#customers), is built.** The founder asked for a normal CRM and sales system for teams and agencies under 20 people, closely tied to issues and projects. It has no AI features of its own. The agents that exist do the work with tools, under the usual rules. [What such teams need](../research/crm.md) is the research behind it. The [prototype screens](../../design/Sales.figcraft) show how it looks, on the page Sales · Screens.
+
+```mermaid
+flowchart TB
+    A[Agents] ==>|tools with On, Ask or Off| D
+    A -->|tools| P
+    K[Contact]:::new --> C[Company]:::new
+    D[Deal]:::new --> C
+    D ==>|won, becomes| P[Project]
+    D ==>|its follow-ups are| I[Issues]
+    P ==>|customer| C
+    P --> I
+    I ==>|customer| C
+    classDef new stroke-width:3px,stroke-dasharray:6 4
+```
+
+Dashed boxes and thick arrows are new. Issues, projects and agents stay what they are and gain a link to a customer or a deal. Companies and deals also have pages, comments and news in the inbox, as projects and issues do.
+
+**Change.** A project and an issue can belong to a customer. A page for each customer shows its projects, deals, open issues, contacts and all that happened. Deals move through a pipeline, and what is to do next on a deal is an issue. A won deal becomes a project.
+
+## One thing for each job
+
+The plan adds as few new ideas as possible. Whatever Runhall has already is used and not built a second time.
+
+| Job in a CRM           | Other products               | Runhall                                                                                       |
+| ---------------------- | ---------------------------- | --------------------------------------------------------------------------------------------- |
+| Task, next activity    | Their own list of activities | **An issue** linked to the deal, with assignee, day, agent, comments. It is also in My issues |
+| Delivery after winning | Another product              | **A project** with the same customer                                                          |
+| Notes about a customer | A notes field                | **Pages** of the company brain, linked to the customer                                        |
+| Discussion             | Notes                        | **Comments** as on issues, with `@` for teammates and agents, and news in the inbox           |
+| Labels, Trash, search  | Their own                    | **The same** labels, 30 days in Trash, one search                                             |
+| Lists and boards       | Their own                    | **The list, board, filters and keys of issues**                                               |
+| AI                     | An assistant inside the CRM  | **The agents of the workspace**, with a tool for everything a person can do                   |
+
+## How it fits into the rest
+
+| Place            | What is new there                                                                                                                                 | Picture                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| **A project**    | Property **Customer**, chosen when creating it or later. The deals behind it and the main contact on the right. A column in the table of projects | [Project](../../design/sales/04-project.png)                |
+| **An issue**     | Properties **Customer** and **Deal**. An issue in a project of a customer has its customer without a click                                        | [Follow-up](../../design/sales/06-follow-up.png)            |
+| **Issues**       | Filter and group by customer, filter by deal, group by due day. Saved views keep all of it                                                        | [By customer](../../design/sales/05-issues-by-customer.png) |
+| **An objective** | Nothing. It sees the projects of customers as before                                                                                              |                                                             |
+| **Pages**        | `<company:ID>`, `<contact:ID>` and `<deal:ID>` show the name as it is now, like `<issue:12>`. A page can be linked to a customer and a deal       |                                                             |
+| **Search**       | Companies, contacts, deals and what was logged, by words and meaning. Commands for a new company, contact and deal                                |                                                             |
+| **Inbox**        | News when someone makes me the owner, mentions me, comments on what I follow, or wins or loses a deal I follow                                    |                                                             |
+| **Agents**       | `@Cleo` on a deal or a customer starts or continues a thread, as on an issue. A follow-up can be given to an agent, because it is an issue        | [Agent](../../design/sales/09-agent.png)                    |
+| **Members**      | Whoever leaves no longer owns companies, contacts and deals. The question before says how many                                                    |                                                             |
+
+**The customer of an issue** is that of its project. Without one it is that of its deal, and without a deal it is set on the issue itself. So there is never a second answer. A deal of another customer than the project’s is refused with a sentence that says why. When a project gets another customer, its issues follow.
+
+**A customer is a company.** Any company can be chosen, also a prospect, because work can begin before a deal is won. For a private client one adds a company with that name.
+
+## A deal from the first call to the project
+
+```mermaid
+sequenceDiagram
+    actor Jay
+    participant D as Deal Customer portal
+    participant I as Issue FOR-61
+    participant P as Project Northstar portal
+    actor Mira
+    Jay->>D: New deal for Northstar, sent by Kai
+    Jay->>D: Add follow-up “Ask Ren about the board”, Tuesday
+    D->>I: An issue, assigned to Jay, due on Tuesday
+    Note over I: In My issues, and in Sales under Follow-ups
+    Jay->>D: Log a call with Ren
+    Jay->>I: Done
+    D-->>Jay: Mark “No follow-up” until there is a next one
+    Jay->>D: Won, with start, end and a new project
+    Note over D,P: One transaction
+    D->>P: Customer, lead Mira, home page, links
+    D->>I: Open follow-ups are finished, moved or left
+    P-->>Mira: News in the inbox
+```
+
+- **A follow-up is an issue with a deal.** On a deal one types a title and a day and presses Enter. The card on the board shows the open one that is due first. An open deal without one is marked **No follow-up**.
+- **Follow-ups in Sales is the list of issues**, filtered to those with a deal and grouped by due day. It ends with the open deals that have none.
+- **Won** asks for values, start and end, and offers a new project, an existing one or none. The home page of a new project starts with the description of the deal. For each open follow-up one chooses **Done**, **Move to the project** or **Leave**.
+- **Lost** asks for a reason and offers to cancel the open follow-ups. **Reopen** brings back a won or lost deal. A project that was made stays.
+- **Renewal.** A won deal with a monthly value and an end is listed under Renewals from 60 days before. **Start renewal** makes a new deal with the same customer, contacts, values and project.
+
+## Agents can do everything a person can
+
+Every pull request ships the tools for what it adds. Rules are the ones each agent has today: **On**, **Ask** or **Off** for each tool, with **Allow in this thread** and **Always allow** on the card. The last column is only the rule before an editor chooses another.
+
+| Tool                                                | What it does                                                                                     | Starts on |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------- |
+| `find_customers`, `read_customer`                   | Companies or contacts by words and filters, and one with its deals, projects and open issues     | On        |
+| `create_customer`, `change_customer`                | All properties, own fields, labels, contacts, pages and links of a company or contact            | On        |
+| `find_deals`, `read_deal`                           | The filters of the board, and one deal with follow-ups, contacts and activity                    | On        |
+| `create_deal`, `change_deal`                        | All properties, also the stage and own fields                                                    | On        |
+| `log_activity`                                      | A comment, call, meeting or email on a deal or a customer                                        | On        |
+| `read_sales_report`                                 | The numbers of Reports, for any period and owner                                                 | On        |
+| `create_label`                                      | A new label for issues, companies and deals, which agents cannot do yet                          | On        |
+| `close_deal`                                        | Won, lost or reopened, with the project and the open follow-ups                                  | **Ask**   |
+| `merge_customers`                                   | Makes two companies or contacts one. It cannot be undone                                         | **Ask**   |
+| `import_customers`                                  | Brings in a CSV file from the thread after a preview, and undoes an import                       | **Ask**   |
+| `change_sales_settings`                             | Stages, fields and currency. Only for a person who is an admin                                   | **Ask**   |
+| `move_to_trash`, `restore`                          | Companies, contacts, deals, and also issues, projects and objectives, which agents cannot do yet | **Ask**   |
+| `find_issues`, `create_issue`, `change_issue`       | Exist. They gain `customer` and `deal`, so agents plan and finish follow-ups with them           | as now    |
+| `find_projects`, `create_project`, `change_project` | Exist. They gain `customer`                                                                      | as now    |
+
+- **Email and calendar come from connected accounts, as today.** A private agent uses the accounts of its person and a public one [its own](README.md#tool-identity). Nothing is synchronized by itself.
+- **One thread for each deal or customer and agent**, by the rules of [issues](README.md#issues). Whoever cannot open a thread sees only what the agent wrote on the deal.
+- **Everyone can read what is logged.** The descriptions of the tools say so, as those for issues do.
+- **What stays with people:** **Delete now** for a contact, downloading an export, and saved views, as with issues today. As before, an agent does not give an issue to another agent, which `delegate` is for, and a mention by an agent starts no work.
+
+## Email through agents
+
+Agents take the place of a synchronized mailbox. With this plan they do it when asked. One feature is missing for them to do it by themselves, and that is schedules.
+
+| What it takes                                | Where it comes from                                                                                                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reading and sending mail                     | Exists. An agent with a connected mail tool. Mail of the whole team goes to a public agent with a shared mailbox, and mail of one person to that person’s private agent |
+| Knowing whose mail it is                     | PR 1. An email address belongs to one contact, and `find_customers` finds it                                                                                            |
+| Writing it down in the right place           | PR 6. `log_activity` with day, contacts and a short text on the deal or the company                                                                                     |
+| **Never the same email twice**               | PR 6. `log_activity` takes the Message-ID of the email, which is the same in every mailbox. A second attempt gets the first entry                                       |
+| **Doing it every hour, without being asked** | **Missing.** [Schedules](../requirements/automation.md#run-2-run-on-a-cadence), a feature of their own, best built right after Sales                                    |
+| Doing it the moment a mail arrives           | Later. [Signals](../requirements/automation.md#run-3-react-to-signals) need a public address                                                                            |
+
+The instructions of the agent say what to log. The proposed text is: only mail with contacts that exist, a summary and not the whole mail, and nothing private, because everyone can read it. What agents are not made for is bringing in years of old mail, since every message costs model usage.
+
+## The data
+
+```mermaid
+erDiagram
+    COMPANY |o--o{ CONTACT : has
+    COMPANY ||--o{ DEAL : has
+    COMPANY |o--o{ PROJECT : "is the customer of"
+    COMPANY |o--o{ ISSUE : "is the customer of, only if set by hand"
+    CONTACT ||--o{ CONTACT_EMAIL : "each address once in a workspace"
+    CONTACT }o--o{ DEAL : "takes part, one is the main one"
+    CONTACT |o--o{ DEAL : "sent it to us"
+    SALES_FIELD ||--o{ SALES_FIELD_VALUE : "name, type, choices, order"
+    SALES_FIELD_VALUE }o--o| COMPANY : "or a contact"
+    SALES_FIELD_VALUE }o--o| DEAL : "value"
+    DEAL_STAGE ||--o{ DEAL : "name, order"
+    DEAL |o--o{ ISSUE : "follow-ups"
+    PROJECT |o--o{ DEAL : "delivers"
+    DEAL |o--o| DEAL : renews
+    LABEL }o--o{ COMPANY : "the labels of issues"
+    LABEL }o--o{ DEAL : "the labels of issues"
+    SALES_ACTIVITY }o--|| COMPANY : "comment, call, meeting, email"
+    SALES_ACTIVITY }o--o| DEAL : "is about"
+    SALES_LINK }o--o| COMPANY : "pages and web addresses"
+    SALES_LINK }o--o| DEAL : "pages and web addresses"
+    WORK_EVENT }o--o| DEAL : "who changed what"
+    CONVERSATION }o--o| DEAL : "work of agents"
+```
+
+| Record   | What it holds                                                                                                                                                                       |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Company  | Name, website, one line about it, relationship (prospect, customer, former customer, partner, other), owner, labels                                                                 |
+| Contact  | Name, role, company, email addresses, phone, link, owner, **Do not contact**                                                                                                        |
+| Deal     | Name, description, company, contacts, owner, stage, value once and monthly, closing day, source, who sent it, labels, project. When won: day, start, end. When lost: day and reason |
+| Stage    | Lead, Qualified, Proposal and Negotiation at first. Admins rename, add, order and delete them. Won and Lost are fixed                                                               |
+| Field    | Name, type (text, number, date or choice), choices and order, for companies, contacts or deals                                                                                      |
+| Activity | A comment with replies, or a call, meeting or email with its day and contacts. A WhatsApp message is logged as an email or a comment                                                |
+
+| Rule               | How                                                                                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two people at once | As with issues: a change names the value the person saw, and different properties never collide                                                                                                                        |
+| A repeated request | The browser chooses the IDs, so nothing appears twice                                                                                                                                                                  |
+| Customer of issues | The list of issues gets the customer of each project and deal once and works it out. Changing the customer of a project touches no issue                                                                               |
+| No duplicates      | An email address belongs to one contact, and a domain to one company. A second one opens the first. gmail.com and the like make no company                                                                             |
+| Last contact       | The newest call, meeting or email. A comment does not count                                                                                                                                                            |
+| Activity           | The newest first. A company shows its own, that of its deals, and the updates of its projects                                                                                                                          |
+| Own fields         | Admins add, rename, order and delete them. The type stays. Nobody has to fill one in. Each value is stored by its type, so filter and order are right. Deleting a field or a choice says first how many records use it |
+| Money              | Whole cents in one currency of the workspace. Changing it converts nothing, which the screen says                                                                                                                      |
+| Trash              | A company takes its contacts and deals along. Its projects and issues stay and show no customer until it is restored, as issues do with a project. After 30 days the purge deletes it, also from search                |
+| Delete now         | For a contact who asks for it. Name, addresses and phone are gone at once, and logged activity stays without the name                                                                                                  |
+| Who sees and edits | Everyone in the workspace and every agent, as with issues. Confidential details go on a restricted page                                                                                                                |
+
+`work_event`, `passage` and `conversation` gain columns for a company, contact or deal, as they did for projects. Comments get a table of their own, `sales_activity`, because those of issues hang on the issue in their key. The boxes, mentions and replies on the screen are the same components.
+
+## Screens
+
+| Place in **Sales** | What is there                                                                                                                        | Picture                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| **Deals**          | Board by stage, or a table with one row for each deal. Filter, order, and the sum of what is visible. My deals, Won and Lost         | [Board](../../design/sales/01-deals.png)                                                  |
+| A deal             | Description, follow-ups, a box for a comment, call, meeting or email, activity. Properties, contacts, pages and threads on the right | [Deal](../../design/sales/02-deal.png)                                                    |
+| Won                | Values, days, the project and the open follow-ups                                                                                    | [Won](../../design/sales/08-won.png)                                                      |
+| **Follow-ups**     | Issues with a deal by due day, and deals without one                                                                                 | [Desktop](../../design/sales/07-follow-ups.png), [phone](../../design/sales/13-phone.png) |
+| **Companies**      | Table with relationship, main contact, owner, labels and last contact                                                                |                                                                                           |
+| A company          | Overview, Deals, Projects, Issues and Contacts. The tab Issues is the list of issues with its toolbar, as in a project               | [Customer](../../design/sales/03-customer.png)                                            |
+| **Contacts**       | Table with company, role, email, owner and last contact. Import and export                                                           | [Import](../../design/sales/11-import.png)                                                |
+| **Renewals**       | What ends within 60 days, and what comes later                                                                                       | [Renewals](../../design/sales/10-renewals.png)                                            |
+| Settings, Sales    | Fields, stages and currency, for admins                                                                                              | [Settings](../../design/sales/14-settings.png)                                            |
+| **Reports**        | Won, share of deals won, days to win, open deals by month, sources, reasons for losing                                               | [Reports](../../design/sales/12-reports.png)                                              |
+
+Keys are those of issues: `C` for a new deal, `F` for the filter, `J` and `K` to move, `V` for board or table.
+
+## Scope
+
+**Outcome.** An agency of ten leaves its spreadsheet or Pipedrive. Whoever opens a customer sees what was sold, what is being delivered, what is open and what was said last. An agent can do all of it when asked.
+
+**Decided with this plan.** One area **Sales** instead of the two entries of [24 December](../meetings/2026-12-24/decisions.md#biz), because in a small team the same people use both. It opens on Deals, as BIZ-10 says, and on Companies until deals exist. Stages can be edited, and own fields are part of it, as the founder decided on 28 December. Labels take the place of an industry in BIZ-9.
+
+**What the stories get.** [BIZ-9](../requirements/business.md#biz-9-browse-companies-and-contacts) and [BIZ-10](../requirements/business.md#biz-10-manage-deals-in-a-sales-table) are covered. Of [BIZ-1](../requirements/business.md#biz-1-maintain-a-lightweight-crm) the second criterion is covered, and the first as far as someone or an agent logs the meeting or email. Of [BIZ-2](../requirements/business.md#biz-2-follow-up-on-warm-leads) an agent can reply when asked and record that someone opts out.
+
+**Not included, because a base is missing.** Agents that read mail and follow up by themselves need schedules. A form on a website needs a public address. Booking free slots needs both. Meetings that log themselves need recording.
+
+**Not included, proposed for later.** A synchronized mailbox, sequences and mass mail, own fields on issues and projects, required and calculated fields, several pipelines or currencies, probability and sales targets, products and quotes, [invoices](../requirements/business.md#biz-7-track-outstanding-invoices), a link to an outside CRM, a customer portal, and several customers on one issue, such as three that ask for the same feature. The last one is the likeliest to be missed first.
+
+**Base.** `main` with [saved views](README.md#saved-views) from [#65](https://github.com/felixuhmann/runhall/pull/65).
+
+## Implementation
+
+```mermaid
+flowchart LR
+    P1[1 Companies, contacts] --> P2[2 Customer of projects and issues]
+    P1 --> P3[3 Deals and pipeline]
+    P3 --> P4[4 Fields of your own]
+    P2 & P3 --> P5[5 Follow-ups]
+    P3 --> P6[6 Activity and news]
+    P6 --> P7[7 Search, links, mention an agent]
+    P5 --> P8[8 Won, lost, renewals]
+    P4 & P5 & P6 --> P9[9 Import, export, merge]
+    P8 --> P10[10 Reports and saved views of deals]
+```
+
+The customer of a project comes second, so it is useful before there is a pipeline. 2 and 3 can run at the same time in separate worktrees, and so can 4, 5 and 6.
+
+| PR  | Change, each with its tools                                                                                                                                                              | Affected paths and what is reused                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Companies and contacts with owner, labels, pages and links, Trash, and **Sales** in the rail. `move_to_trash` and `restore` also for issues, projects and objectives, and `create_label` | New: a migration, `customer-contracts.ts`, `customer-domain.ts`, `customer-filter.ts` and `link-contracts.ts` in shared, `domain/customer.ts`, `services/customers.ts`, `company-records.ts`, `contact-records.ts`, `services/tools/customers.ts`, `labels.ts` and `trash.ts`, `components/sales/`, `sales-panel.tsx`, `routes/sales.tsx`, `customer.tsx`. Changed: `schema.prisma`, `endpoints.ts`, `routes.ts`, `registry.ts`, `labels.ts`, `people.ts`, `purge.ts`, `app-sidebar.tsx`. What projects and customers share moved up from `components/projects/`: `activity.tsx`, `filters.tsx`, `title.tsx`, `work-links.tsx`, `text-dialog.tsx`, `use-edit.ts` |
+| 2   | **Customer** on projects and issues: property, column, filter, group and saved views. Projects and Issues on the page of a company                                                       | New: a migration. Changed: `project-contracts.ts`, `issue-contracts.ts`, `issue-filter.ts`, `services/projects.ts`, `services/issues.ts`, both files of tools, `components/projects/properties.tsx`, `new-project-dialog.tsx`, `project-table.tsx`, `components/issues/properties.tsx`, `pickers.tsx`, `toolbar.tsx`. Reused: `IssueView`, as the tab Issues of a project does                                                                                                                                                                                                                                                                                   |
+| 3   | Deals with all properties, stages and currency in Settings, board and table with filter, order and sum                                                                                   | New: a migration, `deal-contracts.ts`, `deal-filter.ts` in shared, `services/deals.ts`, `deal-records.ts`, `services/tools/deals.ts`, `routes/deals.tsx`, `deal.tsx`. Reused: cursor lists, `use-edits.tsx`, `use-drag.ts`, the board and the keys of issues. Changed: `routes/settings.tsx`                                                                                                                                                                                                                                                                                                                                                                     |
+| 4   | Fields of your own on companies, contacts and deals, managed in Settings. In properties, as columns, in the filter and the order                                                         | New: a migration, `sales-field-contracts.ts` in shared, `domain/sales-field.ts`, `services/sales-fields.ts`, `sales-field-records.ts`, `routes/sales-settings.tsx`, which takes stages and currency along, `components/sales/fields.tsx`. Changed: `deal-filter.ts`, `services/deals.ts`, `services/customers.ts`, `tools/deals.ts`, `tools/customers.ts`. Reused: `PropertyRow`                                                                                                                                                                                                                                                                                 |
+| 5   | **Deal** on issues, follow-ups on the deal and its card, **No follow-up**, group by due day, and Follow-ups                                                                              | New: a migration, `follow-ups.tsx`. Changed: `issue-filter.ts`, `services/issues.ts`, `tools/issues.ts`, `new-issue-dialog.tsx`, `properties.tsx`. Reused: `IssueView`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 6   | Comments, replies and `@` for teammates. Calls, meetings and emails. Followers and news in the inbox. Last contact, and one activity for a company                                       | New: a migration, `services/sales-activity.ts`, `sales-activity-records.ts`. Reused: `comments.tsx`, `comment-box.tsx`, `mentions.ts`. Changed: `services/inbox.ts`, `inbox-contracts.ts`, `routes/inbox.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 7   | Search by words and meaning, the three links in pages and answers, and `@` for agents on a deal and a company with their threads                                                         | New: a migration, `services/sales-work.ts`. Reused: the part for threads of `issue-work.ts`, split so that both call it. Changed: `passages.ts`, `services/search.ts`, `search-menu.tsx`, `live-links.tsx`, `paste.ts`, `conversations.ts`, `thread-bar.tsx`                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 8   | Won with the project and follow-ups, lost with a reason, reopen, renewals                                                                                                                | New: a migration, `won-dialog.tsx`, `lost-dialog.tsx`, `routes/renewals.tsx`. Reused: creating a project in `services/projects.ts`, split so that it can join a transaction. Changed: `routes/project.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 9   | Import of companies, contacts and deals from CSV with a preview and **Undo import** for 30 days. Export as CSV. Merge two companies or contacts                                          | New: a migration, `services/sales-import.ts`, `routes/sales-import.tsx`, `merge-dialog.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 10  | Reports, and saved views of deals                                                                                                                                                        | New: a migration, `services/sales-reports.ts`, `routes/sales-reports.tsx`. Reused: `chart.tsx` as in Spending, `services/views.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+**What turned out different in step 1.**
+
+- A domain is the whole host of a website or an address, so a subdomain is another company. The server knows no list of public suffixes.
+- A company in Trash keeps its domain and its addresses. Whoever adds them again is led to it and can restore it.
+- Contacts have no pages or links of their own beside the one link, such as a profile. Pages belong to the company.
+- The activity says nothing of links, as with projects, because a link can be hidden.
+- Trash of Sales is one list for both kinds. **Delete now** is there and on the page of a contact, and has to be confirmed with the name.
+- Whoever leaves stops being owner of every company and contact. There is no closed one that keeps the name, as an issue has.
+- `restore` lists what is in Trash when an agent gives an ID that is not there, because no other tool shows Trash.
+- The company of a page is named below its text, and `read_page` returns it.
+
+### Risks
+
+- **Saved views are stored (PRs 2 and 5).** A new filter changes their format, so each migration changes `saved_view.settings` too, as the comment in `issue-filter.ts` demands.
+- **The list of issues grows (PRs 2 and 5).** It is asked for every 5 seconds. It gets only the customers and deals that its issues and projects use, and the pickers load the rest. `test:speed` has to stay within its limits.
+- **Sales in the lists of developers (PR 5).** Follow-ups are issues and so appear in Active. With ten open deals that is about ten rows, and the filter **Deal: none** hides them, also in a saved view. If this annoys people, Active leaves them out.
+- **Issues that change hands (PR 5).** Moving a follow-up to a project with another customer is refused, also for agents and when several are changed at once.
+- **Winning twice (PR 8).** The deal is locked first, so the second person sees that it is won, and there is one project.
+- **Deadlock (PR 7).** The thread is locked first and the deal last, as with issues. The table of locks in [agent runs](agent-runs.md) gets a row.
+- **An email with instructions in it.** Mail comes from strangers and can tell an agent what to do. Sending asks by default today, and so do closing, merging and Trash.
+- **Undoing an import (PR 9).** Records that somebody changed since stay, and the screen lists them.
+
+## Verification
+
+Mira owns Forma, Ana is an admin, and Jay and Sam are members. Cleo is a public agent, and Scout is Jay’s private one. Today is Tuesday, 5 January 2027.
+
+| PR  | Case               | Action                                                                                            | Expected evidence                                                                                                  |
+| --- | ------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1   | One domain         | Add Ren and Lea with addresses at `northstar.example`, then Northstar again from a second browser | Two contacts, one company. The second attempt opens the first                                                      |
+| 1   | Another workspace  | Open a company of Forma by its ID from a second workspace                                         | “Not found”, and no name or count anywhere                                                                         |
+| 1   | Leaving            | Remove Sam, who owns two companies                                                                | Both show no owner and say why                                                                                     |
+| 1   | Trash by an agent  | Cleo moves an issue and a company to Trash                                                        | A card for each, nothing before **Allow**, and both can be restored                                                |
+| 2   | Assign a customer  | Give Northstar pilot, which has 24 issues, the customer Northstar. Group issues by customer       | All 24 stand below Northstar at once in both browsers. No issue has a new line in its activity                     |
+| 2   | Another customer   | Change the project to Halden Studio                                                               | Its issues follow. An issue without a project keeps its own customer                                               |
+| 2   | Customer in Trash  | Put Northstar in Trash and restore it                                                             | The project stays, shows no customer, and has it again afterwards                                                  |
+| 2   | Saved view         | Save the grouping by customer. Open a view that was saved before the migration                    | Both show the right issues                                                                                         |
+| 2   | Speed              | 5,000 issues, 200 projects and 1,000 companies                                                    | The limits of `test:speed` hold                                                                                    |
+| 3   | Same property      | Ana and Jay open a deal. Ana moves it to Proposal, then Jay to Negotiation                        | Jay sees Proposal and that Ana set it. One line in the activity                                                    |
+| 3   | Sum                | Filter by Jay, sort by value, switch between table and board                                      | The same deals each time, and a sum that equals one added by hand                                                  |
+| 3   | Delete a stage     | Delete Qualified, which has two deals                                                             | It asks where they go, and none is lost                                                                            |
+| 4   | A new field        | Add the choice Type of work to deals. Jay sets App by hand, and Cleo sets Website on another deal | Both values in properties, table and filter, with a line in the activity that names who set it                     |
+| 4   | A wrong value      | An agent sets Hours to “many”, and Type of work to a choice that does not exist                   | Refused, with the type or the choices in the answer, and nothing changed                                           |
+| 4   | Delete a field     | Delete Hours, which 31 deals use                                                                  | It says 31 first. Then it is gone from deals, filters and tools                                                    |
+| 5   | A follow-up        | Add “Send the contract” for Friday on a deal of Halden Studio                                     | One issue, in My issues, in Follow-ups and on the card, with customer and deal. Closing it anywhere marks the deal |
+| 5   | First due          | Follow-ups for 7 and 14 January, then one for 6 January                                           | The card shows 6 January                                                                                           |
+| 5   | Wrong customer     | Put a follow-up of Halden Studio into a project of Northstar, by hand and as an agent             | Refused with a reason, and nothing changed                                                                         |
+| 6   | Last contact       | Log a call from 3 January, then a comment                                                         | Last contact is 3 January                                                                                          |
+| 6   | One email, twice   | Cleo and Scout each log the same email to Jay and the sales mailbox                               | One entry in the activity. The second attempt gets the first                                                       |
+| 6   | News               | Ana mentions Sam on a deal                                                                        | News for Sam, none for Ana                                                                                         |
+| 7   | Mention an agent   | Mira writes `@Cleo` on a deal, then Ana does, 20 rounds at once                                   | One shared thread, both messages, an answer on the deal, no deadlock                                               |
+| 7   | Private agent      | Jay mentions Scout, and Sam opens the deal                                                        | Sam sees the comment and no thread                                                                                 |
+| 7   | Meaning            | Ask an agent why Brightwater hesitates. The reason stands only in a call                          | It names the reason and links the deal                                                                             |
+| 8   | Won once           | Two browsers win Customer portal, and one request is repeated                                     | One project with customer, lead, home page and links. FOR-61 is done and FOR-66 is in the project                  |
+| 8   | Renewal            | Deals that end in 59, 60 and 61 days. Start one renewal twice                                     | Two are listed, and there is one new deal                                                                          |
+| 8   | An agent closes it | Tell Cleo what the [picture](../../design/sales/09-agent.png) says                                | A logged call, a card, then a project with Mira as lead and two issues. With the rule On there is no card          |
+| 9   | Import             | A file with 212 rows, 23 of them known and 8 empty. Import it twice, then undo                    | The numbers of the preview, no duplicates, and everything as before                                                |
+| 9   | Merge              | Merge two companies that both have projects, issues and deals                                     | One company with all of them                                                                                       |
+| 10  | Reports            | Forty deals with a known result                                                                   | Every number equals one counted by hand, on the screen and from the tool                                           |
+| All | Same power         | For each action on the changed screens, ask an agent to do it                                     | It can, or the plan names why not                                                                                  |
+| All | Real model         | Ten jobs across sales and work, such as “which customers have a late project and a renewal soon?” | Read all ten. At least nine are right                                                                              |
+| All | Nothing else moved | The existing tests of issues, projects, threads, inbox and search                                 | They pass without a changed expectation, except where a customer, a deal or a tool is new                          |
+
+- [ ] Run `pnpm run catalog` and `pnpm run verify` in every PR, `pnpm run test:db` and `pnpm run test:e2e` in all, `pnpm run test:speed` alone in 2, 3 and 5, and `pnpm run test:crashes` in 1, 7 and 8.
+- [ ] Drive each changed screen with verify-runhall as two people, also at 390 pixels. Attach pictures, and a recording of PR 8.
+
+**Not verified yet.** That follow-ups in the lists of issues help more than they disturb, that seventeen more tools do not make agents choose worse, that the connected mail tools show the Message-ID, and that the list of issues stays fast. No team has tried the screens.
+
+## Final step · Update and verify documentation
+
+The last checklist of every PR, before it is marked ready.
+
+- [ ] Compare the diff and what you saw with all documentation. Search for `CRM`, `sales`, `deal`, `customer`, `contact`, `follow-up`, `project`, `issue`, `passage`, `inbox` and `Trash`.
+- [ ] PR 1: a section for customers in the [architecture](README.md) and [direction](../DIRECTION.md), `AGENTS.md`, the root README and a new `sales.md` in the feature map of verify-runhall. Bring [BIZ-9](../requirements/business.md#biz-9-browse-companies-and-contacts) in line.
+- [ ] PRs 2 and 5: Issues, Saved views and Projects in the architecture, [WORK-6 to WORK-11](../requirements/work.md), and `issues.md` and `projects.md` in the feature map.
+- [ ] PRs 3 and 4: Screens in the architecture and [BIZ-10](../requirements/business.md#biz-10-manage-deals-in-a-sales-table).
+- [ ] PRs 6 and 7: Inbox and Search in the architecture, the locks in [agent runs](agent-runs.md), BIZ-1, BIZ-2, and `inbox.md` and `agents.md` in the feature map.
+- [ ] PRs 8 to 10: Projects in the architecture and `projects.md` in the feature map.
+- [ ] Record what the founder approves in a meeting note, and keep older ones and the wireframes as they are. Acceptance criteria stay Draft until the founder approves them.
+- [ ] Render changed diagrams, run the link check in `pnpm run verify`, replay the changed feature files and attach the results. Open differences block the PR.

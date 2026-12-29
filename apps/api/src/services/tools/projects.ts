@@ -36,6 +36,7 @@ import {
   saveProjectChange,
 } from "../projects.ts";
 import type { ProjectPlan } from "../projects.ts";
+import { LINKED_ALREADY, linkFields } from "./links.ts";
 import { memberCalled } from "./people.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
@@ -214,10 +215,7 @@ function asChange(row: ProjectRow, given: Given, leadId: string | null) {
 }
 
 const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) => `${name}, ${dueOn}`;
-/**
- * What a card says about a milestone, a link or a project of an objective. Not everyone who sees the
- * card can open a page that it names, so its title stays out.
- */
+/** What a card says about a milestone, a link or a project of an objective. */
 async function partIn(
   { projects }: WorkspaceRecords,
   { row, part }: ProjectPlan,
@@ -236,14 +234,6 @@ async function partIn(
       ...(losing > 0 ? [{ name: "Issues that lose it", value: String(losing) }] : []),
     ];
   }
-  if (part.property === "link") {
-    const { to } = part;
-    return [
-      to.kind === "page"
-        ? { name: "Page", value: `<page:${to.pageId}>` }
-        : { name: "Link", value: `${to.title}, ${to.url}` },
-    ];
-  }
   if (part.property === "project") {
     const project = await projects.find(part.projectId);
     return [
@@ -253,13 +243,7 @@ async function partIn(
       },
     ];
   }
-  const { links } = await projects.links(row.id);
-  return links
-    .filter(({ id }) => id === part.id)
-    .map((link) => ({
-      name: "No longer linked",
-      value: link.kind === "page" ? `<page:${link.pageId}>` : `${link.title}, ${link.url}`,
-    }));
+  return linkFields(part, (await projects.links(row.id)).links);
 }
 
 /** Why a link or a project cannot be there. Of everything else the agent saw what stands there now. */
@@ -267,7 +251,7 @@ const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
   input.property === "project"
     ? noProjectCalled(input.projectId)
     : input.property === "link" && input.to.kind === "web"
-      ? "The project links to this address already, with another title. Take that link away first."
+      ? LINKED_ALREADY
       : NOT_FOUND;
 
 async function planChange(

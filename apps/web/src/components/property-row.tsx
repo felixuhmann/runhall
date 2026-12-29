@@ -44,3 +44,11 @@ export function PropertyRow<Value, Input>({
     </div>
   );
 }
+
+/** What stands among the properties, and is not picked from a menu. */
+export const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex min-w-0 items-start gap-2 text-sm">
+    <span className="w-20 shrink-0 leading-7 text-muted-foreground">{label}</span>
+    {children}
+  </div>
+);

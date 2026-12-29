@@ -5,8 +5,10 @@ import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
 import { commentRecords } from "./comment-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
+import { companyRecords } from "./company-records.ts";
 import { connectionRecords } from "./connection-records.ts";
 import { computerRecords } from "./computer-records.ts";
+import { contactRecords } from "./contact-records.ts";
 import { deviceRecords } from "./device-records.ts";
 import { fileRecords } from "./file-records.ts";
 import { issueRecords } from "./issue-records.ts";
@@ -95,6 +97,8 @@ export function workspaceRecords(
     views: viewRecords(tx, workspaceId),
     projects: projectRecords(tx, workspaceId, "project"),
     objectives: projectRecords(tx, workspaceId, "objective"),
+    companies: companyRecords(tx, workspaceId),
+    contacts: contactRecords(tx, workspaceId),
     comments: commentRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     connections,

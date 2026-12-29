@@ -1,4 +1,4 @@
-import type { IssueFilter, Label, ProjectChoice, ProjectKind } from "@company/shared";
+import type { CustomerKind, IssueFilter, Label, ProjectChoice, ProjectKind } from "@company/shared";
 import type { NamedFilter } from "./issue-tools.ts";
 import { literal } from "./search.ts";
 
@@ -66,7 +66,7 @@ export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<
         unknown,
         ["label", "labels"],
         labels.map(({ name }) => name),
-      )} Only a person can create one.`;
+      )} create_label makes a new one.`;
 }
 
 /** Several can have one name, so an agent names a project by its ID. */
@@ -76,11 +76,58 @@ export const projectCalled = <Project extends { id: string }>(
 ) => projects.find((project) => project.id === lower(id));
 export const noProjectCalled = (id: string, kind: ProjectKind = "project") =>
   `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_projects.`;
+export const noCustomerCalled = (id: string, kind: CustomerKind) =>
+  `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_customers.`;
 
 /**
- * A filter with the IDs of whom and what it names, or why one is not there. A name that several people
- * have stands for all of them. `me` is null where several people can write.
+ * The IDs of the people with these names, or why one is not there. A name that several people have
+ * stands for all of them. `me` is null where several people can write.
  */
+export function filterOfPeople(
+  names: Array<string>,
+  people: Array<{ userId: string; name: string }>,
+  me: string | null,
+): IssueFilter["assignee"] | string {
+  const wanted: IssueFilter["assignee"] = [];
+  for (const name of names) {
+    const isMe = lower(name) === "me";
+    if (isMe && me === null) {
+      return "Several people can write in this thread, so “me” is nobody. Give a name.";
+    }
+    const found = isMe
+      ? ["me" as const]
+      : isNone(name)
+        ? ["none" as const]
+        : peopleCalled(people, name).map(({ userId }) => userId);
+    if (found.length === 0) {
+      return noneCalled(
+        name,
+        ["person", "people"],
+        people.map((it) => it.name),
+      );
+    }
+    wanted.push(...found);
+  }
+  return wanted;
+}
+
+/** The IDs of the labels with these names, or why one is not there. */
+export function filterOfLabels(
+  names: Array<string>,
+  labels: Array<Label>,
+): IssueFilter["label"] | string {
+  // A label can really have this name.
+  const isAbsent = (name: string) => isNone(name) && !labels.some((it) => isNone(it.name));
+  const chosen = labelsCalled(
+    labels,
+    names.filter((name) => !isAbsent(name)),
+  );
+  return typeof chosen === "string"
+    ? chosen
+    : [...(names.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)];
+}
+
+/** A filter with the IDs of whom and what it names, or why one is not there. */
 export function filterCalled(
   {
     status = [],
@@ -105,25 +152,9 @@ export function filterCalled(
     me: string | null;
   },
 ): IssueFilter | string {
-  const wanted: IssueFilter["assignee"] = [];
-  for (const name of assignee) {
-    const isMe = lower(name) === "me";
-    if (isMe && me === null) {
-      return "Several people can write in this thread, so “me” is nobody. Give a name.";
-    }
-    const found = isMe
-      ? ["me" as const]
-      : isNone(name)
-        ? ["none" as const]
-        : peopleCalled(people, name).map(({ userId }) => userId);
-    if (found.length === 0) {
-      return noneCalled(
-        name,
-        ["person", "people"],
-        people.map((it) => it.name),
-      );
-    }
-    wanted.push(...found);
+  const wanted = filterOfPeople(assignee, people, me);
+  if (typeof wanted === "string") {
+    return wanted;
   }
   const working: IssueFilter["agent"] = [];
   for (const name of agent) {
@@ -133,24 +164,19 @@ export function filterCalled(
     }
     working.push(...found);
   }
-  // A label can really have this name.
-  const isAbsent = (name: string) => isNone(name) && !labels.some((it) => isNone(it.name));
-  const chosen = labelsCalled(
-    labels,
-    label.filter((name) => !isAbsent(name)),
-  );
+  const labelled = filterOfLabels(label, labels);
   const unknown = project.find((id) => !isNone(id) && !projectCalled(projects, id));
   if (unknown !== undefined) {
     return noProjectCalled(unknown);
   }
-  return typeof chosen === "string"
-    ? chosen
+  return typeof labelled === "string"
+    ? labelled
     : {
         status,
         priority,
         assignee: wanted,
         agent: working,
-        label: [...(label.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)],
+        label: labelled,
         project: project.map(lower),
         due,
       };

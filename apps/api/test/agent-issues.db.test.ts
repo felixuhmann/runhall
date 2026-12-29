@@ -309,13 +309,13 @@ describe.concurrent("tools for issues", () => {
     const { workspaceId, start } = await team();
     const without = await start(true, [create({ title: "Offer", labels: ["Bug"] })]);
     await expect(only(without)).resolves.toBe(
-      "There is no label called “Bug”. There are no labels. Only a person can create one. Nothing was saved.",
+      "There is no label called “Bug”. There are no labels. create_label makes a new one. Nothing was saved.",
     );
     for (const name of ["Bug", "Late", "Paid"]) {
       await addLabel(workspaceId, name);
     }
     const unknown =
-      "There is no label called “Bugs”. The labels are Bug, Late, and Paid. Only a person can create one.";
+      "There is no label called “Bugs”. The labels are Bug, Late, and Paid. create_label makes a new one.";
     const target = await start(
       true,
       [create({ title: "Offer", labels: [" bug", "BUG", "late"] })],

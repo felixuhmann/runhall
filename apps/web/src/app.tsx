@@ -21,6 +21,8 @@ import { IssueScreen } from "@/routes/issue";
 import { IssuesScreen } from "@/routes/issues";
 import { ObjectiveScreen, ProjectScreen } from "@/routes/project";
 import { ObjectivesScreen, ProjectsScreen } from "@/routes/projects";
+import { CompanyScreen, ContactScreen } from "@/routes/customer";
+import { CompaniesScreen, ContactsScreen, SalesTrash } from "@/routes/sales";
 import { Join } from "@/routes/join";
 import { McpServers } from "@/routes/mcp-servers";
 import { Models } from "@/routes/models";
@@ -118,6 +120,14 @@ function Screens({ me }: { me: Me | null }) {
               path="objectives/:objectiveId/updates"
               element={<ObjectiveScreen tab="updates" />}
             />
+          </Route>
+          <Route path="sales">
+            <Route index element={<Navigate to="companies" replace />} />
+            <Route path="companies" element={<CompaniesScreen />} />
+            <Route path="companies/:companyId" element={<CompanyScreen />} />
+            <Route path="contacts" element={<ContactsScreen />} />
+            <Route path="contacts/:contactId" element={<ContactScreen />} />
+            <Route path="trash" element={<SalesTrash />} />
           </Route>
           <Route path="settings">
             <Route index element={<GeneralSettings />} />

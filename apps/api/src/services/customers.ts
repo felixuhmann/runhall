@@ -1,0 +1,653 @@
+import { EMAIL_LIMIT, domainOfEmail, domainOfEmails, domainOfWebsite } from "@company/shared";
+import type {
+  ChangeCompanyInput,
+  ChangeContactInput,
+  Company,
+  CompanySummary,
+  Contact,
+  ContactSummary,
+  CreateCompanyInput,
+  CreateContactInput,
+  CustomerKind,
+  TrashedCustomer,
+} from "@company/shared";
+import { companyEvent, contactEvent } from "../domain/customer.ts";
+import type {
+  CompanyEvent,
+  CompanyRow,
+  CompanyValues,
+  ContactEvent,
+  ContactRow,
+  ContactValues,
+} from "../domain/customer.ts";
+import { daysLeft } from "../domain/page.ts";
+import { byPerson } from "../repositories/actor-records.ts";
+import type { Signer } from "../repositories/actor-records.ts";
+import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { enter } from "./gate.ts";
+import { Problem } from "./problem.ts";
+import type { Actor, Runtime } from "./runtime.ts";
+
+interface Target {
+  workspaceId: string;
+  id: string;
+}
+
+const toCompanySummary = ({ trashedAt: _, ...summary }: CompanyRow): CompanySummary => summary;
+const toContactSummary = ({
+  trashedAt: _,
+  companyId: __,
+  isMain: ___,
+  ...summary
+}: ContactRow): ContactSummary => summary;
+
+/** One in Trash gives the same answer as one that is missing. */
+async function liveCompany({ companies }: WorkspaceRecords, id: string): Promise<CompanyRow> {
+  const row = await companies.find(id);
+  if (!row || row.trashedAt) {
+    throw new Problem("not_found");
+  }
+  return row;
+}
+async function liveContact({ contacts }: WorkspaceRecords, id: string): Promise<ContactRow> {
+  const row = await contacts.find(id);
+  if (!row || row.trashedAt) {
+    throw new Problem("not_found");
+  }
+  return row;
+}
+
+export async function describeCompany(records: WorkspaceRecords, id: string): Promise<Company> {
+  const { companies, contacts } = records;
+  return {
+    ...toCompanySummary(await liveCompany(records, id)),
+    contacts: (await contacts.ofCompany(id)).map(toContactSummary),
+    links: await companies.links(id),
+    activity: await companies.activity(id),
+  };
+}
+export async function describeContact(records: WorkspaceRecords, id: string): Promise<Contact> {
+  const row = await liveContact(records, id);
+  return {
+    ...toContactSummary(row),
+    isMain: row.isMain,
+    activity: await records.contacts.activity(id),
+  };
+}
+
+/** Whoever writes about customers has the workspace alone, as for projects. */
+const alone = (actor: Actor, workspaceId: string) =>
+  ({ userId: actor.id, workspaceId, lock: true }) as const;
+const together = (actor: Actor, workspaceId: string) =>
+  ({ userId: actor.id, workspaceId, isSnapshot: true }) as const;
+
+export function listCompanies(
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+): Promise<Array<CompanySummary>> {
+  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) =>
+    (await records.companies.live()).map(toCompanySummary),
+  );
+}
+export function listContacts(
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+): Promise<Array<ContactSummary>> {
+  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) =>
+    (await records.contacts.live()).map(toContactSummary),
+  );
+}
+export const readCompany = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, id }: Target,
+): Promise<Company> =>
+  enter(database, together(actor, workspaceId), ({ records }) => describeCompany(records, id));
+export const readContact = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, id }: Target,
+): Promise<Contact> =>
+  enter(database, together(actor, workspaceId), ({ records }) => describeContact(records, id));
+
+/** What is in Trash, the last one first. */
+export async function trashedCustomers({
+  companies,
+  contacts,
+}: WorkspaceRecords): Promise<Array<TrashedCustomer>> {
+  const rows = [
+    ...(await companies.trashed()).map((row) => ({
+      ...row,
+      kind: "company" as const,
+      withCompany: null,
+    })),
+    ...(await contacts.trashed()).map((row) => ({ ...row, kind: "contact" as const })),
+  ];
+  return rows
+    .toSorted((one, other) => other.trashedAt.getTime() - one.trashedAt.getTime())
+    .map(({ trashedAt, ...customer }) => ({ ...customer, daysLeft: daysLeft(trashedAt) }));
+}
+export const listTrashedCustomers = (
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+): Promise<Array<TrashedCustomer>> =>
+  enter(database, together(actor, workspaceId), ({ records }) => trashedCustomers(records));
+
+/** Needs the workspace alone, so that nobody chosen here can go in between. */
+async function checkOwner(records: WorkspaceRecords, userId: string | null) {
+  if (userId !== null && !(await records.member(userId))) {
+    throw new Problem("invalid");
+  }
+}
+const alreadyKnown = (kind: CustomerKind, { id, name, trashedAt }: CompanyRow | ContactRow) =>
+  new Problem("already_known", { known: { kind, id, name, isTrashed: trashedAt !== null } });
+
+/** The domain of a website, which nobody else may have. */
+async function claimedDomain(
+  { companies }: WorkspaceRecords,
+  website: string | null,
+  id: string,
+): Promise<string | null> {
+  const domain = website && domainOfWebsite(website);
+  const holder = domain && (await companies.withDomain(domain));
+  if (holder && holder.id !== id) {
+    throw alreadyKnown("company", holder);
+  }
+  return domain;
+}
+/** The first domain of these addresses that no other company has. */
+async function freeDomain({ companies }: WorkspaceRecords, emails: Array<string>, id: string) {
+  for (const email of emails) {
+    const domain = domainOfEmail(email);
+    const holder = domain && (await companies.withDomain(domain));
+    if (domain && (!holder || holder.id === id)) {
+      return domain;
+    }
+  }
+  return null;
+}
+/** A company that nothing recognizes yet gets the domain of the first address that arrives. */
+async function adoptDomain(records: WorkspaceRecords, id: string, emails: Array<string>) {
+  const company = await records.companies.find(id);
+  if (company?.domain === null) {
+    const domain = await freeDomain(records, emails, id);
+    if (domain) {
+      await records.companies.change(id, { domain });
+    }
+  }
+}
+
+export async function checkCompany(
+  records: WorkspaceRecords,
+  { id, website, ownerId, labelIds }: CreateCompanyInput,
+): Promise<string | null> {
+  const domain = await claimedDomain(records, website, id);
+  await checkOwner(records, ownerId);
+  const all = new Set((await records.labels.all()).map((label) => label.id));
+  if (!labelIds.every((labelId) => all.has(labelId))) {
+    throw new Problem("invalid");
+  }
+  return domain;
+}
+
+/**
+ * Makes a company, or finds what the same request made before. It looks for that first, because the
+ * owner can have left since. Needs the workspace alone.
+ */
+export async function addCompany(
+  records: WorkspaceRecords,
+  by: Signer,
+  input: CreateCompanyInput,
+): Promise<void> {
+  const { companies } = records;
+  const known = await companies.find(input.id);
+  if (known && !known.trashedAt) {
+    return;
+  }
+  if (known) {
+    throw new Problem("already_created");
+  }
+  const { labelIds, ...values } = input;
+  const domain = await checkCompany(records, input);
+  if (!(await companies.create({ ...values, domain, mainContactId: null }))) {
+    throw new Problem("already_created");
+  }
+  await companies.record(by, input.id, { kind: "created", detail: {} });
+  for (const labelId of new Set(labelIds)) {
+    await companies.setLabel(input.id, labelId, true);
+  }
+}
+export const createCompany = (
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  input: CreateCompanyInput,
+): Promise<Company> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await addCompany(records, byPerson(actor), input);
+    return describeCompany(records, input.id);
+  });
+
+/**
+ * Refuses a contact that cannot be made, and says where it works. Instead of a new company it takes
+ * the one that has the domain. Writes nothing.
+ */
+export async function checkContact(
+  records: WorkspaceRecords,
+  { company, emails, ownerId }: CreateContactInput,
+): Promise<{ id: string; name: string; isNew: boolean } | null> {
+  const holder = await records.contacts.withEmail(emails);
+  if (holder) {
+    throw alreadyKnown("contact", holder);
+  }
+  await checkOwner(records, ownerId);
+  if (company.kind === "none") {
+    return null;
+  }
+  if (company.kind === "known") {
+    const row = await records.companies.find(company.id);
+    if (!row || row.trashedAt) {
+      throw new Problem("invalid");
+    }
+    return { id: row.id, name: row.name, isNew: false };
+  }
+  const domain = domainOfEmails(emails);
+  const same = domain && (await records.companies.withDomain(domain));
+  if (same && same.trashedAt) {
+    throw alreadyKnown("company", same);
+  }
+  return same
+    ? { id: same.id, name: same.name, isNew: false }
+    : { id: company.id, name: company.name, isNew: true };
+}
+
+export async function addContact(
+  records: WorkspaceRecords,
+  by: Signer,
+  input: CreateContactInput,
+): Promise<void> {
+  const { contacts } = records;
+  const known = await contacts.find(input.id);
+  if (known && !known.trashedAt) {
+    return;
+  }
+  if (known) {
+    throw new Problem("already_created");
+  }
+  const { company: _, emails, ...values } = input;
+  const company = await checkContact(records, input);
+  if (company?.isNew) {
+    await addCompany(records, by, {
+      id: company.id,
+      name: company.name,
+      website: null,
+      about: null,
+      relationship: "prospect",
+      ownerId: input.ownerId,
+      labelIds: [],
+    });
+  }
+  if (!(await contacts.create({ ...values, companyId: company?.id ?? null }))) {
+    throw new Problem("already_created");
+  }
+  await contacts.record(by, input.id, { kind: "created", detail: {} });
+  for (const email of emails) {
+    await contacts.addEmail(input.id, email);
+  }
+  if (company) {
+    await adoptDomain(records, company.id, emails);
+  }
+}
+export const createContact = (
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  input: CreateContactInput,
+): Promise<Contact> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await addContact(records, byPerson(actor), input);
+    return describeContact(records, input.id);
+  });
+
+type CompanyChange<Property extends ChangeCompanyInput["property"]> = Extract<
+  ChangeCompanyInput,
+  { property: Property }
+>;
+export interface CompanyPlan {
+  row: CompanyRow;
+  values: Partial<CompanyValues>;
+  events: Array<CompanyEvent>;
+  part: CompanyChange<"label" | "link" | "unlink"> | null;
+}
+
+/** Whether the company has this link already. Only what whoever acts can open can be linked. */
+async function isLinked(
+  { companies, pages }: WorkspaceRecords,
+  id: string,
+  { to }: CompanyChange<"link">,
+): Promise<boolean> {
+  const links = await companies.links(id);
+  if (to.kind === "page") {
+    const page = await pages.find(to.pageId);
+    if (!page || page.trashedAt) {
+      throw new Problem("invalid");
+    }
+    return links.some((link) => link.kind === "page" && link.pageId === to.pageId);
+  }
+  const known = links.find((link) => link.kind === "web" && link.url === to.url);
+  if (known && known.title !== to.title) {
+    throw new Problem("changed_elsewhere");
+  }
+  return known !== undefined;
+}
+
+/** The label to put on or to take off, or null when it is so already. */
+async function labelPlan(
+  { labels }: WorkspaceRecords,
+  row: CompanyRow,
+  input: CompanyChange<"label">,
+): Promise<CompanyPlan | null> {
+  if (row.labels.some(({ id }) => id === input.labelId) === input.isOn) {
+    return null;
+  }
+  const label = (await labels.all()).find(({ id }) => id === input.labelId);
+  if (!label) {
+    throw new Problem("invalid");
+  }
+  const event = { kind: "label", detail: { label, added: input.isOn } } as const;
+  return { row, values: {}, events: [event], part: input };
+}
+
+/** Whether to save `to`. Refuses when it is neither that nor what the caller saw. */
+function differs<Value>(now: Value, from: Value, to: Value): boolean {
+  if (now === to) {
+    return false;
+  }
+  if (now !== from) {
+    throw new Problem("changed_elsewhere");
+  }
+  return true;
+}
+
+/**
+ * What it takes to change a company, or null when it is so already. It writes nothing. Needs the
+ * workspace alone and the row as it is then.
+ */
+export async function planCompanyChange(
+  records: WorkspaceRecords,
+  row: CompanyRow,
+  input: ChangeCompanyInput,
+): Promise<CompanyPlan | null> {
+  if (input.property === "label") {
+    return labelPlan(records, row, input);
+  }
+  if (input.property === "link" || input.property === "unlink") {
+    const isSo =
+      input.property === "link"
+        ? await isLinked(records, row.id, input)
+        : !(await records.companies.links(row.id)).some(({ id }) => id === input.id);
+    return isSo ? null : { row, values: {}, events: [], part: input };
+  }
+  const { property: kind, from, to } = input;
+  const now = {
+    ...row,
+    owner: row.owner?.userId ?? null,
+    mainContact: row.mainContact?.id ?? null,
+  }[kind];
+  if (!differs(now, from, to)) {
+    return null;
+  }
+  const plan = (values: CompanyPlan["values"]): CompanyPlan => ({
+    row,
+    values,
+    events: [companyEvent.parse({ kind, detail: { from, to } })],
+    part: null,
+  });
+  switch (kind) {
+    case "owner":
+      await checkOwner(records, to);
+      return plan({ ownerId: to });
+    case "mainContact":
+      if (to !== null && !(await records.contacts.ofCompany(row.id)).some(({ id }) => id === to)) {
+        throw new Problem("invalid");
+      }
+      return plan({ mainContactId: to });
+    case "website": {
+      const emails = (await records.contacts.ofCompany(row.id)).flatMap((it) => it.emails);
+      const domain =
+        (await claimedDomain(records, to, row.id)) ?? (await freeDomain(records, emails, row.id));
+      return plan({ website: to, domain });
+    }
+    default:
+      return plan({ [kind]: to });
+  }
+}
+
+export async function saveCompanyChange(
+  { companies }: WorkspaceRecords,
+  by: Signer,
+  { row: { id }, values, events, part }: CompanyPlan,
+) {
+  if (Object.keys(values).length > 0) {
+    await companies.change(id, values);
+  }
+  for (const event of events) {
+    await companies.record(by, id, event);
+  }
+  if (part?.property === "label") {
+    await companies.setLabel(id, part.labelId, part.isOn);
+  }
+  if (part?.property === "link") {
+    await companies.addLink(id, part.to);
+  }
+  if (part?.property === "unlink") {
+    await companies.removeLink(id, part.id);
+  }
+}
+export const changeCompany = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, id }: Target,
+  input: ChangeCompanyInput,
+): Promise<Company> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    const plan = await planCompanyChange(records, await liveCompany(records, id), input);
+    if (plan) {
+      await saveCompanyChange(records, byPerson(actor), plan);
+    }
+    return describeCompany(records, id);
+  });
+
+export interface ContactPlan {
+  row: ContactRow;
+  values: Partial<ContactValues>;
+  events: Array<ContactEvent>;
+  email: { from: string | null; to: string | null } | null;
+}
+
+/** What to do with the addresses, or null when they are as asked already. */
+async function emailPlan(
+  { contacts }: WorkspaceRecords,
+  { id, emails }: ContactRow,
+  { from, to }: Extract<ChangeContactInput, { property: "email" }>,
+): Promise<ContactPlan["email"]> {
+  const isThere = (address: string | null) => address !== null && emails.includes(address);
+  if (from === to || (!isThere(from) && (to === null || isThere(to)))) {
+    return null;
+  }
+  if (from !== null && !isThere(from)) {
+    throw new Problem("changed_elsewhere");
+  }
+  if (to === null || isThere(to)) {
+    return { from, to: null };
+  }
+  const holder = await contacts.withEmail([to]);
+  if (holder && holder.id !== id) {
+    throw alreadyKnown("contact", holder);
+  }
+  if (from === null && emails.length >= EMAIL_LIMIT) {
+    throw new Problem("invalid");
+  }
+  return { from, to };
+}
+
+/** What it takes to change a contact, as `planCompanyChange` for a company. */
+export async function planContactChange(
+  records: WorkspaceRecords,
+  row: ContactRow,
+  input: ChangeContactInput,
+): Promise<ContactPlan | null> {
+  if (input.property === "email") {
+    const email = await emailPlan(records, row, input);
+    return email && { row, values: {}, events: [{ kind: "email", detail: email }], email };
+  }
+  const { property: kind, from, to } = input;
+  const now = { ...row, owner: row.owner?.userId ?? null, company: row.company?.id ?? null }[kind];
+  if (!differs(now, from, to)) {
+    return null;
+  }
+  const plan = (values: ContactPlan["values"]): ContactPlan => ({
+    row,
+    values,
+    events: [contactEvent.parse({ kind, detail: { from, to } })],
+    email: null,
+  });
+  switch (kind) {
+    case "owner":
+      await checkOwner(records, to);
+      return plan({ ownerId: to });
+    case "company": {
+      const company = to === null ? null : await records.companies.find(to);
+      if (to !== null && (!company || company.trashedAt)) {
+        throw new Problem("invalid");
+      }
+      return plan({ companyId: to });
+    }
+    default:
+      return plan({ [kind]: to });
+  }
+}
+
+/** Whoever moves to another company is no longer the main contact of the old one, also in Trash. */
+async function leaveCompany({ companies }: WorkspaceRecords, by: Signer, row: ContactRow) {
+  const old = row.companyId === null ? undefined : await companies.find(row.companyId);
+  if (old?.mainContact?.id === row.id) {
+    await companies.change(old.id, { mainContactId: null });
+    await companies.record(by, old.id, {
+      kind: "mainContact",
+      detail: { from: row.id, to: null },
+    });
+  }
+}
+
+export async function saveContactChange(
+  records: WorkspaceRecords,
+  by: Signer,
+  { row, values, events, email }: ContactPlan,
+) {
+  const { contacts } = records;
+  if (values.companyId !== undefined) {
+    await leaveCompany(records, by, row);
+  }
+  if (Object.keys(values).length > 0) {
+    await contacts.change(row.id, values);
+  }
+  for (const event of events) {
+    await contacts.record(by, row.id, event);
+  }
+  if (email && email.from !== null) {
+    await contacts.replaceEmail(row.id, email.from, email.to);
+  } else if (email && email.to !== null) {
+    await contacts.addEmail(row.id, email.to);
+  }
+  const now = await contacts.find(row.id);
+  if (now?.companyId && (values.companyId || email?.to)) {
+    await adoptDomain(records, now.companyId, now.emails);
+  }
+}
+export const changeContact = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, id }: Target,
+  input: ChangeContactInput,
+): Promise<Contact> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    const plan = await planContactChange(records, await liveContact(records, id), input);
+    if (plan) {
+      await saveContactChange(records, byPerson(actor), plan);
+    }
+    return describeContact(records, id);
+  });
+
+/**
+ * Doing either twice changes nothing the second time. A company takes along its contacts that are
+ * not in Trash yet, and brings back exactly those. Needs the workspace alone.
+ */
+export async function setCustomerTrashed(
+  { companies, contacts }: WorkspaceRecords,
+  by: Signer,
+  { kind, id }: { kind: CustomerKind; id: string },
+  isTrashed: boolean,
+) {
+  const row = await (kind === "company" ? companies : contacts).find(id);
+  if (!row) {
+    throw new Problem("not_found");
+  }
+  if ((row.trashedAt !== null) === isTrashed) {
+    return;
+  }
+  const trashedAt = isTrashed ? new Date() : null;
+  const event = { kind: isTrashed ? "trashed" : "restored", detail: {} } as const;
+  if (kind === "contact") {
+    await contacts.setTrashedAt(id, trashedAt);
+    await contacts.record(by, id, event);
+    return;
+  }
+  const along = await companies.setTrashedAt(id, trashedAt);
+  await companies.record(by, id, event);
+  for (const contactId of along) {
+    await contacts.record(by, contactId, event);
+  }
+}
+type CustomerTarget = Target & { kind: CustomerKind };
+export const trashCustomer = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, ...target }: CustomerTarget,
+): Promise<null> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await setCustomerTrashed(records, byPerson(actor), target, true);
+    return null;
+  });
+export const restoreCompany = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, id }: Target,
+): Promise<Company> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await setCustomerTrashed(records, byPerson(actor), { kind: "company", id }, false);
+    return describeCompany(records, id);
+  });
+export const restoreContact = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, id }: Target,
+): Promise<Contact> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await setCustomerTrashed(records, byPerson(actor), { kind: "contact", id }, false);
+    return describeContact(records, id);
+  });
+
+/** For someone who asks for it. Deleting it twice changes nothing the second time. */
+export const deleteContact = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, id }: Target,
+): Promise<null> =>
+  enter(database, alone(actor, workspaceId), async ({ records }) => {
+    await records.contacts.remove(id);
+    return null;
+  });

@@ -8,6 +8,14 @@ interface Target {
   labelId: string;
 }
 
+export function listLabels(
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+): Promise<Array<Label>> {
+  return enter(database, { userId: actor.id, workspaceId }, ({ records }) => records.labels.all());
+}
+
 export function createLabel(
   { database }: Runtime,
   actor: Actor,

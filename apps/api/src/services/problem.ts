@@ -1,4 +1,4 @@
-import type { Blocked, ProblemCode } from "@company/shared";
+import type { Blocked, KnownCustomer, ProblemCode } from "@company/shared";
 
 /** An expected failure. The controllers turn its code into a response. */
 export class Problem extends Error {
@@ -21,6 +21,8 @@ export class Problem extends Error {
   readonly blocked: Blocked | undefined;
   /** How often someone can still enter the code of a computer, with `wrong_code`. */
   readonly triesLeft: number | undefined;
+  /** Who has the domain or the address, with `already_known`. */
+  readonly known: KnownCustomer | undefined;
 
   constructor(
     code: ProblemCode,
@@ -32,6 +34,7 @@ export class Problem extends Error {
       provider?: string | undefined;
       blocked?: Blocked | undefined;
       triesLeft?: number;
+      known?: KnownCustomer;
     },
   ) {
     super(code, options);
@@ -43,6 +46,7 @@ export class Problem extends Error {
     this.provider = options?.provider;
     this.blocked = options?.blocked;
     this.triesLeft = options?.triesLeft;
+    this.known = options?.known;
   }
 }
 

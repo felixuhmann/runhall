@@ -683,6 +683,16 @@ export function stored(workspaceId: string) {
       include: { served: { orderBy: { projectId: "asc" } } },
       orderBy: { id: "asc" },
     }),
+    companies: await tx.company.findMany({
+      where: { workspaceId },
+      include: { labels: { orderBy: { labelId: "asc" } }, links: { orderBy: { id: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
+    contacts: await tx.contact.findMany({
+      where: { workspaceId },
+      include: { emails: { orderBy: { address: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
     updates: await tx.workUpdate.findMany({
       where: { workspaceId },
       orderBy: { createdAt: "asc" },

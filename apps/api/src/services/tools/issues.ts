@@ -110,12 +110,14 @@ const forModel = ({
 
 const titled = ({ key, title }: { key: string; title: string }) => `${key} ${title}`;
 
+/** The number in a key. Only an issue can be meant here, so a number is enough. */
+export const issueNumberIn = (key: string, prefix: string) =>
+  readIssueKey(/^\d+$/u.test(key.trim()) ? `#${key.trim()}` : key, prefix);
+
 /** The issue with this key, or why there is none. */
 async function issueCalled({ issues }: WorkspaceRecords, name: string, lock = false) {
   const prefix = await issues.prefix();
-  const key = name.trim();
-  // Only an issue can be meant here, so a number is enough.
-  const number = readIssueKey(/^\d+$/u.test(key) ? `#${key}` : key, prefix);
+  const number = issueNumberIn(name, prefix);
   if (number === null) {
     return `“${name}” is not a key. Name the issue like ${issueKey(prefix, 12)}, or look with find_issues.`;
   }
@@ -708,7 +710,7 @@ export const issueTools = {
   create_issue: writes({
     setting: { title: "Create issues", about: "Creates issues under its own name." },
     description:
-      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. Only a person can create a label. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. Without a priority or a project it takes that of its parent.",
+      "Creates an issue under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. title says what is to be done. description is Markdown. status is todo unless you say otherwise. assignee is the name of a member, and the first name is enough. due is a day such as 2027-01-05. labels are names of labels that exist. create_label makes a new one. parent is the key of the issue that this one is a part of, such as FOR-12. project is an ID from find_projects and milestone one from read_project. Without a priority or a project it takes that of its parent.",
     input: createInput,
     ...prepared(planNew),
   }),

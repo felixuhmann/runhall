@@ -10,6 +10,7 @@ import {
   workPerson,
 } from "./contracts.ts";
 import type { ProjectKind } from "./contracts.ts";
+import { linkTarget, workLink } from "./link-contracts.ts";
 
 /** What the person is called who leads a project or owns an objective, and nobody. */
 export const leadName: Record<ProjectKind, string> = { project: "Lead", objective: "Owner" };
@@ -57,23 +58,6 @@ export type CreateProjectInput = z.infer<typeof createProjectInput>;
 export const milestoneInput = z.object({ name, dueOn: day });
 export type MilestoneInput = z.infer<typeof milestoneInput>;
 
-/** As a browser writes the address, or null when it is none of the web. */
-export function webAddress(text: string): string | null {
-  const url = URL.canParse(text) ? new URL(text) : null;
-  return url?.protocol === "https:" || url?.protocol === "http:" ? url.href : null;
-}
-const url = z
-  .string()
-  .trim()
-  .overwrite((text) => webAddress(text) ?? "")
-  .min(1, "Enter an address that starts with https://.")
-  .max(2000, "Use 2,000 characters or fewer.");
-export const projectTarget = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("page"), pageId: id }),
-  z.object({ kind: z.literal("web"), url, title: oneLine("Enter a title.") }),
-]);
-export type ProjectTarget = z.infer<typeof projectTarget>;
-
 /** `from` is the value the person saw. */
 const valueChanges = [
   z.object({ property: z.literal("name"), from: name, to: name }),
@@ -92,7 +76,7 @@ export const changeProjectInput = z.discriminatedUnion("property", [
     from: milestoneInput.nullable(),
     to: milestoneInput.nullable(),
   }),
-  z.object({ property: z.literal("link"), to: projectTarget }),
+  z.object({ property: z.literal("link"), to: linkTarget }),
   z.object({ property: z.literal("unlink"), id }),
 ]);
 export type ChangeProjectInput = z.infer<typeof changeProjectInput>;
@@ -151,11 +135,6 @@ export const objectiveSummary = summaryOfBoth.extend({
 });
 export type ObjectiveSummary = z.infer<typeof objectiveSummary>;
 
-const projectLink = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("page"), id, pageId: id, title: z.string() }),
-  z.object({ kind: z.literal("web"), id, url: z.string(), title: z.string() }),
-]);
-export type ProjectLink = z.infer<typeof projectLink>;
 const milestone = projectName.extend({ dueOn: day, progress, isDone: z.boolean() });
 export type Milestone = z.infer<typeof milestone>;
 
@@ -191,7 +170,7 @@ const detail = {
 export const project = projectSummary.extend({
   ...detail,
   /** Without the home, and without pages that the caller cannot open. */
-  links: z.array(projectLink),
+  links: z.array(workLink),
   /** In the order of their days. */
   milestoneDetails: z.array(milestone),
   /** Those that it serves, by name. */

@@ -21,6 +21,7 @@ const email = z
   .trim()
   .toLowerCase()
   .pipe(z.email("Enter a valid email address.").max(254));
+export { email as emailAddress };
 export const instant = z.iso.datetime();
 const timeZone = z.string().refine((value) => {
   try {
@@ -225,6 +226,16 @@ export type ProjectName = z.infer<typeof projectName>;
 /** Names either of the two. */
 export const projectRef = projectName.extend({ kind: projectKind });
 export type ProjectRef = z.infer<typeof projectRef>;
+
+/** Whom the team sells to, and whoever works there. */
+export const customerKind = z.enum(["company", "contact"]);
+export type CustomerKind = z.infer<typeof customerKind>;
+export const customerName = z.object({ id, name: z.string() });
+export type CustomerName = z.infer<typeof customerName>;
+/** Names either of the two. */
+export const customerRef = customerName.extend({ kind: customerKind });
+export type CustomerRef = z.infer<typeof customerRef>;
+
 export const page = z.object({
   id,
   parentId: id.nullable(),
@@ -236,6 +247,8 @@ export const page = z.object({
   canManageAccess: z.boolean(),
   /** Those that link to it, by name, and objectives that have it as their home. */
   projects: z.array(projectRef),
+  /** Those that link to it, by name. */
+  companies: z.array(customerName),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
 export const pageRevisionSummary = activityLine.extend({ number: z.int(), title: z.string() });
@@ -562,6 +575,15 @@ export const companyInput = z.object({ id, runId: id, claim: z.int(), model: pic
 const threadName = z.object({ id, title: z.string(), agentId: id });
 /** As it was when an agent saw or saved it. */
 export const issueName = z.object({ number: z.int(), key: z.string(), title: z.string() });
+/** What an agent can move to Trash and restore. */
+export const trashItem = z.discriminatedUnion("kind", [
+  customerRef.extend({ kind: z.literal("company") }),
+  customerRef.extend({ kind: z.literal("contact") }),
+  projectRef.extend({ kind: z.literal("project") }),
+  projectRef.extend({ kind: z.literal("objective") }),
+  issueName.extend({ kind: z.literal("issue") }),
+]);
+export type TrashItem = z.infer<typeof trashItem>;
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
@@ -599,6 +621,20 @@ export const lookup = z.discriminatedUnion("kind", [
     kind: z.literal("project"),
     of: projectKind,
     project: projectName.nullable(),
+    isDone: z.boolean(),
+  }),
+  /** `filter` is as for issues. */
+  z.object({
+    kind: z.literal("customers"),
+    of: customerKind,
+    query: z.string().nullable(),
+    filter: z.array(z.string()),
+    found: z.int().nullable(),
+  }),
+  z.object({
+    kind: z.literal("customer"),
+    of: customerKind,
+    customer: customerName.nullable(),
     isDone: z.boolean(),
   }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
@@ -682,6 +718,19 @@ export const change = z.discriminatedUnion("kind", [
     did: z.enum(["created", "changed", "posted"]),
     text: z.string(),
     project: projectRef.nullable(),
+  }),
+  z.object({
+    kind: z.literal("customer"),
+    did: z.enum(["created", "changed"]),
+    text: z.string(),
+    customer: customerRef.nullable(),
+  }),
+  z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
+  z.object({
+    kind: z.literal("trash"),
+    did: z.enum(["trashed", "restored"]),
+    text: z.string(),
+    item: trashItem.nullable(),
   }),
   /** Null when nothing was sent. `isNew` for one that it started. */
   z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),
@@ -1357,6 +1406,7 @@ export const problemCode = z.enum([
   "invite_only",
   "already_registered",
   "already_created",
+  "already_known",
   "changed_elsewhere",
   "too_many_emails",
   "key_required",
@@ -1393,7 +1443,8 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
- * `triesLeft` comes with `wrong_code`.
+ * `triesLeft` comes with `wrong_code`. `known` comes with `already_known`: the company that has the
+ * domain, or the contact that has the address.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1404,5 +1455,7 @@ export const problem = z.object({
   provider: z.string().optional(),
   blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
   triesLeft: z.int().optional(),
+  known: customerRef.extend({ isTrashed: z.boolean() }).optional(),
 });
 export type Blocked = NonNullable<z.infer<typeof problem>["blocked"]>;
+export type KnownCustomer = NonNullable<z.infer<typeof problem>["known"]>;

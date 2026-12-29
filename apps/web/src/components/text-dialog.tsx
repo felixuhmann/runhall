@@ -10,7 +10,7 @@ import { LeaveGuard } from "@/components/leave-guard";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFormDraft } from "@/hooks/use-form-draft";
-import type { Answer, ProjectEdit } from "@/hooks/use-project-edit";
+import type { Answer, EditState } from "@/hooks/use-edit";
 
 /**
  * Asks for one line. It stays open with what someone wrote until that is saved. After somebody else
@@ -36,7 +36,7 @@ export function TextDialog<Value>({
   icon?: LucideIcon;
   action?: string;
   read: (text: string) => z.ZodSafeParseResult<Value>;
-  edit: Pick<ProjectEdit, "isPending" | "refusal" | "forget">;
+  edit: EditState;
   /** Replaces what the person has seen, which is `seen`. */
   save: (value: Value, seen: string) => Promise<Answer<string>>;
   /** Runs once it is closed. */

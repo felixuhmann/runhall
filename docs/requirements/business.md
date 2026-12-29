@@ -93,13 +93,16 @@ As a manager, I want a role-specific briefing and checklist so a new hire can ac
 
 ## BIZ-9 Browse companies and contacts
 
-Draft · Next · [Source](../meetings/2026-12-24/decisions.md#biz)
+Draft · Next · [Source](../meetings/2026-12-28/sales.md#biz)
 
-As a teammate, I want CRM to open directly to a table of companies with a separate contact view.
+As a teammate, I want Sales to have a table of companies with a separate contact view.
 
-1. Company rows show industry, primary contact, relationship, owner and last activity. I can filter to companies assigned to me or add a company.
-2. Contact rows show name, company, role, email and owner. Two contacts at Northstar can be opened independently.
-3. A record links to related people and deals. Evidence and activity are available inside a record and stay out of the default table.
+1. Company rows show relationship, main contact, owner, labels and last contact. I can filter by relationship, owner and label, see only my companies or add a company.
+2. Contact rows show name, company, role, email, owner and whether nobody may write to them. Two contacts at Northstar can be opened independently.
+3. A record links to related people and deals. Activity is available inside a record and stays out of the default table.
+4. Two contacts with addresses at northstar.example share one company. Adding the address or the domain again opens the record that is there, also from Trash, where I can restore it. An address at a mail provider makes no company.
+5. A company takes its contacts to Trash and brings the same ones back within 30 days. A contact who asks for it is deleted at once, also from history.
+6. An agent can do all of this except deleting a contact at once. Moving anything to Trash asks first until an editor chooses otherwise.
 
 ## BIZ-10 Manage deals in a sales table
 
