@@ -19,7 +19,6 @@ export function ContactRow({
 }: {
   contact: ContactSummary;
   isMain: boolean;
-  /** What can be done with the contact. */
   children?: ReactNode;
 }) {
   const { workspace } = useShell();

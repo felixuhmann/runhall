@@ -32,7 +32,6 @@ export function DealMenu({
 }: {
   deal: DealSummary;
   stages: Array<DealStage>;
-  /** Where it opens. */
   path: string;
   edit: DealEdits["edit"];
 }) {

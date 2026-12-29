@@ -14,8 +14,9 @@ import { useFormDraft } from "@/hooks/use-form-draft";
 import type { Answer, EditState } from "@/hooks/use-edit";
 
 /**
- * Asks for a text, which is one line unless it is long. It stays open with what someone wrote until that is saved. After somebody else
- * was faster it shows what stands there now, and only that can be replaced by the next try.
+ * Asks for a text, which is one line unless `isLong`. It stays open with what someone wrote until
+ * that is saved. After somebody else was faster it shows what stands there now, and only that can be
+ * replaced by the next try.
  */
 export function TextDialog<Value>({
   title,
@@ -35,7 +36,6 @@ export function TextDialog<Value>({
   description: string;
   label: string;
   start: string;
-  /** More than one line. */
   isLong?: boolean;
   icon?: LucideIcon;
   action?: string;

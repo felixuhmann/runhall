@@ -63,7 +63,6 @@ export const readDealTool = {
     from: z.int().min(0).max(PAGE_BODY_LENGTH).optional(),
   }),
   output: aDeal.extend({
-    /** The description. */
     text: z.string(),
     more: z.string().optional(),
     contacts: z.array(

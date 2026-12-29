@@ -111,6 +111,8 @@ describe("the address of deals", () => {
       source: null,
       labelIds: ["eu"],
     });
+    expect(dealStartIn({ ...usual, owner: ["none"] }, "ana").ownerId).toBeNull();
+    expect(dealStartIn({ ...usual, owner: ["none"], view: "mine" }, "ana").ownerId).toBe("ana");
   });
 });
 

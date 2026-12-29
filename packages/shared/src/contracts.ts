@@ -102,7 +102,6 @@ export const timeZoneInput = z.object({ timeZone });
 export const workspace = workspaceSummary.extend({
   timeZone: z.string(),
   issuePrefix: z.string(),
-  /** That of all deals. */
   currency,
   owner: z.object({ userId: id, name: z.string() }),
   lastEdit: z.object({ by: z.string(), at: instant }).nullable(),
@@ -264,7 +263,6 @@ export type CustomerName = z.infer<typeof customerName>;
 /** Names either of the two. */
 export const customerRef = customerName.extend({ kind: customerKind });
 export type CustomerRef = z.infer<typeof customerRef>;
-/** What Sales keeps. */
 export const salesKind = z.enum([...customerKind.options, "deal"]);
 export type SalesKind = z.infer<typeof salesKind>;
 export const salesRef = customerName.extend({ kind: salesKind });
@@ -763,7 +761,6 @@ export const change = z.discriminatedUnion("kind", [
     text: z.string(),
     customer: salesRef.nullable(),
   }),
-  /** The stages and the currency of deals. */
   z.object({ kind: z.literal("salesSettings"), text: z.string(), isDone: z.boolean() }),
   z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
   z.object({

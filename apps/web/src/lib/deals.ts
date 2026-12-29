@@ -96,9 +96,10 @@ const only = <Value extends string>([first, ...others]: Array<Value | "none">): 
 /** What a deal that is added in a list starts with, so that it shows up there. */
 export function dealStartIn(shown: DealAddress, userId: string) {
   const label = only(shown.label);
-  const owner = only(shown.owner);
+  const [chosen = "me", ...others] = shown.owner;
+  const owner = shown.view === "mine" || others.length > 0 ? "me" : chosen;
   return {
-    ownerId: shown.view === "mine" || owner === null || owner === "me" ? userId : owner,
+    ownerId: owner === "none" ? null : owner === "me" ? userId : owner,
     companyId: only(shown.company),
     stageId: only(shown.stage),
     source: only(shown.source),

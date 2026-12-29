@@ -208,7 +208,7 @@ function Stages({ list: { stages, deals } }: { list: DealList }) {
       {asking?.what === "delete" ? (
         <DeleteStage
           stage={asking.stage}
-          others={stages.filter(({ id }) => id !== asking.stage.id)}
+          stages={stages}
           count={countIn(asking.stage)}
           onClose={close}
         />
@@ -269,18 +269,20 @@ function RenameStage({ stage: { id, name }, onClose }: { stage: DealStage; onClo
 
 function DeleteStage({
   stage: { id, name },
-  others,
+  stages,
   count,
   onClose,
 }: {
   stage: DealStage;
-  others: Array<DealStage>;
+  stages: Array<DealStage>;
   count: number;
   onClose: () => void;
 }) {
   const { workspace } = useShell();
   const [chosen, setChosen] = useState<string>();
-  const to = others.find((stage) => stage.id === chosen) ?? others[0];
+  const others = stages.filter((stage) => stage.id !== id);
+  const before = stages[stages.findIndex((stage) => stage.id === id) - 1];
+  const to = others.find((stage) => stage.id === chosen) ?? before ?? others[0];
   const remove = useChange(workspace.id, () =>
     call(
       endpoints.changeSalesSettings,

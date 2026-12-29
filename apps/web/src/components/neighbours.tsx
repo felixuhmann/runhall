@@ -14,11 +14,9 @@ export function Neighbours({
   previous,
   next,
 }: {
-  /** Such as issue. */
   what: string;
   position: number;
   count: number;
-  /** Addresses. */
   previous: string | undefined;
   next: string | undefined;
 }) {

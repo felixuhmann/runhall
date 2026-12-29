@@ -373,7 +373,6 @@ export function ContactOptions({
   without?: Array<string>;
   chosen?: string | null;
   onChoose: (contactId: string | null) => void;
-  /** What to call the choice of nobody, if that is one. */
   none?: string;
   children?: ReactNode;
 }) {
@@ -441,7 +440,6 @@ export function ContactPicker({
   onOpen,
 }: Omit<PickerProps<string | null>, "value"> & {
   label: string;
-  /** What to call the choice of nobody. */
   none: string;
   current: CustomerName | null;
   companyId: string | null;

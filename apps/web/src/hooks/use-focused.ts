@@ -10,9 +10,9 @@ interface Place {
 }
 
 /**
- * The row of a list or a board that the keyboard is on, such as an issue. Its first link has the focus,
- * so Tab and Enter work as everywhere. When it
- * moves to another group or leaves the list, the keyboard goes with it or to the one that took its place.
+ * The row of a list or a board that the keyboard is on, such as an issue. Its first link has the
+ * focus, so Tab and Enter work as everywhere. When it moves to another group or leaves the list, the
+ * keyboard goes with it or to the one that took its place.
  */
 export function useFocused<Item extends { id: string }, Group extends { key: string }>(
   groups: Array<Group>,
