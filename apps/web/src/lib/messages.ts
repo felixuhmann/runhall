@@ -49,6 +49,10 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
   device_lost: "The connection to the computer kept breaking during the work.",
 };
 
+const mayHaveCost = ({ resetsAt }: PlanPause) =>
+  `The last request may have cost money. Turn extra usage off or wait until your plan resets${
+    resetsAt ? ` on ${formatReset(resetsAt)}` : ""
+  }.`;
 /** Why the coding tool on the device of a thread cannot go on. */
 type PlanFailures = Record<PlanFailure, (pause: PlanPause & { again: string }) => string>;
 const planFailures: PlanFailures = {
@@ -60,10 +64,8 @@ const planFailures: PlanFailures = {
       ? `Your ${name} plan is used up. It resets on ${formatReset(resetsAt)}. Press ${again} then.`
       : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press ${again} then.`;
   },
-  extra_usage: ({ resetsAt }) =>
-    `The last request may have cost money. Turn extra usage off or wait until your plan resets${
-      resetsAt ? ` on ${formatReset(resetsAt)}` : ""
-    }. Try again goes on with this thread and all its tasks, and that can cost money too.`,
+  extra_usage: (pause) =>
+    `${mayHaveCost(pause)} Try again goes on with this thread and all its tasks, and that can cost money too.`,
   third_party: ({ harness }) =>
     `${harnessWords[harness].maker} says third-party apps now draw from your extra usage. Runhall stopped here.`,
 };
@@ -172,8 +174,14 @@ const draftProblems: Record<Extract<DraftProblem, string>, string> = {
   model_failed: "The model did not write a draft. Try again.",
   too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
-export const explainDraft = (problem: DraftProblem): string =>
-  typeof problem === "string" ? draftProblems[problem] : pauseText(problem, "Try again");
+export function explainDraft(problem: DraftProblem): string {
+  if (typeof problem === "string") {
+    return draftProblems[problem];
+  }
+  return problem.kind === "plan_failed" && problem.because === "extra_usage"
+    ? `${mayHaveCost(problem)} Try again writes only this draft, and that can cost money too. It also counts as your yes for the thread and its tasks, but what is paused there stays paused.`
+    : pauseText(problem, "Try again");
+}
 
 const reasons = new Map<string, string>([
   ...Object.entries(problems),

@@ -92,6 +92,13 @@ it("names the button of a draft when a plan does not write it", () => {
   }
 });
 
+it("says what Try again does for a draft that may have cost money", () => {
+  const reason = { harness: "claude", device: "Mira's MacBook", resetsAt: null } as const;
+  expect(explainDraft({ kind: "plan_failed", because: "extra_usage", ...reason })).toBe(
+    "The last request may have cost money. Turn extra usage off or wait until your plan resets. Try again writes only this draft, and that can cost money too. It also counts as your yes for the thread and its tasks, but what is paused there stays paused.",
+  );
+});
+
 it("names the person whose budget is used up, and whom to ask", () => {
   const refused = new Refusal("weekly_budget_used_up", { people: ["Sam"] });
   const text =
