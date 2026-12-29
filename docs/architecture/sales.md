@@ -1,6 +1,6 @@
 # BIZ-1, BIZ-2, BIZ-9, BIZ-10 · Customers and sales
 
-**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/sales.md). Steps 1 to 4, [companies and contacts](README.md#customers), the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals), and [fields of your own](README.md#fields-of-your-own), are built.** The founder asked for a normal CRM and sales system for teams and agencies under 20 people, closely tied to issues and projects. It has no AI features of its own. The agents that exist do the work with tools, under the usual rules. [What such teams need](../research/crm.md) is the research behind it. The [prototype screens](../../design/Sales.figcraft) show how it looks, on the page Sales · Screens.
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/sales.md). Steps 1 to 4, [companies and contacts](README.md#customers), the customer of [projects](README.md#projects) and [issues](README.md#issues), [deals](README.md#deals), and [fields of your own](README.md#fields-of-your-own), and step 6, [comments, calls, meetings and emails](README.md#activity-of-sales), are built.** The founder asked for a normal CRM and sales system for teams and agencies under 20 people, closely tied to issues and projects. It has no AI features of its own. The agents that exist do the work with tools, under the usual rules. [What such teams need](../research/crm.md) is the research behind it. The [prototype screens](../../design/Sales.figcraft) show how it looks, on the page Sales · Screens.
 
 ```mermaid
 flowchart TB
@@ -99,7 +99,7 @@ Every pull request ships the tools for what it adds. Rules are the ones each age
 | `create_customer`, `change_customer`                | All properties, own fields, labels, contacts, pages and links of a company or contact            | On        |
 | `find_deals`, `read_deal`                           | The filters of the board, and one deal with follow-ups, contacts and activity                    | On        |
 | `create_deal`, `change_deal`                        | All properties, also the stage and own fields                                                    | On        |
-| `log_activity`                                      | A comment, call, meeting or email on a deal or a customer                                        | On        |
+| `log_activity`                                      | A comment, call, meeting or email on a deal or a company                                         | On        |
 | `read_sales_report`                                 | The numbers of Reports, for any period and owner                                                 | On        |
 | `create_label`                                      | A new label for issues, companies and deals, which agents cannot do yet                          | On        |
 | `close_deal`                                        | Won, lost or reopened, with the project and the open follow-ups                                  | **Ask**   |
@@ -113,7 +113,7 @@ Every pull request ships the tools for what it adds. Rules are the ones each age
 - **Email and calendar come from connected accounts, as today.** A private agent uses the accounts of its person and a public one [its own](README.md#tool-identity). Nothing is synchronized by itself.
 - **One thread for each deal or customer and agent**, by the rules of [issues](README.md#issues). Whoever cannot open a thread sees only what the agent wrote on the deal.
 - **Everyone can read what is logged.** The descriptions of the tools say so, as those for issues do.
-- **What stays with people:** **Delete now** for a contact, downloading an export, and saved views, as with issues today. As before, an agent does not give an issue to another agent, which `delegate` is for, and a mention by an agent starts no work.
+- **What stays with people:** **Delete now** for a contact, downloading an export, and saved views, as with issues today. As before, an agent does not give an issue to another agent, which `delegate` is for, and a mention by an agent starts no work. An agent also changes and deletes no comment or logged call, and follows nothing, as with issues.
 
 ## Email through agents
 
@@ -150,8 +150,12 @@ erDiagram
     DEAL |o--o| DEAL : renews
     LABEL }o--o{ COMPANY : "the labels of issues"
     LABEL }o--o{ DEAL : "the labels of issues"
-    SALES_ACTIVITY }o--|| COMPANY : "comment, call, meeting, email"
-    SALES_ACTIVITY }o--o| DEAL : "is about"
+    SALES_ACTIVITY }o--o| COMPANY : "comment, call, meeting, email"
+    SALES_ACTIVITY }o--o| DEAL : "or about a deal"
+    SALES_ACTIVITY ||--o{ SALES_ACTIVITY_CONTACT : "who took part"
+    SALES_ACTIVITY_CONTACT }o--|| CONTACT : is
+    SALES_FOLLOWER }o--o| COMPANY : "and what they have seen"
+    SALES_FOLLOWER }o--o| DEAL : "and what they have seen"
     SALES_LINK }o--o| COMPANY : "pages and web addresses"
     SALES_LINK }o--o| DEAL : "pages and web addresses"
     WORK_EVENT }o--o| DEAL : "who changed what"
@@ -173,7 +177,7 @@ erDiagram
 | A repeated request | The browser chooses the IDs, so nothing appears twice                                                                                                                                                                  |
 | Customer of issues | The list of issues gets the customer of each project and deal once and works it out. Changing the customer of a project touches no issue                                                                               |
 | No duplicates      | An email address belongs to one contact, and a domain to one company. A second one opens the first. gmail.com and the like make no company                                                                             |
-| Last contact       | The newest call, meeting or email. A comment does not count                                                                                                                                                            |
+| Last contact       | The day of the newest call, meeting or email. A comment does not count. That of a company includes its deals                                                                                                           |
 | Activity           | The newest first. A company shows its own, that of its deals, and the updates of its projects                                                                                                                          |
 | Own fields         | Admins add, rename, order and delete them. The type stays. Nobody has to fill one in. Each value is stored by its type, so filter and order are right. Deleting a field or a choice says first how many records use it |
 | Money              | Whole cents in one currency of the workspace. Changing it converts nothing, which the screen says                                                                                                                      |
@@ -238,7 +242,7 @@ The customer of a project comes second, so it is useful before there is a pipeli
 | 3   | Deals with all properties, stages and currency in Settings, board and table with filter, order and sum                                                                                   | New: a migration, `deal-contracts.ts`, `deal-filter.ts` in shared, `services/deals.ts`, `deal-records.ts`, `services/tools/deals.ts`, `routes/deals.tsx`, `deal.tsx`, `sales-settings.tsx`. Reused: cursor lists, `use-edits.tsx`, `use-drag.ts`, the board and the keys of issues. Changed: `app-sidebar.tsx`                                                                                                                                                                                                                                                                                                                                                   |
 | 4   | Fields of your own on companies, contacts and deals, managed in Settings. In properties, as columns, in the filter and the order                                                         | New: a migration, `sales-field-contracts.ts` and `sales-field-filter.ts` in shared, `domain/field-tools.ts`, `services/sales-fields.ts`, `sales-field-records.ts`, `components/sales/fields.tsx`, `field-filters.tsx` and `field-settings.tsx`. Changed: `routes/sales-settings.tsx`, `deal-filter.ts`, `services/deals.ts`, `services/customers.ts`, `tools/deals.ts`, `tools/customers.ts`. Reused: `PropertyRow`                                                                                                                                                                                                                                              |
 | 5   | **Deal** on issues, follow-ups on the deal and its card, **No follow-up**, group by due day, and Follow-ups                                                                              | New: a migration, `follow-ups.tsx`. Changed: `issue-filter.ts`, `services/issues.ts`, `tools/issues.ts`, `new-issue-dialog.tsx`, `properties.tsx`. Reused: `IssueView`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| 6   | Comments, replies and `@` for teammates. Calls, meetings and emails. Followers and news in the inbox. Last contact, and one activity for a company                                       | New: a migration, `services/sales-activity.ts`, `sales-activity-records.ts`. Reused: `comments.tsx`, `comment-box.tsx`, `mentions.ts`. Changed: `services/inbox.ts`, `inbox-contracts.ts`, `routes/inbox.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 6   | Comments, replies and `@` for teammates. Calls, meetings and emails. Followers and news in the inbox. Last contact, and one activity for a company                                       | New: a migration, `sales-activity-contracts.ts` in shared, `domain/sales-activity.ts`, `services/sales-activity.ts`, `sales-activity-records.ts`, `services/tools/sales-activity.ts`, `components/sales/logged.tsx`, `written.tsx`, `use-comment-place.ts`. Reused: `comments.tsx`, `comment-box.tsx`, `mentions.ts`. Changed: `services/inbox.ts`, `inbox-contracts.ts`, `routes/inbox.tsx`, `customer-filter.ts`                                                                                                                                                                                                                                               |
 | 7   | Search by words and meaning, the three links in pages and answers, and `@` for agents on a deal and a company with their threads                                                         | New: a migration, `services/sales-work.ts`. Reused: the part for threads of `issue-work.ts`, split so that both call it. Changed: `passages.ts`, `services/search.ts`, `search-menu.tsx`, `live-links.tsx`, `paste.ts`, `conversations.ts`, `thread-bar.tsx`                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 8   | Won with the project and follow-ups, lost with a reason, reopen, renewals                                                                                                                | New: a migration, `won-dialog.tsx`, `lost-dialog.tsx`, `routes/renewals.tsx`. Reused: creating a project in `services/projects.ts`, split so that it can join a transaction. Changed: `routes/project.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 9   | Import of companies, contacts and deals from CSV with a preview and **Undo import** for 30 days. Export as CSV. Merge two companies or contacts                                          | New: a migration, `services/sales-import.ts`, `routes/sales-import.tsx`, `merge-dialog.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -291,6 +295,21 @@ The customer of a project comes second, so it is useful before there is a pipeli
 - The questions about deleting count what is not in Trash. The values of what is in Trash go too.
 - Cells of companies and contacts only show a value, as their other cells do. Those of deals change it.
 - Agents find a deal only with `find_deals`, not with the search in Company brain, until step 7. In a test with a real model, an agent that heard of “the portal” without the word deal wrote a page about it.
+
+**What turned out different in step 6.**
+
+- What someone writes belongs to a company or to a deal, never to both. So it stays with a deal that gets another customer.
+- Only comments have replies. A call, meeting or email needs a day that is not to come, and a text. Its contacts can be left out.
+- Followers hear of comments. A call, meeting or email is news only for those it names, because many are logged and most need no answer. News of a won or lost deal come with step 8.
+- Whoever becomes the owner hears of it and follows from then on. Deals and companies from before this step have no followers yet.
+- A contact has no comments and no followers. Its page shows the calls, meetings and emails it took part in, and each leads to its deal or company.
+- On the page of a company, what was written on a deal can only be read. It leads to the deal, where one answers.
+- A call, meeting or email stands at the day it took place, not at the moment someone logged it.
+- The button says **Log email**, not Send, because nothing is sent. The Message-ID is not on the screen, because only agents have it at hand.
+- A Message-ID counts for the whole workspace, also when the first email is on another deal or in Trash. Deleting the email frees it.
+- Until step 7, `@` offers only teammates, and a tool or a request that names an agent is refused.
+- The database keeps last contact nowhere. It is worked out from the activity, without what is deleted or in Trash.
+- `find_customers` has an order, and `read_deal` and `read_customer` give the newest 30 lines with a way to read older ones.
 
 ### Risks
 
