@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -361,13 +362,23 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
   });
 
   it("starts a thread without a model when its person allows it after disconnecting", async () => {
-    const it = await open([
-      { acts: [{ tool: "start_thread", input: { text: "Look at the zebra" } }] },
-      text("It waits."),
-    ]);
+    const financeId = randomUUID();
+    const input = { text: "Look at the zebra", agentId: financeId };
+    const it = await open([{ acts: [{ tool: "start_thread", input }] }, text("It waits.")]);
     const { mira, workspaceId, agentId } = it;
-    // The workspace has a model that it pays, which nobody chose here.
-    await pickModel(mira, workspaceId, "works");
+    // The other agent has a model that the workspace pays, which nobody chose here.
+    await mira.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId: financeId },
+      {
+        name: "Finance",
+        face: "📊",
+        instructions: "Look at costs.",
+        model: await pickModel(mira, workspaceId, "works"),
+        access: { kind: "private" },
+        skillIds: [],
+      },
+    );
     const tool = { workspaceId, agentId, tool: "start_thread" };
     await mira.ask(endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
     const { target } = await it.newThread();
@@ -392,7 +403,13 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     await it.ask(target);
     await vi.waitFor(() => expect(it.api.asked).toHaveLength(1), { timeout: 30_000 });
     // As another turn of these threads says it, which Codex cannot.
-    const refused = { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false };
+    const refused = {
+      kind: "plan_failed",
+      because: "extra_usage",
+      harness: name,
+      device: "Sam’s MacBook",
+      resetsAt: null,
+    };
     await unrestricted((tx) =>
       tx.conversation.updateMany({ where: { id: target.conversationId }, data: { refused } }),
     );
