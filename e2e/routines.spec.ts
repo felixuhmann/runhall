@@ -48,8 +48,9 @@ for (const width of [1440, 390]) {
     await expect(routine.getByText("No runs yet")).toBeVisible();
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
-    // Ana sees it above the threads, and what Mira does with it.
-    await ana.setViewportSize({ width: 1440, height: 900 });
+    // Ana sees it above the threads, and what Mira does with it. On a small laptop, the panel has room
+    // beside the chat only without the threads.
+    await ana.setViewportSize({ width: 1280, height: 720 });
     await ana.goto(`${workspace}/agents/${cleo}`);
     const listed = threads(ana).getByRole("region", { name: "Routines" });
     await expect(listed.getByText("Fridays at 16:00")).toBeVisible();
@@ -75,9 +76,9 @@ for (const width of [1440, 390]) {
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     await listed.getByRole("link", { name: /^Weekly summary/u }).click();
-    await panel(ana, 1440).getByRole("button", { name: "Delete" }).click();
+    await panel(ana, 1280).getByRole("button", { name: "Delete" }).click();
     await confirm(ana, "Delete routine");
-    await expect(panel(ana, 1440)).toHaveCount(0);
+    await expect(panel(ana, 1280)).toHaveCount(0);
     await expect(listed).toHaveCount(0);
     await expect(mira.getByRole("link", { name: "Open routine" })).toHaveCount(0);
   });
