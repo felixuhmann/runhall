@@ -30,7 +30,6 @@ import { z } from "zod";
  * | `PUT /driver`                                 | `takeover`    | `driver` or `busy`              | yes    |
  * | `DELETE /driver?person=`                      |               | `driver`, null or `busy`        | yes    |
  * | `PUT /recordings/:id?person=&thread=`         |               | `recording` or `busy`           | yes    |
- * | `GET /recordings/:id?after=`                  |               | `recording`                     | yes    |
  * | `POST /recordings/:id/stop?person=&thread=`   |               | `recording`                     | yes    |
  * | `DELETE /recordings/:id?person=&thread=`      |               | 204, also when it is gone       | yes    |
  * | `GET /viewers?person=&access=`, WebSocket     |               | VNC (RFB 3.8) as binary frames  | yes    |
@@ -257,8 +256,6 @@ export const recordedAction = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("press"), url: z.string(), target, key: z.enum(["Enter", "Escape"]) }),
 ]);
 
-export const recordingQuery = z.object({ after: z.coerce.number().int().min(0).default(0) });
-
 /** Whose recording it is, and in which thread. Nobody else can stop, read or delete it. */
 export const recordingOwner = personQuery.extend({ thread: threadId });
 
@@ -271,7 +268,6 @@ const recordingState = z.enum(["recording", "ended"]);
  */
 export const recording = z.object({
   state: recordingState,
-  /** Those from number `after` on. */
   actions: z.array(recordedAction),
   /** What the page in view said when it ended, or null while it runs or without such a page. */
   page: z.string().nullable(),

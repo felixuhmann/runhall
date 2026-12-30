@@ -101,12 +101,12 @@ export function currentRecording(): ComputerStatus["recording"] {
   return { id, person, thread, state: stateOf(recording), milliseconds, actions: actions.length };
 }
 
-export function readRecording(id: string, after: number): Recording {
+export function readRecording(id: string): Recording {
   if (recording?.id !== id) {
     throw new Problem("not_found", "There is no recording with this ID.");
   }
   const { actions, page } = recording;
-  return { state: stateOf(recording), actions: actions.slice(after), page };
+  return { state: stateOf(recording), actions, page };
 }
 
 /** What a page says about a field. `isShort` is one for few digits without another known purpose. */

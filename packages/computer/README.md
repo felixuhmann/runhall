@@ -2,6 +2,8 @@
 
 The [control server contract](src/contract.ts) says what to send and which requests are safe to repeat. The browser, desktop and home folder belong to one computer. Its threads share sign-ins.
 
+Each folder in `src` has one subject. `main.ts` starts everything, `http` has the routes, and `lifecycle.ts` decides about sleep. `commands` runs shell commands, `desktop` has the screen and its viewers, `browser` has Chromium, its tabs and what agents do in them, and `takeover` has who drives, recordings and what is masked in them. `page` runs in the web pages, so only that folder is checked with the types of a browser. `container.ts` is what the worker tells Docker, and nothing in the computer uses it.
+
 - Each thread has its own tab. New tabs open in the background. References last until the main page navigates or the element disappears. Approved actions check the element against the line on the card again before acting. A popup becomes the thread’s tab until it closes. Chromium keeps sign-ins across sleep, but the thread has to open its page again.
 - Downloads from a thread land in `~/threads/<thread>/`. The page notes give the destination at the start and confirm when the file is ready. The status counts unfinished downloads. A download stops after 30 minutes or above 100 MiB. A second file with the same name gets a number. A download from a tab without a thread goes to `~/Downloads/`.
 - Send the thread ID with every screen request, including a look, as `?thread=<thread>`. When Chromium is active, input brings the thread’s tab to the front. It gets a `busy` answer if that fails or another run has the mouse. A busy tab is still doing the previous action. Read again shortly.

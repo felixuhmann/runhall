@@ -18,7 +18,6 @@ import {
   personQuery,
   problemStatus,
   recordingOwner,
-  recordingQuery,
   runId,
   screenAction,
   takeover,
@@ -191,17 +190,13 @@ app.delete("/driver", async (c) => {
 
 app.put("/recordings/:id", async (c) => {
   await startRecording(c.req.param("id"), recordingOwner.parse(c.req.query()));
-  return c.json(readRecording(c.req.param("id"), 0));
+  return c.json(readRecording(c.req.param("id")));
 });
-
-app.get("/recordings/:id", (c) =>
-  c.json(readRecording(c.req.param("id"), recordingQuery.parse(c.req.query()).after)),
-);
 
 app.post("/recordings/:id/stop", async (c) => {
   checkOwner(c.req.param("id"), recordingOwner.parse(c.req.query()));
   await stopRecording(c.req.param("id"));
-  return c.json(readRecording(c.req.param("id"), 0));
+  return c.json(readRecording(c.req.param("id")));
 });
 
 app.delete("/recordings/:id", async (c) => {

@@ -39,7 +39,7 @@ test("the computer also checks the label of a field and the keys a page reports"
   record(url, { kind: "type", target, value: "123456" });
   record(url, { kind: "press", target, key: "1" });
   endRecording(null);
-  expect(readRecording("test", 0).actions).toEqual([{ kind: "type", target, value: null, url }]);
+  expect(readRecording("test").actions).toEqual([{ kind: "type", target, value: null, url }]);
 });
 
 test("an action keeps only what can be public of its address", () => {
@@ -47,7 +47,7 @@ test("an action keeps only what can be public of its address", () => {
   beginRecording("address", owner);
   record("https://shop.test/hunter-4417/k3J9xQ2mZ81bVt77aLpW?code=1234", { kind: "navigate" });
   // Before its end, which hides secrets once more.
-  expect(readRecording("address", 0).actions).toEqual([
+  expect(readRecording("address").actions).toEqual([
     { kind: "navigate", url: "https://shop.test/(hidden)/…?code=…" },
   ]);
   endRecording(null);
@@ -63,14 +63,14 @@ test("recording stops accepting actions after ten minutes or a thousand actions"
     vi.advanceTimersByTime(600_001);
     visit();
     expect(fullRecording()).toBe("short");
-    expect(readRecording("short", 0).actions).toHaveLength(1);
+    expect(readRecording("short").actions).toHaveLength(1);
     endRecording(null);
     beginRecording("many", owner);
     for (let count = 0; count < 1001; count += 1) {
       visit();
     }
     expect(fullRecording()).toBe("many");
-    expect(readRecording("many", 0).actions).toHaveLength(1000);
+    expect(readRecording("many").actions).toHaveLength(1000);
   } finally {
     endRecording(null);
     vi.useRealTimers();
@@ -90,7 +90,7 @@ test("a secret is hidden in what came before it, in names, in card numbers and o
   record(url, { kind: "type", target: field("Note"), value: "4111 1111 1111 1111" });
   record(url, { kind: "type", target: field("Order"), value: "4111 1111 1111 1112" });
   endRecording("- heading “Saved 27”\n- text: 482-913\n- text: Your new password is swordfish");
-  const kept = readRecording("late", 0);
+  const kept = readRecording("late");
   expect(kept.page).toBe("- heading “Saved 27”\n- text: (hidden)");
   expect(
     kept.actions.map((it) => ("value" in it ? it.value : "target" in it && it.target.name)),
@@ -109,7 +109,7 @@ function typed(name: string, value: string, isShort = false) {
   beginRecording("typed", owner);
   record("https://example.test/", { kind: "type", target: field(name), value, isShort });
   endRecording(`- text: Saved ${value}`);
-  const { actions, page } = readRecording("typed", 0);
+  const { actions, page } = readRecording("typed");
   deleteRecording("typed", owner);
   return [actions[0]?.kind === "type" ? actions[0].value : undefined, page];
 }
@@ -151,7 +151,7 @@ test("a secret that a page shows is hidden where someone clicks it and on the la
       '- heading "Order 31 is placed" [level=1]',
     ].join("\n"),
   );
-  const { actions, page } = readRecording("shown", 0);
+  const { actions, page } = readRecording("shown");
   expect(actions.map((it) => "target" in it && it.target.name)).toEqual([
     "(hidden)",
     "Your new password is: (hidden)",
