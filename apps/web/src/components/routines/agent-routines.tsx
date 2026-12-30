@@ -1,0 +1,45 @@
+import { whensInWords } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { RoutineSwitch } from "@/components/routines/routine-switch";
+import { useShell } from "@/hooks/use-shell";
+import { agentRoutinesQuery } from "@/lib/queries";
+import { routineStates, useRoutineAt } from "@/lib/routines";
+
+/** Above the threads of an agent. Nothing before its first routine. */
+export function AgentRoutines({ agentId }: { agentId: string }) {
+  const { workspace } = useShell();
+  const at = useRoutineAt();
+  const { data: routines = [] } = useQuery(agentRoutinesQuery(workspace.id, agentId));
+  if (routines.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-label="Routines" className="flex max-h-1/2 shrink-0 flex-col px-2 pb-2">
+      <h2 className="flex h-14 shrink-0 items-center pl-2.5 text-base font-semibold tracking-tight">
+        Routines
+      </h2>
+      <ul className="divide-y overflow-y-auto rounded-lg border bg-background">
+        {routines.map((routine) => (
+          <li
+            key={routine.id}
+            className="relative flex items-center gap-3 px-3 py-2 hover:bg-sidebar-accent/60"
+          >
+            <Link
+              to={at(routine.id)}
+              className="min-w-0 flex-1 rounded-sm outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            >
+              <span className="block truncate text-sm font-medium">{routine.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {routine.state === "on" ? whensInWords(routine.when) : routineStates[routine.state]}
+              </span>
+            </Link>
+            <div className="relative flex">
+              <RoutineSwitch routine={routine} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

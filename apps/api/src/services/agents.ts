@@ -446,6 +446,7 @@ export function stopSharingAgent(
       await records.actingAs(userId, async () => {
         await records.computers.remove({ agentId, userId });
         await records.connections.removeOf(userId, agentId);
+        await records.routines.removeOf(userId, agentId);
       });
       await records.agents.unshare(agentId, userId);
       await records.record(actor.id, {

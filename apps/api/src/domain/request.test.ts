@@ -21,7 +21,7 @@ const reported = {
 };
 const question = (text = "Go"): RunEvent => ({
   kind: "question",
-  content: { text, by: JAY, for: null, delegateTo: null, files: [], skills: [] },
+  content: { text, by: JAY, for: null, routineId: null, delegateTo: null, files: [], skills: [] },
 });
 const step = (messages: Array<ModelMessage>, seen = 1_000_000): RunEvent => {
   const content: Step = { ...reported, instructions: 1, messages, seen, note: null };
@@ -63,11 +63,11 @@ const result = (
 });
 const allows = (of: ReturnType<typeof card>): RunEvent => ({
   kind: "decided",
-  content: { ...of, by: JAY, for: null, decision: { kind: "allow" } },
+  content: { ...of, by: JAY, for: null, routineId: null, decision: { kind: "allow" } },
 });
 const declines = (of: ReturnType<typeof card>, reason: string | null = null): RunEvent => ({
   kind: "decided",
-  content: { ...of, by: JAY, for: null, decision: { kind: "decline", reason } },
+  content: { ...of, by: JAY, for: null, routineId: null, decision: { kind: "decline", reason } },
 });
 const made = (of: ReturnType<typeof card>, refusal?: string): RunEvent => ({
   kind: "made",
@@ -175,6 +175,7 @@ describe("a card in the history", () => {
         ...card(ONE),
         by: JAY,
         for: null,
+        routineId: null,
         decision: { kind: "answer", answers: [{ question: "Which month?", text: "May" }] },
       },
     };

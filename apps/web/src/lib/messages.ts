@@ -111,6 +111,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   label_exists: "Another label already has this name.",
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   request_open: "A request is still open in this thread. Answer it first.",
+  already_running: "Its last run still works. Start it again when that is done.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
   not_finished:
     "This thread is still working, waiting or paused. Share it once it is done or stopped.",
@@ -458,6 +459,24 @@ export const formatTime = (instant: string) => time.format(new Date(instant));
 export function formatClock(milliseconds: number): string {
   const seconds = Math.floor(milliseconds / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+const nearDays = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const farDay = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+const dayTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const dateOf = (at: Date) => Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
+
+/** Such as “Today, 08:30” or “Fri 1 Jan, 16:00”. */
+export function formatDay(instant: string, now = new Date()): string {
+  const at = new Date(instant);
+  const ahead = (dateOf(at) - dateOf(now)) / DAY;
+  const day =
+    Math.abs(ahead) <= 1 ? nearDays.format(ahead, "day") : farDay.format(at).replace(",", "");
+  return `${day.slice(0, 1).toUpperCase()}${day.slice(1)}, ${dayTime.format(at)}`;
 }
 
 const MINUTE = 60_000;

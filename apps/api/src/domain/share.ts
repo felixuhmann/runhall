@@ -51,6 +51,7 @@ function saidIn({
     case "closed":
     case "results":
     case "task":
+    case "routine":
     case "summary":
     case "learned":
     case "undone":

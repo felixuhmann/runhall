@@ -45,7 +45,7 @@ const POLL_MS = 300;
 /** How often a shared thread is looked at while nothing runs, because someone else can write. */
 const IDLE_POLL_MS = 2000;
 
-const beginsRun = new Set(["question", "results", "decided", "company"]);
+const beginsRun = new Set(["question", "routine", "results", "decided", "company"]);
 
 export async function describe(
   records: WorkspaceRecords,
@@ -407,7 +407,10 @@ async function deliver(
       await checkAllowed(runtime, entry, conversationId, run.forId, model);
     }
     await runs.setHandOffs(runId, 0);
-    await runs.addMessage({ conversationId, runId }, { ...rest, text, by, for: null });
+    await runs.addMessage(
+      { conversationId, runId },
+      { ...rest, text, by, for: null, routineId: null },
+    );
   } else if (text !== null) {
     const next = { conversationId, runId: randomUUID() };
     const device = await checkAllowed(runtime, entry, conversationId, by, model, {
@@ -743,7 +746,12 @@ export async function continueOnCompany(
         { userId: forId, version },
         { conversationId, runId: next },
         { kind: "company", content: { ...content, device } },
-        { requestId: group ?? next, handOffs: 0, goesOnFrom: runId, ...(group && { group }) },
+        {
+          requestId: group ?? next,
+          handOffs: 0,
+          goesOnFrom: runId,
+          ...(group && { group }),
+        },
       ),
     );
     return describe(records, conversationId);

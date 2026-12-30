@@ -747,6 +747,7 @@ beforeAll(async () => {
     { userId: jay, workspaceId: juniper },
     { reads: [await role({ userId: jay, workspaceId: juniper }, [jay])] },
   );
+  await routine({ userId: jay, workspaceId: juniper }, helpdesk, null);
   const threadId = await publicThread({ userId: jay, workspaceId: juniper }, helpdesk, true);
   const opened = { workspaceId: juniper, conversationId: threadId, userId: jay };
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
@@ -851,6 +852,7 @@ describe("a function that reads past the policies", () => {
       { name: "count_sales", callers: ["company_app"] },
       { name: "device_of_key", callers: ["company_app"] },
       { name: "draft_turn", callers: ["company_app"] },
+      { name: "due_routines", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
       { name: "forget_harness", callers: null },
@@ -891,6 +893,9 @@ describe("a function that reads past the policies", () => {
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
+      { name: "routine_last", callers: ["company_app"] },
+      { name: "routine_reader", callers: ["company_app"] },
+      { name: "routine_work", callers: ["company_app"] },
       { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_holds", callers: ["company_app"] },
@@ -5185,5 +5190,166 @@ describe("a file and a computer", () => {
     await expect(existing()).resolves.toEqual([ours.id]);
     await inScope(db, inTeam(mira), (tx) => tx.workspace.deleteMany({ where: { id: team } }));
     await expect(existing()).resolves.toEqual([]);
+  });
+});
+
+/** With a run that has a thread. Without `privateTo`, it is for everyone who can use its agent. */
+async function routine(
+  { workspaceId, userId }: { workspaceId: string; userId: string },
+  agentId: string,
+  privateTo: string | null,
+) {
+  const [id, runId, conversationId] = [randomUUID(), randomUUID(), randomUUID()];
+  const nextAt = new Date("2100-01-01T09:00:00Z");
+  const scope = { workspaceId, agentId, privateTo };
+  await inScope(db, scope, async (tx) => {
+    await tx.routine.createMany({
+      data: {
+        workspaceId,
+        id,
+        agentId,
+        agentKind: "public",
+        privateTo,
+        ownerId: userId,
+        name: "Weekly",
+        instruction: "Look.",
+        when: [],
+        nextAt,
+      },
+    });
+    await tx.conversation.createMany({
+      data: {
+        workspaceId,
+        id: conversationId,
+        agentId,
+        agentKind: "public",
+        privateTo,
+        startedBy: agentId,
+        title: "Weekly",
+      },
+    });
+    await tx.routineRun.createMany({
+      data: {
+        workspaceId,
+        id: runId,
+        routineId: id,
+        conversationId,
+        dueAt: nextAt,
+        startedBy: "time",
+      },
+    });
+  });
+  return { id, runId };
+}
+
+const routineCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
+  inScope(db, scope, async (tx) => [
+    await tx.routine.count({ where: { id } }),
+    await tx.routineRun.count({ where: { routineId: id } }),
+  ]);
+
+describe("a routine", () => {
+  let kim: string;
+  beforeAll(async () => {
+    kim = await person();
+    await inScope(db, inForma(mira), (tx) =>
+      addMembers(tx, forma, [{ userId: kim, role: "member" }]),
+    );
+  });
+
+  it("for one person is there for them and their agent alone", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, mira);
+    await expect(routineCounts(inForma(mira), id)).resolves.toEqual([1, 1]);
+    await expect(
+      routineCounts({ workspaceId: forma, agentId, privateTo: mira }, id),
+    ).resolves.toEqual([1, 1]);
+    for (const scope of [
+      inForma(kim),
+      { workspaceId: forma, agentId, privateTo: null },
+      { workspaceId: forma, agentId, privateTo: kim },
+      { workspaceId: forma, agentId: await publicAgent(inForma(mira)), privateTo: mira },
+      { userId: jay, workspaceId: juniper },
+    ]) {
+      await expect(routineCounts(scope, id)).resolves.toEqual([0, 0]);
+    }
+  });
+
+  it("for everyone is there for all who can use its agent, and for no other workspace", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, null);
+    await expect(routineCounts(inForma(kim), id)).resolves.toEqual([1, 1]);
+    await expect(
+      routineCounts({ workspaceId: forma, agentId, privateTo: null }, id),
+    ).resolves.toEqual([1, 1]);
+    await expect(routineCounts({ userId: jay, workspaceId: juniper }, id)).resolves.toEqual([0, 0]);
+  });
+
+  it("cannot be written, changed or deleted by someone who cannot see it", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, mira);
+    const changed = await inScope(db, inForma(kim), async (tx) => [
+      await tx.routine.updateMany({ where: { id }, data: { name: "Taken" } }),
+      await tx.routine.deleteMany({ where: { id } }),
+    ]);
+    expect(changed).toEqual([{ count: 0 }, { count: 0 }]);
+    await expect(
+      inScope(db, inForma(kim), (tx) =>
+        tx.routine.createMany({
+          data: {
+            workspaceId: forma,
+            id: randomUUID(),
+            agentId,
+            agentKind: "public",
+            privateTo: mira,
+            ownerId: mira,
+            name: "Taken",
+            instruction: "Look.",
+            when: [],
+            nextAt: new Date(),
+          },
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("tells what it did to its own workspace alone", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id, runId } = await routine(inForma(mira), agentId, mira);
+    await inScope(db, inForma(mira), async (tx) => {
+      const { conversationId } = await tx.routineRun.findFirstOrThrow({ where: { id: runId } });
+      const run = { workspaceId: forma, conversationId, forId: mira, agentVersion: 1 };
+      await tx.run.createMany({
+        data: { ...run, id: runId, requestId: runId, routineId: id, jobId: randomUUID() },
+      });
+    });
+    const told = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => {
+        const [ran] = await tx.$queryRaw<Array<{ last: Date | null }>>`
+          SELECT routine_last(${id}::uuid) AS "last"`;
+        const works = await tx.$queryRaw<Array<unknown>>`SELECT * FROM routine_work(${id}::uuid)`;
+        return [ran?.last?.toISOString(), works.length];
+      });
+    // Whoever cannot see the runs still hears of them, so that no second one begins.
+    const all = ["2100-01-01T09:00:00.000Z", 1];
+    await expect(told(inForma(mira))).resolves.toEqual(all);
+    await expect(told({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual(all);
+    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toEqual([undefined, 0]);
+  });
+
+  it("has one run for each time, and a next time only while it is on", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, mira);
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.routine.updateMany({ where: { id }, data: { state: "paused" } }),
+      ),
+    ).rejects.toThrow(/routine_only_on_has_next/u);
+    await expect(
+      inScope(db, inForma(mira), async (tx) => {
+        const run = await tx.routineRun.findFirstOrThrow({ where: { routineId: id } });
+        await tx.routineRun.createMany({ data: { ...run, id: randomUUID() } });
+      }),
+    ).rejects.toThrow(/Unique constraint/u);
   });
 });

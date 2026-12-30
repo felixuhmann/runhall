@@ -15,6 +15,7 @@ import type {
   PlanPeriod,
   PreviewImportInput,
   Project,
+  Routine,
   SkillSummary,
   SpendingInput,
   ThreadPlace,
@@ -585,6 +586,22 @@ export const threadQuery = (workspaceId: string, conversationId: string) =>
     refetchInterval: 5000,
   });
 
+/** The routines of an agent that this person sees. */
+export const agentRoutinesQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routines", agentId],
+    queryFn: ({ signal }) => call(endpoints.agentRoutines, { workspaceId, agentId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** One routine with its last runs, which go on while it is open. */
+export const routineQuery = (workspaceId: string, routineId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routine", routineId],
+    queryFn: ({ signal }) => call(endpoints.routine, { workspaceId, routineId }, null, signal),
+    refetchInterval: 5000,
+  });
+
 const seenKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen"];
 const seenWorkKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen-work"];
 
@@ -1012,6 +1029,21 @@ export function useChange<Output, Input = void>(
         client.invalidateQueries({ queryKey: workspaceKey(workspaceId) }),
         client.invalidateQueries({ queryKey: meKey }),
       ]),
+  });
+}
+
+/** A change to a routine that answers with it as it is now. */
+export function useRoutineChange<Input = void>(
+  workspaceId: string,
+  mutationFn: (input: Input) => Promise<Routine>,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (routine) => {
+      client.setQueryData(routineQuery(workspaceId, routine.id).queryKey, routine);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: threadsKey(workspaceId) }),
   });
 }
 

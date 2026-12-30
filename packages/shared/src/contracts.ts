@@ -23,7 +23,7 @@ const email = z
   .pipe(z.email("Enter a valid email address.").max(254));
 export { email as emailAddress };
 export const instant = z.iso.datetime();
-const timeZone = z.string().refine((value) => {
+export const timeZone = z.string().refine((value) => {
   try {
     return Boolean(new Intl.DateTimeFormat("en", { timeZone: value }));
   } catch {
@@ -639,6 +639,11 @@ export const trashItem = z.discriminatedUnion("kind", [
   issueName.extend({ kind: z.literal("issue") }),
 ]);
 export type TrashItem = z.infer<typeof trashItem>;
+export const routineStart = z.enum(["time", "hand"]);
+export type RoutineStart = z.infer<typeof routineStart>;
+/** What stands for a routine wherever its name shows. */
+export const routineRef = z.object({ id, name: z.string() });
+export type RoutineRef = z.infer<typeof routineRef>;
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
@@ -664,6 +669,8 @@ export const lookup = z.discriminatedUnion("kind", [
     hasMore: z.boolean(),
   }),
   z.object({ kind: z.literal("thread"), thread: threadName.nullable(), isDone: z.boolean() }),
+  z.object({ kind: z.literal("routines"), found: z.int().nullable() }),
+  z.object({ kind: z.literal("routine"), routine: routineRef.nullable(), isDone: z.boolean() }),
   /** `query` is null when it asked for no words. `filter` is what else has to fit, in words. */
   z.object({
     kind: z.literal("issues"),
@@ -798,6 +805,13 @@ export const change = z.discriminatedUnion("kind", [
     text: z.string(),
     importId: id.nullable(),
   }),
+  /** Null when nothing changed. `text` says when it runs, or why nothing changed. */
+  z.object({
+    kind: z.literal("routine"),
+    did: z.enum(["created", "changed", "paused", "resumed", "started", "ended", "deleted"]),
+    text: z.string(),
+    routine: routineRef.nullable(),
+  }),
   z.object({ kind: z.literal("label"), text: z.string(), isDone: z.boolean() }),
   z.object({
     kind: z.literal("trash"),
@@ -866,6 +880,15 @@ const startedSkills = z.array(runSkill);
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
+  /** A routine began the thread, with this instruction and for this time. A person can start one by hand. */
+  z.object({
+    position,
+    kind: z.literal("routine"),
+    routine: routineRef,
+    text: z.string(),
+    at: instant,
+    startedBy: routineStart,
+  }),
   /**
    * The tasks of the run `runId` whose results came back here, and those that still wait: with a
    * question that the agent here may answer, for the decision of a person, or paused.
@@ -1208,7 +1231,7 @@ export const conversation = z.object({
   model: threadModel.nullable(),
   /** The name of the computer it runs on. Null for a model of the workspace. */
   device: z.string().nullable(),
-  /** A `question` or `company`, or `results` or `decided` of a new run, begins the events of the next. */
+  /** A `question`, `routine` or `company`, or `results` or `decided` of a new run, begins the events of the next. */
   events: z.array(conversationEvent),
   /** The runs of earlier questions, oldest first. They are complete or stopped. */
   earlier: z.array(run),
@@ -1247,6 +1270,8 @@ export const thread = z.object({
   issueNumber: z.int().nullable(),
   /** The company or deal that it is the work on, by the same rule. */
   sales: aboutSales.nullable(),
+  /** The routine that it is a run of. Null for any other thread, and once that was deleted. */
+  routine: routineRef.nullable(),
   /** When something last happened in it, or a snooze ended. */
   at: instant,
   /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */
@@ -1487,6 +1512,7 @@ export const problemCode = z.enum([
   "company_in_trash",
   "not_a_reader",
   "still_working",
+  "already_running",
   "not_finished",
   "request_open",
   "page_loop",

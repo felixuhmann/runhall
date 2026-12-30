@@ -18,9 +18,11 @@ export const flagTools = {
       if (thread?.issueNumber) {
         return "Nothing was flagged, because this thread is the work on an issue. Report the result there with comment_on_issue, once. Its people hear of that.";
       }
-      return thread?.sales
-        ? `Nothing was flagged, because this thread is the work on a ${thread.sales.kind}. Report the result there with a comment of log_activity, once. Its people hear of that.`
-        : { line };
+      if (thread?.sales) {
+        return `Nothing was flagged, because this thread is the work on a ${thread.sales.kind}. Report the result there with a comment of log_activity, once. Its people hear of that.`;
+      }
+      await records.threads.speak(job.conversationId);
+      return { line };
     },
   }),
 };

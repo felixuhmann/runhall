@@ -8,6 +8,7 @@ import {
   formatAge,
   formatAgo,
   formatClock,
+  formatDay,
   harnessText,
   pauseText,
 } from "./messages.ts";
@@ -34,6 +35,16 @@ it.each([
   const instant = "2026-12-25T10:00:00.000Z";
   const now = Date.parse(instant) + seconds * 1000;
   expect([formatAgo(instant, now), formatAge(instant, now)]).toEqual([text, short]);
+});
+
+it.each([
+  ["2027-01-01T08:30", "Today, 08:30"],
+  ["2027-01-02T00:05", "Tomorrow, 00:05"],
+  ["2026-12-31T23:59", "Yesterday, 23:59"],
+  ["2027-01-08T16:00", "Fri 8 Jan, 16:00"],
+])("names the day of %s in the time of the reader", (at, text) => {
+  const now = new Date("2027-01-01T12:00");
+  expect(formatDay(new Date(at).toISOString(), now)).toBe(text);
 });
 
 it.each([

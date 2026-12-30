@@ -21,6 +21,8 @@ export const COMPUTER: Limits = {
   max: Infinity,
 };
 
+export const ROUTINE: Limits = { name: "routine", width: 390, min: 300, max: 640 };
+
 /** What stays for the chat, however wide the panels beside it were made. */
 export const CHAT_PX = 400;
 

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, Paperclip, Square, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { ChosenFiles } from "@/components/chat/files";
 import { SlashButton, useSkillMenu } from "@/components/chat/skill-menu";
 import type { Offer } from "@/components/chat/skill-menu";
@@ -13,6 +14,7 @@ import { useShell } from "@/hooks/use-shell";
 import { addressedTo, isFor, offeredFor } from "@/lib/mentions";
 import { explain } from "@/lib/messages";
 import { computerQuery, mentionsQuery } from "@/lib/queries";
+import { writtenIn } from "@/lib/routines";
 import { startedIn } from "@/lib/skills";
 import type { Uploads } from "@/lib/uploads";
 
@@ -96,6 +98,19 @@ export function Composer({
   const hasFiles = uploads.files.length > 0;
   const input = useRef<HTMLTextAreaElement>(null);
   const skills = useSkillMenu(offer, input);
+  const { pathname, search, ...location } = useLocation();
+  const navigate = useNavigate();
+  const written = writtenIn(location);
+  useEffect(() => {
+    if (written === null) {
+      return;
+    }
+    const box = aui.composer();
+    box.setText(written + box.getState().text);
+    input.current?.focus();
+    // Once, and not again when someone loads the page later.
+    void navigate({ pathname, search }, { replace: true, state: null });
+  }, [aui, navigate, written, pathname, search]);
   const started = startedIn(text, offer.skills, offer.picked);
   useEffect(() => {
     // On a touch screen this would open the keyboard over the conversation.

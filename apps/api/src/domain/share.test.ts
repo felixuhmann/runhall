@@ -30,7 +30,7 @@ const saved = (...events: Array<RunEvent>) =>
 const file = (name: string) => ({ id: randomUUID(), name, size: 3 });
 const question = (text: string, files = [file("plan.txt")]): RunEvent => ({
   kind: "question",
-  content: { text, by: JAY, for: null, delegateTo: null, files, skills: [] },
+  content: { text, by: JAY, for: null, routineId: null, delegateTo: null, files, skills: [] },
 });
 const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunEvent => ({
   kind: "step",

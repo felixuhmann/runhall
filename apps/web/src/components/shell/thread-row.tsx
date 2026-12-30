@@ -7,6 +7,7 @@ import {
   Check,
   CircleHelp,
   CirclePause,
+  Clock,
   Laptop,
   Lock,
   MoreHorizontal,
@@ -73,6 +74,9 @@ export function ThreadRow({
       {agent.face}
     </span>
   );
+  const ofRoutine = thread.routine ? (
+    <Clock role="img" aria-label="Run of" className="mr-1.5 mb-0.5 inline size-3.5" />
+  ) : null;
   const state = (
     <span className="flex shrink-0 tabular-nums row-used:pointer-events-none row-used:absolute row-used:opacity-0">
       <State thread={thread} now={now} />
@@ -114,6 +118,7 @@ export function ThreadRow({
               id={`${id}-name`}
               className="mt-1 block truncate text-sm leading-5 font-medium text-sidebar-foreground"
             >
+              {ofRoutine}
               {name}
             </span>
             <span id={`${id}-bottom`} className="mt-0.5 flex min-h-4 items-center gap-1.5 text-xs">
@@ -141,6 +146,7 @@ export function ThreadRow({
                 isOpen && "text-sidebar-foreground",
               )}
             >
+              {ofRoutine}
               {name}
             </span>
             <span

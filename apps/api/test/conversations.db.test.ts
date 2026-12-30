@@ -38,6 +38,7 @@ import {
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
+import { addRoutine, untilLast } from "./routines.ts";
 import { addSkill, pluginFiles, upload } from "./skill-harness.ts";
 
 let owner: Person;
@@ -728,6 +729,7 @@ describe.concurrent("the list of conversations", () => {
       title: null,
       issueNumber: null,
       sales: null,
+      routine: null,
       shared: false,
       starter: "Member",
       device: null,
@@ -948,6 +950,9 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await untilRun(member, thread, "complete");
   const { revision: base } = await member.ask(endpoints.thread, thread, null);
   await member.ask(endpoints.organize, thread, { action: "settle", base });
+  const routineId = await addRoutine(member, helpdesk);
+  await member.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
+  await untilLast(member, helpdesk, routineId, "done");
   await owner.ask(
     endpoints.installSkills,
     { workspaceId },

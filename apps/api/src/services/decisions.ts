@@ -99,7 +99,8 @@ export async function carryOn(
   {
     handOffs,
     ...told
-  }: Pick<z.infer<typeof decided>, "by" | "for" | "decision"> & Pick<Resumed, "handOffs">,
+  }: Pick<z.infer<typeof decided>, "by" | "for" | "routineId" | "decision"> &
+    Pick<Resumed, "handOffs">,
 ): Promise<boolean> {
   const { threads, requests } = records;
   const forId = await requests.forId(requestId);

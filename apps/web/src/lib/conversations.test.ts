@@ -370,6 +370,21 @@ describe("the messages of a conversation", () => {
     ]);
   });
 
+  it("shows what a run of a routine began with where a question would stand", () => {
+    const began = {
+      position: 1,
+      kind: "routine" as const,
+      routine: { id: "77777777-6f0c-4d0e-9d3b-0a4a3c1f7e11", name: "Late issues" },
+      text: "Tell which issues are late.",
+      at: "2027-01-08T15:00:00.000Z",
+      startedBy: "time" as const,
+    };
+    expect(messages([began, step(2, { text: "None." })], { status: "complete" })).toMatchObject([
+      { role: "user", text: "", began },
+      { role: "assistant", text: "None.", ending: { answer: "None." } },
+    ]);
+  });
+
   it("says who wrote what, and puts a word to a teammate where it was said", () => {
     const note = (position: number) => ({
       position,

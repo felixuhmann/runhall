@@ -2,7 +2,7 @@ import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Copy, Monitor, NotebookPen, Settings2, SquarePen } from "lucide-react";
 import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { AgentChanges, AgentState } from "@/components/agent-activity";
 import { LinkButton } from "@/components/buttons";
 import { NewThread } from "@/components/chat/new-thread";
@@ -11,6 +11,7 @@ import { Thread } from "@/components/chat/thread";
 import { Loaded } from "@/components/feedback";
 import { AgentFace } from "@/components/names";
 import { NewerVersion } from "@/components/newer-version";
+import { RoutineSpace } from "@/components/routines/routine-panel";
 import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -32,6 +33,7 @@ import { LoadedScreen, UnknownScreen } from "@/routes/shell";
 export function AgentScreen() {
   const { workspace } = useShell();
   const { agentId = "" } = useParams();
+  const isOnlyMe = useSearchParams()[0].get("for") === "me";
   // It says what the agent does right now.
   const query = useQuery({ ...agentQuery(workspace.id, agentId), refetchInterval: 5000 });
   return (
@@ -47,13 +49,15 @@ export function AgentScreen() {
             actions={<AgentActions agent={agent} />}
             tools={agent.isNewer ? <NewerVersion agent={agent} yours={agent.yours} /> : undefined}
           >
-            <NewThread
-              key={agent.id}
-              agent={agent}
-              placeholder={`Write to ${agent.name}`}
-              welcome={<Welcome agent={agent} />}
-              below={<AgentChanges agentId={agent.id} />}
-            />
+            <RoutineSpace agent={agent} isShared={agent.access.kind === "public" && !isOnlyMe}>
+              <NewThread
+                key={`${agent.id} ${isOnlyMe}`}
+                agent={agent}
+                placeholder={`Write to ${agent.name}`}
+                welcome={<Welcome agent={agent} />}
+                below={<AgentChanges agentId={agent.id} />}
+              />
+            </RoutineSpace>
           </Screen>
         ) : (
           // An owner or admin can change what a teammate did not share with them, but not use it.
@@ -112,11 +116,13 @@ export function ThreadScreen() {
       <Loaded query={query} workspace={workspace}>
         {(conversation) =>
           agentId === undefined || conversation.agent.id === agentId ? (
-            <Thread
-              key={conversation.id}
-              conversation={conversation}
-              isPublic={conversation.agent.kind === "public"}
-            />
+            <RoutineSpace agent={conversation.agent} isShared={conversation.shared}>
+              <Thread
+                key={conversation.id}
+                conversation={conversation}
+                isPublic={conversation.agent.kind === "public"}
+              />
+            </RoutineSpace>
           ) : (
             <Navigate
               to={conversationPath(workspace.id, conversation.agent.id, conversation.id)}

@@ -8,6 +8,7 @@ import {
   CircleDot,
   ChartColumn,
   ChevronRight,
+  Clock,
   FilePen,
   FileText,
   Handshake,
@@ -277,6 +278,8 @@ const icons = {
   report: ChartColumn,
   skill: Blocks,
   skills: Blocks,
+  routines: Clock,
+  routine: Clock,
 };
 const counted = (count: number | null, one: string, many: string, hasMore = false) =>
   count === null
@@ -309,6 +312,14 @@ function labelOf(lookup: Lookup): string {
         : lookup.isDone
           ? "Tried a thread that is not there"
           : "Opening a thread";
+    case "routines":
+      return `Looked through its routines${counted(lookup.found, "routine", "routines")}`;
+    case "routine":
+      return lookup.routine
+        ? `Read ${lookup.routine.name}`
+        : lookup.isDone
+          ? "Tried a routine that is not there"
+          : "Opening a routine";
     case "issues": {
       const what =
         lookup.query === null ? "Looked through issues" : `Searched issues for “${lookup.query}”`;
@@ -551,6 +562,13 @@ function ChangeLine({
     return (
       <Opens icon={change.did === "trashed" ? Trash2 : ArchiveRestore} label={change.text}>
         {change.item ? <ItemLink item={change.item} /> : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "routine") {
+    return (
+      <Opens icon={Clock} label={change.text}>
         <StepResult position={position} place={0} />
       </Opens>
     );
