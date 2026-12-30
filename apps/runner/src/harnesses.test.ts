@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { macCall } from "@company/shared";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { signedIn } from "../test/codex.ts";
+import { replaceLogin, signedIn } from "../test/codex.ts";
 import { BEATS, beatsIn, costOf, forever, harnesses, heard, onPlan } from "../test/desk.ts";
 import type { Act, Same, Verdict } from "../test/desk.ts";
 import { startOpenAi } from "../test/openai.ts";
@@ -219,6 +219,20 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
       expect(secret.length).toBeGreaterThan(30);
       expect(told).not.toContain(secret.slice(0, 20));
     }
+  });
+
+  it("goes on beside a login to ChatGPT that nobody can read, and sends nothing of it", async () => {
+    const { harness, turn, home } = await desk([{ text: "It says an-older-LEAK-token there." }]);
+    replaceLogin(home, JSON.stringify({ token: "an-older-LEAK-token" }));
+    const { state } = await harness.report();
+    expect(state).toBe(name === "codex" ? "signed_out" : "ready");
+    const { said, outcome } = turn();
+    expect(await outcome).toEqual(
+      name === "codex"
+        ? { kind: "refused", reason: "signed_out", resetsAt: null, isOver: true }
+        : null,
+    );
+    expect(JSON.stringify(said)).not.toContain("LEAK");
   });
 
   it.each(["before its first word", "between two answers"])(

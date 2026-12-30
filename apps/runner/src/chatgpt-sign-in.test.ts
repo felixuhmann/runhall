@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
+import { replaceLogin } from "../test/codex.ts";
 import { startOpenAi } from "../test/openai.ts";
 import { signInTo } from "./chatgpt-sign-in.ts";
 import { accountIn, changeLogin, loginFilesIn, signOut, tokenFor } from "./chatgpt.ts";
@@ -303,6 +304,38 @@ describe("the pages of the sign-in", () => {
     for (const answer of await Promise.all(asked)) {
       expect([answer.status, await answer.text()]).toEqual([404, ""]);
     }
+  });
+});
+
+const OLD = "an-older-LEAK-token";
+const unreadable: Array<[string, (folder: string) => void | Promise<void>]> = [
+  ["of another version", (folder) => replaceLogin(folder, JSON.stringify({ token: OLD }))],
+  ["that is no JSON", (folder) => replaceLogin(folder, "token " + OLD)],
+  ["that is no database", (folder) => writeFile(loginFilesIn(folder)[0] ?? "", OLD.repeat(500))],
+];
+
+describe.each(unreadable)("a login %s", (_, breaks) => {
+  it("counts as signed out, and signing in again repairs it", async () => {
+    const { folder, login, open, signIn } = await computer();
+    await signIn();
+    await breaks(folder);
+    expect(await accountIn(folder)).toBeNull();
+    expect(await tokenFor(folder, "a turn", "x")).toBeNull();
+    const { at, stop, over } = await open();
+    expect(await (await fetch(at)).text()).toContain("Continue with ChatGPT");
+    stop.abort();
+    await over;
+    expect(await signIn()).toContain("You’re using your ChatGPT plan");
+    expect(await tokenIn(folder, "a turn")).toBe((await login())?.tokens?.access);
+    expect(await readFile(loginFilesIn(folder)[0] ?? "", "latin1")).not.toContain(OLD);
+  });
+
+  it("can be signed out", async () => {
+    const { folder, signIn } = await computer();
+    await signIn();
+    await breaks(folder);
+    expect(await signOut(folder)).toBe(true);
+    expect(await accountIn(folder)).toBeNull();
   });
 });
 

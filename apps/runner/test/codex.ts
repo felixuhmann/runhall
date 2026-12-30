@@ -1,7 +1,8 @@
 import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { changeLogin, tokensOf } from "../src/chatgpt.ts";
+import { DatabaseSync } from "node:sqlite";
+import { changeLogin, loginFilesIn, tokensOf } from "../src/chatgpt.ts";
 import { programIn } from "../src/folder.ts";
 import { thisHost } from "../src/host.ts";
 import type { Host } from "../src/host.ts";
@@ -81,3 +82,11 @@ export const signedIn = (
       result: undefined,
     }),
   );
+
+/** Puts something else in the place of a login, as another version of Runhall can. */
+export function replaceLogin(device: string, value: string) {
+  const database = new DatabaseSync(loginFilesIn(device)[0] ?? "");
+  database.exec("CREATE TABLE IF NOT EXISTS login (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
+  database.prepare("INSERT OR REPLACE INTO login (id, value) VALUES (1, ?)").run(value);
+  database.close();
+}
