@@ -1,6 +1,6 @@
 # RUN-1 to RUN-3, RUN-5, RUN-7, RUN-8 · Routines
 
-**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Part 1 is built, [a routine in the chat](README.md#routines).** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
+**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1 and 2 are built, [a routine in the chat that is reliable alone](README.md#routines).** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
 
 ```mermaid
 flowchart LR
@@ -147,9 +147,10 @@ erDiagram
         uuid private_to "null for Everyone with access"
         uuid owner_id
         text state "suggested, dismissed, on, paused, finished"
-        text paused_because "null when a person paused it"
+        json paused_because "null when a person paused it"
         timestamptz next_at "null without a time"
-        json model "only for Only me"
+        uuid device_id "only for Only me, with its harness and model"
+        json unavailable "tools that its people know are missing"
         json seen "what a change start saw last"
         int revision
         timestamptz trashed_at
@@ -158,8 +159,9 @@ erDiagram
         timestamptz due_at "unique for each routine"
         text started_by "time, event, change or hand"
         json given "what happened"
-        json outcome "null while it runs"
+        json outcome "missed, skipped, expired or failed, else read from the thread"
     }
+    ROUTINE ||--o{ ROUTINE_READ : "news seen by"
 ```
 
 - **The clock is a query.** Every ten seconds each worker asks for what is due, with `SKIP LOCKED`. pg-boss can repeat jobs too, but then the time would be stored twice.
@@ -229,6 +231,8 @@ flowchart LR
 | 5. Suggestions, examples | `suggest_routine`, its card, the group Suggested, the examples, **Make this a routine**, **Repeat…**                                                                                       | `chat/request-card.tsx` as the look, `thread-menu.tsx`, `components/issues/`                                                                                                                                                                                                                                                                                                                                                            |
 | 6. Events in Runhall     | A deal is added, changes stage, is won or lost. An issue is added, changes status or gets a label. A comment, a new contact. With a filter                                                 | `work_event`, `sales_activity` and what writes them, in the same transaction                                                                                                                                                                                                                                                                                                                                                            |
 | 7. Something changed     | One reading call, the comparison, the difference for the agent                                                                                                                             | `services/calls.ts`, `tools/registry.ts` (`effect: "read"`), `tools/connected.ts` (`readOnly`)                                                                                                                                                                                                                                                                                                                                          |
+
+**What turned out different in part 2.** A run that paused reads **Failed** whatever the reason, also a used-up budget, and counts to the five. Waiting for a person or a computer does not count. The pause comes with the sixth time and not with the fifth failure, so **Try again** can still save the last run. A plan or sign-in that failed gets no other four requests: the times until it works again are skipped, or the routine pauses at once when nobody knows until when. **Run now** makes room like a new time does. Many times that passed are one row in the history. The computer of an Only me routine comes from the thread where it is asked for. Choosing it in a form, and others by name who hear of the routine, come with the form in part 3.
 
 ### Risks
 

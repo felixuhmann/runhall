@@ -191,9 +191,8 @@ async function grantFor(
 
 /**
  * Returns the routine that they allow it for, if any. Where they allow it has to show them the card or
- * the routine, and Always needs the right to use the agent. What
- * would show others something from an Only me thread, or acts on the computer of the person, is
- * allowed one by one.
+ * the routine, and Always needs the right to use the agent. What would show others something from an
+ * Only me thread, or acts on the computer of the person, is allowed one by one.
  */
 async function checkAllowance(
   records: WorkspaceRecords,

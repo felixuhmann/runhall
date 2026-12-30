@@ -126,7 +126,8 @@ export type RoutineSummary = z.infer<typeof routineSummary>;
 /**
  * What no thread can say about a time. It was missed because Runhall was off, or because the computer
  * of the run was away until the next time. It was skipped because the last run still worked, or for the
- * reason why the plan of its person does not work yet. A run expired when the next one came before anyone answered, and it failed when nobody continued it.
+ * reason why the plan of its person does not work yet. A run expired when the next one came before
+ * anyone answered, and it failed when nobody continued it.
  */
 export const routineOutcome = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("missed") }),
