@@ -1,6 +1,6 @@
 # Routines
 
-A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say.
+A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread.
 
 ## Sub-features
 
@@ -11,9 +11,13 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `pause` is the switch. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
 - `run-now` starts one at once and leaves the times as they are. While the last run works, it says so.
 - `run` is a thread that begins with `Started by itself` or `Started by hand`, which opens the instruction it had. Its bar has the time and `Open routine`.
+- `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes. While other work goes on there or is paused, the line says `once nothing else goes on here`.
+- `cancel` ends it. The panel says `Finished`, and its switch turns it on again while the time is still ahead.
+- `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
+- `finished` has no switch once no time or run is left, and leaves the list above the threads.
 - `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list, and so does a card or a pause in a task below it.
 - `who` is Only me, or everyone with access to a public agent, who can then also switch, run and delete it.
-- `delete` asks first. Every run that works stops with its tasks, except in a thread where a person wrote or answered. Nobody can undo it.
+- `delete` asks first. Every run that works stops with its tasks, except in a thread where a person wrote or answered. A run in the thread that asked goes on. Nobody can undo it.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
 
 ## How to get to it (user POV)
@@ -46,6 +50,19 @@ FLAG='Look at the projects. Calls: [{"name":"flag_result","input":{"line":"Two p
 - **Quiet.** Open `Contacts` and choose `Run now`. `Last runs` has it with `Working` and then `Done`, and the list of threads does not. Choose the run and write a message. Then it is in the list.
 - **Question of a task.** Create a routine whose instruction ends with `Calls: [{"name":"delegate","input":{"tasks":[{"title":"Figures","task":"Task now.\nCalls: [{\"name\":\"ask_person\",\"input\":{\"questions\":[{\"question\":\"Which month?\",\"choices\":[\"May\",\"June\"]}]}}]"}]}}]` and choose `Run now`. `Last runs` says `Waiting for a person`. The thread of the run comes into the list with `Waiting`, also for Ana, and Mira’s inbox has the question.
 - **Too close.** Create one for Mondays at `09:00` and `09:10`. The answer of the tool says `Leave at least 15 minutes between two starts`, and there is no new routine.
+- **Comes back.** Open Cleo as Mira and run the lines below. The line above the thread says `Cleo comes back today` with the time. `Look again` in it opens the panel with `Once, on` and the day, and `The thread where someone asked for it`. As Ana, open the same thread. Within ten seconds after the time and the length of the run, both see one answer below `Came back by itself`, and the line is gone. The panel says `Finished` without a switch, and a minute later there is still one answer.
+
+```sh
+come_back() { # person, minutes from now, more input of save_routine as JSON
+  app as "$1" goto "$AGENT"
+  tell "$1" "Please. Calls: $(node -p 'JSON.stringify([{ name: "save_routine", input: { name: "Look again", instruction: "Look at the projects.", when: [{ on: "once", at: new Date(Date.now() + process.argv[1] * 60000).toISOString().slice(0, 16), timeZone: "UTC" }], ...JSON.parse(process.argv[2]) } }])' "$2" "$3")"
+  app see "$1" "Cleo comes back"
+}
+come_back mira 2 '{}'
+```
+
+- **Cancel.** Run `come_back mira 2 '{}'` and choose `Cancel` as Ana. The line goes for both. Wait until the time has passed. Nothing new is in the thread, and the panel says `Finished`.
+- **A number of runs.** Run `come_back mira 2 '{"runs":2,"when":[{"on":"time","days":{"week":["monday"]},"times":{"at":["09:00"]},"timeZone":"UTC"}],"answersIn":"this_thread"}'`. The panel says `2 runs left`. `Run now` answers in the thread and leaves the number.
 - **Change.** Choose `Edit`. The message box says `Edit your routine “Contacts”:` with the cursor behind it. With the ID behind `routine=` in the address, tell Cleo `Calls: [{"name":"save_routine","input":{"routineId":"<ID>","name":"Contacts without email"}}]`. The line says `Updated routine`, and the panel and the list have the new name.
 - **Only me.** Choose `Only me` before the first message to Cleo and create one. The panel says who can use it, and Ana’s list does not have it.
 - **Delete.** Choose `Delete` in the panel and confirm. The panel closes, and the row is gone for Ana within five seconds. The question says that a run which is working stops, unless someone wrote in it.
@@ -56,5 +73,6 @@ FLAG='Look at the projects. Calls: [{"name":"flag_result","input":{"line":"Two p
 
 - The clock is in the worker. `/api/health` at the address that `app up` prints says when it last looked. More than ten seconds ago means that no worker runs.
 - A run without a model pauses, and then it is in the list and in the inbox.
+- A line `once nothing else goes on here` that stays belongs to a thread whose work is paused. Stop or continue that.
 - A new time passes without a run while the last run works, waits for an answer or is paused.
 - `teammate` makes the calls in the instruction in each run. An instruction without calls says nothing.

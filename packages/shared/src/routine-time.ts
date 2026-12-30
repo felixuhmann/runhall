@@ -110,21 +110,16 @@ function timesInWords(times: Times): string {
   return `every ${often}, ${from} to ${to}`;
 }
 
-const onceDay = new Intl.DateTimeFormat("en", {
+const onceDay = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
   day: "numeric",
   month: "short",
-  year: "numeric",
   timeZone: "UTC",
 });
-function onceInWords(at: string): string {
-  const parts = Object.fromEntries(
-    onceDay.formatToParts(new Date(`${at}Z`)).map(({ type, value }) => [type, value]),
-  );
-  return `Once, on ${parts.weekday} ${parts.day} ${parts.month} ${parts.year} at ${at.slice(11)}`;
-}
+const onceInWords = (at: string) =>
+  `Once, on ${onceDay.format(new Date(`${at}Z`)).replace(",", "")} at ${at.slice(11)}`;
 
-/** Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, or Once, on Thu 7 Jan 2027 at 09:00. */
+/** Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, or Once, on Thu 7 Jan at 09:00. */
 export function whenInWords(when: When): string {
   if (when.on === "once") {
     return onceInWords(when.at);

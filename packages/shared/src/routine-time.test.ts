@@ -235,7 +235,7 @@ describe("a start that comes only once", () => {
   });
 
   it("reads as a day and a time", () => {
-    expect(whensInWords([once("2027-01-07T09:00")])).toBe("Once, on Thu 7 Jan 2027 at 09:00");
+    expect(whensInWords([once("2027-01-07T09:00")])).toBe("Once, on Thu 7 Jan at 09:00");
   });
 });
 

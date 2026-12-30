@@ -1,6 +1,6 @@
 # RUN-1 to RUN-3, RUN-5, RUN-7, RUN-8 · Routines
 
-**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Part 1 is built, [a routine in the chat](README.md#routines).** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
+**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1 and 4 are built, [a routine in the chat](README.md#routines), and one that runs once or a number of times and answers in its thread.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
 
 ```mermaid
 flowchart LR
@@ -125,7 +125,7 @@ interface Routine {
   instruction: string; // names skills as a message does
   when: Array<When>; // one to eight
   runsLeft: number | null; // null runs until someone stops it
-  answersIn: "new" | string; // a new thread each time, or this one
+  answersIn: string | null; // the thread it answers in. null opens a new one each time
 }
 type When =
   | { on: "time"; days: Days; times: Times; timeZone: string }

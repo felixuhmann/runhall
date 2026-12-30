@@ -370,6 +370,28 @@ describe.concurrent("the thread to which a routine comes back", () => {
     }
   });
 
+  it("goes on also in a thread where only an agent wrote for a person", async () => {
+    const at = await office();
+    const words = `Slowly ${randomUUID()}.`;
+    const text = doing(save({ name: "Look again", instruction: words, when: [onceIn(60)] }));
+    await tell(at.jay, at, [{ name: "start_thread", input: { text } }]);
+    await vi.waitFor(async () => expect(await routinesOf(at.jay, at)).toHaveLength(1), {
+      timeout: 20_000,
+      interval: 100,
+    });
+    const [{ id, answersIn } = { id: "", answersIn: null }] = await routinesOf(at.jay, at);
+    const target = { workspaceId: at.workspaceId, conversationId: answersIn ?? "" };
+    await untilRun(at.jay, target, "complete");
+    const held = holdAnswer(words);
+    await bringForward(id);
+    await look();
+    await held.entered;
+    await changeTo(at.jay, at, id, "stop");
+    expect((await read(at.jay, target)).run.status).toBe("running");
+    held.release();
+    await untilRun(at.jay, target, "complete");
+  });
+
   it("belongs also to whoever asks there, so that they hear of it", async () => {
     const at = await office();
     const target = await ask(at.mira, at, [], { words: "Hello. Continue.", shared: true });
