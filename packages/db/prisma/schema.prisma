@@ -150,32 +150,33 @@ model Membership {
   role        MemberRole
   joinedAt    DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
 
-  workspace   Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
-  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  workspace    Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   /// The migration makes this key deferrable. A member can sign what they write.
-  actor       Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  owns        Workspace?       @relation("owner")
-  invited     Invitation[]
-  reads       PageReader[]
-  readRoles   ReadRoleMember[]
-  threads     Conversation[]
-  owned       ThreadOwner[]
-  seen        ThreadRead[]
-  agents      AgentShare[]
-  notes       PersonNote[]
-  grants      ToolGrant[]
-  skills      Skill[]
-  plugins     Plugin[]
-  connections Connection[]
-  attempts    OAuthAttempt[]
-  computers   Computer[]
-  recordings  Recording[]
-  devices     Device[]
-  planUsage   PlanUsage[]
-  budget      PersonBudget?
-  follows     IssueFollower[]
-  watches     SalesFollower[]
-  routines    Routine[]
+  actor        Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owns         Workspace?       @relation("owner")
+  invited      Invitation[]
+  reads        PageReader[]
+  readRoles    ReadRoleMember[]
+  threads      Conversation[]
+  owned        ThreadOwner[]
+  seen         ThreadRead[]
+  agents       AgentShare[]
+  notes        PersonNote[]
+  grants       ToolGrant[]
+  skills       Skill[]
+  plugins      Plugin[]
+  connections  Connection[]
+  attempts     OAuthAttempt[]
+  computers    Computer[]
+  recordings   Recording[]
+  devices      Device[]
+  planUsage    PlanUsage[]
+  budget       PersonBudget?
+  follows      IssueFollower[]
+  watches      SalesFollower[]
+  routines     Routine[]
+  routineReads RoutineRead[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -925,27 +926,42 @@ enum RoutineState {
 /// What an agent does again and again without being asked. Whoever can use the agent sees it, or only
 /// `privateTo`.
 model Routine {
-  workspaceId String       @map("workspace_id") @db.Uuid
-  id          String       @db.Uuid
-  agentId     String       @map("agent_id") @db.Uuid
-  agentKind   AgentKind    @map("agent_kind")
+  workspaceId   String       @map("workspace_id") @db.Uuid
+  id            String       @db.Uuid
+  agentId       String       @map("agent_id") @db.Uuid
+  agentKind     AgentKind    @map("agent_kind")
   /// The only person who sees it and its runs. It ends with their membership.
-  privateTo   String?      @map("private_to") @db.Uuid
+  privateTo     String?      @map("private_to") @db.Uuid
   /// Whoever asked for it. They own the threads of its runs while they can use the agent.
-  ownerId     String       @map("owner_id") @db.Uuid
-  name        String
-  instruction String
+  ownerId       String       @map("owner_id") @db.Uuid
+  name          String
+  instruction   String
   /// `Array<When>` in the contract.
-  when        Json
-  state       RoutineState @default(on)
+  when          Json
+  state         RoutineState @default(on)
+  /// Since when. Only runs that failed after it count for the next pause.
+  stateAt       DateTime     @default(now()) @map("state_at") @db.Timestamptz(3)
+  /// Why Runhall paused it. Null when a person did, and while it is not paused.
+  pausedBecause Json?        @map("paused_because")
   /// When it runs next. Only one that is on has a time.
-  nextAt      DateTime?    @map("next_at") @db.Timestamptz(3)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  nextAt        DateTime?    @map("next_at") @db.Timestamptz(3)
+  /// The computer of `privateTo` that its runs use, with the harness and the model there. All three are
+  /// null for the model of its agent. Without the first only, that computer was removed.
+  deviceId      String?      @map("device_id") @db.Uuid
+  harness       String?
+  model         String?
+  /// The chosen tools of its agent that its last run could not use, and since when. Null when all work.
+  unavailable   Json?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  agent  Agent        @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
-  person Membership?  @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  owner  Actor        @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  agent  Agent         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  person Membership?   @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  owner  Actor         @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `deviceId` to null.
+  device Device?       @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
   runs   RoutineRun[]
+  reads  RoutineRead[]
+  grants ToolGrant[]
 
   @@id([workspaceId, id])
   @@index([agentId, workspaceId])
@@ -960,24 +976,45 @@ enum RoutineStart {
   @@map("routine_start")
 }
 
-/// One start of a routine. How it went is in its thread and nowhere else.
+/// One start of a routine, or a time that brought none. How a run went is in its thread. `outcome` says
+/// only what no thread can.
 model RoutineRun {
   workspaceId    String       @map("workspace_id") @db.Uuid
   /// Also that of the first run in its thread.
   id             String       @db.Uuid
   routineId      String       @map("routine_id") @db.Uuid
-  conversationId String       @map("conversation_id") @db.Uuid
+  /// Null for a time that was missed or skipped.
+  conversationId String?      @map("conversation_id") @db.Uuid
   /// The time that it was for. A routine has one run for each.
   dueAt          DateTime     @map("due_at") @db.Timestamptz(3)
   startedBy      RoutineStart @map("started_by")
+  /// `RoutineOutcome` in the contract.
+  outcome        Json?
+  /// When that happened. For a run that failed, when it did.
+  endedAt        DateTime?    @map("ended_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  routine Routine      @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  thread  Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  routine Routine       @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  thread  Conversation? @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([workspaceId, id])
   @@unique([workspaceId, routineId, dueAt])
   @@unique([workspaceId, conversationId])
   @@map("routine_run")
+}
+
+/// Up to when a person has seen what the inbox says about a routine.
+model RoutineRead {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  routineId   String   @map("routine_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  readAt      DateTime @map("read_at") @db.Timestamptz(3)
+
+  routine Routine    @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member  Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, routineId, userId])
+  @@map("routine_read")
 }
 
 /// What an agent knows about one person, as each save left it. The newest revision counts. The
@@ -1016,6 +1053,8 @@ enum RequestState {
   allowed
   declined
   closed
+  /// The next run of its routine came first, or the routine ended.
+  expired
 
   @@map("request_state")
 }
@@ -1024,6 +1063,7 @@ enum Allowance {
   once
   thread
   always
+  routine
 
   @@map("allowance")
 }
@@ -1121,8 +1161,8 @@ model AgentToolRule {
 }
 
 /// What someone allowed beyond one call, on the card of that call. It counts while the rule of the
-/// tool is Ask. It holds for one person of a private agent, for one thread and the tasks below it, or
-/// for everyone who uses a public agent. Ask again deletes the row, and so does a change of the rule.
+/// tool is Ask. It holds for one person of a private agent, for one thread and the tasks below it, for
+/// the work of one routine, or for everyone who uses a public agent. Ask again deletes the row, and so does a change of the rule.
 model ToolGrant {
   workspaceId    String   @map("workspace_id") @db.Uuid
   requestId      String   @map("request_id") @db.Uuid
@@ -1130,6 +1170,7 @@ model ToolGrant {
   tool           String
   userId         String?  @map("user_id") @db.Uuid
   conversationId String?  @map("conversation_id") @db.Uuid
+  routineId      String?  @map("routine_id") @db.Uuid
   grantedBy      String   @map("granted_by") @db.Uuid
   grantedAt      DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
 
@@ -1137,6 +1178,7 @@ model ToolGrant {
   agent   Agent         @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   person  Membership?   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
   thread  Conversation? @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  routine Routine?      @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   granter Actor         @relation(fields: [workspaceId, grantedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([workspaceId, requestId])
@@ -1915,9 +1957,10 @@ model Device {
   askedAt     DateTime?      @map("asked_at") @db.Timestamptz(3)
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  person  Membership     @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  threads Conversation[]
-  turns   Turn[]
+  person   Membership     @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  threads  Conversation[]
+  routines Routine[]
+  turns    Turn[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, userId, id])

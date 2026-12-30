@@ -409,7 +409,7 @@ const toolRule = (workspaceId: string, agentId: string, setBy: string) => ({
 const grant = (
   { workspaceId, id, agentId }: ReturnType<typeof request>,
   grantedBy: string,
-  place: { userId?: string; conversationId?: string } = {},
+  place: { userId?: string; conversationId?: string; routineId?: string } = {},
 ) => ({ workspaceId, requestId: id, agentId, tool: "delegate", grantedBy, ...place });
 
 const addRule = (scope: Parameters<typeof inScope>[1], agentId: string, setBy: string) =>
@@ -747,12 +747,13 @@ beforeAll(async () => {
     { userId: jay, workspaceId: juniper },
     { reads: [await role({ userId: jay, workspaceId: juniper }, [jay])] },
   );
-  await routine({ userId: jay, workspaceId: juniper }, helpdesk, null);
+  const { id: routineId } = await routine({ userId: jay, workspaceId: juniper }, helpdesk, null);
   const threadId = await publicThread({ userId: jay, workspaceId: juniper }, helpdesk, true);
   const opened = { workspaceId: juniper, conversationId: threadId, userId: jay };
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
     await tx.threadOwner.createMany({ data: opened });
     await tx.threadRead.createMany({ data: { ...opened, readAt: new Date() } });
+    await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
   });
   const shared = await agent({ userId: jay, workspaceId: juniper });
   const nia = await person();
@@ -894,8 +895,8 @@ describe("a function that reads past the policies", () => {
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
       { name: "routine_last", callers: ["company_app"] },
+      { name: "routine_open", callers: ["company_app"] },
       { name: "routine_reader", callers: ["company_app"] },
-      { name: "routine_work", callers: ["company_app"] },
       { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_holds", callers: ["company_app"] },
@@ -5239,8 +5240,15 @@ async function routine(
       },
     });
   });
-  return { id, runId };
+  return { id, runId, conversationId };
 }
+
+const readNews = (workspaceId: string, routineId: string, userId: string) => ({
+  workspaceId,
+  routineId,
+  userId,
+  readAt: new Date(),
+});
 
 const routineCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
   inScope(db, scope, async (tx) => [
@@ -5315,9 +5323,8 @@ describe("a routine", () => {
 
   it("tells what it did to its own workspace alone", async () => {
     const agentId = await publicAgent(inForma(mira));
-    const { id, runId } = await routine(inForma(mira), agentId, mira);
+    const { id, runId, conversationId } = await routine(inForma(mira), agentId, mira);
     await inScope(db, inForma(mira), async (tx) => {
-      const { conversationId } = await tx.routineRun.findFirstOrThrow({ where: { id: runId } });
       const run = { workspaceId: forma, conversationId, forId: mira, agentVersion: 1 };
       await tx.run.createMany({
         data: { ...run, id: runId, requestId: runId, routineId: id, jobId: randomUUID() },
@@ -5325,16 +5332,88 @@ describe("a routine", () => {
     });
     const told = (scope: Parameters<typeof inScope>[1]) =>
       inScope(db, scope, async (tx) => {
-        const [ran] = await tx.$queryRaw<Array<{ last: Date | null }>>`
-          SELECT routine_last(${id}::uuid) AS "last"`;
-        const works = await tx.$queryRaw<Array<unknown>>`SELECT * FROM routine_work(${id}::uuid)`;
-        return [ran?.last?.toISOString(), works.length];
+        const [last] = await tx.$queryRaw<Array<{ ran: Date | null; came: Date | null }>>`
+          SELECT * FROM routine_last(${id}::uuid)`;
+        const open = await tx.$queryRaw<Array<unknown>>`SELECT * FROM routine_open(${id}::uuid)`;
+        return [last?.ran?.toISOString(), last?.came?.toISOString(), open.length];
       });
     // Whoever cannot see the runs still hears of them, so that no second one begins.
-    const all = ["2100-01-01T09:00:00.000Z", 1];
+    const all = ["2100-01-01T09:00:00.000Z", "2100-01-01T09:00:00.000Z", 1];
     await expect(told(inForma(mira))).resolves.toEqual(all);
     await expect(told({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual(all);
-    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toEqual([undefined, 0]);
+    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toEqual([
+      undefined,
+      undefined,
+      0,
+    ]);
+  });
+
+  it("shows a time without a thread to whoever sees the routine, and it says why", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, mira);
+    const missed = {
+      workspaceId: forma,
+      id: randomUUID(),
+      routineId: id,
+      dueAt: new Date("2099-12-31T09:00:00Z"),
+      startedBy: "time" as const,
+    };
+    const outcome = { kind: "missed", until: "2099-12-31T09:00:00.000Z" };
+    const add = (scope: Parameters<typeof inScope>[1], more: object = {}) =>
+      inScope(db, scope, (tx) => tx.routineRun.createMany({ data: { ...missed, ...more } }));
+    await expect(add(inForma(mira))).rejects.toThrow(/routine_run_thread/u);
+    await expect(add(inForma(mira), { outcome })).rejects.toThrow(/routine_run_outcome/u);
+    const ended = { outcome, endedAt: new Date() };
+    await expect(add(inForma(kim), ended)).rejects.toThrow(/row-level security/u);
+    await add(inForma(mira), ended);
+    await expect(routineCounts(inForma(mira), id)).resolves.toEqual([1, 2]);
+    await expect(routineCounts(inForma(kim), id)).resolves.toEqual([0, 0]);
+  });
+
+  it("keeps what someone has read of it to them", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, null);
+    const { id: hidden } = await routine(inForma(mira), agentId, mira);
+    const read = (userId: string, data: ReturnType<typeof readNews>) =>
+      inScope(db, inForma(userId), (tx) => tx.routineRead.createMany({ data }));
+    await read(mira, readNews(forma, id, mira));
+    await expect(read(kim, readNews(forma, id, mira))).rejects.toThrow(/row-level security/u);
+    await expect(read(kim, readNews(forma, hidden, kim))).rejects.toThrow(/row-level security/u);
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.routineRead.count({ where: { routineId: id } }));
+    await expect(seen(inForma(mira))).resolves.toBe(1);
+    await expect(seen(inForma(kim))).resolves.toBe(0);
+    await expect(seen({ workspaceId: forma, agentId, privateTo: null })).resolves.toBe(0);
+  });
+
+  it("gets what is allowed in it from someone who sees it, also on a card that expired", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, null);
+    const { id: hidden } = await routine(inForma(mira), agentId, mira);
+    const threadId = await publicThread(inForma(mira), agentId, true);
+    const asked = async () => {
+      const card = request(forma, threadId, agentId);
+      const asAgent = { workspaceId: forma, agentId, privateTo: null };
+      await inScope(db, asAgent, (tx) => tx.request.createMany({ data: card }));
+      return card;
+    };
+    const [open, expired] = [await asked(), await asked()];
+    await unrestricted((tx) =>
+      tx.request.updateMany({
+        where: { id: expired.id },
+        data: { state: "expired", decidedAt: new Date() },
+      }),
+    );
+    const allow = (userId: string, card: typeof open, routineId: string) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.toolGrant.createMany({ data: grant(card, userId, { routineId }) }),
+      );
+    await expect(allow(kim, open, id)).rejects.toThrow(/row-level security/u);
+    await expect(allow(kim, expired, hidden)).rejects.toThrow(/row-level security/u);
+    await allow(kim, expired, id);
+    await expect(
+      inScope(db, inForma(mira), (tx) => tx.toolGrant.count({ where: { routineId: id } })),
+    ).resolves.toBe(1);
   });
 
   it("has one run for each time, and a next time only while it is on", async () => {
@@ -5348,7 +5427,9 @@ describe("a routine", () => {
     await expect(
       inScope(db, inForma(mira), async (tx) => {
         const run = await tx.routineRun.findFirstOrThrow({ where: { routineId: id } });
-        await tx.routineRun.createMany({ data: { ...run, id: randomUUID() } });
+        await tx.routineRun.createMany({
+          data: { ...run, id: randomUUID(), outcome: Prisma.DbNull },
+        });
       }),
     ).rejects.toThrow(/Unique constraint/u);
   });
