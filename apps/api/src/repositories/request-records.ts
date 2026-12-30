@@ -237,7 +237,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
       const rows = await tx.$queryRaw<
         Array<{ id: string; canUse: boolean; isPublic: boolean; isOnlyMe: boolean }>
       >`
-        SELECT r.id, can_use_agent(r.agent_id) AS "canUse",
+        SELECT r.id, r.agent_id IN (SELECT usable_agents()) AS "canUse",
           t."agentKind" = 'public' AS "isPublic", t."privateTo" IS NOT NULL AS "isOnlyMe"
         FROM "request" r CROSS JOIN LATERAL thread_reader(r.conversation_id) t
         WHERE r.workspace_id = ${workspaceId}::uuid AND r.id = ANY(${ids}::uuid[])`;

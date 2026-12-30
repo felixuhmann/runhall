@@ -69,6 +69,9 @@ function toSalesNews(rows: Array<SalesNewsRow>, nameOf: (id: string) => string):
 /** What keeps the routines of this person from their work, read from their runs. */
 async function routineNews({ routines }: WorkspaceRecords, userId: string) {
   const owned = await routines.ownedBy(userId);
+  if (owned.length === 0) {
+    return [];
+  }
   const runs = Map.groupBy(
     await routines.recent(owned.map(({ id }) => id)),
     ({ routineId }) => routineId,

@@ -28,16 +28,33 @@ type Allowed = Extract<DecideInput, { decision: "allow" }>;
 const canAllowMore = ({ kind, state, allowance }: Pick<Row, "kind" | "state" | "allowance">) =>
   kind === "approval" && (state === "open" || state === "expired" || allowance === "routine");
 
-/** The routine that a card asks for, as far as whoever acts can see it. The task may be out of sight. */
-async function routineOf(
-  records: WorkspaceRecords,
-  { conversationId, step }: { conversationId: string; step: number },
+/** The routine that each of these cards asks for, by the ID of the card, as far as whoever acts sees it. */
+async function routinesOf(
+  { runs, routines, asThreadReader }: WorkspaceRecords,
+  cards: Array<Pick<Row, "id" | "conversationId" | "step">>,
 ) {
-  const work = await records.asThreadReader(conversationId, () =>
-    records.runs.workOf(conversationId, step),
+  if (cards.length === 0) {
+    return new Map<string, NonNullable<RequestCard["routine"]>>();
+  }
+  const works = await runs.worksOf(cards);
+  const caused = [];
+  for (const [index, card] of cards.entries()) {
+    // Whoever sees the card may not be able to open the task that asks.
+    const work =
+      works[index] ??
+      (await asThreadReader(card.conversationId, async () => (await runs.worksOf([card]))[0]));
+    if (work?.routineId) {
+      caused.push({ cardId: card.id, routineId: work.routineId });
+    }
+  }
+  const named = await routines.names([...new Set(caused.map(({ routineId }) => routineId))]);
+  const byId = new Map(named.map((routine) => [routine.id, routine]));
+  return new Map(
+    caused.flatMap(({ cardId, routineId }) => {
+      const routine = byId.get(routineId);
+      return routine ? [[cardId, routine] as const] : [];
+    }),
   );
-  const routine = work?.routineId ? await records.routines.find(work.routineId) : undefined;
-  return routine ? { id: routine.id, name: routine.name } : null;
 }
 
 /** As this person sees them. Someone who only sees a thread above may not use the agent. */
@@ -53,12 +70,8 @@ export async function toCards(
   const access = await requests.access(ids);
   const allowed = await toolRules.stillAllowed(ids);
   const running = new Set<string>();
-  const routines = new Map<string, RequestCard["routine"]>();
-  for (const row of rows) {
-    const { id, conversationId, tool, state, result, step, toolCallId } = row;
-    if (canAllowMore(row)) {
-      routines.set(id, await routineOf(records, row));
-    }
+  const routines = await routinesOf(records, rows.filter(canAllowMore));
+  for (const { id, conversationId, tool, state, result, step, toolCallId } of rows) {
     const isDue = tool === MAC && state === "allowed" && result === null;
     if (isDue && (await runs.sent(conversationId, { step, toolCallId }))) {
       running.add(id);
@@ -222,7 +235,7 @@ async function checkAllowance(
   if (input.allowance !== "routine") {
     return null;
   }
-  const routine = await routineOf(records, request);
+  const routine = (await routinesOf(records, [request])).get(id);
   if (!routine) {
     throw new Problem("invalid");
   }

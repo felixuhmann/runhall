@@ -589,6 +589,55 @@ describe.concurrent("Allow in this routine", () => {
     );
   });
 
+  it("is offered to someone who cannot open the task that asks", async () => {
+    const at = await office();
+    const { mira, jay, workspaceId } = at;
+    const finance = await at.hire("Finance");
+    const target = { workspaceId, agentId: finance };
+    const asks = { rule: "ask", base: "on" } as const;
+    await mira.ask(endpoints.setAgentTool, { ...target, tool: "write_page" }, asks);
+    const task = `Task now.\nCalls: ${JSON.stringify([page("Figures")])}`;
+    const tasks = [{ title: "Write", task, agentId: finance }];
+    const id = await addRoutine(mira, at, {
+      who: "everyone",
+      instruction: doing({ name: "delegate", input: { tasks } }),
+    });
+    await comeDue(id);
+    const run = await untilLast(jay, at, id, "waits");
+    const roleId = randomUUID();
+    const role = { name: "Finance", unrestricted: false, memberIds: [] };
+    await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await mira.ask(endpoints.setAgentRoles, target, {
+      reads: [roleId],
+      edits: [],
+      base: { reads: [], edits: [] },
+    });
+    const card = await cardOf(jay, run);
+    const inside = { workspaceId, conversationId: card.conversationId };
+    await expect(outcome(jay.call(endpoints.conversation, inside, null))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
+    expect(card).toMatchObject({ canAllowAlways: false, routine: { id } });
+    await expect(allow(jay, at, card.id, "routine")).resolves.toMatchObject({
+      allowance: "routine",
+      routine: { id },
+    });
+  });
+
+  it("names the right routine on each of many cards, and none on that of a person", async () => {
+    const at = await office();
+    await askFirst(at, "write_page");
+    for (const name of ["One", "Two"]) {
+      const id = await addRoutine(at.mira, at, { name, instruction: doing(page(name)) });
+      await comeDue(id);
+      await untilLast(at.mira, at, id, "waits");
+    }
+    await tell(at.mira, at, [page("Mine")]);
+    const { waiting } = await at.mira.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+    const names = waiting.map(({ card }) => card.routine?.name ?? "Nobody’s");
+    expect(names.toSorted()).toEqual(["Nobody’s", "One", "Two"]);
+  });
+
   it("is not offered to work of a person", async () => {
     const at = await office();
     await askFirst(at, "write_page");

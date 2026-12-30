@@ -39,7 +39,7 @@ const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS 
     WHERE d."workspace_id" = "routine"."workspace_id" AND d."id" = "routine"."device_id"
   ) AS "computer"`;
 
-type OwnedRow = RoutineRow & {
+type OwnedRow = Pick<Row, "id" | "name" | "state" | "stateAt" | "pausedBecause" | "unavailable"> & {
   agent: { id: string; name: string; face: string };
   readAt: Date | null;
 };
@@ -224,10 +224,16 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
           )
         ) s`)}`,
 
+    names: (ids: Array<string>) =>
+      tx.routine.findMany({
+        where: { workspaceId, id: { in: ids } },
+        select: { id: true, name: true },
+      }),
+
     /** The routines that belong to this person, with their agents and up to when they have seen each. */
     ownedBy: (userId: string) =>
       tx.$queryRaw<Array<OwnedRow>>`
-        SELECT ${COLUMNS}, (
+        SELECT "id", "name", "state"::text, "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "unavailable", (
           SELECT json_build_object('id', a."id", 'name', a."name", 'face', a."face") FROM "actor" a
           WHERE a."workspace_id" = "routine"."workspace_id" AND a."id" = "routine"."agent_id"
         ) AS "agent", (
