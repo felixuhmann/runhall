@@ -64,8 +64,12 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
         Array<{ workspaceId: string; id: string }>
       >`SELECT * FROM due_routines(${at}::timestamptz)`,
 
+    /** A worker that ends late takes nothing back. */
     keepClock: async (at: Date) => {
-      await db.installation.updateMany({ data: { clockAt: at } });
+      await db.installation.updateMany({
+        where: { OR: [{ clockAt: null }, { clockAt: { lt: at } }] },
+        data: { clockAt: at },
+      });
     },
 
     /** When a worker last looked which routines are due. */

@@ -10,6 +10,7 @@ import {
   read,
   requestsAbout,
   say,
+  startApp,
   stored,
   unrestricted,
   untilRun,
@@ -52,6 +53,9 @@ const listed = async (
   who: Awaited<ReturnType<typeof office>>["mira"],
   at: { workspaceId: string; agentId: string },
 ) => (await listOf(who, at, "active")).conversations.map(({ id }) => id);
+
+/** The workers of this file look too, so these times are ahead of theirs. */
+const ahead = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 
 describe.concurrent("the clock", () => {
   it("starts a routine at its time in a thread of its own, and moves to the next time", async () => {
@@ -200,12 +204,29 @@ describe.concurrent("the clock", () => {
     held.release();
   });
 
-  it("says when it last looked", async () => {
-    const visitor = browser();
-    const at = new Date(Date.now() + 1000);
-    await look(at);
-    const { clockAt } = await visitor.ask(endpoints.health, {}, null);
-    expect(Date.parse(clockAt ?? "")).toBeGreaterThanOrEqual(at.getTime());
+  it("only moves the last look forward, also when a slower worker ends later", async () => {
+    const late = ahead(2);
+    await look(late);
+    await look(ahead(1));
+    const { clockAt } = await unrestricted((tx) => tx.installation.findFirstOrThrow());
+    expect(clockAt?.getTime()).toBeGreaterThanOrEqual(late.getTime());
+  });
+
+  it("says when it last looked, and reads that once for many who ask", async () => {
+    const visitor = browser(startApp());
+    const asked = async () =>
+      Date.parse((await visitor.ask(endpoints.health, {}, null)).clockAt ?? "");
+    const [one, two] = [ahead(3).getTime(), ahead(4).getTime()];
+    await look(new Date(one));
+    const first = await asked();
+    expect(first).toBeGreaterThanOrEqual(one);
+    await look(new Date(two));
+    const others = await Promise.all(Array.from({ length: 20 }, asked));
+    expect(new Set(others)).toEqual(new Set([first]));
+    await vi.waitFor(async () => expect(await asked()).toBeGreaterThanOrEqual(two), {
+      timeout: 15_000,
+      interval: 500,
+    });
   });
 });
 

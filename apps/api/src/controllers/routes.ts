@@ -213,7 +213,7 @@ import {
   unarchiveSkill,
   zipSkill,
 } from "../services/skills.ts";
-import { readHealth } from "../services/routine-clock.ts";
+import { healthOf } from "../services/routine-clock.ts";
 import {
   changeRoutine,
   deleteRoutine,
@@ -795,7 +795,7 @@ export function registerRoutes(
     startRoutine(runtime, actor, params, input.runId),
   );
   signedIn(endpoints.deleteRoutine, (actor, { params }) => deleteRoutine(runtime, actor, params));
-  open(endpoints.health, () => readHealth(runtime.database));
+  open(endpoints.health, healthOf(runtime.database));
   signedIn(endpoints.setAgentRoles, (actor, { input, params }) =>
     setAgentRoles(runtime, actor, params, input),
   );
