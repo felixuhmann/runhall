@@ -415,7 +415,7 @@ describe.concurrent("a run of a routine", () => {
     const { connectionId, model: name } = at.model;
     await at.mira.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
     await comeDue(id);
-    const run = await untilLast(at.mira, at, id, "paused");
+    const run = await untilLast(at.mira, at, id, "failed");
     const { origin } = await listen();
     const device = await bareDevice(at.mira, workspaceId, { origin, model: "bare" });
     const line = await device.dial();

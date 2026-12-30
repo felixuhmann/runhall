@@ -7,6 +7,7 @@ import { createRuntime } from "../src/services/runtime.ts";
 import {
   found,
   join,
+  modelServer,
   options,
   person,
   pickModel,
@@ -34,6 +35,14 @@ export const FRIDAY: When = {
   times: { at: ["16:00"] },
   timeZone: "Europe/Vienna",
 };
+const DATES = Array.from({ length: 31 }, (_, index) => index + 1);
+/** Every day at this time, such as 08:30. */
+export const daily = (time: string): When => ({
+  ...FRIDAY,
+  days: { month: DATES },
+  times: { at: [time] },
+  timeZone: "UTC",
+});
 /** An instruction whose run makes these calls. */
 export const doing = (...calls: Array<ToolCall>) => `Do it.\nCalls: ${JSON.stringify(calls)}`;
 
@@ -149,6 +158,7 @@ export async function comeDue(routineId: string, time?: Date) {
   return at;
 }
 
+/** Its newest run, once it is in this state. Only for one that has a thread. */
 export const untilLast = (
   who: Person,
   at: { workspaceId: string },
@@ -160,10 +170,10 @@ export const untilLast = (
       const { runs } = await routineOf(who, at, id);
       expect(runs[0]?.state).toBe(state);
       const [run] = runs;
-      if (!run) {
-        throw new Error("No run");
+      if (!run?.conversationId) {
+        throw new Error("No run with a thread");
       }
-      return { ...run, workspaceId: at.workspaceId };
+      return { ...run, conversationId: run.conversationId, workspaceId: at.workspaceId };
     },
     { timeout: 40_000, interval: 100 },
   );
@@ -184,3 +194,49 @@ export const untilRuns = (
     },
     { timeout: 40_000, interval: 100 },
   );
+
+/**
+ * Connects the mail server of the tests to this agent, with an account for the whole company. `sent`
+ * lists what arrived there from this account.
+ */
+export async function connectMail(who: Person, { workspaceId, agentId }: Place) {
+  const serverId = randomUUID();
+  const key = `company-${serverId}`;
+  const server = { workspaceId, serverId };
+  await who.ask(endpoints.addServer, server, {
+    name: "Mail",
+    address: `${modelServer.origin}/mail`,
+    agentId: null,
+    headers: {},
+  });
+  await who.ask(endpoints.connectAccount, server, {
+    owner: { kind: "workspace" },
+    returnTo: `/w/${workspaceId}/connections/mcp-servers`,
+    revision: null,
+    label: "Company mail",
+    requestId: randomUUID(),
+    method: { kind: "key", key },
+  });
+  const place = { workspaceId, agentId };
+  const [saved] = await who.ask(endpoints.agentServers, place, null);
+  const tools = (saved?.accounts[0]?.tools ?? []).map((tool) => ({ ...tool, serverId }));
+  const { newest } = await who.ask(endpoints.agent, place, null);
+  await who.ask(endpoints.setAgentTools, place, { base: newest.number, tools });
+  return {
+    server,
+    sent: () => modelServer.mail.calls.filter(({ account }) => account === key).length,
+  };
+}
+
+/** Adds one whose runs send an email. The thread that adds it would send one too, so it says so later. */
+export async function addMailRoutine(
+  who: Person,
+  at: Place,
+  input: Parameters<typeof addRoutine>[2] = {},
+) {
+  const id = await addRoutine(who, at, input);
+  await unrestricted((tx) =>
+    tx.routine.updateMany({ where: { id }, data: { instruction: "Use mail send." } }),
+  );
+  return id;
+}

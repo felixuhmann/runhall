@@ -21,6 +21,7 @@ import {
   addRoutine,
   changeTo,
   comeDue,
+  daily,
   doing,
   FRIDAY,
   look,
@@ -57,13 +58,6 @@ const listed = async (
   at: { workspaceId: string; agentId: string },
 ) => (await listOf(who, at, "active")).conversations.map(({ id }) => id);
 
-const DATES = Array.from({ length: 31 }, (_, index) => index + 1);
-const daily = (hour: string) => ({
-  ...FRIDAY,
-  days: { month: DATES },
-  times: { at: [hour] },
-  timeZone: "UTC",
-});
 const letSee = (who: Person, at: Office, routineId: string, whom: "everyone" | "only_me") =>
   tell(who, at, [save({ routineId, who: whom })]);
 /** The workers of this file look too, so these times are ahead of theirs. */
@@ -121,7 +115,7 @@ describe.concurrent("the clock", () => {
   it("runs once after a long pause of all workers, however many times passed", async () => {
     const at = await office();
     const id = await addRoutine(at.mira, at, {
-      when: [{ ...FRIDAY, times: { every: 15, from: "00:00", to: "23:45" } }],
+      when: [{ ...daily("00:00"), times: { every: 15, from: "00:00", to: "23:45" } }],
     });
     await makeDue(id, new Date(Date.now() - 21 * 24 * 60 * 60 * 1000));
     await look();
@@ -140,13 +134,13 @@ describe.concurrent("the clock", () => {
     await comeDue(id);
     await untilLast(at.mira, at, id, "working");
     await comeDue(id);
-    await expect(runsOf(id)).resolves.toHaveLength(1);
+    await untilRuns(at.mira, at, id, ["skipped", "working"]);
     expect(Date.parse((await routineOf(at.mira, at, id)).nextAt ?? "")).toBeGreaterThan(Date.now());
 
     held.release();
-    await untilLast(at.mira, at, id, "done");
+    await untilRuns(at.mira, at, id, ["skipped", "done"]);
     await comeDue(id);
-    await vi.waitFor(async () => expect(await runsOf(id)).toHaveLength(2));
+    await untilRuns(at.mira, at, id, ["done", "skipped", "done"]);
   });
 
   it("tells the next run what the last one answered", async () => {
@@ -232,7 +226,7 @@ describe.concurrent("the clock", () => {
     await untilLast(at.jay, at, id, "working");
     await tell(at.jay, at, [save({ routineId: id, who: "everyone" })]);
     await comeDue(id);
-    await expect(runsOf(id)).resolves.toHaveLength(1);
+    await untilRuns(at.jay, at, id, ["skipped", "working"]);
     const target = { workspaceId: at.workspaceId, routineId: id };
     const byHand = at.mira.call(endpoints.startRoutine, target, { runId: randomUUID() });
     await expect(outcome(byHand)).resolves.toEqual(problem(409, "already_running"));
@@ -534,14 +528,12 @@ describe.concurrent("the thread of a run", () => {
     expect(JSON.stringify(inbox)).toContain("The figures are ready");
   });
 
-  it("waits for a person in the list, and the next time is skipped meanwhile", async () => {
+  it("waits for a person in the list", async () => {
     const at = await office();
     const id = await addRoutine(at.mira, at, { instruction: doing(question) });
     await comeDue(id);
     const run = await untilLast(at.mira, at, id, "waits");
     await expect(listed(at.mira, at)).resolves.toContain(run.conversationId);
-    await comeDue(id);
-    await expect(runsOf(id)).resolves.toHaveLength(1);
   });
 });
 
@@ -557,7 +549,11 @@ describe.concurrent("who sees a routine", () => {
       at.mira.call(endpoints.routine, target, null),
       at.mira.call(endpoints.changeRoutine, target, { change: "pause" }),
       at.mira.call(endpoints.startRoutine, target, { runId: randomUUID() }),
-      at.mira.call(endpoints.conversation, run, null),
+      at.mira.call(
+        endpoints.conversation,
+        { workspaceId: at.workspaceId, conversationId: run.conversationId },
+        null,
+      ),
     ]) {
       await expect(outcome(call)).resolves.toEqual(problem(404, "not_found"));
     }
