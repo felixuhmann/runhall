@@ -11,9 +11,10 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `pause` is the switch. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
 - `run-now` starts one at once and leaves the times as they are. While the last run works, it says so.
 - `run` is a thread that begins with `Started by itself` or `Started by hand`, which opens the instruction it had. Its bar has the time and `Open routine`.
-- `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list.
+- `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list, and so does a card or a pause in a task below it.
 - `who` is Only me, or everyone with access to a public agent, who can then also switch, run and delete it.
-- `delete` asks first. A run that works stops, and nobody can undo it.
+- `delete` asks first. Every run that works stops, and nobody can undo it.
+- `too-close` is what the agent hears when two starts are less than 15 minutes apart. It names both and the day.
 
 ## How to get to it (user POV)
 
@@ -43,6 +44,8 @@ FLAG='Look at the projects. Calls: [{"name":"flag_result","input":{"line":"Two p
 - **By itself.** Run `app as ana goto "$AGENT"` and wait for the time. Within ten seconds and the length of the run, the thread `Quiet projects` stands in Ana’s list with a clock. Open it. `app see ana "Started by itself"` finds how it began, and `Open routine` opens the panel. `Two projects moved this week` is in Mira’s inbox and not in Ana’s.
 - **Pause.** Run `new_routine mira "Contacts" "Look at the contacts." "$(in_minutes 2)"`. As Ana run `app as ana click "getByRole('region', { name: 'Routines' }).getByRole('switch', { name: 'Contacts' })"`. The row says `Paused`. Wait until the time has passed and switch it on. The panel says `Next run: Tomorrow` with the time and `No runs yet`, also a minute later.
 - **Quiet.** Open `Contacts` and choose `Run now`. `Last runs` has it with `Working` and then `Done`, and the list of threads does not. Choose the run and write a message. Then it is in the list.
+- **Question of a task.** Create a routine whose instruction ends with `Calls: [{"name":"delegate","input":{"tasks":[{"title":"Figures","task":"Task now.\nCalls: [{\"name\":\"ask_person\",\"input\":{\"questions\":[{\"question\":\"Which month?\",\"choices\":[\"May\",\"June\"]}]}}]"}]}}]` and choose `Run now`. `Last runs` says `Waiting for a person`. The thread of the run comes into the list with `Waiting`, also for Ana, and Mira’s inbox has the question.
+- **Too close.** Create one for Mondays at `23:59` and Tuesdays at `00:00`. The answer of the tool names both starts and `1 minute apart`, and there is no new routine.
 - **Change.** Choose `Edit`. The message box says `Edit your routine “Contacts”:` with the cursor behind it. With the ID behind `routine=` in the address, tell Cleo `Calls: [{"name":"save_routine","input":{"routineId":"<ID>","name":"Contacts without email"}}]`. The line says `Updated routine`, and the panel and the list have the new name.
 - **Only me.** Choose `Only me` before the first message to Cleo and create one. The panel says who can use it, and Ana’s list does not have it.
 - **Delete.** Choose `Delete` in the panel and confirm. The panel closes, and the row is gone for Ana within five seconds.
