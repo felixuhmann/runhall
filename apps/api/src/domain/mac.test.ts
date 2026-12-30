@@ -237,7 +237,15 @@ describe("the session that a turn goes on with", () => {
     // The worker that had the run was lost.
     expect(sessionOf(before, { ...next, claim: 2 }, model, null)).toBeNull();
     // A run in between ended before the harness heard of it.
-    const words = { text: "Go", by: "", for: null, delegateTo: null, files: [], skills: [] };
+    const words = {
+      text: "Go",
+      by: "",
+      for: null,
+      routineId: null,
+      delegateTo: null,
+      files: [],
+      skills: [],
+    };
     const said = { ...stopped, event: { kind: "question" as const, content: words } };
     expect(sessionOf([...before, ...own([said], randomUUID())], next, model, null)).toBeNull();
   });

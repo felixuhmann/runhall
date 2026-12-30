@@ -61,6 +61,8 @@ const words = text.extend({ by: z.uuid(), files });
 const written = words.extend({ for: z.uuid().nullable() });
 /** `delegateTo` is the agent chosen with `@`, and `skills` are those started with `/`. */
 const addressed = written.extend({
+  /** The routine that caused it when an agent wrote it. Null when a person did or asked for it. */
+  routineId: z.uuid().nullable(),
   delegateTo: z.uuid().nullable(),
   skills: z.array(startedSkill),
 });
@@ -222,6 +224,10 @@ export interface Saved {
   position: number;
   event: RunEvent;
 }
+
+/** The routine that caused the work which this event gives. Null when a person gave it. */
+export const routineIn = ({ kind, content }: RunEvent): string | null =>
+  kind === "routine" ? content.routine.id : "routineId" in content ? content.routineId : null;
 
 export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
   runEvent.parse(stored);

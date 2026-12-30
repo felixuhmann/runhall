@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { nextTime, whens } from "@company/shared";
-import type { Routine, RoutineChange, RoutineStart, RoutineSummary } from "@company/shared";
+import { nextTime, timeAfter, whens } from "@company/shared";
+import type { Routine, RoutineChange, RoutineStart, RoutineSummary, When } from "@company/shared";
 import { LAST_LENGTH, stateAfter } from "../domain/routine.ts";
 import type { LastRun } from "../domain/routine.ts";
 import { replyOf } from "../domain/run.ts";
 import { modelColumns, pickedModel } from "../repositories/picked-model.ts";
-import { OPEN } from "../repositories/run-records.ts";
 import type { RoutineRow } from "../repositories/routine-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -30,18 +29,26 @@ export const summaryOf = (row: RoutineRow): RoutineSummary => ({
   nextAt: row.nextAt?.toISOString() ?? null,
 });
 
-export async function describeRoutine(
+/** The newest first. */
+export const runsOf = async (
   { routines }: WorkspaceRecords,
+  routineId: string,
+  limit: number,
+): Promise<Routine["runs"]> =>
+  (await routines.runs(routineId, limit)).map(({ latestId: _, dueAt, ...run }) => ({
+    ...run,
+    dueAt: dueAt.toISOString(),
+  }));
+
+export async function describeRoutine(
+  records: WorkspaceRecords,
   row: RoutineRow,
 ): Promise<Routine> {
   return {
     ...summaryOf(row),
     instruction: row.instruction,
     agentId: row.agentId,
-    runs: (await routines.runs(row.id, RUNS_SHOWN)).map(({ latestId: _, dueAt, ...run }) => ({
-      ...run,
-      dueAt: dueAt.toISOString(),
-    })),
+    runs: await runsOf(records, row.id, RUNS_SHOWN),
   };
 }
 
@@ -120,7 +127,7 @@ export async function beginRun(
           last,
         },
       },
-      { requestId: id, routineId: routine.id, handOffs: 0, isUnwatched: startedBy === "time" },
+      { requestId: id, handOffs: 0, isUnwatched: startedBy === "time" },
     );
   });
 }
@@ -133,9 +140,23 @@ export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow
   await beginRun(records, routine, { id: runId, dueAt: new Date(), startedBy: "hand" });
 }
 
+/**
+ * When it runs next, after whatever changed it. Every next time comes from here, so that none is less
+ * than 15 minutes after the last run by time, or the time of that run again. Needs the lock on it.
+ */
+export async function nextOf(
+  { routines }: WorkspaceRecords,
+  routineId: string,
+  starts: Array<When>,
+  now: Date,
+): Promise<Date> {
+  const last = await routines.lastTime(routineId);
+  return last ? timeAfter(starts, last, now) : nextTime(starts, now);
+}
+
 /** Needs the lock on the routine. */
 export async function moveOn(
-  { routines }: WorkspaceRecords,
+  records: WorkspaceRecords,
   routine: RoutineRow,
   change: RoutineChange,
 ): Promise<RoutineRow> {
@@ -143,14 +164,18 @@ export async function moveOn(
   if (state === routine.state) {
     return routine;
   }
-  const nextAt = state === "on" ? nextTime(whens.parse(routine.when), new Date()) : null;
-  await routines.change(routine.id, { state, nextAt });
+  const nextAt =
+    state === "on"
+      ? await nextOf(records, routine.id, whens.parse(routine.when), new Date())
+      : null;
+  await records.routines.change(routine.id, { state, nextAt });
   return { ...routine, state, nextAt };
 }
 
 /**
- * Ends every run that works, also one that whoever does this cannot open. Needs the workspace alone,
- * and that they can see the routine. `except` is their thread, which goes on.
+ * Ends every run that works, also one that whoever does this cannot open. The thread of a run in which
+ * a person wrote is theirs, with everything in it: it is in their list, and they can stop it there.
+ * Needs the workspace alone, and that they can see the routine. `except` is their thread, which goes on.
  */
 export async function stopRuns(records: WorkspaceRecords, routineId: string, except?: string) {
   for (const conversationId of await records.routines.workingIn(routineId)) {
@@ -159,8 +184,7 @@ export async function stopRuns(records: WorkspaceRecords, routineId: string, exc
     }
     await records.asThreadReader(conversationId, async () => {
       const latest = await records.runs.hold(conversationId);
-      // Work that a person began there since is theirs.
-      if (latest && (latest.routineId === routineId || !OPEN.includes(latest.status))) {
+      if (latest && !(await records.runs.hasPerson(conversationId))) {
         await stopTree(records, conversationId, latest.id);
       }
     });

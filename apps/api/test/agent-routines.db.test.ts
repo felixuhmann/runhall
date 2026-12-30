@@ -327,6 +327,57 @@ describe.concurrent("a run of a routine", () => {
     await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
   });
 
+  it("cannot do so by writing into a thread that works already", async () => {
+    const at = await office();
+    const words = `At work ${randomUUID()}. Continue.`;
+    const held = holdAnswer(words);
+    const other = await ask(at.jay, at, [], { words, shared: true });
+    await held.entered;
+    const writes = {
+      name: "message_thread",
+      input: { threadId: other.conversationId, text: adds, wake: true },
+    };
+    const id = await addRoutine(at.jay, at, { instruction: doing(writes), who: "everyone" });
+    await comeDue(id);
+    await untilLast(at.jay, at, id, "done");
+    held.release();
+    await untilRun(at.jay, other, "complete");
+    await untilRefused(at);
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+  });
+
+  it("cannot do so by answering a task that a person asked for", async () => {
+    const at = await office();
+    const asks = {
+      name: "ask_person",
+      input: { questions: [{ question: "Which month?", choices: [] }] },
+    };
+    const task = `Task now.\nCalls: ${JSON.stringify([asks])}\nThen: ${JSON.stringify([more])}`;
+    const delegate = { name: "delegate", input: { tasks: [{ title: "Ask", task }] } };
+    const other = await ask(at.jay, at, [], { words: "Hello. Continue.", shared: true });
+    await untilRun(at.jay, other, "complete");
+    await say(at.jay, other, doing(delegate));
+    const questionId = await vi.waitFor(
+      async () => {
+        const { requests, run } = await read(at.jay, other);
+        expect(run.status).toBe("complete");
+        expect(requests).toHaveLength(1);
+        return requests[0]?.id;
+      },
+      { timeout: 40_000, interval: 100 },
+    );
+    const answers = { name: "tasks", input: { action: "answer", questionId, answers: ["May"] } };
+    const text = `Calls: ${JSON.stringify([answers])}`;
+    const writes = {
+      name: "message_thread",
+      input: { threadId: other.conversationId, text, wake: true },
+    };
+    const id = await addRoutine(at.jay, at, { instruction: doing(writes), who: "everyone" });
+    await comeDue(id);
+    await untilRefused(at);
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+  });
+
   it("cannot do so after a person allowed one of its calls", async () => {
     const at = await office();
     await at.mira.ask(
@@ -427,6 +478,45 @@ describe.concurrent("a run of a routine", () => {
         ({ conversationId }) => conversationId === run.conversationId,
       ),
     ).toHaveLength(1);
+  });
+
+  it("does not do so yet for words of a person that it has not seen", async () => {
+    const at = await office();
+    const words = `First ${randomUUID()}.`;
+    const id = await addRoutine(at.jay, at, { instruction: `${words}\n${adds}` });
+    const held = holdAnswer(words);
+    await comeDue(id);
+    const run = await untilLast(at.jay, at, id, "working");
+    await held.entered;
+    await say(at.jay, run, "How is it going? Continue.");
+    held.release();
+    await untilLast(at.jay, at, id, "done");
+    await untilRefused(at);
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+  });
+
+  it("hands on what a person asks for while it works as their work", async () => {
+    const at = await office();
+    const words = `Look ${randomUUID()}.`;
+    const id = await addRoutine(at.jay, at, { instruction: words });
+    const held = holdAnswer(words);
+    await comeDue(id);
+    const run = await untilLast(at.jay, at, id, "working");
+    await held.entered;
+    const task = { title: "Add", task: `Task now.\n${adds}` };
+    await say(
+      at.jay,
+      run,
+      doing(
+        { name: "start_thread", input: { text: adds } },
+        { name: "delegate", input: { tasks: [task] } },
+      ),
+    );
+    held.release();
+    await vi.waitFor(async () => expect(await routinesOf(at.jay, at)).toHaveLength(3), {
+      timeout: 20_000,
+      interval: 100,
+    });
   });
 
   it("hears an old instruction after a change only in the threads before it", async () => {

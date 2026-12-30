@@ -22,11 +22,20 @@ const JAY = "00000000-0000-4000-8000-000000000001";
 const MIRA = "00000000-0000-4000-8000-000000000002";
 const question = (text = "Why?", by = JAY): RunEvent => ({
   kind: "question",
-  content: { text, by, for: null, delegateTo: null, files: [], skills: [] },
+  content: { text, by, for: null, routineId: null, delegateTo: null, files: [], skills: [] },
 });
 const message = (text: string, by = JAY): RunEvent => ({
   kind: "message",
-  content: { id: "m", text, by, for: null, delegateTo: null, files: [], skills: [] },
+  content: {
+    id: "m",
+    text,
+    by,
+    for: null,
+    routineId: null,
+    delegateTo: null,
+    files: [],
+    skills: [],
+  },
 });
 const note = (text: string, by: string, to: Array<string>): RunEvent => ({
   kind: "note",
@@ -71,6 +80,7 @@ const decision = (made: Decision): RunEvent => ({
     tool: "ask_person",
     by: JAY,
     for: null,
+    routineId: null,
     decision: made,
   },
 });
@@ -195,7 +205,7 @@ const started = (name: string, version = 1) => ({
 });
 const asks = (text: string, ...skills: Array<ReturnType<typeof started>>): RunEvent => ({
   kind: "question",
-  content: { text, by: JAY, for: null, delegateTo: null, skills, files: [] },
+  content: { text, by: JAY, for: null, routineId: null, delegateTo: null, skills, files: [] },
 });
 /** A step that loaded a skill, or one of its files. */
 const loads = (name: string, version = 1, file?: string) =>
@@ -419,7 +429,7 @@ describe("words of another agent", () => {
   const said = { id: "a", text: "June is ready.", by: RESEARCH, for: JAY };
   const written: RunEvent = {
     kind: "message",
-    content: { ...said, delegateTo: null, files: [], skills: [] },
+    content: { ...said, routineId: null, delegateTo: null, files: [], skills: [] },
   };
   const people = new Map([
     [JAY, "Jay"],

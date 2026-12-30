@@ -47,6 +47,9 @@ const question = {
   name: "ask_person",
   input: { questions: [{ question: "Which month?", choices: [] }] },
 };
+/** An instruction whose run hands over one task. */
+const handing = (title: string, task: string) =>
+  doing({ name: "delegate", input: { tasks: [{ title, task }] } });
 const runsOf = (routineId: string) =>
   unrestricted((tx) => tx.routineRun.findMany({ where: { routineId }, orderBy: { dueAt: "asc" } }));
 const listed = async (
@@ -55,6 +58,14 @@ const listed = async (
 ) => (await listOf(who, at, "active")).conversations.map(({ id }) => id);
 
 const DATES = Array.from({ length: 31 }, (_, index) => index + 1);
+const daily = (hour: string) => ({
+  ...FRIDAY,
+  days: { month: DATES },
+  times: { at: [hour] },
+  timeZone: "UTC",
+});
+const letSee = (who: Person, at: Office, routineId: string, whom: "everyone" | "only_me") =>
+  tell(who, at, [save({ routineId, who: whom })]);
 /** The workers of this file look too, so these times are ahead of theirs. */
 const ahead = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 
@@ -81,11 +92,7 @@ describe.concurrent("the clock", () => {
   it("leaves out a time less than 15 minutes after the one that came", async () => {
     const at = await office();
     const soon = new Date(Date.now() + 5 * 60_000).toISOString().slice(0, 16);
-    const id = await addRoutine(at.mira, at, {
-      when: [
-        { ...FRIDAY, days: { month: DATES }, times: { at: [soon.slice(11)] }, timeZone: "UTC" },
-      ],
-    });
+    const id = await addRoutine(at.mira, at, { when: [daily(soon.slice(11))] });
     expect((await routineOf(at.mira, at, id)).nextAt).toBe(`${soon}:00.000Z`);
     await comeDue(id);
     const tomorrow = new Date(Date.parse(`${soon}Z`) + 24 * 60 * 60_000);
@@ -161,31 +168,44 @@ describe.concurrent("the clock", () => {
     expect(run.startedBy).toBe("time");
   });
 
-  it("counts a time that already ran as done when clocks go back, and moves on", async () => {
-    const at = await office();
-    const id = await addRoutine(at.mira, at);
-    const dueAt = await comeDue(id);
-    await untilLast(at.mira, at, id, "done");
-    // Whoever works out the next time while the clock is behind finds the same one again.
-    await makeDue(id, new Date(dueAt));
-    await look();
-    await expect(runsOf(id)).resolves.toHaveLength(1);
-    const { nextAt } = await routineOf(at.mira, at, id);
-    expect(nextAt).toBe(nextTime([FRIDAY], new Date()).toISOString());
-    await comeDue(id);
-    await untilRuns(at.mira, at, id, ["done", "done"]);
-  });
+  it.each(["resumed", "renamed"])(
+    "leaves out a time less than 15 minutes after the last one also when it is %s",
+    async (change) => {
+      const at = await office();
+      const last = new Date(Date.now() - 60_000);
+      last.setUTCSeconds(0, 0);
+      const when = [last, new Date(last.getTime() + 6 * 60_000)].map((time) =>
+        daily(time.toISOString().slice(11, 16)),
+      );
+      const id = await addRoutine(at.mira, at, { when });
+      await comeDue(id, last);
+      if (change === "resumed") {
+        await changeTo(at.mira, at, id, "pause");
+        await changeTo(at.mira, at, id, "resume");
+      } else {
+        await tell(at.mira, at, [save({ routineId: id, name: "Renamed" })]);
+      }
+      const tomorrow = new Date(last.getTime() + 24 * 60 * 60_000);
+      expect((await routineOf(at.mira, at, id)).nextAt).toBe(tomorrow.toISOString());
+    },
+  );
 
-  it("also counts a time that ran for one person before the routine was for everyone", async () => {
+  it("counts a time that already ran as done when clocks go back, also one that ran for one person", async () => {
     const at = await office();
     const id = await addRoutine(at.jay, at);
-    const dueAt = await comeDue(id);
+    await comeDue(id);
     await untilLast(at.jay, at, id, "done");
-    await tell(at.jay, at, [save({ routineId: id, who: "everyone" })]);
-    await makeDue(id, new Date(dueAt));
-    await look();
-    await expect(runsOf(id)).resolves.toHaveLength(1);
-    expect(Date.parse((await routineOf(at.jay, at, id)).nextAt ?? "")).toBeGreaterThan(Date.now());
+    // The clock was days ahead when it ran.
+    const friday = nextTime([FRIDAY], new Date());
+    await unrestricted((tx) =>
+      tx.routineRun.updateMany({ where: { routineId: id }, data: { dueAt: friday } }),
+    );
+    const following = nextTime([FRIDAY], friday).toISOString();
+    await changeTo(at.jay, at, id, "pause");
+    await expect(changeTo(at.jay, at, id, "resume")).resolves.toMatchObject({ nextAt: following });
+    await letSee(at.jay, at, id, "everyone");
+    await changeTo(at.mira, at, id, "pause");
+    await expect(changeTo(at.mira, at, id, "resume")).resolves.toMatchObject({ nextAt: following });
   });
 
   it("starts the others when one always fails, however long that one waits", async () => {
@@ -265,8 +285,6 @@ async function threadOfRun(who: Person, at: { workspaceId: string }, routineId: 
   await runNow(who, at, routineId);
   return (await untilLast(who, at, routineId, "done")).conversationId;
 }
-const letSee = (who: Person, at: Office, routineId: string, whom: "everyone" | "only_me") =>
-  tell(who, at, [save({ routineId, who: whom })]);
 
 describe.concurrent("a run hears of the last one", () => {
   it("only when everyone who sees its thread can open that one too", async () => {
@@ -390,25 +408,74 @@ describe.concurrent("a person", () => {
     held.release();
   });
 
-  it("ends the tasks of a run too in whose thread someone wrote since", async () => {
+  it("ends the tasks of a run too that has answered", async () => {
     const at = await office();
     const words = `Task below ${randomUUID()}.`;
     const held = holdAnswer(words, "task");
-    const id = await addRoutine(at.mira, at, {
-      instruction: doing({ name: "delegate", input: { tasks: [{ title: "Long", task: words }] } }),
-    });
+    const id = await addRoutine(at.mira, at, { instruction: handing("Long", words) });
     await comeDue(id);
     const run = await untilLast(at.mira, at, id, "working");
     await untilRun(at.mira, run, "complete");
-    await say(at.mira, run, "How is it going? Continue.");
-    await untilRun(at.mira, run, "complete");
-    await at.mira.ask(
-      endpoints.deleteRoutine,
-      { workspaceId: at.workspaceId, routineId: id },
-      null,
-    );
+    const target = { workspaceId: at.workspaceId, routineId: id };
+    await at.mira.ask(endpoints.deleteRoutine, target, null);
     expect((await read(at.mira, run)).tasks).toMatchObject([{ state: "stopped" }]);
     held.release();
+  });
+
+  it("leaves the tasks of a run to whoever wrote in its thread, their own and those before", async () => {
+    const at = await office();
+    const [first, second] = [`For the routine ${randomUUID()}.`, `For Mira ${randomUUID()}.`];
+    const held = [holdAnswer(first, "task"), holdAnswer(second, "task")];
+    const id = await addRoutine(at.mira, at, { instruction: handing("Routine", first) });
+    await comeDue(id);
+    const run = await untilLast(at.mira, at, id, "working");
+    await untilRun(at.mira, run, "complete");
+    await say(at.mira, run, handing("Mira", second));
+    await vi.waitFor(async () => expect((await read(at.mira, run)).tasks).toHaveLength(2));
+    await untilRun(at.mira, run, "complete");
+    const target = { workspaceId: at.workspaceId, routineId: id };
+    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    expect((await read(at.mira, run)).tasks).toMatchObject([
+      { title: "Routine", state: "working" },
+      { title: "Mira", state: "working" },
+    ]);
+    await expect(listed(at.mira, at)).resolves.toContain(run.conversationId);
+    for (const { release } of held) {
+      release();
+    }
+  });
+
+  it("leaves a run that works to whoever wrote in its thread, or answered its question", async () => {
+    const at = await office();
+    const words = `Look ${randomUUID()}.`;
+    const id = await addRoutine(at.mira, at, { instruction: words });
+    const held = holdAnswer(words);
+    await comeDue(id);
+    const run = await untilLast(at.mira, at, id, "working");
+    await say(at.mira, run, "And the budget? Continue.");
+
+    const other = await addRoutine(at.mira, at, { name: "Other", instruction: doing(question) });
+    await comeDue(other);
+    const asked = await untilLast(at.mira, at, other, "waits");
+    const month = `May ${randomUUID()}`;
+    const answered = holdAnswer(month);
+    const requestId = (await read(at.mira, asked)).requests[0]?.id ?? "";
+    await at.mira.ask(
+      endpoints.decide,
+      { workspaceId: at.workspaceId, requestId },
+      { decision: "answer", answers: [month] },
+    );
+    await answered.entered;
+
+    for (const routineId of [id, other]) {
+      const target = { workspaceId: at.workspaceId, routineId };
+      await at.mira.ask(endpoints.deleteRoutine, target, null);
+    }
+    for (const thread of [run, asked]) {
+      expect((await read(at.mira, thread)).run.status).toBe("running");
+    }
+    held.release();
+    answered.release();
   });
 
   it("continues the work in the thread of a run, which stays done", async () => {

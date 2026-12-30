@@ -252,7 +252,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           routine.isShared
             ? `It goes for everyone with access to ${agent.name}`
             : "It does not run any more"
-        }, and a run that is working stops. The threads of runs that had something to say stay. The others can no longer be found. You cannot undo this.`}
+        }, and a run that is working stops, unless someone wrote in it. The threads of runs that had something to say stay. The others can no longer be found. You cannot undo this.`}
         action="Delete routine"
         mutation={remove}
         onDone={close}

@@ -10,6 +10,8 @@ export const assignment = z.object({
   text: z.string(),
   by: z.uuid(),
   for: z.uuid(),
+  /** The routine that caused it. Null when a person asked for it. */
+  routineId: z.uuid().nullable(),
   caller: z.uuid(),
   copy: z.boolean(),
   /** From the computer of the agent that hands over, under the names they have in this thread. */
