@@ -23,7 +23,7 @@ const email = z
   .pipe(z.email("Enter a valid email address.").max(254));
 export { email as emailAddress };
 export const instant = z.iso.datetime();
-const timeZone = z.string().refine((value) => {
+export const timeZone = z.string().refine((value) => {
   try {
     return Boolean(new Intl.DateTimeFormat("en", { timeZone: value }));
   } catch {

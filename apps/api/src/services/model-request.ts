@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { CLOCK } from "@company/shared";
+import { CLOCK, shownIn } from "@company/shared";
 import type { AboutSales, HarnessName, Lookup, Reply, ThreadModel } from "@company/shared";
 import { APICallError, isStepCount, streamText } from "ai";
 import type { ModelMessage, ToolSet } from "ai";
@@ -8,7 +8,6 @@ import { z } from "zod";
 import { threadFolder } from "../domain/file.ts";
 import { lookupOf } from "../domain/lookup.ts";
 import type { Step } from "../domain/run.ts";
-import { shownIn } from "../domain/thread.ts";
 import { skillList } from "../domain/skill-list.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { reportedCost } from "./model-endpoint.ts";

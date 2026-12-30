@@ -1,0 +1,103 @@
+import { dayAfter, todayIn } from "./issue-filter.ts";
+import { instantOf } from "./local-time.ts";
+import { clockTimes, weekday } from "./routine-contracts.ts";
+import type { StartDays, Times, Weekday, When } from "./routine-contracts.ts";
+
+/** The longest wait is from one 31st to the next, such as from March to May. */
+const FARTHEST_DAYS = 62;
+
+function isOn(days: StartDays, day: string): boolean {
+  if ("month" in days) {
+    return (
+      days.month.includes(Number(day.slice(8))) ||
+      (days.month.includes("last") && dayAfter(day, 1).endsWith("-01"))
+    );
+  }
+  const name = weekday.options.at(new Date(day).getUTCDay() - 1);
+  return name !== undefined && days.week.includes(name);
+}
+
+/** The first time of one start that is later than a moment. */
+function nextOf({ days, times, timeZone }: When, after: Date): Date | null {
+  const today = todayIn(timeZone, after);
+  const hours = clockTimes(times);
+  let next: Date | null = null;
+  // A time that clocks skip can move on past midnight, so the day before counts too.
+  for (let ahead = -1; ahead <= FARTHEST_DAYS; ahead += 1) {
+    const day = dayAfter(today, ahead);
+    if (!isOn(days, day)) {
+      continue;
+    }
+    const before = next;
+    for (const hour of hours) {
+      const instant = instantOf(`${day}T${hour}`, timeZone);
+      if (instant && instant > after && (!next || instant < next)) {
+        next = instant;
+      }
+    }
+    if (before) {
+      return next;
+    }
+  }
+  return next;
+}
+
+/**
+ * When a routine runs next, always later than `after`. It keeps the time that clocks show all year.
+ * A time that they skip moves on, and one that they show twice counts once.
+ */
+export function nextTime(whens: Array<When>, after: Date): Date | null {
+  const all = whens.flatMap((when) => nextOf(when, after) ?? []);
+  return all.length === 0 ? null : new Date(Math.min(...all.map((each) => each.getTime())));
+}
+
+const listed = new Intl.ListFormat("en", { type: "conjunction" });
+const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
+const ENDINGS: Record<string, string> = { one: "st", two: "nd", few: "rd" };
+const nameOf = (day: Weekday) => `${day.slice(0, 1).toUpperCase()}${day.slice(1)}s`;
+const isWeekend = (day: Weekday) => day === "saturday" || day === "sunday";
+
+function daysInWords(days: StartDays): string {
+  if ("month" in days) {
+    const dates = [...new Set(days.month)]
+      .toSorted((one, other) => (one === "last" ? 32 : one) - (other === "last" ? 32 : other))
+      .map((date) =>
+        date === "last" ? "the last day" : `the ${date}${ENDINGS[ordinal.select(date)] ?? "th"}`,
+      );
+    return `On ${listed.format(dates)} of each month`;
+  }
+  const chosen = weekday.options.filter((day) => days.week.includes(day));
+  if (chosen.length === weekday.options.length) {
+    return "Every day";
+  }
+  if (chosen.length === 5 && !chosen.some(isWeekend)) {
+    return "Weekdays";
+  }
+  return chosen.length === 2 && chosen.every(isWeekend)
+    ? "Weekends"
+    : listed.format(chosen.map(nameOf));
+}
+
+function timesInWords(times: Times): string {
+  if ("at" in times) {
+    return `at ${listed.format(clockTimes(times))}`;
+  }
+  const { every, from, to } = times;
+  const hours = every / 60;
+  const often =
+    every === 60 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${every} minutes`;
+  return `every ${often}, ${from} to ${to}`;
+}
+
+/** Such as Weekdays at 08:30, or Every hour, 08:00 to 18:00. */
+export function whenInWords({ days, times }: When): string {
+  const [on, at] = [daysInWords(days), timesInWords(times)];
+  return on === "Every day" && "every" in times
+    ? at.slice(0, 1).toUpperCase() + at.slice(1)
+    : `${on} ${at}`;
+}
+export const whensInWords = (whens: Array<When>) => whens.map(whenInWords).join(" · ");
+
+/** Such as Vienna time. */
+export const zoneInWords = (timeZone: string) =>
+  `${timeZone.slice(timeZone.lastIndexOf("/") + 1).replaceAll("_", " ")} time`;
