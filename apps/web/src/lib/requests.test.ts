@@ -24,6 +24,7 @@ const card = (part: Partial<RequestCard> = {}): RequestCard => ({
   answers: null,
   allowance: null,
   isStillAllowed: false,
+  routine: null,
   connected: null,
   mac: null,
   canAllowAlways: true,

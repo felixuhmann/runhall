@@ -1,7 +1,16 @@
 import { decideInput, endpoints } from "@company/shared";
 import type { Allowance, DecideInput, RequestCard as Card } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, ChevronDown, ChevronRight, CircleSlash, RotateCcw, X } from "lucide-react";
+import {
+  Ban,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleSlash,
+  Hourglass,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { use, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ComputerPanel } from "@/components/computer-panel";
@@ -162,6 +171,10 @@ export function RequestCard({
     mutationFn: () => call(endpoints.askAgain, target, null),
     onSuccess: show,
   });
+  const allowNext = useMutation({
+    mutationFn: () => call(endpoints.allowInRoutine, target, null),
+    onSuccess: show,
+  });
   const isLate = decide.data !== undefined && !isCounted(decide.data, me.user.id, decide.variables);
   const { agent, kind, title, asked } = card;
   const isQuestion = kind === "question";
@@ -290,10 +303,23 @@ export function RequestCard({
             >
               Ask again
             </PendingButton>
+          ) : card.state === "expired" && card.routine && !card.asksEachTime ? (
+            <PendingButton
+              icon={Check}
+              variant="outline"
+              size="sm"
+              pending={allowNext.isPending}
+              onClick={() => {
+                allowNext.mutate();
+              }}
+            >
+              Allow in this routine
+            </PendingButton>
           ) : null}
         </Outcome>
       )}
       {askAgain.error ? <ErrorText>{explain(askAgain.error)}</ErrorText> : null}
+      {allowNext.error ? <ErrorText>{explain(allowNext.error)}</ErrorText> : null}
       {isOpen || decide.isPending ? null : (
         <Unsent
           isQuestion={isQuestion}
@@ -343,7 +369,7 @@ function Shown({
 }
 
 function Decision({
-  card: { agent, tool, canAllowAlways, asksEachTime, isPublic },
+  card: { agent, tool, canAllowAlways, asksEachTime, isPublic, routine },
   isReady,
   isSending,
   reason,
@@ -424,6 +450,15 @@ function Decision({
                 allow("thread");
               }}
             />
+            {routine ? (
+              <Choice
+                title="Allow in this routine"
+                about={`${free}, in each run of “${routine.name}” and its tasks.`}
+                onClick={() => {
+                  allow("routine");
+                }}
+              />
+            ) : null}
             {canAllowAlways ? (
               <Choice
                 title="Always allow"
@@ -477,9 +512,15 @@ function Outcome({
   children: ReactNode;
 }) {
   const progress = progressOf(card, waitsFor);
-  const { state, at, reason, result, isDone } = card;
+  const { state, at, reason, result, isDone, routine, isStillAllowed } = card;
   const Icon =
-    state === "closed" || isDone === false ? CircleSlash : state === "declined" ? Ban : Check;
+    state === "expired"
+      ? Hourglass
+      : state === "closed" || isDone === false
+        ? CircleSlash
+        : state === "declined"
+          ? Ban
+          : Check;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
       <div role="status" className="flex min-w-0 flex-1 items-start gap-2 wrap-anywhere">
@@ -490,6 +531,14 @@ function Outcome({
             {at ? <span className="text-muted-foreground"> · {formatInstant(at)}</span> : null}
           </p>
           {reason ? <p className="whitespace-pre-wrap text-muted-foreground">{reason}</p> : null}
+          {state === "expired" ? (
+            <p className="text-muted-foreground">
+              Nobody answered before the next run, or the routine ended. Nothing was done.
+              {isStillAllowed && routine
+                ? ` “${routine.name}” no longer asks for this from its next run on.`
+                : null}
+            </p>
+          ) : null}
           {isDone ? <p className="text-muted-foreground">Done.</p> : null}
           {card.connected && result !== null ? (
             card.connected === "failed" || card.connected === "success" ? (

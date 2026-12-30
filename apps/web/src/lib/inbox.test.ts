@@ -29,6 +29,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
     answers: null,
     allowance: null,
     isStillAllowed: false,
+    routine: null,
     canAllowAlways: true,
     asksEachTime: false,
     connected: null,
@@ -44,6 +45,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
 const inbox: Inbox = {
   waiting: [waiting("one", "t1"), waiting("two", "t1"), waiting("three", "t2")],
   news: [{ thread: thread("t3"), items: [] }],
+  routines: [],
   issues: [],
   sales: [],
 };
@@ -71,7 +73,7 @@ describe("the next entry", () => {
     expect(
       nextPath(
         "w",
-        { waiting: without("two").waiting, news: [], issues: [], sales: [] },
+        { waiting: without("two").waiting, news: [], routines: [], issues: [], sales: [] },
         news,
         known,
       ),
@@ -79,7 +81,13 @@ describe("the next entry", () => {
   });
 
   it("is the inbox when nothing else is left", () => {
-    const last = { waiting: inbox.waiting.slice(0, 1), news: [], issues: [], sales: [] };
+    const last = {
+      waiting: inbox.waiting.slice(0, 1),
+      news: [],
+      routines: [],
+      issues: [],
+      sales: [],
+    };
     expect(nextPath("w", last, request("one"))).toBe("/w/w/inbox");
   });
 });
@@ -105,6 +113,7 @@ describe("the news after a thread was seen", () => {
       { thread: thread("t1"), items: [late, old] },
       { thread: thread("t2"), items: [old] },
     ],
+    routines: [],
     issues: [],
     sales: [],
   };
@@ -139,6 +148,7 @@ describe("the news of issues and deals", () => {
   const mixed: Inbox = {
     waiting: [],
     news: [{ thread: thread("t1"), items: [item("2026-12-27T09:00:01.000Z")] }],
+    routines: [],
     issues: [
       news(1, { ...comment, position: 3, at: late }, { ...comment, position: 2, at: early }),
       news(2, { ...comment, position: 9, at: early }),
@@ -164,6 +174,7 @@ describe("the news of issues and deals", () => {
     const seen = (through: number) => withoutSeenWork(mixed, { i1: through });
     expect(seen(2)).toEqual({
       ...mixed,
+      routines: [],
       issues: [news(1, { ...comment, position: 3, at: late }), mixed.issues[1]],
     });
     expect(seen(3).issues).toEqual([mixed.issues[1]]);
