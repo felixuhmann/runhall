@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { useRoutineChange } from "@/lib/queries";
 
 /** Pauses a routine and resumes it. It moves at once, also before the change is saved. */
 export function RoutineSwitch({
@@ -14,7 +14,7 @@ export function RoutineSwitch({
   routine: Pick<RoutineSummary, "id" | "name" | "state">;
 }) {
   const { workspace } = useShell();
-  const change = useChange(workspace.id, (isOn: boolean) =>
+  const change = useRoutineChange(workspace.id, (isOn: boolean) =>
     call(
       endpoints.changeRoutine,
       { workspaceId: workspace.id, routineId: id },

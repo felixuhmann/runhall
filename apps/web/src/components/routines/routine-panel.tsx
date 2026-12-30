@@ -20,7 +20,7 @@ import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import { explain, formatDay } from "@/lib/messages";
 import { ROUTINE, usePanel } from "@/lib/panel";
-import { routineQuery, useChange } from "@/lib/queries";
+import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
 import { routineStates, runStates, useOpenRoutine, useRoutineAt, writing } from "@/lib/routines";
 
 type Of = Pick<Agent, "id" | "name">;
@@ -133,7 +133,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
   const [isDeleting, setIsDeleting] = useState(false);
   const { id, name, instruction, when, nextAt, state } = routine;
   const target = { workspaceId: workspace.id, routineId: id };
-  const start = useChange(workspace.id, () =>
+  const start = useRoutineChange(workspace.id, () =>
     call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
   );
   const remove = useChange(workspace.id, () => call(endpoints.deleteRoutine, target, null));
@@ -250,7 +250,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           routine.isShared
             ? `It goes for everyone with access to ${agent.name}`
             : "It does not run any more"
-        }, and a run that is working stops. Threads of its runs stay, but those where nobody spoke up are in no list. You cannot undo this.`}
+        }, and a run that is working stops. The threads of runs that had something to say stay. The others can no longer be found. You cannot undo this.`}
         action="Delete routine"
         mutation={remove}
         onDone={close}

@@ -97,11 +97,12 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 8. [Conversations](conversations.md) covers asking an agent a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.
 9. [Agents](agents.md) covers making an agent, talking to it, sharing and updating it, its versions, choosing a person or agent with `@`, following and stopping tasks, and deleting it.
 10. [Inbox](inbox.md) covers deciding what waits in the threads someone owns, one entry after another, news of flagged results, paused work, issues, deals and companies, and browser notifications.
-11. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.
-12. [Connections](connections.md) covers MCP servers, plugins, accounts and the tools of an agent.
-13. [Issues](issues.md) covers adding issues, changing their properties and text, two people changing one, their lists, links and Trash, and what happens when an assignee leaves.
-14. [Projects](projects.md) covers making a project with its home page, planning it with milestones and links, its issues and progress, updates with health, objectives, and its Trash.
-15. [Sales](sales.md) covers companies and contacts with one company for each domain, deals on a board and in a table, their stages and currency, follow-ups by due day, winning with a project, losing, reopening and renewals, reports, saved views of deals, the properties, lists and links of all three, the projects and issues of a company, comments, calls, meetings and emails with the last contact, their Trash, deleting a contact at once, links to them in text, finding them in the search, what agents do with them, and agents that work on a deal or a company.
-16. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands, the files it attaches, watching its screen, taking over and teaching a task.
-17. [Spending](spending.md) covers what everyone used in a month, by person and role, and what one person finds about themselves behind their picture.
-18. [Your devices](devices.md) covers connecting your own computer with a code, seeing whether it is online and disconnecting it.
+11. [Routines](routines.md) covers asking an agent for something regular, runs that begin by themselves, their history, pausing, running at once, changing and deleting.
+12. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.
+13. [Connections](connections.md) covers MCP servers, plugins, accounts and the tools of an agent.
+14. [Issues](issues.md) covers adding issues, changing their properties and text, two people changing one, their lists, links and Trash, and what happens when an assignee leaves.
+15. [Projects](projects.md) covers making a project with its home page, planning it with milestones and links, its issues and progress, updates with health, objectives, and its Trash.
+16. [Sales](sales.md) covers companies and contacts with one company for each domain, deals on a board and in a table, their stages and currency, follow-ups by due day, winning with a project, losing, reopening and renewals, reports, saved views of deals, the properties, lists and links of all three, the projects and issues of a company, comments, calls, meetings and emails with the last contact, their Trash, deleting a contact at once, links to them in text, finding them in the search, what agents do with them, and agents that work on a deal or a company.
+17. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands, the files it attaches, watching its screen, taking over and teaching a task.
+18. [Spending](spending.md) covers what everyone used in a month, by person and role, and what one person finds about themselves behind their picture.
+19. [Your devices](devices.md) covers connecting your own computer with a code, seeing whether it is online and disconnecting it.

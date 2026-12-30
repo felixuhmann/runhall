@@ -23,7 +23,7 @@ Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 
 As a nontechnical teammate, I want to create an agent in my own words so I can automate a recurring responsibility.
 
-1. I create an agent with a name, a face, instructions and a default model. Drafts written from a description and schedules are [left out for now](../meetings/2026-12-26/decisions.md#agent).
+1. I create an agent with a name, a face, instructions and a default model. Drafts written from a description are [left out for now](../meetings/2026-12-26/decisions.md#agent). What it does again and again by itself is a [routine](automation.md#run-2-run-on-a-cadence).
 2. Only I can use a new private agent until I share it. The owner and admins can see and change it. It reads only the pages that the person using it can read.
 3. Closing the form or leaving the screen asks before it drops what I wrote. If the answer gets lost, creating again does not make a second agent.
 

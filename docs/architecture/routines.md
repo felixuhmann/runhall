@@ -1,6 +1,6 @@
 # RUN-1 to RUN-3, RUN-5, RUN-7, RUN-8 · Routines
 
-**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Nothing is built yet.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
+**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Part 1 is built, [a routine in the chat](README.md#routines).** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
-Dashed boxes and thick arrows are new. Agents, skills, tools, accounts, approvals, the inbox, computers and budgets stay as they are, and each run uses them.
+Dashed boxes and thick arrows were new when the plan was written. Agents, skills, tools, accounts, approvals, the inbox, computers and budgets stay as they are, and each run uses them.
 
 **Change.** An agent works without being asked. A **skill** says how to do something. A **routine** tells one agent what to do and when. There are no steps and no canvas.
 

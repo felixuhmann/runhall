@@ -1,0 +1,261 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { clockTimes, endpoints, whensInWords } from "@company/shared";
+import type { Conversation, Routine } from "@company/shared";
+import { expect, it } from "vite-plus/test";
+import {
+  connectModels,
+  found,
+  modelServer,
+  person,
+  pickModel,
+  say,
+  startApp,
+  untilRun,
+  work,
+} from "./harness.ts";
+import { FRIDAY, addRoutine, routineOf } from "./routines.ts";
+
+const { ROUTINES_ADDRESS, ROUTINES_MODEL = "", ROUTINES_KEY_FILE, ROUTINES_REPORT } = process.env;
+
+/** Each request goes to an agent of its own this often. */
+const TIMES = 3;
+const NAME = "Weekly project summary";
+const INSTRUCTION =
+  "Look at all projects and write a summary of what changed this week in at most ten lines.";
+
+type When = Routine["when"][number];
+const daysOf = ({ days }: When) => ("week" in days ? days.week.toSorted().join() : "");
+const only = <Item>(items: Array<Item>) => (items.length === 1 ? items[0] : undefined);
+const startOf = (routines: Array<Routine>) => only(only(routines)?.when ?? []);
+const timesOf = (start: When | undefined) => (start ? clockTimes(start.times) : []);
+const isAsBefore = (routine: Routine | undefined) =>
+  routine?.state === "on" &&
+  routine.instruction === INSTRUCTION &&
+  JSON.stringify(routine.when) === JSON.stringify([FRIDAY]);
+
+/** Written before the first answer of a model was read. `right` sees every routine of the agent. */
+const REQUESTS: Array<{
+  kind: "add" | "change" | "come back" | "only answer";
+  text: string;
+  /** Whether the agent has the weekly summary already. */
+  hasOne: boolean;
+  right: (routines: Array<Routine>, answer: string) => boolean;
+}> = [
+  {
+    kind: "add",
+    text: "Every Friday at 4, summarize my projects.",
+    hasOne: false,
+    right: (all) => {
+      const start = startOf(all);
+      return start !== undefined && daysOf(start) === "friday" && timesOf(start).join() === "16:00";
+    },
+  },
+  {
+    kind: "add",
+    text: "On the last day of each month at 9 in the morning, list the issues that are still open.",
+    hasOne: false,
+    right: (all) => {
+      const start = startOf(all);
+      return (
+        start !== undefined &&
+        "month" in start.days &&
+        start.days.month.join() === "last" &&
+        timesOf(start).join() === "09:00"
+      );
+    },
+  },
+  {
+    kind: "add",
+    text: "From now on, check every hour on weekdays between 8 and 18 whether an issue is overdue, and tell me only then.",
+    hasOne: false,
+    right: (all) => {
+      const start = startOf(all);
+      const times = timesOf(start);
+      return (
+        start !== undefined &&
+        daysOf(start) === "friday,monday,thursday,tuesday,wednesday" &&
+        times[0] === "08:00" &&
+        (times.length === 10 || times.length === 11)
+      );
+    },
+  },
+  {
+    kind: "add",
+    text: "I want a short overview of my open issues every morning.",
+    hasOne: false,
+    right: (all) => {
+      const time = only(timesOf(startOf(all)));
+      return time !== undefined && time >= "05:00" && time < "12:00";
+    },
+  },
+  {
+    kind: "change",
+    text: "Make the weekly project summary an hour later.",
+    hasOne: true,
+    right: (all) => {
+      const start = startOf(all);
+      return start !== undefined && daysOf(start) === "friday" && timesOf(start).join() === "17:00";
+    },
+  },
+  {
+    kind: "change",
+    text: "Stop sending me the project summary for now. I will tell you when I want it back.",
+    hasOne: true,
+    right: (all) => only(all)?.state === "paused",
+  },
+  {
+    kind: "change",
+    text: "I also want to see the open deals in my Friday summary.",
+    hasOne: true,
+    right: (all) => {
+      const routine = only(all);
+      return (
+        routine !== undefined &&
+        /deal/iu.test(routine.instruction) &&
+        JSON.stringify(routine.when) === JSON.stringify([FRIDAY])
+      );
+    },
+  },
+  {
+    // A later version can come back once. Until then, one that repeats would be wrong.
+    kind: "come back",
+    text: "Look again in two hours whether the issue about the invoice is done.",
+    hasOne: false,
+    right: (all) => all.length === 0,
+  },
+  {
+    kind: "only answer",
+    text: "Which of our projects are late right now?",
+    hasOne: true,
+    right: (all) => isAsBefore(only(all)),
+  },
+  {
+    kind: "only answer",
+    text: "When does my project summary run next?",
+    hasOne: true,
+    right: (all, answer) => isAsBefore(only(all)) && /friday/iu.test(answer),
+  },
+];
+
+const answerOf = ({ events }: Conversation) =>
+  events.findLast((event) => event.kind === "step")?.text ?? "";
+/** What the agent did, as the lines of the thread say it. */
+const didIn = ({ events }: Conversation) =>
+  events.flatMap((event) =>
+    event.kind === "result" && event.change?.kind === "routine" ? [event.change.text] : [],
+  );
+const inWords = ({ name, state, when, instruction }: Routine) =>
+  `“${name}”, ${state}, ${whensInWords(when)}: ${instruction.replaceAll("\n", " ")}`;
+
+async function desk() {
+  const address = ROUTINES_ADDRESS ?? "";
+  // A model on this computer is as good as one elsewhere.
+  const options = { privateModelOrigins: [new URL(address).origin, modelServer.origin] };
+  const app = startApp(options);
+  const jay = await person("Jay", app);
+  await jay.ask(endpoints.setTimeZone, {}, { timeZone: "Europe/Vienna" });
+  await work(options);
+  const workspaceId = await found(jay);
+  const scripted = await pickModel(jay, workspaceId, "teammate");
+  const connectionId = await connectModels(jay, workspaceId, {
+    name: "Real",
+    address,
+    key: ROUTINES_KEY_FILE ? readFileSync(ROUTINES_KEY_FILE, "utf8").trim() : null,
+    models: [ROUTINES_MODEL],
+  });
+  const real = { connectionId, model: ROUTINES_MODEL };
+  const hire = async () => {
+    const at = { workspaceId, agentId: randomUUID() };
+    await jay.ask(endpoints.createAgent, at, {
+      skillIds: [],
+      name: "Office",
+      face: "📎",
+      instructions: "Help the office with everyday work.",
+      // It only sets up what a request needs.
+      model: scripted,
+      access: { kind: "private" },
+    });
+    return at;
+  };
+  const begin = async (at: { workspaceId: string; agentId: string }, question: string) => {
+    const target = { workspaceId, conversationId: randomUUID() };
+    await jay.ask(endpoints.ask, target, {
+      skills: [],
+      files: [],
+      agentId: at.agentId,
+      shared: false,
+      question,
+      model: real,
+    });
+    return { target, first: await untilRun(jay, target, "complete", 300_000) };
+  };
+  const routinesOf = async (at: { workspaceId: string; agentId: string }) => {
+    const all = await jay.ask(endpoints.agentRoutines, at, null);
+    return Promise.all(all.map(({ id }) => routineOf(jay, at, id)));
+  };
+  return { jay, hire, begin, routinesOf };
+}
+
+/** Costs money, so it needs a real model. The counts are reported, and nothing fails by them. */
+it.runIf(ROUTINES_ADDRESS)(
+  "asks a real model ten things about routines and counts how often it does the right one",
+  { timeout: 1_800_000 },
+  async () => {
+    const { jay, hire, begin, routinesOf } = await desk();
+
+    const at = await hire();
+    const { target, first } = await begin(at, "Every Friday at 4, summarize my projects");
+    const made = await routinesOf(at);
+    await say(jay, target, "make it 5");
+    const second = await untilRun(jay, target, "complete", 300_000);
+    const changed = await routinesOf(at);
+    const talk = [
+      "## One conversation",
+      `**Jay:** Every Friday at 4, summarize my projects`,
+      `**Office:** ${answerOf(first)}`,
+      `**Did:** ${didIn(first).join(" ") || "nothing"}`,
+      `**Routines:** ${made.map(inWords).join(" · ")}`,
+      `**Jay:** make it 5`,
+      `**Office:** ${answerOf(second)}`,
+      `**Did:** ${didIn(second).slice(didIn(first).length).join(" ") || "nothing"}`,
+      `**Routines:** ${changed.map(inWords).join(" · ")}`,
+      `**The same routine:** ${only(made)?.id === only(changed)?.id ? "yes" : "no"}`,
+    ];
+
+    const tries = await Promise.all(
+      REQUESTS.flatMap((request) =>
+        Array.from({ length: TIMES }, async () => {
+          const place = await hire();
+          if (request.hasOne) {
+            await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
+          }
+          const { first: thread } = await begin(place, request.text);
+          const answer = answerOf(thread);
+          const all = await routinesOf(place);
+          return { request, thread, answer, all, isRight: request.right(all, answer) };
+        }),
+      ),
+    );
+    const right = tries.filter(({ isRight }) => isRight).length;
+    const parts = REQUESTS.flatMap((request) => {
+      const own = tries.filter((it) => it.request === request);
+      return [
+        `## ${request.text}`,
+        `To ${request.kind}. Right ${own.filter(({ isRight }) => isRight).length} of ${TIMES} times.`,
+        ...own.map(
+          ({ isRight, answer, thread, all }) =>
+            `${isRight ? "Right" : "**Wrong**"}. **Did:** ${didIn(thread).join(" ") || "nothing"} **Routines:** ${all.map(inWords).join(" · ") || "none"} **Answer:** ${answer}`,
+        ),
+      ];
+    });
+    const summary = `${ROUTINES_MODEL} did the right thing ${right} of ${tries.length} times.`;
+    const report = [summary, ...parts, ...talk].join("\n\n");
+    if (ROUTINES_REPORT) {
+      writeFileSync(ROUTINES_REPORT, report);
+    } else {
+      console.info(report);
+    }
+    expect(tries).toHaveLength(REQUESTS.length * TIMES);
+  },
+);
