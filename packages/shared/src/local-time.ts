@@ -37,6 +37,36 @@ function offsetOf(timeZone: string, instant: number): number {
   return local - Math.floor(instant / 1000) * 1000;
 }
 
+interface Offset {
+  /** From when on it holds. */
+  at: number;
+  offset: number;
+}
+/** Each offset between two moments, the one at the beginning first. None holds for less than a week. */
+export function offsetsOf(timeZone: string, from: number, to: number): [Offset, ...Array<Offset>] {
+  const week = 7 * 24 * 60 * 60_000;
+  let offset = offsetOf(timeZone, from);
+  const all: [Offset, ...Array<Offset>] = [{ at: from, offset }];
+  for (let start = from; start < to; start += week) {
+    const next = offsetOf(timeZone, start + week);
+    if (next === offset) {
+      continue;
+    }
+    let [before, at] = [start, start + week];
+    while (at - before > 60_000) {
+      const middle = before + Math.floor((at - before) / 120_000) * 60_000;
+      if (offsetOf(timeZone, middle) === offset) {
+        before = middle;
+      } else {
+        at = middle;
+      }
+    }
+    all.push({ at, offset: next });
+    offset = next;
+  }
+  return all;
+}
+
 /** What clocks and calendars there show at this moment, for people and models. */
 export const shownIn = (instant: string, timeZone: string) =>
   new Intl.DateTimeFormat("en", { dateStyle: "full", timeStyle: "short", timeZone }).format(
