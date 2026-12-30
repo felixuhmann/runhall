@@ -478,6 +478,13 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     },
   );
 
+  it("ends an answer that Runhall wanted to end before it began", async () => {
+    const { turn } = await desk([{ text: "It takes long", until: forever() }]);
+    const { steps, outcome } = turn({}, true);
+    expect(await outcome).toEqual({ kind: "failed", reason: "retry" });
+    expect(steps().some(({ isLast }) => isLast)).toBe(false);
+  });
+
   it("does nothing when someone presses Stop just after Allow", async () => {
     let stop = new AbortController();
     const { turn, folder } = await desk([{ acts: [{ write: "a.txt", content: "x" }] }], {

@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { mkdir, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -32,6 +31,7 @@ import {
   oneByOne,
   refused as refusedBy,
   tellRefusal,
+  whenAborted,
 } from "./harness.ts";
 import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
@@ -361,9 +361,11 @@ export function codex(host: Host, device: string): Harness {
       tellPlan(problem);
     };
     const over = Promise.withResolvers<z.infer<typeof completed>["turn"]>();
+    // It can fail before anything waits for it.
+    over.promise.catch(() => undefined);
     /** Takes the calls one after the other, as Codex began them. */
     let line = Promise.resolve();
-    const closing = once(io.closing, "abort").then(() => null);
+    const closing = whenAborted(io.closing).then(() => null);
     // Calls of its own can run beside the one that waits for Runhall, which has not heard of them yet.
     void closing.then(async () => {
       let last;
@@ -388,7 +390,6 @@ export function codex(host: Host, device: string): Harness {
     void server.ended.then(() => {
       over.reject(failed("retry", "Codex ended early"));
     });
-    over.promise.catch(() => undefined);
 
     const callOf = (its: Item): Call => {
       const known = calls.get(its.id);

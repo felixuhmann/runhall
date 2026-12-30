@@ -79,12 +79,15 @@ function runhall(
     own: true,
     resume: null,
   };
-  /** Runs a turn. Runhall answers its calls at once. */
-  function turn(change: Partial<TurnBegin> = {}) {
+  /** Runs a turn. Runhall answers its calls at once. With `isClosing` it wants the turn to end already. */
+  function turn(change: Partial<TurnBegin> = {}, isClosing = false) {
     const said: Array<Said> = [];
     const usages: Array<TurnUsage> = [];
     const stop = new AbortController();
     const closing = new AbortController();
+    if (isClosing) {
+      closing.abort();
+    }
     const untilStop = () =>
       new Promise<never>((_, fail) => {
         stop.signal.addEventListener("abort", () => {

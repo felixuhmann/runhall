@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError } from "@ai-sdk/provider";
 import type {
@@ -12,7 +11,7 @@ import type {
 import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
-import { closed, failed, HarnessFailure } from "../src/harness.ts";
+import { closed, failed, HarnessFailure, whenAborted } from "../src/harness.ts";
 import { pictureParts } from "../src/render.ts";
 import type { Harness, TurnIO } from "../src/harness.ts";
 import { countingUsage } from "../src/usage.ts";
@@ -146,7 +145,7 @@ export function scripted(
         throw refusal;
       }
       const count = countingUsage(io.usage);
-      const closing = once(io.closing, "abort").then(() => null);
+      const closing = whenAborted(io.closing).then(() => null);
       for (let asked = 1; ; asked += 1) {
         const { text, calls } = await answer(model, prompt, tools, io, (counts) => {
           count(String(asked), model, counts);
