@@ -5,6 +5,8 @@ import { WAITS_FOR_DEVICE } from "./thread-records.ts";
 
 type Row = Prisma.RoutineModel;
 type Saved = Omit<Row, "workspaceId" | "createdAt">;
+/** Whose routine it is stays, and the database refuses to change it. */
+type Changeable = Omit<Saved, "id" | "agentId" | "agentKind" | "privateTo" | "ownerId">;
 /** How Prisma takes a column with JSON, where null could also be a value in it. */
 const orNothing = (value: Prisma.JsonValue) => value ?? Prisma.DbNull;
 /** `computer` is the name of the one that it runs on, which only its person sees and no agent. */
@@ -99,8 +101,8 @@ const described = (rows: Prisma.Sql) => Prisma.sql`
   ORDER BY s."due_at" DESC, s."id"`;
 
 /**
- * The routines that whoever acts can see, inside one transaction. Row-level security leaves out all
- * others, and the runs whose threads they cannot open.
+ * The routines that whoever acts can see, inside one transaction, each with all its runs. Row-level
+ * security leaves out all others.
  */
 export function routineRecords(tx: Transaction, workspaceId: string) {
   const isRoutine = (id: string) =>
@@ -143,7 +145,7 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     /** Needs `lock` or `lockDue`. */
     change: async (
       id: string,
-      { when, pausedBecause, unavailable, ...data }: Partial<Omit<Saved, "id">>,
+      { when, pausedBecause, unavailable, ...data }: Partial<Changeable>,
     ) => {
       await tx.routine.updateMany({
         where: { workspaceId, id },
@@ -190,14 +192,13 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
         WHERE "workspace_id" = ${workspaceId}::uuid AND "routine_id" = ${routineId}::uuid
         ORDER BY "due_at" DESC, "id" LIMIT ${limit}`)}`,
 
-    /** The last one whose thread this person can open, or everyone when `privateTo` is null. */
-    lastSeenBy: async (routineId: string, privateTo: string | null) => {
+    /** The newest one that has a thread. */
+    last: async (routineId: string) => {
       const [run] = await tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
-        SELECT s.* FROM "routine_run" s
-        JOIN "conversation" c ON c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
-        WHERE s."workspace_id" = ${workspaceId}::uuid AND s."routine_id" = ${routineId}::uuid
-          AND (c."private_to" IS NULL OR c."private_to" = ${privateTo}::uuid)
-        ORDER BY s."due_at" DESC, s."id" LIMIT 1`)}`;
+        SELECT * FROM "routine_run"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "routine_id" = ${routineId}::uuid
+          AND "conversation_id" IS NOT NULL
+        ORDER BY "due_at" DESC, "id" LIMIT 1`)}`;
       return run;
     },
 
@@ -237,19 +238,24 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * When the clock last began a run, and the last time that came at all, also of runs that whoever
-     * acts cannot see.
+     * When the clock last began a run, and the last time that came at all. One that brought no run holds
+     * back no other.
      */
     lastTimes: async (routineId: string) => {
-      const [row] = await tx.$queryRaw<
-        [{ ran: Date | null; came: Date | null }]
-      >`SELECT * FROM routine_last(${routineId}::uuid)`;
-      return row;
+      const last = async (where: Prisma.RoutineRunWhereInput) => {
+        const run = await tx.routineRun.findFirst({
+          where: { workspaceId, routineId, startedBy: "time", ...where },
+          select: { dueAt: true },
+          orderBy: { dueAt: "desc" },
+        });
+        return run?.dueAt ?? null;
+      };
+      return { ran: await last({ conversationId: { not: null } }), came: await last({}) };
     },
 
     /**
-     * Its runs that are not over, also those that whoever acts cannot see: they work, or they wait for a
-     * person, a budget or a computer. Make sure first that they can see the routine.
+     * Its runs that are not over: they work, or they wait for a person, a budget or a computer. It also
+     * knows how a task stands that whoever acts cannot open. Make sure first that they see the routine.
      */
     open: (routineId: string) =>
       tx.$queryRaw<

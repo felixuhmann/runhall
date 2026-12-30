@@ -134,6 +134,26 @@ describe.concurrent("an agent that is asked for a routine", () => {
     await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
   });
 
+  it("keeps whom it is for, and says to add another one instead", async () => {
+    const at = await office();
+    for (const [who, other] of [
+      ["only_me", "everyone"],
+      ["everyone", "only_me"],
+    ] as const) {
+      const id = await addRoutine(at.jay, at, { who });
+      const before = await routineOf(at.jay, at, id);
+      const [refused] = await tell(at.jay, at, [
+        save({ routineId: id, name: "Taken", who: other }),
+      ]);
+      expect(refused).toMatchObject({ routine: null });
+      expect(refused?.text).toMatch(/never changes[\s\S]+Nothing was saved[\s\S]+Add a new one/u);
+      await expect(routineOf(at.jay, at, id)).resolves.toEqual(before);
+      // Saying again what it is already changes the rest.
+      const [changed] = await tell(at.jay, at, [save({ routineId: id, name: "Same", who })]);
+      expect(changed).toMatchObject({ did: "changed", routine: { id, name: "Same" } });
+    }
+  });
+
   it("leaves a paused one paused when it changes it", async () => {
     const at = await office();
     const id = await addRoutine(at.jay, at);

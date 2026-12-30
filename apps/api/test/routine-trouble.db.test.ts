@@ -97,6 +97,17 @@ const hasRun = async ({ workspaceId, conversationId }: Target) =>
       JSON.stringify(event.content).includes('"hasRun":true'),
   );
 
+/** The question of a task wakes the run once more, and until then it can still work. */
+const untilAsked = ({ workspaceId, conversationId }: Target) =>
+  vi.waitFor(
+    async () => {
+      const { log } = await stored(workspaceId);
+      const own = log.filter((event) => event.conversationId === conversationId);
+      expect(own.map(({ kind }) => kind)).toContain("results");
+    },
+    { timeout: 20_000, interval: 100 },
+  );
+
 /** What the runs with this instruction heard, the oldest at the beginning. */
 const heardWith = (words: string) =>
   requestsAbout(words)
@@ -284,6 +295,28 @@ describe.concurrent("a routine that ends", () => {
     await expect(waitingFor(at.mira, at)).resolves.toEqual([]);
   });
 
+  it.each(["deletes it", "runs it again"])(
+    "sends nothing from an old card once someone wanted a shared one for themselves and %s",
+    async (then) => {
+      const at = await office();
+      const mail = await connectMail(at.mira, at);
+      const id = await addMailRoutine(at.jay, at, { who: "everyone" });
+      await comeDue(id, hoursAgo(1));
+      const old = await untilLast(at.jay, at, id, "waits");
+      const card = await cardOf(at.jay, old);
+      await tell(at.mira, at, [save({ routineId: id, who: "only_me" })]);
+      if (then === "deletes it") {
+        await remove(at.mira, at, id);
+      } else {
+        await comeDue(id);
+        await untilRuns(at.jay, at, id, ["waits", "expired"]);
+      }
+      await expect(allow(at.jay, at, card.id)).resolves.toMatchObject({ state: "expired" });
+      await untilRun(at.jay, old, "complete");
+      expect(mail.sent()).toBe(0);
+    },
+  );
+
   it("lets nobody bring back a run that worked beside its open card", async () => {
     const at = await office();
     await askFirst(at, "write_page");
@@ -310,6 +343,10 @@ describe.concurrent("a routine that ends", () => {
       const id = await addRoutine(at.mira, at, { instruction });
       await comeDue(id);
       const run = await untilLast(at.mira, at, id, "waits");
+      if (instruction === handing) {
+        await untilAsked(run);
+        await untilRun(at.mira, run, "complete");
+      }
       await tell(at.mira, at, [
         { name: "control_routine", input: { routineId: id, action: "stop" } },
       ]);

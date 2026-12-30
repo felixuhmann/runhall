@@ -10,7 +10,7 @@ import {
   untilOnline,
   untilWaits,
 } from "./devices.ts";
-import { read, untilRun, work } from "./harness.ts";
+import { outcome, problem, read, untilRun, work } from "./harness.ts";
 import {
   comeDue,
   FRIDAY,
@@ -114,7 +114,7 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     expect(back.heard.filter(({ type }) => type === "begin")).toEqual([]);
   });
 
-  it("goes to the workspace when they say so, or share it with everyone", async () => {
+  it("goes to the workspace when they say so", async () => {
     const at = await desk();
     const { mira, id } = at;
     await tell(mira, at, [save({ routineId: id, name: "Renamed" })]);
@@ -132,13 +132,18 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     expect(refused?.text).toContain("does not run on a computer of this person");
   });
 
-  it("belongs to no computer once it is for everyone", async () => {
+  it("never shows others that computer or its plan, also when someone wants it for everyone", async () => {
     const at = await desk();
-    await tell(at.mira, at, [save({ routineId: at.id, who: "everyone" })]);
-    await expect(routineOf(at.jay, at, at.id)).resolves.toMatchObject({
-      isShared: true,
-      computer: null,
-    });
+    const { mira, jay, id, workspaceId, deviceId } = at;
+    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await comeDue(id);
+    await untilLast(mira, at, id, "failed");
+    const [refused] = await tell(mira, at, [save({ routineId: id, who: "everyone" })]);
+    expect(refused).toMatchObject({ routine: null });
+    await expect(routineOf(mira, at, id)).resolves.toMatchObject({ isShared: false });
+    await expect(
+      outcome(jay.call(endpoints.routine, { workspaceId, routineId: id }, null)),
+    ).resolves.toEqual(problem(404, "not_found"));
   });
 
   it("fails and says why once that computer is disconnected, and costs the workspace nothing", async () => {

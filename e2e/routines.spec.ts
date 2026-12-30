@@ -47,6 +47,7 @@ for (const width of [1440, 390]) {
     await expect(routine.getByText("Fridays at 16:00")).toBeVisible();
     await expect(routine.getByText("Vienna time")).toBeVisible();
     await expect(routine.getByText("Everyone with access to Cleo")).toBeVisible();
+    await expect(routine.getByText("This never changes.", { exact: false })).toBeVisible();
     await expect(routine.getByText("No runs yet")).toBeVisible();
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 

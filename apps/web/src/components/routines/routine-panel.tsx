@@ -229,6 +229,9 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
               {routine.isShared ? `Everyone with access to ${agent.name}` : "Only me"}
             </span>
           </p>
+          <p className="text-xs text-muted-foreground">
+            This never changes. For other people, ask for a new routine.
+          </p>
         </Part>
         {computer ? (
           <Part title="Where it runs">

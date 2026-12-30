@@ -894,7 +894,6 @@ describe("a function that reads past the policies", () => {
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
-      { name: "routine_last", callers: ["company_app"] },
       { name: "routine_open", callers: ["company_app"] },
       { name: "routine_reader", callers: ["company_app"] },
       { name: "show_request", callers: null },
@@ -5321,7 +5320,17 @@ describe("a routine", () => {
     ).rejects.toThrow(/row-level security/u);
   });
 
-  it("tells what it did to its own workspace alone", async () => {
+  it("stays for whom it was added, and theirs", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, mira);
+    for (const data of [{ privateTo: null }, { ownerId: kim }]) {
+      await expect(
+        inScope(db, inForma(mira), (tx) => tx.routine.updateMany({ where: { id }, data })),
+      ).rejects.toThrow(/permission denied/u);
+    }
+  });
+
+  it("tells what is under way to its own workspace alone", async () => {
     const agentId = await publicAgent(inForma(mira));
     const { id, runId, conversationId } = await routine(inForma(mira), agentId, mira);
     await inScope(db, inForma(mira), async (tx) => {
@@ -5332,20 +5341,13 @@ describe("a routine", () => {
     });
     const told = (scope: Parameters<typeof inScope>[1]) =>
       inScope(db, scope, async (tx) => {
-        const [last] = await tx.$queryRaw<Array<{ ran: Date | null; came: Date | null }>>`
-          SELECT * FROM routine_last(${id}::uuid)`;
         const open = await tx.$queryRaw<Array<unknown>>`SELECT * FROM routine_open(${id}::uuid)`;
-        return [last?.ran?.toISOString(), last?.came?.toISOString(), open.length];
+        return open.length;
       });
-    // Whoever cannot see the runs still hears of them, so that no second one begins.
-    const all = ["2100-01-01T09:00:00.000Z", "2100-01-01T09:00:00.000Z", 1];
-    await expect(told(inForma(mira))).resolves.toEqual(all);
-    await expect(told({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual(all);
-    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toEqual([
-      undefined,
-      undefined,
-      0,
-    ]);
+    await expect(told(inForma(mira))).resolves.toBe(1);
+    // A task below it can be out of sight, so it reads past the policies inside its workspace.
+    await expect(told({ workspaceId: forma, agentId, privateTo: null })).resolves.toBe(1);
+    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toBe(0);
   });
 
   it("shows a time without a thread to whoever sees the routine, and it says why", async () => {

@@ -930,7 +930,7 @@ model Routine {
   id            String       @db.Uuid
   agentId       String       @map("agent_id") @db.Uuid
   agentKind     AgentKind    @map("agent_kind")
-  /// The only person who sees it and its runs. It ends with their membership.
+  /// The only person who sees it and its runs. It never changes, and the routine ends with their membership.
   privateTo     String?      @map("private_to") @db.Uuid
   /// Whoever asked for it. They own the threads of its runs while they can use the agent.
   ownerId       String       @map("owner_id") @db.Uuid

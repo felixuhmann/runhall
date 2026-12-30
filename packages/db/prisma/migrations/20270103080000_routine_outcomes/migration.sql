@@ -70,18 +70,16 @@ ALTER TABLE "request"
 ALTER TABLE "tool_grant" DROP CONSTRAINT "tool_grant_check",
   ADD CONSTRAINT "tool_grant_check" CHECK (num_nonnulls(user_id, conversation_id, routine_id) <= 1);
 
+-- Who a routine is for never changes, so whoever sees it sees all that its runs did.
+REVOKE UPDATE ("private_to", "owner_id") ON "routine" FROM company_app;
 GRANT UPDATE ("device_id", "harness", "model", "paused_because", "state_at", "unavailable") ON "routine" TO company_app;
 GRANT UPDATE ("outcome", "ended_at") ON "routine_run" TO company_app;
 GRANT SELECT, INSERT, UPDATE ("read_at") ON "routine_read" TO company_app;
 
--- Whoever sees the routine sees the times that brought no thread.
 DROP POLICY visible ON "routine_run";
 CREATE POLICY visible ON "routine_run" USING (
   workspace_id = scope_workspace()
   AND EXISTS (SELECT 1 FROM "routine" r WHERE r.workspace_id = routine_run.workspace_id AND r.id = routine_run.routine_id)
-  AND (conversation_id IS NULL OR EXISTS (
-    SELECT 1 FROM "conversation" c WHERE c.workspace_id = routine_run.workspace_id AND c.id = routine_run.conversation_id
-  ))
 );
 
 -- What someone has read is only theirs.
@@ -137,18 +135,11 @@ CREATE POLICY remove ON "tool_grant" FOR DELETE USING (
   )
 );
 
--- The times of the last run that the clock began and of the last one that came at all, because a time
--- that brought no run holds back no other one.
+-- Whoever sees a routine can read its last times themselves.
 DROP FUNCTION routine_last(uuid);
-CREATE FUNCTION routine_last(routine uuid) RETURNS TABLE ("ran" timestamptz, "came" timestamptz)
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
-  BEGIN ATOMIC
-    SELECT max(s.due_at) FILTER (WHERE s.conversation_id IS NOT NULL), max(s.due_at) FROM public."routine_run" s
-    WHERE s.workspace_id = public.scope_workspace() AND s.routine_id = routine AND s.started_by = 'time';
-  END;
 
 -- The runs that are not over: they work, or they wait for a person, a budget or a computer. A task whose
--- own computer is away waits as well.
+-- own computer is away waits as well. Whoever asks may not be able to open that task.
 DROP FUNCTION routine_work(uuid);
 CREATE FUNCTION routine_open(routine uuid) RETURNS TABLE ("id" uuid, "conversationId" uuid, "isWorking" boolean)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
@@ -215,5 +206,5 @@ CREATE FUNCTION waits_for_person()
     JOIN public."conversation" top ON top.workspace_id = public.scope_workspace() AND top.id = work.thread;
   END;
 
-REVOKE ALL ON FUNCTION routine_last(uuid), routine_open(uuid), waits_for_person() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION routine_last(uuid), routine_open(uuid), waits_for_person() TO company_app;
+REVOKE ALL ON FUNCTION routine_open(uuid), waits_for_person() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION routine_open(uuid), waits_for_person() TO company_app;

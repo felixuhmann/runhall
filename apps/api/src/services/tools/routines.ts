@@ -24,6 +24,8 @@ import { prepared, reads, refusal, routineOf, workOf, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
+const OTHER_PEOPLE =
+  "Who a routine is for is chosen when it is added and never changes. Nothing was saved. Add a new one for whom the person wants, and delete this one if they want that.";
 
 const settings = routineSettings.shape;
 const saveInput = z.object({
@@ -142,8 +144,10 @@ function toSave(
 ): Saved | string {
   const isPrivateAgent = "userId" in reader;
   const person = isPrivateAgent ? reader.userId : reader.privateTo;
-  const wasShared = old ? old.privateTo === null : person === null;
-  const isShared = who ? who === "everyone" : wasShared;
+  const isShared = old ? old.privateTo === null : who ? who === "everyone" : person === null;
+  if (who && isShared !== (who === "everyone")) {
+    return OTHER_PEOPLE;
+  }
   if (isShared && isPrivateAgent) {
     return "You are a private agent, so only the person you work for can have your routines. Nothing was saved.";
   }
@@ -166,8 +170,7 @@ function toSave(
     ...rest,
     id: old?.id ?? randomUUID(),
     privateTo: isShared ? null : person,
-    // One that was for everyone and is now for one person is theirs.
-    ownerId: old && (isShared || !wasShared) ? old.ownerId : personId,
+    ownerId: old?.ownerId ?? personId,
   };
 }
 
@@ -252,8 +255,6 @@ async function prepareSave(
       const state = old?.state ?? "on";
       const nextAt = state === "on" ? await nextOf(records, id, starts, new Date()) : null;
       const data = {
-        privateTo,
-        ownerId,
         name,
         instruction,
         when: starts,
@@ -271,6 +272,8 @@ async function prepareSave(
           id,
           agentId,
           agentKind: "userId" in call.reader ? "private" : "public",
+          privateTo,
+          ownerId,
         });
       }
       const text = [
@@ -385,7 +388,7 @@ export const routineTools = {
       "First look with find_routines. When one does nearly the same, change that one with its routineId instead of adding another, and give only what changes.",
       "name is short, such as Weekly project summary. instruction is what each run is told. A run begins in a new thread and sees nothing of this conversation, so write down everything it needs: what to look at, what to do, what the result looks like, whom it is for, and which of your skills to use, by name. Say whether to report each time or only when there is something to say. What a run has to say stands in its own thread and as one line in the inbox of its people, never in this conversation.",
       `when has one to eight starts. Each has on: "time", days, times and maybe timeZone. days is {"week":["monday"]} or {"month":[1,"last"]}, where last is the last day of the month. times is {"at":["16:00"]} with 24 hours, or {"every":60,"from":"08:00","to":"18:00"} in minutes, at least ${LEAST_MINUTES}. A start less than ${LEAST_MINUTES} minutes after another is left out. Without timeZone, it is that of the person. Choose the rarest time that still helps, and waking hours. When the person names no time, choose one that fits and say which.`,
-      "who is everyone, for all who can use you, or only_me. Leave it out to keep it as this thread is.",
+      "who is everyone, for all who can use you, or only_me. Leave it out for a new one that is for the same people as this thread. It never changes afterwards. When a person wants a routine for others, read it with read_routine and add a new one for them. Delete the old one only if the person wants that.",
       "where matters only for only_me. this_computer runs it on the computer of the person that this thread uses, and workspace on your own model there. Leave it out: a new routine runs where this thread does, and one that exists stays where it is.",
       "The person who asked needs no other approval. The answer says when it runs first and which accounts are not signed in. Tell the person both.",
     ].join("\n"),

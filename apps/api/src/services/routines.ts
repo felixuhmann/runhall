@@ -69,12 +69,9 @@ export async function describeRoutine(
   };
 }
 
-/**
- * The newest run whose thread everyone can open who will see the next one. Whoever starts that can
- * often open more, such as their own runs from before the routine was for everyone.
- */
-async function lastOf({ routines, runs, tasks }: WorkspaceRecords, { id, privateTo }: RoutineRow) {
-  const last = await routines.lastSeenBy(id, privateTo);
+/** The newest run with a thread. Whoever sees the next one can open it, because a routine keeps its people. */
+async function lastOf({ routines, runs, tasks }: WorkspaceRecords, routineId: string) {
+  const last = await routines.last(routineId);
   if (!last?.latestId || !last.conversationId) {
     return null;
   }
@@ -146,7 +143,7 @@ export async function beginRun(
   if (!agent || !first) {
     throw new Problem("not_found");
   }
-  const last = await lastOf(records, routine);
+  const last = await lastOf(records, routine.id);
   const unavailable = await lookAtTools(records, routine, agent);
   const conversationId = randomUUID();
   const model = modelOf(routine, agent);
@@ -260,29 +257,26 @@ async function hasPerson(records: WorkspaceRecords, conversationId: string): Pro
 
 /**
  * Ends these runs, whether they work or wait. Their cards expire, so that nobody can begin the work
- * again. It includes runs that whoever does this cannot open. When a person wrote in the thread of a
- * run or in one of its tasks, it is theirs with everything in it: it is in their list, and they can
- * stop it there. Needs the workspace alone, and that they can see the routine.
+ * again. When a person wrote in the thread of a run or in one of its tasks, it is theirs with
+ * everything in it: it is in their list, and they can stop it there. Needs the workspace alone.
  */
 export async function endRuns(
   records: WorkspaceRecords,
   open: Array<{ id: string; conversationId: string }>,
 ) {
   for (const { id, conversationId } of open) {
-    await records.asThreadReader(conversationId, async () => {
-      const latest = await records.runs.hold(conversationId);
-      const run = await records.routines.run(id);
-      if (!latest || !run || (await hasPerson(records, conversationId))) {
-        return;
-      }
-      // Before it ends, because its thread does not say afterwards what it waited for.
-      const outcome = outcomeOf(run);
-      await stopTree(records, conversationId, latest.id, "expired");
-      if (outcome) {
-        const endedAt = outcome.kind === "failed" ? run.at : new Date();
-        await records.routines.end(id, outcome, endedAt);
-      }
-    });
+    const latest = await records.runs.hold(conversationId);
+    const run = await records.routines.run(id);
+    if (!latest || !run || (await hasPerson(records, conversationId))) {
+      continue;
+    }
+    // Before it ends, because its thread does not say afterwards what it waited for.
+    const outcome = outcomeOf(run);
+    await stopTree(records, conversationId, latest.id, "expired");
+    if (outcome) {
+      const endedAt = outcome.kind === "failed" ? run.at : new Date();
+      await records.routines.end(id, outcome, endedAt);
+    }
   }
 }
 
