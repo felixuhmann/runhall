@@ -1,4 +1,4 @@
-import { routineRef, routineStart, shownIn } from "@company/shared";
+import { routineRef, routineRunState, routineStart, shownIn } from "@company/shared";
 import type { RoutineChange, RoutineRunState, RoutineState, When } from "@company/shared";
 import { z } from "zod";
 
@@ -23,7 +23,7 @@ export const LAST_LENGTH = 4000;
 
 const lastRun = z.object({
   at: z.iso.datetime(),
-  state: z.enum(["working", "waits", "paused", "done", "stopped"]),
+  state: routineRunState,
   text: z.string(),
   threadId: z.uuid(),
 });
