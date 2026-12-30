@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { instant, personName, timeZone, uuid } from "./contracts.ts";
+import { instant, personName, routineStart, timeZone, uuid } from "./contracts.ts";
 
 export const weekday = z.enum([
   "monday",
@@ -103,7 +103,7 @@ const instruction = z.string().trim().min(1, "Say what to do.").max(10_000);
 /** `finished` is one whose work is over. Only one that is on has a next time. */
 export const routineState = z.enum(["on", "paused", "finished"]);
 export type RoutineState = z.infer<typeof routineState>;
-/** What a person or an agent can do with one. */
+/** What can happen to one. Only its agent says that its work is over. */
 export const routineChange = z.enum(["pause", "resume", "stop"]);
 export type RoutineChange = z.infer<typeof routineChange>;
 
@@ -122,8 +122,6 @@ export const routineSummary = routineSettings.omit({ instruction: true }).extend
   nextAt: instant.nullable(),
 });
 export type RoutineSummary = z.infer<typeof routineSummary>;
-export const routines = z.array(routineSummary);
-
 /** Read from the thread of the run, which goes on after it. */
 export const routineRunState = z.enum(["working", "waits", "paused", "done", "stopped"]);
 export type RoutineRunState = z.infer<typeof routineRunState>;
@@ -131,7 +129,7 @@ export const routineRun = z.object({
   id: uuid,
   conversationId: uuid,
   dueAt: instant,
-  startedBy: z.enum(["time", "hand"]),
+  startedBy: routineStart,
   state: routineRunState,
 });
 export type RoutineRun = z.infer<typeof routineRun>;
@@ -144,6 +142,6 @@ export const routine = routineSummary.extend({
 });
 export type Routine = z.infer<typeof routine>;
 
-export const changeRoutineInput = z.object({ change: routineChange });
+export const changeRoutineInput = z.object({ change: routineChange.extract(["pause", "resume"]) });
 /** The client picks the ID, so that repeating the request starts no second run. */
 export const startRoutineInput = z.object({ runId: uuid });

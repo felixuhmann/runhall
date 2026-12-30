@@ -18,26 +18,29 @@ function isOn(days: StartDays, day: string): boolean {
 }
 
 /** The first time of one start that is later than a moment. */
-function nextOf({ days, times, timeZone }: When, after: Date): Date | null {
+function nextOf({ days, times, timeZone }: When, after: Date): Date {
   const today = todayIn(timeZone, after);
   const hours = clockTimes(times);
   let next: Date | null = null;
-  // A time that clocks skip can move on past midnight, so the day before counts too.
-  for (let ahead = -1; ahead <= FARTHEST_DAYS; ahead += 1) {
+  let farthest = FARTHEST_DAYS;
+  // A time that clocks skip can move on past midnight, so a day can end after the next one begins.
+  for (let ahead = -1; ahead <= farthest; ahead += 1) {
     const day = dayAfter(today, ahead);
     if (!isOn(days, day)) {
       continue;
     }
-    const before = next;
     for (const hour of hours) {
       const instant = instantOf(`${day}T${hour}`, timeZone);
       if (instant && instant > after && (!next || instant < next)) {
         next = instant;
       }
     }
-    if (before) {
-      return next;
+    if (next) {
+      farthest = Math.min(farthest, ahead + 1);
     }
+  }
+  if (!next) {
+    throw new Error("This start has no day");
   }
   return next;
 }
@@ -46,9 +49,8 @@ function nextOf({ days, times, timeZone }: When, after: Date): Date | null {
  * When a routine runs next, always later than `after`. It keeps the time that clocks show all year.
  * A time that they skip moves on, and one that they show twice counts once.
  */
-export function nextTime(whens: Array<When>, after: Date): Date | null {
-  const all = whens.flatMap((when) => nextOf(when, after) ?? []);
-  return all.length === 0 ? null : new Date(Math.min(...all.map((each) => each.getTime())));
+export function nextTime(whens: Array<When>, after: Date): Date {
+  return new Date(Math.min(...whens.map((when) => nextOf(when, after).getTime())));
 }
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });

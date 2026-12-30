@@ -45,7 +45,7 @@ const POLL_MS = 300;
 /** How often a shared thread is looked at while nothing runs, because someone else can write. */
 const IDLE_POLL_MS = 2000;
 
-const beginsRun = new Set(["question", "results", "decided", "company"]);
+const beginsRun = new Set(["question", "routine", "results", "decided", "company"]);
 
 export async function describe(
   records: WorkspaceRecords,
@@ -736,14 +736,18 @@ export async function continueOnCompany(
       throw new Problem("model_removed");
     }
     const edge = await records.tasks.of(conversationId);
-    const group = edge && !edge.endedAt ? requestId : undefined;
     const next = randomUUID();
     await transition(records, conversationId, () =>
       runs.start(
         { userId: forId, version },
         { conversationId, runId: next },
         { kind: "company", content: { ...content, device } },
-        { requestId: group ?? next, handOffs: 0, goesOnFrom: runId, ...(group && { group }) },
+        {
+          requestId,
+          handOffs: 0,
+          goesOnFrom: runId,
+          ...(edge && !edge.endedAt && { group: requestId }),
+        },
       ),
     );
     return describe(records, conversationId);

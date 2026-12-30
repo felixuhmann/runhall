@@ -167,6 +167,7 @@ export function runRecords(
       reason,
       skillIds = [],
       goesOnFrom,
+      isUnwatched,
     }: {
       requestId: string;
       handOffs: number;
@@ -176,6 +177,8 @@ export function runRecords(
       skillIds?: Array<string>;
       /** The run whose request this one goes on with. It has the same skills. */
       goesOnFrom?: string;
+      /** Nobody asked for it now, so it lets those of people go first. */
+      isUnwatched?: boolean;
     },
   ) => {
     const isIdle = first.kind === "note" || first.kind === "copied";
@@ -196,7 +199,10 @@ export function runRecords(
     }
     await append({ conversationId, runId }, first);
     if (jobId) {
-      await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 }, jobId, group);
+      await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 }, jobId, {
+        group,
+        isUnwatched,
+      });
     }
   };
 
@@ -1002,7 +1008,7 @@ export function runRecords(
         claim,
       };
       await append({ conversationId, runId }, readEvent({ kind: "continued", content }));
-      await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId, group);
+      await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId, { group });
     },
 
     /**
@@ -1159,7 +1165,7 @@ export function runRecords(
             AND t."conversation_id" = r."conversation_id" AND t."ended_at" IS NULL
         ) AS "group"`;
       for (const { jobId, group, ...run } of woken) {
-        await queue.add(tx, { workspaceId, ...run }, jobId, group ?? undefined);
+        await queue.add(tx, { workspaceId, ...run }, jobId, { group: group ?? undefined });
       }
     },
 

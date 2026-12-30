@@ -16,6 +16,7 @@ import { agentPath, agentsPath } from "./agents.ts";
 import { manyCustomers } from "./customers.ts";
 import { commandProblems, formatNames, ownComputer, pauseText } from "./messages.ts";
 import { mergeRequests } from "./requests.ts";
+import type { RunBegan } from "./routines.ts";
 
 export const conversationPath = (workspaceId: string, agentId: string, conversationId: string) =>
   `${agentPath(workspaceId, agentId)}/threads/${conversationId}`;
@@ -128,6 +129,7 @@ function turnOf(happened: Array<ConversationEvent>, run: Run, all: Array<Convers
       (event.kind === "result" && !event.change) ||
       event.kind === "decided" ||
       event.kind === "copied" ||
+      event.kind === "routine" ||
       event === answer ||
       isAfter(event)
     ) {
@@ -151,9 +153,11 @@ function turnOf(happened: Array<ConversationEvent>, run: Run, all: Array<Convers
   return {
     /** What came along from a private thread, before anything was said here. */
     history: own.filter((event) => event.kind === "copied"),
+    /** What a run of a routine began with. */
+    began: own.find((event) => event.kind === "routine"),
     /** Absent when the thread opened with words for a teammate, and nothing was asked yet. */
     question: asked?.text,
-    isReport: own[0] !== undefined && beginsRun(own[0]),
+    isReport: own[0] !== undefined && (beginsRun(own[0]) || own[0].kind === "routine"),
     by: asked?.by,
     for: asked?.for,
     skills: asked?.kind === "question" ? asked.skills : undefined,
@@ -201,6 +205,8 @@ export type ChatMessage =
       company?: string | undefined;
       /** What was shared from a private thread, instead of words. */
       history?: Array<Copied> | undefined;
+      /** What a run of a routine began with, instead of words. */
+      began?: RunBegan | undefined;
     }
   | {
       id: string;
@@ -217,7 +223,8 @@ export type ChatMessage =
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, history, question, by, files, skills, after, entries, answer, partial } = turn;
+    const { run, history, began, question, by, files, skills, after, entries, answer, partial } =
+      turn;
     if (question === undefined && !turn.isReport) {
       const notes = entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
       return history.length > 0
@@ -226,7 +233,9 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
     }
     const messages: Array<ChatMessage> =
       question === undefined
-        ? []
+        ? began
+          ? [{ id: `${run.id}-routine`, role: "user", text: "", began }]
+          : []
         : [
             {
               id: `${run.id}-question`,
@@ -550,7 +559,8 @@ export function changeName(change: Change, person: string | null, workspace: str
     change.kind === "salesSettings" ||
     change.kind === "salesImport" ||
     change.kind === "label" ||
-    change.kind === "trash"
+    change.kind === "trash" ||
+    change.kind === "routine"
   ) {
     return change.text;
   }
@@ -619,6 +629,10 @@ export function nameOf(lookup: Lookup): string {
         : `Searching threads for “${lookup.query}”`;
     case "thread":
       return lookup.thread ? `Opening “${lookup.thread.title}”` : "Opening a thread";
+    case "routines":
+      return "Looking through its routines";
+    case "routine":
+      return lookup.routine ? `Opening “${lookup.routine.name}”` : "Opening a routine";
     case "issues":
       return withFilter(
         lookup.query === null ? "Looking through issues" : `Searching issues for “${lookup.query}”`,

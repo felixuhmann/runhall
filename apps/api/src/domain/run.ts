@@ -30,6 +30,7 @@ import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
 import { changeBy, forModel, lookupOf, resultOf } from "./lookup.ts";
 import { macAllowed } from "./mac.ts";
+import { routineMessage, routineStarted } from "./routine.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 import {
@@ -85,6 +86,7 @@ const requested = <Shape extends z.ZodRawShape, Own extends z.ZodRawShape>(
 
 const runEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("task"), content: assignment }),
+  z.object({ kind: z.literal("routine"), content: routineStarted }),
   z.object({ kind: z.literal("results"), content: reports }),
   z.object({
     kind: z.literal("result"),
@@ -522,6 +524,9 @@ function messagesOf(
   if (event.kind === "task") {
     return [user(taskMessage(event.content, names), position)];
   }
+  if (event.kind === "routine") {
+    return [user(NOTE + routineMessage(event.content), position)];
+  }
   if (event.kind === "copied") {
     return [{ ...user(copiedMessage(event.content, names), position), isReport: true }];
   }
@@ -674,7 +679,9 @@ export function toMessages(
     ...covered.flatMap((row) =>
       row.event.kind === "task"
         ? [user(taskMessage(row.event.content, names), row.position)]
-        : wordsOf(row, names, shared, true),
+        : row.event.kind === "routine"
+          ? [user(NOTE + routineMessage(row.event.content), row.position)]
+          : wordsOf(row, names, shared, true),
     ),
     { ...summaryMessage(summary), position },
     ...(kept === null ? [] : [user(NOTE + kept, position)]),
@@ -842,6 +849,7 @@ export function toScreen({
         (change.kind !== "label" || change.isDone) &&
         (change.kind !== "salesSettings" || change.isDone) &&
         (change.kind !== "trash" || change.item) &&
+        (change.kind !== "routine" || change.routine) &&
         (change.kind !== "thread" || change.thread);
       return isChanged ? { position, kind: "result", change } : null;
     }
@@ -881,6 +889,10 @@ export function toScreen({
         for: content.for,
         files: content.files,
       };
+    case "routine": {
+      const { routine, text, at, startedBy } = content;
+      return { position, kind, routine, text, at, startedBy };
+    }
     case "step":
       return { position, kind, ...replyOf(content.messages) };
     case "summary":
@@ -974,6 +986,8 @@ export function wordsIn({ kind, content }: RunEvent): string {
           ? (decision.reason ?? "")
           : "";
     }
+    // Each run repeats the instruction.
+    case "routine":
     case "sent":
     case "result":
     case "made":

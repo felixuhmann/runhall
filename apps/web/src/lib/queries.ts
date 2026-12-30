@@ -585,6 +585,22 @@ export const threadQuery = (workspaceId: string, conversationId: string) =>
     refetchInterval: 5000,
   });
 
+/** The routines of an agent that this person sees. */
+export const agentRoutinesQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routines", agentId],
+    queryFn: ({ signal }) => call(endpoints.agentRoutines, { workspaceId, agentId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** One routine with its last runs, which go on while it is open. */
+export const routineQuery = (workspaceId: string, routineId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "routine", routineId],
+    queryFn: ({ signal }) => call(endpoints.routine, { workspaceId, routineId }, null, signal),
+    refetchInterval: 5000,
+  });
+
 const seenKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen"];
 const seenWorkKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen-work"];
 

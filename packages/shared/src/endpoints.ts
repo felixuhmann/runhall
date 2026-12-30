@@ -195,6 +195,12 @@ import {
   signInResult,
   mcpServer,
 } from "./tool-contracts.ts";
+import {
+  changeRoutineInput,
+  routine,
+  routineSummary,
+  startRoutineInput,
+} from "./routine-contracts.ts";
 import { createViewInput, renameViewInput, savedView, updateViewInput } from "./view-contracts.ts";
 
 interface Endpoint {
@@ -232,6 +238,7 @@ const takePath = `${conversationPath}/computer/recordings/:recordingId` as const
 const recordingPath = `${workspacePath}/recordings/:recordingId` as const;
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
+const routinePath = `${workspacePath}/routines/:routineId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
 const serverPath = `${workspacePath}/mcp-servers/:serverId` as const;
 const computerPath = `${agentPath}/computer` as const;
@@ -305,6 +312,32 @@ export const endpoints = {
     output: z.array(mcpServer),
   },
   setAgentTools: { method: "PUT", path: `${agentPath}/tools`, input: setToolsInput, output: agent },
+  /** Those that the caller sees, by name. */
+  agentRoutines: {
+    method: "GET",
+    path: `${agentPath}/routines`,
+    input: nothing,
+    output: z.array(routineSummary),
+  },
+  routine: { method: "GET", path: routinePath, input: nothing, output: routine },
+  /** What is as asked for already stays as it is. */
+  changeRoutine: { method: "PATCH", path: routinePath, input: changeRoutineInput, output: routine },
+  /** Its times stay the same. Answers `already_running` while an earlier run works. */
+  startRoutine: {
+    method: "POST",
+    path: `${routinePath}/runs`,
+    input: startRoutineInput,
+    output: routine,
+  },
+  /** Ends a run that works. The threads of its runs stay. */
+  deleteRoutine: { method: "DELETE", path: routinePath, input: nothing, output: nothing },
+  /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
+  health: {
+    method: "GET",
+    path: "/api/health",
+    input: nothing,
+    output: z.object({ clockAt: z.iso.datetime().nullable() }),
+  },
   me: { method: "GET", path: "/api/me", input: nothing, output: me },
   /** Every browser says where it is, so that agents know what time it is for the person. */
   setTimeZone: {

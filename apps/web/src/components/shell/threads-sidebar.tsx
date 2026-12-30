@@ -5,6 +5,7 @@ import { createContext, use, useLayoutEffect, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { AgentFace } from "@/components/names";
+import { AgentRoutines } from "@/components/routines/agent-routines";
 import { PanelEdge } from "@/components/shell/panel-edge";
 import { ThreadList } from "@/components/shell/thread-list";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -70,6 +71,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
       setOpenedAt(key);
     }
   };
+  const routines = agentId ? <AgentRoutines key={agentId} agentId={agentId} /> : null;
   const list = <ThreadList key={agentId} agentId={agentId} />;
   return (
     <ThreadsContext value={hasThreads && !isInMiddle ? { isShown, toggle, setFolds } : null}>
@@ -84,6 +86,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
             className="relative flex shrink-0 flex-col border-l bg-sidebar"
           >
             <PanelEdge label="threads" side="right" panel={panel} />
+            {routines}
             <div className="flex h-14 shrink-0 items-center justify-between pr-3 pl-4.5">
               <h2 className="text-base font-semibold tracking-tight">Threads</h2>
               <NewMessage agentId={agentId} />
@@ -99,6 +102,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
         }}
       >
         <SheetContent className="gap-0 bg-sidebar data-[side=right]:w-5/6">
+          {routines}
           <SheetHeader className="h-13 flex-row items-center justify-between py-0 pr-12 pl-4.5">
             <SheetTitle>Threads</SheetTitle>
             <SheetDescription className="sr-only">

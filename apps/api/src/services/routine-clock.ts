@@ -1,0 +1,82 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { nextTime, whens } from "@company/shared";
+import { isOver } from "../domain/routine.ts";
+import type { Database } from "../repositories/database.ts";
+import { logFailure } from "./failure-log.ts";
+import { enterAs } from "./gate.ts";
+import { beginRun } from "./routines.ts";
+
+const LOOK_MS = 10_000;
+
+/** Its next time, its run and the job of that run commit together. */
+async function startOne(
+  database: Database,
+  { workspaceId, id }: { workspaceId: string; id: string },
+  at: Date,
+) {
+  const reader = await database.routineReader(workspaceId, id);
+  if (!reader) {
+    return;
+  }
+  await enterAs(database, workspaceId, reader, async ({ records }) => {
+    const { routines, threads } = records;
+    const routine = await routines.lockDue(id, at);
+    if (!routine) {
+      return;
+    }
+    await routines.change(id, { nextAt: nextTime(whens.parse(routine.when), at) });
+    // Two runs of a routine never stand side by side, so this time is skipped.
+    const [last] = await routines.runs(id, 1);
+    if (last && !isOver(last.state)) {
+      return;
+    }
+    // Nobody works for a person who can no longer use the agent.
+    if (
+      "agentId" in reader &&
+      reader.privateTo &&
+      !(await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo)
+    ) {
+      return;
+    }
+    await beginRun(records, routine, {
+      id: randomUUID(),
+      dueAt: routine.nextAt,
+      startedBy: "time",
+    });
+  });
+}
+
+/** Starts what is due at this moment. Any number of workers can do it at once. */
+export async function lookAtClock(database: Database, at: Date) {
+  await database.queue.ready();
+  for (const due of await database.dueRoutines(at)) {
+    await startOne(database, due, at).catch((error: unknown) => {
+      logFailure("Starting a routine failed", error);
+    });
+  }
+  await database.keepClock(at);
+}
+
+/** Looks every ten seconds. Returns how to stop. */
+export function watchClock(database: Database): () => Promise<void> {
+  const stopping = new AbortController();
+  const { signal } = stopping;
+  const work = async () => {
+    while (!signal.aborted) {
+      await lookAtClock(database, new Date()).catch((error: unknown) => {
+        logFailure("Looking which routines are due failed", error);
+      });
+      await sleep(LOOK_MS, undefined, { signal }).catch(() => undefined);
+    }
+  };
+  const working = work();
+  return () => {
+    stopping.abort();
+    return working;
+  };
+}
+
+export async function readHealth(database: Database) {
+  return { clockAt: (await database.clockAt())?.toISOString() ?? null };
+}
