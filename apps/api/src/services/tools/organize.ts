@@ -1,10 +1,9 @@
-import { threadTitle } from "@company/shared";
+import { instantOf, shownIn, threadTitle } from "@company/shared";
 import type { OrganizeInput, Thread } from "@company/shared";
 import { z } from "zod";
 import { NO_THREAD } from "../../domain/lookup.ts";
 import type { Organized } from "../../domain/lookup.ts";
 import { peopleCalled } from "../../domain/names.ts";
-import { instantOf, shownIn } from "../../domain/thread.ts";
 import { isProblem } from "../problem.ts";
 import { checkSettles, organize, peopleOf } from "../threads.ts";
 import { prepared, refusal, writes } from "./tool.ts";

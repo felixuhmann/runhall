@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { instantOf } from "./thread.ts";
+import { instantOf } from "./local-time.ts";
 
 it.each([
   ["Europe/Vienna", "2027-01-04T09:00", "2027-01-04T08:00"],
