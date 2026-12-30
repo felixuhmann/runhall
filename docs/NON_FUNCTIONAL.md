@@ -98,7 +98,7 @@ Complete sign-in, decision editing, source inspection, issue navigation, agent d
 
 ## NFR-14 Operational visibility
 
-Covers [LINK-7](requirements/integrations.md#link-7-recover-after-disconnection), [RUN-8](requirements/automation.md#run-8-trace-a-test-and-inspect-past-runs) and [SKILL-3](requirements/skills.md#skill-3-roll-back-learning).
+Covers [LINK-7](requirements/integrations.md#link-7-recover-after-disconnection), [RUN-8](requirements/automation.md#run-8-look-back-at-the-runs-of-a-routine) and [SKILL-3](requirements/skills.md#skill-3-roll-back-learning).
 
 For a successful run, failed binding, canceled task, provider timeout and resumed job, trace every attempt from trigger through versions, environment and actor to outcome or explicit uncertainty. Require a correlation ID on every attempt. An operator must identify the failed step and whether a write happened without access to raw prompts, recordings or private messages. Verify zero synthetic secret or private-content markers in diagnostics.
 
@@ -110,9 +110,9 @@ Run the same workspace fixture on a self-hosted and a managed installation. For 
 
 ## NFR-16 Version and release integrity
 
-Covers [AGENT-2](requirements/agents.md#agent-2-edit-and-activate), [RUN-7](requirements/automation.md#run-7-edit-a-workflow-on-a-canvas), [RUN-8](requirements/automation.md#run-8-trace-a-test-and-inspect-past-runs) and [SKILL-2](requirements/skills.md#skill-2-improve-from-outcomes).
+Covers [AGENT-2](requirements/agents.md#agent-2-edit-and-activate), [RUN-7](requirements/automation.md#run-7-see-and-change-routines), [RUN-8](requirements/automation.md#run-8-look-back-at-the-runs-of-a-routine) and [SKILL-2](requirements/skills.md#skill-2-improve-from-outcomes).
 
-Run 10 jobs pinned to version A while publishing version B, then start 10 more. Every earlier job must record A and every subsequent one B. Repeat during rollback and after a worker restart. For 20 simulated workflow tests, independently inspect provider ledgers and require zero live writes or customer notifications. A failed skill evaluation must leave the active version unchanged.
+Run 10 jobs pinned to version A while publishing version B, then start 10 more. Every earlier job must record A and every subsequent one B. Repeat during rollback and after a worker restart. Change the instruction of a routine during one of its runs, and require that this run keeps the old one and the next has the new one. A failed skill evaluation must leave the active version unchanged.
 
 ## NFR-17 Temporary audio deletion
 
