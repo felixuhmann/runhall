@@ -11,11 +11,12 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `pause` is the switch. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
 - `run-now` starts one at once and leaves the times as they are. While the last run works, it says so.
 - `run` is a thread that begins with `Started by itself` or `Started by hand`, which opens the instruction it had. Its bar has the time and `Open routine`.
-- `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes. While other work goes on there or is paused, the line says `once nothing else goes on here`.
+- `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes, in an open window without a reload, also in an Only me thread. While other work goes on there or is paused, the line says `once nothing else goes on here`.
 - `cancel` ends it. The panel says `Finished`, and its switch turns it on again while the time is still ahead.
 - `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
-- `finished` has no switch once no time or run is left, and leaves the list above the threads.
+- `finished` has no switch once no time or run is left, and leaves the list above the threads. One that was paused when its last time passed stays there as `Paused`, also without a switch.
 - `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list, and so does a card or a pause in a task below it.
+- `works-for` is the person whose words the agent has read last, also in a run that began for someone else. Their time zone counts, and what the agent makes or hands on is theirs.
 - `who` is Only me, or everyone with access to a public agent, who can then also switch, run and delete it.
 - `delete` asks first. Every run that works stops with its tasks, except in a thread where a person wrote or answered. A run in the thread that asked goes on. Nobody can undo it.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
@@ -61,6 +62,8 @@ come_back() { # person, minutes from now, more input of save_routine as JSON
 come_back mira 2 '{}'
 ```
 
+- **Comes back to one person.** As Ana, choose `Only me` before a message to Cleo that saves a routine for the next minute, with the instruction `Calls: [{"name":"ask_person","input":{"questions":[{"question":"Which month?","choices":[]}]}}]`. Leave the window as it is. Within ten seconds after the time, the line goes and the question is there without a reload. Mira sees nothing of it.
+- **Two people.** Set the time zone of Ana to another one than that of Mira. As Mira, tell Cleo in a shared thread to come back tomorrow. As Ana, tell it there to change the instruction of that routine, with its ID. The owners of the thread stay as they were. Then tell it as Ana to start a thread that adds a routine without a time zone. The panel of that routine has the time zone of Ana, and she owns the thread.
 - **Cancel.** Run `come_back mira 2 '{}'` and choose `Cancel` as Ana. The line goes for both. Wait until the time has passed. Nothing new is in the thread, and the panel says `Finished`.
 - **A number of runs.** Run `come_back mira 2 '{"runs":2,"when":[{"on":"time","days":{"week":["monday"]},"times":{"at":["09:00"]},"timeZone":"UTC"}],"answersIn":"this_thread"}'`. The panel says `2 runs left`. `Run now` answers in the thread and leaves the number.
 - **Change.** Choose `Edit`. The message box says `Edit your routine “Contacts”:` with the cursor behind it. With the ID behind `routine=` in the address, tell Cleo `Calls: [{"name":"save_routine","input":{"routineId":"<ID>","name":"Contacts without email"}}]`. The line says `Updated routine`, and the panel and the list have the new name.
