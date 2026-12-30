@@ -771,9 +771,9 @@ export function stopRun(
 }
 
 /**
- * Every look checks access again, so the stream ends for someone who lost a role or left. A shared
- * thread is followed while nothing runs too, with a look at its last position and status only. So
- * is one with an open card, which can be decided in another window, and one that waits for a device.
+ * Every look checks access again, so the stream ends for someone who lost a role or left, and for
+ * nobody else. While nothing works, because the thread is quiet or waits for a person or a device, a
+ * look reads its last position and status only.
  * A look that finds nothing new yields null, also while a model says nothing, so that whoever sends
  * can check the session as well.
  */
@@ -818,11 +818,6 @@ export async function* followConversation(
       }
       const active =
         (isUnderWay(run.status) && !run.waitsForDevice) || conversation.tasks.some((it) => it.open);
-      const waits =
-        run.waitsForDevice || conversation.requests.some(({ state }) => state === "open");
-      if (!active && !waits && !isLookingBack && !conversation.shared) {
-        return;
-      }
       quiet = active ? null : conversation;
     } else {
       yield null;

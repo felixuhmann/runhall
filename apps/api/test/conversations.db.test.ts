@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { conversation as conversationContract, endpoints } from "@company/shared";
+import { conversation as conversationContract, endpoints, isUnderWay } from "@company/shared";
 import type { Conversation, ConversationList } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -86,6 +86,16 @@ async function* follow(asker: Person, target: Target, lastEventId?: string) {
     for (const message of messages) {
       const [, data = "", id = ""] = /^data: (.*)\nid: (\d+)$/u.exec(message) ?? [];
       yield { id, conversation: conversationContract.parse(JSON.parse(data)) };
+    }
+  }
+}
+
+/** Up to the first update in which the run has ended. */
+async function* followRun(...given: Parameters<typeof follow>) {
+  for await (const update of follow(...given)) {
+    yield update;
+    if (!isUnderWay(update.conversation.run.status)) {
+      return;
     }
   }
 }
@@ -325,7 +335,7 @@ describe.concurrent("leaving and returning", () => {
     expect((await read(returned, target)).run.status).toBe("running");
     held.release();
     const later = [];
-    for await (const { conversation } of follow(returned, target, lastEventId)) {
+    for await (const { conversation } of followRun(returned, target, lastEventId)) {
       later.push(...conversation.events);
     }
     const { events, run } = await read(returned, target);
@@ -334,6 +344,27 @@ describe.concurrent("leaving and returning", () => {
       Array.from({ length: 10 }, (_, index) => index + 1),
     );
     expect([...seen, ...later]).toEqual(events);
+  });
+
+  it("still follows a thread of one person in which nothing went on", async () => {
+    const workspaceId = await team("steps-2");
+    const target = await askNew(member, workspaceId, "What is new?");
+    const { events } = await untilRun(member, target, "complete");
+    const later: Conversation["events"] = [];
+    for await (const { id, conversation } of follow(member, target)) {
+      if (Number(id) === events.length) {
+        // A look at the quiet thread comes before the next words.
+        await sleep(2500);
+        await say(member, target, "And now?");
+        continue;
+      }
+      later.push(...conversation.events);
+      if (conversation.run.status === "complete") {
+        break;
+      }
+    }
+    expect(later).toEqual((await read(member, target)).events.slice(events.length));
+    expect(later[0]).toMatchObject({ kind: "question", text: "And now?" });
   });
 
   it("streams the text while the model writes it", async () => {
@@ -347,7 +378,7 @@ describe.concurrent("leaving and returning", () => {
       ...holdAfter(question, until),
     }));
     const target = await askNew(member, workspaceId, question);
-    for await (const { conversation } of follow(member, target)) {
+    for await (const { conversation } of followRun(member, target)) {
       events.push(...conversation.events);
       const text = conversation.run.draft?.text;
       if (text && text !== drafts.at(-1) && drafts.push(text) === 3) {
@@ -693,7 +724,7 @@ describe.concurrent("a follow-up", () => {
     const { events, run } = await untilRun(member, target, "complete");
     await say(member, target, "And this?");
     const updates = [];
-    for await (const { conversation } of follow(member, target, "2")) {
+    for await (const { conversation } of followRun(member, target, "2")) {
       updates.push(conversation);
     }
     expect(updates[0]?.earlier).toEqual([run]);
