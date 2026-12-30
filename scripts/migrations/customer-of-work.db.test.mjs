@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { issueViewSettings } from "../packages/shared/src/index.ts";
+import { issueViewSettings } from "../../packages/shared/src/index.ts";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { databaseUrl, dropDatabase, runSql } from "../fresh-database.mts";
 

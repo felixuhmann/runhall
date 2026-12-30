@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 
 /** Runs the Docker command and returns what it wrote. */
-export const docker = (...options) =>
+export const docker = (...options: Array<string>) =>
   execFileSync("docker", options, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
