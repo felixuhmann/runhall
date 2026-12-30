@@ -730,6 +730,7 @@ describe.concurrent("the list of conversations", () => {
       issueNumber: null,
       sales: null,
       routine: null,
+      returns: [],
       shared: false,
       starter: "Member",
       device: null,
