@@ -147,20 +147,24 @@ async function warningsFor(call: Call, answersIn: string | null): Promise<Array<
   ];
 }
 
-type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> & RoutineSettings;
+type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> &
+  RoutineSettings & {
+    /** Whether it answers in this thread from now on. */
+    isNewHere: boolean;
+  };
 type Given = z.output<typeof saveInput>;
 
 /** The thread it answers in. One that only runs once comes back to where someone asked for it. */
 function placeFor(
   { job }: Call,
   old: RoutineRow | undefined,
-  { answersIn, when: starts }: Given,
+  { answersIn, when: starts, runs }: Given,
   isTask: boolean,
 ): string | null {
   if (!answersIn && old) {
     return old.answersIn;
   }
-  const isOnce = starts?.every(({ on }) => on === "once") ?? false;
+  const isOnce = runs === 1 || (starts?.every(({ on }) => on === "once") ?? false);
   return answersIn === "this_thread" || (!answersIn && isOnce && !isTask)
     ? job.conversationId
     : null;
@@ -181,6 +185,7 @@ function toSave(
   const person = isPrivateAgent ? reader.userId : reader.privateTo;
   const wasShared = old ? old.privateTo === null : person === null;
   const isShared = who ? who === "everyone" : wasShared;
+  const isNewHere = answersIn === job.conversationId && old?.answersIn !== answersIn;
   if (isShared && isPrivateAgent) {
     return "You are a private agent, so only the person you work for can have your routines. Nothing was saved.";
   }
@@ -207,8 +212,9 @@ function toSave(
     ...data,
     id: old?.id ?? randomUUID(),
     privateTo: isShared ? null : person,
-    // One that was for everyone and is now for one person is theirs.
-    ownerId: old && (isShared || !wasShared) ? old.ownerId : personId,
+    // One for everyone stays with whoever has it, unless someone else brings it to this thread.
+    ownerId: old && isShared && !isNewHere ? old.ownerId : personId,
+    isNewHere,
   };
 }
 
@@ -236,9 +242,8 @@ async function prepareSave(call: Call, given: Given): Promise<Approvable | strin
     return "This is a task, and nobody would see an answer here later. Let it answer in new_threads. Nothing was saved.";
   }
   const agent = await records.runs.agentOf(call.job.runId);
-  // In a shared thread this can be someone else than the person whose words began the run.
-  const personId = work.personId ?? call.run.forId;
-  const timeZone = await records.runs.timeZoneOf(personId);
+  const { personId } = work;
+  const { timeZone } = await records.runs.clockOf(personId);
   const answersIn = placeFor(call, old, given, isTask);
   const saved = toSave(call, old, given, { personId, timeZone, answersIn });
   if (typeof saved === "string") {
@@ -291,9 +296,9 @@ async function prepareSave(call: Call, given: Given): Promise<Approvable | strin
           agentKind: "userId" in call.reader ? "private" : "public",
         });
       }
-      if (privateTo === null && answersIn === call.job.conversationId) {
+      if (privateTo === null && saved.isNewHere) {
         // So that whoever asked hears of what comes back, also in the thread of someone else.
-        await records.threads.addOwner(answersIn, ownerId);
+        await records.threads.addOwner(call.job.conversationId, ownerId);
       }
       const text = [
         `${old ? "Changed" : "Created"} the routine “${name}”.`,

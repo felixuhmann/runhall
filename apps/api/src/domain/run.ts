@@ -229,9 +229,9 @@ export interface Saved {
 export const routineIn = ({ kind, content }: RunEvent): string | null =>
   kind === "routine" ? content.routine.id : "routineId" in content ? content.routineId : null;
 
-/** The person who gave the work of this event, or for whom an agent did. */
+/** The person who gave the work of this event, or for whom an agent did. Null when a routine did. */
 export const personIn = ({ content }: RunEvent): string | null =>
-  "by" in content && "for" in content ? (content.for ?? content.by) : null;
+  "for" in content && content.for !== null ? content.for : "by" in content ? content.by : null;
 
 export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
   runEvent.parse(stored);

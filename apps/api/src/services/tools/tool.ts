@@ -279,10 +279,10 @@ export const modelChooser = async ({ records, job }: Call) => {
     own && !isOnDevice(own) ? pickedModel(agent) : own;
 };
 
-/** Whose work a call does. */
+/** Whose work a call does, which everything that it hands on does too. */
 export const workOf = ({ records, job, step }: Call) =>
-  records.runs.workOf(job.conversationId, step);
-/** The routine that a call works for, which everything that it hands on takes over. Null for a person. */
+  records.runs.workOfStep(job.conversationId, step);
+/** The routine that a call works for. Null for a person. */
 export const routineOf = async (call: Call) => (await workOf(call)).routineId;
 
 export const refusal = (output: string): Outcome => ({ output, isDone: false });

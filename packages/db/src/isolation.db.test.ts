@@ -5320,7 +5320,7 @@ describe("a routine", () => {
       const { conversationId } = await tx.routineRun.findFirstOrThrow({ where: { id: runId } });
       const run = { workspaceId: forma, conversationId, forId: mira, agentVersion: 1 };
       await tx.run.createMany({
-        data: { ...run, id: runId, requestId: runId, routineId: id, jobId: randomUUID() },
+        data: { ...run, id: runId, requestId: runId, routineRunId: runId, jobId: randomUUID() },
       });
     });
     const told = (scope: Parameters<typeof inScope>[1]) =>

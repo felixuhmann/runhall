@@ -177,7 +177,7 @@ export function runRecords(
       reason?: Reason;
       /** Started with `/` in a question. */
       skillIds?: Array<string>;
-      /** The run whose request this one goes on with. It has the same skills and the same routine. */
+      /** The run whose request this one goes on with. It has the same skills and belongs to the same start of a routine. */
       goesOnFrom?: string;
       /** Nobody asked for it now, so it lets those of people go first. */
       isUnwatched?: boolean;
@@ -186,14 +186,14 @@ export function runRecords(
     const isIdle = first.kind === "note" || first.kind === "copied";
     const status = isIdle ? "complete" : reason ? "paused" : "queued";
     const jobId = status === "queued" ? randomUUID() : null;
-    const routineId = goesOnFrom
-      ? Prisma.sql`(SELECT "routine_id" FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${goesOnFrom}::uuid)`
-      : Prisma.sql`${routineIn(first)}::uuid`;
+    const routineRunId = goesOnFrom
+      ? Prisma.sql`(SELECT "routine_run_id" FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${goesOnFrom}::uuid)`
+      : Prisma.sql`${first.kind === "routine" ? runId : null}::uuid`;
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
-        "request_id", "routine_id", "hand_offs", "status", "reason", "paused_at", "job_id")
+        "request_id", "routine_run_id", "hand_offs", "status", "reason", "paused_at", "job_id")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
-        ${requestId}::uuid, ${routineId}, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
+        ${requestId}::uuid, ${routineRunId}, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     // Another agent can start it, and sees none of the skills that only this one has.
     await asThreadReader(conversationId, () =>
@@ -279,6 +279,31 @@ export function runRecords(
       const result = readEvent(it);
       return result.kind === "result" ? [result.content] : [];
     });
+  };
+
+  /**
+   * Whose work a run does once it has seen its thread up to this position, by the newest work there: the
+   * routine that caused it, or null when a person gave it in a message or an answer, and the person who
+   * gave it or for whom an agent or a routine did. That can be another person than the one whose words
+   * began the run. A routine that came back to the thread meanwhile gave work only to its own runs.
+   */
+  const workOf = async (runId: string, seen: number) => {
+    const [{ forId, ...work }] = await tx.$queryRaw<
+      [{ forId: string; kind: string; content: unknown }]
+    >`
+      SELECT own."for_id" AS "forId", work."kind"::text, work."content" FROM "run" own
+      JOIN "event" work ON work."workspace_id" = own."workspace_id"
+        AND work."conversation_id" = own."conversation_id" AND work."position" <= ${seen}::int
+      WHERE own."workspace_id" = ${workspaceId}::uuid AND own."id" = ${runId}::uuid
+        AND (
+          work."kind" IN ('task', 'question', 'message')
+          OR (work."kind" = 'routine' AND work."run_id" = own."routine_run_id")
+          OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
+          OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
+        )
+      ORDER BY work."position" DESC LIMIT 1`;
+    const event = readEvent(work);
+    return { routineId: routineIn(event), personId: personIn(event) ?? forId };
   };
 
   const hasAfter = async (kinds: Array<string>, { conversationId }: RunKey, position: number) =>
@@ -697,8 +722,7 @@ export function runRecords(
       }),
 
     /**
-     * Who a run works as, on the version it began with, whose words began it and what time zone
-     * they are in. Undefined for whoever cannot open the thread any more.
+     * Who a run works as, on the version it began with, and whose words began it. Undefined for whoever cannot open the thread any more.
      */
     agentOf: async (runId: string) => {
       const [found] = await tx.$queryRaw<
@@ -712,7 +736,6 @@ export function runRecords(
           connected: unknown;
           forId: string;
           person: string;
-          timeZone: string;
           beganAt: Date;
           workspace: string;
           /** The key of the issue that the thread is the work on, unless that is in Trash. */
@@ -722,8 +745,7 @@ export function runRecords(
         }>
       >`
         SELECT c."agent_id" AS "id", c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
-          u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone",
-          r."created_at" AS "beganAt",
+          u."name" AS "person", r."created_at" AS "beganAt",
           w."name" AS "workspace", w."issue_prefix" || '-' || i."number" AS "issue",
           ${salesOf("c")} AS "sales"
         FROM "run" r
@@ -977,41 +999,24 @@ export function runRecords(
       return found.hasNew;
     },
 
-    /**
-     * Whom this step works for, by the newest work which it has seen: the routine that caused it, or
-     * null when a person gave it in a message or an answer, and the person who gave it or for whom an
-     * agent did. That can be another person than the one whose words began the run. A routine that came
-     * back to the thread meanwhile gave work only to its own runs.
-     */
-    workOf: async (conversationId: string, step: number) => {
-      const [work] = await tx.$queryRaw<Array<{ kind: string; content: unknown }>>`
-        SELECT work."kind"::text, work."content" FROM "event" step
-        JOIN "run" own ON own."workspace_id" = step."workspace_id" AND own."id" = step."run_id"
-        JOIN "event" work ON work."workspace_id" = step."workspace_id"
-          AND work."conversation_id" = step."conversation_id"
-          AND work."position" <= (step."content"->>'seen')::int
-        WHERE step."workspace_id" = ${workspaceId}::uuid
-          AND step."conversation_id" = ${conversationId}::uuid AND step."position" = ${step}::int
-          AND (
-            work."kind" IN ('task', 'question', 'message')
-            OR (work."kind" = 'routine' AND work."content"->'routine'->>'id' = own."routine_id"::text)
-            OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
-            OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
-          )
-        ORDER BY work."position" DESC LIMIT 1`;
-      const event = work && readEvent(work);
-      return {
-        routineId: event ? routineIn(event) : null,
-        personId: event ? personIn(event) : null,
-      };
+    workOf,
+
+    /** The same for a step that is saved. */
+    workOfStep: async (conversationId: string, position: number) => {
+      const [step] = await tx.$queryRaw<[{ runId: string; seen: number }]>`
+        SELECT "run_id" AS "runId", ("content"->>'seen')::int AS "seen" FROM "event"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
+          AND "position" = ${position}::int`;
+      return workOf(step.runId, step.seen);
     },
 
-    /** The time zone of a person, or that of the workspace while they have none. */
-    timeZoneOf: async (userId: string) => {
-      const [found] = await tx.$queryRaw<[{ timeZone: string }]>`
-        SELECT coalesce(u."time_zone", w."time_zone") AS "timeZone" FROM "user" u, "workspace" w
+    /** The name of a person and their time zone, or that of the workspace while they have none. */
+    clockOf: async (userId: string) => {
+      const [found] = await tx.$queryRaw<[{ person: string; timeZone: string }]>`
+        SELECT u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone"
+        FROM "user" u, "workspace" w
         WHERE u."id" = ${userId}::uuid AND w."id" = ${workspaceId}::uuid`;
-      return found.timeZone;
+      return found;
     },
 
     /** Whether a person wrote in the thread or answered a question there. */

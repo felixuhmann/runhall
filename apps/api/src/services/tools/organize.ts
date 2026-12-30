@@ -6,7 +6,7 @@ import type { Organized } from "../../domain/lookup.ts";
 import { peopleCalled } from "../../domain/names.ts";
 import { isProblem } from "../problem.ts";
 import { checkSettles, organize, peopleOf } from "../threads.ts";
-import { prepared, refusal, writes } from "./tool.ts";
+import { prepared, refusal, workOf, writes } from "./tool.ts";
 import type { Approvable, Call } from "./tool.ts";
 
 const input = z.object({
@@ -43,7 +43,7 @@ async function planned(
   call: Call,
   { id: conversationId, owners }: Pick<Thread, "id" | "owners">,
   { action, title, until, person }: Input,
-  timeZone: string,
+  { personId, timeZone }: { personId: string; timeZone: string },
 ): Promise<Planned | string> {
   const only = (changeOf: Planned["changeOf"]) => ({ changeOf, lines: [], people: [] });
   switch (action) {
@@ -84,7 +84,7 @@ async function planned(
         return found;
       }
       const { userId, name } = found;
-      const before = owners.filter((one) => one.userId === call.run.forId && one.userId !== userId);
+      const before = owners.filter((one) => one.userId === personId && one.userId !== userId);
       return {
         changeOf: () => ({ action, userId }),
         lines: [
@@ -152,17 +152,18 @@ function whyNot(error: unknown): string {
 async function prepare(call: Call, given: Input): Promise<Approvable | string> {
   const { records, job, run: own, agentId } = call;
   const conversationId = given.threadId ?? job.conversationId;
-  const timeZone = (await records.runs.agentOf(job.runId))?.timeZone;
+  const { personId } = await workOf(call);
+  const { timeZone } = await records.runs.clockOf(personId);
   const isElsewhere = conversationId !== job.conversationId;
   const run = isElsewhere ? await records.runs.hold(conversationId) : own;
-  const thread = await records.threads.find(own.forId, conversationId);
-  if (!run || !thread || !timeZone) {
+  const thread = await records.threads.find(personId, conversationId);
+  if (!run || !thread) {
     return NO_THREAD;
   }
   const about = ({ title, question }: Pick<Thread, "title" | "question">, words: string) =>
     isElsewhere ? `“${title ?? question}”: ${words}` : words;
   try {
-    const plan = await planned(call, thread, given, timeZone);
+    const plan = await planned(call, thread, given, { personId, timeZone });
     if (typeof plan === "string") {
       return plan;
     }
@@ -178,7 +179,7 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
       plan: { ids: plan.people },
       run: async () => {
         try {
-          const organizer = { actorId: agentId, userId: own.forId, ownRunId: own.id };
+          const organizer = { actorId: agentId, userId: personId, ownRunId: own.id };
           const changed = await organize(records, organizer, conversationId, run, plan.changeOf);
           const text = about(changed, became(changed, given.action, timeZone));
           const output: Organized = { text, isDone: true };

@@ -49,6 +49,10 @@ beforeAll(async () => {
 });
 
 const flag = { name: "flag_result", input: { line: "The invoice is paid" } };
+const question = {
+  name: "ask_person",
+  input: { questions: [{ question: "Which month?", choices: [] }] },
+};
 const more = save({ name: "More", instruction: PLAIN, when: [FRIDAY] });
 const kindsIn = async (who: Person, target: Target) =>
   (await read(who, target)).events.map(({ kind }) => kind);
@@ -198,10 +202,6 @@ describe.concurrent("a routine with a number of runs", () => {
 
   it("does not count a time that is skipped, and knows each start in one thread by itself", async () => {
     const at = await office();
-    const question = {
-      name: "ask_person",
-      input: { questions: [{ question: "Which month?", choices: [] }] },
-    };
     const input = { ...twice, instruction: doing(question) };
     const { id, target } = await askToComeBack(at.jay, at, input);
     await comeDue(id);
@@ -218,6 +218,39 @@ describe.concurrent("a routine with a number of runs", () => {
     await untilLast(at.jay, at, id, "done");
     await comeDue(id);
     await untilRuns(at.jay, at, id, ["waits", "done"]);
+  });
+
+  it("knows the start whose card is answered after a newer one", async () => {
+    const at = await office();
+    const { workspaceId } = at;
+    const { id, target } = await askToComeBack(at.jay, at, { instruction: doing(question) });
+    await runNow(at.jay, at, id);
+    await untilRuns(at.jay, at, id, ["waits"]);
+    const requestId = (await read(at.jay, target)).requests[0]?.id ?? "";
+    await tell(at.jay, at, [save({ routineId: id, instruction: PLAIN })]);
+    await runNow(at.jay, at, id);
+    await untilRuns(at.jay, at, id, ["done", "waits"]);
+
+    const month = `June ${randomUUID()}`;
+    const held = holdAnswer(month);
+    const answer = { decision: "answer" as const, answers: [month] };
+    await at.jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await held.entered;
+    await untilRuns(at.jay, at, id, ["done", "working"]);
+    await stop(at.jay, target);
+    await untilRuns(at.jay, at, id, ["done", "stopped"]);
+    held.release();
+    const { runs } = await routineOf(at.jay, at, id);
+    expect(runs.map(({ state }) => state)).toEqual(["done", "stopped"]);
+  });
+
+  it("answers where someone asked for it when it has only one", async () => {
+    const at = await office();
+    const { id, target } = await askToComeBack(at.jay, at, { when: [FRIDAY], runs: 1 });
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      answersIn: target.conversationId,
+      runsLeft: 1,
+    });
   });
 });
 
@@ -348,6 +381,29 @@ describe.concurrent("the thread to which a routine comes back", () => {
     },
   );
 
+  it("stays settled while its agent works without a word, also in a task", async () => {
+    const at = await office();
+    const [words, task] = [`Slowly ${randomUUID()}.`, `Task now ${randomUUID()}.`];
+    const tasks = [{ title: "Look", task }];
+    for (const [instruction, hold] of [
+      [words, () => holdAnswer(words)],
+      [doing({ name: "delegate", input: { tasks } }), () => holdAnswer(task, "task")],
+    ] as const) {
+      const { id, target } = await askToComeBack(at.jay, at, { instruction });
+      await organize(at.jay, target, { action: "settle" });
+      const held = hold();
+      await bringForward(id);
+      await look();
+      await held.entered;
+      await untilLast(at.jay, at, id, "working");
+      expect((await threadOf(at.jay, target)).place.kind).toBe("settled");
+      await expect(isActive(at.jay, at, target)).resolves.toBe(false);
+      held.release();
+      await untilLast(at.jay, at, id, "done");
+      expect((await threadOf(at.jay, target)).place.kind).toBe("settled");
+    }
+  });
+
   it("goes on when its routine is deleted or cancelled, because it was there before", async () => {
     const at = await office();
     for (const end of ["delete", "stop"] as const) {
@@ -408,6 +464,37 @@ describe.concurrent("the thread to which a routine comes back", () => {
     await untilLast(at.jay, at, id, "done");
     const inbox = await at.jay.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
     expect(JSON.stringify(inbox)).toContain("The invoice is paid");
+    const { runs } = await stored(at.workspaceId);
+    const last = runs.findLast((run) => run.conversationId === target.conversationId);
+    expect(last?.forId).toBe(at.jay.id);
+  });
+
+  it("gets no owner from a change of what is there already", async () => {
+    const at = await office();
+    const { id, target } = await askToComeBack(at.mira, at, {}, { shared: true });
+    await organize(at.mira, target, { action: "assign", userId: at.jay.id });
+    await say(at.jay, target, doing(save({ routineId: id, when: [onceIn(45)] })));
+    await untilRun(at.jay, target, "complete");
+    expect((await told(at.jay, target)).at(-1)).toMatchObject({ did: "changed" });
+    const { owners } = await threadOf(at.jay, target);
+    expect(owners.map(({ userId }) => userId)).toEqual([at.jay.id]);
+  });
+
+  it("belongs to whoever brings a routine of someone else there, as that does", async () => {
+    const at = await office();
+    const id = await addRoutine(at.mira, at, { instruction: doing(flag), who: "everyone" });
+    const target = await ask(at.mira, at, [], { words: "Hello. Continue.", shared: true });
+    await untilRun(at.mira, target, "complete");
+    const here = { routineId: id, answersIn: "this_thread", when: [onceIn(45)] };
+    await say(at.jay, target, doing(save(here)));
+    await untilRun(at.jay, target, "complete");
+    await bringForward(id);
+    await look();
+    await untilLast(at.jay, at, id, "done");
+    for (const who of [at.jay, at.mira]) {
+      const inbox = await who.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+      expect(JSON.stringify(inbox)).toContain("The invoice is paid");
+    }
     const { runs } = await stored(at.workspaceId);
     const last = runs.findLast((run) => run.conversationId === target.conversationId);
     expect(last?.forId).toBe(at.jay.id);

@@ -12,7 +12,7 @@ import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { questionsOf, resultOfTask, stopTree } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
-import { isPlanOut, modelChooser, reads, routineOf, works, writes } from "./tool.ts";
+import { isPlanOut, modelChooser, reads, workOf, works, writes } from "./tool.ts";
 import type { Call, Outcome } from "./tool.ts";
 
 const listAgents = reads({
@@ -54,7 +54,7 @@ async function handOver(
   const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
   const { tasks, runs } = records;
   const modelFor = await modelChooser(call);
-  const routineId = await routineOf(call);
+  const { routineId, personId } = await workOf(call);
   const receipts = [];
   let accepted = 0;
   const handOffs = run.handOffs + 1;
@@ -93,9 +93,9 @@ async function handOver(
     );
     const ids = paths.map((_, place) => fileIdOf(call, index, place));
     const files = await sendAsAgent(records, by, conversationId, ids);
-    const { requestId, forId } = run;
+    const { requestId } = run;
     await runs.start(
-      { userId: forId, version: agent.number },
+      { userId: personId, version: agent.number },
       { conversationId, runId: randomUUID() },
       {
         kind: "task",
@@ -104,7 +104,7 @@ async function handOver(
           title,
           text: task,
           by,
-          for: forId,
+          for: personId,
           routineId,
           caller,
           copy: by === agentId,
@@ -114,7 +114,7 @@ async function handOver(
       { requestId, handOffs, group: requestId, ...(reason && { reason }) },
     );
     if (!privateTo) {
-      await records.threads.addOwner(conversationId, forId);
+      await records.threads.addOwner(conversationId, personId);
     }
     if (reason) {
       await records.threads.wake(caller);
@@ -212,14 +212,14 @@ async function answerTask(
     return "Give one answer for each question, in their order. Nothing was answered.";
   }
   const { saved, told } = answered;
-  const routineId = await routineOf(call);
+  const { routineId, personId } = await workOf(call);
   const waits = await records.asThreadReader(found.conversationId, async () => {
     const latest = await records.runs.hold(found.conversationId);
     if (!latest || !(await records.requests.decide(questionId, by, saved))) {
       return null;
     }
     const handOffs = run.handOffs + 1;
-    const words = { by, for: run.forId, routineId, decision: told };
+    const words = { by, for: personId, routineId, decision: told };
     return carryOn(records, latest, found, { ...words, handOffs });
   });
   return waits === null

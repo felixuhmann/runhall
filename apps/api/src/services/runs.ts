@@ -243,8 +243,11 @@ async function nextRequest(work: Work): Promise<boolean> {
     if (handOffs === null) {
       return null;
     }
+    const seen = saved.at(-1)?.position ?? 0;
     return {
       handOffs,
+      seen,
+      clock: await runs.clockOf((await runs.workOf(runId, seen)).personId),
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
       noteVersion,
@@ -341,14 +344,14 @@ async function nextRequest(work: Work): Promise<boolean> {
         ? sessionOf(saved, claim, ask.picked, note?.revision ?? null)
         : null,
     pictures,
-    read: { seen: saved.at(-1)?.position ?? 0, note: newestShown(saved, note?.revision ?? null) },
+    read: { seen: last.seen, note: newestShown(saved, note?.revision ?? null) },
   };
 
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread.shared,
     harness,
     wasOnDevice: !onDevice && hasMacCalls(saved),
-    now: work.now,
+    clock: { now: work.now, ...last.clock },
     computerIn: runtime.computers && claim.conversationId,
   });
   const picture = onDevice

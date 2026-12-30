@@ -380,10 +380,10 @@ describe.concurrent("a person", () => {
       await untilLast(at.jay, at, other, "done");
     }
     // Five newer runs that are done push the one that works out of what is shown.
-    await unrestricted(async (tx) => {
-      await tx.run.updateMany({ where: { routineId: other }, data: { routineId: id } });
-      await tx.$executeRaw`UPDATE "routine_run" SET "routine_id" = ${id}::uuid WHERE "routine_id" = ${other}::uuid`;
-    });
+    await unrestricted(
+      (tx) =>
+        tx.$executeRaw`UPDATE "routine_run" SET "routine_id" = ${id}::uuid WHERE "routine_id" = ${other}::uuid`,
+    );
     await untilRuns(at.jay, at, id, ["done", "done", "done", "done", "done"]);
     const target = { workspaceId: at.workspaceId, routineId: id };
     await at.jay.ask(endpoints.deleteRoutine, target, null);

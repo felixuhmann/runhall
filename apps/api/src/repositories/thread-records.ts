@@ -84,10 +84,14 @@ export const SETTLES_AT = settlesAt(READ_AT);
 /** For a change, which may have waited for the thread since it began. */
 const SETTLES_NOW = settlesAt(NOW);
 
-/** What keeps each thread `c` active, so a settled one never works or waits. */
+/**
+ * What works or waits in each thread `c`. That keeps it active, except work of a routine alone, which
+ * stays unseen until its agent has something to say.
+ */
 const HELD = Prisma.sql`
   LEFT JOIN (
-    SELECT "thread", bool_or("kind" = 'card') AS "isWaiting", bool_or("kind" <> 'card') AS "isWorking"
+    SELECT "thread", bool_or("kind" = 'card') AS "isWaiting", bool_or("kind" <> 'card') AS "isWorking",
+      bool_or("kind" <> 'routine') AS "isActive"
     FROM thread_holds() GROUP BY "thread"
   ) held ON held."thread" = c."id"`;
 
@@ -98,7 +102,7 @@ const HELD = Prisma.sql`
 const PLACE = Prisma.sql`
   CASE
     WHEN c."snoozed_until" > ${READ_AT} THEN 'snoozed'
-    WHEN ${SETTLES_AT} <= ${READ_AT} AND held."thread" IS NULL THEN 'settled'
+    WHEN ${SETTLES_AT} <= ${READ_AT} AND held."isActive" IS NOT TRUE THEN 'settled'
     ELSE 'active'
   END`;
 
@@ -281,7 +285,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
 
     /** What keeps the thread from being settled now, here and in the tasks at any depth below. */
     holds: (conversationId: string) => tx.$queryRaw<
-      Array<{ kind: "run" | "task" | "card"; agentId: string }>
+      Array<{ kind: "run" | "task" | "routine" | "card"; agentId: string }>
     >`
       SELECT "kind", "agent" AS "agentId" FROM thread_holds() WHERE "thread" = ${conversationId}::uuid`,
 
