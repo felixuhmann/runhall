@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { routineSettings } from "./routine-contracts.ts";
-import { closeStarts, nextTime, whensInWords, zoneInWords } from "./routine-time.ts";
-import type { StartDays, Times, When } from "./when-contracts.ts";
+import type { StartDays, Times, When } from "./routine-contracts.ts";
+import { nextTime, timeAfter, whensInWords, zoneInWords } from "./routine-time.ts";
 
 const weekdays: StartDays = { week: ["monday", "tuesday", "wednesday", "thursday", "friday"] };
 const everyDay: StartDays = { week: [...(weekdays.week ?? []), "saturday", "sunday"] };
@@ -214,7 +214,13 @@ it.each([
   ["one time", [nine], true],
   ["the same time twice", [nine, start({ month: [1] }, { at: ["09:00"] })], true],
   ["ten minutes apart", [start(weekdays, { at: ["09:00", "09:10"] })], false],
-  ["ten minutes apart in two of them", [nine, start({ month: [1] }, { at: ["09:10"] })], false],
+  [
+    "ten minutes apart, in any order",
+    [start(weekdays, { at: ["09:10", "12:00", "09:00"] })],
+    false,
+  ],
+  ["15 minutes apart", [start(weekdays, { at: ["09:15", "09:00"] })], true],
+  ["ten minutes apart in two of them", [nine, start({ month: [1] }, { at: ["09:10"] })], true],
   ["ten minutes apart on other days", [nine, start({ week: ["sunday"] }, { at: ["09:10"] })], true],
   ["every ten minutes", [start(weekdays, { every: 10, from: "09:00", to: "10:00" })], false],
   [
@@ -237,110 +243,44 @@ it.each([
 
 const at = (days: StartDays, hour: string, timeZone?: string) =>
   start(days, { at: [hour] }, timeZone);
-const monday: StartDays = { week: ["monday"] };
-const tuesday: StartDays = { week: ["tuesday"] };
-const now = new Date("2026-12-30T12:00Z");
-const TOO_CLOSE = "Leave at least 15 minutes between two starts.";
-
-describe("two starts are too close", () => {
+describe("a start less than 15 minutes after the last one is left out", () => {
   it.each([
     [
       "over midnight",
-      [at(monday, "23:59"), at(tuesday, "00:00")],
-      "“Mondays at 23:59” and “Tuesdays at 00:00” are only 1 minute apart on January 5, 2027.",
-    ],
-    [
-      "over midnight at the end of a month",
-      [at({ month: ["last"] }, "23:50"), at({ month: [1] }, "00:04")],
-      "“On the last day of each month at 23:50” and “On the 1st of each month at 00:04” are only 14 minutes apart on January 1, 2027.",
+      [at({ week: ["monday"] }, "23:59"), at({ week: ["tuesday"] }, "00:00")],
+      "2027-01-04T22:59Z",
+      "2027-01-11T22:59Z",
     ],
     [
       // Vienna is one hour ahead.
       "in two time zones",
-      [at(everyDay, "12:00", "UTC"), at(everyDay, "13:01")],
-      "“Every day at 12:00, UTC time” and “Every day at 13:01, Vienna time” are only 1 minute apart on December 30, 2026.",
+      [at(everyDay, "12:00", "UTC"), at(everyDay, "13:14")],
+      "2027-01-04T12:00Z",
+      "2027-01-05T12:00Z",
     ],
     [
-      // 14 hours ahead of UTC and 11 behind it, where it is still Saturday.
-      "on two dates that are the same moment",
-      [
-        at({ week: ["monday"] }, "00:30", "Pacific/Kiritimati"),
-        at({ week: ["saturday"] }, "23:35", "Pacific/Pago_Pago"),
-      ],
-      "“Mondays at 00:30, Kiritimati time” and “Saturdays at 23:35, Pago Pago time” are only 5 minutes apart on January 2, 2027.",
-    ],
-    [
-      // New York changes its clocks on 14 March and Vienna on 28 March. In between they are 5 hours apart.
-      "only while two zones have changed their clocks on different days",
-      [at(everyDay, "14:00"), at(everyDay, "09:05", "America/New_York")],
-      "“Every day at 14:00, Vienna time” and “Every day at 09:05, New York time” are only 5 minutes apart on March 14, 2027.",
-    ],
-    [
+      // On that day 02:30 becomes 03:30.
       "when clocks skip an hour",
       [at(everyDay, "02:30"), at(everyDay, "03:31")],
-      "“Every day at 02:30” and “Every day at 03:31” are only 1 minute apart on March 28, 2027. Clocks skip 02:30 there on that day.",
+      "2027-03-28T01:30Z",
+      "2027-03-29T00:30Z",
     ],
     [
-      // The next 29 March that is the last Sunday of its month.
-      "when clocks skip an hour on a date that is years away",
-      [at({ month: [29] }, "02:30"), at({ month: [29] }, "03:31")],
-      "“On the 29th of each month at 02:30” and “On the 29th of each month at 03:31” are only 1 minute apart on March 29, 2037. Clocks skip 02:30 there on that day.",
+      "but not after exactly 15 minutes",
+      [at(everyDay, "12:00", "UTC"), at(everyDay, "13:15")],
+      "2027-01-04T12:00Z",
+      "2027-01-04T12:15Z",
     ],
-    [
-      // 1 February 2027 is a Monday.
-      "on a day of the month that is a day of the week",
-      [at({ month: [1] }, "09:00"), at(monday, "09:14")],
-      "“On the 1st of each month at 09:00” and “Mondays at 09:14” are only 14 minutes apart on February 1, 2027.",
-    ],
-    [
-      "of the same rhythm, when clocks skip an hour",
-      [start(everyDay, { every: 25, from: "00:00", to: "23:59" })],
-      "“Every day at 03:20” and “Every day at 02:30” are only 10 minutes apart on March 28, 2027. Clocks skip 02:30 there on that day.",
-    ],
-  ])("%s", (_, all, sentence) => {
-    expect(closeStarts(all, now)).toBe(`${TOO_CLOSE} ${sentence}`);
+  ])("%s", (_, all, last, next) => {
+    const due = new Date(last);
+    // A worker looks some seconds later.
+    expect(timeAfter(all, due, new Date(due.getTime() + 7000))).toEqual(new Date(next));
   });
 
-  it("says so in the settings of a routine", () => {
-    const { error } = routineSettings.shape.when.safeParse([
-      at(monday, "23:59"),
-      at(tuesday, "00:00"),
-    ]);
-    expect(error?.issues.map(({ message }) => message)).toEqual([
-      expect.stringMatching(/“Mondays at 23:59” and “Tuesdays at 00:00” are only 1 minute apart/u),
-    ]);
+  it("and so is every time that passed while no worker looked", () => {
+    const all = [start(everyDay, { every: 60, from: "08:00", to: "18:00" }, "UTC")];
+    expect(timeAfter(all, new Date("2027-01-04T08:00Z"), new Date("2027-01-04T11:20Z"))).toEqual(
+      new Date("2027-01-04T12:00Z"),
+    );
   });
-});
-
-it.each([
-  ["on days that never meet", [at({ month: [1] }, "09:00"), at({ month: [15] }, "09:05")]],
-  ["on other days of the week", [at(monday, "09:00"), at(tuesday, "09:05")]],
-  ["15 minutes apart over midnight", [at(monday, "23:50"), at(tuesday, "00:05")]],
-  ["15 minutes apart in two zones", [at(everyDay, "12:00", "UTC"), at(everyDay, "13:15")]],
-  ["at one moment in two zones", [at(everyDay, "12:00", "Europe/Paris"), at(everyDay, "12:00")]],
-  // 02:30 becomes 03:30.
-  ["at one moment once clocks have skipped one", [at(everyDay, "02:30"), at(everyDay, "03:30")]],
-  ["every 15 minutes", [start(everyDay, { every: 15, from: "00:00", to: "23:59" })]],
-  ["every 45 minutes", [start(everyDay, { every: 45, from: "00:00", to: "23:59" })]],
-])("two starts can be %s", (_, all) => {
-  expect(closeStarts(all, now)).toBeNull();
-});
-
-it("agrees with the real next times all around the changes of the clocks", () => {
-  // Every 20 minutes of an evening in New York, against one time in Vienna that is skipped once.
-  const starts = Array.from({ length: 12 }, (_, index) => {
-    const hour = new Date((19 * 60 + index * 20) * 60_000).toISOString().slice(11, 16);
-    return { hour, all: [at(everyDay, "02:30"), at(everyDay, hour, "America/New_York")] };
-  });
-  const near = starts.filter(({ all }) => {
-    const times = [
-      ...between(all, "2027-03-12T00:00Z", "2027-03-30T00:00Z"),
-      ...between(all, "2027-10-29T00:00Z", "2027-11-09T00:00Z"),
-    ].map((time) => Date.parse(`${time}Z`));
-    return times.some((time, index) => time - (times[index - 1] ?? 0) < 15 * 60_000);
-  });
-  // Six hours behind, five for some weeks, and six again on the day when 02:30 is skipped.
-  expect(near.map(({ hour }) => hour)).toEqual(["20:20", "20:40", "21:20", "21:40"]);
-  const said = starts.filter(({ all }) => closeStarts(all, now) !== null);
-  expect(said.map(({ hour }) => hour)).toEqual(near.map(({ hour }) => hour));
 });

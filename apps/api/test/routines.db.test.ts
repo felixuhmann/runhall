@@ -54,6 +54,7 @@ const listed = async (
   at: { workspaceId: string; agentId: string },
 ) => (await listOf(who, at, "active")).conversations.map(({ id }) => id);
 
+const DATES = Array.from({ length: 31 }, (_, index) => index + 1);
 /** The workers of this file look too, so these times are ahead of theirs. */
 const ahead = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 
@@ -75,6 +76,20 @@ describe.concurrent("the clock", () => {
     });
     expect(events.map(({ kind }) => kind)).toEqual(["routine", "step"]);
     expect(events[0]).toMatchObject({ text: PLAIN, at: dueAt, startedBy: "time" });
+  });
+
+  it("leaves out a time less than 15 minutes after the one that came", async () => {
+    const at = await office();
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString().slice(0, 16);
+    const id = await addRoutine(at.mira, at, {
+      when: [
+        { ...FRIDAY, days: { month: DATES }, times: { at: [soon.slice(11)] }, timeZone: "UTC" },
+      ],
+    });
+    expect((await routineOf(at.mira, at, id)).nextAt).toBe(`${soon}:00.000Z`);
+    await comeDue(id);
+    const tomorrow = new Date(Date.parse(`${soon}Z`) + 24 * 60 * 60_000);
+    expect((await routineOf(at.mira, at, id)).nextAt).toBe(tomorrow.toISOString());
   });
 
   it("starts nothing before its time", async () => {
