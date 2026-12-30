@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { instant, personName, routineStart, timeZone, uuid } from "./contracts.ts";
+import {
+  instant,
+  pauseReason,
+  personName,
+  routineRef,
+  routineStart,
+  timeZone,
+  uuid,
+} from "./contracts.ts";
+import { namedAgent } from "./skill-contracts.ts";
 
 export const weekday = z.enum([
   "monday",
@@ -109,24 +118,54 @@ export type RoutineSettings = z.infer<typeof routineSettings>;
 export const routineSummary = routineSettings.omit({ instruction: true }).extend({
   id: uuid,
   state: routineState,
+  /** Why Runhall paused it. Null when a person did, and while it is not paused. */
+  pausedBecause: pauseReason.nullable(),
   nextAt: instant.nullable(),
 });
 export type RoutineSummary = z.infer<typeof routineSummary>;
-/** Read from the thread of the run, which goes on after it. */
-export const routineRunState = z.enum(["working", "waits", "paused", "done", "stopped"]);
+/**
+ * What no thread can say about a time. It was missed because Runhall was off, or because the computer
+ * of the run was away until the next time. It was skipped because the last run still worked, or for the
+ * reason why the plan of its person does not work yet. A run expired when the next one came before anyone answered, and it failed when nobody continued it.
+ */
+export const routineOutcome = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("missed") }),
+  z.object({ kind: z.literal("skipped"), reason: pauseReason.nullable() }),
+  z.object({ kind: z.literal("expired") }),
+  z.object({ kind: z.literal("failed"), reason: pauseReason }),
+]);
+export type RoutineOutcome = z.infer<typeof routineOutcome>;
+/** From its outcome, or else from the thread of the run. A failed one can still be continued there. */
+export const routineRunState = z.enum([
+  "working",
+  "waits",
+  "done",
+  "stopped",
+  "missed",
+  "skipped",
+  "expired",
+  "failed",
+]);
 export type RoutineRunState = z.infer<typeof routineRunState>;
 export const routineRun = z.object({
   id: uuid,
-  conversationId: uuid,
+  /** Null for a time that brought no run. */
+  conversationId: uuid.nullable(),
   dueAt: instant,
   startedBy: routineStart,
   state: routineRunState,
+  /** Why it failed, or why the plan of its person did not work when it was skipped. */
+  reason: pauseReason.nullable(),
+  /** The name of the computer that it waits for, or that was away until the next time. */
+  computer: z.string().nullable(),
 });
 export type RoutineRun = z.infer<typeof routineRun>;
 
 export const routine = routineSummary.extend({
   instruction,
   agentId: uuid,
+  /** The computer of its person on which it runs. Its name is null once that was removed. */
+  computer: z.object({ name: z.string().nullable() }).nullable(),
   /** The newest at the beginning. */
   runs: z.array(routineRun),
 });
@@ -135,3 +174,31 @@ export type Routine = z.infer<typeof routine>;
 export const changeRoutineInput = z.object({ change: routineChange.extract(["pause", "resume"]) });
 /** The client picks the ID, so that repeating the request starts no second run. */
 export const startRoutineInput = z.object({ runId: uuid });
+
+/** After so many failed runs in a row, Runhall pauses a routine. */
+export const MOST_FAILURES = 5;
+
+/** What keeps a routine from its work. */
+const routineTrouble = z.discriminatedUnion("kind", [
+  /** In a thread, its computer was away until the next time. Without one, Runhall was off. */
+  z.object({
+    kind: z.literal("missed"),
+    dueAt: instant,
+    conversationId: uuid.nullable(),
+    computer: z.string().nullable(),
+    at: instant,
+  }),
+  /** The newest of the runs that failed one after the other, and when the first of them did. */
+  z.object({ kind: z.literal("failed"), conversationId: uuid, reason: pauseReason, at: instant }),
+  z.object({ kind: z.literal("paused"), reason: pauseReason, at: instant }),
+  /** Tools that its agent cannot use now, such as those of an account that is signed out. */
+  z.object({ kind: z.literal("unavailable"), reasons: z.array(z.string()).min(1), at: instant }),
+]);
+export type RoutineTrouble = z.infer<typeof routineTrouble>;
+/** What the caller has not seen yet, the newest first. Each trouble is one item, however long it lasts. */
+export const routineNews = z.object({
+  routine: routineRef,
+  agent: namedAgent,
+  items: z.array(routineTrouble).min(1),
+});
+export type RoutineNews = z.infer<typeof routineNews>;
