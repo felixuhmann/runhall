@@ -244,7 +244,8 @@ describe.concurrent("a public agent", () => {
     );
     const { told } = await asked(jay, withFinance, true);
     expect(told).toMatch(/You are "Finance desk".*your own access.*Several people.*Version one/su);
-    expect(told).not.toMatch(/Jay|Mira/u);
+    // It names who asked only for their clock.
+    expect(told?.replace("that of Jay, for whom you work now", "")).not.toMatch(/Jay|Mira/u);
     const alone = await asked(jay, withFinance, false);
     expect(alone.told).toMatch(/Only Jay writes in this thread/u);
 
