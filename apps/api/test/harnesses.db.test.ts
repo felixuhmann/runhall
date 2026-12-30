@@ -42,7 +42,8 @@ const search = (query: string): Act => ({ search: query });
 const plan = { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } };
 const EDIT = "On your Mac: Change offer.txt";
 
-describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (name, desk) => {
+// On GitHub the longest of them take almost two minutes, because the real programs share few cores.
+describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (name, desk) => {
   const open = (script: Array<Same>) => desk(script, { origin, settings: plan });
 
   it("happens once after Allow, and not at all after Don’t allow", async () => {
