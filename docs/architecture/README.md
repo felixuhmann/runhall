@@ -904,7 +904,7 @@ flowchart LR
     A -->|save_routine| R[Routine<br/>instruction, times, next time]
     W[Clock in each worker] -->|every ten seconds: what is due?| R
     W -->|one transaction| N[Run: a thread with its job]
-    P -->|Run now| N
+    R -->|a person: Run now| N
     N -->|flag_result, a card or a pause| T[Threads and inbox]
     N -->|nothing to say| H[Only the last runs of the routine]
 ```
@@ -925,7 +925,7 @@ flowchart LR
 
 **The panel stands beside the chat.** The line **Created routine** or **Updated routine** in the chat opens it, and so do the routines above the threads of their agent. Its address has `?routine=`, so Back and a reload work. **Edit** puts “Edit your routine” with its name into the message box, because the agent makes the change.
 
-**Ten requests measure whether an agent chooses well.** Four ask for a routine, three change one, one asks to come back once and two only want an answer. Each goes to a real model three times, and `ten-routines.db.test.ts` checks which routines there are afterwards. Nothing fails by the count. To run it, set `ROUTINES_ADDRESS`, `ROUTINES_MODEL`, `ROUTINES_KEY_FILE` and `ROUTINES_REPORT` and run `pnpm run test:db ten-routines.db`. On 30 December 2026 DeepSeek V4.1 Flash did the right thing NN of 30 times.
+**Ten requests measure whether an agent chooses well.** Four ask for a routine, three change one, one asks to come back once and two only want an answer. Each goes to a real model three times, and `ten-routines.db.test.ts` checks which routines there are afterwards. Nothing fails by the count. To run it, set `ROUTINES_ADDRESS`, `ROUTINES_MODEL`, `ROUTINES_KEY_FILE` and `ROUTINES_REPORT` and run `pnpm run test:db ten-routines.db`. On 30 December 2026 DeepSeek V4.1 Flash did the right thing 30 of 30 times, twice.
 
 ## Proposed first build
 
