@@ -134,12 +134,23 @@ export function openTurns(
     }
   }
 
+  /** One that cannot say what it offers must not keep the others from it. */
+  const offerOf = (harness: Harness) =>
+    harness.report().then(
+      (offer) => [offer],
+      (error: unknown) => {
+        const why = error instanceof Error ? error.message : "";
+        say(`Runhall could not look at ${harness.name}. ${why}`);
+        return [];
+      },
+    );
+
   async function report() {
     const to = send;
     newest += 1;
     const number = newest;
     clearTimeout(reports);
-    const offers = await Promise.all(harnesses.map((harness) => harness.report()));
+    const offers = (await Promise.all(harnesses.map(offerOf))).flat();
     // One that began later knows better, also on another connection.
     if (to && send === to && number === newest) {
       to({ type: "report", harnesses: offers });
