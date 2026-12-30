@@ -17,18 +17,19 @@ import type {
 import { MAC, macCall } from "@company/shared";
 import type { DeviceHarness, PlanFailure, TokenCounts, TurnBegin } from "@company/shared";
 import { z } from "zod";
-import { stateOf, threadIn } from "../../device/folder.ts";
+import { stateOf } from "../workspace.ts";
+import { threadIn } from "../../device/folder.ts";
 import {
   CHANGED_NOW,
   closed,
-  endingOf,
   failed,
-  installed,
   isHarnessFailure,
-  oneByOne,
   refused as refusedBy,
   tellRefusal,
 } from "../harness.ts";
+import { endingOf } from "../ending.ts";
+import { installed } from "../installed.ts";
+import { oneByOne } from "../queue.ts";
 import type { Harness, HarnessFailure, TurnIO } from "../harness.ts";
 import { findProgram } from "../../system/host.ts";
 import type { Host } from "../../system/host.ts";
@@ -44,7 +45,8 @@ import {
   shownText,
 } from "../../masking/masker.ts";
 import { startedBy } from "../../system/processes.ts";
-import { asText, pictureParts } from "../history.ts";
+import { asText } from "../history.ts";
+import { pictureParts } from "../pictures.ts";
 import { payerOf, signInOf } from "./account.ts";
 import { runhallTools, TOOL_PREFIX } from "./tools.ts";
 import { countingUsage } from "../usage.ts";

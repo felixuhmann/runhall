@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { BlockList, isIP } from "node:net";
 import { hostname } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DEVICE_REQUEST_MINUTES, endpoints, problem } from "@company/shared";
@@ -7,35 +6,6 @@ import type { z } from "zod";
 import { devicesFolder, removeFolder, saveDevice } from "../device/folder.ts";
 import { openInBrowser } from "../system/host.ts";
 import type { Host } from "../system/host.ts";
-
-const nearby = new BlockList();
-for (const [network, prefix] of [
-  ["127.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["172.16.0.0", 12],
-  ["192.168.0.0", 16],
-  ["169.254.0.0", 16],
-] as const) {
-  nearby.addSubnet(network, prefix);
-}
-nearby.addAddress("::1", "ipv6");
-nearby.addSubnet("fc00::", 7, "ipv6");
-nearby.addSubnet("fe80::", 10, "ipv6");
-
-/** The key goes there, so anything but a private network needs HTTPS. */
-export function readOrigin(address: string): string {
-  const url = URL.canParse(address) ? new URL(address) : null;
-  const host = url?.hostname.replaceAll(/[[\]]/gu, "") ?? "";
-  const version = isIP(host);
-  const isNearby =
-    host === "localhost" ||
-    host.endsWith(".local") ||
-    (version > 0 && nearby.check(host, version === 6 ? "ipv6" : "ipv4"));
-  if (url?.protocol !== "https:" && !(url?.protocol === "http:" && isNearby)) {
-    throw new Error("Use the command from Your devices. Its address starts with https://");
-  }
-  return url.origin;
-}
 
 async function ownName({ platform, run }: Host): Promise<string> {
   const given = platform === "macos" ? await run("scutil", ["--get", "ComputerName"]) : null;
@@ -65,7 +35,7 @@ export interface Connected {
 }
 
 /** Asks for a connection and waits for someone to allow it. Nothing stays here when nobody does. */
-export async function connect(
+export async function pair(
   host: Host,
   {
     origin,

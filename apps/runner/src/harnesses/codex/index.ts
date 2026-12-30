@@ -8,7 +8,8 @@ import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { startAppServer } from "./app-server.ts";
 import type { Heard } from "./app-server.ts";
-import { accountIn, loginFilesIn, tokenFor } from "../../chatgpt/login.ts";
+import { accountIn, loginFilesIn } from "../../chatgpt/login.ts";
+import { tokenFor } from "../../chatgpt/tokens.ts";
 import {
   changedBy,
   commandAsks,
@@ -20,19 +21,19 @@ import {
   usage,
 } from "./items.ts";
 import type { Item, OwnItem } from "./items.ts";
-import { keyIn, logIn, programIn, stateOf, threadIn } from "../../device/folder.ts";
+import { keyIn, logIn, programIn, threadIn } from "../../device/folder.ts";
+import { stateOf } from "../workspace.ts";
 import {
   CHANGED_NOW,
   closed,
-  endingOf,
   failed,
-  installed,
   isHarnessFailure,
-  oneByOne,
   refused as refusedBy,
   tellRefusal,
-  whenAborted,
 } from "../harness.ts";
+import { endingOf, whenAborted } from "../ending.ts";
+import { installed } from "../installed.ts";
+import { oneByOne } from "../queue.ts";
 import type { Harness, HarnessFailure, TurnIO } from "../harness.ts";
 import { findProgram } from "../../system/host.ts";
 import type { Host } from "../../system/host.ts";
@@ -46,7 +47,8 @@ import {
   shaOf,
 } from "../../masking/masker.ts";
 import { startedBy } from "../../system/processes.ts";
-import { asText, outputText, pictureParts } from "../history.ts";
+import { asText, outputText } from "../history.ts";
+import { pictureParts } from "../pictures.ts";
 import { countingUsage } from "../usage.ts";
 
 /** The first version that all of this was tried with. */

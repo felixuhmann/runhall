@@ -7,8 +7,6 @@ import type {
   TurnResult,
   TurnUsage,
 } from "@company/shared";
-import { findProgram } from "../system/host.ts";
-import type { Host } from "../system/host.ts";
 
 type Part<Kind extends TurnPart["kind"]> = Extract<TurnPart, { kind: Kind }>;
 type Step = Omit<Part<"step">, "kind">;
@@ -98,102 +96,5 @@ export function tellRefusal(io: TurnIO) {
 /** How a turn ends that Runhall closes. It begins the next one from the history. */
 export const closed = () => failed("retry", "Runhall has something new");
 
-/** Unlike `once` of Node, this also says it when the signal has aborted already. */
-export const whenAborted = (signal: AbortSignal) =>
-  new Promise<void>((done) => {
-    if (signal.aborted) {
-      done();
-    }
-    signal.addEventListener("abort", () => done(), { once: true });
-  });
-
-/** Where the program of a harness is, or what is wrong with it. Its command has the same name. */
-export async function installed(
-  host: Host,
-  harness: HarnessName,
-  needs: string,
-  env: NodeJS.ProcessEnv = {},
-): Promise<string | DeviceHarness> {
-  const program = await findProgram(host, harness);
-  if (!program) {
-    return { state: "missing", harness };
-  }
-  const version = /\d+\.\d+\.\d+/u.exec((await host.run(program, ["--version"], env)) ?? "")?.[0];
-  return !version || version.localeCompare(needs, "en", { numeric: true }) < 0
-    ? { state: "outdated", harness, version: version ?? "unknown", needs }
-    : program;
-}
-
-/**
- * The one way in which a turn ends, whatever the reason. It shuts before `end` begins: from then on no
- * answer goes to the harness any more, because it would ask its model once more about it.
- */
-export function endingOf(signal: AbortSignal, end: () => Promise<void>) {
-  let isOver = false;
-  let ending: Promise<void> | undefined;
-  const stop = () => {
-    isOver = true;
-    ending ??= end();
-    return ending;
-  };
-  const onAbort = () => void stop();
-  signal.addEventListener("abort", onAbort, { once: true });
-  if (signal.aborted) {
-    onAbort();
-  }
-  return {
-    stop,
-    isOver: () => isOver,
-    /** What `answer` brings, and nothing once the turn is over. */
-    unlessOver: async <T>(answer: Promise<T>): Promise<T> => {
-      try {
-        const brought = await answer;
-        if (!isOver) {
-          return brought;
-        }
-      } catch (error) {
-        if (!isOver) {
-          throw error;
-        }
-      }
-      return Promise.withResolvers<never>().promise;
-    },
-    /** The turn is through. Waits for the end, if it had to be ended. */
-    settled: async () => {
-      signal.removeEventListener("abort", onAbort);
-      await ending;
-    },
-  };
-}
-
 /** The file is not what the card was about any more. */
 export const CHANGED_NOW = "The file changed at this moment. Nothing was done.";
-
-/**
- * The turns of a thread one after the other, because they work in the same folder. One without tools of
- * its own has nothing to do there, and no other waits for it.
- */
-export function oneByOne(run: Harness["run"]): Harness["run"] {
-  const turns = new Map<string, Promise<void>>();
-  return async (begin, io) => {
-    if (!begin.own) {
-      await run(begin, io);
-      return;
-    }
-    const { conversationId } = begin;
-    const before = turns.get(conversationId);
-    const now = (async () => {
-      await before;
-      if (!io.signal.aborted) {
-        await run(begin, io);
-      }
-    })();
-    const settled = now.catch(() => undefined);
-    turns.set(conversationId, settled);
-    await now.finally(() => {
-      if (turns.get(conversationId) === settled) {
-        turns.delete(conversationId);
-      }
-    });
-  };
-}

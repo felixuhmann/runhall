@@ -5,13 +5,6 @@ import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { readDevice } from "../device/folder.ts";
-import type { Host } from "../system/host.ts";
-
-export type ChatGptEndpoints = Host["chatGpt"];
-
-/** An access token has to work at least this long when a turn begins. It lasts an hour. */
-const SPARE_MS = 5 * 60_000;
-const REQUEST_MS = 30_000;
 
 const tokens = z.object({
   access: z.string(),
@@ -40,30 +33,11 @@ const login = z.object({
 });
 export type ChatGptLogin = z.infer<typeof login>;
 
-/** What the token endpoint of OpenAI answers. */
-export const granted = z.object({
-  access_token: z.string(),
-  refresh_token: z.string(),
-  expires_in: z.number(),
-  id_token: z.string().optional(),
-  scope: z.string().optional(),
-});
-export const tokensOf = (given: z.infer<typeof granted>): z.infer<typeof tokens> => ({
-  access: given.access_token,
-  refresh: given.refresh_token,
-  expiresAt: Date.now() + given.expires_in * 1000,
-  givenTo: [],
-});
-/** What lets Runhall use the plan. A person can sign in and still leave it out. */
-export const PLAN_SCOPE = "chatgpt.tokens.use.direct";
-export const hasPlan = (scope: string) => scope.split(" ").includes(PLAN_SCOPE);
-export const RESOURCE = "https://api.openai.com/v1";
-
 const FILE = "chatgpt.sqlite";
 /** The login of a device, with the file that SQLite makes while it writes. */
 export const loginFilesIn = (folder: string) =>
   [FILE, FILE + "-journal"].map((name) => resolve(folder, name));
-const hasLogin = (folder: string) => existsSync(resolve(folder, FILE));
+export const hasLogin = (folder: string) => existsSync(resolve(folder, FILE));
 
 const codeOf = (error: unknown) =>
   // The rest of the number only says more about the same.
@@ -218,7 +192,7 @@ export function signInsIn(folder: string): Array<string> {
 }
 
 /** Whose plan this may use, also in the background. It says nothing about the person. */
-const accountOf = (now: ChatGptLogin | null) => {
+export const accountOf = (now: ChatGptLogin | null) => {
   const subject = now?.tokens && now.client?.subject;
   return subject && now.accounts[subject]?.consentedAt
     ? createHash("sha256").update(subject).digest("hex").slice(0, 16)
@@ -229,95 +203,3 @@ export const accountIn = async (folder: string): Promise<string | null> =>
   hasLogin(folder)
     ? changeLogin(folder, (now) => Promise.resolve({ next: now, result: accountOf(now) }))
     : null;
-
-export const post = (url: string, form: Record<string, string>) =>
-  fetch(url, {
-    method: "POST",
-    body: new URLSearchParams(form),
-    redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_MS),
-  });
-
-const refusal = z.object({ error: z.string() });
-/** OpenAI does not take this login any more. Anything else can work later. */
-const isRefused = ({ status }: Response) =>
-  status >= 400 && status < 500 && status !== 408 && status !== 429;
-
-/**
- * An access token for a turn, or null when its account is not signed in any more. The first call of a turn gets the one
- * that is there. A second one says that OpenAI refused it, so it gets another. Throws when OpenAI
- * cannot be reached.
- */
-export async function tokenFor(
-  folder: string,
-  turn: string,
-  account: string,
-): Promise<string | null> {
-  if (!hasLogin(folder)) {
-    return null;
-  }
-  return changeLogin(folder, async (now) => {
-    const had = now?.tokens;
-    if (!now?.client || !had || accountOf(now) !== account) {
-      return { next: now, result: null };
-    }
-    if (!had.givenTo.includes(turn) && had.expiresAt - Date.now() > SPARE_MS) {
-      const givenTo = [...had.givenTo, turn];
-      return { next: { ...now, tokens: { ...had, givenTo } }, result: had.access };
-    }
-    const answer = await post(now.auth + "/api/accounts/oauth/token", {
-      grant_type: "refresh_token",
-      client_id: now.client.id,
-      refresh_token: had.refresh,
-      resource: RESOURCE,
-    });
-    if (isRefused(answer)) {
-      const { data } = refusal.safeParse(await answer.json().catch(() => null));
-      // Without its client, the next sign-in begins from the start.
-      const client = data?.error === "invalid_client" ? null : now.client;
-      return { next: { ...now, client, tokens: null }, result: null };
-    }
-    if (!answer.ok) {
-      throw new Error("OpenAI did not renew the sign-in: " + String(answer.status));
-    }
-    const given = granted.parse(await answer.json());
-    // An answer that names no scopes means that they are the same as before (RFC 6749, 5.1).
-    if (given.scope !== undefined && !hasPlan(given.scope)) {
-      return { next: { ...now, isPlanOff: true, tokens: null }, result: null };
-    }
-    const next = tokensOf(given);
-    return { next: { ...now, tokens: { ...next, givenTo: [turn] } }, result: next.access };
-  });
-}
-
-const discovery = z.object({ revocation_endpoint: z.string() });
-
-/** Takes the login off this computer. Returns false when OpenAI did not confirm that it is over. */
-export async function signOut(folder: string): Promise<boolean> {
-  if (!hasLogin(folder)) {
-    return true;
-  }
-  return changeLogin(folder, async (now) => {
-    const next = now && { ...now, tokens: null, idToken: null };
-    if (!now?.client || !now.tokens) {
-      return { next, result: true };
-    }
-    const { client, tokens: had } = now;
-    const isConfirmed = await fetch(now.auth + "/.well-known/openid-configuration", {
-      signal: AbortSignal.timeout(REQUEST_MS),
-    })
-      .then(async (answer) => discovery.parse(await answer.json()))
-      .then(({ revocation_endpoint: endpoint }) =>
-        post(endpoint, {
-          token: had.refresh,
-          token_type_hint: "refresh_token",
-          client_id: client.id,
-        }),
-      )
-      .then(
-        ({ ok }) => ok,
-        () => false,
-      );
-    return { next, result: isConfirmed };
-  });
-}

@@ -11,8 +11,9 @@ import type {
 import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
-import { closed, failed, HarnessFailure, whenAborted } from "../src/harnesses/harness.ts";
-import { pictureParts } from "../src/harnesses/history.ts";
+import { closed, failed, HarnessFailure } from "../src/harnesses/harness.ts";
+import { whenAborted } from "../src/harnesses/ending.ts";
+import { pictureParts } from "../src/harnesses/pictures.ts";
 import type { Harness, TurnIO } from "../src/harnesses/harness.ts";
 import { countingUsage } from "../src/harnesses/usage.ts";
 

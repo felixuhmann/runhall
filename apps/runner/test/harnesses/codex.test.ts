@@ -9,7 +9,8 @@ import { BEATS, beatsIn, codexDesk, costOf, command, heard, patch, script } from
 import type { Verdict } from "../desk.ts";
 import type { OpenAiAnswer } from "../openai.ts";
 import { savingLate, signedIn } from "../codex.ts";
-import { changeLogin, loginFilesIn, signOut } from "../../src/chatgpt/login.ts";
+import { changeLogin, loginFilesIn } from "../../src/chatgpt/login.ts";
+import { signOut } from "../../src/chatgpt/tokens.ts";
 import { counting } from "../../src/harnesses/codex/items.ts";
 import { programIn } from "../../src/device/folder.ts";
 

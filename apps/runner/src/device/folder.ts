@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { uuid } from "@company/shared";
 import { z } from "zod";
@@ -19,6 +18,9 @@ export const threadIn = (folder: string, conversationId: string) =>
   resolve(threadsIn(folder), conversationId);
 /** The key that the device signs in to Runhall with. */
 export const keyIn = (folder: string) => resolve(folder, "device.json");
+
+/** The runner reports again when this file changes. */
+export const SIGNED = "signed";
 
 /** Where a person finds all devices, without the name of their home folder. */
 export function devicesFolder({ data, home }: Host): string {
@@ -59,16 +61,6 @@ export function readDevice(folder: string): StoredDevice | null {
 }
 
 export const removeKey = (folder: string) => rm(keyIn(folder), { force: true });
-
-/** What a file holds now, to see whether it changes. */
-export const stateOf = (path: string): Promise<string> =>
-  readFile(path).then(
-    (content) => createHash("sha256").update(content).digest("hex"),
-    (error: unknown) =>
-      error instanceof Error && "code" in error && error.code === "ENOENT"
-        ? "absent"
-        : "unreadable",
-  );
 
 /** Leaves the files that a harness made for the person. */
 export async function removeFolder(folder: string) {

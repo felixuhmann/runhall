@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
 import { z } from "zod";
-import type { ChatGptEndpoints } from "../src/chatgpt/login.ts";
+import type { ChatGptEndpoints } from "../src/chatgpt/tokens.ts";
 import type { Tokens } from "./anthropic.ts";
 
 const request = z

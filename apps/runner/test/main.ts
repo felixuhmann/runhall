@@ -3,10 +3,12 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { signInTo } from "../src/chatgpt/server.ts";
 import { codex } from "../src/harnesses/codex/index.ts";
-import { connect, readOrigin } from "../src/connection/pairing.ts";
+import { pair } from "../src/connection/pairing.ts";
+import { readOrigin } from "../src/connection/origin.ts";
 import { programIn } from "../src/device/folder.ts";
 import { thisHost } from "../src/system/host.ts";
-import { run, versionOf } from "../src/commands/run.ts";
+import { run } from "../src/commands/run.ts";
+import { versionOf } from "../src/connection/update.ts";
 import { codexHost, signedIn } from "./codex.ts";
 import { asCodex } from "./desk.ts";
 import type { Same } from "./desk.ts";
@@ -57,7 +59,7 @@ const folder =
   target === "run"
     ? known
     : (
-        await connect(host, {
+        await pair(host, {
           origin: readOrigin(target),
           name,
           program: await readFile(import.meta.filename),

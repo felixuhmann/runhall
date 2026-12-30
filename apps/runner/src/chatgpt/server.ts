@@ -6,18 +6,10 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { z } from "zod";
-import {
-  changeLogin,
-  granted,
-  hasPlan,
-  PLAN_SCOPE,
-  post,
-  RESOURCE,
-  signOut,
-  tokensOf,
-} from "./login.ts";
+import { changeLogin } from "./login.ts";
+import { granted, hasPlan, PLAN_SCOPE, post, RESOURCE, signOut, tokensOf } from "./tokens.ts";
 import type { ChatGptLogin } from "./login.ts";
-import { DEVICES, isDeviceFolder, readDevice } from "../device/folder.ts";
+import { DEVICES, isDeviceFolder, readDevice, SIGNED } from "../device/folder.ts";
 import { openInBrowser } from "../system/host.ts";
 import type { Host } from "../system/host.ts";
 
@@ -27,9 +19,6 @@ const CALLBACK = "/auth/callback";
 const USAGE = "https://chatgpt.com/settings/usage";
 /** The ID of an app that OpenAI does not know yet. */
 const NEW_CLIENT = "dynamic_agent_client";
-
-/** The runner reports again when this file changes. */
-export const SIGNED = "signed";
 
 const claims = z.object({
   iss: z.string(),

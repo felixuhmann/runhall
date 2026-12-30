@@ -1,75 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { resolve } from "node:path";
-import { describe, expect, it, onTestFinished } from "vite-plus/test";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { describe, expect, it } from "vite-plus/test";
 import { replaceLogin, savingLate } from "../../test/codex.ts";
-import { startOpenAi } from "../../test/openai.ts";
-import { signInTo } from "./server.ts";
-import { accountIn, changeLogin, loginFilesIn, signInsIn, signOut, tokenFor } from "./login.ts";
-import type { ChatGptLogin } from "./login.ts";
-import { saveDevice } from "../device/folder.ts";
-import { thisHost } from "../system/host.ts";
-
-const press = (at: string, button: string, form: Record<string, string> = {}) =>
-  fetch(at + button, { method: "POST", body: new URLSearchParams(form) });
-const agree = { background: "yes" };
-/** As a turn that begins now gets its token. */
-const tokenIn = async (folder: string, turn: string) => {
-  const account = await accountIn(folder);
-  return account && tokenFor(folder, turn, account);
-};
-
-async function computer() {
-  const api = await startOpenAi(() => ({ text: "Hello" }));
-  const data = await mkdtemp(resolve(tmpdir(), "runhall-sign-in-"));
-  onTestFinished(async () => {
-    api.stop();
-    await rm(data, { recursive: true, force: true });
-  });
-  const host = { ...thisHost(), data, hasDesktop: false, chatGpt: api.endpoints };
-  const id = randomUUID();
-  const device = { origin: "https://runhall.example", key: "key" };
-  const folder = await saveDevice(host, id, device, new Uint8Array());
-
-  /** Runs the command. `at` is the address of its page. */
-  async function open() {
-    const said: Array<string> = [];
-    const stop = new AbortController();
-    const link = Promise.withResolvers<string>();
-    const over = signInTo(host, id, {
-      signal: stop.signal,
-      say: (line) => {
-        said.push(line);
-        const [found] = /http:\/\/127\S+\/$/mu.exec(line) ?? [];
-        if (found) {
-          link.resolve(found);
-        }
-      },
-    });
-    over.catch(link.reject);
-    onTestFinished(async () => {
-      stop.abort();
-      await over.catch(() => undefined);
-    });
-    return { at: await link.promise, said, over, stop };
-  }
-  const login = () =>
-    changeLogin<ChatGptLogin | null>(folder, (now) => Promise.resolve({ next: now, result: now }));
-  /** Signs in, and returns what the page says. */
-  async function signIn(form: Record<string, string> = agree) {
-    const { at, over, stop } = await open();
-    const page = await press(at, "start", form);
-    const words = await page.text();
-    if (page.ok) {
-      await over;
-    } else {
-      stop.abort();
-    }
-    return words;
-  }
-  return { api, folder, open, login, signIn };
-}
+import type { startOpenAi } from "../../test/openai.ts";
+import { agree, computer, press, tokenIn } from "../../test/signs-in.ts";
+import { accountIn, changeLogin, loginFilesIn, signInsIn } from "./login.ts";
+import { signOut, tokenFor } from "./tokens.ts";
 
 describe("signing in to ChatGPT", () => {
   it("asks for the consent first, and tells OpenAI once that this is Runhall", async () => {
@@ -405,49 +340,4 @@ it("can be read at once after a save that had to wait for another process", asyn
   const { saved } = await savingLate(folder);
   expect(signInsIn(folder)).toContain((await login())?.tokens?.access);
   expect(await saved).not.toBeNull();
-});
-
-describe("the token", () => {
-  it("is gone when a renewal comes back without the plan", async () => {
-    const { api, folder, signIn } = await computer();
-    await signIn();
-    await tokenIn(folder, "a");
-    const { scope } = api.signIn;
-    api.signIn.scope = "openid profile offline_access";
-    expect(await tokenIn(folder, "a")).toBeNull();
-    expect(await tokenIn(folder, "b")).toBeNull();
-    api.signIn.scope = scope;
-    await signIn();
-    expect(api.signIn.authorized.at(-1)?.get("prompt")).toBe("consent");
-    expect(await tokenIn(folder, "c")).toEqual(expect.any(String));
-  });
-
-  it("is renewed once for several turns, near its end or when OpenAI refused it", async () => {
-    const { api, folder, signIn } = await computer();
-    api.signIn.lasts = 60;
-    await signIn();
-    api.signIn.lasts = 3600;
-    const renewals = () =>
-      api.signIn.granted.filter((it) => it.get("grant_type") === "refresh_token").length;
-    const turns = ["a", "b", "c", "d"];
-    const first = await Promise.all(turns.map((turn) => tokenIn(folder, turn)));
-    expect([new Set(first).size, renewals()]).toEqual([1, 1]);
-    // Two of them were refused at the same time.
-    const second = await Promise.all([tokenIn(folder, "a"), tokenIn(folder, "b")]);
-    expect(second[0]).not.toBe(first[0]);
-    expect([new Set(second).size, renewals()]).toEqual([1, 2]);
-  });
-
-  it("stays while OpenAI is out of reach, and is gone once it refuses to renew it", async () => {
-    const { api, folder, signIn } = await computer();
-    await signIn();
-    await tokenIn(folder, "a");
-    api.signIn.refreshError = { status: 503, error: "server_error" };
-    await expect(tokenIn(folder, "a")).rejects.toThrow("503");
-    expect(await tokenIn(folder, "b")).toEqual(expect.any(String));
-    api.signIn.refreshError = { status: 400, error: "invalid_grant" };
-    expect(await tokenIn(folder, "b")).toBeNull();
-    expect(await tokenIn(folder, "c")).toBeNull();
-    expect(await fileOf(folder)).not.toContain("LEAK-refresh");
-  });
 });
