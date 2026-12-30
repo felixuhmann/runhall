@@ -13,16 +13,16 @@ import type {
   Page,
   Request,
 } from "playwright-core";
-import { HOME, makeFolder, spawnAsAgent } from "./agent.ts";
-import type { ComputerPage, PageAction } from "./contract.ts";
-import { startDesktop } from "./desktop.ts";
+import { HOME, makeFolder, spawnAsAgent } from "../agent.ts";
+import type { ComputerPage, PageAction } from "../contract.ts";
+import { startDesktop } from "../desktop/desktop.ts";
 import { DOWNLOADS, downloadNotes, limitDownloads, saveDownload } from "./downloads.ts";
-import { currentDriver, driving } from "./driver.ts";
+import { currentDriver, driving } from "../takeover/driver.ts";
 import { focusedPage, owners } from "./focus.ts";
-import { pageScript } from "./page-script.ts";
-import { hidePasswords, rememberPassword, secretWords } from "./passwords.ts";
-import { isProblem, Problem } from "./problem.ts";
-import { record } from "./recording.ts";
+import { pageScript } from "../page/script.ts";
+import { hidePasswords, rememberPassword, secretWords } from "../takeover/passwords.ts";
+import { isProblem, Problem } from "../problem.ts";
+import { record } from "../takeover/recording.ts";
 
 const PROFILE = join(HOME, ".config/runhall-browser");
 const DEBUGGING = "http://127.0.0.1:9222";

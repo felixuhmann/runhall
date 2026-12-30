@@ -7,9 +7,9 @@ import {
   readVisiblePage,
   recordVisiblePage,
   showTab,
-} from "./browser.ts";
-import type { RecordingOwner, Takeover } from "./contract.ts";
-import { clearClipboard, releaseKeys } from "./desktop.ts";
+} from "../browser/browser.ts";
+import type { RecordingOwner, Takeover } from "../contract.ts";
+import { clearClipboard, releaseKeys } from "../desktop/desktop.ts";
 import {
   actionsFinished,
   currentDriver,
@@ -19,10 +19,10 @@ import {
   setDriver,
   setInput,
 } from "./driver.ts";
-import { Problem } from "./problem.ts";
-import { createQueue } from "./queue.ts";
+import { Problem } from "../problem.ts";
+import { createQueue } from "../queue.ts";
 import { beginRecording, deleteRecording, endRecording, runningRecording } from "./recording.ts";
-import { closeOtherViewers } from "./viewers.ts";
+import { closeOtherViewers } from "../desktop/viewers.ts";
 
 /**
  * Takeovers, hand-backs and recordings happen one after the other. A repeated request therefore finds

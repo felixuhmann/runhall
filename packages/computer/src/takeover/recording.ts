@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { recordedAction } from "./contract.ts";
-import type { ComputerStatus, RecordedAction, Recording, RecordingOwner } from "./contract.ts";
+import { recordedAction } from "../contract.ts";
+import type { ComputerStatus, RecordedAction, Recording, RecordingOwner } from "../contract.ts";
 import { hideSecrets, hideWords, secretWords } from "./passwords.ts";
-import { Problem } from "./problem.ts";
+import { Problem } from "../problem.ts";
 
 const MAX_ACTIONS = 1000;
 const MAX_MILLISECONDS = 10 * 60 * 1000;

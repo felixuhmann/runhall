@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { link, stat } from "node:fs/promises";
 import { basename, join, parse } from "node:path";
 import type { CDPSession, Download } from "playwright-core";
-import { HOME, makeFolder } from "./agent.ts";
-import { settings } from "./settings.ts";
+import { HOME, makeFolder } from "../agent.ts";
+import { settings } from "../settings.ts";
 
 export const DOWNLOADS = join(HOME, ".runhall/downloads");
 

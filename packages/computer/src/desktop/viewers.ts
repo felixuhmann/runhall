@@ -5,9 +5,9 @@ import { pipeline } from "node:stream/promises";
 import { createWebSocketStream, WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { startDesktop, VNC_SOCKET } from "./desktop.ts";
-import { startBrowser } from "./browser.ts";
-import type { Viewer } from "./contract.ts";
-import { currentDriver, hasInput, keepDriving } from "./driver.ts";
+import { startBrowser } from "../browser/browser.ts";
+import type { Viewer } from "../contract.ts";
+import { currentDriver, hasInput, keepDriving } from "../takeover/driver.ts";
 import { filterInput } from "./rfb.ts";
 
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 300_000 });

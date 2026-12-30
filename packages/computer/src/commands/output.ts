@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync, rmSync, writeSync } from "node:fs";
 import { Socket } from "node:net";
-import { giveToAgent } from "./agent.ts";
+import { giveToAgent } from "../agent.ts";
 
 const LIMIT = 100 * 1024 ** 2;
 /** The most that Linux keeps in the pipe of a program without special rights. */

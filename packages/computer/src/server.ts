@@ -13,7 +13,7 @@ import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { askAsAgent, atHome, giveToAgent, HOME, makeFolder } from "./agent.ts";
-import { closeBrowser, showTab, takePagePicture, usePage } from "./browser.ts";
+import { closeBrowser, showTab, takePagePicture, usePage } from "./browser/browser.ts";
 import {
   enforceLimits,
   readOutput,
@@ -21,7 +21,7 @@ import {
   runSetup,
   startCommand,
   stopCommands,
-} from "./commands.ts";
+} from "./commands/commands.ts";
 import {
   ANSWER_HEADER,
   commandId,
@@ -42,9 +42,9 @@ import {
   viewerQuery,
 } from "./contract.ts";
 import type { ComputerStatus } from "./contract.ts";
-import { releaseMouse, useScreen } from "./desktop.ts";
-import { downloading } from "./downloads.ts";
-import { asAgentAction, currentDriver, isOverdue } from "./driver.ts";
+import { releaseMouse, useScreen } from "./desktop/desktop.ts";
+import { downloading } from "./browser/downloads.ts";
+import { asAgentAction, currentDriver, isOverdue } from "./takeover/driver.ts";
 import { isProblem, Problem } from "./problem.ts";
 import {
   checkOwner,
@@ -52,7 +52,7 @@ import {
   forgetOldRecording,
   fullRecording,
   readRecording,
-} from "./recording.ts";
+} from "./takeover/recording.ts";
 import { settings } from "./settings.ts";
 import {
   dropRecording,
@@ -61,8 +61,8 @@ import {
   startRecording,
   stopRecording,
   takeOver,
-} from "./takeover.ts";
-import { acceptViewer, viewerCount } from "./viewers.ts";
+} from "./takeover/takeover.ts";
+import { acceptViewer, viewerCount } from "./desktop/viewers.ts";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const expected = digest("Bearer " + settings.COMPUTER_KEY);

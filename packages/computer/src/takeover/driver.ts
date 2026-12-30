@@ -1,6 +1,6 @@
-import type { Driver, Takeover } from "./contract.ts";
-import { Problem } from "./problem.ts";
-import { settings } from "./settings.ts";
+import type { Driver, Takeover } from "../contract.ts";
+import { Problem } from "../problem.ts";
+import { settings } from "../settings.ts";
 
 /**
  * The person who has the screen, or null. Agents get nothing as long as there is one. Their input only

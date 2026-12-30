@@ -1,14 +1,14 @@
 import { once } from "node:events";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { askAsAgent, spawnAsAgent } from "./agent.ts";
-import { isStopped } from "./commands.ts";
-import { SCREEN } from "./contract.ts";
-import type { ScreenAction } from "./contract.ts";
-import { owners } from "./focus.ts";
-import { currentDriver } from "./driver.ts";
-import { Problem } from "./problem.ts";
-import { createQueue } from "./queue.ts";
+import { askAsAgent, spawnAsAgent } from "../agent.ts";
+import { isStopped } from "../commands/commands.ts";
+import { SCREEN } from "../contract.ts";
+import type { ScreenAction } from "../contract.ts";
+import { owners } from "../browser/focus.ts";
+import { currentDriver } from "../takeover/driver.ts";
+import { Problem } from "../problem.ts";
+import { createQueue } from "../queue.ts";
 
 export const VNC_SOCKET = "/run/runhall/vnc.sock";
 const PICTURE = "/run/runhall/screen.jpg";
