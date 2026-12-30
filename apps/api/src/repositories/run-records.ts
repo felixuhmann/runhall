@@ -3,7 +3,7 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { SentFile } from "../domain/file.ts";
 import { MAC_TOOL } from "../domain/mac.ts";
-import { openCalls, readEvent, routineIn, wordsIn } from "../domain/run.ts";
+import { openCalls, personIn, readEvent, routineIn, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import type { About } from "../domain/sales-activity.ts";
 import type { WorkOn } from "../domain/thread.ts";
@@ -978,10 +978,11 @@ export function runRecords(
     },
 
     /**
-     * The routine that this step works for: the one that caused the newest work which it has seen.
-     * Null when a person gave that work, in a message or an answer.
+     * Whom this step works for, by the newest work which it has seen: the routine that caused it, or
+     * null when a person gave it in a message or an answer, and the person who gave it or for whom an
+     * agent did. That can be another person than the one whose words began the run.
      */
-    routineOf: async (conversationId: string, step: number) => {
+    workOf: async (conversationId: string, step: number) => {
       const [work] = await tx.$queryRaw<Array<{ kind: string; content: unknown }>>`
         SELECT work."kind"::text, work."content" FROM "event" step
         JOIN "event" work ON work."workspace_id" = step."workspace_id"
@@ -995,7 +996,19 @@ export function runRecords(
             OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
           )
         ORDER BY work."position" DESC LIMIT 1`;
-      return work ? routineIn(readEvent(work)) : null;
+      const event = work && readEvent(work);
+      return {
+        routineId: event ? routineIn(event) : null,
+        personId: event ? personIn(event) : null,
+      };
+    },
+
+    /** The time zone of a person, or that of the workspace while they have none. */
+    timeZoneOf: async (userId: string) => {
+      const [found] = await tx.$queryRaw<[{ timeZone: string }]>`
+        SELECT coalesce(u."time_zone", w."time_zone") AS "timeZone" FROM "user" u, "workspace" w
+        WHERE u."id" = ${userId}::uuid AND w."id" = ${workspaceId}::uuid`;
+      return found.timeZone;
     },
 
     /** Whether a person wrote in the thread or answered a question there. */
