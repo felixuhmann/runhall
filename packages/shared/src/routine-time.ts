@@ -1,7 +1,7 @@
 import { dayAfter, todayIn } from "./issue-filter.ts";
 import { instantOf } from "./local-time.ts";
 import { clockTimes, LEAST_MINUTES, weekday } from "./routine-contracts.ts";
-import type { StartDays, Times, Weekday, When } from "./routine-contracts.ts";
+import type { Repeated, StartDays, Times, Weekday, When } from "./routine-contracts.ts";
 
 /** The longest wait is from one 31st to the next, such as from March to May. */
 const FARTHEST_DAYS = 62;
@@ -17,8 +17,8 @@ function isOn(days: StartDays, day: string): boolean {
   return name !== undefined && days.week.includes(name);
 }
 
-/** The first time of one start that is later than a moment. */
-function nextOf({ days, times, timeZone }: When, after: Date): Date {
+/** The first time of a start that repeats which is later than a moment. */
+function nextRepeated({ days, times, timeZone }: Repeated, after: Date): Date {
   const today = todayIn(timeZone, after);
   const hours = clockTimes(times);
   let next: Date | null = null;
@@ -45,19 +45,29 @@ function nextOf({ days, times, timeZone }: When, after: Date): Date {
   return next;
 }
 
+function nextOf(when: When, after: Date): Date | null {
+  if (when.on === "time") {
+    return nextRepeated(when, after);
+  }
+  const once = instantOf(when.at, when.timeZone);
+  return once && once > after ? once : null;
+}
+
 /**
- * When a routine runs next, always later than `after`. It keeps the time that clocks show all year.
- * A time that they skip moves on, and one that they show twice counts once.
+ * When a routine runs next, always later than `after`. Null when it runs only at times that have
+ * passed. It keeps the time that clocks show all year. A time that they skip moves on, and one that
+ * they show twice counts once.
  */
-export function nextTime(whens: Array<When>, after: Date): Date {
-  return new Date(Math.min(...whens.map((when) => nextOf(when, after).getTime())));
+export function nextTime(whens: Array<When>, after: Date): Date | null {
+  const times = whens.flatMap((when) => nextOf(when, after)?.getTime() ?? []);
+  return times.length > 0 ? new Date(Math.min(...times)) : null;
 }
 
 /**
  * When it runs after the time that just came. A start less than 15 minutes after that one is left
  * out, whatever brought the two together: other days, other time zones or a change of the clocks.
  */
-export function timeAfter(whens: Array<When>, last: Date, now: Date): Date {
+export function timeAfter(whens: Array<When>, last: Date, now: Date): Date | null {
   const least = last.getTime() + LEAST_MINUTES * 60_000 - 1;
   return nextTime(whens, new Date(Math.max(now.getTime(), least)));
 }
@@ -100,13 +110,34 @@ function timesInWords(times: Times): string {
   return `every ${often}, ${from} to ${to}`;
 }
 
-/** Such as Weekdays at 08:30, or Every hour, 08:00 to 18:00. */
-export function whenInWords({ days, times }: When): string {
+const onceDay = new Intl.DateTimeFormat("en", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+function onceInWords(at: string): string {
+  const parts = Object.fromEntries(
+    onceDay.formatToParts(new Date(`${at}Z`)).map(({ type, value }) => [type, value]),
+  );
+  return `Once, on ${parts.weekday} ${parts.day} ${parts.month} ${parts.year} at ${at.slice(11)}`;
+}
+
+/** Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, or Once, on Thu 7 Jan 2027 at 09:00. */
+export function whenInWords(when: When): string {
+  if (when.on === "once") {
+    return onceInWords(when.at);
+  }
+  const { days, times } = when;
   const [on, at] = [daysInWords(days), timesInWords(times)];
   return on === "Every day" && "every" in times
     ? at.slice(0, 1).toUpperCase() + at.slice(1)
     : `${on} ${at}`;
 }
+/** How many are left, for one that runs a number of times. */
+export const runsInWords = (runsLeft: number) =>
+  runsLeft === 1 ? "One run left" : `${runsLeft} runs left`;
 export const whensInWords = (whens: Array<When>) => whens.map(whenInWords).join(" · ");
 
 /** Such as Vienna time. */

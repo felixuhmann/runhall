@@ -18,6 +18,8 @@ const started: RoutineStarted = {
   at: "2027-01-08T15:00:00.000Z",
   timeZone: "Europe/Vienna",
   startedBy: "time",
+  isBack: false,
+  isLast: false,
   last: null,
 };
 
@@ -48,4 +50,17 @@ it("tells the agent what the last run answered, and how it ended", () => {
   expect(routineMessage({ ...started, last: { ...last, state: "done", text: "" } })).toContain(
     "It has no answer.",
   );
+});
+
+it("tells the agent that it is back in a thread, and what to do in its last run", () => {
+  const back = routineMessage({ ...started, isBack: true });
+  expect(back).toContain("You are back in this thread.");
+  expect(back).toContain("look again at what can have changed");
+  expect(back).not.toContain("It is the first run.");
+  expect(back).toContain("end it with control_routine and stop");
+  const last = routineMessage({ ...started, isBack: true, isLast: true });
+  expect(last).toContain("This is its last run, so there is something to say in any case");
+  expect(last).toContain("You cannot add or change routines here.");
+  expect(last).not.toContain("end it with control_routine");
+  expect(routineMessage(started)).not.toContain("You are back");
 });

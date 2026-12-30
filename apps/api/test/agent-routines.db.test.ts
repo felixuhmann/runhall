@@ -102,7 +102,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
     const call = save({ name: "Weekly", instruction: PLAIN, when: [FRIDAY] });
     const [change] = await tell(at.jay, at, [call], { shared: true });
     expect(change?.text).toBe(
-      `Created the routine “Weekly”. It runs: Fridays at 16:00, Europe/Vienna. Next: ${change?.text.split("Next: ")[1]}`,
+      `Created the routine “Weekly”. It runs: Fridays at 16:00, Europe/Vienna. It answers in: A new thread for each run. Next: ${change?.text.split("Next: ")[1]}`,
     );
     expect(change?.text).toContain("Who sees it and its runs: Everyone with access to Cleo.");
     await expect(routinesOf(at.mira, at)).resolves.toMatchObject([{ isShared: true }]);
@@ -129,7 +129,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
       name: "Weekly summary",
       instruction: PLAIN,
       when,
-      nextAt: nextTime(when, new Date()).toISOString(),
+      nextAt: nextTime(when, new Date())?.toISOString(),
     });
     await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
   });
@@ -216,7 +216,7 @@ describe.concurrent("an agent that is asked for a routine", () => {
     await comeDue(id);
     await untilLast(at.jay, at, id, "working");
     await expect(heard(at.jay, at, [control(id, "run_now")])).resolves.toContain(
-      "The last run of “Weekly summary” still works. Nothing was started.",
+      "The last run of “Weekly summary” is not over yet. Nothing was started.",
     );
     held.release();
   });

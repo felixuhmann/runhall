@@ -980,18 +980,21 @@ export function runRecords(
     /**
      * Whom this step works for, by the newest work which it has seen: the routine that caused it, or
      * null when a person gave it in a message or an answer, and the person who gave it or for whom an
-     * agent did. That can be another person than the one whose words began the run.
+     * agent did. That can be another person than the one whose words began the run. A routine that came
+     * back to the thread meanwhile gave work only to its own runs.
      */
     workOf: async (conversationId: string, step: number) => {
       const [work] = await tx.$queryRaw<Array<{ kind: string; content: unknown }>>`
         SELECT work."kind"::text, work."content" FROM "event" step
+        JOIN "run" own ON own."workspace_id" = step."workspace_id" AND own."id" = step."run_id"
         JOIN "event" work ON work."workspace_id" = step."workspace_id"
           AND work."conversation_id" = step."conversation_id"
           AND work."position" <= (step."content"->>'seen')::int
         WHERE step."workspace_id" = ${workspaceId}::uuid
           AND step."conversation_id" = ${conversationId}::uuid AND step."position" = ${step}::int
           AND (
-            work."kind" IN ('routine', 'task', 'question', 'message')
+            work."kind" IN ('task', 'question', 'message')
+            OR (work."kind" = 'routine' AND work."content"->'routine'->>'id' = own."routine_id"::text)
             OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
             OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
           )

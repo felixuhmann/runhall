@@ -1,4 +1,5 @@
-import type { ConversationEvent, RoutineSummary } from "@company/shared";
+import { nextTime } from "@company/shared";
+import type { ConversationEvent, RoutineSummary, Thread } from "@company/shared";
 import { useLocation, useSearchParams } from "react-router";
 
 const PARAM = "routine";
@@ -35,6 +36,16 @@ export const routineStates: Record<RoutineSummary["state"], string> = {
   paused: "Paused",
   finished: "Finished",
 };
+
+/** Whether it runs now or could again. One that only ran once has nothing left to resume. */
+export const canRun = (
+  { state, runsLeft, when }: Pick<RoutineSummary, "state" | "runsLeft" | "when">,
+  now = new Date(),
+) => state === "on" || (runsLeft !== 0 && nextTime(when, now) !== null);
+
+/** Whether its time has come. It stays while other work goes on in the thread where it answers. */
+export const isDue = ({ nextAt }: Thread["returns"][number], now = Date.now()) =>
+  Date.parse(nextAt) <= now;
 
 export const runStates = {
   working: "Working",

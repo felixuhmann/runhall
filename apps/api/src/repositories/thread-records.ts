@@ -54,6 +54,7 @@ export type ThreadRow = {
   issueNumber: number | null;
   sales: About | null;
   routine: { id: string; name: string } | null;
+  returns: Array<{ id: string; name: string; nextAt: string }>;
   revision: number;
 } & (
   | { place: "active" }
@@ -173,8 +174,15 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       ${salesOf("t")} AS "sales", (
         SELECT json_build_object('id', o."id", 'name', o."name") FROM "routine_run" s
         JOIN "routine" o ON o."workspace_id" = s."workspace_id" AND o."id" = s."routine_id"
+        JOIN "event" e ON e."workspace_id" = s."workspace_id" AND e."conversation_id" = s."conversation_id"
+          AND e."position" = 1 AND e."run_id" = s."id"
         WHERE s."workspace_id" = ${workspaceId}::uuid AND s."conversation_id" = t."id"
       ) AS "routine", (
+        SELECT coalesce(json_agg(json_build_object('id', o."id", 'name', o."name",
+          'nextAt', to_char(o."next_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        ) ORDER BY o."next_at", o."id"), '[]') FROM "routine" o
+        WHERE o."workspace_id" = ${workspaceId}::uuid AND o."answers_in" = t."id" AND o."state" = 'on'
+      ) AS "returns", (
         SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
@@ -278,8 +286,9 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       SELECT "kind", "agent" AS "agentId" FROM thread_holds() WHERE "thread" = ${conversationId}::uuid`,
 
     /**
-     * Something wakes the thread and every one it works for: a person wrote, decided or woke it, or
-     * its work waits for one. Whatever put them aside is over, so an old snooze can never come back.
+     * Something wakes the thread and every one it works for: a person wrote, decided or woke it, its
+     * work waits for one, or a routine has something to say there. Whatever put them aside is over, so
+     * an old snooze can never come back.
      * Nothing that others wait for may be locked after this.
      */
     wake: async (conversationId: string) => {
@@ -290,14 +299,6 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
           "revision" = "revision" + 1
         WHERE ${isThread(conversationId)}`;
       await tx.$executeRaw`SELECT wake_above(${conversationId}::uuid)`;
-    },
-
-    /** A run of a routine has something to say, so its thread joins the list. */
-    speak: async (conversationId: string) => {
-      await tx.conversation.updateMany({
-        where: { workspaceId, id: conversationId, isQuiet: true },
-        data: { isQuiet: false },
-      });
     },
 
     /**

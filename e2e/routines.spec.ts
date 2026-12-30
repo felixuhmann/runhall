@@ -104,3 +104,66 @@ test("a routine for one person is theirs, and Edit leaves a shared thread for it
   await expect(message(ana)).toHaveValue("Edit your routine “Weekly summary”: ");
   await expect(ana.getByRole("button", { name: /Only me/u })).toBeVisible();
 });
+
+/** A routine that runs once, at the minute in which this moment is. */
+const once = (instruction: string, at: Date) =>
+  save({
+    name: "Look again",
+    instruction,
+    when: [{ on: "once", at: at.toISOString().slice(0, 16), timeZone: "UTC" }],
+  });
+const bar = (page: Page) => page.getByText(/^Cleo comes back /u);
+
+for (const width of [1440, 390]) {
+  test(`an agent that will come back says so above the thread until someone cancels it, at ${width}px`, async ({
+    team: { mira, ana, workspace },
+  }) => {
+    const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+    await mira.setViewportSize({ width, height: 900 });
+    await mira.goto(`${workspace}/agents/${cleo}`);
+    await say(mira, once("Is the invoice paid?", new Date(Date.now() + 24 * 60 * 60_000)));
+    await expect(bar(mira)).toHaveText(/^Cleo comes back tomorrow, \d\d:\d\d · Look again$/u);
+    expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await ana.goto(mira.url());
+    await expect(bar(ana)).toBeVisible();
+
+    await bar(mira).getByRole("link", { name: "Look again" }).click();
+    const routine = panel(mira, width);
+    await expect(routine.getByText(/^Once, on .+ at \d\d:\d\d$/u)).toBeVisible();
+    await expect(
+      routine.getByRole("link", { name: "The thread where someone asked for it" }),
+    ).toBeVisible();
+    await ana.getByRole("button", { name: "Cancel" }).click();
+    await expect(bar(ana)).toHaveCount(0);
+    await expect(routine.getByText("Finished", { exact: true })).toBeVisible();
+
+    // Its time is still ahead, so a click takes that back.
+    await routine.getByRole("switch", { name: "Look again" }).click();
+    await expect(routine.getByText(/^Next run: Tomorrow/u)).toBeVisible();
+    await expect(bar(ana)).toBeVisible();
+  });
+}
+
+test("an agent comes back to the thread at its time, answers once and is finished", async ({
+  team: { mira, workspace },
+}) => {
+  test.slow();
+  const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await mira.goto(`${workspace}/agents/${cleo}`);
+  // The next minute, or the one after when that is too near to ask before it.
+  await say(mira, once("Is the invoice paid?", new Date(Date.now() + 75_000)));
+  await expect(bar(mira)).toBeVisible();
+  await expect(mira.getByText("Nothing is late.")).toBeVisible({ timeout: 100_000 });
+  await expect(bar(mira)).toHaveCount(0);
+  await mira.getByRole("button", { name: "Came back by itself" }).click();
+  await expect(mira.getByText("Is the invoice paid?", { exact: true })).toBeVisible();
+
+  await mira.getByRole("link", { name: "Look again", exact: true }).click();
+  const routine = panel(mira, 1440);
+  await expect(routine.getByText("Finished", { exact: true })).toBeVisible();
+  await expect(routine.getByRole("switch")).toHaveCount(0);
+  await expect(routine.getByRole("link", { name: /^Today, /u })).toHaveCount(1);
+  // One that is over is not among those that still run.
+  await expect(threads(mira).getByRole("region", { name: "Routines" })).toHaveCount(0);
+});

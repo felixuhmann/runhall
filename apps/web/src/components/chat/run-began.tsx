@@ -6,7 +6,7 @@ import type { RunBegan as Began } from "@/lib/routines";
 
 /** Stands where a question would. It keeps the instruction, also after the routine changed. */
 export function RunBegan({
-  began: { text, startedBy },
+  began: { text, startedBy, isBack },
   ref,
 }: {
   began: Began;
@@ -17,7 +17,7 @@ export function RunBegan({
       <Collapsible>
         <CollapsibleTrigger className="group/line flex items-center gap-2 rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
           <Clock aria-hidden className="size-4 shrink-0" />
-          {startedBy === "hand" ? "Started by hand" : "Started by itself"}
+          {isBack ? "Came back" : "Started"} {startedBy === "hand" ? "by hand" : "by itself"}
           <ChevronRight
             aria-hidden
             className="size-3.5 shrink-0 transition-transform group-data-panel-open/line:rotate-90"

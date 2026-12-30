@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { instant, personName, routineStart, timeZone, uuid } from "./contracts.ts";
+import { instantOf } from "./local-time.ts";
 
 export const weekday = z.enum([
   "monday",
@@ -76,10 +77,18 @@ export function clockTimes(of: Times): Array<string> {
   );
 }
 
+/** What clocks and calendars show, such as 2027-01-07T09:00. */
+const clockDate = z
+  .string()
+  .refine((at) => instantOf(at, "UTC") !== null, "Write the day and time as 2027-01-07T09:00.");
+
 export const when = z.discriminatedUnion("on", [
   z.strictObject({ on: z.literal("time"), days: startDays, times, timeZone }),
+  z.strictObject({ on: z.literal("once"), at: clockDate, timeZone }),
 ]);
 export type When = z.infer<typeof when>;
+/** One that comes again and again. */
+export type Repeated = Extract<When, { on: "time" }>;
 
 export const whens = z
   .array(when)
@@ -88,12 +97,14 @@ export const whens = z
 
 const name = personName.shape.name;
 export const routineName = name;
+/** How many more times it runs by time. Null when nothing but a person or its agent ends it. */
+const runsLeft = z.int().min(0).max(1000).nullable();
 const instruction = z.string().trim().min(1, "Say what to do.").max(10_000);
 
 /** `finished` is one whose work is over. Only one that is on has a next time. */
 export const routineState = z.enum(["on", "paused", "finished"]);
 export type RoutineState = z.infer<typeof routineState>;
-/** What can happen to one. Only its agent says that its work is over. */
+/** What can happen to one. `stop` ends it, because its work is over or nobody wants it any more. */
 export const routineChange = z.enum(["pause", "resume", "stop"]);
 export type RoutineChange = z.infer<typeof routineChange>;
 
@@ -103,6 +114,9 @@ export const routineSettings = z.object({
   when: whens,
   /** Whether everyone who can use its agent sees it and its runs, or only one person. */
   isShared: z.boolean(),
+  runsLeft,
+  /** The thread in which every run answers. Null opens a new one for each. */
+  answersIn: uuid.nullable(),
 });
 export type RoutineSettings = z.infer<typeof routineSettings>;
 
@@ -132,6 +146,6 @@ export const routine = routineSummary.extend({
 });
 export type Routine = z.infer<typeof routine>;
 
-export const changeRoutineInput = z.object({ change: routineChange.extract(["pause", "resume"]) });
+export const changeRoutineInput = z.object({ change: routineChange });
 /** The client picks the ID, so that repeating the request starts no second run. */
 export const startRoutineInput = z.object({ runId: uuid });

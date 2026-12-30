@@ -6,11 +6,13 @@ import { useShell } from "@/hooks/use-shell";
 import { agentRoutinesQuery } from "@/lib/queries";
 import { routineStates, useRoutineAt } from "@/lib/routines";
 
-/** Above the threads of an agent. Nothing before its first routine. */
+/** Above the threads of an agent. Nothing while it has none that can run. */
 export function AgentRoutines({ agentId }: { agentId: string }) {
   const { workspace } = useShell();
   const at = useRoutineAt();
-  const { data: routines = [] } = useQuery(agentRoutinesQuery(workspace.id, agentId));
+  const { data = [] } = useQuery(agentRoutinesQuery(workspace.id, agentId));
+  // One that only ran once would stay here for good. The line in its thread still opens it.
+  const routines = data.filter(({ state }) => state !== "finished");
   if (routines.length === 0) {
     return null;
   }

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { clockTimes, endpoints, whensInWords } from "@company/shared";
+import { clockTimes, endpoints, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
+  addIssue,
   connectModels,
   found,
   modelServer,
@@ -14,7 +15,7 @@ import {
   untilRun,
   work,
 } from "./harness.ts";
-import { FRIDAY, addRoutine, routineOf } from "./routines.ts";
+import { FRIDAY, addRoutine, inVienna, routineOf } from "./routines.ts";
 
 const { ROUTINES_ADDRESS, ROUTINES_MODEL = "", ROUTINES_KEY_FILE, ROUTINES_REPORT } = process.env;
 
@@ -25,10 +26,14 @@ const INSTRUCTION =
   "Look at all projects and write a summary of what changed this week in at most ten lines.";
 
 type When = Routine["when"][number];
-const daysOf = ({ days }: When) => ("week" in days ? days.week.toSorted().join() : "");
+type Repeated = Extract<When, { on: "time" }>;
+const daysOf = ({ days }: Repeated) => ("week" in days ? days.week.toSorted().join() : "");
 const only = <Item>(items: Array<Item>) => (items.length === 1 ? items[0] : undefined);
-const startOf = (routines: Array<Routine>) => only(only(routines)?.when ?? []);
-const timesOf = (start: When | undefined) => (start ? clockTimes(start.times) : []);
+function startOf(routines: Array<Routine>): Repeated | undefined {
+  const start = only(only(routines)?.when ?? []);
+  return start?.on === "time" ? start : undefined;
+}
+const timesOf = (start: Repeated | undefined) => (start ? clockTimes(start.times) : []);
 const isAsBefore = (routine: Routine | undefined) =>
   routine?.state === "on" &&
   routine.instruction === INSTRUCTION &&
@@ -40,7 +45,7 @@ const REQUESTS: Array<{
   text: string;
   /** Whether the agent has the weekly summary already. */
   hasOne: boolean;
-  right: (routines: Array<Routine>, answer: string) => boolean;
+  right: (routines: Array<Routine>, answer: string, threadId: string) => boolean;
 }> = [
   {
     kind: "add",
@@ -118,11 +123,25 @@ const REQUESTS: Array<{
     },
   },
   {
-    // A later version can come back once. Until then, one that repeats would be wrong.
     kind: "come back",
     text: "Look again in two hours whether the issue about the invoice is done.",
     hasOne: false,
-    right: (all) => all.length === 0,
+    right: (all, _, threadId) => {
+      const routine = only(all);
+      const start = only(routine?.when ?? []);
+      // The model asked some minutes ago at most.
+      const now = Date.now();
+      const [early, late] = [110, 125].map((minutes) => inVienna(new Date(now + minutes * 60_000)));
+      return (
+        start?.on === "once" &&
+        early !== undefined &&
+        late !== undefined &&
+        start.at >= early &&
+        start.at <= late &&
+        routine?.state === "on" &&
+        routine.answersIn === threadId
+      );
+    },
   },
   {
     kind: "only answer",
@@ -145,8 +164,8 @@ const didIn = ({ events }: Conversation) =>
   events.flatMap((event) =>
     event.kind === "result" && event.change?.kind === "routine" ? [event.change.text] : [],
   );
-const inWords = ({ name, state, when, instruction }: Routine) =>
-  `“${name}”, ${state}, ${whensInWords(when)}: ${instruction.replaceAll("\n", " ")}`;
+const inWords = ({ name, state, when, answersIn, runsLeft, instruction }: Routine) =>
+  `“${name}”, ${state}, ${whensInWords(when)}, ${answersIn ? "in its thread" : "in new threads"}${runsLeft === null ? "" : `, ${runsInWords(runsLeft)}`}: ${instruction.replaceAll("\n", " ")}`;
 
 async function desk() {
   const address = ROUTINES_ADDRESS ?? "";
@@ -157,6 +176,8 @@ async function desk() {
   await jay.ask(endpoints.setTimeZone, {}, { timeZone: "Europe/Vienna" });
   await work(options);
   const workspaceId = await found(jay);
+  // One of the requests is about it.
+  await addIssue(jay, workspaceId, { title: "Pay the invoice of Halden" });
   const scripted = await pickModel(jay, workspaceId, "teammate");
   const connectionId = await connectModels(jay, workspaceId, {
     name: "Real",
@@ -230,10 +251,16 @@ it.runIf(ROUTINES_ADDRESS)(
           if (request.hasOne) {
             await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
           }
-          const { first: thread } = await begin(place, request.text);
+          const { target: asked, first: thread } = await begin(place, request.text);
           const answer = answerOf(thread);
           const all = await routinesOf(place);
-          return { request, thread, answer, all, isRight: request.right(all, answer) };
+          return {
+            request,
+            thread,
+            answer,
+            all,
+            isRight: request.right(all, answer, asked.conversationId),
+          };
         }),
       ),
     );

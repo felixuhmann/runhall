@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { FLAG_LENGTH } from "../../domain/limits.ts";
-import { works } from "./tool.ts";
+import { routineOf, works } from "./tool.ts";
 
 export const flagTools = {
   flag_result: works({
     description: `Puts one line about a finished result into the inbox of the people who own this thread. Use it when work ended that nobody is watching, such as a long one, or for something they must know. Not for an ordinary answer, and not for a question: that is what ask_person is for. line says what is ready or what happened, in at most ${FLAG_LENGTH} characters. Your answer still has to say everything. Only the last line of each answer counts.`,
     input: z.object({ line: z.string().trim().min(1).max(FLAG_LENGTH) }),
-    run: async ({ records, job }, { line }) => {
+    run: async (call, { line }) => {
+      const { records, job } = call;
       const task = await records.tasks.of(job.conversationId);
       // What it finds goes back to the caller, whose thread has the owners.
       if (task && !task.endedAt) {
@@ -21,7 +22,10 @@ export const flagTools = {
       if (thread?.sales) {
         return `Nothing was flagged, because this thread is the work on a ${thread.sales.kind}. Report the result there with a comment of log_activity, once. Its people hear of that.`;
       }
-      await records.threads.speak(job.conversationId);
+      // Nobody waits in front of a run of a routine, so its thread joins the list, or comes back to it.
+      if (await routineOf(call)) {
+        await records.threads.wake(job.conversationId);
+      }
       return { line };
     },
   }),

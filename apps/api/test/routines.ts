@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
-import type { RoutineRunState, When } from "@company/shared";
+import { endpoints, nextTime } from "@company/shared";
+import type { RoutineChange, RoutineRunState, When } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { lookAtClock } from "../src/services/routine-clock.ts";
 import { createRuntime } from "../src/services/runtime.ts";
@@ -28,12 +28,21 @@ export interface ToolCall {
 
 /** What a run answers without using a tool. */
 export const PLAIN = "Look at the projects.";
-export const FRIDAY: When = {
+export const FRIDAY: Extract<When, { on: "time" }> = {
   on: "time",
   days: { week: ["friday"] },
   times: { at: ["16:00"] },
   timeZone: "Europe/Vienna",
 };
+/** What clocks in Vienna show at a moment. */
+export const inVienna = (at: Date) =>
+  at.toLocaleString("sv", { timeZone: "Europe/Vienna" }).slice(0, 16).replace(" ", "T");
+/** Once, this many minutes from now. */
+export const onceIn = (minutes: number): When => ({
+  on: "once",
+  at: inVienna(new Date(Date.now() + minutes * 60_000)),
+  timeZone: "Europe/Vienna",
+});
 /** An instruction whose run makes these calls. */
 export const doing = (...calls: Array<ToolCall>) => `Do it.\nCalls: ${JSON.stringify(calls)}`;
 
@@ -114,6 +123,26 @@ export async function addRoutine(
   return change.routine.id;
 }
 
+/**
+ * Asks in a thread to come back to it, once in an hour when nothing else is said. Returns the routine
+ * and the thread.
+ */
+export async function askToComeBack(
+  who: Person,
+  at: Place,
+  input: { instruction?: string; when?: Array<When>; runs?: number; answersIn?: string } = {},
+  setting?: Parameters<typeof ask>[3],
+) {
+  const call = save({ name: "Look again", instruction: PLAIN, when: [onceIn(60)], ...input });
+  const target = await ask(who, at, [call], setting);
+  await untilRun(who, target, "complete");
+  const [change] = await told(who, target);
+  if (!change?.routine) {
+    throw new Error("The routine was not saved: " + JSON.stringify(change));
+  }
+  return { id: change.routine.id, target };
+}
+
 export const routineOf = (who: Person, { workspaceId }: { workspaceId: string }, id: string) =>
   who.ask(endpoints.routine, { workspaceId, routineId: id }, null);
 
@@ -121,7 +150,7 @@ export const changeTo = (
   who: Person,
   { workspaceId }: { workspaceId: string },
   id: string,
-  change: "pause" | "resume",
+  change: RoutineChange,
 ) => who.ask(endpoints.changeRoutine, { workspaceId, routineId: id }, { change });
 
 /** Makes it due since a minute. Returns that time. Tests at once do not disturb each other so. */
@@ -130,6 +159,16 @@ export async function makeDue(routineId: string, at = new Date(Date.now() - 60_0
     tx.routine.updateMany({ where: { id: routineId, state: "on" }, data: { nextAt: at } }),
   );
   expect(count).toBe(1);
+  return at.toISOString();
+}
+
+/** The clock goes forward for one that runs once: its time was a minute ago. */
+export async function bringForward(routineId: string) {
+  const when = onceIn(-1);
+  const at = nextTime([when], new Date(0)) ?? new Date(0);
+  await unrestricted((tx) =>
+    tx.routine.updateMany({ where: { id: routineId }, data: { when: [when], nextAt: at } }),
+  );
   return at.toISOString();
 }
 

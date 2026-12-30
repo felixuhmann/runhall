@@ -16,7 +16,15 @@ interface RunRow {
 }
 
 const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS "agentKind",
-  "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", "when", "state"::text, "next_at" AS "nextAt"`;
+  "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", "when", "state"::text,
+  "answers_in" AS "answersIn", "runs_left" AS "runsLeft", "next_at" AS "nextAt"`;
+
+/**
+ * Whether the run `r` of a model belongs to the start `s`: those of the routine in its thread, up to
+ * the next start there.
+ */
+const OF_START = Prisma.sql`r."routine_id" = s."routine_id" AND r."created_at" >= own."began"
+  AND r."created_at" < own."until"`;
 
 /**
  * The routines that whoever acts can see, inside one transaction. Row-level security leaves out all
@@ -103,21 +111,30 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
               SELECT 1 FROM "request" q
               JOIN "run" r ON r."workspace_id" = q."workspace_id" AND r."id" = q."run_id"
               WHERE q."workspace_id" = s."workspace_id" AND q."conversation_id" = s."conversation_id"
-                AND q."state" = 'open' AND r."routine_id" = s."routine_id"
+                AND q."state" = 'open' AND ${OF_START}
             ) THEN 'waits'
             ELSE coalesce((
               SELECT CASE WHEN bool_or(t."state" <> 'waiting') THEN 'working' ELSE 'waits' END FROM "task" t
               JOIN "run" r ON r."workspace_id" = t."workspace_id" AND r."id" = t."caller_run_id"
               WHERE t."workspace_id" = s."workspace_id" AND t."caller_conversation_id" = s."conversation_id"
-                AND t."reported_at" IS NULL AND r."routine_id" = s."routine_id"
+                AND t."reported_at" IS NULL AND ${OF_START}
               HAVING count(*) > 0
             ), 'done')
           END AS "state"
         FROM "routine_run" s
         JOIN LATERAL (
+          SELECT f."created_at" AS "began", coalesce((
+            SELECT min(n."created_at") FROM "routine_run" o
+            JOIN "run" n ON n."workspace_id" = o."workspace_id" AND n."id" = o."id"
+            WHERE o."workspace_id" = s."workspace_id" AND o."conversation_id" = s."conversation_id"
+              AND o."routine_id" = s."routine_id" AND n."created_at" > f."created_at"
+          ), 'infinity') AS "until"
+          FROM "run" f WHERE f."workspace_id" = s."workspace_id" AND f."id" = s."id"
+        ) own ON true
+        JOIN LATERAL (
           SELECT r."id", r."status" FROM "run" r
           WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
-            AND r."routine_id" = s."routine_id"
+            AND ${OF_START}
           ORDER BY r."created_at" DESC LIMIT 1
         ) latest ON true
         WHERE s."workspace_id" = ${workspaceId}::uuid AND s."routine_id" = ${routineId}::uuid

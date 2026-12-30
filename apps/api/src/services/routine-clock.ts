@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { whens } from "@company/shared";
 import { isOver } from "../domain/routine.ts";
 import type { Database, Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
-import { beginRun, nextOf } from "./routines.ts";
+import { beginRun, holdPlace, nextOf } from "./routines.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;
@@ -30,7 +29,10 @@ async function begins(
   );
 }
 
-/** Its run, the job of that run and its next time commit together. */
+/**
+ * Its run, the job of that run and its next time commit together. While other work goes on in the
+ * thread where it answers, the time stays due, and the next look comes back to it.
+ */
 async function startOne(
   database: Database,
   { workspaceId, id }: { workspaceId: string; id: string },
@@ -42,18 +44,24 @@ async function startOne(
   }
   await enterAs(database, workspaceId, reader, async ({ records }) => {
     const { routines } = records;
+    const { answersIn, isBusy } = await holdPlace(records, id);
     const routine = await routines.lockDue(id, at);
-    if (!routine) {
+    if (!routine || routine.answersIn !== answersIn) {
       return;
     }
-    if (await begins(records, id, reader)) {
-      await beginRun(records, routine, {
-        id: randomUUID(),
-        dueAt: routine.nextAt,
-        startedBy: "time",
-      });
+    const { nextAt: dueAt } = routine;
+    const isBegun = await begins(records, id, reader);
+    if (isBegun && isBusy) {
+      return;
     }
-    await routines.change(id, { nextAt: await nextOf(records, id, whens.parse(routine.when), at) });
+    const runsLeft = isBegun && routine.runsLeft ? routine.runsLeft - 1 : routine.runsLeft;
+    const left = { ...routine, runsLeft };
+    const nextAt = await nextOf(records, left, at, isBegun ? dueAt : undefined);
+    if (isBegun) {
+      const isLast = nextAt === null;
+      await beginRun(records, routine, { id: randomUUID(), dueAt, startedBy: "time", isLast });
+    }
+    await routines.change(id, { runsLeft, nextAt, state: nextAt ? "on" : "finished" });
   });
 }
 
