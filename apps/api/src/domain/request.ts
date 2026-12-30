@@ -16,6 +16,8 @@ export const decided = cardOf.extend({
   by: z.uuid(),
   /** The person that an agent works for which answered. Null when a person decided. */
   for: z.uuid().nullable(),
+  /** The routine that caused the answer of an agent. Null when a person decided or asked for it. */
+  routineId: z.uuid().nullable(),
   decision: z.discriminatedUnion("kind", [
     z.object({
       kind: z.literal("answer"),

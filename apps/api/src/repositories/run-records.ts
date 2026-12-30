@@ -3,7 +3,7 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { SentFile } from "../domain/file.ts";
 import { MAC_TOOL } from "../domain/mac.ts";
-import { openCalls, readEvent, wordsIn } from "../domain/run.ts";
+import { openCalls, readEvent, routineIn, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import type { About } from "../domain/sales-activity.ts";
 import type { WorkOn } from "../domain/thread.ts";
@@ -39,11 +39,13 @@ interface Said {
   by: string;
   /** The person an agent works for that says it. Null when a person does. */
   for: string | null;
+  /** The routine that caused what an agent says. */
+  routineId: string | null;
   files: Array<SentFile>;
 }
 
 /** Words for the teammates in `to`. Those of an agent name nobody. */
-interface Note extends Omit<Said, "delegateTo" | "skillIds"> {
+interface Note extends Omit<Said, "routineId" | "delegateTo" | "skillIds"> {
   to: Array<string>;
 }
 
@@ -162,7 +164,6 @@ export function runRecords(
     first: RunEvent,
     {
       requestId,
-      routineId,
       handOffs,
       group,
       reason,
@@ -171,14 +172,12 @@ export function runRecords(
       isUnwatched,
     }: {
       requestId: string;
-      /** The routine that caused it. Null when a person asked. */
-      routineId: string | null;
       handOffs: number;
       group?: string;
       reason?: Reason;
       /** Started with `/` in a question. */
       skillIds?: Array<string>;
-      /** The run whose request this one goes on with. It has the same skills. */
+      /** The run whose request this one goes on with. It has the same skills and the same routine. */
       goesOnFrom?: string;
       /** Nobody asked for it now, so it lets those of people go first. */
       isUnwatched?: boolean;
@@ -187,11 +186,14 @@ export function runRecords(
     const isIdle = first.kind === "note" || first.kind === "copied";
     const status = isIdle ? "complete" : reason ? "paused" : "queued";
     const jobId = status === "queued" ? randomUUID() : null;
+    const routineId = goesOnFrom
+      ? Prisma.sql`(SELECT "routine_id" FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${goesOnFrom}::uuid)`
+      : Prisma.sql`${routineIn(first)}::uuid`;
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
         "request_id", "routine_id", "hand_offs", "status", "reason", "paused_at", "job_id")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
-        ${requestId}::uuid, ${routineId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
+        ${requestId}::uuid, ${routineId}, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     // Another agent can start it, and sees none of the skills that only this one has.
     await asThreadReader(conversationId, () =>
@@ -238,7 +240,6 @@ export function runRecords(
         reason: Reason | null;
         claim: number;
         requestId: string;
-        routineId: string | null;
         handOffs: number;
         forId: string;
         agentVersion: number;
@@ -246,7 +247,7 @@ export function runRecords(
         awaited: Draft["command"];
       }>
     >`
-      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", "routine_id" AS "routineId", hand_offs AS "handOffs", for_id AS "forId",
+      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId",
         "agent_version" AS "agentVersion", ${WAITS_FOR_DEVICE} AS "waitsForDevice", "draft"->'command' AS "awaited" FROM "run" r
       WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
       ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
@@ -405,7 +406,7 @@ export function runRecords(
     requestOf: (runId: string) =>
       tx.run.findUniqueOrThrow({
         where: { workspaceId_id: { workspaceId, id: runId } },
-        select: { requestId: true, routineId: true, forId: true, handOffs: true },
+        select: { requestId: true, forId: true, handOffs: true },
       }),
     /**
      * A new thread, which needs `start`, because every thread has a run. Returns false when the ID is
@@ -425,7 +426,7 @@ export function runRecords(
       first: Extract<RunEvent, { kind: "copied" }>,
       others: Array<Extract<RunEvent, { kind: "copied" }>>,
     ) => {
-      await start(work, run, first, { requestId: run.runId, routineId: null, handOffs: 0 });
+      await start(work, run, first, { requestId: run.runId, handOffs: 0 });
       await insert(run, 2, others);
     },
     setHandOffs: (id: string, handOffs: number) =>
@@ -639,8 +640,11 @@ export function runRecords(
           run,
           note
             ? { kind: "note", content: { ...content, ...note } }
-            : { kind: "question", content: { ...content, delegateTo, skills: [] } },
-          { requestId: runId, routineId: null, handOffs: 0, skillIds },
+            : {
+                kind: "question",
+                content: { ...content, routineId: null, delegateTo, skills: [] },
+              },
+          { requestId: runId, handOffs: 0, skillIds },
         );
       }
       return created !== null;
@@ -813,16 +817,18 @@ export function runRecords(
     followUp: (
       work: Work,
       key: RunKey,
-      { skillIds, ...question }: Omit<Said, "by" | "for">,
+      { skillIds, ...question }: Omit<Said, "by" | "for" | "routineId">,
       group?: string,
     ) =>
       start(
         work,
         key,
-        { kind: "question", content: { ...question, skills: [], by: work.userId, for: null } },
+        {
+          kind: "question",
+          content: { ...question, skills: [], by: work.userId, for: null, routineId: null },
+        },
         {
           requestId: group ?? key.runId,
-          routineId: null,
           handOffs: 0,
           skillIds,
           ...(group && { group }),
@@ -971,6 +977,41 @@ export function runRecords(
       return found.hasNew;
     },
 
+    /**
+     * The routine that this step works for: the one that caused the newest work which it has seen.
+     * Null when a person gave that work, in a message or an answer.
+     */
+    routineOf: async (conversationId: string, step: number) => {
+      const [work] = await tx.$queryRaw<Array<{ kind: string; content: unknown }>>`
+        SELECT work."kind"::text, work."content" FROM "event" step
+        JOIN "event" work ON work."workspace_id" = step."workspace_id"
+          AND work."conversation_id" = step."conversation_id"
+          AND work."position" <= (step."content"->>'seen')::int
+        WHERE step."workspace_id" = ${workspaceId}::uuid
+          AND step."conversation_id" = ${conversationId}::uuid AND step."position" = ${step}::int
+          AND (
+            work."kind" IN ('routine', 'task', 'question', 'message')
+            OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
+            OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
+          )
+        ORDER BY work."position" DESC LIMIT 1`;
+      return work ? routineIn(readEvent(work)) : null;
+    },
+
+    /** Whether a person wrote in the thread or answered a question there. */
+    hasPerson: async (conversationId: string) => {
+      const [found] = await tx.$queryRaw<[{ has: boolean }]>`
+        SELECT EXISTS (
+          SELECT 1 FROM "event"
+          WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
+            AND "content"->>'for' IS NULL AND (
+              ("kind" IN ('question', 'message', 'note', 'continued') AND "content"->>'text' IS NOT NULL)
+              OR ("kind" = 'decided' AND "content"->'decision'->>'kind' = 'answer')
+            )
+        ) AS "has"`;
+      return found.has;
+    },
+
     /** The message, Continue or follow-up that a browser gave this ID. */
     said: async (conversationId: string, id: string) => {
       const stored = await tx.event.findFirst({
@@ -997,7 +1038,7 @@ export function runRecords(
     /** Needs `hold`, and a paused run. */
     continue: async (
       { conversationId, runId, claim, reason }: Claim & { reason: Reason | null },
-      { skillIds, ...said }: Omit<Said, "text" | "for"> & { text: string | null },
+      { skillIds, ...said }: Omit<Said, "text" | "for" | "routineId"> & { text: string | null },
       group?: string,
     ) => {
       const jobId = randomUUID();

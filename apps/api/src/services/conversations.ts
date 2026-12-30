@@ -407,7 +407,10 @@ async function deliver(
       await checkAllowed(runtime, entry, conversationId, run.forId, model);
     }
     await runs.setHandOffs(runId, 0);
-    await runs.addMessage({ conversationId, runId }, { ...rest, text, by, for: null });
+    await runs.addMessage(
+      { conversationId, runId },
+      { ...rest, text, by, for: null, routineId: null },
+    );
   } else if (text !== null) {
     const next = { conversationId, runId: randomUUID() };
     const device = await checkAllowed(runtime, entry, conversationId, by, model, {
@@ -720,7 +723,7 @@ export async function continueOnCompany(
     ) {
       throw new Problem("changed_elsewhere");
     }
-    const { forId, requestId, routineId, agentVersion: version } = run;
+    const { forId, requestId, agentVersion: version } = run;
     const { privateTo, device } = thread;
     const found = await openPlace(runtime, entry, model, {
       personId: forId,
@@ -745,7 +748,6 @@ export async function continueOnCompany(
         { kind: "company", content: { ...content, device } },
         {
           requestId: group ?? next,
-          routineId,
           handOffs: 0,
           goesOnFrom: runId,
           ...(group && { group }),

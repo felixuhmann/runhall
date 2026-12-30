@@ -225,7 +225,7 @@ export async function decide(
       }
       const allowed =
         input.decision === "allow" ? await grantFor(records, request, input, actor.id) : null;
-      const decided = { by: actor.id, for: null, decision: told, handOffs: null };
+      const decided = { by: actor.id, for: null, routineId: null, decision: told, handOffs: null };
       await carryOn(records, latest, request, decided);
       return allowed;
     });
@@ -283,7 +283,16 @@ async function answerTakeovers(records: WorkspaceRecords, conversationId: string
     }
     const event: RunEvent = {
       kind: "decided",
-      content: { requestId, step, call, tool, by, for: null, decision: { kind: "handed_back" } },
+      content: {
+        requestId,
+        step,
+        call,
+        tool,
+        by,
+        for: null,
+        routineId: null,
+        decision: { kind: "handed_back" },
+      },
     };
     if (resumed) {
       await records.runs.append(resumed, event);

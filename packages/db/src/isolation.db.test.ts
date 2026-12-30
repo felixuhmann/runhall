@@ -893,7 +893,7 @@ describe("a function that reads past the policies", () => {
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
-      { name: "routine_ran", callers: ["company_app"] },
+      { name: "routine_last", callers: ["company_app"] },
       { name: "routine_reader", callers: ["company_app"] },
       { name: "routine_work", callers: ["company_app"] },
       { name: "show_request", callers: null },
@@ -5325,18 +5325,16 @@ describe("a routine", () => {
     });
     const told = (scope: Parameters<typeof inScope>[1]) =>
       inScope(db, scope, async (tx) => {
-        const [ran] = await tx.$queryRaw<Array<{ has: boolean }>>`
-          SELECT routine_ran(${id}::uuid, '2100-01-01T09:00:00Z') AS "has"`;
+        const [ran] = await tx.$queryRaw<Array<{ last: Date | null }>>`
+          SELECT routine_last(${id}::uuid) AS "last"`;
         const works = await tx.$queryRaw<Array<unknown>>`SELECT * FROM routine_work(${id}::uuid)`;
-        return [ran?.has, works.length];
+        return [ran?.last?.toISOString(), works.length];
       });
     // Whoever cannot see the runs still hears of them, so that no second one begins.
-    await expect(told(inForma(mira))).resolves.toEqual([true, 1]);
-    await expect(told({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual([
-      true,
-      1,
-    ]);
-    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toEqual([false, 0]);
+    const all = ["2100-01-01T09:00:00.000Z", 1];
+    await expect(told(inForma(mira))).resolves.toEqual(all);
+    await expect(told({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual(all);
+    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toEqual([undefined, 0]);
   });
 
   it("has one run for each time, and a next time only while it is on", async () => {

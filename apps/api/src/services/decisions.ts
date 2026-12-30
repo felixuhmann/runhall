@@ -67,7 +67,6 @@ export async function resume(
     key.runId = randomUUID();
     await runs.start({ userId: forId, version: agent.number }, key, event, {
       requestId: group ?? key.runId,
-      routineId: (await runs.requestOf(askedIn)).routineId,
       handOffs: handOffs ?? 0,
       goesOnFrom: askedIn,
       ...(group && { group }),
@@ -100,7 +99,8 @@ export async function carryOn(
   {
     handOffs,
     ...told
-  }: Pick<z.infer<typeof decided>, "by" | "for" | "decision"> & Pick<Resumed, "handOffs">,
+  }: Pick<z.infer<typeof decided>, "by" | "for" | "routineId" | "decision"> &
+    Pick<Resumed, "handOffs">,
 ): Promise<boolean> {
   const { threads, requests } = records;
   const forId = await requests.forId(requestId);

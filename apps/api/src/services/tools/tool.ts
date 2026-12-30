@@ -279,6 +279,10 @@ export const modelChooser = async ({ records, job }: Call) => {
     own && !isOnDevice(own) ? pickedModel(agent) : own;
 };
 
+/** The routine that a call works for, which everything that it hands on takes over. Null for a person. */
+export const routineOf = ({ records, job, step }: Call) =>
+  records.runs.routineOf(job.conversationId, step);
+
 export const refusal = (output: string): Outcome => ({ output, isDone: false });
 
 /** For a tool that looks at everything once, for its card and for what it then does. */

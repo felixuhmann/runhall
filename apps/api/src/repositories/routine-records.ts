@@ -132,12 +132,12 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
           }
         ORDER BY s."due_at" DESC, s."id" LIMIT ${limit}`,
 
-    /** Whether this time already had its run, also one that whoever acts cannot see. */
-    hasRunAt: async (routineId: string, dueAt: Date) => {
+    /** The time of its last run that was not by hand, also one that whoever acts cannot see. */
+    lastTime: async (routineId: string) => {
       const [row] = await tx.$queryRaw<
-        [{ has: boolean }]
-      >`SELECT routine_ran(${routineId}::uuid, ${dueAt}::timestamptz) AS "has"`;
-      return row.has;
+        [{ last: Date | null }]
+      >`SELECT routine_last(${routineId}::uuid) AS "last"`;
+      return row.last;
     },
 
     /**
@@ -149,27 +149,6 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
         Array<{ conversationId: string }>
       >`SELECT * FROM routine_work(${routineId}::uuid)`;
       return rows.map(({ conversationId }) => conversationId);
-    },
-
-    /** Whether a person said something to the agent here since a run of the routine gave it work. */
-    hasPerson: async (conversationId: string, routineId: string) => {
-      const [row] = await tx.$queryRaw<[{ has: boolean }]>`
-        SELECT EXISTS (
-          SELECT 1 FROM "event" e
-          JOIN "run" r ON r."workspace_id" = e."workspace_id" AND r."id" = e."run_id"
-          WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = ${conversationId}::uuid
-            AND r."routine_id" = ${routineId}::uuid AND e."content"->>'for' IS NULL AND (
-              (e."kind" IN ('message', 'continued') AND e."content"->>'text' IS NOT NULL)
-              OR (e."kind" = 'decided' AND e."content"->'decision'->>'kind' = 'answer')
-            ) AND e."position" > (
-              SELECT max(began."position") FROM "event" began
-              WHERE began."workspace_id" = e."workspace_id" AND began."conversation_id" = e."conversation_id" AND (
-                began."kind" IN ('routine', 'task')
-                OR (began."kind" = 'question' AND began."content"->>'for' IS NOT NULL)
-              )
-            )
-        ) AS "has"`;
-      return row.has;
     },
   };
 }

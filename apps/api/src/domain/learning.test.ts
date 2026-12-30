@@ -12,7 +12,7 @@ const log = (...rows: Array<[runId: string, event: RunEvent]>) =>
   rows.map(([runId, event], index) => ({ runId, event, position: index + 1 }));
 const asks = (by: string): RunEvent => ({
   kind: "question",
-  content: { text: "Go", by, for: null, delegateTo: null, files: [], skills: [] },
+  content: { text: "Go", by, for: null, routineId: null, delegateTo: null, files: [], skills: [] },
 });
 const step = (seen: number): RunEvent => ({
   kind: "step",
@@ -36,6 +36,7 @@ const says = (by: string): RunEvent => ({
     text: "Also this",
     by,
     for: null,
+    routineId: null,
     delegateTo: null,
     files: [],
     skills: [],
@@ -50,6 +51,7 @@ const decides = (by: string, at: number, isAnswer: boolean): RunEvent => ({
     tool: "ask_person",
     by,
     for: null,
+    routineId: null,
     decision: isAnswer
       ? { kind: "answer", answers: [{ question: "Which?", text: "May" }] }
       : { kind: "allow" },
@@ -98,6 +100,7 @@ it("counts the reason of whoever declined, and not a bare No", () => {
       tool: "create_skill",
       by: JAY,
       for: null,
+      routineId: null,
       decision: { kind: "decline", reason },
     },
   });

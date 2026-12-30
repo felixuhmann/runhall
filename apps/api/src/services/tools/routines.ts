@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import {
   chosenTools,
   LEAST_MINUTES,
-  nextTime,
   routineChange,
   routineSettings,
   shownIn,
@@ -10,18 +9,17 @@ import {
   whens,
   whensInWords,
 } from "@company/shared";
-import type { RoutineSettings, When } from "@company/shared";
+import type { Routine, RoutineSettings, When } from "@company/shared";
 import { z } from "zod";
 import type { ChangedRoutine } from "../../domain/lookup.ts";
 import { pickedModel } from "../../repositories/picked-model.ts";
 import type { RoutineRow } from "../../repositories/routine-records.ts";
-import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
 import { chosenWith } from "../connections.ts";
 import { enterAs } from "../gate.ts";
 import { isProblem } from "../problem.ts";
-import { beginByHand, describeRoutine, moveOn, stopRuns } from "../routines.ts";
-import { prepared, reads, refusal, writes } from "./tool.ts";
+import { beginByHand, describeRoutine, moveOn, nextOf, runsOf, stopRuns } from "../routines.ts";
+import { prepared, reads, refusal, routineOf, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
@@ -52,15 +50,7 @@ function nextInWords({ nextAt, ...row }: Pick<RoutineRow, "when" | "nextAt">) {
   return nextAt && first ? shownIn(nextAt.toISOString(), first.timeZone) : null;
 }
 
-/** The routine that this run works for, unless a person has said something in it since. */
-async function runOf({ records, job, run: { routineId } }: Call): Promise<string | null> {
-  return routineId && !(await records.routines.hasPerson(job.conversationId, routineId))
-    ? routineId
-    : null;
-}
-
-async function found({ routines }: WorkspaceRecords, row: RoutineRow) {
-  const [last] = await routines.runs(row.id, 1);
+function found(row: RoutineRow, [last]: Routine["runs"]) {
   return {
     id: row.id,
     name: row.name,
@@ -68,7 +58,7 @@ async function found({ routines }: WorkspaceRecords, row: RoutineRow) {
     when: `${whensInWords(timesOf(row))}, ${zonesOf(timesOf(row))}`,
     next: nextInWords(row),
     who: row.privateTo === null ? "everyone" : "only_me",
-    lastRun: last ? { at: last.dueAt.toISOString(), state: last.state } : null,
+    lastRun: last ? { at: last.dueAt, state: last.state } : null,
   };
 }
 
@@ -80,7 +70,9 @@ const findRoutines = reads({
   run: ({ runtime, reader, job, agentId }) =>
     enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => ({
       routines: await Promise.all(
-        (await records.routines.of(agentId)).map((row) => found(records, row)),
+        (await records.routines.of(agentId)).map(async (row) =>
+          found(row, await runsOf(records, row.id, 1)),
+        ),
       ),
     })),
 });
@@ -98,7 +90,7 @@ const readRoutine = reads({
       }
       const { instruction, when: starts, runs } = await describeRoutine(records, row);
       return {
-        ...(await found(records, row)),
+        ...found(row, runs),
         instruction,
         starts,
         runs: runs.map(({ conversationId, dueAt, startedBy, state }) => ({
@@ -177,7 +169,7 @@ async function prepareSave(
 ): Promise<Approvable | string> {
   const { records, agentId } = call;
   const { routines } = records;
-  if (await runOf(call)) {
+  if (await routineOf(call)) {
     return "This is a run of a routine, so you cannot add or change one here. Say in your answer what you would change. Nothing was saved.";
   }
   const old = given.routineId ? await routines.lock(given.routineId) : undefined;
@@ -204,7 +196,7 @@ async function prepareSave(
     },
     run: async (): Promise<Outcome> => {
       const state = old?.state ?? "on";
-      const nextAt = state === "on" ? nextTime(starts, new Date()) : null;
+      const nextAt = state === "on" ? await nextOf(records, id, starts, new Date()) : null;
       const data = { privateTo, ownerId, name, instruction, when: starts, state, nextAt };
       if (old) {
         await routines.change(id, data);
@@ -286,7 +278,7 @@ async function prepareControl(
   call: Call,
   { routineId, action }: z.output<typeof controlInput>,
 ): Promise<Approvable | string> {
-  const own = await runOf(call);
+  const own = await routineOf(call);
   if (own && (own !== routineId || action !== "stop")) {
     return "This is a run of a routine. Here you can only end that routine, with action stop. Nothing changed.";
   }
@@ -340,7 +332,7 @@ export const routineTools = {
       about: "Pauses, resumes, starts, ends and deletes its routines.",
     },
     description:
-      "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it once in a new thread and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that is working. To change what it does or when, use save_routine.",
+      "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it once in a new thread and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that is working, except where a person wrote in its thread. To change what it does or when, use save_routine.",
     input: controlInput,
     // Ending a run walks down its tasks.
     exclusive: ({ action }) => action === "stop" || action === "delete",

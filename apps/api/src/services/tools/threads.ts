@@ -23,7 +23,7 @@ import { wantedBy } from "../passages.ts";
 import { transition } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
-import { isPlanOut, modelChooser, prepared, reads, refusal, writes } from "./tool.ts";
+import { isPlanOut, modelChooser, prepared, reads, refusal, routineOf, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const LIST_LENGTH = 20;
@@ -200,10 +200,11 @@ async function prepareMessage(
       await runs.addNote(thread, { ...said, to: [] });
       return done("Left as a note. Nothing starts.");
     }
+    const work = { ...said, routineId: await routineOf(call), delegateTo: null };
     const handOffs = run.handOffs + 1;
     if (OPEN.includes(latest.status)) {
       await runs.setHandOffs(latest.id, Math.max(latest.handOffs, handOffs));
-      await runs.addMessage(thread, { ...said, delegateTo: null, skillIds: [] });
+      await runs.addMessage(thread, { ...work, skillIds: [] });
       return done(
         latest.status === "paused"
           ? `Sent. The thread is paused, and ${name} reads this when a person continues it. Do not send it again.`
@@ -216,15 +217,13 @@ async function prepareMessage(
     // A task that has not ended keeps its request, because its places are counted by it.
     const isTask = edge && !edge.endedAt;
     const requestId = isTask ? latest.requestId : run.requestId;
-    const routineId = run.routineId ?? (isTask ? latest.routineId : null);
     await transition(records, threadId, () =>
       runs.start(
         { userId: run.forId, version: agent.number },
         { conversationId: threadId, runId: randomUUID() },
-        { kind: "question", content: { ...said, delegateTo: null, skills: [] } },
+        { kind: "question", content: { ...work, skills: [] } },
         {
           requestId,
-          routineId,
           handOffs,
           ...(isTask && { group: requestId }),
           ...(reason && { reason }),
@@ -303,9 +302,17 @@ async function prepareThread(
       { conversationId, runId },
       {
         kind: "question",
-        content: { text, by, for: run.forId, delegateTo: null, skills: [], files: [] },
+        content: {
+          text,
+          by,
+          for: run.forId,
+          routineId: await routineOf(call),
+          delegateTo: null,
+          skills: [],
+          files: [],
+        },
       },
-      { requestId: runId, routineId: run.routineId, handOffs, ...(reason && { reason }) },
+      { requestId: runId, handOffs, ...(reason && { reason }) },
     );
     const output: ChangedThread = {
       thread: { id: conversationId, title: nameFrom(text), agentId: agent.id },

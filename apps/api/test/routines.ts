@@ -135,10 +135,17 @@ export async function makeDue(routineId: string, at = new Date(Date.now() - 60_0
 
 export const look = (at = new Date()) => lookAtClock(runtime.database, at);
 
-/** Its time comes, and a worker looks. */
-export async function comeDue(routineId: string) {
-  const at = await makeDue(routineId);
+/** Its time comes. Any worker can be the one that takes it, so this waits until it has moved on. */
+export async function comeDue(routineId: string, time?: Date) {
+  const at = await makeDue(routineId, time);
   await look();
+  await vi.waitFor(
+    async () => {
+      const row = await unrestricted((tx) => tx.routine.findFirst({ where: { id: routineId } }));
+      expect(row?.nextAt?.toISOString()).not.toBe(at);
+    },
+    { timeout: 20_000, interval: 50 },
+  );
   return at;
 }
 

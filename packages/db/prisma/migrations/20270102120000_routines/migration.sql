@@ -116,15 +116,13 @@ CREATE FUNCTION routine_reader(routine uuid)
     WHERE r.workspace_id = public.scope_workspace() AND r.id = routine;
   END;
 
--- Whether a routine ran for this time, and the threads in which its runs work now, with their tasks.
+-- The time of the last run that the clock began, and the threads in which its runs work now, with their tasks.
 -- The runs that it had for one person count for both, also when it is for everyone since.
-CREATE FUNCTION routine_ran(routine uuid, due timestamptz) RETURNS boolean
+CREATE FUNCTION routine_last(routine uuid) RETURNS timestamptz
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
-    SELECT EXISTS (
-      SELECT 1 FROM public."routine_run" s
-      WHERE s.workspace_id = public.scope_workspace() AND s.routine_id = routine AND s.due_at = due
-    );
+    SELECT max(s.due_at) FROM public."routine_run" s
+    WHERE s.workspace_id = public.scope_workspace() AND s.routine_id = routine AND s.started_by = 'time';
   END;
 CREATE FUNCTION routine_work(routine uuid) RETURNS TABLE ("conversationId" uuid)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
@@ -158,5 +156,5 @@ BEGIN
   END LOOP;
 END $$;
 
-REVOKE ALL ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_ran(uuid, timestamptz), routine_work(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_ran(uuid, timestamptz), routine_work(uuid) TO company_app;
+REVOKE ALL ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_last(uuid), routine_work(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_last(uuid), routine_work(uuid) TO company_app;

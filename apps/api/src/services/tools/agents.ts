@@ -12,7 +12,7 @@ import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { questionsOf, resultOfTask, stopTree } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
-import { isPlanOut, modelChooser, reads, works, writes } from "./tool.ts";
+import { isPlanOut, modelChooser, reads, routineOf, works, writes } from "./tool.ts";
 import type { Call, Outcome } from "./tool.ts";
 
 const listAgents = reads({
@@ -54,6 +54,7 @@ async function handOver(
   const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
   const { tasks, runs } = records;
   const modelFor = await modelChooser(call);
+  const routineId = await routineOf(call);
   const receipts = [];
   let accepted = 0;
   const handOffs = run.handOffs + 1;
@@ -92,7 +93,7 @@ async function handOver(
     );
     const ids = paths.map((_, place) => fileIdOf(call, index, place));
     const files = await sendAsAgent(records, by, conversationId, ids);
-    const { requestId, routineId, forId } = run;
+    const { requestId, forId } = run;
     await runs.start(
       { userId: forId, version: agent.number },
       { conversationId, runId: randomUUID() },
@@ -104,12 +105,13 @@ async function handOver(
           text: task,
           by,
           for: forId,
+          routineId,
           caller,
           copy: by === agentId,
           files,
         },
       },
-      { requestId, routineId, handOffs, group: requestId, ...(reason && { reason }) },
+      { requestId, handOffs, group: requestId, ...(reason && { reason }) },
     );
     if (!privateTo) {
       await records.threads.addOwner(conversationId, forId);
@@ -210,13 +212,15 @@ async function answerTask(
     return "Give one answer for each question, in their order. Nothing was answered.";
   }
   const { saved, told } = answered;
+  const routineId = await routineOf(call);
   const waits = await records.asThreadReader(found.conversationId, async () => {
     const latest = await records.runs.hold(found.conversationId);
     if (!latest || !(await records.requests.decide(questionId, by, saved))) {
       return null;
     }
     const handOffs = run.handOffs + 1;
-    return carryOn(records, latest, found, { by, for: run.forId, decision: told, handOffs });
+    const words = { by, for: run.forId, routineId, decision: told };
+    return carryOn(records, latest, found, { ...words, handOffs });
   });
   return waits === null
     ? "The question is closed already, because someone answered or stopped it. Your answer was not sent."

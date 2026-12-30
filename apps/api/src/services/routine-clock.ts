@@ -1,16 +1,36 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { timeAfter, whens } from "@company/shared";
+import { whens } from "@company/shared";
 import { isOver } from "../domain/routine.ts";
-import type { Database } from "../repositories/database.ts";
+import type { Database, Reader } from "../repositories/database.ts";
+import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
-import { beginRun } from "./routines.ts";
+import { beginRun, nextOf } from "./routines.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;
 
-/** Its next time, its run and the job of that run commit together. */
+/** Whether its time brings a run. Otherwise the time passes. */
+async function begins(
+  { routines, threads }: WorkspaceRecords,
+  routineId: string,
+  reader: Reader,
+): Promise<boolean> {
+  // Two runs of a routine never stand side by side.
+  const [last] = await routines.runs(routineId, 1);
+  if ((last && !isOver(last.state)) || (await routines.workingIn(routineId)).length > 0) {
+    return false;
+  }
+  // Nobody works for a person who can no longer use the agent.
+  return (
+    !("agentId" in reader) ||
+    !reader.privateTo ||
+    (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo)
+  );
+}
+
+/** Its run, the job of that run and its next time commit together. */
 async function startOne(
   database: Database,
   { workspaceId, id }: { workspaceId: string; id: string },
@@ -21,34 +41,19 @@ async function startOne(
     return;
   }
   await enterAs(database, workspaceId, reader, async ({ records }) => {
-    const { routines, threads } = records;
+    const { routines } = records;
     const routine = await routines.lockDue(id, at);
     if (!routine) {
       return;
     }
-    await routines.change(id, { nextAt: timeAfter(whens.parse(routine.when), routine.nextAt, at) });
-    // The clock went back, and this time came again.
-    if (await routines.hasRunAt(id, routine.nextAt)) {
-      return;
+    if (await begins(records, id, reader)) {
+      await beginRun(records, routine, {
+        id: randomUUID(),
+        dueAt: routine.nextAt,
+        startedBy: "time",
+      });
     }
-    // Two runs of a routine never stand side by side, so this time is skipped.
-    const [last] = await routines.runs(id, 1);
-    if ((last && !isOver(last.state)) || (await routines.workingIn(id)).length > 0) {
-      return;
-    }
-    // Nobody works for a person who can no longer use the agent.
-    if (
-      "agentId" in reader &&
-      reader.privateTo &&
-      !(await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo)
-    ) {
-      return;
-    }
-    await beginRun(records, routine, {
-      id: randomUUID(),
-      dueAt: routine.nextAt,
-      startedBy: "time",
-    });
+    await routines.change(id, { nextAt: await nextOf(records, id, whens.parse(routine.when), at) });
   });
 }
 
