@@ -203,8 +203,11 @@ describe.concurrent("the clock", () => {
     await expect(outcome(byHand)).resolves.toEqual(problem(409, "already_running"));
     held.release();
   });
+});
 
-  it("only moves the last look forward, also when a slower worker ends later", async () => {
+// One after the other, because all tests of this file share the last look.
+describe("the last look", () => {
+  it("only moves forward, also when a slower worker ends later", async () => {
     const late = ahead(2);
     await look(late);
     await look(ahead(1));
@@ -212,7 +215,7 @@ describe.concurrent("the clock", () => {
     expect(clockAt?.getTime()).toBeGreaterThanOrEqual(late.getTime());
   });
 
-  it("says when it last looked, and reads that once for many who ask", async () => {
+  it("is read once for many who ask", async () => {
     const visitor = browser(startApp());
     const asked = async () =>
       Date.parse((await visitor.ask(endpoints.health, {}, null)).clockAt ?? "");

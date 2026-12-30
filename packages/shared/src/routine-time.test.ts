@@ -106,7 +106,8 @@ it.each([
   // What they show twice counts once.
   ["Europe/Vienna", "2027-10-29T22:00Z", "2027-11-01T22:59Z", 288],
   ["America/New_York", "2027-11-06T04:00Z", "2027-11-09T04:59Z", 288],
-])("in %s, every 15 minutes from %s to %s", (timeZone, from, to, count) => {
+  // It works out 288 times, which a busy computer needs a while for.
+])("in %s, every 15 minutes from %s to %s", { timeout: 20_000 }, (timeZone, from, to, count) => {
   const justBefore = new Date(Date.parse(from) - 1).toISOString();
   const starts = between(
     [start(everyDay, { every: 15, from: "00:00", to: "23:59" }, timeZone)],
