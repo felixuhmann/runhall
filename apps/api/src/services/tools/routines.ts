@@ -12,6 +12,7 @@ import {
 import type { Routine, RoutineSettings, When } from "@company/shared";
 import { z } from "zod";
 import type { ChangedRoutine } from "../../domain/lookup.ts";
+import { isOnDevice } from "../../domain/turn.ts";
 import { pickedModel } from "../../repositories/picked-model.ts";
 import type { RoutineRow } from "../../repositories/routine-records.ts";
 import { problemsIn } from "../agent-pages.ts";
@@ -36,6 +37,7 @@ const saveInput = z.object({
     .max(8)
     .optional(),
   who: z.enum(["only_me", "everyone"]).optional(),
+  where: z.enum(["this_computer", "workspace"]).optional(),
 });
 const controlInput = z.object({
   routineId: z.uuid().toLowerCase(),
@@ -58,6 +60,7 @@ function found(row: RoutineRow, [last]: Routine["runs"]) {
     when: `${whensInWords(timesOf(row))}, ${zonesOf(timesOf(row))}`,
     next: nextInWords(row),
     who: row.privateTo === null ? "everyone" : "only_me",
+    where: row.harness === null ? "workspace" : "computer of its person",
     lastRun: last ? { at: last.dueAt, state: last.state } : null,
   };
 }
@@ -65,7 +68,7 @@ function found(row: RoutineRow, [last]: Routine["runs"]) {
 const findRoutines = reads({
   setting: { title: "Find routines", about: "Lists its routines and how they stand." },
   description:
-    "Lists your routines: the work that you do again and again without being asked. Each has its times, when it runs next, who sees it, and how its last run stands. state is on, paused or finished. Look here before you add one, and when a person asks what you do regularly.",
+    "Lists your routines: the work that you do again and again without being asked. Each has its times, when it runs next, who sees it, and how its last run stands. state is on, paused or finished. A run that waits needs a person or a computer. A time is missed when Runhall or the computer was off until it was too late, and skipped when the last run still worked. A run expired when nobody answered its cards before the next one. Look here before you add one, and when a person asks what you do regularly.",
   input: z.object({}),
   run: ({ runtime, reader, job, agentId }) =>
     enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => ({
@@ -104,7 +107,7 @@ const readRoutine = reads({
 });
 
 /** What the agent should tell the person, because a run would not say it before it fails. */
-async function warningsFor(call: Call): Promise<Array<string>> {
+async function warningsFor(call: Call, isOnComputer: boolean): Promise<Array<string>> {
   const { records, job, onDevice } = call;
   const agent = await records.runs.agentOf(job.runId);
   const [usable] = await records.agents.usable(call.agentId);
@@ -116,15 +119,19 @@ async function warningsFor(call: Call): Promise<Array<string>> {
     ...(signedOut.length > 0
       ? [`Not signed in, so its runs cannot use them: ${signedOut.join(", ")}.`]
       : []),
-    ...(usable && !pickedModel(usable)
-      ? ["This agent has no model in the workspace, so each run waits until someone chooses one."]
-      : onDevice
-        ? ["Its runs use the model of this agent in the workspace, and not this computer."]
-        : []),
+    ...(isOnComputer
+      ? [
+          "Its runs use the computer of this person and their plan. While it is off, a run waits for it, and a run that still waits when the next time comes is missed.",
+        ]
+      : usable && !pickedModel(usable)
+        ? ["This agent has no model in the workspace, so each run fails until someone chooses one."]
+        : onDevice
+          ? ["Its runs use the model of this agent in the workspace, and not this computer."]
+          : []),
   ];
 }
 
-type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> & RoutineSettings;
+type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> & Omit<RoutineSettings, "isShared">;
 
 /** What the routine will be, or why it cannot be that. */
 function toSave(
@@ -154,13 +161,47 @@ function toSave(
       ? "A new routine needs a name, an instruction and when. Nothing was saved."
       : `${problemsIn(error)} Nothing was saved.`;
   }
+  const { isShared: _, ...rest } = data;
   return {
-    ...data,
+    ...rest,
     id: old?.id ?? randomUUID(),
     privateTo: isShared ? null : person,
     // One that was for everyone and is now for one person is theirs.
     ownerId: old && (isShared || !wasShared) ? old.ownerId : personId,
   };
+}
+
+type Computer = Pick<RoutineRow, "deviceId" | "harness" | "model">;
+const NO_COMPUTER: Computer = { deviceId: null, harness: null, model: null };
+
+/**
+ * The computer that its runs use, or why it cannot use one. One that a person asks for where it works on
+ * their computer stays there, because the workspace pays for nothing they did not choose.
+ */
+async function computerFor(
+  { records, job }: Call,
+  old: RoutineRow | undefined,
+  { privateTo }: Saved,
+  where: z.output<typeof saveInput>["where"],
+): Promise<Computer | string> {
+  if (where === "workspace") {
+    return NO_COMPUTER;
+  }
+  if (privateTo === null) {
+    return where
+      ? "A routine for everyone cannot run on the computer of one person. Nothing was saved."
+      : NO_COMPUTER;
+  }
+  if (old && !where) {
+    return old;
+  }
+  const model = (await records.runs.thread(job.conversationId))?.model;
+  if (isOnDevice(model)) {
+    return model;
+  }
+  return where
+    ? "This thread does not run on a computer of this person. They can ask you in a thread that does. Nothing was saved."
+    : NO_COMPUTER;
 }
 
 async function prepareSave(
@@ -185,6 +226,12 @@ async function prepareSave(
   if (typeof saved === "string") {
     return saved;
   }
+  const computer = await computerFor(call, old, saved, given.where);
+  if (typeof computer === "string") {
+    return computer;
+  }
+  const { deviceId, harness, model } = computer;
+  const isOnComputer = harness !== null;
   const { id, privateTo, ownerId, name, instruction, when: starts } = saved;
   const who = privateTo === null ? `Everyone with access to ${agent?.name ?? "it"}` : "Only me";
   return {
@@ -196,12 +243,26 @@ async function prepareSave(
         { name: "Instruction", value: instruction },
         { name: "When to run", value: `${whensInWords(starts)}, ${zonesOf(starts)}` },
         { name: "Who can use it", value: who },
+        ...(isOnComputer
+          ? [{ name: "Where it runs", value: "On the computer of its person" }]
+          : []),
       ],
     },
     run: async (): Promise<Outcome> => {
       const state = old?.state ?? "on";
       const nextAt = state === "on" ? await nextOf(records, id, starts, new Date()) : null;
-      const data = { privateTo, ownerId, name, instruction, when: starts, state, nextAt };
+      const data = {
+        privateTo,
+        ownerId,
+        name,
+        instruction,
+        when: starts,
+        state,
+        nextAt,
+        deviceId,
+        harness,
+        model,
+      };
       if (old) {
         await routines.change(id, data);
       } else {
@@ -219,7 +280,7 @@ async function prepareSave(
           ? `Next: ${nextInWords({ when: starts, nextAt }) ?? ""}.`
           : `It is ${state}, so it does not run until someone resumes it.`,
         `Who sees it and its runs: ${who}.`,
-        ...(await warningsFor(call)),
+        ...(await warningsFor(call, isOnComputer)),
       ].join(" ");
       const output: ChangedRoutine = {
         routine: { id, name },
@@ -325,6 +386,7 @@ export const routineTools = {
       "name is short, such as Weekly project summary. instruction is what each run is told. A run begins in a new thread and sees nothing of this conversation, so write down everything it needs: what to look at, what to do, what the result looks like, whom it is for, and which of your skills to use, by name. Say whether to report each time or only when there is something to say. What a run has to say stands in its own thread and as one line in the inbox of its people, never in this conversation.",
       `when has one to eight starts. Each has on: "time", days, times and maybe timeZone. days is {"week":["monday"]} or {"month":[1,"last"]}, where last is the last day of the month. times is {"at":["16:00"]} with 24 hours, or {"every":60,"from":"08:00","to":"18:00"} in minutes, at least ${LEAST_MINUTES}. A start less than ${LEAST_MINUTES} minutes after another is left out. Without timeZone, it is that of the person. Choose the rarest time that still helps, and waking hours. When the person names no time, choose one that fits and say which.`,
       "who is everyone, for all who can use you, or only_me. Leave it out to keep it as this thread is.",
+      "where matters only for only_me. this_computer runs it on the computer of the person that this thread uses, and workspace on your own model there. Leave it out: a new routine runs where this thread does, and one that exists stays where it is.",
       "The person who asked needs no other approval. The answer says when it runs first and which accounts are not signed in. Tell the person both.",
     ].join("\n"),
     input: saveInput,
@@ -336,10 +398,10 @@ export const routineTools = {
       about: "Pauses, resumes, starts, ends and deletes its routines.",
     },
     description:
-      "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it once in a new thread and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that is working, except where a person wrote in its thread. To change what it does or when, use save_routine.",
+      "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it once in a new thread and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread. run_now takes the place of a run that waits. To change what it does or when, use save_routine.",
     input: controlInput,
     // Ending a run walks down its tasks.
-    exclusive: ({ action }) => action === "stop" || action === "delete",
+    exclusive: ({ action }) => action !== "pause" && action !== "resume",
     agentIds: ({ action }) => (action === "run_now" ? [null] : []),
     ...prepared(prepareControl),
   }),

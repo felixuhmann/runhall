@@ -22,12 +22,30 @@ interface Target {
 
 type Row = Awaited<ReturnType<WorkspaceRecords["requests"]["shown"]>>[number];
 type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]>>>;
+type Allowed = Extract<DecideInput, { decision: "allow" }>;
+
+/** Whether someone can allow more on this card than its one call, or did so for its routine. */
+const canAllowMore = ({ kind, state, allowance }: Pick<Row, "kind" | "state" | "allowance">) =>
+  kind === "approval" && (state === "open" || state === "expired" || allowance === "routine");
+
+/** The routine that a card asks for, as far as whoever acts can see it. The task may be out of sight. */
+async function routineOf(
+  records: WorkspaceRecords,
+  { conversationId, step }: { conversationId: string; step: number },
+) {
+  const work = await records.asThreadReader(conversationId, () =>
+    records.runs.workOf(conversationId, step),
+  );
+  const routine = work?.routineId ? await records.routines.find(work.routineId) : undefined;
+  return routine ? { id: routine.id, name: routine.name } : null;
+}
 
 /** As this person sees them. Someone who only sees a thread above may not use the agent. */
 export async function toCards(
-  { requests, runs, toolRules }: WorkspaceRecords,
+  records: WorkspaceRecords,
   rows: Array<Row>,
 ): Promise<Array<RequestCard>> {
+  const { requests, runs, toolRules } = records;
   if (rows.length === 0) {
     return [];
   }
@@ -35,7 +53,12 @@ export async function toCards(
   const access = await requests.access(ids);
   const allowed = await toolRules.stillAllowed(ids);
   const running = new Set<string>();
-  for (const { id, conversationId, tool, state, result, step, toolCallId } of rows) {
+  const routines = new Map<string, RequestCard["routine"]>();
+  for (const row of rows) {
+    const { id, conversationId, tool, state, result, step, toolCallId } = row;
+    if (canAllowMore(row)) {
+      routines.set(id, await routineOf(records, row));
+    }
     const isDue = tool === MAC && state === "allowed" && result === null;
     if (isDue && (await runs.sent(conversationId, { step, toolCallId }))) {
       running.add(id);
@@ -57,6 +80,7 @@ export async function toCards(
       by: decidedBy && decider ? { id: decidedBy, name: nameOf(decider) } : null,
       at: row.decidedAt?.toISOString() ?? null,
       isStillAllowed: allowed.has(id),
+      routine: routines.get(id) ?? null,
       connected: change?.kind === "connected" ? change.status : null,
       mac:
         row.tool !== MAC
@@ -143,8 +167,7 @@ function outcomeOf(request: Found, input: DecideInput) {
 async function grantFor(
   { toolRules, requests }: WorkspaceRecords,
   { id: requestId, agentId, tool: name }: Found,
-  input: Extract<DecideInput, { decision: "allow" }>,
-  personId: string,
+  { input, routineId, personId }: { input: Allowed; routineId: string | null; personId: string },
 ) {
   if (input.allowance === "once") {
     return null;
@@ -161,27 +184,30 @@ async function grantFor(
     tool: setting.key,
     grantedBy: personId,
     conversationId: input.allowance === "thread" ? input.conversationId : null,
+    routineId,
     userId: input.allowance === "always" && !isPublic ? personId : null,
   };
 }
 
 /**
- * Where they allow it has to show them the card, and Always needs the right to use the agent. What
+ * Returns the routine that they allow it for, if any. Where they allow it has to show them the card or
+ * the routine, and Always needs the right to use the agent. What
  * would show others something from an Only me thread, or acts on the computer of the person, is
  * allowed one by one.
  */
 async function checkAllowance(
-  { requests }: WorkspaceRecords,
-  { id, threads, tool }: Found,
-  input: Extract<DecideInput, { decision: "allow" }>,
-) {
+  records: WorkspaceRecords,
+  request: Found,
+  input: Allowed,
+): Promise<string | null> {
+  const { id, threads, tool } = request;
   if (input.allowance === "once") {
-    return;
+    return null;
   }
   if (tool === MAC) {
     throw new Problem("invalid");
   }
-  const access = (await requests.access([id])).get(id);
+  const access = (await records.requests.access([id])).get(id);
   if (access?.isPublic && access.isOnlyMe && asksEachTime.has(tool)) {
     throw new Problem("invalid");
   }
@@ -194,6 +220,14 @@ async function checkAllowance(
   if (input.allowance === "always" && !access?.canUse) {
     throw new Problem("forbidden");
   }
+  if (input.allowance !== "routine") {
+    return null;
+  }
+  const routine = await routineOf(records, request);
+  if (!routine) {
+    throw new Problem("invalid");
+  }
+  return routine.id;
 }
 
 /**
@@ -212,9 +246,8 @@ export async function decide(
     const request = await existing(records, requestId);
     const { conversationId } = request;
     const { saved, told } = outcomeOf(request, input);
-    if (input.decision === "allow") {
-      await checkAllowance(records, request, input);
-    }
+    const routineId =
+      input.decision === "allow" ? await checkAllowance(records, request, input) : null;
     const grant = await records.asThreadReader(conversationId, async () => {
       const latest = await records.runs.hold(conversationId);
       if (!latest) {
@@ -224,12 +257,41 @@ export async function decide(
         return null;
       }
       const allowed =
-        input.decision === "allow" ? await grantFor(records, request, input, actor.id) : null;
+        input.decision === "allow"
+          ? await grantFor(records, request, { input, routineId, personId: actor.id })
+          : null;
       const decided = { by: actor.id, for: null, routineId: null, decision: told, handOffs: null };
       await carryOn(records, latest, request, decided);
       return allowed;
     });
     if (grant) {
+      await records.toolRules.allow(grant);
+    }
+    return describe(records, requestId);
+  });
+}
+
+/**
+ * Nobody answered the card before the next run, so the call it shows never happens. From now on the
+ * routine may use the tool without asking. Doing it twice changes nothing.
+ */
+export function allowInRoutine(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, requestId }: Target,
+): Promise<RequestCard> {
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    const request = await existing(records, requestId);
+    if (request.kind !== "approval" || request.state !== "expired") {
+      throw new Problem("invalid");
+    }
+    const input = { decision: "allow", allowance: "routine" } as const;
+    const routineId = await checkAllowance(records, request, input);
+    const grant = await grantFor(records, request, { input, routineId, personId: actor.id });
+    if (!grant) {
+      throw new Problem("changed_elsewhere");
+    }
+    if (!(await records.toolRules.stillAllowed([requestId])).has(requestId)) {
       await records.toolRules.allow(grant);
     }
     return describe(records, requestId);

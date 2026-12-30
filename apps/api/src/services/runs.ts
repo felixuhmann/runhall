@@ -253,7 +253,11 @@ async function nextRequest(work: Work): Promise<boolean> {
       note: await runs.noteOf(runId),
       allowed: {
         saved: await toolRules.of(agentId),
-        place: await placeOf(records, reader, claim.conversationId),
+        // For what is switched off. Whether a call asks is looked up when it is made.
+        place: await placeOf(records, reader, {
+          conversationId: claim.conversationId,
+          routineId: null,
+        }),
       },
       // Where several people write, the model has to know who said what.
       names: await runs.names(namedIn(saved)),

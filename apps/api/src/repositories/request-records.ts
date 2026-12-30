@@ -33,7 +33,7 @@ const shown = {
 
 type Decision =
   | { state: "answered"; answers: Array<string> }
-  | { state: "allowed"; allowance: "once" | "thread" | "always" }
+  | { state: "allowed"; allowance: "once" | "thread" | "routine" | "always" }
   | { state: "declined"; reason: string | null };
 
 /** Whether an allowed call still has to run. */
@@ -52,6 +52,14 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     where: Prisma.RequestWhereInput,
     data: Prisma.RequestUncheckedUpdateManyInput,
   ) => (await tx.request.updateMany({ where: { workspaceId, ...where }, data })).count === 1;
+
+  /** Nobody decides about these any more. */
+  const end = (where: Prisma.RequestWhereInput, state: "closed" | "expired") =>
+    tx.request.updateManyAndReturn({
+      where: { workspaceId, state: "open", ...where },
+      data: { state, decidedAt: new Date() },
+      select: { id: true, step: true, call: true, tool: true },
+    });
 
   return {
     open: async (request: Omit<Prisma.RequestCreateManyInput, "workspaceId">) => {
@@ -247,16 +255,16 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
 
     /** Those of a kind, or all. `mac` are the calls on the computer of the person. */
     close: (conversationId: string, which: "all" | "questions" | "mac" = "all") =>
-      tx.request.updateManyAndReturn({
-        where: {
-          workspaceId,
+      end(
+        {
           conversationId,
-          state: "open",
           ...(which === "questions" && { kind: { not: "approval" } }),
           ...(which === "mac" && { tool: MAC_TOOL }),
         },
-        data: { state: "closed", decidedAt: new Date() },
-        select: { id: true, step: true, call: true, tool: true },
-      }),
+        "closed",
+      ),
+
+    /** All of them, because the work of a routine goes on without this thread. */
+    expire: (conversationId: string) => end({ conversationId }, "expired"),
   };
 }

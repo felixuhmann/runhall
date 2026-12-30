@@ -1,22 +1,102 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { RunState, Starts } from "../domain/routine.ts";
+import type { Outcome, RunState } from "../domain/routine.ts";
+import { WAITS_FOR_DEVICE } from "./thread-records.ts";
 
 type Row = Prisma.RoutineModel;
-export type RoutineRow = Omit<Row, "workspaceId" | "createdAt">;
+type Saved = Omit<Row, "workspaceId" | "createdAt">;
+/** How Prisma takes a column with JSON, where null could also be a value in it. */
+const orNothing = (value: Prisma.JsonValue) => value ?? Prisma.DbNull;
+/** `computer` is the name of the one that it runs on, which only its person sees and no agent. */
+export type RoutineRow = Saved & { computer: string | null };
 
-interface RunRow {
+export interface RunRow {
   id: string;
-  conversationId: string;
+  routineId: string;
+  /** Null for a time that brought no run. */
+  conversationId: string | null;
   dueAt: Date;
   startedBy: "time" | "hand";
   state: RunState;
-  /** The newest run of a model in its thread that still belongs to it. */
-  latestId: string;
+  /** Why it failed, as `pauseReason` in the contract. */
+  reason: unknown;
+  /** Whether it waits for a computer, and the name of the one it waits for or that was away. */
+  isAway: boolean;
+  computer: string | null;
+  /** When it had its outcome or failed, or else when it began. */
+  at: Date;
+  /** The newest run of a model in its thread that still belongs to it. Null without a thread. */
+  latestId: string | null;
 }
 
 const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS "agentKind",
-  "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", "when", "state"::text, "next_at" AS "nextAt"`;
+  "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", "when", "state"::text,
+  "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "next_at" AS "nextAt",
+  "device_id" AS "deviceId", "harness", "model", "unavailable", (
+    SELECT d."name" FROM "device" d
+    WHERE d."workspace_id" = "routine"."workspace_id" AND d."id" = "routine"."device_id"
+  ) AS "computer"`;
+
+type OwnedRow = RoutineRow & {
+  agent: { id: string; name: string; face: string };
+  readAt: Date | null;
+};
+
+/** Enough to find the first of the failures in a row, of which there are a few at most. */
+const RECENT = 10;
+
+/**
+ * How these rows of `routine_run` went, the newest first. It is their outcome, or else read from the
+ * thread: from the last run of a model that belongs to it, its cards and its tasks. What a person began
+ * there later does not count.
+ */
+const described = (rows: Prisma.Sql) => Prisma.sql`
+  SELECT s."id", s."routine_id" AS "routineId", s."conversation_id" AS "conversationId", s."due_at" AS "dueAt",
+    s."started_by"::text AS "startedBy", latest."id" AS "latestId",
+    CASE
+      WHEN s."outcome" IS NOT NULL THEN s."outcome"->>'kind'
+      WHEN latest."isAway" THEN 'waits'
+      WHEN latest."status" IN ('queued', 'running') THEN 'working'
+      WHEN latest."status" = 'paused' THEN 'failed'
+      WHEN latest."status" = 'stopped' THEN 'stopped'
+      WHEN below."areWorking" THEN 'working'
+      WHEN below."reason" IS NOT NULL THEN 'failed'
+      WHEN below."areOpen" OR EXISTS (
+        SELECT 1 FROM "request" q
+        JOIN "run" r ON r."workspace_id" = q."workspace_id" AND r."id" = q."run_id"
+        WHERE q."workspace_id" = s."workspace_id" AND q."conversation_id" = s."conversation_id"
+          AND q."state" = 'open' AND r."routine_id" = s."routine_id"
+      ) THEN 'waits'
+      ELSE 'done'
+    END AS "state",
+    coalesce(s."outcome"->'reason', latest."reason", below."reason") AS "reason",
+    s."outcome" IS NULL AND (latest."isAway" OR coalesce(below."areAway" AND NOT below."areWorking", false)) AS "isAway",
+    d."name" AS "computer",
+    coalesce(s."ended_at", latest."paused_at", below."paused_at", s."created_at") AS "at"
+  FROM (${rows}) s
+  LEFT JOIN "conversation" c ON c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
+  LEFT JOIN "device" d ON d."workspace_id" = c."workspace_id" AND d."id" = c."device_id"
+  LEFT JOIN LATERAL (
+    SELECT r."id", r."status", r."reason", r."paused_at", ${WAITS_FOR_DEVICE} AS "isAway" FROM "run" r
+    WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
+      AND r."routine_id" = s."routine_id"
+    ORDER BY r."created_at" DESC LIMIT 1
+  ) latest ON true
+  CROSS JOIN LATERAL (
+    SELECT count(*) > 0 AS "areOpen", bool_or(t."state" <> 'waiting' AND own."isAway" IS NOT TRUE) AS "areWorking",
+      bool_or(own."isAway") AS "areAway", max(own."paused_at") AS "paused_at",
+      (array_agg(t."waiting_for") FILTER (WHERE t."state" = 'waiting' AND t."waiting_for" <> '"request"'))[1] AS "reason"
+    FROM "task" t
+    JOIN "run" caller ON caller."workspace_id" = t."workspace_id" AND caller."id" = t."caller_run_id"
+    LEFT JOIN LATERAL (
+      SELECT ${WAITS_FOR_DEVICE} AS "isAway", r."paused_at" FROM "run" r
+      WHERE r."workspace_id" = t."workspace_id" AND r."conversation_id" = t."conversation_id"
+      ORDER BY r."created_at" DESC LIMIT 1
+    ) own ON true
+    WHERE t."workspace_id" = s."workspace_id" AND t."caller_conversation_id" = s."conversation_id"
+      AND t."reported_at" IS NULL AND caller."routine_id" = s."routine_id"
+  ) below
+  ORDER BY s."due_at" DESC, s."id"`;
 
 /**
  * The routines that whoever acts can see, inside one transaction. Row-level security leaves out all
@@ -56,18 +136,23 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       return routine;
     },
 
-    create: async ({ when, ...routine }: Omit<RoutineRow, "when"> & { when: Starts }) => {
-      await tx.routine.createMany({ data: { workspaceId, ...routine, when } });
+    create: async (routine: Omit<Prisma.RoutineCreateManyInput, "workspaceId">) => {
+      await tx.routine.createMany({ data: { workspaceId, ...routine } });
     },
 
     /** Needs `lock` or `lockDue`. */
     change: async (
       id: string,
-      { when, ...data }: Partial<Omit<RoutineRow, "id" | "when">> & { when?: Starts },
+      { when, pausedBecause, unavailable, ...data }: Partial<Omit<Saved, "id">>,
     ) => {
       await tx.routine.updateMany({
         where: { workspaceId, id },
-        data: { ...data, ...(when && { when }) },
+        data: {
+          ...data,
+          ...(when && { when }),
+          ...(pausedBecause !== undefined && { pausedBecause: orNothing(pausedBecause) }),
+          ...(unavailable !== undefined && { unavailable: orNothing(unavailable) }),
+        },
       });
     },
 
@@ -87,68 +172,88 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     hasRun: async (routineId: string, id: string) =>
       (await tx.routineRun.count({ where: { workspaceId, routineId, id } })) > 0,
 
-    /**
-     * The newest first. How each went is read from its thread: from the last run of a model that
-     * belongs to it, its cards and its tasks. What a person began there later does not count. With
-     * `privateTo`, only those whose threads this person can open, or everyone when it is null.
-     */
-    runs: (routineId: string, limit: number, seenBy?: { privateTo: string | null }) =>
-      tx.$queryRaw<Array<RunRow>>`
-        SELECT s."id", s."conversation_id" AS "conversationId", s."due_at" AS "dueAt",
-          s."started_by"::text AS "startedBy", latest."id" AS "latestId",
-          CASE
-            WHEN latest."status" IN ('queued', 'running') THEN 'working'
-            WHEN latest."status" <> 'complete' THEN latest."status"::text
-            WHEN EXISTS (
-              SELECT 1 FROM "request" q
-              JOIN "run" r ON r."workspace_id" = q."workspace_id" AND r."id" = q."run_id"
-              WHERE q."workspace_id" = s."workspace_id" AND q."conversation_id" = s."conversation_id"
-                AND q."state" = 'open' AND r."routine_id" = s."routine_id"
-            ) THEN 'waits'
-            ELSE coalesce((
-              SELECT CASE WHEN bool_or(t."state" <> 'waiting') THEN 'working' ELSE 'waits' END FROM "task" t
-              JOIN "run" r ON r."workspace_id" = t."workspace_id" AND r."id" = t."caller_run_id"
-              WHERE t."workspace_id" = s."workspace_id" AND t."caller_conversation_id" = s."conversation_id"
-                AND t."reported_at" IS NULL AND r."routine_id" = s."routine_id"
-              HAVING count(*) > 0
-            ), 'done')
-          END AS "state"
-        FROM "routine_run" s
-        JOIN LATERAL (
-          SELECT r."id", r."status" FROM "run" r
-          WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
-            AND r."routine_id" = s."routine_id"
-          ORDER BY r."created_at" DESC LIMIT 1
-        ) latest ON true
+    /** Needs the access of whoever reads in its thread. */
+    end: async (id: string, outcome: Outcome, endedAt: Date) => {
+      await tx.routineRun.updateMany({ where: { workspaceId, id }, data: { outcome, endedAt } });
+    },
+
+    run: async (id: string) => {
+      const [run] = await tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
+        SELECT * FROM "routine_run" WHERE ${isRoutine(id)}`)}`;
+      return run;
+    },
+
+    /** All that came, the newest first. */
+    runs: (routineId: string, limit: number) =>
+      tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
+        SELECT * FROM "routine_run"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "routine_id" = ${routineId}::uuid
+        ORDER BY "due_at" DESC, "id" LIMIT ${limit}`)}`,
+
+    /** The last one whose thread this person can open, or everyone when `privateTo` is null. */
+    lastSeenBy: async (routineId: string, privateTo: string | null) => {
+      const [run] = await tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
+        SELECT s.* FROM "routine_run" s
+        JOIN "conversation" c ON c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
         WHERE s."workspace_id" = ${workspaceId}::uuid AND s."routine_id" = ${routineId}::uuid
-          AND ${
-            seenBy
-              ? Prisma.sql`EXISTS (
-                  SELECT 1 FROM "conversation" c
-                  WHERE c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
-                    AND (c."private_to" IS NULL OR c."private_to" = ${seenBy.privateTo}::uuid)
-                )`
-              : Prisma.sql`true`
-          }
-        ORDER BY s."due_at" DESC, s."id" LIMIT ${limit}`,
+          AND (c."private_to" IS NULL OR c."private_to" = ${privateTo}::uuid)
+        ORDER BY s."due_at" DESC, s."id" LIMIT 1`)}`;
+      return run;
+    },
 
-    /** The time of its last run that was not by hand, also one that whoever acts cannot see. */
-    lastTime: async (routineId: string) => {
-      const [row] = await tx.$queryRaw<
-        [{ last: Date | null }]
-      >`SELECT routine_last(${routineId}::uuid) AS "last"`;
-      return row.last;
+    /** The last few of each routine, without the times that were skipped. */
+    recent: (routineIds: Array<string>) =>
+      tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
+        SELECT s.* FROM unnest(${routineIds}::uuid[]) chosen("id") CROSS JOIN LATERAL (
+          SELECT * FROM "routine_run" r
+          WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
+            AND r."outcome"->>'kind' IS DISTINCT FROM 'skipped'
+          ORDER BY r."due_at" DESC, r."id" LIMIT ${RECENT}
+        ) s`)}`,
+
+    /** The routines that belong to this person, with their agents and up to when they have seen each. */
+    ownedBy: (userId: string) =>
+      tx.$queryRaw<Array<OwnedRow>>`
+        SELECT ${COLUMNS}, (
+          SELECT json_build_object('id', a."id", 'name', a."name", 'face', a."face") FROM "actor" a
+          WHERE a."workspace_id" = "routine"."workspace_id" AND a."id" = "routine"."agent_id"
+        ) AS "agent", (
+          SELECT r."read_at" FROM "routine_read" r
+          WHERE r."workspace_id" = "routine"."workspace_id" AND r."routine_id" = "routine"."id"
+            AND r."user_id" = ${userId}::uuid
+        ) AS "readAt"
+        FROM "routine"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND routine_owner("id") = ${userId}::uuid`,
+
+    /** Keeps up to when they have seen it. Returns whether they can see it. */
+    read: async (id: string, userId: string, through: string) => {
+      const count = await tx.$executeRaw`
+        INSERT INTO "routine_read" ("workspace_id", "routine_id", "user_id", "read_at")
+        SELECT "workspace_id", "id", ${userId}::uuid, ${through}::timestamptz FROM "routine"
+        WHERE ${isRoutine(id)}
+        ON CONFLICT ("workspace_id", "routine_id", "user_id")
+        DO UPDATE SET "read_at" = greatest("routine_read"."read_at", excluded."read_at")`;
+      return count === 1;
     },
 
     /**
-     * The threads in which its runs or their tasks work now, also those that whoever acts cannot see.
-     * Make sure first that they can see the routine.
+     * When the clock last began a run, and the last time that came at all, also of runs that whoever
+     * acts cannot see.
      */
-    workingIn: async (routineId: string) => {
-      const rows = await tx.$queryRaw<
-        Array<{ conversationId: string }>
-      >`SELECT * FROM routine_work(${routineId}::uuid)`;
-      return rows.map(({ conversationId }) => conversationId);
+    lastTimes: async (routineId: string) => {
+      const [row] = await tx.$queryRaw<
+        [{ ran: Date | null; came: Date | null }]
+      >`SELECT * FROM routine_last(${routineId}::uuid)`;
+      return row;
     },
+
+    /**
+     * Its runs that are not over, also those that whoever acts cannot see: they work, or they wait for a
+     * person, a budget or a computer. Make sure first that they can see the routine.
+     */
+    open: (routineId: string) =>
+      tx.$queryRaw<
+        Array<{ id: string; conversationId: string; isWorking: boolean }>
+      >`SELECT * FROM routine_open(${routineId}::uuid)`,
   };
 }

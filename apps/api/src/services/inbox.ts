@@ -5,11 +5,14 @@ import type {
   InboxRequest,
   IssueNews,
   ReadInput,
+  RoutineNews,
   SalesNews,
 } from "@company/shared";
+import { troubleOf } from "../domain/routine.ts";
 import type { IssueNewsRow } from "../repositories/comment-records.ts";
 import type { NewsRow } from "../repositories/inbox-records.ts";
 import type { SalesNewsRow } from "../repositories/sales-activity-records.ts";
+import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import { describe, toCards } from "./requests.ts";
@@ -63,6 +66,25 @@ function toSalesNews(rows: Array<SalesNewsRow>, nameOf: (id: string) => string):
   );
 }
 
+/** What keeps the routines of this person from their work, read from their runs. */
+async function routineNews({ routines }: WorkspaceRecords, userId: string) {
+  const owned = await routines.ownedBy(userId);
+  const runs = Map.groupBy(
+    await routines.recent(owned.map(({ id }) => id)),
+    ({ routineId }) => routineId,
+  );
+  return owned
+    .flatMap((routine): Array<RoutineNews> => {
+      const items = troubleOf(routine, runs.get(routine.id) ?? []);
+      const { id, name, agent } = routine;
+      return items.length > 0 ? [{ routine: { id, name }, agent, items }] : [];
+    })
+    .toSorted((one, other) =>
+      (other.items[0]?.at ?? "").localeCompare(one.items[0]?.at ?? "", "en"),
+    )
+    .slice(0, NEWS_LIMIT);
+}
+
 /** Oldest card first, because someone waits longest there. The newest news first. */
 export function readInbox(
   { database }: Runtime,
@@ -86,6 +108,7 @@ export function readInbox(
       news: toNews(entries.filter((entry) => entry.kind !== "request")),
       issues: toIssueNews(issues.rows, issues.nameOf),
       sales: toSalesNews(sales.rows, sales.nameOf),
+      routines: await routineNews(records, actor.id),
     };
   });
 }

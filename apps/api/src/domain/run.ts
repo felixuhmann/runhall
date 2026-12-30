@@ -900,8 +900,8 @@ export function toScreen({
         files: content.files,
       };
     case "routine": {
-      const { routine, text, at, startedBy } = content;
-      return { position, kind, routine, text, at, startedBy };
+      const { routine, text, at, startedBy, late } = content;
+      return { position, kind, routine, text, at, startedBy, lateAt: late?.at ?? null };
     }
     case "step":
       return { position, kind, ...replyOf(content.messages) };
