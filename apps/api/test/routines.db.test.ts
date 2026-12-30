@@ -478,6 +478,30 @@ describe.concurrent("a person", () => {
     answered.release();
   });
 
+  it("leaves a run to whoever answered the question of its task", async () => {
+    const at = await office();
+    const task = `Task now.\nCalls: ${JSON.stringify([question])}`;
+    const tasks = [{ title: "Ask", task }];
+    const id = await addRoutine(at.mira, at, {
+      instruction: doing({ name: "delegate", input: { tasks } }),
+    });
+    await comeDue(id);
+    const run = await untilLast(at.mira, at, id, "waits");
+    const month = `June ${randomUUID()}`;
+    const answered = holdAnswer(month);
+    const requestId = (await read(at.mira, run)).requests[0]?.id ?? "";
+    await at.mira.ask(
+      endpoints.decide,
+      { workspaceId: at.workspaceId, requestId },
+      { decision: "answer", answers: [month] },
+    );
+    await answered.entered;
+    const target = { workspaceId: at.workspaceId, routineId: id };
+    await at.mira.ask(endpoints.deleteRoutine, target, null);
+    expect((await read(at.mira, run)).tasks.map(({ state }) => state)).toEqual(["working"]);
+    answered.release();
+  });
+
   it("continues the work in the thread of a run, which stays done", async () => {
     const at = await office();
     const id = await addRoutine(at.mira, at);

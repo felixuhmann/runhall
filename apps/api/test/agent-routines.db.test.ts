@@ -519,6 +519,29 @@ describe.concurrent("a run of a routine", () => {
     });
   });
 
+  it("adds one for whoever asks in a run that began for someone else, in their time zone", async () => {
+    const at = await office();
+    await at.mira.ask(endpoints.setTimeZone, {}, { timeZone: "America/New_York" });
+    await at.jay.ask(endpoints.setTimeZone, {}, { timeZone: "Asia/Kolkata" });
+    const words = `Look ${randomUUID()}.`;
+    const id = await addRoutine(at.mira, at, { instruction: words, who: "everyone" });
+    const held = holdAnswer(words);
+    await comeDue(id);
+    const run = await untilLast(at.mira, at, id, "working");
+    await held.entered;
+    const { timeZone: _, ...friday } = FRIDAY;
+    const input = { name: "Of Jay", instruction: PLAIN, when: [friday] };
+    await say(at.jay, run, doing(save(input)));
+    held.release();
+    await untilLast(at.jay, at, id, "done");
+    const added = (await routinesOf(at.jay, at)).find(({ name }) => name === "Of Jay");
+    expect(added?.when).toEqual([{ ...friday, timeZone: "Asia/Kolkata" }]);
+    const its = added?.id ?? "";
+    await comeDue(its);
+    const { owners } = await threadOf(at.jay, await untilLast(at.jay, at, its, "done"));
+    expect(owners.map(({ userId }) => userId)).toEqual([at.jay.id]);
+  });
+
   it("hears an old instruction after a change only in the threads before it", async () => {
     const at = await office();
     const [before, after] = [`Before ${randomUUID()}.`, `After ${randomUUID()}.`];

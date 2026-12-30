@@ -172,9 +172,26 @@ export async function moveOn(
   return { ...routine, state, nextAt };
 }
 
+/** Whether a person wrote or answered a question in this thread or in one of the tasks below it. */
+async function hasPerson(records: WorkspaceRecords, conversationId: string): Promise<boolean> {
+  const threads = [conversationId];
+  for (const id of threads) {
+    const isTheirs = await records.asThreadReader(id, async () => {
+      const below = await records.tasks.from(id);
+      threads.push(...below.flatMap((task) => task.conversationId ?? []));
+      return records.runs.hasPerson(id);
+    });
+    if (isTheirs) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Ends every run that works, also one that whoever does this cannot open. The thread of a run in which
- * a person wrote is theirs, with everything in it: it is in their list, and they can stop it there.
+ * Ends every run that works, also one that whoever does this cannot open. When a person wrote in the
+ * thread of a run or in one of its tasks, it is theirs with everything in it: it is in their list, and
+ * they can stop it there.
  * Needs the workspace alone, and that they can see the routine. `except` is their thread, which goes on.
  */
 export async function stopRuns(records: WorkspaceRecords, routineId: string, except?: string) {
@@ -184,7 +201,7 @@ export async function stopRuns(records: WorkspaceRecords, routineId: string, exc
     }
     await records.asThreadReader(conversationId, async () => {
       const latest = await records.runs.hold(conversationId);
-      if (latest && !(await records.runs.hasPerson(conversationId))) {
+      if (latest && !(await hasPerson(records, conversationId))) {
         await stopTree(records, conversationId, latest.id);
       }
     });

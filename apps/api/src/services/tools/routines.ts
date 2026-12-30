@@ -19,7 +19,7 @@ import { chosenWith } from "../connections.ts";
 import { enterAs } from "../gate.ts";
 import { isProblem } from "../problem.ts";
 import { beginByHand, describeRoutine, moveOn, nextOf, runsOf, stopRuns } from "../routines.ts";
-import { prepared, reads, refusal, routineOf, writes } from "./tool.ts";
+import { prepared, reads, refusal, routineOf, workOf, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
@@ -128,10 +128,10 @@ type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> & RoutineSettings;
 
 /** What the routine will be, or why it cannot be that. */
 function toSave(
-  { agentId, reader, run }: Call,
+  { agentId, reader }: Call,
   old: RoutineRow | undefined,
   { who, when: starts, name, instruction }: z.output<typeof saveInput>,
-  timeZone: string,
+  { personId, timeZone }: { personId: string; timeZone: string },
 ): Saved | string {
   const isPrivateAgent = "userId" in reader;
   const person = isPrivateAgent ? reader.userId : reader.privateTo;
@@ -159,7 +159,7 @@ function toSave(
     id: old?.id ?? randomUUID(),
     privateTo: isShared ? null : person,
     // One that was for everyone and is now for one person is theirs.
-    ownerId: old && (isShared || !wasShared) ? old.ownerId : run.forId,
+    ownerId: old && (isShared || !wasShared) ? old.ownerId : personId,
   };
 }
 
@@ -169,7 +169,8 @@ async function prepareSave(
 ): Promise<Approvable | string> {
   const { records, agentId } = call;
   const { routines } = records;
-  if (await routineOf(call)) {
+  const work = await workOf(call);
+  if (work.routineId) {
     return "This is a run of a routine, so you cannot add or change one here. Say in your answer what you would change. Nothing was saved.";
   }
   const old = given.routineId ? await routines.lock(given.routineId) : undefined;
@@ -177,7 +178,10 @@ async function prepareSave(
     return NO_ROUTINE;
   }
   const agent = await records.runs.agentOf(call.job.runId);
-  const saved = toSave(call, old, given, agent?.timeZone ?? "UTC");
+  // In a shared thread this can be someone else than the person whose words began the run.
+  const personId = work.personId ?? call.run.forId;
+  const timeZone = await records.runs.timeZoneOf(personId);
+  const saved = toSave(call, old, given, { personId, timeZone });
   if (typeof saved === "string") {
     return saved;
   }
