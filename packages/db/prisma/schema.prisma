@@ -31,12 +31,14 @@ model User {
 /// The only row says who runs this installation. Without it, the next person to confirm an address
 /// becomes the admin.
 model Installation {
-  id          Int      @id @default(1)
-  adminId     String   @map("admin_id") @db.Uuid
-  openSignUps Boolean  @default(false) @map("open_sign_ups")
+  id          Int       @id @default(1)
+  adminId     String    @map("admin_id") @db.Uuid
+  openSignUps Boolean   @default(false) @map("open_sign_ups")
   /// Marks what belongs to this installation in Docker, where several can share one server.
-  dockerLabel String   @default(dbgenerated("gen_random_uuid()")) @map("docker_label") @db.Uuid
-  claimedAt   DateTime @default(now()) @map("claimed_at") @db.Timestamptz(3)
+  dockerLabel String    @default(dbgenerated("gen_random_uuid()")) @map("docker_label") @db.Uuid
+  /// When a worker last looked which routines are due. Null until the first look.
+  clockAt     DateTime? @map("clock_at") @db.Timestamptz(3)
+  claimedAt   DateTime  @default(now()) @map("claimed_at") @db.Timestamptz(3)
 
   admin User @relation(fields: [adminId], references: [id], onDelete: Restrict)
 
@@ -173,6 +175,7 @@ model Membership {
   budget      PersonBudget?
   follows     IssueFollower[]
   watches     SalesFollower[]
+  routines    Routine[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -235,6 +238,7 @@ model Actor {
   logged       SalesActivity[]
   imported     SalesImport[]
   updates      WorkUpdate[]
+  routines     Routine[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -282,6 +286,7 @@ model Agent {
   connections Connection[]
   attempts    OAuthAttempt[]
   computers   Computer[]
+  routines    Routine[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, actorKind])
@@ -652,6 +657,8 @@ model Conversation {
   /// What a device said when its plan began to cost extra, here or in a task below. Only on the thread at
   /// the top.
   refused      Json?
+  /// A run of a routine that has had nothing to say yet, so no list of threads has it.
+  isQuiet      Boolean   @default(false) @map("is_quiet")
   /// The issue that it is the work on. A unique index allows one for each agent, and for each person
   /// with a private agent.
   issueNumber  Int?      @map("issue_number")
@@ -682,6 +689,7 @@ model Conversation {
   reads      ThreadRead[]
   files      File[]
   recordings Recording[]
+  routineRun RoutineRun?
 
   @@id([workspaceId, id])
   // The workspace comes last. Else the database can take these for a thread by its key when it last
@@ -901,6 +909,72 @@ model Task {
   @@unique([workspaceId, conversationId])
   @@index([workspaceId, callerConversationId, reportedAt])
   @@map("task")
+}
+
+enum RoutineState {
+  on
+  paused
+  finished
+
+  @@map("routine_state")
+}
+
+/// What an agent does again and again without being asked. Whoever can use the agent sees it, or only
+/// `privateTo`.
+model Routine {
+  workspaceId String       @map("workspace_id") @db.Uuid
+  id          String       @db.Uuid
+  agentId     String       @map("agent_id") @db.Uuid
+  agentKind   AgentKind    @map("agent_kind")
+  /// The only person who sees it and its runs. It ends with their membership.
+  privateTo   String?      @map("private_to") @db.Uuid
+  /// Whoever asked for it. They own the threads of its runs while they can use the agent.
+  ownerId     String       @map("owner_id") @db.Uuid
+  name        String
+  instruction String
+  /// `Array<When>` in the contract.
+  when        Json
+  state       RoutineState @default(on)
+  /// When it runs next. Only one that is on has a time.
+  nextAt      DateTime?    @map("next_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  agent  Agent        @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  person Membership?  @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  owner  Actor        @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  runs   RoutineRun[]
+
+  @@id([workspaceId, id])
+  @@index([agentId, workspaceId])
+  @@index([nextAt])
+  @@map("routine")
+}
+
+enum RoutineStart {
+  time
+  hand
+
+  @@map("routine_start")
+}
+
+/// One start of a routine. How it went is in its thread and nowhere else.
+model RoutineRun {
+  workspaceId    String       @map("workspace_id") @db.Uuid
+  /// Also that of the first run in its thread, and of the request that everything it starts belongs to.
+  id             String       @db.Uuid
+  routineId      String       @map("routine_id") @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  /// The time that it was for. A routine has one run for each.
+  dueAt          DateTime     @map("due_at") @db.Timestamptz(3)
+  startedBy      RoutineStart @map("started_by")
+
+  routine Routine      @relation(fields: [workspaceId, routineId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  thread  Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, routineId, dueAt])
+  @@unique([workspaceId, conversationId])
+  @@map("routine_run")
 }
 
 /// What an agent knows about one person, as each save left it. The newest revision counts. The
@@ -2141,13 +2215,13 @@ model Deal {
   /// The migration sets only `sentById` to null.
   sentBy      Contact?            @relation(fields: [workspaceId, sentById], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `mainContactId` to null.
-  mainContact DealContact?      @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
+  mainContact DealContact?        @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, dealId, contactId], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `projectId` to null.
-  project     Project?          @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  project     Project?            @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `renewsId` to null.
-  renews      Deal?             @relation("renewal", fields: [workspaceId, renewsId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  renewal     Deal?             @relation("renewal")
-  contacts    DealContact[]     @relation("takes part")
+  renews      Deal?               @relation("renewal", fields: [workspaceId, renewsId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  renewal     Deal?               @relation("renewal")
+  contacts    DealContact[]       @relation("takes part")
   labels      DealLabel[]
   links       SalesLink[]
   events      WorkEvent[]
