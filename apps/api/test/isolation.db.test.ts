@@ -24,6 +24,7 @@ import {
   viewOf,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
+import { FRIDAY } from "./routines.ts";
 
 interface Endpoint {
   method: string;
@@ -33,7 +34,13 @@ interface Endpoint {
 }
 const registry: Array<[string, Endpoint]> = Object.entries(endpoints);
 
-const OPEN = new Set(["signUpPolicy", "previewInvitation", "signUpInvited", "requestDevice"]);
+const OPEN = new Set([
+  "health",
+  "signUpPolicy",
+  "previewInvitation",
+  "signUpInvited",
+  "requestDevice",
+]);
 const FOUNDING = "createWorkspace";
 const inWorkspace = registry.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
@@ -328,6 +335,8 @@ const inputs = (
     ["planUsage", { period: "7d" }],
     ["allowDevice", { ...asking, userId: owner.id }],
     ["answerDraft", { answer: "Ours" }],
+    ["changeRoutine", { change: "pause" }],
+    ["startRoutine", { runId: randomUUID() }],
     [
       "saveDraft",
       {
@@ -609,6 +618,24 @@ async function world() {
       },
     }),
   );
+  const routineId = randomUUID();
+  // Only an agent adds one, and no worker runs here.
+  await unrestricted((tx) =>
+    tx.routine.create({
+      data: {
+        workspaceId,
+        id: routineId,
+        agentId,
+        agentKind: "private",
+        privateTo: owner.id,
+        ownerId: owner.id,
+        name: "Salaries",
+        instruction: "Pay them",
+        when: [FRIDAY],
+        nextAt: new Date("2099-01-02T15:00:00.000Z"),
+      },
+    }),
+  );
   const { review } = await owner.ask(endpoints.sharePreview, finished, { agentId: publicAgentId });
   const [allowed, asking] = [await askingComputer(), await askingComputer()];
   await owner.ask(endpoints.allowDevice, { workspaceId }, { ...allowed, userId: owner.id });
@@ -658,6 +685,7 @@ async function world() {
     installedId,
     fileId,
     recordingId,
+    routineId,
     number: "1",
     labelId: label.id,
     viewId: view.id,
@@ -814,6 +842,7 @@ const anyParams = {
   skillId: randomUUID(),
   fileId: randomUUID(),
   recordingId: randomUUID(),
+  routineId: randomUUID(),
   number: "1",
   labelId: randomUUID(),
   viewId: randomUUID(),

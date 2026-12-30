@@ -685,6 +685,11 @@ export function stored(workspaceId: string) {
       where: { workspaceId },
       orderBy: { createdAt: "asc" },
     }),
+    routines: await tx.routine.findMany({
+      where: { workspaceId },
+      include: { runs: { orderBy: { id: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
     projects: await tx.project.findMany({
       where: { workspaceId },
       include: { served: { orderBy: { projectId: "asc" } } },
