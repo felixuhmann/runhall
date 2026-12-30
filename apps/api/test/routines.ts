@@ -160,3 +160,20 @@ export const untilLast = (
     },
     { timeout: 40_000, interval: 100 },
   );
+
+export const runNow = (who: Person, { workspaceId }: { workspaceId: string }, routineId: string) =>
+  who.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
+
+/** The newest at the beginning. */
+export const untilRuns = (
+  who: Person,
+  at: { workspaceId: string },
+  id: string,
+  states: Array<RoutineRunState>,
+) =>
+  vi.waitFor(
+    async () => {
+      expect((await routineOf(who, at, id)).runs.map(({ state }) => state)).toEqual(states);
+    },
+    { timeout: 40_000, interval: 100 },
+  );

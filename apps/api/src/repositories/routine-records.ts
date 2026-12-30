@@ -89,9 +89,10 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
 
     /**
      * The newest first. How each went is read from its thread: from the last run of a model that
-     * belongs to it, its cards and its tasks. What a person began there later does not count.
+     * belongs to it, its cards and its tasks. What a person began there later does not count. With
+     * `privateTo`, only those whose threads this person can open, or everyone when it is null.
      */
-    runs: (routineId: string, limit: number) =>
+    runs: (routineId: string, limit: number, seenBy?: { privateTo: string | null }) =>
       tx.$queryRaw<Array<RunRow>>`
         SELECT s."id", s."conversation_id" AS "conversationId", s."due_at" AS "dueAt",
           s."started_by"::text AS "startedBy", latest."id" AS "latestId",
@@ -102,13 +103,13 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
               SELECT 1 FROM "request" q
               JOIN "run" r ON r."workspace_id" = q."workspace_id" AND r."id" = q."run_id"
               WHERE q."workspace_id" = s."workspace_id" AND q."conversation_id" = s."conversation_id"
-                AND q."state" = 'open' AND r."request_id" = s."id"
+                AND q."state" = 'open' AND r."routine_id" = s."routine_id"
             ) THEN 'waits'
             ELSE coalesce((
               SELECT CASE WHEN bool_or(t."state" <> 'waiting') THEN 'working' ELSE 'waits' END FROM "task" t
               JOIN "run" r ON r."workspace_id" = t."workspace_id" AND r."id" = t."caller_run_id"
               WHERE t."workspace_id" = s."workspace_id" AND t."caller_conversation_id" = s."conversation_id"
-                AND t."reported_at" IS NULL AND r."request_id" = s."id"
+                AND t."reported_at" IS NULL AND r."routine_id" = s."routine_id"
               HAVING count(*) > 0
             ), 'done')
           END AS "state"
@@ -116,30 +117,56 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
         JOIN LATERAL (
           SELECT r."id", r."status" FROM "run" r
           WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
-            AND r."request_id" = s."id"
+            AND r."routine_id" = s."routine_id"
           ORDER BY r."created_at" DESC LIMIT 1
         ) latest ON true
         WHERE s."workspace_id" = ${workspaceId}::uuid AND s."routine_id" = ${routineId}::uuid
+          AND ${
+            seenBy
+              ? Prisma.sql`EXISTS (
+                  SELECT 1 FROM "conversation" c
+                  WHERE c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
+                    AND (c."private_to" IS NULL OR c."private_to" = ${seenBy.privateTo}::uuid)
+                )`
+              : Prisma.sql`true`
+          }
         ORDER BY s."due_at" DESC, s."id" LIMIT ${limit}`,
 
-    /** The routine that this request began for, also for the agent of a task that cannot see it. */
-    ofRequest: async (requestId: string) => {
+    /** Whether this time already had its run, also one that whoever acts cannot see. */
+    hasRunAt: async (routineId: string, dueAt: Date) => {
       const [row] = await tx.$queryRaw<
-        [{ id: string | null }]
-      >`SELECT routine_of(${requestId}::uuid) AS "id"`;
-      return row.id;
+        [{ has: boolean }]
+      >`SELECT routine_ran(${routineId}::uuid, ${dueAt}::timestamptz) AS "has"`;
+      return row.has;
     },
 
-    /** Whether a person said something to the agent of this thread since the request began. */
-    hasPerson: async (conversationId: string, requestId: string) => {
+    /**
+     * The threads in which its runs or their tasks work now, also those that whoever acts cannot see.
+     * Make sure first that they can see the routine.
+     */
+    workingIn: async (routineId: string) => {
+      const rows = await tx.$queryRaw<
+        Array<{ conversationId: string }>
+      >`SELECT * FROM routine_work(${routineId}::uuid)`;
+      return rows.map(({ conversationId }) => conversationId);
+    },
+
+    /** Whether a person said something to the agent here since a run of the routine gave it work. */
+    hasPerson: async (conversationId: string, routineId: string) => {
       const [row] = await tx.$queryRaw<[{ has: boolean }]>`
         SELECT EXISTS (
           SELECT 1 FROM "event" e
           JOIN "run" r ON r."workspace_id" = e."workspace_id" AND r."id" = e."run_id"
           WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = ${conversationId}::uuid
-            AND r."request_id" = ${requestId}::uuid AND e."content"->>'for' IS NULL AND (
+            AND r."routine_id" = ${routineId}::uuid AND e."content"->>'for' IS NULL AND (
               (e."kind" IN ('message', 'continued') AND e."content"->>'text' IS NOT NULL)
               OR (e."kind" = 'decided' AND e."content"->'decision'->>'kind' = 'answer')
+            ) AND e."position" > (
+              SELECT max(began."position") FROM "event" began
+              WHERE began."workspace_id" = e."workspace_id" AND began."conversation_id" = e."conversation_id" AND (
+                began."kind" IN ('routine', 'task')
+                OR (began."kind" = 'question' AND began."content"->>'for' IS NOT NULL)
+              )
             )
         ) AS "has"`;
       return row.has;

@@ -720,7 +720,7 @@ export async function continueOnCompany(
     ) {
       throw new Problem("changed_elsewhere");
     }
-    const { forId, requestId, agentVersion: version } = run;
+    const { forId, requestId, routineId, agentVersion: version } = run;
     const { privateTo, device } = thread;
     const found = await openPlace(runtime, entry, model, {
       personId: forId,
@@ -736,6 +736,7 @@ export async function continueOnCompany(
       throw new Problem("model_removed");
     }
     const edge = await records.tasks.of(conversationId);
+    const group = edge && !edge.endedAt ? requestId : undefined;
     const next = randomUUID();
     await transition(records, conversationId, () =>
       runs.start(
@@ -743,10 +744,11 @@ export async function continueOnCompany(
         { conversationId, runId: next },
         { kind: "company", content: { ...content, device } },
         {
-          requestId,
+          requestId: group ?? next,
+          routineId,
           handOffs: 0,
           goesOnFrom: runId,
-          ...(edge && !edge.endedAt && { group: requestId }),
+          ...(group && { group }),
         },
       ),
     );

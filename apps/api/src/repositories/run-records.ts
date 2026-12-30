@@ -162,6 +162,7 @@ export function runRecords(
     first: RunEvent,
     {
       requestId,
+      routineId,
       handOffs,
       group,
       reason,
@@ -170,6 +171,8 @@ export function runRecords(
       isUnwatched,
     }: {
       requestId: string;
+      /** The routine that caused it. Null when a person asked. */
+      routineId: string | null;
       handOffs: number;
       group?: string;
       reason?: Reason;
@@ -186,9 +189,9 @@ export function runRecords(
     const jobId = status === "queued" ? randomUUID() : null;
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
-        "request_id", "hand_offs", "status", "reason", "paused_at", "job_id")
+        "request_id", "routine_id", "hand_offs", "status", "reason", "paused_at", "job_id")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
-        ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
+        ${requestId}::uuid, ${routineId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     // Another agent can start it, and sees none of the skills that only this one has.
     await asThreadReader(conversationId, () =>
@@ -235,6 +238,7 @@ export function runRecords(
         reason: Reason | null;
         claim: number;
         requestId: string;
+        routineId: string | null;
         handOffs: number;
         forId: string;
         agentVersion: number;
@@ -242,7 +246,7 @@ export function runRecords(
         awaited: Draft["command"];
       }>
     >`
-      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId",
+      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", "routine_id" AS "routineId", hand_offs AS "handOffs", for_id AS "forId",
         "agent_version" AS "agentVersion", ${WAITS_FOR_DEVICE} AS "waitsForDevice", "draft"->'command' AS "awaited" FROM "run" r
       WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
       ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
@@ -401,7 +405,7 @@ export function runRecords(
     requestOf: (runId: string) =>
       tx.run.findUniqueOrThrow({
         where: { workspaceId_id: { workspaceId, id: runId } },
-        select: { requestId: true, forId: true, handOffs: true },
+        select: { requestId: true, routineId: true, forId: true, handOffs: true },
       }),
     /**
      * A new thread, which needs `start`, because every thread has a run. Returns false when the ID is
@@ -421,7 +425,7 @@ export function runRecords(
       first: Extract<RunEvent, { kind: "copied" }>,
       others: Array<Extract<RunEvent, { kind: "copied" }>>,
     ) => {
-      await start(work, run, first, { requestId: run.runId, handOffs: 0 });
+      await start(work, run, first, { requestId: run.runId, routineId: null, handOffs: 0 });
       await insert(run, 2, others);
     },
     setHandOffs: (id: string, handOffs: number) =>
@@ -636,7 +640,7 @@ export function runRecords(
           note
             ? { kind: "note", content: { ...content, ...note } }
             : { kind: "question", content: { ...content, delegateTo, skills: [] } },
-          { requestId: runId, handOffs: 0, skillIds },
+          { requestId: runId, routineId: null, handOffs: 0, skillIds },
         );
       }
       return created !== null;
@@ -816,7 +820,13 @@ export function runRecords(
         work,
         key,
         { kind: "question", content: { ...question, skills: [], by: work.userId, for: null } },
-        { requestId: group ?? key.runId, handOffs: 0, skillIds, ...(group && { group }) },
+        {
+          requestId: group ?? key.runId,
+          routineId: null,
+          handOffs: 0,
+          skillIds,
+          ...(group && { group }),
+        },
       ),
 
     /** The names of people and agents, also of those who left or were deleted. */

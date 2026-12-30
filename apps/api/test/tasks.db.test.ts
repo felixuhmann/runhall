@@ -421,6 +421,32 @@ it("limits seven tasks to five over two workers, lets another request start, the
   expect((await stored(workspaceId)).runs.every((it) => it.status === "stopped")).toBe(true);
 });
 
+it("gives the work after a decision five places of its own", async () => {
+  const { ask, workspaceId } = await team();
+  const five = delegate(...Array.from({ length: 5 }, () => task("Wait forever")));
+  const question = {
+    name: "ask_person",
+    input: { questions: [{ question: "Which month?", choices: [] }] },
+  };
+  const target = await ask(
+    `${calls(five, question)}\nThen: ${JSON.stringify([delegate(task("Wait forever"))])}`,
+  );
+  const active = async () => {
+    const { runs, tasks } = await stored(workspaceId);
+    const threads = new Set(tasks.map((it) => it.conversationId));
+    return runs.filter((run) => threads.has(run.conversationId) && run.status === "running").length;
+  };
+  await vi.waitFor(async () => expect(await active()).toBe(5), { timeout: 15_000 });
+  const [card] = (await untilRun(owner, target, "complete")).requests;
+  await owner.ask(
+    endpoints.decide,
+    { workspaceId, requestId: card?.id ?? "" },
+    { decision: "answer", answers: ["May"] },
+  );
+  await vi.waitFor(async () => expect(await active()).toBe(6), { timeout: 15_000 });
+  await stop(owner, target);
+});
+
 it("stops a row and its nested work, then reports it with the other row", async () => {
   const { ask, workspaceId } = await team();
   const target = await ask(

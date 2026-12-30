@@ -5,6 +5,7 @@ import { LAST_LENGTH, stateAfter } from "../domain/routine.ts";
 import type { LastRun } from "../domain/routine.ts";
 import { replyOf } from "../domain/run.ts";
 import { modelColumns, pickedModel } from "../repositories/picked-model.ts";
+import { OPEN } from "../repositories/run-records.ts";
 import type { RoutineRow } from "../repositories/routine-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -44,9 +45,12 @@ export async function describeRoutine(
   };
 }
 
-/** Undefined for the first run. */
-async function lastOf({ routines, runs, tasks }: WorkspaceRecords, routineId: string) {
-  const [last] = await routines.runs(routineId, 1);
+/**
+ * The newest run whose thread everyone can open who will see the next one. Whoever starts that can
+ * often open more, such as their own runs from before the routine was for everyone.
+ */
+async function lastOf({ routines, runs, tasks }: WorkspaceRecords, { id, privateTo }: RoutineRow) {
+  const [last] = await routines.runs(id, 1, { privateTo });
   if (!last) {
     return undefined;
   }
@@ -82,7 +86,7 @@ export async function beginRun(
   if (!agent || !first) {
     throw new Problem("not_found");
   }
-  const last = (await lastOf(records, routine.id)) ?? null;
+  const last = (await lastOf(records, routine)) ?? null;
   const conversationId = randomUUID();
   // The model of its agent, never that of a device. Without one the worker pauses the run and says so.
   const model = pickedModel(agent);
@@ -116,15 +120,14 @@ export async function beginRun(
           last,
         },
       },
-      { requestId: id, handOffs: 0, isUnwatched: startedBy === "time" },
+      { requestId: id, routineId: routine.id, handOffs: 0, isUnwatched: startedBy === "time" },
     );
   });
 }
 
 /** Runs it now and leaves its times as they are. Needs the lock on the routine. */
 export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow, runId: string) {
-  const [last] = await records.routines.runs(routine.id, 1);
-  if (last?.state === "working") {
+  if ((await records.routines.workingIn(routine.id)).length > 0) {
     throw new Problem("already_running");
   }
   await beginRun(records, routine, { id: runId, dueAt: new Date(), startedBy: "hand" });
@@ -145,13 +148,22 @@ export async function moveOn(
   return { ...routine, state, nextAt };
 }
 
-/** Needs the workspace alone. `except` is the thread of whoever does this, which goes on. */
+/**
+ * Ends every run that works, also one that whoever does this cannot open. Needs the workspace alone,
+ * and that they can see the routine. `except` is their thread, which goes on.
+ */
 export async function stopRuns(records: WorkspaceRecords, routineId: string, except?: string) {
-  // A person can start one by hand while an older one waits, so it need not be the newest.
-  for (const run of await records.routines.runs(routineId, RUNS_SHOWN)) {
-    if (run.state === "working" && run.conversationId !== except) {
-      await stopTree(records, run.conversationId, run.latestId);
+  for (const conversationId of await records.routines.workingIn(routineId)) {
+    if (conversationId === except) {
+      continue;
     }
+    await records.asThreadReader(conversationId, async () => {
+      const latest = await records.runs.hold(conversationId);
+      // Work that a person began there since is theirs.
+      if (latest && (latest.routineId === routineId || !OPEN.includes(latest.status))) {
+        await stopTree(records, conversationId, latest.id);
+      }
+    });
   }
 }
 
@@ -221,8 +233,10 @@ export function deleteRoutine(
   { workspaceId, routineId }: Target,
 ): Promise<null> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
-    await stopRuns(records, routineId);
-    await records.routines.remove(routineId);
+    if (await records.routines.lock(routineId)) {
+      await stopRuns(records, routineId);
+      await records.routines.remove(routineId);
+    }
     return null;
   });
 }

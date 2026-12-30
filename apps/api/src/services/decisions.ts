@@ -66,8 +66,8 @@ export async function resume(
     }
     key.runId = randomUUID();
     await runs.start({ userId: forId, version: agent.number }, key, event, {
-      // It is still the work that asked, such as the run of a routine.
-      requestId: group ?? (await runs.requestOf(askedIn)).requestId,
+      requestId: group ?? key.runId,
+      routineId: (await runs.requestOf(askedIn)).routineId,
       handOffs: handOffs ?? 0,
       goesOnFrom: askedIn,
       ...(group && { group }),

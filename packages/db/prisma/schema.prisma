@@ -751,6 +751,9 @@ model Run {
   connected      Json?
   /// The first run of the request, shared by every task it starts.
   requestId      String    @map("request_id") @db.Uuid
+  /// The routine that caused it, through any tasks, threads and messages. Null when a person asked. It
+  /// stays when the routine is deleted.
+  routineId      String?   @map("routine_id") @db.Uuid
   handOffs       Int       @default(0) @map("hand_offs")
   /// A new job on Continue makes any attempt of the old one stale. A queued run without one waits for
   /// the device of its thread, whose next report gives it a job.
@@ -960,7 +963,7 @@ enum RoutineStart {
 /// One start of a routine. How it went is in its thread and nowhere else.
 model RoutineRun {
   workspaceId    String       @map("workspace_id") @db.Uuid
-  /// Also that of the first run in its thread, and of the request that everything it starts belongs to.
+  /// Also that of the first run in its thread.
   id             String       @db.Uuid
   routineId      String       @map("routine_id") @db.Uuid
   conversationId String       @map("conversation_id") @db.Uuid

@@ -26,9 +26,13 @@ async function startOne(
       return;
     }
     await routines.change(id, { nextAt: nextTime(whens.parse(routine.when), at) });
+    // The clock went back, and this time came again.
+    if (await routines.hasRunAt(id, routine.nextAt)) {
+      return;
+    }
     // Two runs of a routine never stand side by side, so this time is skipped.
     const [last] = await routines.runs(id, 1);
-    if (last && !isOver(last.state)) {
+    if ((last && !isOver(last.state)) || (await routines.workingIn(id)).length > 0) {
       return;
     }
     // Nobody works for a person who can no longer use the agent.
