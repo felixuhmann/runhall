@@ -136,10 +136,18 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Run({ run, agentId }: { run: RoutineRun; agentId: string }) {
+function Run({
+  run,
+  agentId,
+  pausedBecause,
+}: {
+  run: RoutineRun;
+  agentId: string;
+  pausedBecause: Routine["pausedBecause"];
+}) {
   const { workspace } = useShell();
   const { conversationId, dueAt, startedBy, state } = run;
-  const why = whyOf(run);
+  const why = whyOf(run, pausedBecause);
   const time = formatDay(dueAt) + (startedBy === "hand" ? ", by hand" : "");
   return (
     <li>
@@ -249,7 +257,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           ) : (
             <ul aria-label="Last runs" className="grid gap-2">
               {routine.runs.map((run) => (
-                <Run key={run.id} run={run} agentId={agent.id} />
+                <Run key={run.id} run={run} agentId={agent.id} pausedBecause={pausedBecause} />
               ))}
             </ul>
           )}

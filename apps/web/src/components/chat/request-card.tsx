@@ -453,7 +453,7 @@ function Decision({
             {routine ? (
               <Choice
                 title="Allow in this routine"
-                about={`${free}, in each run of “${routine.name}” and its tasks.`}
+                about={`${free}, in each run of “${routine.name}” and its tasks, also when its instruction changes.`}
                 onClick={() => {
                   allow("routine");
                 }}

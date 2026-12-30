@@ -63,8 +63,14 @@ export const failureText = (reason: PauseReason) =>
 
 type Went = Pick<RoutineRun, "state" | "reason" | "computer" | "conversationId">;
 
-/** Why a run did not do its work, or what it waits for. Null when its state says enough. */
-export function whyOf({ state, reason, computer, conversationId }: Went): string | null {
+/**
+ * Why a run did not do its work, or what it waits for. Null when its state says enough, or when it
+ * failed for the reason why its routine was paused, which stands above all runs.
+ */
+export function whyOf(
+  { state, reason, computer, conversationId }: Went,
+  pausedBecause: PauseReason | null = null,
+): string | null {
   switch (state) {
     case "waits":
       return computer && `Begins once ${computer} is back`;
@@ -78,8 +84,10 @@ export function whyOf({ state, reason, computer, conversationId }: Went): string
         : "The last run still worked";
     case "expired":
       return "Nobody answered before the next run";
-    case "failed":
-      return reason && failureText(reason);
+    case "failed": {
+      const why = reason && failureText(reason);
+      return pausedBecause && why === failureText(pausedBecause) ? null : why;
+    }
     case "working":
     case "done":
     case "stopped":

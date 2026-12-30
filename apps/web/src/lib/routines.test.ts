@@ -31,6 +31,12 @@ describe("the reason below a run", () => {
     expect(whyOf(run("failed", { reason: "model_removed" }))).toMatch(/settings of the agent/u);
   });
 
+  it("says a reason once that the routine was paused for already", () => {
+    expect(whyOf(run("failed", { reason: limit }), limit)).toBeNull();
+    expect(whyOf(run("failed", { reason: "model_removed" }), limit)).toMatch(/settings/u);
+    expect(whyOf(run("expired"), limit)).toBe("Nobody answered before the next run");
+  });
+
   it("names the computer that a run waits for, and says nothing where the state is enough", () => {
     expect(whyOf(run("waits", { computer: "MacBook" }))).toBe("Begins once MacBook is back");
     for (const state of ["waits", "working", "done", "stopped"] as const) {
