@@ -210,6 +210,27 @@ describe("signing in to ChatGPT", () => {
     expect((await fetch(new URL("/", at))).status).toBe(404);
     expect(await tokenIn(folder, "a turn")).toBeNull();
   });
+
+  it("keeps the address of its page from who guesses, and the sign-in under way", async () => {
+    const { api, folder, open } = await computer();
+    const { at, over } = await open();
+    const start = await fetch(at + "start", {
+      method: "POST",
+      body: new URLSearchParams(agree),
+      redirect: "manual",
+    });
+    const guess = await fetch(new URL("/auth/callback?code=x&state=x&client_id=oaiapp_x", at));
+    const page = await guess.text();
+    expect(page).toContain("This sign-in is over");
+    expect(page).not.toContain(new URL(at).pathname);
+    expect(page).not.toContain("<form");
+    // The person is still at ChatGPT and comes back.
+    const back = await fetch(start.headers.get("location") ?? "");
+    expect(await back.text()).toContain("You’re using your ChatGPT plan");
+    await over;
+    expect(api.signIn.granted).toHaveLength(1);
+    expect(await tokenIn(folder, "a turn")).toEqual(expect.any(String));
+  });
 });
 
 /** What is new each time has a name instead. */
