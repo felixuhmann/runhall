@@ -467,6 +467,7 @@ const farDay = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
 });
+const dayTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dateOf = (at: Date) => Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
 
 /** Such as “Today, 08:30” or “Fri 1 Jan, 16:00”. */
@@ -475,7 +476,7 @@ export function formatDay(instant: string, now = new Date()): string {
   const ahead = (dateOf(at) - dateOf(now)) / DAY;
   const day =
     Math.abs(ahead) <= 1 ? nearDays.format(ahead, "day") : farDay.format(at).replace(",", "");
-  return `${day.slice(0, 1).toUpperCase()}${day.slice(1)}, ${formatTime(instant)}`;
+  return `${day.slice(0, 1).toUpperCase()}${day.slice(1)}, ${dayTime.format(at)}`;
 }
 
 const MINUTE = 60_000;

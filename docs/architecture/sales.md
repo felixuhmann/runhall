@@ -117,16 +117,16 @@ Every pull request ships the tools for what it adds. Rules are the ones each age
 
 ## Email through agents
 
-Agents take the place of a synchronized mailbox. With this plan they do it when asked. One feature is missing for them to do it by themselves, and that is schedules.
+Agents take the place of a synchronized mailbox. With this plan they do it when asked. By themselves they do it with a [routine](README.md#routines).
 
-| What it takes                                | Where it comes from                                                                                                                                                     |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reading and sending mail                     | Exists. An agent with a connected mail tool. Mail of the whole team goes to a public agent with a shared mailbox, and mail of one person to that person’s private agent |
-| Knowing whose mail it is                     | PR 1. An email address belongs to one contact, and `find_customers` finds it                                                                                            |
-| Writing it down in the right place           | PR 6. `log_activity` with day, contacts and a short text on the deal or the company                                                                                     |
-| **Never the same email twice**               | PR 6. `log_activity` takes the Message-ID of the email, which is the same in every mailbox. A second attempt gets the first entry                                       |
-| **Doing it every hour, without being asked** | **Missing.** [Schedules](../requirements/automation.md#run-2-run-on-a-cadence), a feature of their own, best built right after Sales                                    |
-| Doing it the moment a mail arrives           | Later. [Signals](../requirements/automation.md#run-3-react-to-signals) need a public address                                                                            |
+| What it takes                            | Where it comes from                                                                                                                                                     |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reading and sending mail                 | Exists. An agent with a connected mail tool. Mail of the whole team goes to a public agent with a shared mailbox, and mail of one person to that person’s private agent |
+| Knowing whose mail it is                 | PR 1. An email address belongs to one contact, and `find_customers` finds it                                                                                            |
+| Writing it down in the right place       | PR 6. `log_activity` with day, contacts and a short text on the deal or the company                                                                                     |
+| **Never the same email twice**           | PR 6. `log_activity` takes the Message-ID of the email, which is the same in every mailbox. A second attempt gets the first entry                                       |
+| Doing it every hour, without being asked | Built after Sales. A [routine](README.md#routines) of the agent                                                                                                         |
+| Doing it the moment a mail arrives       | Later. [Signals](../requirements/automation.md#run-3-react-to-signals) need a public address                                                                            |
 
 The instructions of the agent say what to log. The proposed text is: only mail with contacts that exist, a summary and not the whole mail, and nothing private, because everyone can read it. What agents are not made for is bringing in years of old mail, since every message costs model usage.
 
@@ -213,7 +213,7 @@ Keys are those of issues: `C` for a new deal, `F` for the filter, `J` and `K` to
 
 **What the stories get.** [BIZ-9](../requirements/business.md#biz-9-browse-companies-and-contacts) and [BIZ-10](../requirements/business.md#biz-10-manage-deals-in-a-sales-table) are covered. Of [BIZ-1](../requirements/business.md#biz-1-maintain-a-lightweight-crm) the second criterion is covered, and the first as far as someone or an agent logs the meeting or email. Of [BIZ-2](../requirements/business.md#biz-2-follow-up-on-warm-leads) an agent can reply when asked and record that someone opts out.
 
-**Not included, because a base is missing.** Agents that read mail and follow up by themselves need schedules. A form on a website needs a public address. Booking free slots needs both. Meetings that log themselves need recording.
+**Not included, because a base is missing.** Agents that read mail and follow up by themselves needed [routines](README.md#routines), which came later. A form on a website needs a public address. Booking free slots needs both. Meetings that log themselves need recording.
 
 **Not included, proposed for later.** A synchronized mailbox, sequences and mass mail, own fields on issues and projects, required and calculated fields, several pipelines or currencies, probability and sales targets, products and quotes, [invoices](../requirements/business.md#biz-7-track-outstanding-invoices), a link to an outside CRM, a customer portal, and several customers on one issue, such as three that ask for the same feature. The last one is the likeliest to be missed first.
 
