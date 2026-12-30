@@ -213,6 +213,14 @@ import {
   unarchiveSkill,
   zipSkill,
 } from "../services/skills.ts";
+import { readHealth } from "../services/routine-clock.ts";
+import {
+  changeRoutine,
+  deleteRoutine,
+  listRoutines,
+  readRoutine,
+  startRoutine,
+} from "../services/routines.ts";
 import { createView, deleteView, renameView, updateView } from "../services/views.ts";
 import {
   createWorkspace,
@@ -778,6 +786,16 @@ export function registerRoutes(
   signedIn(endpoints.stopSharingAgent, (actor, { params }) =>
     stopSharingAgent(runtime, actor, params, params.userId),
   );
+  signedIn(endpoints.agentRoutines, (actor, { params }) => listRoutines(runtime, actor, params));
+  signedIn(endpoints.routine, (actor, { params }) => readRoutine(runtime, actor, params));
+  signedIn(endpoints.changeRoutine, (actor, { input, params }) =>
+    changeRoutine(runtime, actor, params, input.change),
+  );
+  signedIn(endpoints.startRoutine, (actor, { input, params }) =>
+    startRoutine(runtime, actor, params, input.runId),
+  );
+  signedIn(endpoints.deleteRoutine, (actor, { params }) => deleteRoutine(runtime, actor, params));
+  open(endpoints.health, () => readHealth(runtime.database));
   signedIn(endpoints.setAgentRoles, (actor, { input, params }) =>
     setAgentRoles(runtime, actor, params, input),
   );

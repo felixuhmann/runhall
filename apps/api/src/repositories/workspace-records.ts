@@ -34,6 +34,7 @@ import { stageRecords } from "./stage-records.ts";
 import { taskRecords } from "./task-records.ts";
 import { threadReader } from "./thread-reader.ts";
 import { toolRuleRecords } from "./tool-rule-records.ts";
+import { routineRecords } from "./routine-records.ts";
 import { runRecords } from "./run-records.ts";
 import { threadRecords } from "./thread-records.ts";
 import { skillRecords } from "./skill-records.ts";
@@ -129,6 +130,7 @@ export function workspaceRecords(
      */
     asThreadReader,
     threads: threadRecords(tx, workspaceId),
+    routines: routineRecords(tx, workspaceId),
     inbox: inboxRecords(tx, workspaceId),
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),

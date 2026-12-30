@@ -28,6 +28,7 @@ import { salesReportTools } from "./sales-report.ts";
 import { salesImportTools } from "./sales-import.ts";
 import { salesMergeTools } from "./sales-merge.ts";
 import { salesSettingsTools } from "./sales-settings.ts";
+import { routineTools } from "./routines.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
 import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
@@ -71,6 +72,7 @@ registerFamily({
     ...organizeTools,
     ...threadTools,
     ...flagTools,
+    ...routineTools,
     ...skillTools,
     ...learningTools,
     ...onComputer,

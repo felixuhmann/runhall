@@ -16,7 +16,7 @@ const start = (days: StartDays, times: Times, timeZone = "Europe/Vienna"): When 
 function between(all: Array<When>, from: string, to: string): Array<string> {
   const found = [];
   let next = nextTime(all, new Date(from));
-  while (next && next <= new Date(to)) {
+  while (next <= new Date(to)) {
     found.push(next.toISOString().slice(0, 16));
     next = nextTime(all, next);
   }
@@ -122,6 +122,10 @@ it.each([
 
 it("knows days of the month and the last one", () => {
   const at = { at: ["10:00"] };
+  // The next one after that is more than 62 days away.
+  expect(nextTime([start({ month: [31] }, at)], new Date("2027-03-31T07:00Z"))).toEqual(
+    new Date("2027-03-31T08:00Z"),
+  );
   expect(between([start({ month: [31] }, at)], "2027-01-31T12:00Z", "2027-08-01T00:00Z")).toEqual([
     "2027-03-31T08:00",
     "2027-05-31T08:00",

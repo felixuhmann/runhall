@@ -1,0 +1,293 @@
+import { randomUUID } from "node:crypto";
+import { endpoints, nextTime } from "@company/shared";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { holdAnswer, read, requestsAbout, say, stored, untilRun, work } from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
+import {
+  addRoutine,
+  ask,
+  comeDue,
+  control,
+  doing,
+  FRIDAY,
+  office,
+  PLAIN,
+  routineOf,
+  save,
+  tell,
+  told,
+  untilLast,
+} from "./routines.ts";
+import type { Office, ToolCall } from "./routines.ts";
+import { threadOf } from "./threads.ts";
+
+beforeAll(async () => {
+  await work();
+  await work();
+});
+
+const routinesOf = (who: Person, at: Office) =>
+  who.ask(endpoints.agentRoutines, at.agentOf(), null);
+
+/** What a tool answered the model, in the last thread that asked with these words. */
+async function heard(who: Person, at: Office, calls: Array<ToolCall>) {
+  const words = `Show tools ${randomUUID()}.`;
+  const target = await ask(who, at, calls, { words });
+  await untilRun(who, target, "complete");
+  const { events } = await read(who, target);
+  const last = events.findLast((event) => event.kind === "step");
+  return last?.kind === "step" ? last.text : "";
+}
+
+const every = (minutes: number) => [
+  {
+    on: "time",
+    days: { week: ["monday"] },
+    times: { every: minutes, from: "08:00", to: "18:00" },
+  },
+];
+
+/** Everything that is stored of a thread. */
+const saidIn = async (target: Target) => {
+  const { conversationId } = target;
+  const { log } = await stored(target.workspaceId);
+  return JSON.stringify(log.filter((event) => event.conversationId === conversationId));
+};
+
+describe.concurrent("an agent that is asked for a routine", () => {
+  it("adds it at once without a card, for the person of a private thread", async () => {
+    const at = await office();
+    const target = await ask(at.jay, at, [
+      save({
+        name: "Weekly summary",
+        instruction: PLAIN,
+        when: [{ on: "time", days: { week: ["friday"] }, times: { at: ["16:00"] } }],
+      }),
+    ]);
+    await untilRun(at.jay, target, "complete");
+    const [change] = await told(at.jay, target);
+    expect(change).toMatchObject({ did: "created", routine: { name: "Weekly summary" } });
+    const [added] = await routinesOf(at.jay, at);
+    // The zone is that of the person.
+    expect(added).toMatchObject({ isShared: false, state: "on", when: [{ on: "time" }] });
+    expect(added?.nextAt).toBe(nextTime(added?.when ?? [], new Date()).toISOString());
+    expect((await stored(at.workspaceId)).requests).toEqual([]);
+  });
+
+  it("makes it for everyone from a shared thread, and says who sees it", async () => {
+    const at = await office();
+    const call = save({ name: "Weekly", instruction: PLAIN, when: [FRIDAY] });
+    const [change] = await tell(at.jay, at, [call], { shared: true });
+    expect(change?.text).toBe(
+      `Created the routine “Weekly”. It runs: Fridays at 16:00, Europe/Vienna. Next: ${change?.text.split("Next: ")[1]}`,
+    );
+    expect(change?.text).toContain("Who sees it and its runs: Everyone with access to Cleo.");
+    await expect(routinesOf(at.mira, at)).resolves.toMatchObject([{ isShared: true }]);
+    const [refused] = await tell(
+      at.jay,
+      at,
+      [{ ...call, input: { ...call.input, who: "only_me" } }],
+      {
+        shared: true,
+      },
+    );
+    expect(refused).toMatchObject({ routine: null });
+    expect(refused?.text).toContain("Others read this thread");
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+  });
+
+  it("changes only what is given", async () => {
+    const at = await office();
+    const id = await addRoutine(at.jay, at);
+    const when = [{ ...FRIDAY, times: { at: ["17:00"] } }];
+    const [change] = await tell(at.jay, at, [save({ routineId: id, when })]);
+    expect(change).toMatchObject({ did: "changed", routine: { id } });
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      name: "Weekly summary",
+      instruction: PLAIN,
+      when,
+      nextAt: nextTime(when, new Date()).toISOString(),
+    });
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+  });
+
+  it("leaves a paused one paused when it changes it", async () => {
+    const at = await office();
+    const id = await addRoutine(at.jay, at);
+    const changes = await tell(at.jay, at, [
+      control(id, "pause"),
+      save({ routineId: id, name: "Summary" }),
+    ]);
+    expect(changes.map(({ did }) => did)).toEqual(["paused", "changed"]);
+    expect(changes[1]?.text).toContain(
+      "It is paused, so it does not run until someone resumes it.",
+    );
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      name: "Summary",
+      state: "paused",
+      nextAt: null,
+    });
+  });
+
+  it("says what is wrong with one that cannot be, and saves nothing", async () => {
+    const at = await office();
+    await expect(
+      heard(at.jay, at, [
+        save({ name: "Often", instruction: PLAIN, when: every(5) }),
+        save({ name: "No time", instruction: PLAIN }),
+        save({ routineId: randomUUID(), name: "Lost" }),
+      ]),
+    ).resolves.toMatch(
+      /15[\s\S]+needs a name, an instruction and when[\s\S]+no routine with this ID/u,
+    );
+    await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
+  });
+
+  it("finds and reads only its own", async () => {
+    const at = await office();
+    const other = await at.hire("Otto");
+    const id = await addRoutine(at.jay, at);
+    const foreign = await addRoutine(at.jay, { ...at, agentId: other }, { name: "Otto's" });
+    const answer = await heard(at.jay, at, [
+      { name: "find_routines", input: {} },
+      { name: "read_routine", input: { routineId: id } },
+      { name: "read_routine", input: { routineId: foreign } },
+      control(foreign, "delete"),
+    ]);
+    expect(answer).toContain("Fridays at 16:00, Europe/Vienna");
+    expect(answer).toContain(PLAIN);
+    expect(answer).not.toContain("Otto's");
+    expect(answer.match(/You have no routine with this ID/gu)).toHaveLength(2);
+    await expect(routineOf(at.jay, at, foreign)).resolves.toMatchObject({ id: foreign });
+  });
+
+  it("pauses, resumes, starts, ends and deletes one", async () => {
+    const at = await office();
+    const id = await addRoutine(at.jay, at);
+    const did = async (...actions: Array<string>) =>
+      (
+        await tell(
+          at.jay,
+          at,
+          actions.map((action) => control(id, action)),
+        )
+      ).map((it) => it.did);
+    await expect(did("pause")).resolves.toEqual(["paused"]);
+    await expect(did("resume")).resolves.toEqual(["resumed"]);
+    await expect(did("run_now")).resolves.toEqual(["started"]);
+    await expect(untilLast(at.jay, at, id, "done")).resolves.toMatchObject({ startedBy: "hand" });
+    await expect(did("stop")).resolves.toEqual(["ended"]);
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      state: "finished",
+      nextAt: null,
+    });
+    await expect(did("delete")).resolves.toEqual(["deleted"]);
+    await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
+  });
+
+  it("says that a run which works is not started twice", async () => {
+    const at = await office();
+    const words = `Busy ${randomUUID()}.`;
+    const id = await addRoutine(at.jay, at, { instruction: words });
+    const held = holdAnswer(words);
+    await comeDue(id);
+    await untilLast(at.jay, at, id, "working");
+    await expect(heard(at.jay, at, [control(id, "run_now")])).resolves.toContain(
+      "The last run of “Weekly summary” still works. Nothing was started.",
+    );
+    held.release();
+  });
+});
+
+describe.concurrent("a run of a routine", () => {
+  it("cannot add or change a routine, or control another", async () => {
+    const at = await office();
+    const other = await addRoutine(at.jay, at, { name: "Other" });
+    const id = await addRoutine(at.jay, at, {
+      instruction: doing(
+        save({ name: "More", instruction: PLAIN, when: [FRIDAY] }),
+        save({ routineId: other, name: "Mine" }),
+        control(other, "stop"),
+        control(other, "delete"),
+      ),
+    });
+    await comeDue(id);
+    const run = await untilLast(at.jay, at, id, "done");
+    const all = await routinesOf(at.jay, at);
+    expect(all.map(({ name, state }) => [name, state])).toEqual([
+      ["Other", "on"],
+      ["Weekly summary", "on"],
+    ]);
+    const said = await saidIn(run);
+    expect(said.match(/you cannot add or change one here/gu)).toHaveLength(2);
+    expect(said.match(/Here you can only end that routine/gu)).toHaveLength(2);
+  });
+
+  it("cannot do so through a task that it hands over", async () => {
+    const at = await office();
+    const task = `Task now.`;
+    const nested = doing(save({ name: "More", instruction: PLAIN, when: [FRIDAY] })).replace(
+      "Do it.",
+      task,
+    );
+    const id = await addRoutine(at.jay, at, {
+      instruction: doing({ name: "delegate", input: { tasks: [{ title: "Add", task: nested }] } }),
+    });
+    await comeDue(id);
+    await untilLast(at.jay, at, id, "done");
+    await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
+    const { log } = await stored(at.workspaceId);
+    expect(JSON.stringify(log)).toContain("you cannot add or change one here");
+  });
+
+  it("ends its own routine when the work is over, and still answers", async () => {
+    const at = await office();
+    const id = await addRoutine(at.jay, at);
+    await tell(at.jay, at, [save({ routineId: id, instruction: doing(control(id, "stop")) })]);
+    await comeDue(id);
+    const run = await untilLast(at.jay, at, id, "done");
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      state: "finished",
+      nextAt: null,
+    });
+    await expect(told(at.jay, run)).resolves.toMatchObject([{ did: "ended" }]);
+    expect((await read(at.jay, run)).run.status).toBe("complete");
+  });
+
+  it("changes routines again once a person asks in its thread", async () => {
+    const at = await office();
+    const id = await addRoutine(at.jay, at);
+    await comeDue(id);
+    const run = await untilLast(at.jay, at, id, "done");
+    await say(at.jay, run, doing(save({ routineId: id, name: "Friday summary" })));
+    await untilRun(at.jay, run, "complete");
+    await vi.waitFor(async () =>
+      expect(await told(at.jay, run)).toMatchObject([{ did: "changed" }]),
+    );
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ name: "Friday summary" });
+    await expect(threadOf(at.jay, run)).resolves.toMatchObject({
+      routine: { id, name: "Friday summary" },
+    });
+  });
+
+  it("hears an old instruction after a change only in the threads before it", async () => {
+    const at = await office();
+    const [before, after] = [`Before ${randomUUID()}.`, `After ${randomUUID()}.`];
+    const id = await addRoutine(at.jay, at, { instruction: before });
+    await comeDue(id);
+    const first = await untilLast(at.jay, at, id, "done");
+    await tell(at.jay, at, [save({ routineId: id, instruction: after })]);
+    await comeDue(id);
+    await vi.waitFor(async () => {
+      const { runs } = await routineOf(at.jay, at, id);
+      expect(runs.map(({ state }) => state)).toEqual(["done", "done"]);
+    });
+    const runs = requestsAbout("This is a run of your routine").map(({ body }) =>
+      JSON.stringify(body),
+    );
+    expect(runs.filter((body) => body.includes(before))).toHaveLength(1);
+    expect(runs.filter((body) => body.includes(after))).toHaveLength(1);
+    const [event] = (await read(at.jay, first)).events;
+    expect(event).toMatchObject({ kind: "routine", text: before });
+  });
+});

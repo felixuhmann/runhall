@@ -53,6 +53,7 @@ export type ThreadRow = {
   isWaiting: boolean;
   issueNumber: number | null;
   sales: About | null;
+  routine: { id: string; name: string } | null;
   revision: number;
 } & (
   | { place: "active" }
@@ -150,11 +151,14 @@ export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
 export function threadRecords(tx: Transaction, workspaceId: string) {
   const isThread = (conversationId: string) =>
     Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
-  /** Threads of tasks stand beside the one that handed them over, and in no list. */
+  /**
+   * Threads of tasks stand beside the one that handed them over, and in no list. Runs of routines that
+   * had nothing to say are only in the history of their routine.
+   */
   const isListed = (agentId: string | null) =>
     Prisma.sql`c."workspace_id" = ${workspaceId}::uuid
       AND ${agentId ? Prisma.sql`c."agent_id" = ${agentId}::uuid` : Prisma.sql`true`}
-      AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id" AND t."conversation_id" = c."id")`;
+      AND NOT c."is_quiet" AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id" AND t."conversation_id" = c."id")`;
 
   /** Adds the names, only for the threads that are left, and looks up all their owners at once. */
   const described = (userId: string, threads: Prisma.Sql) => Prisma.sql`
@@ -167,6 +171,10 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     SELECT t."id", t."title", t."model", d."name" AS "device", t."shared", t."status", t."at", t."place", t."snoozedUntil",
       t."settlesAt", t."isWaiting", t."waitsForDevice", t."revision", i."number" AS "issueNumber",
       ${salesOf("t")} AS "sales", (
+        SELECT json_build_object('id', o."id", 'name', o."name") FROM "routine_run" s
+        JOIN "routine" o ON o."workspace_id" = s."workspace_id" AND o."id" = s."routine_id"
+        WHERE s."workspace_id" = ${workspaceId}::uuid AND s."conversation_id" = t."id"
+      ) AS "routine", (
         SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
@@ -278,10 +286,18 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       await tx.$executeRaw`
         UPDATE "conversation" c
         SET "news_until" = news_done(c), "active_at" = ${NOW}, "put_aside_at" = NULL, "put_aside_by" = NULL,
-          "snoozed_until" = NULL,
+          "snoozed_until" = NULL, "is_quiet" = false,
           "revision" = "revision" + 1
         WHERE ${isThread(conversationId)}`;
       await tx.$executeRaw`SELECT wake_above(${conversationId}::uuid)`;
+    },
+
+    /** A run of a routine has something to say, so its thread joins the list. */
+    speak: async (conversationId: string) => {
+      await tx.conversation.updateMany({
+        where: { workspaceId, id: conversationId, isQuiet: true },
+        data: { isQuiet: false },
+      });
     },
 
     /**
@@ -337,6 +353,14 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     people: (agentId: string) => tx.$queryRaw<Array<Person>>`
       SELECT u."id" AS "userId", u."name" FROM "user" u
       WHERE u."id" IN (SELECT agent_people(${agentId}::uuid)) ORDER BY u."name", u."id"`,
+
+    /** Those who count as its owners now, also when everyone in `thread_owner` has left. */
+    owners: async (conversationId: string) => {
+      const rows = await tx.$queryRaw<
+        Array<{ userId: string }>
+      >`SELECT "user_id" AS "userId" FROM owners_of(ARRAY[${conversationId}::uuid]) ORDER BY 1`;
+      return rows.map(({ userId }) => userId);
+    },
 
     /** Returns whether that made someone an owner. An agent can still work for someone who left. */
     addOwner: async (conversationId: string, userId: string) => {

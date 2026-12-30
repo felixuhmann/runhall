@@ -27,6 +27,7 @@ import { SentFiles } from "@/components/chat/files";
 import { History } from "@/components/chat/history";
 import { ErrorText } from "@/components/feedback";
 import { LiveName } from "@/components/live-name";
+import { RunBegan } from "@/components/chat/run-began";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
@@ -295,7 +296,7 @@ function StartedSkill({ skill: { id, name, version } }: { skill: Started }) {
  * the right.
  */
 function UserMessage({
-  message: { text, by, for: person, to, results, company, history, files, skills },
+  message: { text, by, for: person, to, results, company, history, began, files, skills },
   authors,
   ref,
 }: {
@@ -313,6 +314,9 @@ function UserMessage({
         <p className="min-w-0 wrap-anywhere">You continued on the company server with {company}.</p>
       </MessagePrimitive.Root>
     );
+  }
+  if (began) {
+    return <RunBegan began={began} ref={ref} />;
   }
   if (history) {
     return <History history={history} names={authors?.names ?? {}} ref={ref} />;

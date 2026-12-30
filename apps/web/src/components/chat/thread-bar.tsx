@@ -1,7 +1,8 @@
 import { issueKey } from "@company/shared";
 import type { OrganizeInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { AlarmClockOff, CircleDot, RotateCcw, Users } from "lucide-react";
+import { cn } from "cn";
+import { AlarmClockOff, CircleDot, Clock, RotateCcw, Users } from "lucide-react";
 import { useRef, useState } from "react";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { RowMenu } from "@/components/row-menu";
@@ -12,18 +13,29 @@ import { ThreadMenuItems, describeOwners, describePlace } from "@/components/thr
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
 import { issuePath } from "@/lib/issues";
+import { formatDay } from "@/lib/messages";
 import { threadQuery } from "@/lib/queries";
+import { useRoutineAt } from "@/lib/routines";
+import type { RunBegan } from "@/lib/routines";
 import { nameOf, useOrganize } from "@/lib/threads";
 
 /**
  * The line above a thread: who owns it, whether someone put it aside, and what can be done about
  * that. Only its row in the sidebar settles it.
  */
-export function ThreadBar({ conversationId }: { conversationId: string }) {
+export function ThreadBar({
+  conversationId,
+  began,
+}: {
+  conversationId: string;
+  /** In the thread of a routine's run. */
+  began: RunBegan | undefined;
+}) {
   const { me, workspace } = useShell();
   const { data: thread } = useQuery(threadQuery(workspace.id, conversationId));
   const organize = useOrganize(workspace.id);
   const [form, setForm] = useState<ThreadForm>();
+  const routineAt = useRoutineAt();
   const bar = useRef<HTMLDivElement>(null);
   if (!thread) {
     // Keeps its height, so that the messages do not move.
@@ -33,14 +45,20 @@ export function ThreadBar({ conversationId }: { conversationId: string }) {
     organize.mutate({ thread, change: next });
   };
   const state = describePlace(thread);
-  const { place, revision: base, issueNumber, sales } = thread;
+  const { place, revision: base, issueNumber, sales, routine } = thread;
   return (
     <div ref={bar} className="shrink-0 px-4 md:px-8">
       <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
+        {began ? <Clock aria-hidden className="size-4 shrink-0" /> : null}
         <div className="flex min-w-0 flex-1 flex-col md:flex-row md:gap-3">
-          <span className="flex-1 truncate font-medium" title={nameOf(thread)}>
+          <span className={cn("truncate font-medium", !began && "flex-1")} title={nameOf(thread)}>
             {nameOf(thread)}
           </span>
+          {began ? (
+            <time dateTime={began.at} className="flex-1 truncate text-muted-foreground">
+              {formatDay(began.at)}
+            </time>
+          ) : null}
           {thread.shared ? (
             <span
               title={describeOwners(thread, me.user.id)}
@@ -66,6 +84,11 @@ export function ThreadBar({ conversationId }: { conversationId: string }) {
             {issueKey(workspace.issuePrefix, issueNumber)}
           </LinkButton>
         )}
+        {routine ? (
+          <LinkButton icon={Clock} variant="outline" size="sm" to={routineAt(routine.id)}>
+            Open routine
+          </LinkButton>
+        ) : null}
         {sales ? (
           <LinkButton
             icon={customerIcon[sales.kind]}

@@ -2,7 +2,7 @@ import { connect, inScope, withLock } from "@company/db";
 import type { Scope } from "@company/db";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { deviceLookups } from "./device-records.ts";
-import { threadReader } from "./thread-reader.ts";
+import { routineReader, threadReader } from "./thread-reader.ts";
 import { openQueue } from "./queue.ts";
 import type { DraftJob } from "./queue.ts";
 import { vector } from "./passages.ts";
@@ -53,6 +53,24 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
      */
     threadReader: (workspaceId: string, conversationId: string): Promise<Reader | null> =>
       inScope(db, { workspaceId }, (tx) => threadReader(tx, conversationId)),
+
+    /** The same for a routine, whose clock names only the routine. */
+    routineReader: (workspaceId: string, routineId: string): Promise<Reader | null> =>
+      inScope(db, { workspaceId }, (tx) => routineReader(tx, routineId)),
+
+    /** Those of every workspace, the one that waits longest first. */
+    dueRoutines: (at: Date) =>
+      db.$queryRaw<
+        Array<{ workspaceId: string; id: string }>
+      >`SELECT * FROM due_routines(${at}::timestamptz)`,
+
+    keepClock: async (at: Date) => {
+      await db.installation.updateMany({ data: { clockAt: at } });
+    },
+
+    /** When a worker last looked which routines are due. */
+    clockAt: async () =>
+      (await db.installation.findFirst({ select: { clockAt: true } }))?.clockAt ?? null,
 
     /**
      * Deletes what has been in Trash for more than 30 days, and what was uploaded a day ago without

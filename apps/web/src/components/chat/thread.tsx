@@ -182,7 +182,7 @@ export function Thread({
   return (
     <TaskContext value={{ conversation, open: (row, from) => setTask({ ...row, from }) }}>
       <div className="flex h-full min-h-0 flex-col">
-        {isTask ? null : <ThreadBar conversationId={conversationId} />}
+        {isTask ? null : <ThreadBar conversationId={conversationId} began={turns[0]?.began} />}
         <ComputerSpace>
           <Chat
             messages={messagesOf(turns)}

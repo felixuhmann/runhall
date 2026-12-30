@@ -7,6 +7,7 @@ import {
   MAC,
   PAGE_BODY_LENGTH,
   readerNames,
+  routineRef,
   salesRef,
   searchInput,
   threadPlace,
@@ -287,6 +288,8 @@ export function resultOf(output: unknown, tool?: string): string {
   return part?.text ?? (typeof output === "string" ? output : "");
 }
 
+const foundRoutines = z.object({ routines: z.array(z.unknown()) });
+
 export function lookupOf(
   { toolName, input }: { toolName: string; input: unknown },
   output?: unknown,
@@ -326,6 +329,13 @@ export function lookupOf(
     const { data: opened } = readThreadTool.output.safeParse(output);
     return { kind: "thread", thread: opened?.thread ?? null, isDone };
   }
+  if (toolName === "find_routines") {
+    const { data: result } = foundRoutines.safeParse(output);
+    return { kind: "routines", found: isDone ? (result?.routines.length ?? 0) : null };
+  }
+  if (toolName === "read_routine") {
+    return { kind: "routine", routine: routineRef.safeParse(output).data ?? null, isDone };
+  }
   const { data: page } = pageName.safeParse(output);
   return toolName === "read_page"
     ? { kind: "read", page: page ? { id: page.id, title: page.title } : null, isDone }
@@ -343,6 +353,14 @@ const didToIssue = {
   comment_on_issue: "commented",
 } as const;
 
+/** What `save_routine` and `control_routine` give back when they did something. Otherwise a sentence. */
+const changedRoutine = z.object({
+  routine: routineRef,
+  did: z.enum(["created", "changed", "paused", "resumed", "started", "ended", "deleted"]),
+  text: z.string(),
+});
+export type ChangedRoutine = z.infer<typeof changedRoutine>;
+
 /** What a call did that a thread shows. Null for calls that do something else. */
 export function changeBy({ tool, output }: { tool: string; output: unknown }): Change | null {
   if (tool === "message_thread" || tool === "start_thread") {
@@ -353,6 +371,13 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
     const saved = changedIssue.safeParse(output).data;
     const did = didToIssue[tool];
     return { kind: "issue", did, ...(saved ?? { text: String(output), issue: null }) };
+  }
+  if (tool === "save_routine" || tool === "control_routine") {
+    const saved = changedRoutine.safeParse(output).data;
+    return {
+      kind: "routine",
+      ...(saved ?? { did: "changed", text: String(output), routine: null }),
+    };
   }
   if (tool === "organize_thread") {
     // Words alone say why it never ran.

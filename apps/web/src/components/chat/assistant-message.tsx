@@ -15,6 +15,7 @@ import { LearnedLine } from "@/components/chat/learned";
 import { Requests } from "@/components/chat/request-card";
 import { TaskGroup } from "@/components/chat/task-group";
 import { WorkDone } from "@/components/chat/work-done";
+import { RoutineLines } from "@/components/routines/routine-lines";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -62,6 +63,7 @@ export function AssistantMessage({
         </p>
       ) : null}
       {message ? <TaskGroup work={message.work} /> : null}
+      {message ? <RoutineLines work={message.work} /> : null}
       {message ? <Requests work={message.work} /> : null}
       {message?.text ? (
         <section aria-label={isFinished ? "Answer" : undefined}>

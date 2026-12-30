@@ -29,6 +29,8 @@ export interface DraftJob {
   recordingId: string;
   attempt: string;
 }
+/** For work that nobody waits for. Among all others the oldest comes first. */
+const AFTER_PEOPLE = -1;
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
 
@@ -157,11 +159,20 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     ready: () => (sender ??= startSender()),
 
     /** Saved and rolled back with everything else in the transaction. */
-    add: async (tx: Transaction, job: StoredJob, jobId: string, group?: string) => {
+    add: async (
+      tx: Transaction,
+      job: StoredJob,
+      jobId: string,
+      {
+        group,
+        isUnwatched = false,
+      }: { group?: string | undefined; isUnwatched?: boolean | undefined } = {},
+    ) => {
       const boss = await (sender ??= startSender());
       const id = await boss.send(QUEUE, job, {
         db: fromPrisma(tx),
         id: jobId,
+        ...(isUnwatched && { priority: AFTER_PEOPLE }),
         ...(group && { group: { id: job.workspaceId + " " + group } }),
         singletonKey: job.workspaceId + " " + job.conversationId,
       });

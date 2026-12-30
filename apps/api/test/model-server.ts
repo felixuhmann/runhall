@@ -200,6 +200,9 @@ function teammate({ messages, tools }: ChatRequest): Reply {
     }
     return say(text.slice(0, 2000));
   }
+  if (text.includes("This is a run of your routine")) {
+    return scripted(text, "Calls") ?? say("Nothing is late.");
+  }
   // `Reply ["May"]` on a line of its own answers what a task asks.
   const [, answers] = /^Reply (\[.+\])$/mu.exec(first) ?? [];
   const questionId = /· asks · .+ question ([a-f0-9-]+)/u.exec(text)?.[1];
