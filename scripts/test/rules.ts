@@ -11,9 +11,14 @@ const probes = [
 const probesIn = (dir: string) =>
   probes.map((code, index) => ({ file: `${dir}/${index}-${id}`, code }));
 const allowed = probesIn("apps/api/src/repositories");
-const forbidden = ["apps/api/src/controllers", "apps/api/src/services", "apps/web/src"].flatMap(
-  probesIn,
-);
+const forbidden = [
+  ...["apps/api/src/controllers", "apps/api/src/services", "apps/web/src"].flatMap(probesIn),
+  // The two coding tools of the runner know nothing of each other.
+  {
+    file: "apps/runner/src/harnesses/codex/" + id,
+    code: "export { claude } from '../claude/index.ts'",
+  },
+];
 const written: Array<string> = [];
 try {
   for (const { file, code } of [...allowed, ...forbidden]) {

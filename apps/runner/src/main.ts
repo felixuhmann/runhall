@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { signInTo } from "./chatgpt-sign-in.ts";
-import { tokenFor } from "./chatgpt.ts";
-import { claude } from "./claude.ts";
-import { codex } from "./codex.ts";
-import { connect, readOrigin } from "./connect.ts";
-import { thisHost } from "./host.ts";
-import { keepRunning, run, versionOf } from "./run.ts";
-import { install } from "./service.ts";
+import { signInTo } from "./chatgpt/server.ts";
+import { tokenFor } from "./chatgpt/login.ts";
+import { claude } from "./harnesses/claude/index.ts";
+import { codex } from "./harnesses/codex/index.ts";
+import { connect, readOrigin } from "./connection/pairing.ts";
+import { thisHost } from "./system/host.ts";
+import { keepRunning, run, versionOf } from "./commands/run.ts";
+import { install } from "./device/autostart.ts";
 
 const say = (line: string) => {
   process.stdout.write(line + "\n");

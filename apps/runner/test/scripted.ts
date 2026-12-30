@@ -11,10 +11,10 @@ import type {
 import type { PlanLimits, ReadyHarness, TokenCounts, TurnPicture } from "@company/shared";
 import { z } from "zod";
 import { planFailure } from "@company/shared";
-import { closed, failed, HarnessFailure, whenAborted } from "../src/harness.ts";
-import { pictureParts } from "../src/render.ts";
-import type { Harness, TurnIO } from "../src/harness.ts";
-import { countingUsage } from "../src/usage.ts";
+import { closed, failed, HarnessFailure, whenAborted } from "../src/harnesses/harness.ts";
+import { pictureParts } from "../src/harnesses/history.ts";
+import type { Harness, TurnIO } from "../src/harnesses/harness.ts";
+import { countingUsage } from "../src/harnesses/usage.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
 const asked = z.custom<LanguageModelV4Prompt>();

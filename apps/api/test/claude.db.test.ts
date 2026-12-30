@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { claude } from "../../runner/src/claude.ts";
+import { claude } from "../../runner/src/harnesses/claude/index.ts";
 import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
 import { claudeHost } from "../../runner/test/claude.ts";

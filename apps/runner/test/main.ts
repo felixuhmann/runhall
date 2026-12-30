@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { signInTo } from "../src/chatgpt-sign-in.ts";
-import { codex } from "../src/codex.ts";
-import { connect, readOrigin } from "../src/connect.ts";
-import { programIn } from "../src/folder.ts";
-import { thisHost } from "../src/host.ts";
-import { run, versionOf } from "../src/run.ts";
+import { signInTo } from "../src/chatgpt/server.ts";
+import { codex } from "../src/harnesses/codex/index.ts";
+import { connect, readOrigin } from "../src/connection/pairing.ts";
+import { programIn } from "../src/device/folder.ts";
+import { thisHost } from "../src/system/host.ts";
+import { run, versionOf } from "../src/commands/run.ts";
 import { codexHost, signedIn } from "./codex.ts";
 import { asCodex } from "./desk.ts";
 import type { Same } from "./desk.ts";

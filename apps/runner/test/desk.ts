@@ -13,10 +13,10 @@ import type {
 } from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
 import { z } from "zod";
-import { claude } from "../src/claude.ts";
-import { codex } from "../src/codex.ts";
-import { isHarnessFailure } from "../src/harness.ts";
-import type { Harness, TurnIO } from "../src/harness.ts";
+import { claude } from "../src/harnesses/claude/index.ts";
+import { codex } from "../src/harnesses/codex/index.ts";
+import { isHarnessFailure } from "../src/harnesses/harness.ts";
+import type { Harness, TurnIO } from "../src/harnesses/harness.ts";
 import { startAnthropic } from "./anthropic.ts";
 import type { Answer, Tokens } from "./anthropic.ts";
 import { claudeHost } from "./claude.ts";
