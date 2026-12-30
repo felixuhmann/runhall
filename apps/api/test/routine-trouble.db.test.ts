@@ -114,6 +114,22 @@ const heardWith = (words: string) =>
     .map(({ body }) => JSON.stringify(body))
     .filter((body) => body.includes("This is a run of your routine"));
 
+/** Twelve times that came after all others, and what became of each. */
+const later = ({ workspaceId }: Pick<Office, "workspaceId">, routineId: string, outcome: object) =>
+  unrestricted((tx) =>
+    tx.routineRun.createMany({
+      data: Array.from({ length: 12 }, (_, index) => ({
+        workspaceId,
+        id: randomUUID(),
+        routineId,
+        dueAt: new Date(Date.now() + index * 1000),
+        startedBy: "time" as const,
+        outcome,
+        endedAt: new Date(),
+      })),
+    }),
+  );
+
 /** Takes the model of the agent away, so that each run fails before it asks one. */
 const loseModel = (at: Office) =>
   at.mira.ask(
@@ -171,6 +187,33 @@ describe.concurrent("after Runhall was off", () => {
     await expect(troubleOf(at.mira, at, id)).resolves.toEqual([]);
     await see(at.jay, at, id);
     await expect(troubleOf(at.jay, at, id)).resolves.toEqual([]);
+  });
+
+  it("says that a time was missed, or that a run failed, until someone reads it", async () => {
+    const at = await office();
+    const then = hoursAgo(13);
+    then.setUTCSeconds(0, 0);
+    const missed = await addRoutine(at.jay, at, { when: [daily(clockOf(then))] });
+    const failed = await addRoutine(at.jay, at, { name: "Fails" });
+    await loseModel(at);
+    await comeDue(missed, then);
+    await comeDue(failed, then);
+    await comeDue(failed);
+    await untilLast(at.jay, at, failed, "failed");
+    // More runs after it than the inbox looks at.
+    await later(at, missed, { kind: "expired" });
+    await later(at, failed, { kind: "missed" });
+    await expect(troubleOf(at.jay, at, missed)).resolves.toMatchObject([
+      { kind: "missed", dueAt: then.toISOString() },
+    ]);
+    expect((await troubleOf(at.jay, at, failed)).map(({ kind }) => kind).toSorted()).toEqual([
+      "failed",
+      "missed",
+    ]);
+    for (const id of [missed, failed]) {
+      await see(at.jay, at, id);
+      await expect(troubleOf(at.jay, at, id)).resolves.toEqual([]);
+    }
   });
 });
 

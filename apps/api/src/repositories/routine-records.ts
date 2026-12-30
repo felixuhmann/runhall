@@ -202,14 +202,26 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       return run;
     },
 
-    /** The last few of each routine, without the times that were skipped. */
+    /**
+     * The last few of each routine, without the times that were skipped or missed, and the last time
+     * that was missed, however long ago.
+     */
     recent: (routineIds: Array<string>) =>
       tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
         SELECT s.* FROM unnest(${routineIds}::uuid[]) chosen("id") CROSS JOIN LATERAL (
-          SELECT * FROM "routine_run" r
-          WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
-            AND r."outcome"->>'kind' IS DISTINCT FROM 'skipped'
-          ORDER BY r."due_at" DESC, r."id" LIMIT ${RECENT}
+          (
+            SELECT * FROM "routine_run" r
+            WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
+              AND (r."outcome"->>'kind' IN ('skipped', 'missed')) IS NOT TRUE
+            ORDER BY r."due_at" DESC, r."id" LIMIT ${RECENT}
+          )
+          UNION ALL
+          (
+            SELECT * FROM "routine_run" r
+            WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
+              AND r."outcome"->>'kind' = 'missed'
+            ORDER BY r."due_at" DESC, r."id" LIMIT 1
+          )
         ) s`)}`,
 
     /** The routines that belong to this person, with their agents and up to when they have seen each. */

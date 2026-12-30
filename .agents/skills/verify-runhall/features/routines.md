@@ -18,7 +18,7 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `allow-in-routine` stands under `More` on a card and on an expired one. The next runs use the tool without a card, and other routines still ask. `Ask again` on the card takes it back.
 - `late` is one run for all times that passed while no worker ran. After 12 hours it is `Missed`.
 - `failed` is a run that paused. After five in a row the next time pauses the routine, and the panel says why.
-- `trouble` is one line for the routine in the inbox of whoever it falls to.
+- `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow.
 - `computer` is `Where it runs`, for an Only me routine that was asked for in a thread on one's own computer.
 - `delete` asks first. Every run that works or waits ends with its tasks and its cards, except in a thread where a person wrote or answered. Nobody can undo it.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
