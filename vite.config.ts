@@ -23,7 +23,13 @@ export default defineConfig({
   },
   lint: {
     ...cloudflare,
-    options: { typeAware: true },
+    options: {
+      ...cloudflare.options,
+      // `tsc` does that, for each package with its own settings.
+      typeCheck: false,
+      // An error, once the last of these comments in apps/web/src are gone.
+      reportUnusedDisableDirectives: "warn",
+    },
     ignorePatterns: [...cloudflare.ignorePatterns, "**/generated/**", "**/dist/**", ...shadcn],
     jsPlugins: [
       ...(cloudflare.jsPlugins ?? []),
@@ -39,7 +45,7 @@ export default defineConfig({
           "vitest/no-disabled-tests": "error",
           "vitest/expect-expect": "error",
           "vitest/no-conditional-expect": "error",
-          "vitest/valid-expect": "error",
+          "vitest/valid-expect": ["error", { maxArgs: 2 }],
         },
       },
       {
