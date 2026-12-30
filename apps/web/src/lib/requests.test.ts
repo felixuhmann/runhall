@@ -78,6 +78,11 @@ describe("a card", () => {
     );
     expect(outcomeOf(decided({ state: "declined" }))).toBe("Not allowed by Mira");
     expect(outcomeOf(card({ state: "closed" }))).toBe("Closed without a decision");
+    expect(outcomeOf(card({ state: "expired" }))).toBe("Expired");
+    const routine = { id: top, name: "Weekly" };
+    expect(outcomeOf(decided({ state: "allowed", allowance: "routine", routine }))).toBe(
+      "Allowed by Mira in the routine “Weekly”",
+    );
   });
 });
 

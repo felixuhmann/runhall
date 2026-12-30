@@ -7,7 +7,7 @@ import type { RunBegan as Began } from "@/lib/routines";
 
 /** Stands where a question would. It keeps the instruction, also after the routine changed. */
 export function RunBegan({
-  began: { text, at, startedBy, lateAt },
+  began: { text, startedBy, lateAt },
   ref,
 }: {
   began: Began;
@@ -21,7 +21,7 @@ export function RunBegan({
           {startedBy === "hand"
             ? "Started by hand"
             : lateAt
-              ? `Started late, on ${formatDay(lateAt)}, for ${formatDay(at)}`
+              ? `Started late · ${formatDay(lateAt)}`
               : "Started by itself"}
           <ChevronRight
             aria-hidden

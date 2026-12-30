@@ -1,5 +1,6 @@
 import type {
   ConversationEvent,
+  PauseReason,
   RoutineRun,
   RoutineRunState,
   RoutineSummary,
@@ -54,6 +55,12 @@ export const runStates: Record<RoutineRunState, string> = {
   failed: "Failed",
 };
 
+/** Why its run failed. A model that someone picks in the thread of a run is not there in the next one. */
+export const failureText = (reason: PauseReason) =>
+  reason === "model_removed"
+    ? "The model of its agent was removed, or its computer was disconnected. Choose a model in the settings of the agent, or ask the agent to run it in the workspace."
+    : pauseText(reason, "Try again");
+
 type Went = Pick<RoutineRun, "state" | "reason" | "computer" | "conversationId">;
 
 /** Why a run did not do its work, or what it waits for. Null when its state says enough. */
@@ -66,11 +73,13 @@ export function whyOf({ state, reason, computer, conversationId }: Went): string
         ? "Runhall was off"
         : `${computer ?? "The computer"} was away until the next run`;
     case "skipped":
-      return reason ? pauseText(reason, "Try again") : "The last run still worked";
+      return reason
+        ? `The run before it failed. ${failureText(reason)}`
+        : "The last run still worked";
     case "expired":
       return "Nobody answered before the next run";
     case "failed":
-      return reason && pauseText(reason, "Try again");
+      return reason && failureText(reason);
     case "working":
     case "done":
     case "stopped":
@@ -83,17 +92,15 @@ export function describeTrouble(trouble: RoutineTrouble): { line: string; why: s
   switch (trouble.kind) {
     case "missed": {
       const { computer, conversationId, dueAt } = trouble;
-      return {
-        line: `Missed its run of ${formatDay(dueAt)}`,
-        why: whyOf({ state: "missed", reason: null, computer, conversationId }) ?? "",
-      };
+      const why = whyOf({ state: "missed", reason: null, computer, conversationId });
+      return { line: "Missed a run", why: `${formatDay(dueAt)}. ${why}` };
     }
     case "failed":
-      return { line: "Its last run failed", why: pauseText(trouble.reason, "Try again") };
+      return { line: "Its last run failed", why: failureText(trouble.reason) };
     case "paused":
       return {
-        line: "Paused, because its runs failed",
-        why: pauseText(trouble.reason, "Try again"),
+        line: "Paused after failures",
+        why: failureText(trouble.reason),
       };
     case "unavailable":
       return { line: "Works without some of its tools", why: trouble.reasons.join("\n") };

@@ -18,10 +18,11 @@ import { useShell } from "@/hooks/use-shell";
 import { onlyMePath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
-import { explain, formatDay, pauseText } from "@/lib/messages";
+import { explain, formatDay } from "@/lib/messages";
 import { ROUTINE, usePanel } from "@/lib/panel";
 import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
 import {
+  failureText,
   routineStates,
   runStates,
   useOpenRoutine,
@@ -197,7 +198,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           <div role="status" className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2">
             <p className="font-medium">Paused, because its runs failed</p>
             <p className="wrap-anywhere text-muted-foreground">
-              {pauseText(pausedBecause, "Try again")} Switch it on again once that is solved.
+              {failureText(pausedBecause)} Switch it on again once that is solved.
             </p>
           </div>
         ) : null}
@@ -243,7 +244,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           {routine.runs.length === 0 ? (
             <p className="text-muted-foreground">No runs yet</p>
           ) : (
-            <ul className="grid gap-2">
+            <ul aria-label="Last runs" className="grid gap-2">
               {routine.runs.map((run) => (
                 <Run key={run.id} run={run} agentId={agent.id} />
               ))}

@@ -523,7 +523,7 @@ function Outcome({
           : Check;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
-      <div role="status" className="flex min-w-0 flex-1 items-start gap-2 wrap-anywhere">
+      <div role="status" className="flex min-w-0 grow basis-64 items-start gap-2 wrap-anywhere">
         <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0">
           <p>
