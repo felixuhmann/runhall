@@ -5,9 +5,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseEnv } from "node:util";
-import { docker, dockerSocket } from "./docker.mjs";
-import { freePort } from "./free-port.mjs";
-import { searchModel } from "./search-model.mjs";
+import { docker, dockerSocket } from "./docker.ts";
+import { freePort } from "./free-port.ts";
+import { searchModel } from "./search-model.ts";
 
 const root = process.cwd();
 const checkout = createHash("sha256").update(root).digest("hex").slice(0, 6);

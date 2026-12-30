@@ -4,10 +4,10 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { docker } from "./docker.mjs";
-import { databaseUrl, dropDatabase, freshDatabase } from "./fresh-database.mjs";
-import { freePort } from "./free-port.mjs";
-import { computerOf, removeComputers } from "./remove-computers.mjs";
+import { docker } from "../stack/docker.ts";
+import { databaseUrl, dropDatabase, freshDatabase } from "../fresh-database.mts";
+import { freePort } from "../stack/free-port.ts";
+import { computerOf, removeComputers } from "../stack/remove-computers.ts";
 
 const DATABASE = "runhall_test_verify";
 const folder = resolve(".local/verify");

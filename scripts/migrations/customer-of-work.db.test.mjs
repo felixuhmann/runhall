@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { issueViewSettings } from "../packages/shared/src/index.ts";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
-import { databaseUrl, dropDatabase, runSql } from "./fresh-database.mjs";
+import { databaseUrl, dropDatabase, runSql } from "../fresh-database.mts";
 
 const MIGRATION = "20261231210000_customer_of_work";
-const folder = resolve(import.meta.dirname, "../packages/db/prisma/migrations");
+const folder = resolve(import.meta.dirname, "../../packages/db/prisma/migrations");
 const name = "runhall_test_customer_of_work_" + process.pid;
 const url = databaseUrl(name);
 

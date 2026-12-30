@@ -1,7 +1,7 @@
 // Removes the computers that belong to one database, before that database goes away. The label is a
 // random ID that only this database has, so nothing of anyone else is touched.
-import { docker } from "./docker.mjs";
-import { runSql } from "./fresh-database.mjs";
+import { docker } from "./docker.ts";
+import { runSql } from "../fresh-database.mts";
 
 export async function removeComputers(url) {
   let rows;

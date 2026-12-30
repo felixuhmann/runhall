@@ -34,8 +34,8 @@ export default defineConfig({
           name: "api",
           // These also need the PostgreSQL and mail catcher that `pnpm run stack` starts.
           include: process.env.MEASURE ? [] : ["apps/api/test/*.computer.test.ts"],
-          globalSetup: "scripts/db-tests.template.mjs",
-          setupFiles: "scripts/computer-tests.setup.mjs",
+          globalSetup: "scripts/test/db.template.ts",
+          setupFiles: "scripts/test/computer.setup.ts",
           env: { COMPUTER_IMAGE: IMAGE },
         },
       },
