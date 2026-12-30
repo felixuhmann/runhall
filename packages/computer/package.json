@@ -2,7 +2,10 @@
   "name": "@company/computer",
   "private": true,
   "type": "module",
-  "exports": "./src/contract.ts",
+  "exports": {
+    ".": "./src/contract.ts",
+    "./container": "./src/container.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },

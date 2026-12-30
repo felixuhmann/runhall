@@ -22,7 +22,7 @@
       {
         "name": "computer",
         "patterns": ["packages/computer/**"],
-        "publicFiles": ["packages/computer/src/contract.ts"]
+        "publicFiles": ["packages/computer/src/contract.ts", "packages/computer/src/container.ts"]
       },
       {
         "name": "runner",
