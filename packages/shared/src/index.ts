@@ -38,4 +38,3 @@ export * from "./spending-contracts.ts";
 export * from "./text.ts";
 export * from "./tool-contracts.ts";
 export * from "./view-contracts.ts";
-export * from "./when-contracts.ts";

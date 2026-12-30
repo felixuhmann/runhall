@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { nextTime, whens } from "@company/shared";
+import { timeAfter, whens } from "@company/shared";
 import { isOver } from "../domain/routine.ts";
 import type { Database } from "../repositories/database.ts";
 import { logFailure } from "./failure-log.ts";
@@ -26,7 +26,7 @@ async function startOne(
     if (!routine) {
       return;
     }
-    await routines.change(id, { nextAt: nextTime(whens.parse(routine.when), at) });
+    await routines.change(id, { nextAt: timeAfter(whens.parse(routine.when), routine.nextAt, at) });
     // The clock went back, and this time came again.
     if (await routines.hasRunAt(id, routine.nextAt)) {
       return;
