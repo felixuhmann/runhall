@@ -211,6 +211,101 @@ describe("signing in to ChatGPT", () => {
   });
 });
 
+/** What is new each time has a name instead. */
+const steady = (page: string, at: string) =>
+  page
+    .replaceAll(new URL(at).pathname, "/<secret>/")
+    .replaceAll(/agreed to that on [^.]+\./gu, "agreed to that on <date>.");
+
+describe("the pages of the sign-in", () => {
+  it("are these", async () => {
+    const { api, open, signIn } = await computer();
+    const pages: Record<string, string> = {};
+    const styles = new Set<string>();
+    const keep = async (name: string, at: string, answer: Promise<Response>) => {
+      const page = steady(await (await answer).text(), at);
+      pages[name] = page.replace(/<style>[^]*<\/style>/u, (style) => {
+        styles.add(style);
+        return "<the style>";
+      });
+    };
+    const first = await open();
+    await keep("nobody is signed in", first.at, fetch(first.at));
+    await keep("without the box", first.at, press(first.at, "start"));
+    await keep("signed in for the first time", first.at, press(first.at, "start", agree));
+    await first.over;
+    const second = await open();
+    await keep("someone is signed in", second.at, fetch(second.at));
+    await keep("signed out", second.at, press(second.at, "sign-out"));
+    await second.over;
+    const third = await open();
+    await keep("the account agreed before", third.at, fetch(third.at));
+    await keep("signed in again", third.at, press(third.at, "start"));
+    await third.over;
+    const fourth = await open();
+    await keep("switched off", fourth.at, press(fourth.at, "switch-off"));
+    await fourth.over;
+    for (const button of ["sign-out", "switch-off"]) {
+      await signIn();
+      const { at, over } = await open();
+      api.signIn.isOutOfReach = true;
+      await keep(button + ", and ChatGPT did not hear of it", at, press(at, button));
+      await over;
+      api.signIn.isOutOfReach = false;
+    }
+    expect([...styles, pages]).toMatchSnapshot();
+  });
+
+  it("show words from elsewhere as words", async () => {
+    const { api, open, signIn } = await computer();
+    api.signIn.subject = `<script>alert("a&b")</script>`;
+    await signIn();
+    const { at } = await open();
+    const page = await (await fetch(at)).text();
+    expect(page).not.toContain("<script>");
+    expect(page).toMatch(
+      /&\S+;script&\S+;alert\(&\S+;a&\S+;b&\S+;\)&\S+;\/script&\S+;@example\.com/u,
+    );
+  });
+
+  it("stay out of every cache and frame, and say to nobody where they are", async () => {
+    const { open } = await computer();
+    const { at } = await open();
+    const answers = [await fetch(at), await press(at, "start")];
+    expect(answers.map(({ status }) => status)).toEqual([200, 400]);
+    for (const { headers } of answers) {
+      expect(Object.fromEntries(headers)).toMatchObject({
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "x-frame-options": "DENY",
+      });
+    }
+    const leaves = await fetch(at + "start", {
+      method: "POST",
+      body: new URLSearchParams(agree),
+      redirect: "manual",
+    });
+    expect([leaves.status, leaves.headers.get("referrer-policy")]).toEqual([303, "no-referrer"]);
+  });
+
+  it("answer only what they have themselves", async () => {
+    const { open } = await computer();
+    const { at } = await open();
+    const asked = [
+      fetch(new URL("/", at)),
+      fetch(at + "start"),
+      fetch(at + "other"),
+      press(at, ""),
+      press(new URL("/", at).href, "start", agree),
+      press(new URL("/", at).href, "sign-out"),
+    ];
+    for (const answer of await Promise.all(asked)) {
+      expect([answer.status, await answer.text()]).toEqual([404, ""]);
+    }
+  });
+});
+
 describe("the token", () => {
   it("is gone when a renewal comes back without the plan", async () => {
     const { api, folder, signIn } = await computer();

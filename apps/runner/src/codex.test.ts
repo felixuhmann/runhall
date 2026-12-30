@@ -567,6 +567,15 @@ describe("the end of a turn", { timeout: 30_000 }, () => {
     },
   );
 
+  it("comes when Codex says something that nobody understands", async () => {
+    const { turn, home, api } = await codexDesk([]);
+    const program = resolve(home, "bin/codex");
+    await rm(program);
+    await writeFile(program, "#!/bin/sh\necho Hello\nexec cat >/dev/null\n", { mode: 0o755 });
+    expect(await turn().outcome).toEqual({ kind: "failed", reason: "retry" });
+    expect(api.asked).toEqual([]);
+  });
+
   it("says at once that the plan refuses while a command still runs, and what became of that", async () => {
     const { turn, folder, api } = await codexDesk(
       [
