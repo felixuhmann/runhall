@@ -120,6 +120,17 @@ it.each([
   expect(Math.min(...gaps)).toBe(15);
 });
 
+it("finds a time that clocks move past midnight, also when that day has begun", () => {
+  // On Saturday 27 March 2027 the clocks in Nuuk go from 23:00 to midnight, so 23:30 becomes 00:30.
+  const all = [start({ week: ["saturday"] }, { at: ["23:30"] }, "America/Nuuk")];
+  expect(nextTime(all, new Date("2027-03-28T00:10Z")).toISOString()).toBe(
+    "2027-03-28T01:30:00.000Z",
+  );
+  expect(nextTime(all, new Date("2027-03-28T01:10Z")).toISOString()).toBe(
+    "2027-03-28T01:30:00.000Z",
+  );
+});
+
 it("knows days of the month and the last one", () => {
   const at = { at: ["10:00"] };
   // The next one after that is more than 62 days away.
