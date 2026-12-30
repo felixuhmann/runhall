@@ -451,7 +451,10 @@ test("a routine from a thread on one's own computer waits for it, and nobody els
   await invite(page, workspace, sam.email);
   await joinAsNewAccount(sam, await linkFor(sam.email));
   await sam.page.goto(`${workspace}/agents/${agentId}`);
+  await expect(sam.page.getByLabel("Message")).toBeVisible();
   await expect(sam.page.getByText("No threads yet")).toBeVisible();
+  const target = { workspaceId: workspaceIn(workspace), agentId };
+  await expect(callApi(sam.page, endpoints.agentRoutines, target, null)).resolves.toEqual([]);
   await expect(sam.page.getByRole("region", { name: "Routines" })).toHaveCount(0);
 
   await computer.back();
