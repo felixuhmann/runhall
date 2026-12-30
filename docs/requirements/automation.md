@@ -2,17 +2,16 @@
 
 ```mermaid
 flowchart LR
-  W[Workflow editor] --> T[Test with sample input]
-  T --> P[Publish version]
-  P --> A[Signal or schedule]
-  A --> B[Load objective and context]
-  B --> C[Execute skills]
+  P[Person asks an agent, or fills in the form] --> R[Routine]
+  S[Idea of an agent] -->|Add| R
+  R -->|A time, or something happens| B[Run in a thread]
+  B --> C[Uses skills and tools]
   C --> D[Verify result]
-  D -->|Resolved| E[Update memory]
-  D -->|Needs input| R[Request in agent thread]
-  R --> F[All thread owners]
-  F -->|Choice made| B
-  E -->|Worth reading| N[Notify owners without waiting]
+  D -->|Nothing to say| H[Only the history shows it]
+  D -->|Needs input| Q[Request in the thread]
+  Q --> F[All thread owners]
+  F -->|Choice made| C
+  D -->|Worth reading| N[Notify owners without waiting]
 ```
 
 ## RUN-1 Act by default
@@ -79,22 +78,22 @@ As an administrator, I want optional rules for selected actions so teams can set
 2. Enabling a review rule for one action pauses only matching executions and shows the reason.
 3. Removing the rule affects future runs and does not silently dispatch a previously paused item.
 
-## RUN-7 Edit a workflow on a canvas
+## RUN-7 See and change routines
 
-Draft · Next · [Source](../meetings/2026-12-25/decisions.md#run)
+Draft · Next · [Source](../meetings/2026-12-30/decisions.md#run)
 
-As an operator, I want to follow a workflow from trigger to outcome and change a step without editing code.
+As an operator, I want to see all routines in one place and change one without editing code.
 
-1. The workflow list shows each trigger, execution device, last run and status. Filter by device and select the target in the editor or creation form. Opening a workflow shows connected steps with named branches. Templates are available separately.
-2. Selecting a step opens its inputs and behavior. I can insert a condition between steps and change the trigger time.
-3. I can discard edits or publish a draft. The current published version stays active during editing, and existing runs retain their version.
+1. The list shows the agent, the times or signals, the next run, the last outcome and the state of each routine. What needs attention is at the top.
+2. I can change the instruction and the times in a form, and a sentence reads the times back. An agent can make the same change when I ask in a chat.
+3. A run under way keeps the instruction it began with. The next run uses the new one.
 
-## RUN-8 Trace a test and inspect past runs
+## RUN-8 Look back at the runs of a routine
 
-Draft · Next · [Source](../meetings/2026-12-24/decisions.md#run)
+Draft · Next · [Source](../meetings/2026-12-30/decisions.md#run)
 
-As a workflow author, I want to understand which path a test takes and compare it with prior runs.
+As whoever is responsible for a routine, I want to see what each run did so I know whether I can rely on it.
 
-1. A test uses sample input and simulated writes. The selected path is highlighted and the output identifies the matching conditions and proposed action.
-2. A skipped contact shows why no message would be sent. A missing eligibility field follows the explicit fallback.
-3. Run history is separate from the editor. It distinguishes tests from live runs and links to the recorded outcome, failure or recovery.
+1. The history tells apart runs that work, wait for a person, are done, expired, failed, were missed, were skipped or were stopped. Each run that happened leads to its thread.
+2. Run now does the real work at once and leaves the times as they are. The history says that a person started it.
+3. A routine that failed or missed a time says so in the list and once in the inbox, with the reason.

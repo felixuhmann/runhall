@@ -18,6 +18,8 @@ See [one workspace gateway for local harnesses](mcp-gateway.md) for the comparis
 
 See [what small teams need from a CRM](crm.md) for forum threads, agency surveys and twelve products behind the plan of Sales.
 
+See [how agent products handle schedules](schedules.md) for 33 agent products and seven workflow builders behind the plan of routines.
+
 ## The first thing to prove
 
 **Can one teammate correct a company decision once and trust every affected agent to pick it up?**

@@ -94,8 +94,8 @@ The 126 stories are grouped by feature. Open a story for its acceptance criteria
 - [RUN-4 Delegate a goal](requirements/automation.md#run-4-delegate-a-goal) · Draft · [Frames](PROTOTYPE.md#run-4-delegate-a-goal)
 - [RUN-5 Check the real outcome](requirements/automation.md#run-5-check-the-real-outcome) · Draft · [Frames](PROTOTYPE.md#run-5-check-the-real-outcome)
 - [RUN-6 Choose exceptions](requirements/automation.md#run-6-choose-exceptions) · Draft · [Frames](PROTOTYPE.md#run-6-choose-exceptions)
-- [RUN-7 Edit a workflow on a canvas](requirements/automation.md#run-7-edit-a-workflow-on-a-canvas) · Draft · [Frames](PROTOTYPE.md#run-7-edit-a-workflow-on-a-canvas)
-- [RUN-8 Trace a test and inspect past runs](requirements/automation.md#run-8-trace-a-test-and-inspect-past-runs) · Draft · [Frames](PROTOTYPE.md#run-8-trace-a-test-and-inspect-past-runs)
+- [RUN-7 See and change routines](requirements/automation.md#run-7-see-and-change-routines) · Draft · [Frames](PROTOTYPE.md#run-7-see-and-change-routines)
+- [RUN-8 Look back at the runs of a routine](requirements/automation.md#run-8-look-back-at-the-runs-of-a-routine) · Draft · [Frames](PROTOTYPE.md#run-8-look-back-at-the-runs-of-a-routine)
 
 ## CRM, sales and workflow templates
 

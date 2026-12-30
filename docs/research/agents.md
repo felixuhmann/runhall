@@ -101,7 +101,7 @@ Tracing and token counts ran in a second round of 12 jobs and 25 kills per optio
 | Outside event resumes the right job    | Our record                                                                                         | Our record, delivered through Pi’s signals                              | Our record. Mastra’s own [Signals](https://mastra.ai/docs/signals/overview) work on its thread, which we do not use.                                     |
 | Company memory with sources and access | Ours to build                                                                                      | Ours to build                                                           | Ours to build. [Mastra’s memory](https://mastra.ai/docs/memory/overview) belongs to a thread or a person and does not follow our page access.            |
 
-A killed process never reports the end of the call it was making. This happened with all three. Write each attempt to our own tables before it starts, and treat traces as a diagnostic copy. [RUN-8](../requirements/automation.md#run-8-trace-a-test-and-inspect-past-runs) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage) should read from those tables, which also cover Claude Code and Codex.
+A killed process never reports the end of the call it was making. This happened with all three. Write each attempt to our own tables before it starts, and treat traces as a diagnostic copy. [RUN-8](../requirements/automation.md#run-8-look-back-at-the-runs-of-a-routine) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage) should read from those tables, which also cover Claude Code and Codex.
 
 ### What comparable projects run on
 
