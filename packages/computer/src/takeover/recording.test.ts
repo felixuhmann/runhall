@@ -10,8 +10,8 @@ import {
   fullRecording,
   readRecording,
   record,
-  withoutSecrets,
 } from "./recording.ts";
+import { withoutSecrets } from "./redact.ts";
 
 const owner = { person: "mira", thread: "a" };
 

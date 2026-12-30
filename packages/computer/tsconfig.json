@@ -1,5 +1,8 @@
 {
   "extends": "../../tsconfig.json",
-  "compilerOptions": { "target": "ES2024", "erasableSyntaxOnly": true },
-  "include": ["src", "test"]
+  "compilerOptions": { "target": "ES2024", "lib": ["ES2024"], "erasableSyntaxOnly": true },
+  "include": ["src", "test"],
+  "exclude": ["src/page"],
+  // The only code here that runs in a browser has a project of its own with the types for it.
+  "references": [{ "path": "src/page" }]
 }

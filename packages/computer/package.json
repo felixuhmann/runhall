@@ -7,7 +7,7 @@
     "./container": "./src/container.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --build"
   },
   "dependencies": {
     "@hono/node-server": "2.1.13",

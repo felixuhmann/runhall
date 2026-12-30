@@ -1,15 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import {
-  closePendingTabs,
-  dismissDialogs,
-  driveBrowser,
-  flushFields,
-  readVisiblePage,
-  recordVisiblePage,
-  showTab,
-} from "../browser/browser.ts";
+import { closePendingTabs } from "../browser/actions.ts";
+import { dismissDialogs, driveBrowser } from "../browser/browser.ts";
+import { flushFields, readVisiblePage, recordVisiblePage } from "../browser/demonstration.ts";
+import { showTab } from "../browser/tabs.ts";
 import type { RecordingOwner, Takeover } from "../contract.ts";
-import { clearClipboard, releaseKeys } from "../desktop/desktop.ts";
+import { clearClipboard, releaseKeys } from "../desktop/screen.ts";
 import {
   actionsFinished,
   currentDriver,

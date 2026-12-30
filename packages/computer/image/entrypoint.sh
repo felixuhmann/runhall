@@ -16,4 +16,4 @@ if [ -e /proc/net/if_inet6 ]; then
 fi
 
 # Without these two rights, not even sudo can open the network again.
-exec setpriv --inh-caps=-all --bounding-set=-net_admin,-net_raw node /opt/runhall/src/server.ts
+exec setpriv --inh-caps=-all --bounding-set=-net_admin,-net_raw node /opt/runhall/src/main.ts
