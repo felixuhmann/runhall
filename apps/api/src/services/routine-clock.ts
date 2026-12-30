@@ -8,6 +8,7 @@ import { enterAs } from "./gate.ts";
 import { beginRun } from "./routines.ts";
 
 const LOOK_MS = 10_000;
+const HEALTH_MS = 5000;
 
 /** Its next time, its run and the job of that run commit together. */
 async function startOne(
@@ -81,6 +82,14 @@ export function watchClock(database: Database): () => Promise<void> {
   };
 }
 
-export async function readHealth(database: Database) {
-  return { clockAt: (await database.clockAt())?.toISOString() ?? null };
+/** Anyone can ask as often as they like, so everyone hears the same answer for five seconds. */
+export function healthOf(database: Database) {
+  const read = async () => ({ clockAt: (await database.clockAt())?.toISOString() ?? null });
+  let last: { answer: ReturnType<typeof read>; until: number } | undefined;
+  return () => {
+    if (!last || last.until <= performance.now()) {
+      last = { answer: read(), until: performance.now() + HEALTH_MS };
+    }
+    return last.answer;
+  };
 }
