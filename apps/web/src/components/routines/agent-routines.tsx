@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { RoutineSwitch } from "@/components/routines/routine-switch";
 import { useShell } from "@/hooks/use-shell";
 import { agentRoutinesQuery } from "@/lib/queries";
-import { routineStates, useRoutineAt } from "@/lib/routines";
+import { canRun, routineStates, useRoutineAt } from "@/lib/routines";
 
 /** Above the threads of an agent. Nothing while it has none that can run. */
 export function AgentRoutines({ agentId }: { agentId: string }) {
@@ -36,9 +36,11 @@ export function AgentRoutines({ agentId }: { agentId: string }) {
                 {routine.state === "on" ? whensInWords(routine.when) : routineStates[routine.state]}
               </span>
             </Link>
-            <div className="relative flex">
-              <RoutineSwitch routine={routine} />
-            </div>
+            {canRun(routine) ? (
+              <div className="relative flex">
+                <RoutineSwitch routine={routine} />
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -179,13 +179,10 @@ export function Thread({
   const turns = turnsOf(conversation);
   const latest = turns.at(-1);
   const interruption = latest && interruptionOf(latest);
-  const began = turns[0]?.began;
   return (
     <TaskContext value={{ conversation, open: (row, from) => setTask({ ...row, from }) }}>
       <div className="flex h-full min-h-0 flex-col">
-        {isTask ? null : (
-          <ThreadBar conversationId={conversationId} began={began?.isBack ? undefined : began} />
-        )}
+        {isTask ? null : <ThreadBar conversationId={conversationId} began={turns[0]?.began} />}
         <ComputerSpace>
           <Chat
             messages={messagesOf(turns)}
