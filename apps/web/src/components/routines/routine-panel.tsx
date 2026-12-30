@@ -41,7 +41,8 @@ export function RoutineSpace({
   const navigate = useNavigate();
   const panel = usePanel(ROUTINE);
   const isBeside = routineId !== null && panel.hasRoom;
-  useFoldedThreads(isBeside);
+  // Also before there is room, because folding them can make it.
+  useFoldedThreads(routineId !== null);
   const close = () => void navigate(at(null));
   const opened = routineId ? (
     <OpenRoutine
@@ -65,21 +66,22 @@ export function RoutineSpace({
           <PanelEdge label="the routine" side="right" panel={{ ...panel, setIsOpen: close }} />
           {opened}
         </aside>
-      ) : null}
-      <Sheet
-        open={routineId !== null && !isBeside}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) {
-            close();
-          }
-        }}
-      >
-        <SheetContent showCloseButton={false} className="data-[side=right]:w-full">
-          <SheetTitle className="sr-only">Routine</SheetTitle>
-          <SheetDescription className="sr-only">Of {agent.name}</SheetDescription>
-          <div className="flex min-h-0 flex-1 flex-col">{opened}</div>
-        </SheetContent>
-      </Sheet>
+      ) : (
+        <Sheet
+          open={routineId !== null}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) {
+              close();
+            }
+          }}
+        >
+          <SheetContent showCloseButton={false} className="data-[side=right]:w-full">
+            <SheetTitle className="sr-only">Routine</SheetTitle>
+            <SheetDescription className="sr-only">Of {agent.name}</SheetDescription>
+            <div className="flex min-h-0 flex-1 flex-col">{opened}</div>
+          </SheetContent>
+        </Sheet>
+      )}
     </div>
   );
 }
