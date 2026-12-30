@@ -92,7 +92,7 @@ async function handOver(
     );
     const ids = paths.map((_, place) => fileIdOf(call, index, place));
     const files = await sendAsAgent(records, by, conversationId, ids);
-    const { requestId, forId } = run;
+    const { requestId, routineId, forId } = run;
     await runs.start(
       { userId: forId, version: agent.number },
       { conversationId, runId: randomUUID() },
@@ -109,7 +109,7 @@ async function handOver(
           files,
         },
       },
-      { requestId, handOffs, group: requestId, ...(reason && { reason }) },
+      { requestId, routineId, handOffs, group: requestId, ...(reason && { reason }) },
     );
     if (!privateTo) {
       await records.threads.addOwner(conversationId, forId);

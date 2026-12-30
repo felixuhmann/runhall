@@ -216,12 +216,19 @@ async function prepareMessage(
     // A task that has not ended keeps its request, because its places are counted by it.
     const isTask = edge && !edge.endedAt;
     const requestId = isTask ? latest.requestId : run.requestId;
+    const routineId = run.routineId ?? (isTask ? latest.routineId : null);
     await transition(records, threadId, () =>
       runs.start(
         { userId: run.forId, version: agent.number },
         { conversationId: threadId, runId: randomUUID() },
         { kind: "question", content: { ...said, delegateTo: null, skills: [] } },
-        { requestId, handOffs, ...(isTask && { group: requestId }), ...(reason && { reason }) },
+        {
+          requestId,
+          routineId,
+          handOffs,
+          ...(isTask && { group: requestId }),
+          ...(reason && { reason }),
+        },
       ),
     );
     if (reason) {
@@ -298,7 +305,7 @@ async function prepareThread(
         kind: "question",
         content: { text, by, for: run.forId, delegateTo: null, skills: [], files: [] },
       },
-      { requestId: runId, handOffs, ...(reason && { reason }) },
+      { requestId: runId, routineId: run.routineId, handOffs, ...(reason && { reason }) },
     );
     const output: ChangedThread = {
       thread: { id: conversationId, title: nameFrom(text), agentId: agent.id },

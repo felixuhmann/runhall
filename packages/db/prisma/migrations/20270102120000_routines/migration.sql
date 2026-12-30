@@ -12,6 +12,9 @@ ALTER TABLE "conversation" ADD COLUMN "is_quiet" BOOLEAN;
 UPDATE "conversation" SET "is_quiet" = false;
 ALTER TABLE "conversation" ALTER COLUMN "is_quiet" SET DEFAULT false, ALTER COLUMN "is_quiet" SET NOT NULL;
 
+-- AlterTable
+ALTER TABLE "run" ADD COLUMN     "routine_id" UUID;
+
 -- CreateTable
 CREATE TABLE "routine" (
     "workspace_id" UUID NOT NULL,
@@ -113,13 +116,47 @@ CREATE FUNCTION routine_reader(routine uuid)
     WHERE r.workspace_id = public.scope_workspace() AND r.id = routine;
   END;
 
--- The routine that a request belongs to. The agent of a task below it cannot always see that routine.
-CREATE FUNCTION routine_of(request uuid) RETURNS uuid
+-- Whether a routine ran for this time, and the threads in which its runs work now, with their tasks.
+-- The runs that it had for one person count for both, also when it is for everyone since.
+CREATE FUNCTION routine_ran(routine uuid, due timestamptz) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
-    SELECT r.routine_id FROM public."routine_run" r
-    WHERE r.workspace_id = public.scope_workspace() AND r.id = request;
+    SELECT EXISTS (
+      SELECT 1 FROM public."routine_run" s
+      WHERE s.workspace_id = public.scope_workspace() AND s.routine_id = routine AND s.due_at = due
+    );
+  END;
+CREATE FUNCTION routine_work(routine uuid) RETURNS TABLE ("conversationId" uuid)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  BEGIN ATOMIC
+    SELECT s.conversation_id FROM (
+      SELECT r.conversation_id FROM public."run" r
+      WHERE r.workspace_id = public.scope_workspace() AND r.routine_id = routine
+        AND r.status IN ('queued', 'running')
+      UNION
+      SELECT t.caller_conversation_id FROM public."task" t
+      JOIN public."run" r ON r.workspace_id = t.workspace_id AND r.id = t.caller_run_id
+      WHERE t.workspace_id = public.scope_workspace() AND r.routine_id = routine
+        AND t.reported_at IS NULL AND t.state <> 'waiting'
+    ) works(thread)
+    JOIN public."routine_run" s ON s.workspace_id = public.scope_workspace()
+      AND s.conversation_id = works.thread AND s.routine_id = routine
+    ORDER BY s.conversation_id;
   END;
 
-REVOKE ALL ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_of(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_of(uuid) TO company_app;
+-- As before, and work that waits below a run of a routine brings the thread of that run into the lists.
+CREATE OR REPLACE FUNCTION wake_above(target uuid) RETURNS void
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE upper_thread uuid;
+BEGIN
+  FOR upper_thread IN SELECT above.id FROM public.threads_above(target) above LOOP
+    UPDATE public."conversation" c SET news_until = public.news_done(c),
+      active_at = date_trunc('milliseconds', clock_timestamp()),
+      put_aside_at = NULL, put_aside_by = NULL, snoozed_until = NULL, is_quiet = false,
+      revision = revision + 1
+    WHERE workspace_id = public.scope_workspace() AND id = upper_thread;
+  END LOOP;
+END $$;
+
+REVOKE ALL ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_ran(uuid, timestamptz), routine_work(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION due_routines(timestamptz), routine_reader(uuid), routine_ran(uuid, timestamptz), routine_work(uuid) TO company_app;

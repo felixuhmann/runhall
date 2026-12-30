@@ -52,10 +52,9 @@ function nextInWords({ nextAt, ...row }: Pick<RoutineRow, "when" | "nextAt">) {
   return nextAt && first ? shownIn(nextAt.toISOString(), first.timeZone) : null;
 }
 
-/** The routine whose run this is, unless a person has said something in it since. */
-async function runOf({ records: { routines }, job, run }: Call): Promise<string | null> {
-  const routineId = await routines.ofRequest(run.requestId);
-  return routineId && !(await routines.hasPerson(job.conversationId, run.requestId))
+/** The routine that this run works for, unless a person has said something in it since. */
+async function runOf({ records, job, run: { routineId } }: Call): Promise<string | null> {
+  return routineId && !(await records.routines.hasPerson(job.conversationId, routineId))
     ? routineId
     : null;
 }

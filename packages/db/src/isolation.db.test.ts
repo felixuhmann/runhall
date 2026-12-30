@@ -893,8 +893,9 @@ describe("a function that reads past the policies", () => {
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
-      { name: "routine_of", callers: ["company_app"] },
+      { name: "routine_ran", callers: ["company_app"] },
       { name: "routine_reader", callers: ["company_app"] },
+      { name: "routine_work", callers: ["company_app"] },
       { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_holds", callers: ["company_app"] },
@@ -5310,6 +5311,32 @@ describe("a routine", () => {
         }),
       ),
     ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("tells what it did to its own workspace alone", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id, runId } = await routine(inForma(mira), agentId, mira);
+    await inScope(db, inForma(mira), async (tx) => {
+      const { conversationId } = await tx.routineRun.findFirstOrThrow({ where: { id: runId } });
+      const run = { workspaceId: forma, conversationId, forId: mira, agentVersion: 1 };
+      await tx.run.createMany({
+        data: { ...run, id: runId, requestId: runId, routineId: id, jobId: randomUUID() },
+      });
+    });
+    const told = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => {
+        const [ran] = await tx.$queryRaw<Array<{ has: boolean }>>`
+          SELECT routine_ran(${id}::uuid, '2100-01-01T09:00:00Z') AS "has"`;
+        const works = await tx.$queryRaw<Array<unknown>>`SELECT * FROM routine_work(${id}::uuid)`;
+        return [ran?.has, works.length];
+      });
+    // Whoever cannot see the runs still hears of them, so that no second one begins.
+    await expect(told(inForma(mira))).resolves.toEqual([true, 1]);
+    await expect(told({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual([
+      true,
+      1,
+    ]);
+    await expect(told({ userId: jay, workspaceId: juniper })).resolves.toEqual([false, 0]);
   });
 
   it("has one run for each time, and a next time only while it is on", async () => {

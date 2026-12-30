@@ -228,6 +228,7 @@ async function wake(
     event,
     {
       requestId: source.requestId,
+      routineId: source.routineId,
       handOffs,
       goesOnFrom: caller,
       ...(parent && !parent.endedAt && { group: source.requestId }),
