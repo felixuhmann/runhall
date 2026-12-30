@@ -13,7 +13,7 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `run` is a thread that begins with `Started by itself` or `Started by hand`, which opens the instruction it had. Its bar has the time and `Open routine`.
 - `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list, and so does a card or a pause in a task below it.
 - `who` is Only me, or everyone with access to a public agent, who can then also switch, run and delete it.
-- `delete` asks first. Every run that works stops, and nobody can undo it.
+- `delete` asks first. Every run that works stops with its tasks, except in a thread where a person wrote or answered. Nobody can undo it.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
 
 ## How to get to it (user POV)
@@ -48,7 +48,7 @@ FLAG='Look at the projects. Calls: [{"name":"flag_result","input":{"line":"Two p
 - **Too close.** Create one for Mondays at `09:00` and `09:10`. The answer of the tool says `Leave at least 15 minutes between two starts`, and there is no new routine.
 - **Change.** Choose `Edit`. The message box says `Edit your routine “Contacts”:` with the cursor behind it. With the ID behind `routine=` in the address, tell Cleo `Calls: [{"name":"save_routine","input":{"routineId":"<ID>","name":"Contacts without email"}}]`. The line says `Updated routine`, and the panel and the list have the new name.
 - **Only me.** Choose `Only me` before the first message to Cleo and create one. The panel says who can use it, and Ana’s list does not have it.
-- **Delete.** Choose `Delete` in the panel and confirm. The panel closes, and the row is gone for Ana within five seconds.
+- **Delete.** Choose `Delete` in the panel and confirm. The panel closes, and the row is gone for Ana within five seconds. The question says that a run which is working stops, unless someone wrote in it.
 - **A real model.** Connect one as in [Models](models.md), and write “Every Friday at 4, summarize my projects”, then “make it 5”. There is one routine, first with 16:00 and then with 17:00.
 - **Proof.** Run `app proof` for the line, the panel, the list, a run and the inbox, on a desktop and after `app as mira resize 390 844`.
 
