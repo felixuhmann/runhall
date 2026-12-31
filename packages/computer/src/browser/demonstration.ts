@@ -4,7 +4,7 @@ import { record } from "../takeover/recording.ts";
 import { ID, startBrowser } from "./browser.ts";
 import { askForFocus } from "./focus.ts";
 import { hideFields } from "./page-text.ts";
-import { owners } from "./tabs.ts";
+import { isTabOf } from "./tabs.ts";
 import { within } from "./within.ts";
 
 async function askPages() {
@@ -25,11 +25,14 @@ export async function readVisiblePage() {
 
 /**
  * The page where a demonstration begins. A takeover brings the tab of its thread to the front, so that
- * one counts when it is too busy to say so.
+ * one counts when it alone is too busy to say so. With another busy page, such as the one that opened
+ * it, nobody knows which is in front, and no address is better than one that the person did not see.
  */
 export async function findFirstPage(thread: string) {
   const { focused, silent } = await askPages();
-  return focused ?? silent.find((page) => owners.get(page) === thread);
+  return (
+    focused ?? (silent.length === 1 ? silent.find((page) => isTabOf(page, thread)) : undefined)
+  );
 }
 
 export function recordAddress(page: Page) {

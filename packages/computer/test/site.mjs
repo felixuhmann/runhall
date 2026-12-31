@@ -106,6 +106,9 @@ const pages = {
       navigator.sendBeacon('/got', event.key);
       const until = Date.now() + (event.key === 'Escape' ? 5000 : 400);
       while (Date.now() < until) {}"><button>Send</button></form>`),
+  // The new tab runs in the same process, so this page is busy whenever that one is.
+  "/opens-busy": () =>
+    page(`<button id="open" autofocus onclick="window.open('/busy')">Open</button>`),
   "/ticker": () =>
     page(`<button onclick="this.textContent='Done'">Go</button>
     <iframe id="ticker" src="/"></iframe><script>setInterval(()=>ticker.src="/?t="+Date.now(),250)</script>`),

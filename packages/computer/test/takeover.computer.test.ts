@@ -360,6 +360,16 @@ describe.concurrent("takeover", () => {
   });
 });
 
+/** Begins while the page “/busy” in front answers nothing, and ends after its form is sent. */
+async function recordWhileBusy(computer: Computer, mira: Awaited<ReturnType<Computer["connect"]>>) {
+  await mira.pressKey(KEYS.escape);
+  await pageGot(computer, "Escape");
+  await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+  await mira.pressKey(KEYS.enter);
+  await pageGot(computer, "/welcome  ");
+  return (await actionsOf(await stopRecording(computer, "one"))).actions;
+}
+
 describe.concurrent("recording", () => {
   test("a task is recorded as actions with labels, without the password anywhere", async ({
     createComputer,
@@ -411,14 +421,24 @@ describe.concurrent("recording", () => {
     const { computer } = await withPage(await createComputer(), "/busy");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await mira.pressKey(KEYS.escape);
-    await pageGot(computer, "Escape");
-    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
-    await mira.pressKey(KEYS.enter);
-    await pageGot(computer, "/welcome  ");
-    const { actions } = await actionsOf(await stopRecording(computer, "one"));
+    const actions = await recordWhileBusy(computer, mira);
     expect(actions).toMatchObject([
       { kind: "navigate", url: SITE + "/busy" },
+      { kind: "press", url: SITE + "/busy", key: "Enter" },
+      { kind: "navigate" },
+    ]);
+  });
+
+  test("it begins with no address rather than that of a page behind a busy one", async ({
+    createComputer,
+  }) => {
+    const { computer, places } = await withPage(await createComputer(), "/opens-busy");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await mira.click(place(places, "open"));
+    await pageGot(computer, "/busy field ");
+    const actions = await recordWhileBusy(computer, mira);
+    expect(actions).toMatchObject([
       { kind: "press", url: SITE + "/busy", key: "Enter" },
       { kind: "navigate" },
     ]);
