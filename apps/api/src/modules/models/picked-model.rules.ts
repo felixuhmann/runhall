@@ -6,6 +6,14 @@ export interface PickedModel {
   model: string;
 }
 
+/** What the test of a model found out. */
+export interface TestedModel {
+  name: string;
+  contextWindow: number | null;
+  reportsCost: boolean;
+  readsPictures: boolean;
+}
+
 export type ThreadModel = PickedModel | ReturnType<typeof deviceModelOf>;
 
 /** Both columns are null once the model was removed. */

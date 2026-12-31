@@ -4,14 +4,28 @@ import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcont
 import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { z } from "zod";
-import type { Runtime } from "../../app/runtime.ts";
 import { Problem, isProblem } from "../../platform/problem.ts";
 import { openKey } from "../../platform/sealed-key.ts";
+import type { ModelFetch } from "../models/endpoint.client.ts";
+import type { RUN_LIMITS } from "../runs/limits.rules.ts";
 import { UNKNOWN } from "../runs/requests.text.ts";
 import { filesOf, manifest } from "../skills/server-skills.schemas.ts";
 import type { Manifest, Resource } from "../skills/server-skills.schemas.ts";
-import type { Server } from "./connections.repository.ts";
 import { schema, catalog } from "./connections.schemas.ts";
+
+/** What a session with a server needs of this installation. */
+interface Setup {
+  toolFetch: ModelFetch;
+  encryptionSecret: string;
+  limits: Pick<typeof RUN_LIMITS, "discovery" | "toolTotal" | "toolSilence">;
+}
+/** A server of a workspace. Its headers are sealed for this place. */
+interface Server {
+  workspaceId: string;
+  id: string;
+  address: string;
+  headers: string;
+}
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const extension = "io.modelcontextprotocol/skills";
@@ -63,11 +77,7 @@ async function listServerSkills(
 }
 export type ToolInput = z.infer<typeof schema>;
 
-export const headerPlace = ({
-  workspaceId,
-  id,
-  address,
-}: Pick<Server, "workspaceId" | "id" | "address">) => ({
+export const headerPlace = ({ workspaceId, id, address }: Omit<Server, "headers">) => ({
   workspaceId,
   connectionId: id,
   address: "headers:" + address,
@@ -200,7 +210,7 @@ interface Session {
 }
 
 async function session<T>(
-  runtime: Runtime,
+  setup: Setup,
   server: Server,
   token: string | null,
   stop: AbortSignal,
@@ -208,7 +218,7 @@ async function session<T>(
   work: (session: Session) => Promise<T>,
 ): Promise<T> {
   const { address } = server;
-  const opened = openKey(runtime.encryptionSecret, headerPlace(server), server.headers);
+  const opened = openKey(setup.encryptionSecret, headerPlace(server), server.headers);
   if (!opened) {
     throw new Problem("sign_in_failed");
   }
@@ -235,7 +245,7 @@ async function session<T>(
   );
   const cancel = new AbortController();
   const signal = AbortSignal.any([stop, cancel.signal]);
-  let timeout = setTimeout(() => cancel.abort(), runtime.limits.discovery);
+  let timeout = setTimeout(() => cancel.abort(), setup.limits.discovery);
   let sent = false;
   let bytes = 0;
   let refused: Refused | undefined;
@@ -264,13 +274,13 @@ async function session<T>(
         signal.throwIfAborted();
         sent = true;
         clearTimeout(timeout);
-        timeout = setTimeout(() => cancel.abort(), runtime.limits.toolTotal);
+        timeout = setTimeout(() => cancel.abort(), setup.limits.toolTotal);
         bytes = 0;
       }
       if (method === "resources/read") {
         bytes = 0;
       }
-      const response = await runtime.toolFetch(url, {
+      const response = await setup.toolFetch(url, {
         ...init,
         headers,
         signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
@@ -377,13 +387,8 @@ async function listTools({ client, signal, redact }: Session) {
   return tools;
 }
 
-export function listCatalog(
-  runtime: Runtime,
-  server: Server,
-  token: string | null,
-  stop: AbortSignal,
-) {
-  return session(runtime, server, token, stop, {}, async (context) => {
+export function listCatalog(setup: Setup, server: Server, token: string | null, stop: AbortSignal) {
+  return session(setup, server, token, stop, {}, async (context) => {
     const tools = await listTools(context);
     const { client, signal, supportsSkills, redact } = context;
     const listed = supportsSkills
@@ -402,14 +407,14 @@ export function listCatalog(
 }
 
 export function readSkillFile(
-  runtime: Runtime,
+  setup: Setup,
   server: Server,
   token: string | null,
   stop: AbortSignal,
   resource: Resource,
 ) {
   return session(
-    runtime,
+    setup,
     server,
     token,
     stop,
@@ -435,14 +440,14 @@ export function readSkillFile(
 }
 
 export function callTool(
-  runtime: Runtime,
+  setup: Setup,
   server: Server,
   token: string | null,
   stop: AbortSignal,
   call: Call,
 ): Promise<Outcome> {
   return session<Outcome>(
-    runtime,
+    setup,
     server,
     token,
     stop,
@@ -460,14 +465,14 @@ export function callTool(
       }
       let last = -1;
       const idle = new AbortController();
-      const silence = setTimeout(() => idle.abort(), runtime.limits.toolSilence);
+      const silence = setTimeout(() => idle.abort(), setup.limits.toolSilence);
       try {
         const result = await client.callTool(
           { name: call.name, arguments: call.input },
           {
             signal: AbortSignal.any([signal, idle.signal]),
             toolDefinition: tool,
-            timeout: runtime.limits.toolTotal,
+            timeout: setup.limits.toolTotal,
             onprogress: ({ progress }) => {
               if (progress > last) {
                 last = progress;

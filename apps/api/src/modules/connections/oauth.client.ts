@@ -7,9 +7,15 @@ import {
   isGuardedFetchError,
 } from "guarded-fetch";
 import { z } from "zod";
-import type { Runtime } from "../../app/runtime.ts";
 import { Problem } from "../../platform/problem.ts";
+import type { ModelFetch } from "../models/endpoint.client.ts";
 import { callbackPath } from "./connections.rules.ts";
+
+/** The way to servers of others. Tests let it reach origins that are not public. */
+interface ToolWeb {
+  toolFetch: ModelFetch;
+  testToolOrigins: Array<string>;
+}
 
 const down = () => new Problem("server_unavailable");
 const missing = () => new Problem("sign_in_failed");
@@ -34,34 +40,34 @@ export const digest = (text: string) => createHash("sha256").update(text).digest
 const random = () => randomBytes(32).toString("base64url");
 
 /** A preview must not contact a plugin's hosts, even for DNS. */
-export function addressOf(runtime: Runtime, address: string) {
+export function addressOf({ testToolOrigins }: Pick<ToolWeb, "testToolOrigins">, address: string) {
   const url = new URL(address);
   if (url.username || url.password || url.search || url.hash) {
     throw missing();
   }
   const host = url.hostname.replaceAll(/^\[|\]$/gu, "");
   if (
-    !runtime.testToolOrigins.includes(url.origin) &&
+    !testToolOrigins.includes(url.origin) &&
     (url.protocol !== "https:" || (isIP(host) && !isSafeIpAddress(host)))
   ) {
     throw missing();
   }
   return url;
 }
-export async function safeAddress(runtime: Runtime, address: string) {
-  const url = addressOf(runtime, address);
-  if (!runtime.testToolOrigins.includes(url.origin)) {
+export async function safeAddress(web: Pick<ToolWeb, "testToolOrigins">, address: string) {
+  const url = addressOf(web, address);
+  if (!web.testToolOrigins.includes(url.origin)) {
     await assertUrlIsSafeToFetch(url.href, { httpsOnly: true });
   }
   return url;
 }
 
-async function request(runtime: Runtime, address: string, init: RequestInit = {}) {
-  const url = await safeAddress(runtime, address).catch(() => {
+async function request(web: ToolWeb, address: string, init: RequestInit = {}) {
+  const url = await safeAddress(web, address).catch(() => {
     throw down();
   });
   try {
-    const response = await runtime.toolFetch(url, {
+    const response = await web.toolFetch(url, {
       ...init,
       signal: AbortSignal.timeout(init.body ? 15_000 : 10_000),
     });
@@ -99,9 +105,9 @@ async function json(response: Response) {
   return readBodyAsJson(response, { maxResponseBytes: 256 * 1024 });
 }
 
-async function metadata(runtime: Runtime, urls: Array<string>) {
+async function metadata(web: ToolWeb, urls: Array<string>) {
   for (const url of new Set(urls)) {
-    const response = await request(runtime, url);
+    const response = await request(web, url);
     if (response.status !== 404) {
       return json(response);
     }
@@ -117,7 +123,7 @@ export function requestedScopes(challenge: string) {
 }
 
 export async function authorize(
-  runtime: Runtime,
+  web: ToolWeb & { baseUrl: string },
   address: string,
   workspaceId: string,
   client: string | null,
@@ -127,7 +133,7 @@ export async function authorize(
   const endpoint = new URL(address);
   const hint = /\bresource_metadata="([^"]+)"/iu.exec(challenge)?.[1];
   const base = endpoint.origin + "/.well-known/oauth-protected-resource";
-  const resource = await metadata(runtime, hint ? [hint] : [base + endpoint.pathname, base]);
+  const resource = await metadata(web, hint ? [hint] : [base + endpoint.pathname, base]);
   if (!resource) {
     return { kind: "key" } as const;
   }
@@ -145,7 +151,7 @@ export async function authorize(
   if (!issuer) {
     throw missing();
   }
-  const authority = await safeAddress(runtime, issuer);
+  const authority = await safeAddress(web, issuer);
   const path = authority.pathname === "/" ? "" : authority.pathname;
   const wellKnown = authority.origin + "/.well-known/";
   const provider = z
@@ -160,21 +166,21 @@ export async function authorize(
       authorization_response_iss_parameter_supported: z.boolean().optional(),
     })
     .parse(
-      await metadata(runtime, [
+      await metadata(web, [
         wellKnown + "oauth-authorization-server" + path,
         wellKnown + "openid-configuration" + path,
         authority.origin + path + "/.well-known/openid-configuration",
       ]),
     );
-  const destination = await safeAddress(runtime, provider.authorization_endpoint);
-  await safeAddress(runtime, provider.token_endpoint);
-  const redirect = runtime.baseUrl + callbackPath;
+  const destination = await safeAddress(web, provider.authorization_endpoint);
+  await safeAddress(web, provider.token_endpoint);
+  const redirect = web.baseUrl + callbackPath;
   let clientId = client;
   if (!clientId) {
     if (!provider.registration_endpoint) {
       return { kind: "client" } as const;
     }
-    const response = await request(runtime, provider.registration_endpoint, {
+    const response = await request(web, provider.registration_endpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -227,12 +233,12 @@ export async function authorize(
 }
 
 export async function issue(
-  runtime: Runtime,
+  web: ToolWeb,
   provider: z.infer<typeof registration>,
   grant: Record<string, string>,
   scopes: Array<string>,
 ) {
-  const response = await request(runtime, provider.tokenUrl, {
+  const response = await request(web, provider.tokenUrl, {
     method: "POST",
     body: new URLSearchParams({
       ...grant,

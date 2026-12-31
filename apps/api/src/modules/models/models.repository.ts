@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { Step } from "../runs/runs.schemas.ts";
-import type { PickedModel } from "./picked-model.rules.ts";
+import type { PickedModel, TestedModel } from "./picked-model.rules.ts";
 
 const connectionFields = {
   id: true,
@@ -15,13 +15,6 @@ const connectionFields = {
     orderBy: { name: "asc" },
   },
 } satisfies Prisma.ModelConnectionSelect;
-
-export interface TestedModel {
-  name: string;
-  contextWindow: number | null;
-  reportsCost: boolean;
-  readsPictures: boolean;
-}
 
 /** Who a request was for. */
 interface Spender {
