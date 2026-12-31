@@ -55,7 +55,7 @@ function personCalled(given: string, { people, me }: Known): Array<Named> | stri
 }
 
 /** The only one with this name, or why there is none. */
-function one(
+export function oneCalled(
   given: string,
   found: Array<Named> | string,
   kinds: Parameters<typeof noneCalled>[1],
@@ -82,14 +82,14 @@ export function startCalled({ event, only = {} }: CalledStart, known: Known): Ev
   const { stages, labels, projects, people } = known;
   const { stage, label, owner, project, assignee, status, about } = only;
   const named = {
-    stage: stage && one(stage, stages.filter(isCalled(stage)), ["stage", "stages"], stages),
-    label: label && one(label, labels.filter(isCalled(label)), ["label", "labels"], labels),
+    stage: stage && oneCalled(stage, stages.filter(isCalled(stage)), ["stage", "stages"], stages),
+    label: label && oneCalled(label, labels.filter(isCalled(label)), ["label", "labels"], labels),
     project:
       project &&
-      one(project, projects.filter(isCalled(project)), ["project", "projects"], projects),
-    owner: owner && one(owner, personCalled(owner, known), ["person", "people"], people),
+      oneCalled(project, projects.filter(isCalled(project)), ["project", "projects"], projects),
+    owner: owner && oneCalled(owner, personCalled(owner, known), ["person", "people"], people),
     assignee:
-      assignee && one(assignee, personCalled(assignee, known), ["person", "people"], people),
+      assignee && oneCalled(assignee, personCalled(assignee, known), ["person", "people"], people),
   };
   const wrong = Object.values(named).find((it) => typeof it === "string");
   if (wrong !== undefined) {

@@ -31,6 +31,7 @@ export function found(row: RoutineRow, [last]: Routine["runs"]) {
     runsLeft: row.runsLeft,
     answersInThread: row.answersIn,
     who: row.privateTo === null ? "everyone" : "only_me",
+    alsoHear: row.alsoHear.map(({ name }) => name),
     where:
       row.answersIn !== null
         ? "where its thread runs"

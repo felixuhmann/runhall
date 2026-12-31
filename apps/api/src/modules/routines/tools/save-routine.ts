@@ -1,30 +1,31 @@
 import { randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import {
   chosenTools,
+  GONE_START,
   LEAST_MINUTES,
   MOST_EVENT_RUNS,
-  routineSettings,
+  NO_RUN_LEFT,
+  routineChoices,
   runsInWords,
-  shownIn,
 } from "@company/shared";
-import type { RoutineSettings, When } from "@company/shared";
+import type { RoutineChoices, SaveProblem, When } from "@company/shared";
 import { z } from "zod";
 import { chosenWith } from "../../connections/access.service.ts";
 import { isOnDevice } from "../../devices/devices.rules.ts";
 import { pickedModel } from "../../models/picked-model.rules.ts";
-import { prepared, refused } from "../../tools/plan.ts";
+import { prepared } from "../../tools/plan.ts";
 import { workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
-import { problemsIn } from "../../tools/wording.text.ts";
-import { calledWhen } from "../events.rules.ts";
+import { peopleCalled } from "../../workspaces/people-by-name.rules.ts";
+import { calledWhen, oneCalled } from "../events.rules.ts";
 import { startsCalled } from "../events.service.ts";
-import { nextToTell, startsInWords, timesOf } from "../found-routines.service.ts";
+import { nextToTell, startsInWords } from "../found-routines.service.ts";
 import type { RoutineRow } from "../routines.repository.ts";
-import { goesOn, isStuck } from "../routines.rules.ts";
+import { computerOf } from "../routines.rules.ts";
 import type { ChangedRoutine } from "../routines.schemas.ts";
-import { nextOf } from "../routines.service.ts";
-import { NO_ROUTINE } from "../routines.text.ts";
+import { NO_ROUTINE, ONLY_THEIRS } from "../routines.text.ts";
+import { planSave } from "../save.service.ts";
+import type { Given } from "../save.service.ts";
 
 const OTHER_PEOPLE =
   "Who a routine is for is chosen when it is added and never changes. Nothing was saved. Add a new one for whom the person wants, and delete this one if they want that.";
@@ -32,7 +33,7 @@ const OTHER_PEOPLE =
 const OTHER_PLACE =
   "Where a routine answers is chosen when it is added and never changes. Nothing was saved. Add a new one that answers where the person wants, and delete this one if they want that.";
 
-const settings = routineSettings.shape;
+const settings = routineChoices.shape;
 
 const saveInput = z.object({
   routineId: z.uuid().toLowerCase().optional(),
@@ -40,15 +41,12 @@ const saveInput = z.object({
   instruction: settings.instruction.optional(),
   when: z.array(calledWhen).min(1).max(8).optional(),
   /** Null runs until it is ended. */
-  runs: settings.runsLeft.unwrap().min(1).nullable().optional(),
+  runs: settings.runsLeft.optional(),
   answersIn: z.enum(["this_thread", "new_threads"]).optional(),
   who: z.enum(["only_me", "everyone"]).optional(),
   where: z.enum(["this_computer", "workspace"]).optional(),
+  alsoHear: z.array(z.string().trim().min(1)).max(50).optional(),
 });
-
-const byTime = (all: Array<When>) => all.filter((one) => one.on !== "event");
-
-const eventsOf = (all: Array<When>) => all.filter((one) => one.on === "event");
 
 /** What the agent should tell the person, because a run would not say it before it fails. */
 async function warningsFor(
@@ -78,9 +76,7 @@ async function warningsFor(
   ];
 }
 
-type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> & Omit<RoutineSettings, "isShared">;
-
-type Given = Omit<z.output<typeof saveInput>, "when"> & { when?: Array<When> | undefined };
+type Asked = Omit<z.output<typeof saveInput>, "when"> & { when?: Array<When> | undefined };
 
 /**
  * The thread it answers in, or why it cannot be that. One with a single run comes back to where someone
@@ -89,7 +85,7 @@ type Given = Omit<z.output<typeof saveInput>, "when"> & { when?: Array<When> | u
 function placeFor(
   { job }: Call,
   old: RoutineRow | undefined,
-  { answersIn, when: starts, runs }: Given,
+  { answersIn, when: starts, runs }: Asked,
   isTask: boolean,
 ): { answersIn: string | null } | string {
   const asked = answersIn && (answersIn === "this_thread" ? job.conversationId : null);
@@ -105,13 +101,13 @@ function placeFor(
   };
 }
 
-/** What the routine will be, or why it cannot be that. */
-function toSave(
+/** The only person who has it, null for everyone, or why it cannot be for them. */
+function privateToOf(
   { reader }: Call,
   old: RoutineRow | undefined,
-  { who, when: starts, name, instruction, runs }: Given,
-  { personId, answersIn }: { personId: string; answersIn: string | null },
-): Saved | string {
+  { who }: Asked,
+  answersIn: string | null,
+): { privateTo: string | null } | string {
   const isPrivateAgent = "userId" in reader;
   const person = isPrivateAgent ? reader.userId : reader.privateTo;
   const isShared = old ? old.privateTo === null : who ? who === "everyone" : person === null;
@@ -127,61 +123,63 @@ function toSave(
   if (!old && answersIn && isShared !== (person === null)) {
     return "It answers in one thread, so it has to be for whoever reads that. Change who, or let it answer in new_threads. Nothing was saved.";
   }
-  const { data, error } = routineSettings.safeParse({
-    name: name ?? old?.name,
-    instruction: instruction ?? old?.instruction,
-    when: starts ?? old?.when,
-    isShared,
-    runsLeft: runs === undefined ? (old?.runsLeft ?? null) : runs,
-    answersIn,
-  });
-  if (error) {
-    return !old && (!name || !instruction || !starts)
-      ? "A new routine needs a name, an instruction and when. Nothing was saved."
-      : refused(problemsIn(error));
+  return { privateTo: isShared ? null : person };
+}
+
+/** The IDs of these people, or why one cannot be meant. The words “me” mean whoever asks. */
+async function calledPeople(
+  { records, agentId }: Call,
+  old: RoutineRow | undefined,
+  { names, personId }: { names: Array<string>; personId: string },
+): Promise<Array<string> | string> {
+  const able = await records.threads.people(agentId);
+  const people = [
+    ...able.map(({ userId, name }) => ({ id: userId, name })),
+    // They stay when the agent names them all again, also one who cannot use it now.
+    ...(old?.alsoHear ?? []).filter(({ id }) => !able.some(({ userId }) => userId === id)),
+  ];
+  const ids: Array<string> = [];
+  for (const name of names) {
+    const found =
+      name.toLowerCase() === "me" ? [{ id: personId, name }] : peopleCalled(people, name);
+    const person = oneCalled(name, found, ["person", "people"], people);
+    if (typeof person === "string") {
+      return person;
+    }
+    ids.push(person.id);
   }
-  const { isShared: _, ...rest } = data;
-  return {
-    ...rest,
-    id: old?.id ?? randomUUID(),
-    privateTo: isShared ? null : person,
-    ownerId: old?.ownerId ?? personId,
-  };
+  return ids;
 }
 
 /** Where its runs answer, for a card and for the agent. */
-const placeInWords = ({ answersIn }: Saved, job: Call["job"]) =>
+const placeInWords = (answersIn: string | null, job: Call["job"]) =>
   answersIn === null
     ? "A new thread for each run"
     : answersIn === job.conversationId
       ? "This thread"
       : "The same thread as before";
 
-type Computer = Pick<RoutineRow, "deviceId" | "harness" | "model">;
-
-const NO_COMPUTER: Computer = { deviceId: null, harness: null, model: null };
-
 /**
- * The computer that the new threads of its runs use, or why they cannot use one. One that a person asks
- * for where it works on their computer stays there, because the workspace pays for nothing they did not
- * choose.
+ * The computer that the new threads of its runs use, undefined where it stays, or why they cannot use
+ * one. One that a person asks for where it works on their computer stays there, because the workspace
+ * pays for nothing they did not choose.
  */
 async function computerFor(
   { records, job }: Call,
   old: RoutineRow | undefined,
-  { privateTo }: Saved,
-  where: Given["where"],
-): Promise<Computer | string> {
+  privateTo: string | null,
+  where: Asked["where"],
+): Promise<RoutineChoices["computer"] | undefined | string> {
   if (where === "workspace") {
-    return NO_COMPUTER;
+    return null;
   }
   if (privateTo === null) {
     return where
       ? "A routine for everyone cannot run on the computer of one person. Nothing was saved."
-      : NO_COMPUTER;
+      : null;
   }
   if (old && !where) {
-    return old;
+    return undefined;
   }
   const model = (await records.threads.thread(job.conversationId))?.model;
   if (isOnDevice(model)) {
@@ -189,81 +187,124 @@ async function computerFor(
   }
   return where
     ? "This thread does not run on a computer of this person. They can ask you in a thread that does. Nothing was saved."
-    : NO_COMPUTER;
+    : null;
 }
 
 /** Whether it answers in a thread that is on a computer, or why it cannot run where someone wants. */
-async function threadIsOnComputer({ records }: Call, answersIn: string, where: Given["where"]) {
+async function threadIsOnComputer({ records }: Call, answersIn: string, where: Asked["where"]) {
   const isOnComputer = isOnDevice((await records.threads.thread(answersIn))?.model);
   return where && isOnComputer !== (where === "this_computer")
     ? "A routine that answers in a thread runs where that thread does. Leave where out. Nothing was saved."
     : isOnComputer;
 }
 
-async function prepareSave(
+/** The same words as in the form, and what an agent has to give. */
+const inWords = ({ text }: SaveProblem) =>
+  [
+    text,
+    ...(text === GONE_START ? ["Give when too."] : text === NO_RUN_LEFT ? ["Give runs too."] : []),
+    "Nothing was saved.",
+  ].join(" ");
+
+/** What the person chose, with IDs and with what follows from this thread, or why it cannot be. */
+async function chosenIn(
   call: Call,
+  old: RoutineRow | undefined,
+  personId: string,
   { when: called, ...others }: z.output<typeof saveInput>,
-): Promise<Approvable | string> {
-  const { records, agentId } = call;
-  const { routines } = records;
-  const work = await workOf(call);
-  if (work.routineId) {
-    return "This is a run of a routine, so you cannot add or change one here. Say in your answer what you would change. Nothing was saved.";
-  }
-  const old = others.routineId ? await routines.lock(others.routineId) : undefined;
-  if (others.routineId && old?.agentId !== agentId) {
-    return NO_ROUTINE;
-  }
-  const { personId } = work;
+): Promise<
+  | { given: Given; privateTo: string | null; answersIn: string | null; isOnComputer: boolean }
+  | string
+> {
+  const { records, job } = call;
   const { timeZone } = await records.members.clockOf(personId);
-  const asked = await startsCalled(call, called, timeZone);
-  if (typeof asked === "string") {
-    return `${asked} Nothing was saved.`;
+  const when = await startsCalled(call, called, timeZone);
+  if (typeof when === "string") {
+    return `${when} Nothing was saved.`;
   }
-  const given: Given = { ...others, when: asked };
-  const isTask = (await records.tasks.of(call.job.conversationId)) !== null;
-  const place = placeFor(call, old, given, isTask);
+  const asked: Asked = { ...others, when };
+  const { name, instruction, runs: runsLeft, where, alsoHear: names } = asked;
+  const isTask = (await records.tasks.of(job.conversationId)) !== null;
+  const place = placeFor(call, old, asked, isTask);
   if (typeof place === "string") {
     return place;
   }
   const { answersIn } = place;
-  const agent = await records.agents.agentOf(call.job.runId);
-  const saved = toSave(call, old, given, { personId, answersIn });
-  if (typeof saved === "string") {
-    return saved;
+  const people = privateToOf(call, old, asked, answersIn);
+  if (typeof people === "string") {
+    return people;
   }
-  const inThread = answersIn && (await threadIsOnComputer(call, answersIn, given.where));
+  const { privateTo } = people;
+  if (privateTo !== null && names && names.length > 0) {
+    return `${ONLY_THEIRS} Nothing was saved.`;
+  }
+  const alsoHear = names && (await calledPeople(call, old, { names, personId }));
+  if (typeof alsoHear === "string") {
+    return `${alsoHear} Nothing was saved.`;
+  }
+  const inThread = answersIn && (await threadIsOnComputer(call, answersIn, where));
   if (typeof inThread === "string") {
     return inThread;
   }
-  const computer = answersIn ? NO_COMPUTER : await computerFor(call, old, saved, given.where);
+  const computer = answersIn ? undefined : await computerFor(call, old, privateTo, where);
   if (typeof computer === "string") {
     return computer;
   }
-  const { deviceId, harness, model } = computer;
-  const isOnComputer = inThread ?? harness !== null;
-  const { id, privateTo, ownerId, name, instruction, when: starts, runsLeft } = saved;
-  // New times for one whose work was over are new work. A paused one stays paused.
-  const isAgain = old?.state === "finished" && (given.when ?? given.runs) !== undefined;
-  const state = !old || isAgain ? "on" : old.state;
-  if (state === "on" && isStuck(starts)) {
-    return "Something that its start names was deleted. Give when too. Nothing was saved.";
+  const given = { name, instruction, when, runsLeft, computer, alsoHear };
+  const isOnComputer =
+    computer !== undefined ? computer !== null : !!old && computerOf(old) !== null;
+  return { given, privateTo, answersIn, isOnComputer: inThread ?? isOnComputer };
+}
+
+/** All that a new one needs, or null. */
+const complete = ({ name, instruction, when, ...others }: Given): RoutineChoices | null =>
+  name && instruction && when
+    ? {
+        name,
+        instruction,
+        when,
+        runsLeft: others.runsLeft ?? null,
+        computer: others.computer ?? null,
+        alsoHear: others.alsoHear ?? [],
+      }
+    : null;
+
+async function prepareSave(
+  call: Call,
+  input: z.output<typeof saveInput>,
+): Promise<Approvable | string> {
+  const { records, agentId, job } = call;
+  const { routines } = records;
+  const { routineId, personId } = await workOf(call);
+  if (routineId) {
+    return "This is a run of a routine, so you cannot add or change one here. Say in your answer what you would change. Nothing was saved.";
   }
-  const now = new Date();
-  // What happened before it waited for this starts nothing.
-  const isOther = isAgain || (old && !isDeepStrictEqual(eventsOf(timesOf(old)), eventsOf(starts)));
-  // A time that is due and waits for its thread stays when only other settings change.
-  const isSameTime =
-    old?.state === "on" &&
-    old.runsLeft === runsLeft &&
-    isDeepStrictEqual(byTime(timesOf(old)), byTime(starts));
-  const nextAt = isSameTime ? old.nextAt : await nextOf(records, saved, now);
-  if (state !== "finished" && !goesOn(saved, nextAt)) {
-    return runsLeft === 0
-      ? "It has no run left. Give runs too. Nothing was saved."
-      : `It is ${shownIn(now.toISOString(), timeZone)} now. Give a time after that, and at least ${LEAST_MINUTES} minutes after its last run. Nothing was saved.`;
+  const old = input.routineId ? await routines.lock(input.routineId) : undefined;
+  if (input.routineId && old?.agentId !== agentId) {
+    return NO_ROUTINE;
   }
+  const chosen = await chosenIn(call, old, personId, input);
+  if (typeof chosen === "string") {
+    return chosen;
+  }
+  const { given, privateTo, answersIn, isOnComputer } = chosen;
+  const id = old?.id ?? randomUUID();
+  const agentKind = "userId" in call.reader ? ("private" as const) : ("public" as const);
+  const all = complete(given);
+  const fresh = { id, agentId, agentKind, privateTo, ownerId: personId, answersIn };
+  const saving = old ? { old, given } : all && { fresh, given: all };
+  if (!saving) {
+    return "A new routine needs a name, an instruction and when. Nothing was saved.";
+  }
+  const { timeZone } = await records.members.clockOf(personId);
+  const plan = await planSave(records, saving, timeZone);
+  if ("problem" in plan) {
+    return inWords(plan.problem);
+  }
+  const { name, instruction, when, runsLeft, state } = plan.settings;
+  const agent = await records.agents.agentOf(job.runId);
   const who = privateTo === null ? `Everyone with access to ${agent?.name ?? "it"}` : "Only me";
+  const others = plan.others.join(", ");
   return {
     title: old ? "Change a routine" : "Add a routine",
     content: {
@@ -271,57 +312,28 @@ async function prepareSave(
       fields: [
         { name: "Name", value: name },
         { name: "Instruction", value: instruction },
-        { name: "When to run", value: startsInWords(starts) },
+        { name: "When to run", value: startsInWords(when) },
         ...(runsLeft === null ? [] : [{ name: "How often", value: runsInWords(runsLeft) }]),
-        { name: "Answers in", value: placeInWords(saved, call.job) },
+        { name: "Answers in", value: placeInWords(answersIn, job) },
         { name: "Who can use it", value: who },
+        ...(others ? [{ name: "Also hears about it", value: others }] : []),
         ...(isOnComputer
           ? [{ name: "Where it runs", value: "On the computer of its person" }]
           : []),
       ],
     },
     run: async (): Promise<Outcome> => {
-      const data = {
-        name,
-        instruction,
-        when: starts,
-        runsLeft,
-        state,
-        nextAt: state === "on" ? nextAt : null,
-        deviceId,
-        harness,
-        model,
-      };
-      if (old) {
-        await routines.change(id, {
-          ...data,
-          ...(isAgain && { stateAt: now }),
-          ...(isOther && { listensSince: now }),
-        });
-      } else {
-        await routines.create({
-          ...data,
-          id,
-          agentId,
-          agentKind: "userId" in call.reader ? "private" : "public",
-          privateTo,
-          ownerId,
-          answersIn,
-        });
-        if (privateTo === null && answersIn) {
-          // So that whoever asked hears of what comes back, also in the thread of someone else.
-          await records.threads.addOwner(answersIn, ownerId);
-        }
-      }
+      await plan.write();
       const text = [
         `${old ? "Changed" : "Created"} the routine “${name}”.`,
-        `It runs: ${startsInWords(starts)}.`,
+        `It runs: ${startsInWords(when)}.`,
         ...(runsLeft === null ? [] : [`${runsInWords(runsLeft)}.`]),
-        `It answers in: ${placeInWords(saved, call.job)}.`,
+        `It answers in: ${placeInWords(answersIn, job)}.`,
         state === "on"
-          ? `Next: ${nextToTell(data)}.`
+          ? `Next: ${nextToTell(plan.settings)}.`
           : `It is ${state}, so it does not run until someone resumes it.`,
         `Who sees it and its runs: ${who}.`,
+        ...(others ? [`Also hears about it: ${others}.`] : []),
         ...(await warningsFor(call, { answersIn, isOnComputer })),
       ].join(" ");
       const output: ChangedRoutine = {
@@ -350,6 +362,7 @@ export const saveRoutine = writes({
     "answersIn is this_thread, where you come back to this conversation with everything in it, or new_threads, a new one for each run. Leave it out and one with a single run comes back here, and one with several opens new threads. Choose this_thread for one that repeats only when it is about this conversation and has few runs, because a long thread makes every run dearer.",
     "who is everyone, for all who can use you, or only_me. Leave it out for a new one that is for the same people as this thread.",
     "who and answersIn never change afterwards. When a person wants a routine for others or in another place, read it with read_routine and add a new one. Delete the old one only if the person wants that.",
+    "alsoHear are the names of others who should hear what its runs find or when they fail, besides whoever asked for it. They then own the threads of its runs too. Give it only for everyone and when the person names someone, always the whole list, and [] for nobody else. Without it, it stays as it is.",
     "where matters only for only_me and new_threads. this_computer runs it on the computer of the person that this thread uses, and workspace on your own model there. Leave it out: a new routine runs where this thread does, and one that exists stays where it is. One that answers in a thread runs where that does.",
     "The person who asked needs no other approval. The answer says when it runs next and which accounts are not signed in. Tell the person both.",
   ].join("\n"),

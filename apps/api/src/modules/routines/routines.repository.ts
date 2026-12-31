@@ -16,12 +16,15 @@ type Changeable = Omit<
 >;
 /** How Prisma takes a column with JSON, where null could also be a value in it. */
 const orNothing = (value: Prisma.JsonValue) => value ?? Prisma.DbNull;
-/** `computer` is the name of the one that it runs on, which only its person sees and no agent. */
-export type RoutineRow = Saved & { computer: string | null };
 interface Named {
   id: string;
   name: string;
 }
+/**
+ * `computer` is the name of the one that it runs on, which only its person sees and no agent. `alsoHear`
+ * are those whom someone chose by name, also one who can no longer use its agent.
+ */
+export type RoutineRow = Saved & { computer: string | null; alsoHear: Array<Named> };
 /** One as a person sees it, and up to when they have seen its trouble. */
 export type SeenRoutine = RoutineRow & {
   agent: Named & { face: string };
@@ -57,10 +60,14 @@ const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS 
   "state_at" AS "stateAt", "listens_since" AS "listensSince", "paused_because" AS "pausedBecause", "paused_by" AS "pausedBy",
   "next_at" AS "nextAt",
   "answers_in" AS "answersIn", "runs_left" AS "runsLeft",
-  "device_id" AS "deviceId", "harness", "model", "unavailable", (
+  "device_id" AS "deviceId", "harness", "model", "unavailable", "revision", (
     SELECT d."name" FROM "device" d
     WHERE d."workspace_id" = "routine"."workspace_id" AND d."id" = "routine"."device_id"
-  ) AS "computer"`;
+  ) AS "computer", (
+    SELECT coalesce(json_agg(json_build_object('id', u."id", 'name', u."name") ORDER BY u."name", u."id"), '[]')
+    FROM "routine_owner" o JOIN "user" u ON u."id" = o."user_id"
+    WHERE o."workspace_id" = "routine"."workspace_id" AND o."routine_id" = "routine"."id"
+  ) AS "alsoHear"`;
 
 /** Also of someone who left. */
 const personNamed = (id: Prisma.Sql) => Prisma.sql`(
@@ -193,8 +200,32 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       return routine;
     },
 
+    /** Returns whether its ID was free. */
     create: async (routine: Omit<Prisma.RoutineCreateManyInput, "workspaceId">) => {
-      await tx.routine.createMany({ data: { workspaceId, ...routine } });
+      const { count } = await tx.routine.createMany({
+        data: { workspaceId, ...routine },
+        skipDuplicates: true,
+      });
+      return count === 1;
+    },
+
+    /** These people and nobody else hear of it besides its owner. */
+    setAlsoHear: async (routineId: string, userIds: Array<string>) => {
+      await tx.routineOwner.deleteMany({
+        where: { workspaceId, routineId, userId: { notIn: userIds } },
+      });
+      await tx.routineOwner.createMany({
+        data: userIds.map((userId) => ({ workspaceId, routineId, userId })),
+        skipDuplicates: true,
+      });
+    },
+
+    /** These starts with what their filters name as it is called now, null once that is gone. */
+    named: async (starts: Prisma.InputJsonValue) => {
+      const [row] = await tx.$queryRaw<Array<{ when: unknown }>>`
+        SELECT ${NAMED_STARTS} AS "when"
+        FROM (SELECT ${workspaceId}::uuid AS "workspace_id", ${JSON.stringify(starts)}::jsonb AS "when") "routine"`;
+      return row?.when;
     },
 
     /** Needs one of the locks. */
@@ -366,14 +397,15 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       seen(userId, id ? Prisma.sql`"id" = ${id}::uuid` : Prisma.sql`true`),
 
     /** Those whose trouble falls to this person. */
-    ownedBy: (userId: string) => seen(userId, Prisma.sql`routine_owner("id") = ${userId}::uuid`),
+    ownedBy: (userId: string) =>
+      seen(userId, Prisma.sql`${userId}::uuid IN (SELECT routine_owners("id"))`),
 
-    /** To whom its trouble falls. */
-    owner: async (id: string) => {
-      const [row] = await tx.$queryRaw<Array<{ owner: Named }>>`
-        SELECT ${personNamed(Prisma.sql`routine_owner("routine"."id")`)} AS "owner" FROM "routine" WHERE ${isRoutine(id)}`;
-      return row?.owner;
-    },
+    /** To whom its trouble falls: whoever asked for it first, and then the others by name. */
+    owners: (id: string) =>
+      tx.$queryRaw<Array<Named>>`
+        SELECT u."id", u."name" FROM "routine" JOIN "user" u ON u."id" IN (SELECT routine_owners("routine"."id"))
+        WHERE "routine"."workspace_id" = ${workspaceId}::uuid AND "routine"."id" = ${id}::uuid
+        ORDER BY u."id" = "routine"."owner_id" DESC, u."name", u."id"`,
 
     /** Keeps up to when they have seen it. Returns whether they can see it. */
     read: async (id: string, userId: string, through: string) => {

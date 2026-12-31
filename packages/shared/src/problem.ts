@@ -26,6 +26,7 @@ const problemCode = z.enum([
   "still_working",
   "already_running",
   "nothing_left",
+  "routine_refused",
   "not_finished",
   "request_open",
   "page_loop",
@@ -75,7 +76,8 @@ const ofCustomer = z.object({ name: z.string(), customer: z.string() });
  * `weekly_budget_used_up` the one who has nothing left this week. `requests`
  * comes with `request_open` and has the titles of the cards that wait for a person. `detail` comes
  * with `skill_refused` and says what is wrong with the folder or its source, and with
- * `file_unreadable` for a file to import. `provider` comes with
+ * `file_unreadable` for a file to import. With `routine_refused` it says why a routine cannot be saved, and
+ * `field` which of its settings has to change. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `tasks.continue`: the paused thread that needs another model, and the name of its agent.
  * `triesLeft` comes with `wrong_code`. `known` comes with `already_known`: the company that has the
@@ -88,6 +90,7 @@ export const problem = z.object({
   people: z.array(z.string()).optional(),
   requests: z.array(z.string()).optional(),
   detail: z.string().optional(),
+  field: z.string().optional(),
   provider: z.string().optional(),
   blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
   triesLeft: z.int().optional(),

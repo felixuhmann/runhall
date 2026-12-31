@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { personName } from "../accounts/account.ts";
+import { deviceModel } from "../devices/harness.ts";
 import { instantOf } from "../local-time.ts";
 import { namedAgent } from "../names.ts";
 import { instant, id, timeZone } from "../primitives.ts";
@@ -19,10 +20,11 @@ export const weekday = z.enum([
 ]);
 export type Weekday = z.infer<typeof weekday>;
 
-const MOST_STARTS = 8;
+export const MOST_STARTS = 8;
 /** Minutes from one start by time to the next. Whoever needs an answer sooner asks for it. */
 export const LEAST_MINUTES = 15;
 const TOO_CLOSE = `Leave at least ${LEAST_MINUTES} minutes between two starts.`;
+const NO_DAY = "Choose a day.";
 const DAY_MINUTES = 24 * 60;
 
 /** What a clock shows, such as 08:30. */
@@ -35,11 +37,11 @@ const timeOf = (minutes: number) =>
 
 /** `last` is the last day of each month. A month without the 31st has no start on it. */
 const startDays = z.union([
-  z.strictObject({ week: z.array(weekday).min(1).max(7) }),
+  z.strictObject({ week: z.array(weekday).min(1, NO_DAY).max(7) }),
   z.strictObject({
     month: z
       .array(z.union([z.int().min(1).max(31), z.literal("last")]))
-      .min(1)
+      .min(1, NO_DAY)
       .max(31),
   }),
 ]);
@@ -86,7 +88,10 @@ export function clockTimes(of: Times): Array<string> {
 /** What clocks and calendars show, such as 2027-01-07T09:00. */
 const clockDate = z
   .string()
-  .refine((at) => instantOf(at, "UTC") !== null, "Write the day and time as 2027-01-07T09:00.");
+  .refine(
+    (at) => instantOf(at, "UTC") !== null,
+    "Give a day and a time, such as 2027-01-07T09:00.",
+  );
 
 export const when = z.discriminatedUnion("on", [
   z.strictObject({ on: z.literal("time"), days: startDays, times, timeZone }),
@@ -253,10 +258,19 @@ export type ListedRoutine = z.infer<typeof listedRoutine>;
 
 export const routine = listedRoutine.extend({
   instruction,
+  /** Which version of its settings this is. */
+  revision: z.int(),
+  /** As above, with the model there. That is null as well once the computer was removed. */
+  computer: z.object({ name: z.string().nullable(), model: deviceModel.nullable() }).nullable(),
+  /** When the clock last began a run, and the last time that came at all. */
+  ranAt: instant.nullable(),
+  cameAt: instant.nullable(),
   /** Whether what `last` waits for ends when the next run begins. Not in a thread of a person. */
   endsWithNext: z.boolean(),
-  /** Who hears about it. */
-  owner: person,
+  /** Who hears about it now, at least one person. */
+  owners: z.array(person).min(1),
+  /** The others whom someone chose by name. They count while they can use its agent. */
+  alsoHear: z.array(person),
   /** The newest at the beginning. */
   runs: z.array(routineRun),
 });

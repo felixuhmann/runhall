@@ -14,7 +14,7 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { isHeldUp, isKept } from "./place.service.ts";
 import type { RoutineRow, RunRow, SeenRoutine } from "./routines.repository.ts";
-import { areFailures, isLate, troubleOf } from "./routines.rules.ts";
+import { areFailures, computerOf, isLate, troubleOf } from "./routines.rules.ts";
 
 /** How many of its runs a routine shows without its history. */
 export const RUNS_SHOWN = 5;
@@ -120,19 +120,25 @@ export async function describeRoutine(
 ): Promise<Routine> {
   const { routines } = records;
   const [standing] = await standingOf(records, await routines.seenBy(userId, routineId));
-  const owner = standing && (await routines.owner(routineId));
-  if (!owner) {
+  if (!standing) {
     throw new Problem("not_found");
   }
   const { row, last } = standing;
+  const shown = listed(standing);
+  const { ran, came } = await routines.lastTimes(routineId);
   // What an event started stands beside the next run.
   const waitsIn =
     last?.state === "waits" && last.startedBy !== "event" ? last.conversationId : null;
   return {
-    ...listed(standing),
+    ...shown,
     instruction: row.instruction,
+    revision: row.revision,
+    computer: shown.computer && { ...shown.computer, model: computerOf(row) ?? null },
+    ranAt: ran?.toISOString() ?? null,
+    cameAt: came?.toISOString() ?? null,
     endsWithNext: waitsIn !== null && !(await isKept(records, row, waitsIn)),
-    owner,
+    owners: await routines.owners(routineId),
+    alsoHear: row.alsoHear,
     runs: await runsOf(records, routineId, RUNS_SHOWN),
   };
 }

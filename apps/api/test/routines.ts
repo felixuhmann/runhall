@@ -409,3 +409,13 @@ export const loseModel = (at: Office) =>
     { workspaceId: at.workspaceId, connectionId: at.model.connectionId },
     { name: at.model.model },
   );
+
+/** What a tool answered the model, in the last thread that asked with these words. */
+export async function heard(who: Person, at: Office, calls: Array<ToolCall>) {
+  const words = `Show tools ${randomUUID()}.`;
+  const target = await ask(who, at, calls, { words });
+  await untilRun(who, target, "complete");
+  const { events } = await read(who, target);
+  const last = events.findLast((event) => event.kind === "step");
+  return last?.kind === "step" ? last.text : "";
+}

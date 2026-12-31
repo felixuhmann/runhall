@@ -754,6 +754,7 @@ beforeAll(async () => {
     await tx.threadOwner.createMany({ data: opened });
     await tx.threadRead.createMany({ data: { ...opened, readAt: new Date() } });
     await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
+    await tx.routineOwner.createMany({ data: { workspaceId: juniper, routineId, userId: jay } });
   });
   // Only the trigger adds one, and only while a routine waits for events.
   const happening = { source: "work_event", id: randomUUID(), at: new Date() };
@@ -5457,6 +5458,43 @@ describe("a routine", () => {
     await add(inForma(mira), ended);
     await expect(routineCounts(inForma(mira), id)).resolves.toEqual([1, 2]);
     await expect(routineCounts(inForma(kim), id)).resolves.toEqual([0, 0]);
+  });
+
+  it("tells the others whom someone chose, while they can use its agent", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, null);
+    const { id: own } = await routine(inForma(mira), agentId, mira);
+    const lea = await person();
+    await inScope(db, inForma(mira), (tx) =>
+      addMembers(tx, forma, [{ userId: lea, role: "member" }]),
+    );
+    const add = (scope: Parameters<typeof inScope>[1], routineId: string, userId: string) =>
+      inScope(db, scope, (tx) =>
+        tx.routineOwner.createMany({ data: { workspaceId: forma, routineId, userId } }),
+      );
+    await add(inForma(mira), id, lea);
+    // Nobody else hears of a routine for one person.
+    await expect(add(inForma(mira), own, lea)).rejects.toThrow(/row-level security/u);
+    await expect(add(inForma(kim), own, kim)).rejects.toThrow(/row-level security/u);
+    await expect(add(inJuniper(), id, jay)).rejects.toThrow(/row-level security/u);
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.routineOwner.count({ where: { routineId: id } }));
+    await expect(seen(inForma(kim))).resolves.toBe(1);
+    await expect(seen(inJuniper())).resolves.toBe(0);
+
+    const owners = (routineId: string) =>
+      inScope(db, inForma(mira), async (tx) => {
+        const rows = await tx.$queryRaw<
+          Array<{ id: string }>
+        >`SELECT routine_owners(${routineId}::uuid) AS "id"`;
+        return rows.map((row) => row.id).toSorted();
+      });
+    await expect(owners(id)).resolves.toEqual([mira, lea].toSorted());
+    await expect(owners(own)).resolves.toEqual([mira]);
+    await inScope(db, inForma(mira), (tx) =>
+      tx.membership.deleteMany({ where: { workspaceId: forma, userId: lea } }),
+    );
+    await expect(owners(id)).resolves.toEqual([mira]);
   });
 
   it("keeps what someone has read of it to them", async () => {

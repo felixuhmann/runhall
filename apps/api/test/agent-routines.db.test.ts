@@ -27,6 +27,7 @@ import {
   control,
   doing,
   FRIDAY,
+  heard,
   office,
   PLAIN,
   routineOf,
@@ -45,16 +46,6 @@ beforeAll(async () => {
 
 const routinesOf = (who: Person, at: Office) =>
   who.ask(api.routines.listOfAgent, at.agentOf(), null);
-
-/** What a tool answered the model, in the last thread that asked with these words. */
-async function heard(who: Person, at: Office, calls: Array<ToolCall>) {
-  const words = `Show tools ${randomUUID()}.`;
-  const target = await ask(who, at, calls, { words });
-  await untilRun(who, target, "complete");
-  const { events } = await read(who, target);
-  const last = events.findLast((event) => event.kind === "step");
-  return last?.kind === "step" ? last.text : "";
-}
 
 const every = (minutes: number) => [
   {

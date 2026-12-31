@@ -76,6 +76,29 @@ export function timeAfter(whens: Array<When>, last: Date, now: Date): Date | nul
   return nextTime(whens, new Date(Math.max(now.getTime(), least)));
 }
 
+/** When the clock last began a run, and the last time that came at all, also without one. */
+export interface LastTimes {
+  ran: Date | null;
+  came: Date | null;
+}
+
+/**
+ * When it runs next, after whatever changed it: never less than 15 minutes after the last run by time, and
+ * never a time again that came already. Null when it has no run or no time left.
+ */
+export function nextStart(
+  { when, runsLeft }: { when: Array<When>; runsLeft: number | null },
+  last: LastTimes | null,
+  now: Date,
+): Date | null {
+  if (runsLeft === 0) {
+    return null;
+  }
+  const { ran, came } = last ?? { ran: null, came: null };
+  const after = came && came > now ? came : now;
+  return ran ? timeAfter(when, ran, after) : nextTime(when, after);
+}
+
 /**
  * The last time that has come by `now`, from `first` on, which has come. Null when that was as long ago
  * as `within` says, in milliseconds.
@@ -123,16 +146,16 @@ function daysInWords(days: StartDays): string {
     : listed.format(chosen.map(nameOf));
 }
 
-function timesInWords(times: Times): string {
-  if ("at" in times) {
-    return `at ${listed.format(clockTimes(times))}`;
-  }
-  const { every, from, to } = times;
-  const hours = every / 60;
-  const often =
-    every === 60 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${every} minutes`;
-  return `every ${often}, ${from} to ${to}`;
+/** Such as every hour or every 15 minutes. */
+export function everyInWords(minutes: number): string {
+  const hours = minutes / 60;
+  return `every ${hours === 1 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${minutes} minutes`}`;
 }
+
+const timesInWords = (times: Times) =>
+  "at" in times
+    ? `at ${listed.format(clockTimes(times))}`
+    : `${everyInWords(times.every)}, ${times.from} to ${times.to}`;
 
 const onceDay = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",

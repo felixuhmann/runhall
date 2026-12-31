@@ -13,8 +13,13 @@ export class Problem extends Error {
   readonly people: Array<string> | undefined;
   /** The titles of the cards that wait for a person, with `request_open`. */
   readonly requests: Array<string> | undefined;
-  /** What is wrong with the folder or the source of a skill, with `skill_refused`. */
+  /**
+   * What is wrong with the folder or the source of a skill, with `skill_refused`, or with a routine, with
+   * `routine_refused`.
+   */
   readonly detail: string | undefined;
+  /** The setting that has to change, with `routine_refused`. */
+  readonly field: string | undefined;
   /** The one that has nothing left this month, with `budget_used_up`. */
   readonly provider: string | undefined;
   /** The thread below a task that needs another model to go on. */
@@ -33,6 +38,7 @@ export class Problem extends Error {
       people?: Array<string>;
       requests?: Array<string>;
       detail?: string;
+      field?: string;
       provider?: string | undefined;
       blocked?: Blocked | undefined;
       triesLeft?: number;
@@ -46,6 +52,7 @@ export class Problem extends Error {
     this.people = options?.people;
     this.requests = options?.requests;
     this.detail = options?.detail;
+    this.field = options?.field;
     this.provider = options?.provider;
     this.blocked = options?.blocked;
     this.triesLeft = options?.triesLeft;
