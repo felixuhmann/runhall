@@ -9,7 +9,7 @@ import {
 } from "@company/shared";
 import type { IssueSummary } from "@company/shared";
 import type { z } from "zod";
-import { wantedBy } from "../../search/passages.service.ts";
+import { wantedBy } from "../../models/wanted.service.ts";
 import { PASSAGE_LENGTH } from "../../search/snippet.rules.ts";
 import { reads } from "../../tools/tool.ts";
 import type { Reading } from "../../tools/tool.ts";
