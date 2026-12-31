@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ChangeIssueInput, CreateIssueInput, Issue } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -94,7 +94,7 @@ const move = (editor: Person, at: Place, from: Issue["status"], to: Issue["statu
 const named = ({ id }: Person) => `<person:${id}>`;
 
 const inboxOf = (who: Person, { workspaceId }: Pick<Place, "workspaceId">) =>
-  who.ask(endpoints.inbox, { workspaceId }, null);
+  who.ask(api.inbox.list, { workspaceId }, null);
 /** What is new for someone, the oldest first, in few words. */
 const newsFor = async (who: Person, at: Pick<Place, "workspaceId">) =>
   (await inboxOf(who, at)).issues.flatMap(({ items }) =>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { DAY, outcome, problem, read, unrestricted, untilBlocked, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -36,9 +36,9 @@ beforeAll(async () => {
 });
 
 const inTrash = async (who: Person, { workspaceId }: Pick<Office, "workspaceId">) =>
-  (await who.ask(endpoints.trashedRoutines, { workspaceId }, null)).map(({ id }) => id);
+  (await who.ask(api.routines.listTrash, { workspaceId }, null)).map(({ id }) => id);
 const restore = (who: Person, { workspaceId }: Pick<Office, "workspaceId">, routineId: string) =>
-  who.ask(endpoints.restoreRoutine, { workspaceId, routineId }, null);
+  who.ask(api.routines.restore, { workspaceId, routineId }, null);
 const rowOf = (id: string) => unrestricted((tx) => tx.routine.findFirst({ where: { id } }));
 const wentToTrash = (id: string, days: number) =>
   unrestricted((tx) =>
@@ -57,11 +57,11 @@ describe.concurrent("a routine in Trash", () => {
     const run = await untilLast(at.jay, at, id, "done");
     await remove(at.mira, at, id);
 
-    const all = () => at.jay.ask(endpoints.routines, { workspaceId: at.workspaceId }, null);
-    const ofAgent = () => at.jay.ask(endpoints.agentRoutines, at.agentOf(), null);
+    const all = () => at.jay.ask(api.routines.list, { workspaceId: at.workspaceId }, null);
+    const ofAgent = () => at.jay.ask(api.routines.listOfAgent, at.agentOf(), null);
     expect(JSON.stringify([await all(), await ofAgent()])).not.toContain(id);
     await expect(
-      at.jay.ask(endpoints.trashedRoutines, { workspaceId: at.workspaceId }, null),
+      at.jay.ask(api.routines.listTrash, { workspaceId: at.workspaceId }, null),
     ).resolves.toMatchObject([
       { id, name: "Weekly summary", agent: { name: "Cleo" }, isShared: true, daysLeft: 30 },
     ]);
@@ -75,7 +75,7 @@ describe.concurrent("a routine in Trash", () => {
     await expect(inTrash(at.mira, at)).resolves.toEqual([]);
     expect(JSON.stringify(await all())).toContain(id);
     await at.jay.ask(
-      endpoints.changeRoutine,
+      api.routines.change,
       { workspaceId: at.workspaceId, routineId: id },
       { change: "resume" },
     );
@@ -89,10 +89,10 @@ describe.concurrent("a routine in Trash", () => {
     await remove(at.jay, at, id);
     const target = { workspaceId: at.workspaceId, routineId: id };
     for (const call of [
-      at.jay.call(endpoints.routine, target, null),
-      at.jay.call(endpoints.startRoutine, target, { runId: randomUUID() }),
-      at.jay.call(endpoints.changeRoutine, target, { change: "resume" }),
-      at.jay.call(endpoints.readRoutineNews, target, { through: new Date().toISOString() }),
+      at.jay.call(api.routines.read, target, null),
+      at.jay.call(api.routines.start, target, { runId: randomUUID() }),
+      at.jay.call(api.routines.change, target, { change: "resume" }),
+      at.jay.call(api.routines.markRead, target, { through: new Date().toISOString() }),
     ]) {
       await expect(outcome(call)).resolves.toEqual(missing);
     }
@@ -119,7 +119,7 @@ describe.concurrent("a routine in Trash", () => {
     await remove(at.jay, at, id);
     await expect(inTrash(at.mira, at)).resolves.toEqual([]);
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await expect(outcome(at.mira.call(endpoints.restoreRoutine, target, null))).resolves.toEqual(
+    await expect(outcome(at.mira.call(api.routines.restore, target, null))).resolves.toEqual(
       missing,
     );
     await expect(inTrash(at.jay, at)).resolves.toEqual([id]);
@@ -130,7 +130,7 @@ describe.concurrent("a routine in Trash", () => {
     const at = await office();
     const id = await addRoutine(at.jay, at);
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.jay.ask(endpoints.changeRoutine, target, { change: "stop" });
+    await at.jay.ask(api.routines.change, target, { change: "stop" });
     await remove(at.jay, at, id);
     await expect(restore(at.jay, at, id)).resolves.toMatchObject({ state: "finished" });
   });
@@ -151,7 +151,7 @@ describe.concurrent("a routine in Trash", () => {
     // Nobody finds it from then on, also before it is really gone.
     await expect(inTrash(at.jay, at)).resolves.toEqual([kept]);
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await expect(outcome(at.jay.call(endpoints.restoreRoutine, target, null))).resolves.toEqual(
+    await expect(outcome(at.jay.call(api.routines.restore, target, null))).resolves.toEqual(
       missing,
     );
     await unrestricted((tx) => tx.$queryRaw`SELECT purge_expired_routines()::text`);
@@ -185,7 +185,7 @@ describe.concurrent("moving a routine to Trash", () => {
     await wentToTrash(id, 10);
     await remove(at.jay, at, id);
     await expect(
-      at.jay.ask(endpoints.trashedRoutines, { workspaceId: at.workspaceId }, null),
+      at.jay.ask(api.routines.listTrash, { workspaceId: at.workspaceId }, null),
     ).resolves.toMatchObject([{ id, daysLeft: 20 }]);
   });
 
@@ -195,7 +195,7 @@ describe.concurrent("moving a routine to Trash", () => {
     await remove(at.jay, at, id);
     await restore(at.jay, at, id);
     const target = { workspaceId: at.workspaceId, routineId: id };
-    await at.jay.ask(endpoints.changeRoutine, target, { change: "resume" });
+    await at.jay.ask(api.routines.change, target, { change: "resume" });
     await expect(restore(at.mira, at, id)).resolves.toMatchObject({ state: "on" });
   });
 
@@ -206,7 +206,7 @@ describe.concurrent("moving a routine to Trash", () => {
     const calls = await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "routine" WHERE "id" = ${id}::uuid FOR UPDATE`;
       const both = [at.jay, at.mira].map((who) =>
-        outcome(who.call(endpoints.trashRoutine, target, null)),
+        outcome(who.call(api.routines.trash, target, null)),
       );
       await untilBlocked(tx);
       return both;
@@ -215,8 +215,8 @@ describe.concurrent("moving a routine to Trash", () => {
     expect(first).toEqual(second);
     await expect(inTrash(at.mira, at)).resolves.toEqual([id]);
 
-    const undo = (who: Person) => outcome(who.call(endpoints.restoreRoutine, target, null));
-    const trash = (who: Person) => outcome(who.call(endpoints.trashRoutine, target, null));
+    const undo = (who: Person) => outcome(who.call(api.routines.restore, target, null));
+    const trash = (who: Person) => outcome(who.call(api.routines.trash, target, null));
     const answers = await Promise.all([undo(at.jay), trash(at.mira), undo(at.mira), trash(at.jay)]);
     expect(answers.map(([status]) => status)).toEqual([200, 200, 200, 200]);
     const row = await rowOf(id);
@@ -323,7 +323,7 @@ describe.concurrent("an agent", () => {
     await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ state: "finished" });
     const target = { workspaceId: at.workspaceId, routineId: id };
     await expect(
-      outcome(at.jay.call(endpoints.changeRoutine, target, { change: "resume" })),
+      outcome(at.jay.call(api.routines.change, target, { change: "resume" })),
     ).resolves.toEqual(problem(409, "nothing_left"));
   });
 

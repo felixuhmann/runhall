@@ -9,10 +9,16 @@ const long = (unit: string) => unit.repeat(PAGE_BODY_LENGTH / unit.length);
 const lines = (count: number, line: (index: number) => string) =>
   Array.from({ length: count }, (_, index) => line(index)).join("\n");
 
-const show = (text: string) =>
-  renderToStaticMarkup(
+/** Fails when it takes long. Only parsing can show that some of these texts are quick. */
+function show(text: string) {
+  const start = process.threadCpuUsage();
+  const shown = renderToStaticMarkup(
     createElement(MemoryRouter, null, createElement(Markdown, { workspaceId: "w", text })),
   );
+  // Microseconds. The slowest of them takes about one second.
+  expect(process.threadCpuUsage(start).user).toBeLessThan(3_000_000);
+  return shown;
+}
 
 describe("text that would freeze or crash the page", () => {
   it.each(
@@ -54,8 +60,6 @@ describe("text that would freeze or crash the page", () => {
   it("is shown as written", () => {
     expect(show(">".repeat(5000) + " x")).toContain("too complex to show");
   });
-
-  // The time limit of a test is what fails here. Only parsing can show that these are quick.
 
   it.each(
     Object.entries({

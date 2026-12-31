@@ -17,3 +17,6 @@ export const changedRoutine = z.object({
   text: z.string(),
 });
 export type ChangedRoutine = z.infer<typeof changedRoutine>;
+
+/** What `find_routines` gives back, as far as a step shows it. */
+export const foundRoutines = z.object({ routines: z.array(z.unknown()) });

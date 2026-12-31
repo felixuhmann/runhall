@@ -151,6 +151,9 @@ describe("a call as Runhall may see it", () => {
   });
 });
 
+/** In microseconds on a core. Waiting for one does not count. */
+const SECOND = 1_000_000;
+
 describe("a long text", () => {
   it("with several signs still hides what comes after an escaped end of a line", () => {
     const text = String.raw`token: === {"password":"a=b\nMARK"}`;
@@ -160,9 +163,9 @@ describe("a long text", () => {
   // The shorter one takes seconds when it goes wrong, and the longer one would never end.
   it.each([37, 5000])("with %i signs in a row is masked at once", (count) => {
     const text = `Checking the token: ${"=".repeat(count)}\n`;
-    const start = performance.now();
+    const start = process.threadCpuUsage();
     expect(shownText(text)).toBe("Checking the token: [masked]\n");
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(process.threadCpuUsage(start).user).toBeLessThan(SECOND);
   });
 
   it.each(["token: ==== hunter2000", "token: ===hunter2000", "token: a ==== b = hunter2000"])(
@@ -174,18 +177,18 @@ describe("a long text", () => {
 
   it("with many beginnings of a token in one word is masked at once", () => {
     const text = "eyJ-".repeat(100_000);
-    const start = performance.now();
+    const start = process.threadCpuUsage();
     expect(masked(text)).toBe(text);
     expect(masked(text + ".eyJzdWIiOiIx.abc")).toBe("[masked]");
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(process.threadCpuUsage(start).user).toBeLessThan(SECOND);
   });
 
   it("without a space is masked at once while it is written", () => {
-    const start = performance.now();
-    expect(maskedDraft("Look " + "a".repeat(20_000) + " b")).toBe(
-      "Look " + "a".repeat(20_000) + " ",
+    const start = process.threadCpuUsage();
+    expect(maskedDraft("Look " + "a".repeat(50_000) + " b")).toBe(
+      "Look " + "a".repeat(50_000) + " ",
     );
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(process.threadCpuUsage(start).user).toBeLessThan(SECOND);
   });
 });
 

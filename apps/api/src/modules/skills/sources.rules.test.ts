@@ -413,7 +413,7 @@ it("names each part of a plugin that Runhall does not run, and why", () => {
   expect(parts("{")).toEqual([...servers, { path: "hooks.json", reason }]);
 });
 
-const serversAt = (url: string) =>
+const offeredAt = (url: string) =>
   listSkills([
     ...pluginEntries("1.0.0"),
     file(
@@ -423,13 +423,16 @@ const serversAt = (url: string) =>
         mcpServers: { Mail: { type: "streamable-http", url } },
       }),
     ),
-  ]).servers;
+  ]);
 
 it("counts the letters in the address of a server as it is saved", () => {
-  expect(serversAt("https://post.example/ä")).toEqual([
+  expect(offeredAt("https://post.example/ä").servers).toEqual([
     { name: "Mail", address: "https://post.example/%C3%A4" },
   ]);
-  expect(serversAt("https://post.example/" + "ä".repeat(340))).toEqual([]);
+  expect(offeredAt("https://post.example/" + "ä".repeat(340))).toMatchObject({
+    servers: [],
+    skipped: [{ path: "mcp.json · Mail", reason: "Use an address of 2,048 characters or fewer." }],
+  });
 });
 
 it("limits a plugin manifest before unpacking it", () => {

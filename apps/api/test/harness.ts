@@ -4,6 +4,8 @@ import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
 import { api, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
 import type {
+  Answering,
+  Contract,
   Blocked,
   Conversation,
   CreateIssueInput,
@@ -26,8 +28,7 @@ import type { Docker } from "../src/platform/docker.ts";
 import { readEnv } from "../src/platform/env.ts";
 import { hashToken } from "../src/platform/token.ts";
 import { answerIn } from "./contracts.ts";
-import type { AnswerOf, AnyEndpoint, BodyOf } from "./contracts.ts";
-import { checkAnswer } from "./extra-fields.ts";
+import type { AnswerOf, BodyOf } from "./contracts.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
 import type { HeldAnswer } from "./model-server.ts";
@@ -150,10 +151,10 @@ export function browser(target = app, address = newAddress()) {
         cookies.delete(name);
       }
     }
-    return checkAnswer(method, path, response);
+    return response;
   }
 
-  const call = <E extends AnyEndpoint>(endpoint: E, params: Params, input: BodyOf<E>) =>
+  const call = <E extends Contract>(endpoint: E, params: Params, input: BodyOf<E>) =>
     send(endpoint.method, fill(endpoint.path, params), input);
 
   const upload = (
@@ -181,7 +182,7 @@ export function browser(target = app, address = newAddress()) {
       return api.files.upload.response.parse(await response.json());
     },
     /** Expects success and returns the parsed answer. */
-    ask: async <E extends AnyEndpoint>(
+    ask: async <E extends Answering>(
       endpoint: E,
       params: Params,
       input: BodyOf<E>,

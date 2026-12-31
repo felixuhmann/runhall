@@ -96,7 +96,7 @@ const added = [
     code: "export { issueRecords as Probe } from './modules/issues/issues.repository.ts'",
   },
   {
-    file: "apps/api/src/app/routes.ts",
+    file: "apps/api/src/app/http.ts",
     code: "export { issueRecords as Probe } from '../modules/issues/issues.repository.ts'",
   },
   ...(listed ? [{ file: listed, code: db }] : []),

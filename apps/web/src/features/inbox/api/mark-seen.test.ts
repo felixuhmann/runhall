@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Inbox } from "@company/shared";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -43,7 +43,7 @@ beforeEach(async () => {
   sent = [];
   client = new QueryClient();
   vi.stubGlobal("fetch", (url: string, { body }: RequestInit) => {
-    if (url.endsWith(fillPath(endpoints.inbox.path, { workspaceId }))) {
+    if (url.endsWith(fillPath(api.inbox.list.path, { workspaceId }))) {
       return Promise.resolve(Response.json(listed()));
     }
     const { through } = api.issues.markRead.json.parse(JSON.parse(String(body)));

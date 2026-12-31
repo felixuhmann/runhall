@@ -200,9 +200,10 @@ test("a very long password is hidden, and many secrets and a long page take litt
   }
   computer.record(at, { kind: "type", target: target("Note"), value: "7".repeat(20_000) });
   const lines = Array.from({ length: 600 }, (_, count) => `- text: Row ${count} has 100${count}`);
-  const start = performance.now();
+  const start = process.threadCpuUsage();
   const kept = finish([`- text: ${long}.`, "- text: 100 999", ...lines].join("\n"));
-  expect(performance.now() - start).toBeLessThan(4000);
+  // Microseconds.
+  expect(process.threadCpuUsage(start).user).toBeLessThan(2_000_000);
   expect(kept.page).toMatch(/^- text: \(hidden\)\.\n- text: \(hidden\)\n- text: Row 0 has 1000\n/u);
   expect(valueOf(kept)).toBe("(hidden)");
 });

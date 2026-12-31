@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDevice, listen, stepOf, untilOffered } from "./devices.ts";
@@ -53,7 +53,7 @@ const more = save({ name: "More", instruction: PLAIN, when: [FRIDAY] });
 const kindsIn = async (who: Person, target: Target) =>
   (await read(who, target)).events.map(({ kind }) => kind);
 const routinesOf = (who: Person, at: Office) =>
-  who.ask(endpoints.agentRoutines, at.agentOf(), null);
+  who.ask(api.routines.listOfAgent, at.agentOf(), null);
 const isActive = async (who: Person, at: Office, { conversationId }: Target) =>
   (await listOf(who, at, "active")).conversations.some(({ id }) => id === conversationId);
 /** What the agent was told in the one new thread that asks for these calls. */
@@ -130,7 +130,7 @@ describe.concurrent("an agent that comes back once", () => {
     await expect(kindsIn(at.jay, target)).resolves.not.toContain("routine");
     const target409 = { workspaceId: at.workspaceId, routineId: id };
     await expect(
-      outcome(at.jay.call(endpoints.changeRoutine, target409, { change: "resume" })),
+      outcome(at.jay.call(api.routines.change, target409, { change: "resume" })),
     ).resolves.toEqual(problem(409, "nothing_left"));
   });
 
@@ -290,7 +290,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
     await expect(threadOf(at.jay, target)).resolves.toMatchObject({ returns: [{ id }] });
     const start = { workspaceId: at.workspaceId, routineId: id };
     await expect(
-      outcome(at.jay.call(endpoints.startRoutine, start, { runId: randomUUID() })),
+      outcome(at.jay.call(api.routines.start, start, { runId: randomUUID() })),
     ).resolves.toEqual(problem(409, "already_running"));
     held.release();
     await untilRun(at.jay, target, "complete");
@@ -398,7 +398,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
       await untilLast(at.jay, at, loud.id, "done");
       expect((await threadOf(at.jay, quiet.target)).place.kind).toBe(place);
       await expect(isActive(at.jay, at, loud.target)).resolves.toBe(true);
-      const inbox = await at.jay.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+      const inbox = await at.jay.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
       expect(JSON.stringify(inbox)).toContain("The invoice is paid");
     },
   );
@@ -447,7 +447,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
       await held.entered;
       if (end === "delete") {
         const which = { workspaceId: at.workspaceId, routineId: id };
-        await at.jay.ask(endpoints.trashRoutine, which, null);
+        await at.jay.ask(api.routines.trash, which, null);
       } else {
         await changeTo(at.jay, at, id, end);
       }
@@ -494,7 +494,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
     await bringForward(id);
     await look();
     await untilLast(at.jay, at, id, "done");
-    const inbox = await at.jay.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+    const inbox = await at.jay.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
     expect(JSON.stringify(inbox)).toContain("The invoice is paid");
     const { runs } = await stored(at.workspaceId);
     const last = runs.findLast((run) => run.conversationId === target.conversationId);

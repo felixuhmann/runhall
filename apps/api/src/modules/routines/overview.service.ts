@@ -53,13 +53,13 @@ export const runsOf = async (
 ): Promise<Array<RoutineRun>> => (await routines.runs(routineId, limit)).map(toRun);
 
 /**
- * The last runs of these routines, by the ID of each, and further back while all of them failed. What
+ * The last run of these routines, by the ID of each, and further back while all that were read failed. What
  * someone has read is the trouble since the first failure, so that has to be there.
  */
 async function untilFirstFailure(
   routines: WorkspaceRecords["routines"],
   ids: Array<string>,
-  limit = 10,
+  limit = 1,
 ): Promise<Map<string, Array<RunRow>>> {
   const runs = Map.groupBy(await routines.recent(ids, limit), ({ routineId }) => routineId);
   const failing = ids.filter((id) => {

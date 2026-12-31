@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { api, sawOf } from "@company/shared";
+import type { Contract } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { bodySchemaOf, contracts } from "./contracts.ts";
-import type { AnyEndpoint } from "./contracts.ts";
+import { contracts } from "./contracts.ts";
 import {
   addPage,
   askingComputer,
@@ -331,10 +331,10 @@ const inputs = (
     ["devices.readPlanUsage", { period: "7d" }],
     ["devices.allow", { ...asking, userId: owner.id }],
     ["recordings.answerDraft", { answer: "Ours" }],
-    ["changeRoutine", { change: "pause" }],
-    ["startRoutine", { runId: randomUUID() }],
-    ["routineHistory", { before: null }],
-    ["readRoutineNews", { through: "2026-12-27T09:00:00.000Z" }],
+    ["routines.change", { change: "pause" }],
+    ["routines.start", { runId: randomUUID() }],
+    ["routines.readHistory", { before: null }],
+    ["routines.markRead", { through: "2026-12-27T09:00:00.000Z" }],
     [
       "recordings.saveDraft",
       {
@@ -723,11 +723,11 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-function inputFor(name: string, endpoint: AnyEndpoint, made: World) {
+function inputFor(name: string, endpoint: Contract, made: World) {
   const { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart } = made;
   const { publicAgentId, review, askingId, askingCode, waitingRunId, waitingClaim } = made;
   const input =
-    bodySchemaOf(endpoint) === null
+    endpoint.json === undefined
       ? null
       : inputs(
           workspaceId,
@@ -752,7 +752,7 @@ function inputFor(name: string, endpoint: AnyEndpoint, made: World) {
 let shared: World;
 
 /** An upload is the file itself. Every other request is JSON. */
-const request = (visitor: Person, name: string, endpoint: AnyEndpoint, params: World) =>
+const request = (visitor: Person, name: string, endpoint: Contract, params: World) =>
   name === "files.upload"
     ? visitor.tryUpload(params, "salaries.csv", "Jay,1")
     : visitor.call(endpoint, params, inputFor(name, endpoint, params));
@@ -890,7 +890,7 @@ describe("signed out", () => {
   );
 });
 
-const pathOf = (endpoint: AnyEndpoint) =>
+const pathOf = (endpoint: Contract) =>
   endpoint.path.replaceAll(/:(\w+)/gu, (_, name: keyof typeof anyParams) => anyParams[name]);
 
 describe("another site", () => {

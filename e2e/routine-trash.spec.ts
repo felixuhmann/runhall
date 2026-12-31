@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
 import { addIssue, callApi, confirm, heading, test, workspaceIn } from "./person.ts";
 import { act, add, row } from "./routines.ts";
@@ -11,12 +11,7 @@ const linkIn = (page: Page, name: string) => main(page).getByRole("link", { name
 
 /** The ID of a routine that this person sees. */
 async function idOf(page: Page, workspace: string, name: string) {
-  const all = await callApi(
-    page,
-    endpoints.routines,
-    { workspaceId: workspaceIn(workspace) },
-    null,
-  );
+  const all = await callApi(page, api.routines.list, { workspaceId: workspaceIn(workspace) }, null);
   return all.find((routine) => routine.name === name)?.id ?? "";
 }
 
@@ -164,9 +159,9 @@ test("a pasted address of a routine is a link that follows its name", async ({
     .fill(`Calls: ${JSON.stringify(rename)}`);
   await ana.keyboard.press("Enter");
   await expect(linkIn(mira, "Turnover")).toBeVisible();
-  await callApi(ana, endpoints.trashRoutine, target, null);
+  await callApi(ana, api.routines.trash, target, null);
   await expect(linkIn(mira, "A routine you cannot open")).toBeVisible();
-  await callApi(ana, endpoints.restoreRoutine, target, null);
+  await callApi(ana, api.routines.restore, target, null);
   await expect(linkIn(mira, "Turnover")).toBeVisible();
 });
 
