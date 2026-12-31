@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { callApi, heading, test, workspaceIn } from "./person.ts";
 
 const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
@@ -10,7 +10,7 @@ const linkIn = (page: Page, name: string) => textOf(page).getByRole("link", { na
 async function addIssue(page: Page, workspace: string, title: string, body = "") {
   const { number } = await callApi(
     page,
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -108,12 +108,12 @@ test("a pasted address of an issue becomes a link that says how it stands now", 
   await mira.reload();
 
   // It follows what a teammate does, without a reload.
-  await callApi(ana, endpoints.saveIssueText, target, {
+  await callApi(ana, api.issues.saveText, target, {
     title: "The checkout was late",
     body: "",
     baseRevision: 1,
   });
-  await callApi(ana, endpoints.changeIssue, target, {
+  await callApi(ana, api.issues.change, target, {
     property: "status",
     from: "todo",
     to: "done",
@@ -139,7 +139,7 @@ test("a pasted address of an issue becomes a link that says how it stands now", 
   await mira.keyboard.type("frm-2");
   await expect(mira.getByRole("option").first()).toContainText("FRM-2 Tell the customers");
   await mira.keyboard.press("Escape");
-  await callApi(ana, endpoints.trashIssue, { ...target, number: String(other) }, null);
+  await callApi(ana, api.issues.trash, { ...target, number: String(other) }, null);
   await expect(linkIn(mira, "An issue that is gone")).toBeVisible();
 });
 

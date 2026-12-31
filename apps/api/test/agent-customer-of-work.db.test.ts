@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -117,7 +117,7 @@ async function desk() {
     return target;
   };
   const issueNow = (number: number) =>
-    owner.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    owner.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const projectNow = (projectId: string) =>
     owner.ask(endpoints.project, { workspaceId, projectId }, null);
   const cardOf = async (target: Target) => {
@@ -214,7 +214,7 @@ describe.concurrent("tools for the customer of work", () => {
     expect(said[6]).toBe(ofProject);
     expect(said[11]).toMatch(/: project No project → Plain, No milestone\.$/u);
     expect(said[12]).toBe("FOR-2 is already so. Nothing was changed.");
-    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     expect(new Map(issues.map(({ title, companyId }) => [title, companyId]))).toEqual(
       new Map([
         ["Parent", halden],
@@ -271,7 +271,7 @@ describe.concurrent("tools for the customer of work", () => {
     expect(namesIn(ofWebsite!)).toEqual(["Below", "Call", "Parent", "Plain"]);
     expect(namesIn(withoutDay!)).toEqual(["Below", "Parent"]);
     expect(taken).toMatch(/: deal Website → No deal, customer Halden Inc\. → No customer\.$/u);
-    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     expect(
       new Map(issues.map(({ title, dealId, companyId }) => [title, [dealId, companyId]])),
     ).toEqual(

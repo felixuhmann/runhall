@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import {
   actOn,
   addIssue as seed,
@@ -27,7 +27,7 @@ const view = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
 const saved = (page: Page) => page.getByTitle("Saved", { exact: true });
 
-const idOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
+const idOf = async (page: Page) => (await callApi(page, api.accounts.me, {}, null)).user.id;
 
 /** Opens the menu of a property, whatever its value is. */
 const open = (page: Page, property: string) =>
@@ -167,12 +167,7 @@ test("an answer that comes late brings no issue back from Trash", async ({
   await open(ana, "Priority");
   await pick(ana, "High");
   await change.arrived;
-  await callApi(
-    mira,
-    endpoints.trashIssue,
-    { workspaceId: workspaceIn(workspace), number: "1" },
-    null,
-  );
+  await callApi(mira, api.issues.trash, { workspaceId: workspaceIn(workspace), number: "1" }, null);
   const inTrash = heading(ana, "FOR-1 is in Trash");
   await expect(inTrash).toBeVisible();
   // Nothing repairs what the late answer does to the screen.
@@ -308,12 +303,7 @@ test("moving an issue to Trash saves its text first, or leaves it where it is", 
   await expect(ana.getByRole("alertdialog")).toHaveCount(0);
   await expect(ana.getByRole("alert")).toContainText("That did not work.");
 
-  await callApi(
-    mira,
-    endpoints.trashIssue,
-    { workspaceId: workspaceIn(workspace), number: "1" },
-    null,
-  );
+  await callApi(mira, api.issues.trash, { workspaceId: workspaceIn(workspace), number: "1" }, null);
   await ana.unroute(url);
   await textOf(ana).press("ControlOrMeta+s");
   await expect(ana.getByRole("alert")).toContainText("Someone moved this issue to Trash.");
@@ -335,7 +325,7 @@ test("a text in conflict can bring its issue back from Trash", async ({
   await textOf(ana).fill("We launch on May 11.");
   const alert = ana.getByRole("alert");
   await expect(alert).toContainText("That did not work.");
-  await callApi(mira, endpoints.saveIssueText, target, {
+  await callApi(mira, api.issues.saveText, target, {
     title: "Fix the invoice",
     body: "We launch in June.",
     baseRevision: 1,
@@ -344,7 +334,7 @@ test("a text in conflict can bring its issue back from Trash", async ({
   await textOf(ana).press("ControlOrMeta+s");
   await expect(alert).toContainText("Someone saved a newer version");
 
-  await callApi(mira, endpoints.trashIssue, target, null);
+  await callApi(mira, api.issues.trash, target, null);
   await expect(alert).toContainText("Someone moved this issue to Trash.");
   await button(ana, "Restore FOR-1").click();
   await expect(alert).toContainText("Someone saved a newer version");
@@ -382,12 +372,7 @@ test("a link to an issue works alone, from Trash and not from another workspace"
   await expect(view(mira, "All")).toContainText("1");
   await expect(mira.getByText("Sell the company")).toHaveCount(0);
 
-  await callApi(
-    mira,
-    endpoints.trashIssue,
-    { workspaceId: workspaceIn(workspace), number: "1" },
-    null,
-  );
+  await callApi(mira, api.issues.trash, { workspaceId: workspaceIn(workspace), number: "1" }, null);
   await mira.goto(issue);
   await expect(heading(mira, "FOR-1 is in Trash")).toBeVisible();
   await button(mira, "Restore FOR-1").click();

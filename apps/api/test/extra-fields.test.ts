@@ -2,17 +2,17 @@ import { expect, test } from "vite-plus/test";
 import { z } from "zod";
 import { contractOf, expectNoExtraFields, extraFields } from "./extra-fields.ts";
 
-const output = z.object({
+const response = z.object({
   id: z.string(),
   people: z.array(z.object({ name: z.string() })),
   counts: z.record(z.string(), z.number()),
 });
-const endpoint = { method: "GET", path: "/api/things", output };
+const endpoint = { method: "GET", path: "/api/things", response } as const;
 const good = { id: "1", people: [{ name: "Mira" }], counts: { any: 1 } };
 
 test("finds a field that the contract does not name, wherever it is", () => {
   const raw = { ...good, secret: "x", people: [{ name: "Mira" }, { name: "Ana", email: "a" }] };
-  expect(extraFields(raw, output.parse(raw))).toEqual([
+  expect(extraFields(raw, response.parse(raw))).toEqual([
     ".people[].email: string",
     ".secret: string",
   ]);
@@ -36,8 +36,8 @@ test("lets a known field pass only at its place and with its kind of value", asy
   const devices = {
     method: "GET",
     path: "/api/workspaces/:workspaceId/devices",
-    output: z.object({ devices: z.array(z.object({ id: z.string() })) }),
-  };
+    response: z.object({ devices: z.array(z.object({ id: z.string() })) }),
+  } as const;
   const answer = (more: object, rest: object = {}) =>
     expectNoExtraFields(devices, Response.json({ devices: [{ id: "1", ...more }], ...rest }));
   await expect(answer({ isReading: true })).resolves.toBeUndefined();

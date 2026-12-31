@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, noDealFilter } from "@company/shared";
+import { api, endpoints, noDealFilter } from "@company/shared";
 import type {
   ActivityTarget,
   ChangeCompanyInput,
@@ -232,7 +232,7 @@ describe.concurrent("two companies that become one", () => {
       await all.addField("company", "Notes"),
     ];
     const label = await ana.ask(
-      endpoints.createLabel,
+      api.labels.create,
       { workspaceId },
       { id: randomUUID(), name: "Trade fair" },
     );
@@ -306,7 +306,7 @@ describe.concurrent("two companies that become one", () => {
     expect(merged.activity.at(-1)).toMatchObject({ kind: "merged", name: "Kestrel" });
     const projects = await sam.ask(endpoints.projects, { workspaceId }, null);
     expect(projects.map(({ company }) => company?.id)).toEqual([stays, stays]);
-    const { issues } = await sam.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await sam.ask(api.issues.list, { workspaceId }, { since: null });
     expect(issues.map(({ companyId }) => companyId)).toEqual([stays, stays]);
     await expect(
       sam.ask(endpoints.search, { workspaceId }, { query: "hovercraft" }),
@@ -513,7 +513,7 @@ describe.concurrent("two companies that become one", () => {
       await ana.ask(endpoints.createView, { workspaceId }, { ...newView(), settings });
     }
     await all.mergeCompanies(stays, other);
-    const { views: saved } = await ana.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { views: saved } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
     expect(saved.map(({ settings }) => settings.customer)).toEqual([[stays], [stays], [stays]]);
   });
 

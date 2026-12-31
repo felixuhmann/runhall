@@ -2,10 +2,12 @@
 // found" before anything else looks at it. One schema stands for all parts of a kind, so a snapshot of the contract does not show it.
 import { randomInt } from "node:crypto";
 import { endpoints } from "@company/shared";
+import type { Contract } from "@company/shared";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import type { logFailure } from "../src/platform/failure-log.ts";
 import { bareApp, standIn } from "./bare-app.ts";
+import { contracts } from "./contracts.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -26,6 +28,22 @@ vi.mock(import("../src/platform/failure-log.ts"), async (original) => ({
   ...(await original()),
   logFailure: vi.fn<typeof logFailure>(),
 }));
+
+// A body would count before the path, so no endpoint wants one here. Routes keep the schemas that they
+// find while they load, so this happens before.
+const taken = vi.hoisted(() => ({ params: null as Record<string, unknown> | null }));
+vi.mock(import("@company/shared"), async (original) => {
+  const shared = await original();
+  const all = Object.values(shared.api).flatMap((group): Array<Contract> => Object.values(group));
+  for (const contract of all) {
+    const param = contract.param?.transform((params) => {
+      taken.params = params;
+      return params;
+    });
+    Object.assign(contract, { json: undefined, param });
+  }
+  return shared;
+});
 
 const ID = "0190a8f0-1234-7abc-8def-0123456789ab";
 const GOOD_NUMBERS = new Set(["revision", "position", "number"]);
@@ -53,7 +71,6 @@ const anObject = z.record(z.string(), z.unknown());
 
 test("what each part of a path accepts, and what comes out", async () => {
   const app = bareApp({ rateLimit: false });
-  // A body would be checked before the path, so no endpoint wants one here.
   for (const endpoint of Object.values(endpoints)) {
     Object.assign(endpoint, { input: z.null() });
   }
@@ -63,20 +80,23 @@ test("what each part of a path accepts, and what comes out", async () => {
   /** What becomes of one part. Null when the server does not know such an address. */
   const read = async (method: string, path: string, name: string) => {
     putTogether.mockClear();
+    taken.params = null;
     const response = await app.request(
       "http://runhall.test" + path,
       { method, headers: { origin: "http://runhall.test" } },
       { incoming: { socket: { remoteAddress: "10.0.0." + randomInt(1, 255) } } },
     );
-    const params = putTogether.mock.results
-      .map(({ value }) => anObject.safeParse(value).data)
-      .find((its) => its && name in its);
+    const params =
+      taken.params ??
+      putTogether.mock.results
+        .map(({ value }) => anObject.safeParse(value).data)
+        .find((its) => its && name in its);
     expect([method, path, params !== undefined]).toEqual([method, path, response.status !== 404]);
     return params ? String(params[name]) : null;
   };
   /** The parts of paths by what they accept. */
   const kinds = new Map<string, Map<string, number>>();
-  for (const { method, path } of Object.values(endpoints)) {
+  for (const [, { method, path }] of contracts) {
     const names = [...path.matchAll(/:(\w+)/gu)].map(([, name = ""]) => name);
     // What fits every kind of part but the one that is looked at.
     const fitting = (name: string) => (GOOD_NUMBERS.has(name) ? "1" : ID);

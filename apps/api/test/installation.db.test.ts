@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -25,7 +25,7 @@ beforeEach(() =>
   ]),
 );
 
-const policy = async () => (await browser().ask(endpoints.signUpPolicy, {}, null)).signUps;
+const policy = async () => (await browser().ask(api.accounts.signUpPolicy, {}, null)).signUps;
 const signIn = (email: string, password = PASSWORD) =>
   browser().send("POST", "/api/auth/sign-in/email", { email, password });
 const confirm = async (email: string) => {
@@ -48,7 +48,7 @@ async function applicant() {
 const accept = async (email: string, link: { workspaceId: string; token: string }) => {
   const invitee = browser();
   await invitee.send("POST", "/api/auth/sign-in/email", { email, password: "chosen by jay" });
-  return invitee.ask(endpoints.acceptInvitation, {}, link);
+  return invitee.ask(api.accounts.acceptInvitation, {}, link);
 };
 const details = { name: "Jay", password: "chosen by jay" };
 
@@ -56,7 +56,7 @@ describe("a new installation", () => {
   it("makes the first person its admin, then takes only invited people", async () => {
     await expect(policy()).resolves.toBe("first");
     const admin = await person("Admin");
-    await expect(admin.ask(endpoints.me, {}, null)).resolves.toMatchObject({
+    await expect(admin.ask(api.accounts.me, {}, null)).resolves.toMatchObject({
       installation: { openSignUps: false },
     });
     await expect(policy()).resolves.toBe("invited");
@@ -69,7 +69,7 @@ describe("a new installation", () => {
     const mistyped = await applicant();
     await expect(policy()).resolves.toBe("first");
     const admin = await person("Admin");
-    expect((await admin.ask(endpoints.me, {}, null)).installation).not.toBeNull();
+    expect((await admin.ask(api.accounts.me, {}, null)).installation).not.toBeNull();
 
     await expect(errorOf(confirm(mistyped))).resolves.toEqual([403, "invite_only"]);
     expect((await signIn(mistyped)).status).toBe(403);
@@ -97,16 +97,16 @@ describe("a new installation", () => {
 describe("sign-ups", () => {
   it("open and close by the admin's choice alone", async () => {
     const admin = await person("Admin");
-    await admin.ask(endpoints.editInstallation, {}, { openSignUps: true });
+    await admin.ask(api.accounts.editInstallation, {}, { openSignUps: true });
     await expect(policy()).resolves.toBe("open");
     const late = await applicant();
     const other = await person("Other");
-    expect((await other.ask(endpoints.me, {}, null)).installation).toBeNull();
+    expect((await other.ask(api.accounts.me, {}, null)).installation).toBeNull();
     await expect(
-      outcome(other.call(endpoints.editInstallation, {}, { openSignUps: false })),
+      outcome(other.call(api.accounts.editInstallation, {}, { openSignUps: false })),
     ).resolves.toEqual(problem(403, "forbidden"));
 
-    await admin.ask(endpoints.editInstallation, {}, { openSignUps: false });
+    await admin.ask(api.accounts.editInstallation, {}, { openSignUps: false });
     await expect(errorOf(confirm(late))).resolves.toEqual([403, "invite_only"]);
     expect((await signIn(other.email)).status).toBe(200);
   });
@@ -118,7 +118,7 @@ describe("an invitation", () => {
     const workspaceId = await found(admin);
     const email = newEmail();
     const link = { workspaceId, token: await inviteToken(admin, workspaceId, email) };
-    await browser().ask(endpoints.signUpInvited, {}, { ...link, ...details });
+    await browser().ask(api.accounts.signUpInvited, {}, { ...link, ...details });
     await expect(accept(email, link)).resolves.toMatchObject({ id: workspaceId });
   });
 
@@ -127,12 +127,12 @@ describe("an invitation", () => {
     const admin = await person("Admin");
     const workspaceId = await found(admin);
     const link = { workspaceId, token: await inviteToken(admin, workspaceId, email) };
-    await browser().ask(endpoints.signUpInvited, {}, { ...link, ...details });
+    await browser().ask(api.accounts.signUpInvited, {}, { ...link, ...details });
     expect((await signIn(email)).status).toBe(401);
     await expect(
       outcome(
         browser().call(
-          endpoints.signUpInvited,
+          api.accounts.signUpInvited,
           {},
           { ...link, ...details, password: "someone else" },
         ),
@@ -150,7 +150,7 @@ describe("an invitation", () => {
       const passwords = ["the first password", "the second password"];
       const answers = await Promise.all(
         passwords.map((password) =>
-          browser().call(endpoints.signUpInvited, {}, { ...link, name: "Jay", password }),
+          browser().call(api.accounts.signUpInvited, {}, { ...link, name: "Jay", password }),
         ),
       );
       const statuses = answers.map(({ status }) => status);
@@ -167,7 +167,7 @@ describe("an invitation", () => {
     const workspaceId = await found(admin);
     const link = { workspaceId, token: "guess" };
     await expect(
-      outcome(browser().call(endpoints.signUpInvited, {}, { ...link, ...details })),
+      outcome(browser().call(api.accounts.signUpInvited, {}, { ...link, ...details })),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 });

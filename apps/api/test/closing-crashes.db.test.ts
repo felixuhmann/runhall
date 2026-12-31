@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addIssue,
@@ -104,7 +104,7 @@ it(
     });
     const state = async () => {
       const deal = await owner.ask(endpoints.deal, { workspaceId, dealId }, null);
-      const { assignment } = await owner.ask(endpoints.issue, { workspaceId, number: "1" }, null);
+      const { assignment } = await owner.ask(api.issues.read, { workspaceId, number: "1" }, null);
       return {
         state: deal.state,
         project: deal.project?.name,

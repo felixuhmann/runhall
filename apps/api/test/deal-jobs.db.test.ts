@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addIssue } from "./harness.ts";
@@ -136,7 +136,7 @@ it.runIf(TASKS_ADDRESS)(
     await ask("Ana is on holiday. Ben takes over the care plan and FOR-1.");
     expect.soft((await named("Care plan"))?.owner?.userId).toBe(ben.id);
     expect.soft((await named("Customer portal"))?.owner?.userId).toBe(ana.id);
-    const issue = await owner.ask(endpoints.issue, { workspaceId, number: "1" }, null);
+    const issue = await owner.ask(api.issues.read, { workspaceId, number: "1" }, null);
     expect.soft(issue.assignee?.userId).toBe(ben.id);
 
     await ask("Is there anything open with a company called Lumo?");

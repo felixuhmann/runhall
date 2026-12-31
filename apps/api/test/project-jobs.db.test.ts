@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateIssueInput, CreateProjectInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addIssue, untilRead } from "./harness.ts";
@@ -44,7 +44,7 @@ async function projectOffice() {
     return id;
   };
   const issues = async () =>
-    (await owner.ask(endpoints.issues, { workspaceId }, { since: null })).issues;
+    (await owner.ask(api.issues.list, { workspaceId }, { since: null })).issues;
   return { ...rest, owner, workspaceId, projects, project, add, milestone, issues };
 }
 

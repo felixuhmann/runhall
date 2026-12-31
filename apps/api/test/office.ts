@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { AgentAccess } from "@company/shared";
 import { expect } from "vite-plus/test";
 import { connectModels, found, join, person, read, startApp, work } from "./harness.ts";
@@ -82,6 +82,6 @@ export async function office() {
     return done(conversationId, question);
   };
   const issue = (number: number) =>
-    owner.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    owner.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   return { owner, ana, ben, workspaceId, agentId, create, ask, done, issue };
 }

@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   MemberRole,
   SaveReadRoleInput,
@@ -42,7 +42,9 @@ export const useChangeRole = (workspaceId: string, userId: string, role: MemberR
   useChange(workspaceId, () => call(endpoints.changeRole, { workspaceId, userId }, { role }));
 
 export const useSendPasswordReset = (workspaceId: string, userId: string) =>
-  useChange(workspaceId, () => call(endpoints.sendPasswordReset, { workspaceId, userId }, null));
+  useChange(workspaceId, () =>
+    call(api.accounts.sendPasswordReset, { param: { workspaceId, userId } }),
+  );
 
 export const useTransferOwnership = (workspaceId: string, userId: string) =>
   useChange(workspaceId, () => call(endpoints.transferOwnership, { workspaceId }, { userId }));
@@ -91,7 +93,7 @@ export const useDeleteWorkspace = (workspaceId: string) =>
 export function useEditInstallation(openSignUps: boolean) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.editInstallation, {}, { openSignUps }),
+    mutationFn: () => call(api.accounts.editInstallation, { json: { openSignUps } }),
     // Also after a failure, since the change may have arrived even if the answer did not.
     onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
   });

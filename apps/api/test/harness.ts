@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
-import { endpoints, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
+import { api, endpoints, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
 import type {
   Blocked,
   Conversation,
@@ -25,6 +25,8 @@ import { computerOptions } from "../src/modules/computers/host.service.ts";
 import type { Docker } from "../src/platform/docker.ts";
 import { readEnv } from "../src/platform/env.ts";
 import { hashToken } from "../src/platform/token.ts";
+import { answerIn } from "./contracts.ts";
+import type { AnswerOf, AnyEndpoint, BodyOf } from "./contracts.ts";
 import { checkAnswer } from "./extra-fields.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
@@ -89,12 +91,6 @@ afterAll(() => db.$disconnect());
 
 const app = startApp();
 
-interface Endpoint<Input extends z.ZodType, Output extends z.ZodType> {
-  method: string;
-  path: string;
-  input: Input;
-  output: Output;
-}
 type Params = Record<string, string>;
 
 function fill(path: string, params: Params) {
@@ -157,18 +153,15 @@ export function browser(target = app, address = newAddress()) {
     return checkAnswer(method, path, response);
   }
 
-  const call = <Input extends z.ZodType, Output extends z.ZodType>(
-    endpoint: Endpoint<Input, Output>,
-    params: Params,
-    input: z.input<Input>,
-  ) => send(endpoint.method, fill(endpoint.path, params), input);
+  const call = <E extends AnyEndpoint>(endpoint: E, params: Params, input: BodyOf<E>) =>
+    send(endpoint.method, fill(endpoint.path, params), input);
 
   const upload = (
     params: { workspaceId: string; fileId: string },
     name: string,
     content: string | Uint8Array<ArrayBuffer>,
   ) =>
-    deliver(endpoints.uploadFile.method, fill(endpoints.uploadFile.path, params), content, {
+    deliver(api.files.upload.method, fill(api.files.upload.path, params), content, {
       [FILE_NAME_HEADER]: encodeURIComponent(name),
     });
 
@@ -185,19 +178,19 @@ export function browser(target = app, address = newAddress()) {
     ) => {
       const response = await upload({ workspaceId, fileId: randomUUID() }, name, content);
       expect(response.status).toBe(200);
-      return endpoints.uploadFile.output.parse(await response.json());
+      return api.files.upload.response.parse(await response.json());
     },
     /** Expects success and returns the parsed answer. */
-    ask: async <Input extends z.ZodType, Output extends z.ZodType>(
-      endpoint: Endpoint<Input, Output>,
+    ask: async <E extends AnyEndpoint>(
+      endpoint: E,
       params: Params,
-      input: z.input<Input>,
-    ): Promise<z.output<Output>> => {
+      input: BodyOf<E>,
+    ): Promise<AnswerOf<E>> => {
       const response = await call(endpoint, params, input);
       if (response.status !== 200) {
         throw new Error(endpoint.path + " " + response.status + " " + (await response.text()));
       }
-      return endpoint.output.parse(await response.json());
+      return answerIn(endpoint, await response.json());
     },
   };
 }
@@ -238,7 +231,7 @@ export async function person(name = "Person", target = app) {
   if (statuses.some((status) => status !== 200)) {
     throw new Error("Signing up, confirming and signing in answered " + statuses.join(", "));
   }
-  const { user } = await visitor.ask(endpoints.me, {}, null);
+  const { user } = await visitor.ask(api.accounts.me, {}, null);
   return { ...visitor, ...user };
 }
 export type Person = Awaited<ReturnType<typeof person>>;
@@ -300,7 +293,7 @@ export async function join(
   role: MemberRole = "member",
 ) {
   const token = await inviteToken(inviter, workspaceId, newcomer.email, role);
-  await newcomer.ask(endpoints.acceptInvitation, {}, { workspaceId, token });
+  await newcomer.ask(api.accounts.acceptInvitation, {}, { workspaceId, token });
 }
 
 /** Waits until a worker has given every passage its meaning. */
@@ -338,7 +331,7 @@ export const addIssue = (
   input: Partial<CreateIssueInput> = {},
 ) =>
   author.ask(
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -366,7 +359,7 @@ export async function addComment(
 ) {
   const id = randomUUID();
   const place = { ...target, number: String(target.number) };
-  await author.ask(endpoints.createComment, place, { id, parentId, body });
+  await author.ask(api.issues.comment, place, { id, parentId, body });
   return id;
 }
 

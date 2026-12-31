@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { addAgent, callApi, choose, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A finished thread with a public agent that both can use. */
@@ -585,7 +585,7 @@ test("nothing of a thread stays once its agent is no longer shared", async ({
   const workspaceId = workspaceIn(workspace);
   const model = await pickModel(mira, workspace, "obeys");
   const agentId = (await addAgent(mira, workspace, "Cleo", model)).split("/").at(-1) ?? "";
-  const { id: userId } = (await callApi(ana, endpoints.me, {}, null)).user;
+  const { id: userId } = (await callApi(ana, api.accounts.me, {}, null)).user;
   const share = () =>
     callApi(mira, endpoints.shareAgent, { workspaceId, agentId }, { userIds: [userId] });
   const stopSharing = () =>

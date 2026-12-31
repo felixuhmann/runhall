@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, sawOf } from "@company/shared";
+import { api, endpoints, sawOf } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import type { z } from "zod";
+import { bodySchemaOf, contracts } from "./contracts.ts";
+import type { AnyEndpoint } from "./contracts.ts";
 import {
   addPage,
   askingComputer,
@@ -26,23 +27,15 @@ import {
 import type { Person } from "./harness.ts";
 import { FRIDAY } from "./routines.ts";
 
-interface Endpoint {
-  method: string;
-  path: string;
-  input: z.ZodType;
-  output: z.ZodType;
-}
-const registry: Array<[string, Endpoint]> = Object.entries(endpoints);
-
 const OPEN = new Set([
   "health",
-  "signUpPolicy",
-  "previewInvitation",
-  "signUpInvited",
+  "accounts.signUpPolicy",
+  "accounts.previewInvitation",
+  "accounts.signUpInvited",
   "requestDevice",
 ]);
 const FOUNDING = "createWorkspace";
-const inWorkspace = registry.filter(
+const inWorkspace = contracts.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
 );
 
@@ -207,15 +200,15 @@ const inputs = (
     ["invite", { email: newEmail(), role: "member" }],
     ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
     ["saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
-    ["issues", { since: null }],
-    ["createIssue", newIssue()],
-    ["saveIssueText", { title: "Taken", body: "Taken", baseRevision: 1 }],
-    ["createLabel", { id: randomUUID(), name: "Taken" }],
-    ["renameLabel", { name: "Taken" }],
+    ["issues.list", { since: null }],
+    ["issues.create", newIssue()],
+    ["issues.saveText", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["labels.create", { id: randomUUID(), name: "Taken" }],
+    ["labels.rename", { name: "Taken" }],
     ["createView", newView()],
     ["renameView", { name: "Taken" }],
     ["updateView", { kind: "issue", revision: 1, settings: viewOf({ layout: "board" }) }],
-    ["changeIssue", { property: "priority", from: "none", to: "high" }],
+    ["issues.change", { property: "priority", from: "none", to: "high" }],
     ["createProject", newProject()],
     ["changeProject", { property: "name", from: "Salaries", to: "Taken" }],
     ["postProjectUpdate", newUpdate()],
@@ -249,10 +242,10 @@ const inputs = (
     ["mergeCompanies", { take: [], state: companyState }],
     ["mergeContacts", { take: [], state: contactState }],
     ["changeSalesSettings", { change: "currency", from: "EUR", to: "USD" }],
-    ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
-    ["editComment", { body: "Taken" }],
-    ["followIssue", { following: false }],
-    ["readIssueNews", { through: 1 }],
+    ["issues.comment", { id: randomUUID(), parentId: null, body: "Taken" }],
+    ["issues.editComment", { body: "Taken" }],
+    ["issues.follow", { following: false }],
+    ["issues.markRead", { through: 1 }],
     ["movePage", { parentId: null, afterId: null }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
@@ -368,8 +361,8 @@ async function world() {
   const { id: invitationId } = await invite(owner, workspaceId, newEmail());
   const page = await addPage(owner, workspaceId);
   const label = { id: randomUUID(), name: "Salaries" };
-  await owner.ask(endpoints.createLabel, { workspaceId }, label);
-  await owner.ask(endpoints.createIssue, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
+  await owner.ask(api.labels.create, { workspaceId }, label);
+  await owner.ask(api.issues.create, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
   const view = newView();
   await owner.ask(endpoints.createView, { workspaceId }, view);
   const project = newProject();
@@ -424,7 +417,7 @@ async function world() {
   );
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
-  await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
+  await owner.ask(api.issues.comment, { workspaceId, number: "1" }, comment);
   const roleId = randomUUID();
   await owner.ask(
     endpoints.saveReadRole,
@@ -729,11 +722,11 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-function inputFor(name: string, endpoint: Endpoint, made: World) {
+function inputFor(name: string, endpoint: AnyEndpoint, made: World) {
   const { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart } = made;
   const { publicAgentId, review, askingId, askingCode, waitingRunId, waitingClaim } = made;
   const input =
-    endpoint.input.type === "null"
+    bodySchemaOf(endpoint) === null
       ? null
       : inputs(
           workspaceId,
@@ -758,8 +751,8 @@ function inputFor(name: string, endpoint: Endpoint, made: World) {
 let shared: World;
 
 /** An upload is the file itself. Every other request is JSON. */
-const request = (visitor: Person, name: string, endpoint: Endpoint, params: World) =>
-  name === "uploadFile"
+const request = (visitor: Person, name: string, endpoint: AnyEndpoint, params: World) =>
+  name === "files.upload"
     ? visitor.tryUpload(params, "salaries.csv", "Jay,1")
     : visitor.call(endpoint, params, inputFor(name, endpoint, params));
 
@@ -885,7 +878,7 @@ const anyParams = {
 };
 
 describe("signed out", () => {
-  it.each(registry.filter(([name]) => !OPEN.has(name)))(
+  it.each(contracts.filter(([name]) => !OPEN.has(name)))(
     "%s asks to sign in",
     async (_, endpoint) => {
       const response = await browser().call(endpoint, anyParams, null);
@@ -894,11 +887,11 @@ describe("signed out", () => {
   );
 });
 
-const pathOf = (endpoint: Endpoint) =>
+const pathOf = (endpoint: AnyEndpoint) =>
   endpoint.path.replaceAll(/:(\w+)/gu, (_, name: keyof typeof anyParams) => anyParams[name]);
 
 describe("another site", () => {
-  it.each(registry.filter(([name, { method }]) => method !== "GET" && !OPEN.has(name)))(
+  it.each(contracts.filter(([name, { method }]) => method !== "GET" && !OPEN.has(name)))(
     "cannot use a visitor's session for %s",
     async (_, endpoint) => {
       const response = await owner.send(endpoint.method, pathOf(endpoint), null, {
@@ -940,11 +933,11 @@ describe("two workspaces", () => {
     const seen = JSON.stringify([
       await owner.ask(endpoints.people, { workspaceId: shared }, null),
       await owner.ask(endpoints.workspace, { workspaceId: shared }, null),
-      await owner.ask(endpoints.me, {}, null),
+      await owner.ask(api.accounts.me, {}, null),
     ]);
     expect(seen).not.toContain(elsewhere);
     expect(seen).not.toContain("Juniper");
-    const { workspaces } = await bystander.ask(endpoints.me, {}, null);
+    const { workspaces } = await bystander.ask(api.accounts.me, {}, null);
     expect(workspaces).toContainEqual({
       id: shared,
       name: "Forma",

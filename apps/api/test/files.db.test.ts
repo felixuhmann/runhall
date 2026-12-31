@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, FILE_SIZE_LIMIT } from "@company/shared";
+import { api, endpoints, FILE_SIZE_LIMIT } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   askNew,
@@ -57,7 +57,7 @@ const sayWith = (
 ) => who.call(endpoints.say, target, { id, text, skills: [], files: [...files] });
 
 const download = (who: Person, workspaceId: string, fileId: string) =>
-  who.call(endpoints.downloadFile, { workspaceId, fileId }, null);
+  who.call(api.files.download, { workspaceId, fileId }, null);
 
 describe.concurrent("a file", () => {
   it("goes with a message, and comes back byte for byte", async () => {

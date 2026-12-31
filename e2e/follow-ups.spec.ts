@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -30,7 +30,7 @@ const WITHOUT = "Open deals without a follow-up";
 /** So many days from today, where the workspace is. */
 const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-const meOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
+const meOf = async (page: Page) => (await callApi(page, api.accounts.me, {}, null)).user.id;
 
 async function pick(page: Page, menu: string, name: string) {
   await button(page, menu).click();
@@ -183,7 +183,7 @@ for (const width of [1280, 390]) {
     await expect(main(ana)).toContainText("No follow-ups");
     await callApi(
       ana,
-      endpoints.changeIssue,
+      api.issues.change,
       { workspaceId: workspaceIn(workspace), number: late.split("/").at(-1) ?? "" },
       { property: "assignee", from: null, to: await meOf(ana) },
     );

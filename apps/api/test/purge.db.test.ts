@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createApp } from "../src/app/http.ts";
 import {
@@ -67,8 +67,8 @@ it("deletes an issue 30 days after it went to Trash, with its history", async ()
       dealId: null,
       companyId: null,
     };
-    const { number } = await owner.ask(endpoints.createIssue, { workspaceId }, issue);
-    await owner.ask(endpoints.trashIssue, { workspaceId, number: String(number) }, null);
+    const { number } = await owner.ask(api.issues.create, { workspaceId }, issue);
+    await owner.ask(api.issues.trash, { workspaceId, number: String(number) }, null);
   }
   const daysAgo = (number: number, days: number) =>
     unrestricted((tx) =>
@@ -93,7 +93,7 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
   const workspaceId = await found(owner);
   const [projectId, id] = [randomUUID(), randomUUID()];
   await owner.ask(
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId },
     {
       id,
@@ -203,7 +203,7 @@ it("deletes a file that nobody sent for a day", async () => {
   const stop = start();
   await vi.waitFor(async () => {
     const file = { workspaceId, fileId: id };
-    expect((await owner.call(endpoints.downloadFile, file, null)).status).toBe(404);
+    expect((await owner.call(api.files.download, file, null)).status).toBe(404);
   });
   await stop();
 });

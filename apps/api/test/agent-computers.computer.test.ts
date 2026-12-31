@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -130,7 +130,7 @@ describe("an agent with a computer", () => {
       throw new Error("There is no file");
     }
     const place = { workspaceId, fileId: file.file.id };
-    const answer = await mira.call(endpoints.downloadFile, place, null);
+    const answer = await mira.call(api.files.download, place, null);
     expect((await answer.text()).trim()).toBe("2");
   });
 

@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   actOn,
@@ -218,7 +218,7 @@ test("everything about a deal is changed on its page", async ({
 test("board and table show the same deals and the same sum, with the keyboard too", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   const stage = await stagesOf(mira, workspace);
   const { id: companyId } = await addCompany(mira, workspace);
   const his = { companyId, ownerId: user.id };
@@ -379,7 +379,7 @@ test("stages and the currency are managed in Settings, and no deal gets lost", a
 test("someone who leaves no longer owns deals, and the question before says so", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   const { id: companyId } = await addCompany(mira, workspace);
   const { id } = await addDeal(mira, workspace, { companyId, ownerId: user.id });
   await actOn(mira, workspace, "Ana Rivera", "Remove");

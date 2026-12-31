@@ -1,6 +1,6 @@
-import { endpoints } from "@company/shared";
 import { expect, test } from "vite-plus/test";
 import { inWrongOrder, overlapping, registered } from "./bare-app.ts";
+import { contracts } from "./contracts.ts";
 
 /** What the server answers without an entry in the contract, because no JSON goes in and out there. */
 const WITHOUT_CONTRACT = [
@@ -28,7 +28,7 @@ const WITHOUT_SESSION = [
   "GET /api/device/connection",
 ];
 
-const contract = Object.values(endpoints).map(({ method, path }) => method + " " + path);
+const contract = contracts.map(([, { method, path }]) => method + " " + path);
 const routes = registered();
 const addresses = routes.map(({ address }) => address);
 

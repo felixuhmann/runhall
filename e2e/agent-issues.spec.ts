@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import { callApi, heading, test } from "./person.ts";
 
 const addLabel = (page: Page, workspaceId: string, name: string) =>
-  callApi(page, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name });
+  callApi(page, api.labels.create, { workspaceId }, { id: randomUUID(), name });
 const create = (input: object) => ({ name: "create_issue", input });
 const change = (input: object) => ({ name: "change_issue", input });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -66,7 +66,7 @@ test("an agent answers a comment, tells whom it names and leads to its thread", 
   const { workspaceId, path } = await withDesk(mira, workspace);
   const { number } = await callApi(
     ana,
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -86,7 +86,7 @@ test("an agent answers a comment, tells whom it names and leads to its thread", 
   const asked = randomUUID();
   await callApi(
     ana,
-    endpoints.createComment,
+    api.issues.comment,
     { workspaceId, number: String(number) },
     { id: asked, parentId: null, body: "Is it paid?" },
   );
@@ -127,7 +127,7 @@ for (const width of [1280, 390]) {
     await addLabel(mira, workspaceId, "Paid");
     await callApi(
       mira,
-      endpoints.createIssue,
+      api.issues.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -169,7 +169,7 @@ for (const width of [1280, 390]) {
 
     // Ana is faster, so what the card shows is no longer so.
     const target = { workspaceId, number: "1" };
-    await callApi(ana, endpoints.changeIssue, target, {
+    await callApi(ana, api.issues.change, target, {
       property: "status",
       from: "todo",
       to: "in_progress",
@@ -181,7 +181,7 @@ for (const width of [1280, 390]) {
     await expect(next).toContainText("In progress → Done");
     await next.getByRole("button", { name: "Allow once" }).press("Enter");
     await expect(next).toContainText("Done.");
-    await expect(callApi(ana, endpoints.issue, target, null)).resolves.toMatchObject({
+    await expect(callApi(ana, api.issues.read, target, null)).resolves.toMatchObject({
       status: "done",
       body: "The bank has paid.",
     });

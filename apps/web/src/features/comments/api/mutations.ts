@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ActivityTarget, ChangeActivityInput, Issue, LogActivityInput } from "@company/shared";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { issueScope, saveInIssue } from "@/features/issues/api/mutations";
@@ -27,12 +27,13 @@ export function useIssueComments(number: number): CommentPlace {
   return {
     what: "issue",
     scope: issueScope(workspace.id, number),
-    add: (comment) => save(() => call(endpoints.createComment, target, comment)),
+    add: (comment) => save(() => call(api.issues.comment, { param: target, json: comment })),
     edit: (commentId, body) =>
-      save(() => call(endpoints.editComment, { ...target, commentId }, { body })),
+      save(() => call(api.issues.editComment, { param: { ...target, commentId }, json: { body } })),
     remove: (commentId) =>
-      save(() => call(endpoints.deleteComment, { ...target, commentId }, null)),
-    follow: (following) => save(() => call(endpoints.followIssue, target, { following })),
+      save(() => call(api.issues.deleteComment, { param: { ...target, commentId } })),
+    follow: (following) =>
+      save(() => call(api.issues.follow, { param: target, json: { following } })),
   };
 }
 

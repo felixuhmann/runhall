@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   Assignment,
   ChangeIssueInput,
@@ -80,9 +80,9 @@ async function team() {
     return id;
   };
   const read = ({ number }: Pick<Issue, "number">) =>
-    ana.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    ana.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const change = ({ number }: Pick<Issue, "number">, input: ChangeIssueInput) =>
-    sam.call(endpoints.changeIssue, { workspaceId, number: String(number) }, input);
+    sam.call(api.issues.change, { workspaceId, number: String(number) }, input);
   return {
     workspaceId,
     northstar,
@@ -100,7 +100,7 @@ async function team() {
       change(issue, { property: "project", from: within(from), to: within(to) }),
     changeDeal: (dealId: string, from: string, to: string) =>
       ana.ask(endpoints.changeDeal, { workspaceId, dealId }, { property: "company", from, to }),
-    list: (since: string | null = null) => sam.ask(endpoints.issues, { workspaceId }, { since }),
+    list: (since: string | null = null) => sam.ask(api.issues.list, { workspaceId }, { since }),
   };
 }
 
@@ -165,7 +165,7 @@ it("takes no other customer than that of its deal", async () => {
 
 const create = (workspaceId: string, input: Partial<CreateIssueInput>) =>
   ana.call(
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId },
     {
       id: randomUUID(),

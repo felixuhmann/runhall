@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { deal as dealOutput, dayAfter, endpoints, sawOf, todayIn } from "@company/shared";
+import { api, dayAfter, deal as dealOutput, endpoints, sawOf, todayIn } from "@company/shared";
 import type {
   ChangeDealInput,
   CloseDealInput,
@@ -96,7 +96,7 @@ async function team() {
   const followUp = (input: Partial<CreateIssueInput> = {}) =>
     addIssue(ana, workspaceId, { dealId: deal.id, status: "todo", ...input });
   const issue = ({ number }: { number: number }) =>
-    ana.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    ana.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const project = (projectId: string) =>
     ana.ask(endpoints.project, { workspaceId, projectId }, null);
   const news = async (who: Person) =>
@@ -173,7 +173,7 @@ describe("winning", () => {
       outcome(close(sam, won({ project: newProject({ leadId: sam.id }) }))),
       outcome(close(ana, byAna)),
     ]);
-    const { projects } = await ana.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { projects } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
     const { project, activity } = await read();
     expect(projects.map(({ id }) => id)).toEqual([project?.id]);
     const ends = activity.filter(({ kind }) => kind === "won");
@@ -361,7 +361,7 @@ describe("winning what somebody else changed meanwhile", () => {
     ]) {
       await expect(outcome(close(sam, won({ project })))).resolves.toEqual(changed);
     }
-    const { projects } = await ana.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { projects } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
     expect(projects.map(({ name }) => name).toSorted()).toEqual(["Portal", "Shop"]);
     await ana.ask(
       endpoints.changeCompany,

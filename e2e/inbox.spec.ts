@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { allowError, callApi, heading, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A public agent whose model makes the calls that a message names, and asks before it hands over. */
@@ -64,7 +64,7 @@ test("the owners of a thread allow a call, one in the inbox and one in the chat,
 }) => {
   const { ask, workspaceId } = await research(mira, workspace);
   const { path, conversationId } = await ask(handOver("Compare May with April."));
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   const target = { workspaceId, conversationId };
   await callApi(ana, endpoints.organize, target, { action: "assign", userId: user.id });
 

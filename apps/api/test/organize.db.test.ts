@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -257,7 +257,7 @@ describe.concurrent("the clock of a person", () => {
     // The workspace is in UTC, and nobody heard from the browser of Tara yet.
     const unknown = await ask(traveller, at, [], { words: "Clock one?" });
     await untilRun(traveller, unknown, "complete");
-    await traveller.ask(endpoints.setTimeZone, {}, { timeZone: "Pacific/Kiritimati" });
+    await traveller.ask(api.accounts.setTimeZone, {}, { timeZone: "Pacific/Kiritimati" });
     const until = `${year}-01-04T09:00`;
     const target = await ask(traveller, at, [organizeCall({ action: "snooze", until })], {
       words: "Clock two?",

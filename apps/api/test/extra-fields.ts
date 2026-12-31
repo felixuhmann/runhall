@@ -1,5 +1,5 @@
-import { endpoints } from "@company/shared";
-import type { z } from "zod";
+import { answerSchemaOf, contracts } from "./contracts.ts";
+import type { AnyEndpoint } from "./contracts.ts";
 
 /**
  * Fields that answers have beyond their contract, each at its exact place and with its kind of value.
@@ -39,17 +39,11 @@ export function extraFields(raw: unknown, parsed: unknown, place = ""): Array<st
   return [];
 }
 
-interface Contract {
-  method: string;
-  path: string;
-  output: z.ZodType;
-}
-
 /** The endpoint that answers at an address. Words in a path come before the names of parts, as on the server. */
 export function contractOf(
   method: string,
   address: string,
-  all: Array<Contract> = Object.values(endpoints),
+  all: Array<AnyEndpoint> = contracts.map(([, endpoint]) => endpoint),
 ) {
   const [path = ""] = address.split("?", 1);
   const parts = path.split("/");
@@ -61,19 +55,21 @@ export function contractOf(
       its.every((part, index) => part.startsWith(":") || part === parts[index])
     );
   });
-  const names = ({ path }: Contract) => path.split(":").length;
+  const names = ({ path }: AnyEndpoint) => path.split(":").length;
   return fitting.toSorted((one, other) => names(one) - names(other))[0];
 }
 
 /** Fails when a successful answer says more than its contract, or something else. */
-export async function expectNoExtraFields({ method, path, output }: Contract, response: Response) {
+export async function expectNoExtraFields(endpoint: AnyEndpoint, response: Response) {
+  const { method, path } = endpoint;
+  const schema = answerSchemaOf(endpoint);
   const isJson = response.headers.get("content-type")?.includes("application/json");
-  if (!response.ok || !isJson) {
+  if (!response.ok || !isJson || !schema) {
     return;
   }
   const raw: unknown = await response.clone().json();
   const found = new Set(
-    extraFields(raw, output.parse(raw)).map((field) => `${method} ${path} ${field}`),
+    extraFields(raw, schema.parse(raw)).map((field) => `${method} ${path} ${field}`),
   );
   const unknown = [...found].filter((field) => !KNOWN.has(field));
   if (unknown.length > 0) {

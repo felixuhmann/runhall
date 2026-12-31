@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeIssueInput,
   Issue,
@@ -22,7 +22,7 @@ export function useTrashIssue(workspaceId: string, number: number) {
   const client = useQueryClient();
   const list = issuesQuery(workspaceId);
   return useMutation({
-    mutationFn: () => call(endpoints.trashIssue, { workspaceId, number: String(number) }, null),
+    mutationFn: () => call(api.issues.trash, { param: { workspaceId, number: String(number) } }),
     onSuccess: async () => {
       await client.cancelQueries(list);
       client.setQueryData(
@@ -105,8 +105,8 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
     const target = { workspaceId, number: String(number) };
     const attempt = () =>
       input === "trash"
-        ? call(endpoints.trashIssue, target, null)
-        : call(endpoints.changeIssue, target, input);
+        ? call(api.issues.trash, { param: target })
+        : call(api.issues.change, { param: target, json: input });
     try {
       await attempt().catch((error: unknown) => {
         if (isUnanswered(error)) {
@@ -118,7 +118,7 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
     } catch (error) {
       const activity =
         codeOf(error) === "changed_elsewhere"
-          ? await call(endpoints.issue, target, null).then(
+          ? await call(api.issues.read, { param: target }).then(
               (issue) => issue.activity,
               () => [],
             )
@@ -162,7 +162,7 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
 export function useSaveIssueText(workspaceId: string, number: number) {
   const target = { workspaceId, number: String(number) };
   const save = (input: SavePageInput, isLast = false) =>
-    call(endpoints.saveIssueText, target, input, undefined, isLast);
+    call(api.issues.saveText, { param: target, json: input }, { keepalive: isLast });
   const { mutateAsync } = useIssueSave(workspaceId, number, save);
   return (input: SavePageInput, isLast: boolean) =>
     // A window that closes cannot wait for the changes before this one.
@@ -171,10 +171,10 @@ export function useSaveIssueText(workspaceId: string, number: number) {
 
 export const useCreateIssue = (workspaceId: string) =>
   useChange(workspaceId, (input: CreateIssueInput) =>
-    call(endpoints.createIssue, { workspaceId }, input),
+    call(api.issues.create, { param: { workspaceId }, json: input }),
   );
 
 export const useRestoreIssue = (workspaceId: string, number: number) =>
   useChange(workspaceId, () =>
-    call(endpoints.restoreIssue, { workspaceId, number: String(number) }, null),
+    call(api.issues.restore, { param: { workspaceId, number: String(number) } }),
   );

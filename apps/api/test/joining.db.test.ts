@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   browser,
@@ -37,9 +37,9 @@ beforeAll(async () => {
 });
 
 const preview = (workspaceId: string, token: string) =>
-  outcome(browser().call(endpoints.previewInvitation, {}, { workspaceId, token }));
+  outcome(browser().call(api.accounts.previewInvitation, {}, { workspaceId, token }));
 const accept = (newcomer: Person, workspaceId: string, token: string) =>
-  outcome(newcomer.call(endpoints.acceptInvitation, {}, { workspaceId, token }));
+  outcome(newcomer.call(api.accounts.acceptInvitation, {}, { workspaceId, token }));
 
 describe.concurrent("a valid link", () => {
   it("previews signed out and joins once", async () => {

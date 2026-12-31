@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -65,7 +65,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   );
   await callApi(
     page,
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: crypto.randomUUID(),

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Assignment, CreateProjectInput, Project } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -62,14 +62,14 @@ const projectNow = (who: Person, workspaceId: string, projectId: string): Promis
 const list = (workspaceId: string) => owner.ask(endpoints.projects, { workspaceId }, null);
 const issuesNow = async (workspaceId: string) =>
   new Map(
-    (await owner.ask(endpoints.issues, { workspaceId }, { since: null })).issues.map((issue) => [
+    (await owner.ask(api.issues.list, { workspaceId }, { since: null })).issues.map((issue) => [
       issue.title,
       issue,
     ]),
   );
 const move = (workspaceId: string, number: number, from: Assignment, to: Assignment) =>
   owner.ask(
-    endpoints.changeIssue,
+    api.issues.change,
     { workspaceId, number: String(number) },
     { property: "project", from, to },
   );

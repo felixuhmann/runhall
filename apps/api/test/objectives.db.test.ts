@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   ChangeObjectiveInput,
   CreateProjectInput,
@@ -116,7 +116,7 @@ describe("an objective", () => {
     expect((await projects()).map((each) => each.id)).toEqual([app.id]);
     const page = await sam.ask(endpoints.page, { workspaceId, pageId: home!.id }, null);
     expect(page.projects).toEqual([{ id, name: "Ten teams", kind: "objective" }]);
-    const { projects: choices } = await ana.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { projects: choices } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
     expect(choices.map((each) => each.id)).toEqual([app.id]);
   });
 
@@ -242,7 +242,7 @@ describe("an objective", () => {
     await expect(
       outcome(
         ana.call(
-          endpoints.changeIssue,
+          api.issues.change,
           { workspaceId, number: String(number) },
           { property: "project", from: null, to: into },
         ),

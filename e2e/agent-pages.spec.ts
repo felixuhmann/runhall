@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { callApi, choose, confirm, heading, pickModel, test, workspaceIn } from "./person.ts";
 
 const link = (page: Page, name: string) =>
@@ -127,7 +127,7 @@ test("what an agent remembers is on the screen of its person, and others see onl
 test("a page of an agent says whom it was shared with", async ({ solo: { page, workspace } }) => {
   const { workspaceId } = await withDesk(page, workspace, "follows");
   const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
-  const { user } = await callApi(page, endpoints.me, {}, null);
+  const { user } = await callApi(page, api.accounts.me, {}, null);
   const finance = { workspaceId, roleId: randomUUID() };
   await callApi(page, endpoints.saveReadRole, finance, {
     name: "Finance",
@@ -259,7 +259,7 @@ test("text about an agent that is no longer shared stays on screen to copy", asy
     model: null,
     access: { kind: "private" },
   });
-  const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user?.id ?? "");
+  const userId = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => user?.id ?? "");
   await callApi(mira, endpoints.shareAgent, target, { userIds: [userId] });
   await ana.goto(`${workspace}/agents/${target.agentId}/note`);
   await note(ana).fill("An unfinished draft");
@@ -308,7 +308,7 @@ for (const [form, open] of [
   }) => {
     const { workspaceId, agentId } = await withDesk(mira, workspace);
     const save = await open(ana, workspace, agentId);
-    const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user?.id ?? "");
+    const userId = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => user?.id ?? "");
     await callApi(mira, endpoints.removeMember, { workspaceId, userId }, null);
     await save();
     await expect(ana.getByText("This item is unavailable")).toBeVisible();
@@ -341,7 +341,7 @@ test("what someone writes in settings stays to copy after a dialog above them cl
   await button(ana, "Copy as public agent").click();
   await ana.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(ana.getByRole("dialog")).toHaveCount(0);
-  const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user?.id ?? "");
+  const userId = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => user?.id ?? "");
   const { workspaceId } = target;
   await callApi(mira, endpoints.removeMember, { workspaceId, userId }, null);
   await button(ana, "Save changes").click();

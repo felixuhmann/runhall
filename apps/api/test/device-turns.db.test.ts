@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Conversation, ThreadModel, TurnBegin } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { scripted } from "../../runner/test/scripted.ts";
@@ -33,7 +33,7 @@ import {
 import type { Person, Target } from "./harness.ts";
 import { MODEL_KEY } from "./model-server.ts";
 
-const api = await listen();
+const server = await listen();
 
 beforeAll(async () => {
   await work({ limits: { retries: [100, 100] } });
@@ -54,7 +54,7 @@ const harness = (models = MODELS, order?: Order) =>
   );
 
 async function desk({
-  origin = api.origin,
+  origin = server.origin,
   models,
   order,
 }: { origin?: string; models?: Array<string>; order?: Order } = {}) {
@@ -394,7 +394,7 @@ describe.concurrent("a thread on a device", () => {
     const { number } = await addIssue(mira, workspaceId, { title: "Offer" });
     const place = { workspaceId, number: String(number) };
     const change = { property: "agent" as const, from: null, to: agentId };
-    const { threads } = await mira.ask(endpoints.changeIssue, place, change);
+    const { threads } = await mira.ask(api.issues.change, place, change);
     const target = { workspaceId, conversationId: threads[0]!.id };
     await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
     expect(begun).toHaveLength(1);
@@ -402,14 +402,14 @@ describe.concurrent("a thread on a device", () => {
 
     const comment = () =>
       outcome(
-        mira.call(endpoints.createComment, place, {
+        mira.call(api.issues.comment, place, {
           id: randomUUID(),
           parentId: null,
           body: `<agent:${agentId}> go on`,
         }),
       );
     const everything = async () => [
-      (await mira.ask(endpoints.issue, place, null)).activity,
+      (await mira.ask(api.issues.read, place, null)).activity,
       await eventsOf(target),
     ];
     const next = await replaceModel(mira, mira, target, "follows");

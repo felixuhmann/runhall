@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   WorkspaceSummary,
   createWorkspaceInput,
@@ -15,7 +15,8 @@ import { meQuery } from "./queries.ts";
 import { signInHere, signedOutHere } from "./session.ts";
 
 /** Agents need to know what time it is for this person. */
-export const saveTimeZone = (timeZone: string) => call(endpoints.setTimeZone, {}, { timeZone });
+export const saveTimeZone = (timeZone: string) =>
+  call(api.accounts.setTimeZone, { json: { timeZone } });
 
 export function useSignIn() {
   const client = useQueryClient();
@@ -104,13 +105,13 @@ function useJoining<Input>(mutationFn: (input: Input) => Promise<WorkspaceSummar
 }
 
 export const useJoin = (link: InvitationLink) =>
-  useJoining(() => call(endpoints.acceptInvitation, {}, link));
+  useJoining(() => call(api.accounts.acceptInvitation, { json: link }));
 
 /** Creates the invited account, signs in and joins in one step. */
 export const useSignUpInvited = (email: string, link: InvitationLink) =>
   useJoining(async (input: { name: string; password: string }) => {
     // An earlier try may have been cut off after this step. The same password then signs in.
-    const taken = await call(endpoints.signUpInvited, {}, { ...link, ...input }).catch(
+    const taken = await call(api.accounts.signUpInvited, { json: { ...link, ...input } }).catch(
       (error: unknown) => {
         if (codeOf(error) !== "already_registered") {
           throw error;
@@ -121,5 +122,5 @@ export const useSignUpInvited = (email: string, link: InvitationLink) =>
     await signInHere({ email, password: input.password }).catch((error: unknown) => {
       throw taken && reasonOf(error) === "INVALID_EMAIL_OR_PASSWORD" ? taken : error;
     });
-    return await call(endpoints.acceptInvitation, {}, link);
+    return await call(api.accounts.acceptInvitation, { json: link });
   });

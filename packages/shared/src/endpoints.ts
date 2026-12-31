@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { accountsEndpoints } from "./accounts/endpoints.ts";
+import { accounts } from "./accounts/endpoints.ts";
 import { agentsEndpoints } from "./agents/endpoints.ts";
 import { computersEndpoints } from "./computers/endpoints.ts";
 import { connectionsEndpoints } from "./connections/endpoints.ts";
@@ -8,9 +8,9 @@ import { dealsEndpoints } from "./deals/endpoints.ts";
 import { devicesEndpoints } from "./devices/endpoints.ts";
 import { nothing } from "./endpoint.ts";
 import type { Endpoints } from "./endpoint.ts";
-import { filesEndpoints } from "./files/endpoints.ts";
+import { files } from "./files/endpoints.ts";
 import { inboxEndpoints } from "./inbox/endpoints.ts";
-import { issuesEndpoints } from "./issues/endpoints.ts";
+import { issues, labels } from "./issues/endpoints.ts";
 import { learningEndpoints } from "./learning/endpoints.ts";
 import { modelsEndpoints } from "./models/endpoints.ts";
 import { pagesEndpoints } from "./pages/endpoints.ts";
@@ -28,23 +28,23 @@ import { toolsEndpoints } from "./tools/endpoints.ts";
 import { viewsEndpoints } from "./views/endpoints.ts";
 import { workspacesEndpoints } from "./workspaces/endpoints.ts";
 
-export type { PathParam } from "./endpoint.ts";
+export type { Contract, PathParam } from "./endpoint.ts";
+
+/** What the server registers and the browser calls, by what it is about. */
+export const api = { accounts, files, issues, labels } as const;
 
 /**
  * The browser API. The server registers these and the client calls them, so neither spells a path or
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
-  ...accountsEndpoints,
   ...agentsEndpoints,
   ...computersEndpoints,
   ...connectionsEndpoints,
   ...customersEndpoints,
   ...dealsEndpoints,
   ...devicesEndpoints,
-  ...filesEndpoints,
   ...inboxEndpoints,
-  ...issuesEndpoints,
   ...learningEndpoints,
   ...modelsEndpoints,
   ...pagesEndpoints,

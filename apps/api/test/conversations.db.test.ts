@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { conversation as conversationContract, endpoints, isUnderWay } from "@company/shared";
+import { api, conversation as conversationContract, endpoints, isUnderWay } from "@company/shared";
 import type { Conversation, ConversationList } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -997,7 +997,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   );
   for (const place of [workspaceId, other]) {
     const label = { id: randomUUID(), name: "Wages" };
-    await owner.ask(endpoints.createLabel, { workspaceId: place }, label);
+    await owner.ask(api.labels.create, { workspaceId: place }, label);
     await owner.ask(endpoints.createView, { workspaceId: place }, newView());
     const issue = {
       title: "Pay Jay",
@@ -1012,22 +1012,22 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       companyId: null,
     };
     const { number } = await owner.ask(
-      endpoints.createIssue,
+      api.issues.create,
       { workspaceId: place },
       { ...issue, id: randomUUID(), parent: null },
     );
     await owner.ask(
-      endpoints.createIssue,
+      api.issues.create,
       { workspaceId: place },
       { ...issue, id: randomUUID(), parent: number },
     );
     await owner.ask(
-      endpoints.changeIssue,
+      api.issues.change,
       { workspaceId: place, number: String(number) },
       { property: "priority", from: "none", to: "high" },
     );
     await owner.ask(
-      endpoints.createComment,
+      api.issues.comment,
       { workspaceId: place, number: String(number) },
       { id: randomUUID(), parentId: null, body: "Paid?" },
     );
@@ -1148,7 +1148,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     gone,
   );
   await expect(
-    outcome(member.call(endpoints.previewInvitation, {}, { workspaceId, token })),
+    outcome(member.call(api.accounts.previewInvitation, {}, { workspaceId, token })),
   ).resolves.toEqual(gone);
   // Repeating it after a lost answer changes nothing.
   await expect(

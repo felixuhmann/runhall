@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   ChangeCompanyInput,
   ChangeContactInput,
@@ -263,7 +263,7 @@ describe("changes", () => {
     const { id } = await addCompany(workspaceId);
     const ren = await addContact(workspaceId, { company: at(id) });
     const label = await ana.ask(
-      endpoints.createLabel,
+      api.labels.create,
       { workspaceId },
       { id: randomUUID(), name: "Support" },
     );
@@ -592,10 +592,10 @@ describe("the team", () => {
   it("takes a deleted label off companies, which say so", async () => {
     const workspaceId = await team();
     const label = { id: randomUUID(), name: "Support" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
-    await expect(ana.ask(endpoints.labels, { workspaceId }, null)).resolves.toEqual([label]);
+    await ana.ask(api.labels.create, { workspaceId }, label);
+    await expect(ana.ask(api.labels.list, { workspaceId }, null)).resolves.toEqual([label]);
     const { id } = await addCompany(workspaceId, { labelIds: [label.id, label.id] });
-    await sam.ask(endpoints.deleteLabel, { workspaceId, labelId: label.id }, null);
+    await sam.ask(api.labels.delete, { workspaceId, labelId: label.id }, null);
     const { labels, activity } = await readCompany(workspaceId, id);
     expect(labels).toEqual([]);
     expect(said(activity).at(-1)).toEqual({ kind: "label", by: "Sam", label, added: false });
@@ -622,7 +622,7 @@ describe("the team", () => {
       stranger.call(endpoints.companies, { workspaceId }, null),
       stranger.call(endpoints.contacts, { workspaceId }, null),
       stranger.call(endpoints.trashedCustomers, { workspaceId }, null),
-      stranger.call(endpoints.labels, { workspaceId }, null),
+      stranger.call(api.labels.list, { workspaceId }, null),
       stranger.call(endpoints.deleteContact, { workspaceId, contactId: ren.id }, null),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(missing);

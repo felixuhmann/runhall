@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { byId, customerOf, endpoints } from "@company/shared";
+import { api, byId, customerOf, endpoints } from "@company/shared";
 import type {
   Assignment,
   ChangeIssueInput,
@@ -62,9 +62,9 @@ async function team() {
   const plain = await project("Plain");
   const add = (input: Partial<CreateIssueInput> = {}) => addIssue(ana, workspaceId, input);
   const read = ({ number }: Pick<Issue, "number">) =>
-    ana.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    ana.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const change = ({ number }: Pick<Issue, "number">, input: ChangeIssueInput, who = sam) =>
-    who.call(endpoints.changeIssue, { workspaceId, number: String(number) }, input);
+    who.call(api.issues.change, { workspaceId, number: String(number) }, input);
   const move = (issue: Issue, from: Project | null, to: Project | null) =>
     change(issue, { property: "project", from: within(from), to: within(to) });
   const give = (issue: Issue, from: string | null, to: string | null) =>
@@ -72,7 +72,7 @@ async function team() {
   const changeProject = ({ id }: Project, input: ChangeProjectInput) =>
     sam.call(endpoints.changeProject, { workspaceId, projectId: id }, input);
   const list = (since: string | null = null) =>
-    sam.ask(endpoints.issues, { workspaceId }, { since });
+    sam.ask(api.issues.list, { workspaceId }, { since });
   const trash = (kind: "company" | "project", id: string) =>
     kind === "company"
       ? ana.ask(endpoints.trashCompany, { workspaceId, companyId: id }, null)
@@ -211,7 +211,7 @@ describe("the customer of an issue", () => {
     expect(await read(issue)).toEqual(issue);
     const both = (companyId: string) =>
       ana.call(
-        endpoints.createIssue,
+        api.issues.create,
         { workspaceId },
         {
           id: randomUUID(),

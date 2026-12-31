@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   ChangeDealInput,
   ChangeSalesSettingsInput,
@@ -105,7 +105,7 @@ describe("a new deal", () => {
       await addContact(workspaceId, "Kai Brandt"),
     ];
     const label = { id: randomUUID(), name: "App" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
+    await ana.ask(api.labels.create, { workspaceId }, label);
     const input = newDeal({
       description: "They need it in spring.",
       stageId: stage("Proposal").id,
@@ -196,7 +196,7 @@ describe("changes of a deal", () => {
     const harbor = await addCompany(workspaceId, "Harbor");
     const [ren, kai] = [await addContact(workspaceId), await addContact(workspaceId, "Kai")];
     const label = { id: randomUUID(), name: "App" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
+    await ana.ask(api.labels.create, { workspaceId }, label);
     const [lead, proposal] = [stage("Lead"), stage("Proposal")];
     const changes: Array<ChangeDealInput> = [
       { property: "name", from: "Customer portal", to: "Portal" },
@@ -467,9 +467,9 @@ describe("the team", () => {
   it("takes a deleted label off deals, which say so", async () => {
     const { workspaceId, addDeal } = await team();
     const label = { id: randomUUID(), name: "App" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
+    await ana.ask(api.labels.create, { workspaceId }, label);
     const { id } = await addDeal({ labelIds: [label.id, label.id] });
-    await sam.ask(endpoints.deleteLabel, { workspaceId, labelId: label.id }, null);
+    await sam.ask(api.labels.delete, { workspaceId, labelId: label.id }, null);
     const { labels, activity } = await readDeal(workspaceId, id);
     expect(labels).toEqual([]);
     expect(said(activity).at(-1)).toEqual({ kind: "label", by: "Sam", label, added: false });

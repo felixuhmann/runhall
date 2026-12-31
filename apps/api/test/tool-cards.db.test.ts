@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { allow, calls, jay, owner, team } from "./cards.ts";
@@ -150,7 +150,7 @@ async function office() {
     return id;
   };
   const label = { id: called(randomUUID(), "Urgent"), name: "Urgent" };
-  await owner.ask(endpoints.createLabel, at, label);
+  await owner.ask(api.labels.create, at, label);
   const northstar = await company("Northstar");
   const lumen = await company("Lumen");
   const ren = await contact("Ren Ito", northstar);
@@ -159,7 +159,7 @@ async function office() {
   const portal = await deal("Portal", northstar, [ren]);
   const hosting = await deal("Hosting", northstar, [ren]);
   const gone = await issue("Old invoice");
-  await owner.ask(endpoints.trashIssue, { ...at, number: gone }, null);
+  await owner.ask(api.issues.trash, { ...at, number: gone }, null);
   const asked = await desk.ask(calls(call("list_agents", {})));
   const other = asked.conversationId;
   // Nobody can settle a thread while an agent works on it or on a task of it.

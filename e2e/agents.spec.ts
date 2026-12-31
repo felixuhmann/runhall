@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import {
   actOn,
   callApi,
@@ -201,7 +201,7 @@ test("text for an agent stays on screen to copy when someone can no longer chang
   const workspaceId = workspaceIn(workspace);
   const target = { workspaceId, agentId: crypto.randomUUID() };
   const roleId = crypto.randomUUID();
-  const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user.id);
+  const userId = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => user.id);
   const inFinance = (memberIds: Array<string>) =>
     callApi(
       mira,
@@ -375,7 +375,7 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "researcher");
   const roleId = crypto.randomUUID();
-  const { userId } = await callApi(ana, endpoints.me, {}, null).then(({ user }) => ({
+  const { userId } = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => ({
     userId: user.id,
   }));
   const inFinance = (memberIds: Array<string>) =>
@@ -475,7 +475,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "obeys");
   const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   const [finance, legal] = [crypto.randomUUID(), crypto.randomUUID()];
   for (const [roleId, name, memberIds] of [
     [finance, "Finance", [user.id]],

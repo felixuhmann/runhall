@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Conversation, ToolRule } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -560,8 +560,8 @@ describe.concurrent("files for another agent", () => {
     await join(mira, workspaceId, ana);
     for (const { id: fileId } of [...sent, ...back]) {
       const place = { workspaceId, fileId };
-      expect((await mira.call(endpoints.downloadFile, place, null)).status).toBe(200);
-      expect((await ana.call(endpoints.downloadFile, place, null)).status).toBe(404);
+      expect((await mira.call(api.files.download, place, null)).status).toBe(200);
+      expect((await ana.call(api.files.download, place, null)).status).toBe(404);
     }
   });
 
@@ -719,7 +719,7 @@ describe.concurrent("a file that an agent attaches", () => {
     }
     expect([first.file.name, second.file.name]).toEqual(["report.csv", "report 2.csv"]);
     const place = { workspaceId, fileId: first.file.id };
-    const answer = await outcome(mira.call(endpoints.downloadFile, place, null));
+    const answer = await outcome(mira.call(api.files.download, place, null));
     expect(answer).toEqual([200, "a,b"]);
     await expect(toldIn(target)).resolves.toEqual([
       "Attached as report.csv. People see it below your answer.",
@@ -781,7 +781,7 @@ describe.concurrent("a file that an agent attaches", () => {
       Promise.all(
         files.map(
           async (fileId) =>
-            (await who.call(endpoints.downloadFile, { workspaceId, fileId }, null)).status,
+            (await who.call(api.files.download, { workspaceId, fileId }, null)).status,
         ),
       );
     await expect(statuses(ana)).resolves.toEqual([200, 200]);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { dayAfter, endpoints, todayIn } from "@company/shared";
+import { api, dayAfter, endpoints, todayIn } from "@company/shared";
 import type { ChangeDealInput, CloseDealInput, CreateDealInput, Winning } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team, untilSaid } from "./cards.ts";
@@ -174,7 +174,7 @@ describe.concurrent("an agent closes deals", () => {
       deals: [{ id: deal.id, state: "won" }],
       links: [{ title: "Proposal" }],
     });
-    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     expect(issues.toSorted((one, other) => one.number - other.number)).toMatchObject([
       { status: "done", dealId: deal.id },
       { status: "todo", dealId: null, assignment: { projectId: project.id } },

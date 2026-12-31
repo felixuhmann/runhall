@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { z } from "zod";
-import { endpoints, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
+import { api, endpoints, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../../scripts/fresh-database.mts";
 import {
   addCompany,
@@ -61,10 +61,10 @@ const below = (base: string, ...tails: Array<string>) => tails.map((tail) => bas
 async function fill(mira: Page, ana: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
   const at = { workspaceId };
-  const { user: me } = await callApi(mira, endpoints.me, {}, null);
-  const { user: teammate } = await callApi(ana, endpoints.me, {}, null);
+  const { user: me } = await callApi(mira, api.accounts.me, {}, null);
+  const { user: teammate } = await callApi(ana, api.accounts.me, {}, null);
   const label = { id: randomUUID(), name: "Urgent" };
-  await callApi(mira, endpoints.createLabel, at, label);
+  await callApi(mira, api.labels.create, at, label);
   await callApi(
     mira,
     endpoints.saveReadRole,
@@ -213,7 +213,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   }
   const importId = randomUUID();
   const fileId = randomUUID();
-  const file = await mira.request.put(fillPath(endpoints.uploadFile.path, { ...at, fileId }), {
+  const file = await mira.request.put(fillPath(api.files.upload.path, { ...at, fileId }), {
     headers: { origin: new URL(mira.url()).origin, [FILE_NAME_HEADER]: "Trade%20fair.csv" },
     data: "Name,Email\nMax Mohr,max@mohr.example\nIda Lund,ida@lund.example\n,",
   });
@@ -241,12 +241,12 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     await addIssue(mira, workspace, { title: "Work that is " + status, status });
   }
   await addIssue(mira, workspace, { title: "Old issue" });
-  await callApi(mira, endpoints.trashIssue, { ...at, number: "8" }, null);
+  await callApi(mira, api.issues.trash, { ...at, number: "8" }, null);
   const question = { id: randomUUID(), parentId: null, body: `What now, <person:${me.id}>?` };
-  await callApi(ana, endpoints.createComment, { ...at, number: "1" }, question);
+  await callApi(ana, api.issues.comment, { ...at, number: "1" }, question);
   await callApi(
     ana,
-    endpoints.createComment,
+    api.issues.comment,
     { ...at, number: "1" },
     {
       id: randomUUID(),

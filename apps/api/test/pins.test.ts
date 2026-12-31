@@ -2,7 +2,7 @@
 // everything these snapshots are made from, but may not change one of them. A change that is meant
 // updates them with `pnpm run pins:update`, and the diff shows what became different.
 import { createHash } from "node:crypto";
-import { endpoints, routineRunState } from "@company/shared";
+import { routineRunState } from "@company/shared";
 import type { HarnessName } from "@company/shared";
 import { asSchema } from "ai";
 import { expect, test, vi } from "vite-plus/test";
@@ -33,6 +33,7 @@ import { changeableTools, settingOf, toolsFor, toolsIn } from "../src/modules/to
 import { deliver } from "../src/platform/mail.ts";
 import type { Mailer } from "../src/platform/mail.ts";
 import { overlapping, registered, standIn } from "./bare-app.ts";
+import { answerSchemaOf, bodySchemaOf, contracts } from "./contracts.ts";
 
 // Loading everything takes a while on a busy computer.
 vi.setConfig({ testTimeout: 60_000 });
@@ -79,11 +80,12 @@ test("routes", async () => {
 
 test("contracts", async () => {
   // By address and not by name, because the name of an endpoint is no part of what the server answers.
-  const contracts = Object.values(endpoints).map(
-    ({ method, path, input, output }) =>
-      `${path} ${method} in ${hash(input, "input")} out ${hash(output, "output")}`,
-  );
-  await expect(lines(contracts.toSorted())).toMatchFileSnapshot("pins/contracts.txt");
+  const hashes = contracts.map(([, endpoint]) => {
+    const body = hash(bodySchemaOf(endpoint) ?? z.null(), "input");
+    const answer = hash(answerSchemaOf(endpoint) ?? z.unknown(), "output");
+    return `${endpoint.path} ${endpoint.method} in ${body} out ${answer}`;
+  });
+  await expect(lines(hashes.toSorted())).toMatchFileSnapshot("pins/contracts.txt");
 });
 
 test("agent tools", async () => {

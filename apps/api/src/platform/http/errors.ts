@@ -1,8 +1,10 @@
 import type { ProblemCode } from "@company/shared";
 import type { ErrorHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
+import { z } from "zod";
 import { logFailure } from "../failure-log.ts";
-import { isProblem } from "../problem.ts";
+import { isProblem, Problem } from "../problem.ts";
 
 const statuses = {
   invalid: 400,
@@ -65,7 +67,20 @@ const statuses = {
   too_many_requests: 429,
 } as const satisfies Record<ProblemCode, number>;
 
-export const onError: ErrorHandler = (error, c) => {
+/** What Hono throws when only the address of a request does not fit its contract. */
+const wrongAddress = z.object({
+  issues: z.array(z.object({ slot: z.literal("param") })).nonempty(),
+});
+/** Hono checks requests and answers. A wrong answer is a mistake of ours, like any other error. */
+function problemOf(error: Error) {
+  if (!(error instanceof HTTPException) || error.status >= 500) {
+    return error;
+  }
+  return new Problem(wrongAddress.safeParse(error.cause).success ? "not_found" : "invalid");
+}
+
+export const onError: ErrorHandler = (thrown, c) => {
+  const error = problemOf(thrown);
   const what = c.req.method + " " + routePath(c, -1) + " failed";
   if (!isProblem(error)) {
     logFailure(what, error);

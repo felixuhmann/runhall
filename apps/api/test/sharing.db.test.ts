@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateAgentInput, ShareInput, SharePreview } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -136,7 +136,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const { number } = await addIssue(mira, workspaceId, { title: "Offer" });
     const place = { workspaceId, number: String(number) };
     const comment = (agentId: string) =>
-      mira.ask(endpoints.createComment, place, {
+      mira.ask(api.issues.comment, place, {
         id: randomUUID(),
         parentId: null,
         body: `<agent:${agentId}> Continue.`,
@@ -444,8 +444,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const files = first?.kind === "copied" ? first.files : [];
     expect(files).toMatchObject([{ name: "plan.csv", size: 3 }]);
     expect(files[0]?.id).not.toBe(plan.id);
-    const download = (fileId = "") =>
-      jay.call(endpoints.downloadFile, { workspaceId, fileId }, null);
+    const download = (fileId = "") => jay.call(api.files.download, { workspaceId, fileId }, null);
     expect(await outcome(download(files[0]?.id))).toEqual([200, "a,1"]);
     expect((await download(plan.id)).status).toBe(404);
     expect((await download(wages.id)).status).toBe(404);

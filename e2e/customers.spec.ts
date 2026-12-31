@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   actOn,
@@ -145,7 +145,7 @@ test("a customer is changed with the keyboard, and nobody saves over what they h
 test("a list shows what someone looks for, and their own", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   await addCompany(mira, workspace, { website: "https://northstar.example", ownerId: user.id });
   await addCompany(mira, workspace, { name: "Harbor Lines", relationship: "customer" });
   await addCompany(mira, workspace, { name: "Pier Nine", relationship: "customer" });
@@ -235,7 +235,7 @@ test("another workspace never learns of a customer", async ({ team: { mira, ana,
 test("someone who leaves is no longer the owner, and the question before says so", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
   const { id } = await addCompany(mira, workspace, { ownerId: user.id });
   await addContact(mira, workspace, { ownerId: user.id });
   await actOn(mira, workspace, "Ana Rivera", "Remove");
@@ -256,7 +256,7 @@ test("the question before a label is deleted counts its companies", async ({
 }) => {
   const workspaceId = workspaceIn(workspace);
   const labelId = randomUUID();
-  await callApi(page, endpoints.createLabel, { workspaceId }, { id: labelId, name: "Freight" });
+  await callApi(page, api.labels.create, { workspaceId }, { id: labelId, name: "Freight" });
   await addCompany(page, workspace, { labelIds: [labelId] });
   await page.goto(`${workspace}/sales/companies?label=${labelId}`);
   await link(page, "Northstar").click();

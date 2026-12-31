@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -214,7 +214,7 @@ describe.concurrent("tools for deals", () => {
         labelIds: [],
       },
     );
-    await owner.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name: "App" });
+    await owner.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name: "App" });
     const notes = await addPage(owner, workspaceId, { title: "Notes" });
     const { id } = await addDeal({ description: "Due in spring." });
     const said = await run(

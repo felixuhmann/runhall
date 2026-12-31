@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { dayAfter, endpoints, todayIn } from "@company/shared";
+import { api, dayAfter, endpoints, todayIn } from "@company/shared";
 import type { CreateDealInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addIssue, read } from "./harness.ts";
@@ -144,7 +144,7 @@ it.runIf(TASKS_ADDRESS)(
       lead: { userId: owner.id },
       company: { name: "Northstar" },
     });
-    const { issues } = await owner.ask(endpoints.issues, address, { since: null });
+    const { issues } = await owner.ask(api.issues.list, address, { since: null });
     const work = issues.filter((it) => it.assignment?.projectId === projects[0]?.id);
     expect.soft(work.some(({ title }) => /login/iu.test(title))).toBe(true);
     expect.soft(work.some(({ title }) => /invoice/iu.test(title))).toBe(true);
@@ -170,7 +170,7 @@ it.runIf(TASKS_ADDRESS)(
     );
     expect.soft(no.cards).toBe(1);
     expect.soft(await named("Care plan")).toMatchObject({ state: "lost", lostReason: "price" });
-    const reference = await owner.ask(endpoints.issue, { workspaceId, number: "2" }, null);
+    const reference = await owner.ask(api.issues.read, { workspaceId, number: "2" }, null);
     expect.soft(reference.status).toBe("canceled");
 
     const why = await ask("Which deals did we lose, and why?");

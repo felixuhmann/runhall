@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   Assignment,
   ChangeIssueInput,
@@ -457,7 +457,7 @@ const removal = (workspaceId: string) =>
   ana.call(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
 
 const addIssue = (author: Person, workspaceId: string, input: Partial<CreateIssueInput> = {}) =>
-  author.ask(endpoints.createIssue, { workspaceId }, issueDraft(input));
+  author.ask(api.issues.create, { workspaceId }, issueDraft(input));
 const issueDraft = (input: Partial<CreateIssueInput>): CreateIssueInput => ({
   id: randomUUID(),
   title: "Invoice",
@@ -474,13 +474,13 @@ const issueDraft = (input: Partial<CreateIssueInput>): CreateIssueInput => ({
   ...input,
 });
 const readIssue = (reader: Person, workspaceId: string, number: number) =>
-  reader.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+  reader.ask(api.issues.read, { workspaceId, number: String(number) }, null);
 const changeIssue = (
   editor: Person,
   workspaceId: string,
   number: number,
   input: ChangeIssueInput,
-) => editor.call(endpoints.changeIssue, { workspaceId, number: String(number) }, input);
+) => editor.call(api.issues.change, { workspaceId, number: String(number) }, input);
 const move = (
   from: Assignment,
   to: Assignment,
@@ -490,7 +490,7 @@ const within = (projectId: string, milestoneId: string | null = null) => ({
   milestoneId,
 });
 const listIssues = (reader: Person, workspaceId: string, since: string | null = null) =>
-  reader.ask(endpoints.issues, { workspaceId }, { since });
+  reader.ask(api.issues.list, { workspaceId }, { since });
 /** A project with one milestone for each name, a week apart. */
 async function planned(workspaceId: string, name: string, ...names: Array<string>) {
   const { id } = await add(ana, workspaceId, { name });
@@ -533,7 +533,7 @@ describe("an issue in a project", () => {
     ]);
     await expect(list(sam, workspaceId)).resolves.toMatchObject([after]);
 
-    await ana.ask(endpoints.trashIssue, { workspaceId, number: String(first.number) }, null);
+    await ana.ask(api.issues.trash, { workspaceId, number: String(first.number) }, null);
     await expect(read(ana, workspaceId, project.id)).resolves.toMatchObject({
       issueCount: 3,
       progress: { done: 0, of: 1 },
@@ -574,7 +574,7 @@ describe("an issue in a project", () => {
         invalid,
       );
       await expect(
-        outcome(ana.call(endpoints.createIssue, { workspaceId }, issueDraft({ assignment: to }))),
+        outcome(ana.call(api.issues.create, { workspaceId }, issueDraft({ assignment: to }))),
       ).resolves.toEqual(invalid);
     }
   });

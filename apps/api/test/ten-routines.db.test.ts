@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { clockTimes, endpoints, runsInWords, whensInWords } from "@company/shared";
+import { api, clockTimes, endpoints, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
@@ -173,7 +173,7 @@ async function desk() {
   const options = { privateModelOrigins: [new URL(address).origin, modelServer.origin] };
   const app = startApp(options);
   const jay = await person("Jay", app);
-  await jay.ask(endpoints.setTimeZone, {}, { timeZone: "Europe/Vienna" });
+  await jay.ask(api.accounts.setTimeZone, {}, { timeZone: "Europe/Vienna" });
   await work(options);
   const workspaceId = await found(jay);
   // One of the requests is about it.

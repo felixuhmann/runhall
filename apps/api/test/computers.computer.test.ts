@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { COMMAND_MEMORY_MS } from "@company/computer";
 import { withLock } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -496,7 +496,7 @@ describe.concurrent("the computer of an agent", () => {
     }
     const download = { workspaceId, fileId: id };
     await expect(
-      mira.call(endpoints.downloadFile, download, null).then((answer) => answer.text()),
+      mira.call(api.files.download, download, null).then((answer) => answer.text()),
     ).resolves.toBe("important\n");
     await expect(attach("nothing.txt")).resolves.toHaveProperty("refused");
     await outputOf(place, conversation, "truncate -s 25000001 large.bin");
@@ -521,7 +521,7 @@ describe.concurrent("the computer of an agent", () => {
       file: { id, name: "reply.txt", size: 6 },
     });
     const readers = [ana, mira].map((it) =>
-      it.call(endpoints.downloadFile, { workspaceId, fileId: id }, null),
+      it.call(api.files.download, { workspaceId, fileId: id }, null),
     );
     expect((await Promise.all(readers)).map(({ status }) => status)).toEqual([200, 404]);
   });

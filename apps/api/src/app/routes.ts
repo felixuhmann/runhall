@@ -2,7 +2,6 @@ import {
   DEVICE_HEADER,
   DEVICE_REQUEST_MINUTES,
   endpoints,
-  FILE_NAME_HEADER,
   RUNNER_PATH,
   RUNNER_VERSION_HEADER,
   uuid,
@@ -14,12 +13,6 @@ import { rateLimiter } from "hono-rate-limiter";
 import { streamSSE } from "hono/streaming";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import { editInstallation, signUpsOn } from "../modules/accounts/installation.service.ts";
-import {
-  acceptInvitation,
-  previewInvitation,
-  signUpInvited,
-} from "../modules/accounts/joining.service.ts";
 import {
   deleteAgent,
   listAgents,
@@ -92,30 +85,7 @@ import {
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { readPlanUsage } from "../modules/devices/plan-usage.service.ts";
 import type { deviceSockets } from "../modules/devices/sockets.routes.ts";
-import { downloadFile, uploadFile } from "../modules/files/files.service.ts";
 import { markRead, readInbox, readRequest } from "../modules/inbox/inbox.service.ts";
-import { saveIssueText } from "../modules/issues/change.service.ts";
-import {
-  deleteComment,
-  editComment,
-  followIssue,
-  readIssueNews,
-} from "../modules/issues/comments.service.ts";
-import { createIssue } from "../modules/issues/create.service.ts";
-import {
-  listTrashedIssues,
-  readIssue,
-  restoreIssue,
-  trashIssue,
-} from "../modules/issues/issues.service.ts";
-import {
-  createLabel,
-  deleteLabel,
-  listLabels,
-  renameLabel,
-} from "../modules/issues/labels.service.ts";
-import { listIssues } from "../modules/issues/list.service.ts";
-import { changeIssue, createComment } from "../modules/issues/work.service.ts";
 import {
   answerDraft,
   cancelRecording,
@@ -252,7 +222,6 @@ import {
   removeMember,
   resendInvitation,
   revokeInvitation,
-  sendPasswordReset,
   transferOwnership,
 } from "../modules/workspaces/people.service.ts";
 import { deleteReadRole, saveReadRole } from "../modules/workspaces/read-roles.service.ts";
@@ -260,12 +229,13 @@ import {
   createWorkspace,
   deleteWorkspace,
   editWorkspace,
-  me,
   readWorkspace,
 } from "../modules/workspaces/workspaces.service.ts";
 import { logFailure } from "../platform/failure-log.ts";
 import { isProblem, Problem } from "../platform/problem.ts";
-import type { AppEnv } from "./http.ts";
+import { emailLimits } from "./email-limits.ts";
+import { authenticate } from "./handler.ts";
+import type { AppEnv } from "./handler.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
 interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
@@ -290,11 +260,6 @@ const numbers = new Set(["revision", "position", "number"]);
 const names = new Set(["tool", "commandId"]);
 const schemaOf = (param: string) =>
   numbers.has(param) ? countingNumber : names.has(param) ? z.string() : uuid;
-
-const issueIn = ({ workspaceId, number }: Record<"workspaceId" | "number", string>) => ({
-  workspaceId,
-  number: Number(number),
-});
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { data, error } = schema.safeParse(value);
@@ -334,14 +299,6 @@ async function readCall<Path extends string, Input extends z.ZodType>(
   return { input, params, signal: c.req.raw.signal };
 }
 
-function decodeName(header: string | undefined): string {
-  try {
-    return parse(z.string().min(1), decodeURIComponent(header ?? ""));
-  } catch {
-    throw new Problem("invalid");
-  }
-}
-
 /** Instead of a session. It never stands in an address, which servers write into their logs. */
 function deviceKey(c: Context<AppEnv>): string {
   const [, key] = /^Bearer (\S+)$/u.exec(c.req.header("authorization") ?? "") ?? [];
@@ -352,13 +309,9 @@ function deviceKey(c: Context<AppEnv>): string {
 }
 
 interface Guards {
-  authenticate: MiddlewareHandler<AppEnv>;
   /** For streams, which outlive the check at their start. */
   isSignedIn: (c: Context<AppEnv>) => Promise<boolean>;
-  /**
-   * Caps the emails one person can send to others, and the computers that one address can ask to
-   * connect. Counts are kept in this process.
-   */
+  /** Caps the computers that one address can ask to connect. Counts are kept in this process. */
   rateLimit: boolean;
   clientAddress: (c: Context<AppEnv>) => string;
   runner: RunnerFiles;
@@ -381,7 +334,7 @@ const aDeal = ({ workspaceId, dealId }: { workspaceId: string; dealId: string })
 export function registerRoutes(
   app: Hono<AppEnv>,
   runtime: Runtime,
-  { authenticate, isSignedIn, rateLimit, clientAddress, runner, sockets, closing }: Guards,
+  { isSignedIn, rateLimit, clientAddress, runner, sockets, closing }: Guards,
 ) {
   function open<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
@@ -458,42 +411,15 @@ export function registerRoutes(
     );
   });
 
-  const emailLimit = (limit: number, keyOf: (c: Context<AppEnv>) => Promise<string> | string) =>
-    rateLimiter<AppEnv>({
-      windowMs: 60 * 60 * 1000,
-      limit,
-      keyGenerator: keyOf,
-      skip: () => !rateLimit,
-      skipFailedRequests: true,
-      handler: () => {
-        throw new Problem("too_many_emails");
-      },
-    });
-  const perSender = emailLimit(30, (c) => c.get("actor").id);
-
   /** For a request that emails someone else. `recipient` names that person in any stable way. */
   function emailing<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
     recipient: (call: Call<Path, Input>) => string,
     handle: (actor: Actor, call: Call<Path, Input>) => Promise<z.output<Output>>,
   ) {
-    const perRecipient = emailLimit(
-      5,
-      async (c) => c.get("actor").id + " " + recipient(await readCall(c, endpoint.input)),
-    );
-    signedIn(endpoint, handle, perSender, perRecipient);
+    const limits = emailLimits(async (c) => recipient(await readCall(c, endpoint.input)));
+    signedIn(endpoint, handle, ...limits);
   }
-
-  signedIn(endpoints.me, (actor) => me(runtime, actor));
-  signedIn(endpoints.setTimeZone, async (actor, { input }) => {
-    await runtime.database.accounts.setTimeZone(actor.id, input.timeZone);
-    return null;
-  });
-
-  open(endpoints.signUpPolicy, async () => ({ signUps: await signUpsOn(runtime.database) }));
-  signedIn(endpoints.editInstallation, (actor, { input }) =>
-    editInstallation(runtime, actor, input),
-  );
 
   signedIn(endpoints.createWorkspace, (actor, { input, params }) =>
     createWorkspace(runtime, actor, params.workspaceId, input),
@@ -530,11 +456,6 @@ export function registerRoutes(
   );
   signedIn(endpoints.removeMember, (actor, { params }) => removeMember(runtime, actor, params));
   emailing(
-    endpoints.sendPasswordReset,
-    ({ params }) => params.userId,
-    (actor, { params }) => sendPasswordReset(runtime, actor, params),
-  );
-  emailing(
     endpoints.invite,
     ({ input }) => input.email,
     (actor, { input, params }) => invite(runtime, actor, params.workspaceId, input),
@@ -553,38 +474,6 @@ export function registerRoutes(
     saveReadRole(runtime, actor, params, input),
   );
   signedIn(endpoints.deleteReadRole, (actor, { params }) => deleteReadRole(runtime, actor, params));
-
-  signedIn(endpoints.issues, (actor, { input, params }) =>
-    listIssues(runtime, actor, params.workspaceId, input.since),
-  );
-  signedIn(endpoints.createIssue, (actor, { input, params }) =>
-    createIssue(runtime, actor, params.workspaceId, input),
-  );
-  // Ahead of the issue, whose path fits it too.
-  signedIn(endpoints.trashedIssues, (actor, { params }) =>
-    listTrashedIssues(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.issue, (actor, { params }) => readIssue(runtime, actor, issueIn(params)));
-  signedIn(endpoints.saveIssueText, (actor, { input, params }) =>
-    saveIssueText(runtime, actor, issueIn(params), input),
-  );
-  signedIn(endpoints.changeIssue, (actor, { input, params }) =>
-    changeIssue(runtime, actor, issueIn(params), input),
-  );
-  signedIn(endpoints.trashIssue, (actor, { params }) =>
-    trashIssue(runtime, actor, issueIn(params)),
-  );
-  signedIn(endpoints.restoreIssue, (actor, { params }) =>
-    restoreIssue(runtime, actor, issueIn(params)),
-  );
-  signedIn(endpoints.labels, (actor, { params }) => listLabels(runtime, actor, params.workspaceId));
-  signedIn(endpoints.createLabel, (actor, { input, params }) =>
-    createLabel(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.renameLabel, (actor, { input, params }) =>
-    renameLabel(runtime, actor, params, input.name),
-  );
-  signedIn(endpoints.deleteLabel, (actor, { params }) => deleteLabel(runtime, actor, params));
   signedIn(endpoints.createView, (actor, { input, params }) =>
     createView(runtime, actor, params.workspaceId, input),
   );
@@ -595,21 +484,6 @@ export function registerRoutes(
     updateView(runtime, actor, params, input),
   );
   signedIn(endpoints.deleteView, (actor, { params }) => deleteView(runtime, actor, params));
-  signedIn(endpoints.createComment, (actor, { input, params }) =>
-    createComment(runtime, actor, issueIn(params), input),
-  );
-  signedIn(endpoints.editComment, (actor, { input, params }) =>
-    editComment(runtime, actor, { ...issueIn(params), commentId: params.commentId }, input),
-  );
-  signedIn(endpoints.deleteComment, (actor, { params }) =>
-    deleteComment(runtime, actor, { ...issueIn(params), commentId: params.commentId }),
-  );
-  signedIn(endpoints.followIssue, (actor, { input, params }) =>
-    followIssue(runtime, actor, issueIn(params), input),
-  );
-  signedIn(endpoints.readIssueNews, (actor, { input, params }) =>
-    readIssueNews(runtime, actor, issueIn(params), input),
-  );
 
   signedIn(endpoints.projects, (actor, { params }) =>
     listProjects(runtime, actor, params.workspaceId),
@@ -1002,26 +876,6 @@ export function registerRoutes(
   signedIn(endpoints.wakeComputer, (actor, { params }) => wakeComputer(runtime, actor, params));
   signedIn(endpoints.resetComputer, (actor, { params }) => resetComputer(runtime, actor, params));
 
-  const { uploadFile: upload, downloadFile: download } = endpoints;
-  app.on(upload.method, upload.path, authenticate, async (c) => {
-    const { params } = await readCall<typeof upload.path, z.ZodNull>(c, upload.input);
-    const name = decodeName(c.req.header(FILE_NAME_HEADER));
-    const content = new Uint8Array(await c.req.arrayBuffer());
-    return c.json(await uploadFile(runtime, c.get("actor"), params, { name, content }));
-  });
-  app.on(download.method, download.path, authenticate, async (c) => {
-    const { params } = await readCall<typeof download.path, z.ZodNull>(c, download.input);
-    const { disposition, content } = await downloadFile(runtime, c.get("actor"), params);
-    // A file can hold a page with scripts. No browser shows this as one, whatever is in it.
-    return c.body(content, 200, {
-      "content-type": "application/octet-stream",
-      "content-disposition": disposition,
-      "x-content-type-options": "nosniff",
-      "content-security-policy": "sandbox",
-      "cache-control": "private, no-store",
-    });
-  });
-
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
     const { params } = await readCall<typeof conversationStream.path, z.ZodNull>(
@@ -1134,11 +988,5 @@ export function registerRoutes(
       "x-content-type-options": "nosniff",
       "cache-control": "no-store",
     }),
-  );
-
-  open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));
-  open(endpoints.signUpInvited, ({ input }) => signUpInvited(runtime, input));
-  signedIn(endpoints.acceptInvitation, (actor, { input }) =>
-    acceptInvitation(runtime, actor, input),
   );
 }

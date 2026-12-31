@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { ChangeProjectInput } from "../packages/shared/src/index.ts";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   addIssue,
@@ -301,7 +301,7 @@ test("a new issue keeps its words when its project goes to Trash", async ({
     await button(mira, "Create issue").click();
     await expect(heading(mira, "Mobile launch is in Trash")).toBeVisible();
   }
-  const { issues } = await callApi(mira, endpoints.issues, { workspaceId }, { since: null });
+  const { issues } = await callApi(mira, api.issues.list, { workspaceId }, { since: null });
   const places = issues.map(({ title, assignment }) => [title, assignment?.projectId ?? null]);
   expect(Object.fromEntries(places)).toEqual({ "Sign in": null, "Dark mode": web.id });
 });

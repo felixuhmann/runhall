@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { AgentAccess, ChangeIssueInput, CreateIssueInput, Issue } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -42,15 +42,15 @@ interface Place {
   number: number;
 }
 const inAddress = ({ workspaceId, number }: Place) => ({ workspaceId, number: String(number) });
-const see = (who: Person, at: Place) => who.ask(endpoints.issue, inAddress(at), null);
+const see = (who: Person, at: Place) => who.ask(api.issues.read, inAddress(at), null);
 const change = (who: Person, at: Place, input: ChangeIssueInput) =>
-  who.call(endpoints.changeIssue, inAddress(at), input);
+  who.call(api.issues.change, inAddress(at), input);
 const choose = (who: Person, at: Place, from: string | null, to: string | null) =>
   change(who, at, { property: "agent", from, to });
 const give = async (who: Person, at: Place, agentId: string): Promise<Issue> =>
-  who.ask(endpoints.changeIssue, inAddress(at), { property: "agent", from: null, to: agentId });
+  who.ask(api.issues.change, inAddress(at), { property: "agent", from: null, to: agentId });
 const write = (who: Person, at: Place, body: string, id: string = randomUUID()) =>
-  who.call(endpoints.createComment, inAddress(at), { id, parentId: null, body });
+  who.call(api.issues.comment, inAddress(at), { id, parentId: null, body });
 const named = (id: string) => `<agent:${id}>`;
 /** A message that the scripted model follows. */
 const calls = (...steps: Array<Array<{ name: string; input: object }>>) =>
@@ -202,7 +202,7 @@ describe.concurrent("an agent on an issue", () => {
     await give(jay, at, cleo);
     const { target } = await onlyThread(at);
     await untilRun(jay, target, "complete");
-    await jay.ask(endpoints.trashIssue, inAddress(at), null);
+    await jay.ask(api.issues.trash, inAddress(at), null);
     const report = { name: "comment_on_issue", input: { issue: "FOR-1", text: "Ready." } };
     const flag = { name: "flag_result", input: { line: "FOR-1 is ready" } };
     await say(jay, target, calls([report], [flag]));
@@ -276,7 +276,7 @@ describe.concurrent("an agent on an issue", () => {
     const body = `${named(cleo)}, ask <person:${sam.id}>. ${named(cleo)}, is it right?`;
     const id = randomUUID();
     expect(await isAnswered(write(jay, at, body, id))).toBe(200);
-    await jay.ask(endpoints.createComment, inAddress(at), {
+    await jay.ask(api.issues.comment, inAddress(at), {
       id: randomUUID(),
       parentId: id,
       body: `And ${named(cleo)}, hurry.`,
@@ -300,7 +300,7 @@ describe.concurrent("an agent on an issue", () => {
     const at = await add();
     const commentId = await addComment(jay, at, "Ask someone.");
     await jay.ask(
-      endpoints.editComment,
+      api.issues.editComment,
       { ...inAddress(at), commentId },
       { body: `Ask ${named(scout)}.` },
     );
@@ -360,7 +360,7 @@ describe.concurrent("an agent on an issue", () => {
     ];
     await mira.ask(endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
     const [at, trashed] = [await add(), await add()];
-    await mira.ask(endpoints.trashIssue, inAddress(trashed), null);
+    await mira.ask(api.issues.trash, inAddress(trashed), null);
     // What Jay uses here is more than their budget later.
     const spent = { workspaceId, conversationId: randomUUID() };
     const question = { agentId: cleo, shared: true, question: "Hello", files: [], skills: [] };
@@ -493,8 +493,8 @@ describe.concurrent("an agent on an issue", () => {
     const cleo = await create(mira, "Cleo", "works");
     expect(await give(jay, await add(), cleo)).toMatchObject({ following: true });
     const at = await add();
-    await jay.ask(endpoints.followIssue, inAddress(at), { following: true });
-    await jay.ask(endpoints.followIssue, inAddress(at), { following: false });
+    await jay.ask(api.issues.follow, inAddress(at), { following: true });
+    await jay.ask(api.issues.follow, inAddress(at), { following: false });
     expect(await give(jay, at, cleo)).toMatchObject({ following: false });
   });
 
@@ -507,14 +507,14 @@ describe.concurrent("an agent on an issue", () => {
     await untilRun(jay, target, "complete");
     const linked = async () => (await jay.ask(endpoints.thread, target, null)).issueNumber;
     expect(await linked()).toBe(at.number);
-    await jay.ask(endpoints.trashIssue, inAddress(at), null);
+    await jay.ask(api.issues.trash, inAddress(at), null);
     expect(await linked()).toBeNull();
     const words = `Still there ${randomUUID()}`;
     await say(jay, target, words);
     await untilRun(jay, target, "complete");
     expect(sentAbout(words)).toContain("Work on FOR-1.");
     expect(sentAbout(words)).not.toContain("For work on");
-    await jay.ask(endpoints.restoreIssue, inAddress(at), null);
+    await jay.ask(api.issues.restore, inAddress(at), null);
     expect(await linked()).toBe(at.number);
     await addComment(jay, at, `${named(cleo)} go on`);
     expect((await onlyThread(at)).target).toEqual(target);
@@ -525,7 +525,7 @@ describe.concurrent("an agent on an issue", () => {
     const cleo = await create(mira, "Cleo", "works");
     const at = await add();
     await give(jay, at, cleo);
-    const list = (since: string | null) => jay.ask(endpoints.issues, { workspaceId }, { since });
+    const list = (since: string | null) => jay.ask(api.issues.list, { workspaceId }, { since });
     const before = await list(null);
     expect(before).toMatchObject({ agents: [{ id: cleo }], issues: [{ agentId: cleo }] });
     await mira.ask(endpoints.deleteAgent, { workspaceId, agentId: cleo }, null);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
@@ -114,7 +114,7 @@ it.runIf(TASKS_ADDRESS)(
       ...(await Promise.all(QUESTIONS.map(run))),
       ...(await Promise.all(CHANGES.map(run))),
     ];
-    const list = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const list = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     const names = new Map([...list.companies, ...list.projects].map(({ id, name }) => [id, name]));
     const called = (id: string | null | undefined) => (id ? (names.get(id) ?? id) : "none");
     const report = [

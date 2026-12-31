@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   browser,
@@ -54,21 +54,21 @@ const signUpAnswer = async (email: string, name?: string) => {
 describe.concurrent("an account", () => {
   it("signs up, signs out and signs in again", async () => {
     const mira = await person("Mira");
-    await expect(mira.ask(endpoints.me, {}, null)).resolves.toEqual({
+    await expect(mira.ask(api.accounts.me, {}, null)).resolves.toEqual({
       user: { id: mira.id, name: "Mira", email: mira.email },
       workspaces: [],
       installation: null,
     });
 
     await mira.send("POST", "/api/auth/sign-out", {});
-    await expect(outcome(mira.call(endpoints.me, {}, null))).resolves.toEqual(
+    await expect(outcome(mira.call(api.accounts.me, {}, null))).resolves.toEqual(
       problem(401, "unauthenticated"),
     );
 
     expect((await signIn(mira, mira.email, "not the password")).status).toBe(401);
-    expect((await mira.call(endpoints.me, {}, null)).status).toBe(401);
+    expect((await mira.call(api.accounts.me, {}, null)).status).toBe(401);
     expect((await signIn(mira, mira.email.toUpperCase(), PASSWORD)).status).toBe(200);
-    expect((await mira.ask(endpoints.me, {}, null)).user.id).toBe(mira.id);
+    expect((await mira.ask(api.accounts.me, {}, null)).user.id).toBe(mira.id);
   });
 
   it("always has a valid name", async () => {
@@ -89,7 +89,7 @@ describe.concurrent("an account", () => {
     expect((await mira.send("POST", "/api/auth/update-user", { name: " Mira K " })).status).toBe(
       200,
     );
-    expect((await mira.ask(endpoints.me, {}, null)).user.name).toBe("Mira K");
+    expect((await mira.ask(api.accounts.me, {}, null)).user.name).toBe("Mira K");
   });
 
   it.each([["x"], [["x"]], [null]])("cannot be created from %j", async (body) => {
@@ -192,8 +192,8 @@ describe.concurrent("a password reset", () => {
     const token = await requestReset(mira.email);
 
     expect((await reset(token)).status).toBe(200);
-    expect((await mira.call(endpoints.me, {}, null)).status).toBe(401);
-    expect((await phone.call(endpoints.me, {}, null)).status).toBe(401);
+    expect((await mira.call(api.accounts.me, {}, null)).status).toBe(401);
+    expect((await phone.call(api.accounts.me, {}, null)).status).toBe(401);
     expect((await signIn(browser(), mira.email, PASSWORD)).status).toBe(401);
 
     expect((await reset(token, "a third long password")).status).toBe(400);
@@ -236,7 +236,7 @@ describe.concurrent("a password reset", () => {
     expect((await signIn(squatter, email, PASSWORD)).status).toBe(401);
     const real = browser();
     await signIn(real, email, NEW_PASSWORD);
-    const joined = await real.ask(endpoints.acceptInvitation, {}, { workspaceId, token });
+    const joined = await real.ask(api.accounts.acceptInvitation, {}, { workspaceId, token });
     expect(joined).toMatchObject({ id: workspaceId, role: "member" });
   });
 });
@@ -312,13 +312,13 @@ describe("a session", () => {
     const mira = await person();
     const day = 24 * HOUR;
     await later(6 * day, async () => {
-      expect((await mira.call(endpoints.me, {}, null)).status).toBe(200);
+      expect((await mira.call(api.accounts.me, {}, null)).status).toBe(200);
     });
     await later(12 * day, async () => {
-      expect((await mira.call(endpoints.me, {}, null)).headers.getSetCookie()).not.toEqual([]);
+      expect((await mira.call(api.accounts.me, {}, null)).headers.getSetCookie()).not.toEqual([]);
     });
     await later(20 * day, async () => {
-      expect((await mira.call(endpoints.me, {}, null)).status).toBe(401);
+      expect((await mira.call(api.accounts.me, {}, null)).status).toBe(401);
     });
   });
 });
@@ -367,7 +367,7 @@ describe("with another clock or console", () => {
     }
     for (let count = 0; count < 2; count += 1) {
       const target = { workspaceId, userId: owner.id };
-      await owner.ask(endpoints.sendPasswordReset, target, null);
+      await owner.ask(api.accounts.sendPasswordReset, target, null);
     }
     await expect(outcome(owner.call(endpoints.resendInvitation, params, null))).resolves.toEqual(
       problem(429, "too_many_emails"),

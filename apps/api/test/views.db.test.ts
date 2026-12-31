@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints, noDealFilter } from "@company/shared";
+import { api, endpoints, noDealFilter } from "@company/shared";
 import type { DealViewSettings, IssueViewSettings, SavedView } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -64,7 +64,7 @@ const update = (
 const remove = (author: Person, workspaceId: string, viewId: string) =>
   author.call(endpoints.deleteView, { workspaceId, viewId }, null);
 const list = (workspaceId: string, since: string | null = null) =>
-  sam.ask(endpoints.issues, { workspaceId }, { since });
+  sam.ask(api.issues.list, { workspaceId }, { since });
 const views = async (workspaceId: string) => (await list(workspaceId)).views;
 
 const statuses = (responses: Array<Response>) => responses.map(({ status }) => status);
@@ -270,13 +270,13 @@ describe("a view with something that somebody deletes", () => {
       [gone, "bug"],
       [kept, "later"],
     ] as const) {
-      await ana.ask(endpoints.createLabel, { workspaceId }, { id, name });
+      await ana.ask(api.labels.create, { workspaceId }, { id, name });
     }
     const label = [gone, "none" as const, kept];
     await create(ana, workspaceId, { settings: viewOf({ label, priority: ["high"] }) });
     const other = await addOfDeals(workspaceId, { label: [gone], state: ["won"] });
     const untouched = await addOfDeals(workspaceId, { label: [kept] });
-    await ana.ask(endpoints.deleteLabel, { workspaceId, labelId: gone }, null);
+    await ana.ask(api.labels.delete, { workspaceId, labelId: gone }, null);
     await expect(views(workspaceId)).resolves.toMatchObject([
       { settings: viewOf({ label: ["none", kept], priority: ["high"] }), revision: 2 },
     ]);

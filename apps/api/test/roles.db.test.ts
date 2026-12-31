@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, PASSWORD_LENGTH } from "@company/shared";
+import { api, endpoints, PASSWORD_LENGTH } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { runtimeOptions } from "../src/app/options.ts";
@@ -67,7 +67,7 @@ const actions = {
   remove: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.removeMember, { workspaceId, userId: other.id }, null),
   sendReset: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.sendPasswordReset, { workspaceId, userId: other.id }, null),
+    actor.call(api.accounts.sendPasswordReset, { workspaceId, userId: other.id }, null),
   setBudget: (actor: Person, workspaceId: string) =>
     actor.call(
       endpoints.setBudget,
@@ -193,7 +193,7 @@ describe.concurrent("a member", () => {
     await expect(outcome(member.call(endpoints.workspace, { workspaceId }, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
-    const { workspaces } = await member.ask(endpoints.me, {}, null);
+    const { workspaces } = await member.ask(api.accounts.me, {}, null);
     expect(workspaces.map(({ id }) => id)).not.toContain(workspaceId);
   });
 
@@ -202,7 +202,7 @@ describe.concurrent("a member", () => {
     const newcomer = await person("Newcomer");
     await join(owner, workspaceId, newcomer);
     const answer = await outcome(
-      admin.call(endpoints.sendPasswordReset, { workspaceId, userId: newcomer.id }, null),
+      admin.call(api.accounts.sendPasswordReset, { workspaceId, userId: newcomer.id }, null),
     );
     expect(answer).toEqual([200, "null"]);
     const token = await tokenFor(newcomer.email, RESET_PATH);
@@ -211,7 +211,7 @@ describe.concurrent("a member", () => {
       token,
     });
     expect(response.status).toBe(200);
-    expect((await newcomer.call(endpoints.me, {}, null)).status).toBe(401);
+    expect((await newcomer.call(api.accounts.me, {}, null)).status).toBe(401);
   });
 });
 

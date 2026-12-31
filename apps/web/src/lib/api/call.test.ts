@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { call, fillPath } from "./call.ts";
 import { codeOf } from "./refusal.ts";
@@ -60,7 +60,7 @@ describe("call", () => {
       [429, "too_many_emails"],
     ] as const) {
       answer(status, JSON.stringify({ error: code }));
-      const error: unknown = await call(endpoints.me, {}, null).catch((error: unknown) => error);
+      const error: unknown = await call(api.accounts.me, {}).catch((error: unknown) => error);
       expect(codeOf(error)).toBe(code);
     }
   });
@@ -71,7 +71,7 @@ describe("call", () => {
     ["a success that breaks the contract", 200, '{"user":null}'],
   ])("fails without a code on %s", async (_, status, body) => {
     answer(status, body);
-    const error: unknown = await call(endpoints.me, {}, null).catch((error: unknown) => error);
+    const error: unknown = await call(api.accounts.me, {}).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(Error);
     expect(codeOf(error)).toBeUndefined();
   });

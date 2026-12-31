@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ActivityTarget } from "@company/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { withoutSeen, withoutSeenWork } from "@/features/inbox/model/inbox";
@@ -28,7 +28,10 @@ export function markSeen(
 export type NewsTarget = { kind: "issue"; id: string; number: number } | ActivityTarget;
 const tellSeen = (workspaceId: string, target: NewsTarget, through: number) =>
   target.kind === "issue"
-    ? call(endpoints.readIssueNews, { workspaceId, number: String(target.number) }, { through })
+    ? call(api.issues.markRead, {
+        param: { workspaceId, number: String(target.number) },
+        json: { through },
+      })
     : call(
         endpoints.readSalesNews,
         { workspaceId },

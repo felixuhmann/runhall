@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
-import { endpoints, issuePriority } from "../packages/shared/src/index.ts";
+import { api, issuePriority } from "../packages/shared/src/index.ts";
 import { addCompany, addDeal, addIssue, addProject, callApi, test, workspaceIn } from "./person.ts";
 
 const ISSUES = 5000;
@@ -82,10 +82,10 @@ test("5,000 issues open, change their layout and group and are filtered in time"
 }) => {
   test.setTimeout(900_000);
   const workspaceId = workspaceIn(workspace);
-  const { user } = await callApi(page, endpoints.me, {}, null);
+  const { user } = await callApi(page, api.accounts.me, {}, null);
   const labels = await Promise.all(
     ["Bug", "Feature", "Design"].map((name) =>
-      callApi(page, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name }),
+      callApi(page, api.labels.create, { workspaceId }, { id: randomUUID(), name }),
     ),
   );
   const companies = Array.from({ length: COMPANIES }, () => randomUUID());
@@ -123,7 +123,7 @@ test("5,000 issues open, change their layout and group and are filtered in time"
   const relate = (side: "blocks" | "related", distance: number) => async (number: number) => {
     await callApi(
       page,
-      endpoints.changeIssue,
+      api.issues.change,
       { workspaceId, number: String(number) },
       { property: "relation", side, other: number + distance, added: true, status: "todo" },
     );
@@ -203,7 +203,7 @@ test("5,000 issues open, change their layout and group and are filtered in time"
   );
   const answer = async (since: string | null) => {
     const start = performance.now();
-    const list = await callApi(page, endpoints.issues, { workspaceId }, { since });
+    const list = await callApi(page, api.issues.list, { workspaceId }, { since });
     return { list, took: performance.now() - start };
   };
   const { list } = await answer(null);

@@ -9,7 +9,7 @@ import type {
   PlaywrightWorkerArgs,
 } from "@playwright/test";
 import type { z } from "zod";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type {
   CreateCompanyInput,
   CreateContactInput,
@@ -126,7 +126,7 @@ export const test = base.extend<
     await callApi(mira, endpoints.invite, { workspaceId }, { email, role: "member" });
     accounts.ana.emails += 1;
     const [, token = ""] = (await linkFor(email, accounts.ana.emails)).split(workspaceId + "/");
-    await callApi(ana, endpoints.acceptInvitation, {}, { workspaceId, token });
+    await callApi(ana, api.accounts.acceptInvitation, {}, { workspaceId, token });
     await provide({ mira, ana, workspace });
   },
 });
@@ -228,7 +228,10 @@ export async function joinAsNewAccount({ page, name, password }: Person, link: s
 /** Calls the API with the session of a window, for what a test needs and does not prove. */
 export async function callApi<Input extends z.ZodType, Output extends z.ZodType>(
   { request }: { request: APIRequestContext },
-  endpoint: { method: string; path: string; input: Input; output: Output },
+  endpoint: { method: string; path: string } & (
+    | { input: Input; output: Output }
+    | { json?: Input; response: Output }
+  ),
   params: Record<string, string>,
   input: z.input<Input>,
 ): Promise<z.output<Output>> {
@@ -239,7 +242,8 @@ export async function callApi<Input extends z.ZodType, Output extends z.ZodType>
     data: input,
   });
   expect(answer.status(), path).toBe(200);
-  return endpoint.output.parse(await answer.json());
+  const schema = "output" in endpoint ? endpoint.output : endpoint.response;
+  return schema.parse(await answer.json());
 }
 
 /** The ID in the address of a workspace or of anything in it. */
@@ -363,7 +367,7 @@ export async function addIssue(
 ) {
   const { number } = await callApi(
     page,
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),

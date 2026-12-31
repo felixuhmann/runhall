@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { IssueList } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { mergeIssues, sinceOf } from "@/features/issues/model/issues";
@@ -15,7 +15,10 @@ export const issuesQuery = (workspaceId: string) =>
       const state = client.getQueryState<IssueList>(queryKey);
       const known = state?.data;
       const since = sinceOf(known, state?.dataUpdatedAt ?? 0);
-      return mergeIssues(known, await call(endpoints.issues, { workspaceId }, { since }, signal));
+      return mergeIssues(
+        known,
+        await call(api.issues.list, { param: { workspaceId }, json: { since } }, { signal }),
+      );
     },
     refetchInterval: 5000,
   });
@@ -24,12 +27,12 @@ export const issuesQuery = (workspaceId: string) =>
 export const issueQuery = (workspaceId: string, number: string) =>
   queryOptions({
     queryKey: [...issueKeyOf(workspaceId), number],
-    queryFn: ({ signal }) => call(endpoints.issue, { workspaceId, number }, null, signal),
+    queryFn: ({ signal }) => call(api.issues.read, { param: { workspaceId, number } }, { signal }),
     refetchInterval: 5000,
   });
 
 export const trashedIssuesQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "issues-trash"],
-    queryFn: ({ signal }) => call(endpoints.trashedIssues, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.issues.listTrash, { param: { workspaceId } }, { signal }),
   });

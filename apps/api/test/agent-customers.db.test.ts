@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   CreateCompanyInput,
   CreateContactInput,
@@ -118,7 +118,7 @@ describe.concurrent("tools for customers", () => {
   it("find companies and contacts by words, by an address and by the filters of people", async () => {
     const { workspaceId, start } = await desk();
     const label = { id: randomUUID(), name: "Support" };
-    await owner.ask(endpoints.createLabel, { workspaceId }, label);
+    await owner.ask(api.labels.create, { workspaceId }, label);
     const northstar = await addCompany(workspaceId, {
       website: "https://northstar.example/",
       relationship: "customer",
@@ -386,7 +386,7 @@ describe.concurrent("Trash", () => {
       await addContact(workspaceId, { name, company: at(id) });
     }
     const { number } = await addIssue(owner, workspaceId, { title: "Invoice" });
-    const { issuePrefix } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issuePrefix } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     const key = `${issuePrefix}-${number}`;
     const moving = await start(trash("issue", key), trash("company", id));
     const [issue, company] = await cards(moving, 2);
@@ -404,7 +404,7 @@ describe.concurrent("Trash", () => {
       fields: [{ name: "Goes along", value: "Lea and Ren" }, forAMonth],
     });
     await expect(companies(workspaceId)).resolves.toHaveLength(1);
-    await expect(owner.ask(endpoints.trashedIssues, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(owner.ask(api.issues.listTrash, { workspaceId }, null)).resolves.toEqual([]);
 
     for (const card of [issue!, company!]) {
       await allow(owner, moving, card);
@@ -412,7 +412,7 @@ describe.concurrent("Trash", () => {
     }
     await expect(companies(workspaceId)).resolves.toEqual([]);
     await expect(contacts(workspaceId)).resolves.toEqual([]);
-    await expect(owner.ask(endpoints.trashedIssues, { workspaceId }, null)).resolves.toMatchObject([
+    await expect(owner.ask(api.issues.listTrash, { workspaceId }, null)).resolves.toMatchObject([
       { number },
     ]);
 
@@ -428,7 +428,7 @@ describe.concurrent("Trash", () => {
       ["trashed", "Research"],
       ["restored", "Research"],
     ]);
-    await expect(owner.ask(endpoints.trashedIssues, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(owner.ask(api.issues.listTrash, { workspaceId }, null)).resolves.toEqual([]);
   });
 
   it("does nothing when the company has another contact by then, also one of the same name", async () => {

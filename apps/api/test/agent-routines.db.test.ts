@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, nextTime } from "@company/shared";
+import { api, endpoints, nextTime } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   bareDevice,
@@ -74,7 +74,7 @@ const saidIn = async (target: Target) => {
 describe.concurrent("an agent that is asked for a routine", () => {
   it("adds it at once without a card, for the person of a private thread", async () => {
     const at = await office();
-    await at.jay.ask(endpoints.setTimeZone, {}, { timeZone: "Asia/Kolkata" });
+    await at.jay.ask(api.accounts.setTimeZone, {}, { timeZone: "Asia/Kolkata" });
     const target = await ask(at.jay, at, [
       save({
         name: "Weekly summary",
@@ -603,8 +603,8 @@ describe.concurrent("in a run that began for someone else, whoever asks", () => 
   /** Mira and Jay are half a day apart. */
   async function apart() {
     const at = await office();
-    await at.mira.ask(endpoints.setTimeZone, {}, { timeZone: NEW_YORK });
-    await at.jay.ask(endpoints.setTimeZone, {}, { timeZone: KOLKATA });
+    await at.mira.ask(api.accounts.setTimeZone, {}, { timeZone: NEW_YORK });
+    await at.jay.ask(api.accounts.setTimeZone, {}, { timeZone: KOLKATA });
     return at;
   }
 

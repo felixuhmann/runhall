@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { dayAfter, endpoints, todayIn } from "@company/shared";
+import { api, dayAfter, endpoints, todayIn } from "@company/shared";
 import type { CreateDealInput, CreateProjectInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addComment, addIssue, untilRead } from "./harness.ts";
@@ -233,7 +233,7 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(brief).toMatch(new RegExp(`Photo archive|${archive.id}`, "u"));
     expect.soft(brief).toMatch(/search/iu);
 
-    const issues = async () => (await owner.ask(endpoints.issues, address, { since: null })).issues;
+    const issues = async () => (await owner.ask(api.issues.list, address, { since: null })).issues;
     const before = (await issues()).length;
     await ask(
       "Ben should check the export of the invoices in the project for Northstar by tomorrow. Please add an issue.",

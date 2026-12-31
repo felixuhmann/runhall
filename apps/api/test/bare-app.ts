@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { z } from "zod";
 import { createApp } from "../src/app/http.ts";
 import type { AppOptions } from "../src/app/http.ts";
@@ -35,7 +35,7 @@ export function bareApp(overrides: Partial<AppOptions> = {}) {
  */
 export function registered() {
   const { routes } = bareApp();
-  const session = routes.find(({ path }) => path === endpoints.me.path)?.handler;
+  const session = routes.find(({ path }) => path === api.accounts.me.path)?.handler;
   const all: Array<{ address: string; layers: Array<"session" | "layer"> }> = [];
   for (const { method, path, handler } of routes) {
     const address = method + " " + path;
