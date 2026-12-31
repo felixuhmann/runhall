@@ -4,8 +4,9 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { describe, expect, it } from "vite-plus/test";
-import { readMarkdown, toMarkdown, writeMarkdown } from "./markdown.ts";
+import { readMarkdown } from "./read-markdown.ts";
 import { schemaExtensions } from "./schema.ts";
+import { toMarkdown, writeMarkdown } from "./write-markdown.ts";
 
 const schema = getSchema(schemaExtensions);
 const read = (text: string) => readMarkdown(schema, text)!;
