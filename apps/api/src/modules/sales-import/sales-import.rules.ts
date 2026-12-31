@@ -8,20 +8,13 @@ import type {
 } from "@company/shared";
 import { isMoney, readColumns } from "./columns.rules.ts";
 import type { Column } from "./columns.rules.ts";
-import { companiesOf, companyBook, companyOf, matchCompanies } from "./companies.rules.ts";
-import { byAddress, matchContacts } from "./contacts.rules.ts";
+import { companyBook, matchCompanies } from "./companies.rules.ts";
+import { matchContacts } from "./contacts.rules.ts";
+import { matchDeals, stageFinder } from "./deals.rules.ts";
 import { draftOf, namedIn, whyUnnamed } from "./rows.rules.ts";
-import type { Mention, Outcomes } from "./rows.rules.ts";
+import type { Outcomes } from "./rows.rules.ts";
 import { sayDay } from "./sales-import.text.ts";
-import {
-  byName,
-  fill,
-  isFilled,
-  keyOf,
-  newSubject,
-  placeKey,
-  subjectOf,
-} from "./subjects.rules.ts";
+import { byName, fill, isFilled, keyOf, subjectOf } from "./subjects.rules.ts";
 import type { ImportWorld, Subject } from "./subjects.rules.ts";
 
 export interface ImportChoice {
@@ -56,111 +49,22 @@ export function planImport(
   const drafts = table.rows.map((row) => draftOf(row, columns, named));
   const book = companyBook(world.companies, newId);
   const outcomes: Outcomes = new Map();
-  const stageNamed = byName(world.stages);
-  const stageOf = (name: string | null) =>
-    name === null
-      ? null
-      : (stageNamed(name)?.id ??
-        world.stages.find(({ id }) => id === choice.stages[keyOf(name)])?.id ??
-        null);
-
+  const stageOf = stageFinder(world.stages, choice.stages);
   const contacts = world.contacts.map((row) => subjectOf("contact", row));
-  function placeDeals() {
-    const usable = drafts.filter((draft) => {
-      if (outcomes.has(draft)) {
-        return false;
-      }
-      const { isNamed, domain, written } = companyOf(draft);
-      // A deal of a company that is not there is new, and a new one needs a stage. One in a stage that
-      // is none of ours can be won or lost, so it is nothing for an open deal either.
-      const reason = !isNamed
-        ? "no_company"
-        : stageOf(draft.stage) || (draft.stage === null && book.lookUp(domain, written))
-          ? null
-          : "no_stage";
-      if (reason) {
-        outcomes.set(draft, reason);
-      }
-      return reason === null;
-    });
-    const places = companiesOf(usable, book);
-    const known = new Map<string, Array<Subject>>();
-    for (const deal of world.deals.toSorted(
-      (one, other) => Number(one.isTrashed) - Number(other.isTrashed),
-    )) {
-      const key = placeKey(deal.name, deal.companyId);
-      known.set(key, [...(known.get(key) ?? []), subjectOf("deal", deal)]);
-    }
-    const contactNamed = new Map<string, Array<Subject>>();
-    for (const contact of contacts.filter(({ isTrashed }) => !isTrashed)) {
-      const key = keyOf(contact.name);
-      contactNamed.set(key, [...(contactNamed.get(key) ?? []), contact]);
-    }
-    const addresses = byAddress(contacts);
-    /** By the address, or by a name that means only one, first of all at the company. */
-    const contactIn = ({ column, text }: Mention, companyId: string) => {
-      const same = contactNamed.get(keyOf(text)) ?? [];
-      const [found, ...others] = same.some((it) => it.companyId === companyId)
-        ? same.filter((it) => it.companyId === companyId)
-        : same;
-      const contact = addresses.get(keyOf(text)) ?? (others.length === 0 ? found : undefined);
-      if (!contact || contact.isTrashed) {
-        column.ignored.push(text);
-        return null;
-      }
-      return contact.id;
-    };
-    for (const draft of usable) {
-      const place = places.get(draft);
-      if (!place || place.isTrashed) {
-        outcomes.set(draft, "company_in_trash");
-        continue;
-      }
-      const name = draft.name ?? "";
-      const stageId = stageOf(draft.stage);
-      // Two deals can have one name. The second row of a name is the second deal.
-      const deal =
-        known.get(placeKey(name, place.id))?.shift() ??
-        (stageId === null
-          ? "no_stage"
-          : { ...newSubject(kind, newId(), name), stageId, companyId: place.id });
-      if (deal === "no_stage" || deal.isTrashed) {
-        outcomes.set(draft, deal === "no_stage" ? deal : "in_trash");
-        continue;
-      }
-      outcomes.set(draft, deal);
-      const { adds } = draft;
-      for (const text of draft.contacts) {
-        const id = contactIn(text, place.id);
-        if (id !== null) {
-          adds.contactIds.add(id);
-          adds.values.mainContactId ??= id;
-        }
-      }
-      const sentById = draft.sentBy && contactIn(draft.sentBy, place.id);
-      if (sentById) {
-        adds.values.sentById = sentById;
-      }
-    }
-  }
-
   for (const draft of drafts) {
     const reason = whyUnnamed(draft, kind);
     if (reason) {
       outcomes.set(draft, reason);
     }
   }
-  const usableDrafts = drafts.filter((draft) => !outcomes.has(draft));
-  if (kind === "deal") {
-    placeDeals();
-  } else {
-    const matched =
-      kind === "company"
-        ? matchCompanies(usableDrafts, book)
-        : matchContacts(usableDrafts, contacts, book, newId);
-    for (const [draft, outcome] of matched) {
-      outcomes.set(draft, outcome);
-    }
+  const usable = drafts.filter((draft) => !outcomes.has(draft));
+  const match = {
+    company: () => matchCompanies(usable, book),
+    contact: () => matchContacts(usable, contacts, book, newId),
+    deal: () => matchDeals(usable, { deals: world.deals, contacts }, book, stageOf, newId),
+  }[kind];
+  for (const [draft, outcome] of match()) {
+    outcomes.set(draft, outcome);
   }
 
   const seen = new Set<Subject>();
@@ -186,6 +90,7 @@ export function planImport(
   const usedCompanies = new Set(
     [...seen].flatMap(({ isNew, companyId }) => (isNew && companyId !== null ? companyId : [])),
   );
+  const stageNamed = byName(world.stages);
   const unknownStages = new Map<string, { name: string; count: number }>();
   for (const { stage } of drafts) {
     if (stage !== null && !stageNamed(stage)) {
