@@ -1,10 +1,8 @@
 import { endpoints } from "@company/shared";
-import type { AskInput, CompanyInput, Conversation, SayInput, ThreadModel } from "@company/shared";
+import type { AskInput, CompanyInput, SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { agentQuery } from "@/features/agents/api/queries";
-import { mergeResponse } from "@/features/chat/model/merge";
 import { markSeen } from "@/features/inbox/api/mark-seen";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import { modelChoicesQuery } from "@/features/models/api/queries";
@@ -12,14 +10,8 @@ import { useRetryId } from "@/hooks/use-retry-id";
 import { call, uploadFile } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { useChange } from "@/lib/api/use-change";
-import { addToThread, commandQuery, conversationQuery } from "./queries.ts";
-
-/** Shows the answer to a change in its thread, also when the app has forgotten that meanwhile. */
-function show(client: QueryClient, workspaceId: string, update: Conversation) {
-  client.setQueryData(conversationQuery(workspaceId, update.id).queryKey, (saved) =>
-    mergeResponse(saved, update),
-  );
-}
+import { commandQuery, conversationQuery } from "./queries.ts";
+import { addToThread, showConversation } from "./show.ts";
 
 /**
  * The first message of a new thread. It counts as under way until `onAsked` is done.
@@ -75,7 +67,7 @@ export function useSay(
       ),
     onSuccess: (update) => {
       renew();
-      show(client, workspaceId, update);
+      showConversation(client, workspaceId, update);
       onTaken();
     },
     onError: async (error) => {
@@ -105,7 +97,7 @@ export function useContinueOnCompany(
     mutationFn: (input: Omit<CompanyInput, "id">) =>
       call(endpoints.continueOnCompany, { workspaceId, conversationId }, { id, ...input }),
     onSuccess: (update) => {
-      show(client, workspaceId, update);
+      showConversation(client, workspaceId, update);
       onContinued();
     },
     onError: async (error) => {
@@ -132,7 +124,7 @@ export function useStopRun(workspaceId: string, conversationId: string, runId: s
   return useMutation({
     mutationFn: () => call(endpoints.stopRun, { workspaceId, conversationId }, { runId }),
     onSuccess: (stopped) => {
-      show(client, workspaceId, stopped);
+      showConversation(client, workspaceId, stopped);
     },
   });
 }
@@ -147,7 +139,7 @@ export function useSteerTask(workspaceId: string, conversationId: string, taskId
     mutationFn: (action: "stopTask" | "continueTask") =>
       call(endpoints[action], { workspaceId, conversationId, taskId }, null),
     onSuccess: (update) => {
-      show(client, workspaceId, update);
+      showConversation(client, workspaceId, update);
     },
   });
 }

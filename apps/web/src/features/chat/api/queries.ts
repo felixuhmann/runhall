@@ -1,6 +1,5 @@
 import { endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
-import type { QueryClient } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { mergeResponse } from "@/features/chat/model/merge";
 import { call, fillPath } from "@/lib/api/call";
@@ -16,14 +15,6 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
       return mergeResponse(client.getQueryData<Conversation>(queryKey), loaded);
     },
   });
-
-/** Adds the answer to a change to its thread, unless the app has forgotten that meanwhile. */
-export function addToThread(client: QueryClient, workspaceId: string, update: Conversation) {
-  client.setQueryData(
-    conversationQuery(workspaceId, update.id).queryKey,
-    (saved) => saved && mergeResponse(saved, update),
-  );
-}
 
 /** Never changes, because a finished step does not. */
 export const stepResultsQuery = (workspaceId: string, conversationId: string, position: number) =>
