@@ -6,8 +6,8 @@ import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
+import type { EditorCommand, Session, TextSession } from "./command.ts";
 import { COMMANDS } from "./commands.ts";
-import type { EditorCommand, Session, TextSession } from "./commands.ts";
 
 export function CommandButton<On extends TextSession>({
   session,

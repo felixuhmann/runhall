@@ -1,16 +1,11 @@
-import type { Editor } from "@tiptap/core";
-import { keydownHandler } from "@tiptap/pm/keymap";
-import { EditorContent, useEditorState } from "@tiptap/react";
-import { cn } from "cn";
-import { Command as CommandIcon, Sparkles } from "lucide-react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { EditorContent } from "@tiptap/react";
+import { Command as CommandIcon } from "lucide-react";
+import { useRef } from "react";
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
 import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
-import { Toggle } from "@/components/ui/toggle";
 import { Completion } from "@/features/editor/model/completion";
-import { elementAt } from "@/features/editor/model/dom";
 import { liveLinkWithSpace } from "@/features/editor/model/schema";
 import { Search } from "@/features/editor/model/search";
 import { PageRelations } from "@/features/pages/parts/page-relations";
@@ -19,8 +14,8 @@ import { useShell } from "@/hooks/use-shell";
 import { AskAi, AskAiButton } from "./ask-ai.tsx";
 import { SELECTION_MENU, SelectionMenu, TableMenu } from "./bubble.tsx";
 import { CommandPalette } from "./command-palette.tsx";
-import { COMMANDS, allCommands } from "./commands.ts";
-import type { Panel, Session } from "./commands.ts";
+import type { Panel, Session } from "./command.ts";
+import { allCommands } from "./commands.ts";
 import { BlockHandle } from "./drag.tsx";
 import { FindBar } from "./find.tsx";
 import { ImageDialog } from "./image-dialog.tsx";
@@ -34,18 +29,11 @@ import { useTextEditor } from "./text-editor.tsx";
 import type { TextHandle } from "./text-editor.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { useCompletion } from "./use-completion.ts";
+import { useEditorKeys } from "./use-editor-keys.ts";
 import { useScrollMemory } from "./use-scroll-memory.ts";
+import { WritingStatus } from "./writing-status.tsx";
 
 const extensions = [Search, Completion];
-
-function countWords(editor: Editor) {
-  const { doc, selection } = editor.state;
-  const count = (from: number, to: number) =>
-    doc.textBetween(from, to, " ", " ").match(/\S+/gu)?.length ?? 0;
-  return { all: count(0, doc.content.size), chosen: count(selection.from, selection.to) };
-}
-
-const words = (count: number) => `${count.toLocaleString("en")} ${count === 1 ? "word" : "words"}`;
 
 /** The text of a page with everything around it that helps to write it. */
 export function RichText({
@@ -93,70 +81,7 @@ export function RichText({
   useScrollMemory(editor, pageId);
   useCompletion(editor, { isOn: view.isCompleting, workspaceId: workspace.id, pageId });
 
-  const press = useEffectEvent((event: KeyboardEvent) => {
-    const target = elementAt(event.target);
-    if (event.defaultPrevented || target?.closest("[role=dialog]")) {
-      return;
-    }
-    const isWriting = target?.closest("input,textarea,select,[contenteditable=true]");
-    if (event.key === "?" && !isWriting) {
-      event.preventDefault();
-      open("shortcuts");
-      return;
-    }
-    // A second time, the browser searches the whole window.
-    const isFinding = target?.closest("search") !== null;
-    const bindings: Parameters<typeof keydownHandler>[0] = {
-      "Mod-Shift-p": () => {
-        open("commands");
-        return true;
-      },
-      ...(editor.view.hasFocus() && {
-        "Alt-Shift-ArrowUp": () => {
-          COMMANDS.moveUp.run(session);
-          return true;
-        },
-        "Alt-Shift-ArrowDown": () => {
-          COMMANDS.moveDown.run(session);
-          return true;
-        },
-      }),
-      "Alt-Enter": openLinkAtCaret,
-      "Alt-F10": () => {
-        toolbar.current?.querySelector<HTMLElement>("button:enabled")?.focus();
-        return true;
-      },
-    };
-    for (const { keys, isGlobal, isPossible, run } of allCommands) {
-      if (
-        keys &&
-        isGlobal &&
-        (isPossible?.(editor) ?? true) &&
-        !(isFinding && keys === COMMANDS.find.keys)
-      ) {
-        bindings[keys] = () => {
-          run(session);
-          return true;
-        };
-      }
-    }
-    if (keydownHandler(bindings)(editor.view, event)) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  });
-  useEffect(() => {
-    // Ahead of the rest of the app, which on a Mac cannot tell ⇧⌘K from its own ⌘K.
-    window.addEventListener("keydown", press, true);
-    return () => {
-      window.removeEventListener("keydown", press, true);
-    };
-  }, []);
-
-  const { all, chosen } = useEditorState({
-    editor,
-    selector: ({ editor: now }) => countWords(now),
-  });
+  useEditorKeys({ session, toolbar, openLinkAtCaret });
   const close = () => {
     outer.open(null);
   };
@@ -205,28 +130,7 @@ export function RichText({
         <LinkCard session={session} onOpen={openLink} />
       </div>
       <PageRelations workspaceId={workspace.id} pageId={pageId} />
-      <footer className="sticky bottom-0 z-10 mt-auto -mb-16 flex h-9 items-center justify-between gap-4 bg-background text-xs text-muted-foreground tabular-nums">
-        <span>
-          {words(all)}
-          {chosen > 0 ? ` (${chosen.toLocaleString("en")} selected)` : null}
-        </span>
-        <Toggle
-          size="sm"
-          className="h-6 gap-1.5 rounded-full px-2 text-xs"
-          pressed={view.isCompleting}
-          title={
-            view.isCompleting
-              ? "AI suggests how to go on when you pause. Tab accepts."
-              : "AI suggests nothing while you write."
-          }
-          onPressedChange={() => {
-            COMMANDS.completion.run(session);
-          }}
-        >
-          <Sparkles aria-hidden className={cn("size-3", view.isCompleting && "text-completing")} />
-          {view.isCompleting ? "AI on" : "AI off"}
-        </Toggle>
-      </footer>
+      <WritingStatus session={session} />
       {panel === "commands" ? <CommandPalette {...shared} /> : null}
       {panel === "link" ? <LinkDialog {...shared} except={pageId} /> : null}
       {panel === "table" ? <TableDialog {...shared} /> : null}
