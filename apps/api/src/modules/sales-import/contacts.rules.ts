@@ -1,4 +1,4 @@
-import { companiesOf, companyOf } from "./companies.rules.ts";
+import { companiesOf, companyOf, fillCompanies } from "./companies.rules.ts";
 import type { CompanyBook } from "./companies.rules.ts";
 import type { Draft, Outcomes } from "./rows.rules.ts";
 import { fill, newSubject, placeKey } from "./subjects.rules.ts";
@@ -65,6 +65,7 @@ export function matchContacts(
     if (company && !company.isTrashed) {
       placeAt(contact, company);
     } else if (company && contact.isNew) {
+      toPlace.delete(contact);
       for (const [it, outcome] of outcomes) {
         if (outcome === contact) {
           outcomes.set(it, "company_in_trash");
@@ -94,5 +95,6 @@ export function matchContacts(
     named.set(key, contact);
     outcomes.set(draft, contact);
   }
+  fillCompanies(companies, outcomes, book);
   return outcomes;
 }

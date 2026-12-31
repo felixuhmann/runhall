@@ -50,15 +50,18 @@ export function companyBook(rows: Array<KnownRow>, newId: () => string) {
     know: (subject: Subject, domain: string | null, name: string | null) => {
       if (domain !== null) {
         claim(domains, domain, subject);
-        if (domains.get(domain) === subject && !subject.has.has("domain")) {
-          fill(subject, { values: { domain } });
-        }
       }
       if (name !== null) {
         claim(names, keyOf(name), subject);
         const said = written.get(subject) ?? new Map<string, string>();
         said.set(keyOf(name), said.get(keyOf(name)) ?? name);
         written.set(subject, said);
+      }
+    },
+    /** Gives it this domain, unless that is another company's. */
+    fillDomain: (subject: Subject, domain: string | null) => {
+      if (domain !== null && domains.get(domain) === subject) {
+        fill(subject, { values: { domain } });
       }
     },
     together: (): ImportPreview["together"] => {
@@ -101,6 +104,7 @@ export function matchCompanies(usable: Array<Draft>, book: CompanyBook): Outcome
       continue;
     }
     book.know(company, domain, draft.name);
+    book.fillDomain(company, domain);
     outcomes.set(draft, company);
   }
   return outcomes;
@@ -144,9 +148,24 @@ export function companiesOf(drafts: Array<Draft>, book: CompanyBook): Map<Draft,
     }
     if (!company.isTrashed) {
       book.know(company, domain, written);
-      fill(company, { values: website === null ? {} : { website } });
     }
     companies.set(draft, company);
   }
   return companies;
+}
+
+/** Gives each company the domain and the website of its rows, but nothing of one that is left out. */
+export function fillCompanies(
+  companies: Map<Draft, Subject>,
+  outcomes: Outcomes,
+  book: CompanyBook,
+) {
+  for (const [draft, company] of companies) {
+    if (company.isTrashed || typeof outcomes.get(draft) === "string") {
+      continue;
+    }
+    const { domain, website } = companyOf(draft);
+    book.fillDomain(company, domain);
+    fill(company, { values: website === null ? {} : { website } });
+  }
 }

@@ -176,6 +176,46 @@ it("says why rows are left out", () => {
   expect(preview).toMatchObject({ newCount: 1, leftOutCount: 5, companyCount: 0 });
 });
 
+it("gives nothing of a contact who is left out to another of that name", () => {
+  const { preview, subjects } = plan(
+    "contact",
+    [
+      ["Name", "Email"],
+      ["Ben", "ben@old.example"],
+      ["Ben", ""],
+    ],
+    { companies: [known("old", "Old", { domains: ["old.example"], isTrashed: true })] },
+  );
+  expect(preview.leftOut).toEqual([{ reason: "company_in_trash", count: 1, rows: [2] }]);
+  expect(subjects.map(said)).toEqual([
+    { kind: "contact", id: expect.any(String), isNew: true, name: "Ben" },
+  ]);
+});
+
+it("gives nothing of a deal that is left out to its company", () => {
+  const { preview, subjects } = plan(
+    "deal",
+    [
+      ["Name", "Company", "Company website", "Stage"],
+      ["Portal", "Kestrel", "https://trash.example", "Lead"],
+      ["Shop", "Kestrel", "https://none.example", ""],
+      ["App", "Kestrel", "https://kestrel.example", "Lead"],
+    ],
+    {
+      companies: [known("kestrel", "Kestrel")],
+      deals: [known("portal", "Portal", { companyId: "kestrel", isTrashed: true })],
+    },
+  );
+  expect(preview.leftOut).toEqual([
+    { reason: "in_trash", count: 1, rows: [2] },
+    { reason: "no_stage", count: 1, rows: [3] },
+  ]);
+  expect(subjects.map(said)).toMatchObject([
+    { id: "kestrel", domain: "kestrel.example", website: "https://kestrel.example/" },
+    { name: "App", companyId: "kestrel" },
+  ]);
+});
+
 it("knows a company by its domain, and else by its name", () => {
   const { preview, subjects } = plan(
     "company",

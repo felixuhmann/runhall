@@ -1,6 +1,6 @@
 import type { LeftOutReason } from "@company/shared";
 import { ignore } from "./columns.rules.ts";
-import { companiesOf, companyOf } from "./companies.rules.ts";
+import { companiesOf, companyOf, fillCompanies } from "./companies.rules.ts";
 import type { CompanyBook } from "./companies.rules.ts";
 import { byAddress } from "./contacts.rules.ts";
 import type { Draft, Mention, Outcomes } from "./rows.rules.ts";
@@ -120,5 +120,6 @@ export function matchDeals(
       values.sentById = sentById;
     }
   }
+  fillCompanies(companies, outcomes, book);
   return outcomes;
 }
