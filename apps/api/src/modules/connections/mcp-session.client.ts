@@ -6,6 +6,7 @@ import { openKey } from "../../platform/sealed-key.ts";
 import type { ModelFetch } from "../models/endpoint.client.ts";
 import type { RUN_LIMITS } from "../runs/limits.rules.ts";
 import { UNKNOWN } from "../runs/requests.text.ts";
+import { beginningOf } from "./connected-tools.rules.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const extension = "io.modelcontextprotocol/skills";
@@ -148,7 +149,7 @@ function openWire(
   };
   const failure = (text: string): Outcome => ({
     kind: "failed",
-    text: redact(text).slice(0, 4096),
+    text: beginningOf(redact(text), 4096),
   });
 
   async function beginCall() {

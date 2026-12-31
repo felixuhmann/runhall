@@ -660,6 +660,24 @@ it("bounds descriptions and stores a bounded input schema", async () => {
   await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
 });
 
+it.each([
+  ["an emoji at the limit", "a".repeat(999) + "📬 and more", "a".repeat(999)],
+  ["half of one", "Send \ud83d mail.", "Send \ufffd mail."],
+  ["NUL", "Send\0 mail.", "Send mail."],
+])("keeps a tool that has %s in its description", async (_, description, kept) => {
+  fixture.description = description;
+  await connect(agent, "test-key");
+  const { accounts } = await server();
+  const account = accounts.find((it) => it.owner.kind === "agent");
+  expect(account?.tools.map((it) => it.description)).toEqual(["Read mail.", kept]);
+});
+
+it("keeps a tool that has NUL in its inputs", async () => {
+  fixture.schema = "Subject\0";
+  await connect(agent, "test-key");
+  expect((await server()).accounts).toHaveLength(2);
+});
+
 it("returns a signed-out callback to sign-in", async () => {
   expect((await browser().send("GET", await start())).headers.get("location")).toContain(
     "/sign-in",

@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { z } from "zod";
 import { Problem } from "../../platform/problem.ts";
+import { storable } from "../../platform/stored-json.ts";
 import { filesOf, manifest } from "../skills/server-skills.schemas.ts";
 import type { Manifest, Resource } from "../skills/server-skills.schemas.ts";
-import { invalidInput } from "./connected-tools.rules.ts";
+import { beginningOf, invalidInput } from "./connected-tools.rules.ts";
 import { schema, catalog } from "./connections.schemas.ts";
 import type { ToolInput } from "./connections.schemas.ts";
 import { blocked, isRefused, session } from "./mcp-session.client.ts";
@@ -69,7 +70,7 @@ function describe(tool: Tool) {
   );
   return {
     name: tool.name,
-    description: (tool.description ?? "").slice(0, 1000),
+    description: beginningOf(tool.description ?? "", 1000),
     inputSchema: tool.inputSchema,
     readOnly: tool.annotations?.readOnlyHint === true,
     fingerprint: createHash("sha256").update(definition).digest("hex"),
@@ -144,7 +145,7 @@ export function listCatalog(setup: Setup, server: Server, token: string | null, 
           };
         })
       : { skills: [], skillProblem: null };
-    return catalog.parse({ tools: [...tools.values()].map(describe), ...listed });
+    return catalog.parse(storable({ tools: [...tools.values()].map(describe), ...listed }));
   });
 }
 
