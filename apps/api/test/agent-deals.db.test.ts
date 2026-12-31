@@ -414,19 +414,21 @@ describe.concurrent("tools for deals", () => {
       await add.addContact("Ren Ito", companyId),
     ];
     const harbor = await add.addCompany("Harbor");
+    // Beside the one that goes, each call names another one that stays.
+    const ida = await add.addContact("Ida Berg");
     const { id } = await addDeal({ companyId: harbor });
     const call = { kind: "call", day: "2026-01-05", text: "They need it." };
     const log = (input: object): Call => ({ name: "log_activity", input: { ...call, ...input } });
     const asked = await Promise.all(
       [
         create({ name: "Of the company", customer: companyId }),
-        create({ name: "With the contact", customer: harbor, contacts: [contactId] }),
-        create({ name: "Sent", customer: harbor, sentBy: contactId }),
-        change(id, { addContacts: [contactId] }),
-        change(id, { sentBy: contactId }),
-        change(id, { mainContact: contactId }),
+        create({ name: "With the contact", customer: harbor, contacts: [ida, contactId] }),
+        create({ name: "Sent", customer: harbor, sentBy: contactId, contacts: [ida] }),
+        change(id, { addContacts: [ida, contactId] }),
+        change(id, { sentBy: contactId, addContacts: [ida] }),
+        change(id, { mainContact: contactId, sentBy: ida }),
         change(id, { customer: companyId }),
-        log({ on: "deal", id, contacts: [contactId] }),
+        log({ on: "deal", id, contacts: [ida, contactId] }),
         log({ on: "company", id: companyId }),
       ].map((tool) => start([tool])),
     );
@@ -495,6 +497,13 @@ describe.concurrent("tools for deals", () => {
     ]);
     const { activity } = await dealNow(workspaceId, id);
     expect(activity.filter(({ kind }) => kind === "contact")).toHaveLength(3);
+    const contactsOf = async (dealId: string) =>
+      (await dealNow(workspaceId, dealId)).contacts.map(({ name }) => name).toSorted();
+    await expect(contactsOf(id)).resolves.toEqual(["Ida Berg"]);
+    const { deals } = await listDeals(workspaceId);
+    const audit = deals.find(({ name }) => name === "Audit");
+    expect(audit?.mainContact).toMatchObject({ id: contactId });
+    await expect(contactsOf(audit!.id)).resolves.toEqual(["Ida Berg", "Ren Ito"]);
   });
 
   it("move a deal to Trash, and restore it only after its company", async () => {

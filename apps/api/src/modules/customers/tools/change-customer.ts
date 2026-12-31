@@ -11,11 +11,11 @@ import type { ChangeCompanyInput, ChangeContactInput } from "@company/shared";
 import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
-import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
+import { valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { idsIn, prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
@@ -181,13 +181,13 @@ type Member = { userId: string; name: string } | null;
 const approvable = (
   { kind, id, name }: ChangedCustomer["customer"],
   fields: Fields,
-  ids: Array<string>,
+  change: ChangeCompanyInput | ChangeContactInput,
   { next, save }: { next: string; save: () => Promise<void> },
 ): Approvable => ({
   title: `Change the ${kind} “${name}”`,
   content: { kind: "fields", fields },
   // After a merge the ID of the call means another one, maybe of the same name.
-  plan: { ids: [id, ...ids] },
+  plan: { ids: idsIn([id, change]) },
   run: async () => {
     await save();
     const what = fields.map((field) => `${field.name.toLowerCase()} ${field.value}`).join(", ");
@@ -234,11 +234,10 @@ async function planCompanyPart(
   if (typeof labels === "string") {
     return refused(labels);
   }
-  const labelIds = labels.map(({ id }) => id);
   const { data: input, error } = changeCompanyInput.safeParse(
     ofCompany(row, change, {
       ownerId: owner?.userId ?? null,
-      labelId: labelIds[0] ?? null,
+      labelId: labels[0]?.id ?? null,
       value,
     }),
   );
@@ -270,12 +269,7 @@ async function planCompanyPart(
       ? linkFields(part, await records.companies.links(row.id))
       : []),
   ];
-  const ids = [
-    ...(change.property === "owner" ? owners.map((it) => it.userId) : []),
-    ...labelIds,
-    ...(value ? namedIds(value) : []),
-  ];
-  return approvable({ kind: "company", id: row.id, name: row.name }, fields, ids, {
+  return approvable({ kind: "company", id: row.id, name: row.name }, fields, input, {
     next,
     save: () => saveCompanyChange(records, signerOf(call), plan),
   });
@@ -321,11 +315,7 @@ async function planContactPart(
       ? [{ name: "No longer the main contact of", value: row.company.name }]
       : []),
   ];
-  const ids = [
-    ...(change.property === "owner" ? owners.map((it) => it.userId) : []),
-    ...(value ? namedIds(value) : []),
-  ];
-  return approvable({ kind: "contact", id: row.id, name: row.name }, fields, ids, {
+  return approvable({ kind: "contact", id: row.id, name: row.name }, fields, input, {
     next: values.name ?? row.name,
     save: () => saveContactChange(records, signerOf(call), plan),
   });

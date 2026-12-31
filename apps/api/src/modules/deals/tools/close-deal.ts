@@ -21,7 +21,7 @@ import { issueNumberIn } from "../../issues/by-name.service.ts";
 import { allIssues } from "../../issues/list.service.ts";
 import { noProjectCalled } from "../../projects/projects.text.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { idsIn, prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn } from "../../tools/wording.text.ts";
@@ -285,12 +285,13 @@ async function winning(
           : []),
       ],
     },
+    // A new project has another ID each time.
     plan: {
-      ids: [
-        ...(lead ? [lead.userId] : []),
-        ...(data.project.kind === "known" ? [data.project.id] : []),
-        ...(row.project ? [row.project.id] : []),
-      ],
+      ids: idsIn([
+        row.company,
+        data.saw,
+        data.project.kind === "new" ? data.project.leadId : data.project,
+      ]),
     },
     run: saving(call, row, data, `Marked the deal “${row.name}” as won.`),
   };
