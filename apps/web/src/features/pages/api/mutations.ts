@@ -8,7 +8,7 @@ import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { sendAndShow } from "@/lib/api/send-and-show";
-import { editsOf, useChange } from "@/lib/api/use-change";
+import { useChange } from "@/lib/api/use-change";
 import { pageQuery, pagesQuery, revisionsQuery } from "./queries.ts";
 
 /** Creates an empty page. It starts with the readers of the page above it, if any. */
@@ -113,10 +113,3 @@ export const useRestoreRevision = (workspaceId: string, page: Page, revision: st
       json: { baseRevision: page.revision },
     }),
   );
-
-/** Takes a link off something, such as a project. `unlink` is the request for its kind. */
-export const useRemoveLink = (
-  workspaceId: string,
-  ownerId: string,
-  unlink: () => Promise<{ id: string }>,
-) => useChange(workspaceId, unlink, editsOf(ownerId));

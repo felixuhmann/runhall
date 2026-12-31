@@ -9,7 +9,6 @@ export function ProjectLinks({ project }: { project: Project }) {
   const { id: projectId, name, links, home } = project;
   return (
     <WorkLinks
-      id={projectId}
       name={name}
       links={links}
       otherPages={home ? [home.id] : []}

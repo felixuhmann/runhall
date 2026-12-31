@@ -101,7 +101,6 @@ function DealLinks({ deal }: { deal: Deal }) {
   const { workspace } = useShell();
   return (
     <WorkLinks
-      id={deal.id}
       name={deal.name}
       links={deal.links}
       edit={useDealEdit(deal)}
