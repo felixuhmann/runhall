@@ -10,7 +10,6 @@ import { Problem } from "../../platform/problem.ts";
 import { alone, checkOwner, isLinked, labelEvent, newsOf } from "../customers/customers.service.ts";
 import { planField } from "../sales-fields/sales-fields.service.ts";
 import type { FieldPlan } from "../sales-fields/sales-fields.service.ts";
-import { dealEvent } from "./deals.schemas.ts";
 import type { DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
 import { checkLive, stageWith, liveDeal, describeDeal } from "./deals.service.ts";
 import type { Target } from "./deals.service.ts";
@@ -94,51 +93,62 @@ export async function planDealChange(
   if (!differs(now, from, to)) {
     return null;
   }
-  const plan = (values: DealPlan["values"], detail: object = { from, to }): DealPlan => ({
+  const plan = (values: DealPlan["values"], event: DealEvent): DealPlan => ({
     row,
     values,
-    events: [dealEvent.parse({ kind, detail })],
+    events: [event],
     part: null,
     field: null,
   });
   switch (kind) {
     case "description":
-      return plan({ description: to }, {});
+      return plan({ description: to }, { kind, detail: {} });
     case "company":
       await checkLive(records.companies, to);
       if (row.project) {
         await projectFor(records, { ...row, company: { id: to } }, row.project.id);
       }
-      return plan({ companyId: to });
-    case "project":
-      return plan(
-        { projectId: to },
-        { from: row.project, to: to === null ? null : await projectFor(records, row, to) },
-      );
+      return plan({ companyId: to }, { kind, detail: { from, to } });
+    case "project": {
+      const next = to === null ? null : await projectFor(records, row, to);
+      return plan({ projectId: to }, { kind, detail: { from: row.project, to: next } });
+    }
     case "startsOn":
     case "endsOn":
       if (!runsWell({ ...row, [kind]: to })) {
         throw new Problem("invalid");
       }
-      return plan({ [kind]: to });
+      return plan({ [kind]: to }, { kind, detail: { from, to } });
     case "stage": {
       if (row.state !== "open") {
         throw new Problem("deal_closed");
       }
       const next = await stageWith(records, to);
-      return plan({ stageId: to }, { from: row.stage, to: next });
+      return plan({ stageId: to }, { kind, detail: { from: row.stage, to: next } });
     }
     case "owner":
       await checkOwner(records, to);
-      return plan({ ownerId: to });
+      return plan({ ownerId: to }, { kind, detail: { from, to } });
     case "sentBy":
     case "mainContact":
       if (to !== null) {
         await checkLive(records.contacts, to);
       }
-      return plan(kind === "sentBy" ? { sentById: to } : { mainContactId: to });
-    default:
-      return plan({ [kind]: to });
+      return plan(kind === "sentBy" ? { sentById: to } : { mainContactId: to }, {
+        kind,
+        detail: { from, to },
+      });
+    case "name":
+      return plan({ name: to }, { kind, detail: { from, to } });
+    case "once":
+    case "monthly":
+      return plan({ [kind]: to }, { kind, detail: { from, to } });
+    case "closesOn":
+      return plan({ closesOn: to }, { kind, detail: { from, to } });
+    case "willRenew":
+      return plan({ willRenew: to }, { kind, detail: { from, to } });
+    case "source":
+      return plan({ source: to }, { kind, detail: { from, to } });
   }
 }
 
