@@ -30,6 +30,15 @@ const inWords = (reason: WaitReason) => {
   return reason === "request" ? "a card is open" : reason.replaceAll("_", " ");
 };
 
+function howFar({ done, waiting }: Reports) {
+  if (done.length === 0) {
+    return "work you handed over is not done, because it needs an answer.";
+  }
+  return waiting.length > 0
+    ? "some of the work you handed over is done. Some tasks are still waiting."
+    : "the work you handed over is done.";
+}
+
 /** Short reports leave the rest of their share to the longer ones. */
 export function resultsMessage({ done, waiting }: Reports, names: Names) {
   let left = RESULTS_LENGTH;
@@ -42,11 +51,7 @@ export function resultsMessage({ done, waiting }: Reports, names: Names) {
   }
   const asking = waiting.filter(({ questions }) => questions.length > 0);
   return [
-    done.length > 0
-      ? waiting.length > 0
-        ? "Note from Runhall, not from a person: some of the work you handed over is done. Some tasks are still waiting."
-        : "Note from Runhall, not from a person: the work you handed over is done."
-      : "Note from Runhall, not from a person: work you handed over is not done, because it needs an answer.",
+    `Note from Runhall, not from a person: ${howFar({ done, waiting })}`,
     ...done.map(({ taskId, state, agent, title, text, files }) => {
       const length = cut.get(taskId) ?? 0;
       const limit =

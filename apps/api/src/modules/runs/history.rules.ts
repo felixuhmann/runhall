@@ -11,12 +11,20 @@ import type { ContentOf, OfRun, RunEvent, Saved } from "./runs.schemas.ts";
 import { isStep } from "./runs.schemas.ts";
 
 /** The routine that caused the work which this event gives. Null when a person gave it. */
-export const routineIn = ({ kind, content }: RunEvent): string | null =>
-  kind === "routine" ? content.routine.id : "routineId" in content ? content.routineId : null;
+export function routineIn({ kind, content }: RunEvent): string | null {
+  if (kind === "routine") {
+    return content.routine.id;
+  }
+  return "routineId" in content ? content.routineId : null;
+}
 
 /** The person who gave the work of this event, or for whom an agent did. Null when a routine did. */
-export const personIn = ({ content }: RunEvent): string | null =>
-  "for" in content && content.for !== null ? content.for : "by" in content ? content.by : null;
+export function personIn({ content }: RunEvent): string | null {
+  if ("for" in content && content.for !== null) {
+    return content.for;
+  }
+  return "by" in content ? content.by : null;
+}
 
 /** In the order the model learned it. What the person said during a step comes after that step. */
 export function asLearned(saved: Array<Saved>): Array<Saved> {

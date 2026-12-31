@@ -90,7 +90,8 @@ export function runRecords(
     },
   ) => {
     const isIdle = first.kind === "note" || first.kind === "copied";
-    const status = isIdle ? "complete" : reason ? "paused" : "queued";
+    const unlessIdle = reason ? "paused" : "queued";
+    const status = isIdle ? "complete" : unlessIdle;
     const jobId = status === "queued" ? randomUUID() : null;
     const routineRunId = goesOnFrom
       ? Prisma.sql`(SELECT "routine_run_id" FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${goesOnFrom}::uuid)`
