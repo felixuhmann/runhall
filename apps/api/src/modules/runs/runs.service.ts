@@ -25,6 +25,7 @@ import { skillNotes } from "../skills/loaded-skill.text.ts";
 import { messagesWithin } from "../threads/sharing.rules.ts";
 import { settingOf, toolsFor } from "../tools/registry.ts";
 import { placeOf, settleCalls } from "./calls.service.ts";
+import type { Claim } from "./claims.repository.ts";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "./compaction.text.ts";
 import { contextSize, hasNewSummary } from "./context.rules.ts";
 import { hasMacCalls, sessionOf, withoutOldReasoning } from "./history.rules.ts";
@@ -33,7 +34,6 @@ import { instructionsFor } from "./instructions.text.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "./limits.rules.ts";
 import { isWaitingForPerson, reasonToPause, stepsSinceContinue } from "./pause.rules.ts";
 import { newPictures, pictureFor } from "./pictures.service.ts";
-import type { Claim } from "./runs.repository.ts";
 import { namedIn } from "./runs.schemas.ts";
 import type { Draft } from "./runs.schemas.ts";
 import { transition } from "./tasks.service.ts";
@@ -82,7 +82,7 @@ async function pause(work: Work, reason: PauseReason | null, isCutOff = false) {
     const outcome = await transition(
       records,
       job.conversationId,
-      () => records.runs.pause(claim, why, isCutOff),
+      () => records.claims.pause(claim, why, isCutOff),
       (it) => it === "paused",
     );
     if (outcome !== "lost") {
@@ -96,10 +96,10 @@ async function pause(work: Work, reason: PauseReason | null, isCutOff = false) {
 }
 
 /** Saves what an answer on a device cost that no step says. Needs the lock on the run. */
-async function saveCost({ turns, claim }: Work, { runs }: WorkspaceRecords) {
+async function saveCost({ turns, claim }: Work, { claims }: WorkspaceRecords) {
   const cost = turns.takeCost();
   if (cost) {
-    await runs.saveCost(claim, { ...cost, cost: null, milliseconds: 0, claim: claim.claim });
+    await claims.saveCost(claim, { ...cost, cost: null, milliseconds: 0, claim: claim.claim });
   }
 }
 
@@ -117,14 +117,14 @@ async function waitToRetry(
   }
   work.tries += 1;
   const until = Date.now() + wait;
-  let isHeld = await run(({ runs }) =>
-    runs.saveDraft(claim, { ...draft, doing: "retrying" }, isCutOff),
+  let isHeld = await run(({ claims }) =>
+    claims.saveDraft(claim, { ...draft, doing: "retrying" }, isCutOff),
   );
   while (isHeld && !signal.aborted && Date.now() < until) {
     await sleep(Math.min(TICK_MS, until - Date.now()), undefined, { signal }).catch(
       () => undefined,
     );
-    isHeld = await run(({ runs }) => runs.holds(claim));
+    isHeld = await run(({ claims }) => claims.holds(claim));
   }
   return isHeld;
 }
@@ -166,7 +166,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     // Nobody can make them again where the thread goes on.
     await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
       await records.runs.hold(claim.conversationId);
-      if (await records.runs.holds(claim)) {
+      if (await records.claims.holds(claim)) {
         await dropAllowed(records, claim, { unless: deviceId });
       }
     });
@@ -222,12 +222,12 @@ async function nextRequest(work: Work): Promise<boolean> {
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
   const last = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
-    const { runs, notes, events, members, threads, actors, requests, toolRules } = records;
+    const { runs, claims, notes, events, members, threads, actors, requests, toolRules } = records;
     // Before the events, so that a note cleared in between shows below.
     const noteVersion = await notes.noteVersion(runId);
     const saved = await events.list(claim.conversationId, { personId: agent.forId });
     // After the events, so that a message never counts without the hand-off it came with.
-    const handOffs = await runs.handOffsOf(claim);
+    const handOffs = await claims.handOffsOf(claim);
     if (handOffs === null) {
       return null;
     }
@@ -388,7 +388,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       draft = toSummarize
         ? { text: "", lookups: [], doing: "summarizing", command: null }
         : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null, command: null };
-      if (!(await run(({ runs }) => runs.saveDraft(claim, draft)))) {
+      if (!(await run(({ claims }) => claims.saveDraft(claim, draft)))) {
         lost.abort();
       }
     },
@@ -468,7 +468,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     const { upTo } = toSummarize;
     const summary = { ...spent, text, upTo, claim: claim.claim };
     return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
-      const isSaved = await records.runs.saveSummary(claim, summary);
+      const isSaved = await records.claims.saveSummary(claim, summary);
       if (isSaved) {
         await addUsage(records, spent);
       }
@@ -489,7 +489,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     const more = await transition(
       records,
       job.conversationId,
-      () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
+      () => records.claims.saveStep(claim, step, isAnswer && !isLast, key),
       (next) => next === false,
     );
     if (more === false) {
@@ -515,8 +515,8 @@ export async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSi
     const reader = await runtime.database.threadReader(job.workspaceId, job.conversationId);
     const claim =
       reader &&
-      (await asReader({ runtime, job, reader })(({ runs }) =>
-        runs.take(job.runId, job.jobId, job.attempt),
+      (await asReader({ runtime, job, reader })(({ claims }) =>
+        claims.take(job.runId, job.jobId, job.attempt),
       ));
     if (claim) {
       const work: Work = {
@@ -535,7 +535,7 @@ export async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSi
           workspaceId: job.workspaceId,
           reader,
           claim,
-          isHeld: ({ runs }) => runs.keep(claim),
+          isHeld: ({ claims }) => claims.keep(claim),
         }),
       };
       await work.turns.pickUp();

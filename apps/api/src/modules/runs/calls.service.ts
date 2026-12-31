@@ -16,6 +16,7 @@ import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "
 import { defaultRule } from "../tools/tools.rules.ts";
 import type { Place } from "../tools/tools.rules.ts";
 import { asksEachTime, isSamePlan } from "./approvals.rules.ts";
+import type { Claim } from "./claims.repository.ts";
 import {
   asked,
   decidedMeanwhile,
@@ -24,7 +25,6 @@ import {
   UNKNOWN,
   waiting,
 } from "./requests.text.ts";
-import type { Claim } from "./runs.repository.ts";
 
 type Settling = RunContext &
   Pick<Dispatch, "mouse"> & {
@@ -403,7 +403,7 @@ async function settleOne(
       approved: approved ? requestContent.parse(item.content) : null,
       show: (command) =>
         enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
-          records.runs.saveDraft(claim, { ...NO_REPLY, command }),
+          records.claims.saveDraft(claim, { ...NO_REPLY, command }),
         ),
       markSent: async (detail, check) => {
         if (attempted) {
@@ -452,7 +452,7 @@ async function settleOne(
         connectedResult.safeParse(answer.output).data?.status !== "unknown";
       if (!done || late) {
         await save(records, { ...answer, kind: "made", hasRun }, late);
-        await records.runs.saveDraft(claim, NO_REPLY);
+        await records.claims.saveDraft(claim, NO_REPLY);
       }
     }
     return held;

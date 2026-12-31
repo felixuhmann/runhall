@@ -205,13 +205,13 @@ export function deviceTurns({
       if (personId === null) {
         throw new Error("A shared thread has no device");
       }
-      const { runs, turns, devices } = records;
+      const { runs, claims, turns, devices } = records;
       const isReady = await records.actingAs(personId, () => devices.lockReady(deviceId));
       if (isReady !== false) {
         return "back";
       }
       const latest = await runs.hold(claim.conversationId);
-      if (!run || latest?.id !== run.runId || !(await runs.holds(run))) {
+      if (!run || latest?.id !== run.runId || !(await claims.holds(run))) {
         return "lost";
       }
       const open = turn;
@@ -226,7 +226,7 @@ export function deviceTurns({
       }
       await finish(records);
       await records.actingAs(personId, () => turns.end(claim));
-      await runs.waitForDevice(run, { deviceId, hasStarted });
+      await claims.waitForDevice(run, { deviceId, hasStarted });
       return "waits";
     }).then((outcome) => {
       if (outcome === "waits") {
@@ -642,7 +642,9 @@ export function deviceTurns({
         if (
           signal.aborted ||
           !run ||
-          !(await enterAs(database, workspaceId, reader, ({ records }) => records.runs.holds(run)))
+          !(await enterAs(database, workspaceId, reader, ({ records }) =>
+            records.claims.holds(run),
+          ))
         ) {
           return "lost";
         }
