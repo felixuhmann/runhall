@@ -163,8 +163,16 @@ const onceDay = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   timeZone: "UTC",
 });
-const onceInWords = (at: string) =>
-  `Once, on ${onceDay.format(new Date(`${at}Z`)).replace(",", "")} at ${at.slice(11)}`;
+/** Also while someone still chooses its day or its time. */
+function onceInWords(at: string): string {
+  const [day = "", time = ""] = at.split("T");
+  const date = new Date(day);
+  const parts = [
+    ...(Number.isNaN(date.getTime()) ? [] : [`on ${onceDay.format(date).replace(",", "")}`]),
+    ...(time === "" ? [] : [`at ${time}`]),
+  ];
+  return ["Once", ...(parts.length > 0 ? [parts.join(" ")] : [])].join(", ");
+}
 
 /**
  * Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, Once, on Thu 7 Jan at 09:00, or When a deal is
@@ -187,6 +195,22 @@ export function whenInWords(when: When): string {
 export const runsInWords = (runsLeft: number) =>
   runsLeft === 1 ? "One run left" : `${runsLeft} runs left`;
 export const whensInWords = (whens: Array<When>) => whens.map(whenInWords).join(" · ");
+
+/** The time zones of those that are times. */
+export const zonesOf = (whens: Array<When>) => [
+  ...new Set(whens.flatMap((when) => (when.on === "event" ? [] : [when.timeZone]))),
+];
+/** With their time zone at the end, or at each time when they differ. `nameOf` is what a zone is called. */
+export function whensInZones(whens: Array<When>, nameOf = (timeZone: string) => timeZone): string {
+  const zones = zonesOf(whens);
+  return zones.length > 1
+    ? whens
+        .map((when) =>
+          [whenInWords(when), ...zonesOf([when]).map((zone) => nameOf(zone))].join(", "),
+        )
+        .join(" · ")
+    : [whensInWords(whens), ...zones.map((zone) => nameOf(zone))].join(", ");
+}
 
 /** Whether something that happens can start it. */
 export const hasEvents = (whens: Array<When>) => whens.some(({ on }) => on === "event");

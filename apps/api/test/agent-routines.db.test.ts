@@ -110,6 +110,16 @@ describe.concurrent("an agent that is asked for a routine", () => {
     await expect(routinesOf(at.jay, at)).resolves.toHaveLength(1);
   });
 
+  it("hears the time zone of each start when they differ", async () => {
+    const at = await office();
+    const late = { ...FRIDAY, times: { at: ["18:00"] }, timeZone: "America/New_York" };
+    const when = [FRIDAY, { on: "event", event: "deal_added" }, late];
+    const [change] = await tell(at.jay, at, [save({ name: "Weekly", instruction: PLAIN, when })]);
+    expect(change?.text).toContain(
+      "It runs: Fridays at 16:00, Europe/Vienna · When a deal is added · Fridays at 18:00, America/New_York.",
+    );
+  });
+
   it("changes only what is given", async () => {
     const at = await office();
     const id = await addRoutine(at.jay, at);

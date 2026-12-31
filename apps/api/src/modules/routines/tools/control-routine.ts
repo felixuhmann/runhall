@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { routineChange, TRASH_DAYS } from "@company/shared";
+import { routineChange, TRASH_DAYS, whensInZones } from "@company/shared";
 import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
 import { prepared, refusal } from "../../tools/plan.ts";
 import { routineOf, workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf } from "../../tools/wording.text.ts";
-import { nextToTell, startsInWords, timesOf } from "../found-routines.service.ts";
+import { nextToTell, timesOf } from "../found-routines.service.ts";
 import type { RoutineRow } from "../routines.repository.ts";
 import type { ChangedRoutine } from "../routines.schemas.ts";
 import { beginByHand, moveOn, stopRuns } from "../routines.service.ts";
@@ -132,7 +132,7 @@ async function prepareControl(
       kind: "fields",
       fields: [
         { name: "Routine", value: name },
-        { name: "When to run", value: startsInWords(timesOf(routine)) },
+        { name: "When to run", value: whensInZones(timesOf(routine)) },
       ],
     },
     run: async () => {
