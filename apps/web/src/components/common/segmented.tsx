@@ -71,8 +71,8 @@ export const LayoutToggle = <Layout extends string>({
     }}
   >
     {options.map(({ value: each, name, icon: Icon }) => (
-      <Hint key={each} label={hint} shortcut="V">
-        <ToggleGroupItem value={each} aria-keyshortcuts="v">
+      <Hint key={each} label={hint} shortcut="v">
+        <ToggleGroupItem value={each}>
           <Icon aria-hidden data-icon="inline-start" />
           <Words>{name}</Words>
         </ToggleGroupItem>

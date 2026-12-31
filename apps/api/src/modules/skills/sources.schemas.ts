@@ -1,5 +1,3 @@
-import { pluginSource } from "@company/shared";
-import type { PluginSource } from "@company/shared";
 import { z } from "zod";
 
 /** Where one version of a skill comes from, as it is stored with it. */
@@ -24,7 +22,3 @@ export const storedSource = z.discriminatedUnion("kind", [
   }),
 ]);
 export type StoredSource = z.infer<typeof storedSource>;
-
-/** Where a plugin comes from is stored as it is shown. */
-export const storedPluginSource = pluginSource;
-export type StoredPluginSource = PluginSource;

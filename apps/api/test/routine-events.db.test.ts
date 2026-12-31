@@ -183,7 +183,7 @@ describe.concurrent("RUN-3.2: what a routine changes starts no routine", () => {
       instruction: doing({ name: "close_deal", input: { id: other.id, to: "won", project: null } }),
     });
     await at.win(at.jay, mine.id);
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["waits"]);
     const { runs } = await routineOf(at.jay, at, id);
     const run = { workspaceId: at.workspaceId, conversationId: runs[0]?.conversationId ?? "" };
@@ -261,7 +261,7 @@ describe.concurrent("runs that events started", () => {
     await untilRuns(at.jay, at, id, ["waits", "waits", "waits"]);
     const third = await at.addDeal(at.jay, { name: "App" });
     await at.win(at.jay, third.id);
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["waits", "waits", "waits", "waits"]);
     const { runs, nextAt, state } = await routineOf(at.jay, at, id);
     expect(new Set(runs.map(({ conversationId }) => conversationId)).size).toBe(4);
@@ -856,16 +856,14 @@ describe.concurrent("a routine that waits for an event", () => {
     for (const name of ["One", "Two", "Three", "Four", "Five"]) {
       await at.addDeal(at.jay, { name });
     }
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["failed", "failed", "failed", "failed", "failed"]);
     await at.addDeal(at.jay, { name: "Six" });
-    await look();
-    await vi.waitFor(async () =>
-      expect(await routineOf(at.jay, at, id)).toMatchObject({
-        state: "paused",
-        pausedBecause: "model_removed",
-      }),
-    );
+    await allLookedAt(at);
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      state: "paused",
+      pausedBecause: "model_removed",
+    });
     await expect(saved(id)).resolves.toHaveLength(5);
   });
 
@@ -876,7 +874,7 @@ describe.concurrent("a routine that waits for an event", () => {
     for (const name of ["One", "Two", "Three", "Four", "Five"]) {
       await at.addDeal(at.jay, { name });
     }
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["failed", "failed", "failed", "failed", "failed"]);
     await giveModelBack(at);
     const before = await troubleOf(at.jay, at, id);
@@ -886,7 +884,7 @@ describe.concurrent("a routine that waits for an event", () => {
     expect(change?.routine?.id).toBe(id);
     await expect(troubleOf(at.jay, at, id)).resolves.toEqual(before);
     await at.addDeal(at.jay, { name: "Six" });
-    await look();
+    await allLookedAt(at);
     expect((await routineOf(at.jay, at, id)).state).toBe("paused");
     await expect(saved(id)).resolves.toHaveLength(5);
   });
@@ -913,7 +911,11 @@ describe.concurrent("a routine that waits for an event", () => {
     held.release();
     await untilRun(at.jay, target, "complete");
     await look();
-    await expect(saved(id)).resolves.toMatchObject([{ startedBy: "time", dueAt: nextAt }]);
+    // The look of another test can be the one that takes it.
+    await vi.waitFor(
+      async () => expect(await saved(id)).toMatchObject([{ startedBy: "time", dueAt: nextAt }]),
+      { timeout: 20_000, interval: 50 },
+    );
   });
 
   it("does not say that what a run by an event asks ends with the next run", async () => {
@@ -921,7 +923,7 @@ describe.concurrent("a routine that waits for an event", () => {
     const instruction = doing(question);
     const id = await addFor(at.jay, at, [FRIDAY, on("deal_added")], { instruction });
     await at.addDeal(at.jay);
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["waits"]);
     const { endsWithNext, last } = await routineOf(at.jay, at, id);
     await makeDue(id);
@@ -940,11 +942,11 @@ describe.concurrent("a routine that waits for an event", () => {
     const id = await addFor(at.jay, at, [on("deal_added")]);
     await loseModel(at);
     await at.addDeal(at.jay, { name: "Fails" });
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["failed"]);
     await giveModelBack(at);
     await at.addDeal(at.jay, { name: "Works" });
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["done", "failed"]);
     const { news } = await at.jay.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
     const { runs } = await routineOf(at.jay, at, id);

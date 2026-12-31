@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { CopyLink } from "@/components/common/copy-link";
 import { DetailLayout } from "@/components/common/detail-layout";
+import { IconButton } from "@/components/common/icon-button";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -145,9 +145,7 @@ function Actions({
       ) : null}
       <CopyLink path={dealPath(workspace.id, deal.id)} />
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}
-        >
+        <DropdownMenuTrigger render={<IconButton label="More actions" />}>
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">

@@ -60,7 +60,6 @@
       "boundary-violation:apps/api/src/modules/connections/mcp.client.ts:apps/api/src/app/runtime.ts",
       "boundary-violation:apps/api/src/modules/connections/mcp.client.ts:apps/api/src/modules/connections/connections.repository.ts",
       "boundary-violation:apps/api/src/modules/connections/oauth.client.ts:apps/api/src/app/runtime.ts",
-      "boundary-violation:apps/api/src/modules/devices/sockets.routes.ts:apps/api/src/database/gate.ts",
       "boundary-violation:apps/api/src/modules/models/endpoint.client.ts:apps/api/src/modules/models/models.repository.ts",
       "boundary-violation:apps/api/src/modules/runs/instructions.text.ts:apps/api/src/database/records.ts",
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/search/passages.service.ts"

@@ -2,6 +2,8 @@ import { useEditorState } from "@tiptap/react";
 import { CaseSensitive, ChevronDown, ChevronUp, Replace, ReplaceAll, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { Hint } from "@/components/common/hint";
+import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toggle } from "@/components/ui/toggle";
@@ -49,7 +51,7 @@ export function FindBar({
   );
   useEffect(() => {
     if (current >= 0) {
-      editor.view.dom.querySelector(".found-current")?.scrollIntoView({ block: "center" });
+      editor.view.dom.querySelector("[data-current]")?.scrollIntoView({ block: "center" });
     }
   }, [editor, current, words]);
 
@@ -99,59 +101,49 @@ export function FindBar({
         >
           {isMissing ? "No results" : words ? `${current + 1} of ${count}` : null}
         </span>
-        <Toggle
-          size="sm"
-          pressed={isExact}
-          onPressedChange={setIsExact}
-          aria-label="Match case"
-          title="Match case"
-          className="p-0"
-        >
-          <CaseSensitive aria-hidden />
-        </Toggle>
-        <Toggle
-          size="sm"
-          pressed={isReplacing}
-          onPressedChange={setIsReplacing}
-          aria-label="Replace"
-          title="Replace"
-          className="p-0"
-        >
-          <Replace aria-hidden />
-        </Toggle>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <Hint label="Match case">
+          <Toggle
+            size="sm"
+            pressed={isExact}
+            onPressedChange={setIsExact}
+            aria-label="Match case"
+            className="p-0"
+          >
+            <CaseSensitive aria-hidden />
+          </Toggle>
+        </Hint>
+        <Hint label="Replace">
+          <Toggle
+            size="sm"
+            pressed={isReplacing}
+            onPressedChange={setIsReplacing}
+            aria-label="Replace"
+            className="p-0"
+          >
+            <Replace aria-hidden />
+          </Toggle>
+        </Hint>
+        <IconButton
           disabled={count === 0}
-          aria-label="Previous match"
-          title="Previous match"
+          label="Previous match"
           onClick={() => {
             go(-1);
           }}
         >
           <ChevronUp aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        </IconButton>
+        <IconButton
           disabled={count === 0}
-          aria-label="Next match"
-          title="Next match"
+          label="Next match"
           onClick={() => {
             go(1);
           }}
         >
           <ChevronDown aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close find"
-          title="Close"
-          onClick={close}
-        >
+        </IconButton>
+        <IconButton label="Close find" onClick={close}>
           <X aria-hidden />
-        </Button>
+        </IconButton>
       </div>
       {isReplacing ? (
         <div className="flex items-center gap-1">

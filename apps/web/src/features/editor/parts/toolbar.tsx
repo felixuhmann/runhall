@@ -2,12 +2,12 @@ import { useEditorState } from "@tiptap/react";
 import { cn } from "cn";
 import { Fragment, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
+import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
 import { COMMANDS } from "./commands.ts";
 import type { EditorCommand, Session, TextSession } from "./commands.ts";
-import { keyText } from "./keys.tsx";
 
 export function CommandButton<On extends TextSession>({
   session,
@@ -28,20 +28,23 @@ export function CommandButton<On extends TextSession>({
     size: "sm" as const,
     disabled: !isPossible,
     "aria-label": label,
-    title: keys ? `${label} (${keyText(keys)})` : label,
     className: "size-7 shrink-0 p-0 text-muted-foreground aria-pressed:text-foreground",
     onClick: () => {
       run(session);
     },
   };
-  return command.isActive ? (
-    <Toggle {...shared} pressed={isActive}>
-      <Icon aria-hidden />
-    </Toggle>
-  ) : (
-    <Button {...shared} variant="ghost">
-      <Icon aria-hidden />
-    </Button>
+  return (
+    <Hint label={label} shortcut={keys}>
+      {command.isActive ? (
+        <Toggle {...shared} pressed={isActive}>
+          <Icon aria-hidden />
+        </Toggle>
+      ) : (
+        <Button {...shared} variant="ghost">
+          <Icon aria-hidden />
+        </Button>
+      )}
+    </Hint>
   );
 }
 

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { IconButton } from "@/components/common/icon-button";
 import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -202,22 +203,22 @@ export default function Picture({
               event.target.value = "";
             }}
           />
-          <Button
+          <IconButton
             size="icon"
             variant="outline"
-            aria-label="Backspace"
+            label="Backspace"
             onClick={() => remote.current?.sendKey(0xff_08, "Backspace")}
           >
             <Delete />
-          </Button>
-          <Button
+          </IconButton>
+          <IconButton
             size="icon"
             variant="outline"
-            aria-label="Enter"
+            label="Enter"
             onClick={() => remote.current?.sendKey(0xff_0d, "Enter")}
           >
             <CornerDownLeft />
-          </Button>
+          </IconButton>
         </div>
       ) : null}
     </div>

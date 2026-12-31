@@ -1,14 +1,18 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { DEVICE_GONE_SECONDS, planPause, turnPart } from "@company/shared";
+import type { PlanPause, TurnPart } from "@company/shared";
 import { z } from "zod";
 import { storable } from "../../platform/stored-json.ts";
 import type { RunKey } from "../runs/events.repository.ts";
 import type { Claim } from "../runs/runs.repository.ts";
-import { PATIENCE_SECONDS, readPart, readPause } from "./turns.schemas.ts";
-import type { Begin, Part, Pause, Result } from "./turns.schemas.ts";
+import type { Begin, Result } from "./turns.schemas.ts";
 
-/** How long a turn waits for a computer that it does not hear from, and for its first part. */
-const PATIENCE = Prisma.sql`make_interval(secs => ${PATIENCE_SECONDS}::int)`;
+/**
+ * How long a turn waits for a computer that it does not hear from, and for its first part. The runner
+ * gives up after the same.
+ */
+const PATIENCE = Prisma.sql`make_interval(secs => ${DEVICE_GONE_SECONDS}::int)`;
 
 interface DownPart {
   number: number;
@@ -24,6 +28,7 @@ interface DraftKey {
 const ofWhat = (its: RunKey | DraftKey) =>
   "runId" in its ? { runId: its.runId } : { recordingId: its.recordingId };
 
+const part = turnPart.nullable();
 const draft = z.object({ number: z.int(), text: z.string() });
 
 /**
@@ -37,7 +42,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       where: { workspaceId, turn: ofWhat(its), direction: "up" },
       orderBy: { number: "asc" },
     });
-    return rows.flatMap(({ content }): Part | Array<Part> => readPart(content) ?? []);
+    return rows.flatMap(({ content }): TurnPart | Array<TurnPart> => part.parse(content) ?? []);
   };
 
   const top = (conversationId: string) =>
@@ -49,7 +54,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
    * so, because the thread can have moved to another since. Needs the lock on the run, so that no part
    * comes after it.
    */
-  const refusal = async (its: RunKey | DraftKey): Promise<Pause | null> => {
+  const refusal = async (its: RunKey | DraftKey): Promise<PlanPause | null> => {
     const which =
       "runId" in its
         ? Prisma.sql`t."run_id" = ${its.runId}::uuid`
@@ -67,7 +72,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
           AND p."content"->>'kind' = 'refused' AND p."content"->>'reason' <> 'extra_usage'
         ORDER BY p."number" DESC LIMIT 1
       )) AS "pause"`;
-    return readPause(found?.pause ?? null);
+    return planPause.nullable().parse(found?.pause ?? null);
   };
 
   return {
@@ -108,7 +113,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     begin: async (
       its: TurnOf,
       { id, deviceId, begin }: { id: string; deviceId: string; begin: Begin },
-    ): Promise<Pause | null> => {
+    ): Promise<PlanPause | null> => {
       const refused = await refusal(its);
       if (refused) {
         return refused;
@@ -173,7 +178,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       }
       const written = draft.nullable().parse(turn.draft);
       return {
-        part: readPart(turn.part),
+        part: part.parse(turn.part),
         text: written?.number === number ? written.text : "",
         isAway: turn.isAway,
         isLost: turn.isLost,

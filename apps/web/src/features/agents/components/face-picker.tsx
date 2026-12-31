@@ -75,6 +75,7 @@ export function FacePicker({
                     <Button
                       {...props}
                       variant={highlighted ? "secondary" : selected ? "outline" : "ghost"}
+                      // oxlint-disable-next-line runhall/named-icon -- An option of a list, which names itself.
                       size="icon"
                     />
                   )}

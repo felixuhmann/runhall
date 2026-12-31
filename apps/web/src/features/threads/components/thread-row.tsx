@@ -17,6 +17,7 @@ import {
 import { useId, useLayoutEffect, useRef } from "react";
 import type { FocusEvent, ReactNode } from "react";
 import { Link, useMatch } from "react-router";
+import { Hint } from "@/components/common/hint";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -292,14 +293,15 @@ function Actions({
       {place.kind === "active" ? (
         <>
           <DropdownMenu>
-            <DropdownMenuTrigger
-              title="Snooze"
-              aria-label={`Snooze ${name}`}
-              aria-disabled={isPending}
-              className={cn(actionClass, "pointer-coarse:hidden")}
-            >
-              <AlarmClock aria-hidden />
-            </DropdownMenuTrigger>
+            <Hint label="Snooze">
+              <DropdownMenuTrigger
+                aria-label={`Snooze ${name}`}
+                aria-disabled={isPending}
+                className={cn(actionClass, "pointer-coarse:hidden")}
+              >
+                <AlarmClock aria-hidden />
+              </DropdownMenuTrigger>
+            </Hint>
             <DropdownMenuContent align="end" className="w-auto min-w-52">
               <SnoozeItems
                 onChoose={(until) => {
@@ -323,28 +325,30 @@ function Actions({
           </button>
         </>
       ) : (
-        <button
-          type="button"
-          title={place.kind === "snoozed" ? "Wake" : "Reopen"}
-          aria-label={`${place.kind === "snoozed" ? "Wake" : "Reopen"} ${name}`}
-          aria-disabled={isPending}
-          className={actionClass}
-          onClick={() => {
-            change({ action: "wake", base });
-          }}
-        >
-          {place.kind === "snoozed" ? <AlarmClockOff aria-hidden /> : <RotateCcw aria-hidden />}
-        </button>
+        <Hint label={place.kind === "snoozed" ? "Wake" : "Reopen"}>
+          <button
+            type="button"
+            aria-label={`${place.kind === "snoozed" ? "Wake" : "Reopen"} ${name}`}
+            aria-disabled={isPending}
+            className={actionClass}
+            onClick={() => {
+              change({ action: "wake", base });
+            }}
+          >
+            {place.kind === "snoozed" ? <AlarmClockOff aria-hidden /> : <RotateCcw aria-hidden />}
+          </button>
+        </Hint>
       )}
       <DropdownMenu>
-        <DropdownMenuTrigger
-          title="Actions"
-          aria-label={`Actions for ${name}`}
-          aria-disabled={isPending}
-          className={actionClass}
-        >
-          <MoreHorizontal aria-hidden />
-        </DropdownMenuTrigger>
+        <Hint label="Actions">
+          <DropdownMenuTrigger
+            aria-label={`Actions for ${name}`}
+            aria-disabled={isPending}
+            className={actionClass}
+          >
+            <MoreHorizontal aria-hidden />
+          </DropdownMenuTrigger>
+        </Hint>
         <DropdownMenuContent align="end" className="w-auto min-w-48">
           {place.kind === "settled" ? null : (
             <DropdownMenuItem onClick={settle}>

@@ -5,6 +5,7 @@ import type {
   APIRequestContext,
   Browser,
   BrowserContext,
+  Locator,
   Page,
   PlaywrightWorkerArgs,
 } from "@playwright/test";
@@ -343,6 +344,10 @@ export const loseReloads = (page: Page, url: string) =>
   page.route(url, (route) =>
     route.request().method() === "GET" ? route.abort() : route.fallback(),
   );
+
+/** Where someone writes to an agent. The link "New message" has the word in its name too. */
+export const messageBox = (within: Page | Locator) =>
+  within.getByRole("textbox", { name: "Message", exact: true });
 
 /** Adds a page at the top level, or below another one, and returns its address. */
 export async function addPage(page: Page, title: string, text: string, parent?: string) {

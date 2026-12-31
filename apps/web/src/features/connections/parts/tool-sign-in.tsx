@@ -8,6 +8,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { DraftPlace, useDialogPlace } from "@/components/common/draft-place";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { IconButton } from "@/components/common/icon-button";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { Button } from "@/components/ui/button";
 import {
@@ -206,15 +207,14 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
                         {field("Value", item.value, (value) => update({ value }), {
                           type: "password",
                         })}
-                        <Button
+                        <IconButton
                           type="button"
-                          variant="ghost"
                           size="icon"
-                          aria-label={"Remove header " + (item.name || String(index + 1))}
+                          label={"Remove header " + (item.name || String(index + 1))}
                           onClick={() => setHeaders(headers.filter((row) => row !== item))}
                         >
                           <X />
-                        </Button>
+                        </IconButton>
                       </div>
                     );
                   })}

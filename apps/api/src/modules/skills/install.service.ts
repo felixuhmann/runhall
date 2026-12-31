@@ -22,6 +22,7 @@ import { SkillError } from "./files.rules.ts";
 import type { SkillEntry } from "./files.rules.ts";
 import { folderHash } from "./folder.rules.ts";
 import type { SkillFolder } from "./folder.rules.ts";
+import { readGitHub } from "./github.client.ts";
 import { requiredServers } from "./markdown.rules.ts";
 import type { Owner } from "./skills.repository.ts";
 import { ALONE } from "./skills.rules.ts";
@@ -37,7 +38,7 @@ import {
   toSummary,
 } from "./skills.service.ts";
 import type { GitHubSource } from "./sources.rules.ts";
-import { listSkills, parseGitHubSource, readGitHub } from "./sources.rules.ts";
+import { listSkills, parseGitHubSource } from "./sources.rules.ts";
 import { bytesOf, folderOf, oldVersion, saveVersion, versionOf } from "./versions.service.ts";
 import { readZip } from "./zip.rules.ts";
 
@@ -103,10 +104,10 @@ async function findSkills(runtime: Runtime, from: PreviewSkillsInput | InstallSk
   return { ...found, servers };
 }
 
-type Offered = Extract<
-  Awaited<ReturnType<typeof readSkills>>["skills"][number],
-  { folder: SkillFolder }
-> & { source?: GitHubSource };
+type Found = Awaited<ReturnType<typeof findSkills>>;
+type Offered = Extract<Found["skills"][number], { folder: SkillFolder }> & {
+  source?: GitHubSource;
+};
 
 interface Chosen {
   id: string;
@@ -158,7 +159,7 @@ const ofServer = ({ agentId }: { agentId: string | null }) => audienceOf({ userI
 async function known(
   { plugins }: WorkspaceRecords,
   name: string,
-  { skills, servers, skipped, source: place }: Awaited<ReturnType<typeof findSkills>>,
+  { skills, servers, skipped, source: place }: Found,
   rows: Array<ListedRow>,
   current: Awaited<ReturnType<WorkspaceRecords["connections"]["servers"]>>,
 ): Promise<NonNullable<SkillPreview["plugin"]>> {
@@ -199,6 +200,47 @@ async function known(
   };
 }
 
+type Choice = SkillPreview["skills"][number];
+
+/** What someone can choose, and what is here of it already for each owner. */
+async function toChoice(
+  entry: Records,
+  item: Found["skills"][number],
+  plugin: string | null,
+  rows: Array<ListedRow>,
+  owners: Array<Owner>,
+): Promise<Choice> {
+  const installed: Choice["installed"] = [];
+  if ("reason" in item) {
+    return { path: item.path, problem: item.reason, skill: null, installed };
+  }
+  for (const owner of owners) {
+    const row = installedAs(rows, item, plugin, owner);
+    if (row) {
+      installed.push({
+        id: row.id,
+        audience: audienceOf(row),
+        archived: !!row.archivedAt,
+        version: row.newest.number,
+        plugin: row.plugin?.name ?? null,
+        state: await stateOf(entry, row, item),
+      });
+    }
+  }
+  const { name, description, body, warnings, skipped, frontmatter } = item.folder;
+  const skill = {
+    name,
+    description,
+    body,
+    details: detailsOf(frontmatter),
+    requires: requiredServers(frontmatter),
+    warnings,
+    skipped,
+    files: facts(item.folder),
+  };
+  return { path: item.path, problem: null, skill, installed };
+}
+
 /** Runs nothing and stores nothing. Installing reads the same commit again. */
 export async function previewSkills(
   runtime: Runtime,
@@ -208,44 +250,15 @@ export async function previewSkills(
 ): Promise<SkillPreview> {
   await enter(runtime.database, { userId: actor.id, workspaceId }, () => Promise.resolve());
   const found = await orRefuse(() => findSkills(runtime, input));
-  const { commit, source, skills, skipped, plugin, servers } = found;
+  const { commit, source, skipped, plugin, servers } = found;
   return enter(runtime.database, shared(actor, workspaceId), async ({ records }) => {
     const current = plugin ? await records.connections.servers() : [];
     const agentIds = [null, ...new Set(current.flatMap(({ agentId }) => agentId ?? []))];
     const rows = await records.skills.all();
     const owners = [...new Map(rows.map((row) => [row.userId ?? row.agentId, row])).values()];
-    const choices: SkillPreview["skills"] = [];
-    for (const item of skills) {
-      const installed: SkillPreview["skills"][number]["installed"] = [];
-      if ("reason" in item) {
-        choices.push({ path: item.path, problem: item.reason, skill: null, installed });
-        continue;
-      }
-      for (const owner of owners) {
-        const row = installedAs(rows, item, plugin, owner);
-        if (row) {
-          installed.push({
-            id: row.id,
-            audience: audienceOf(row),
-            archived: !!row.archivedAt,
-            version: row.newest.number,
-            plugin: row.plugin?.name ?? null,
-            state: await stateOf({ records }, row, item),
-          });
-        }
-      }
-      const { name, description, body, warnings, skipped: left } = item.folder;
-      const skill = {
-        name,
-        description,
-        body,
-        details: detailsOf(item.folder.frontmatter),
-        requires: requiredServers(item.folder.frontmatter),
-        warnings,
-        skipped: left,
-        files: facts(item.folder),
-      };
-      choices.push({ path: item.path, problem: null, skill, installed });
+    const skills: Array<Choice> = [];
+    for (const item of found.skills) {
+      skills.push(await toChoice({ records }, item, plugin, rows, owners));
     }
     return {
       plugin: plugin === null ? null : await known(records, plugin, found, rows, current),
@@ -253,16 +266,129 @@ export async function previewSkills(
         ? servers.map((item) => ({
             ...item,
             installed: agentIds.flatMap((agentId) => {
-              const known = installedServer(current, { name: plugin, agentId }, item);
-              return known ? { ...known, audience: ofServer({ agentId }) } : [];
+              const server = installedServer(current, { name: plugin, agentId }, item);
+              return server ? { ...server, audience: ofServer({ agentId }) } : [];
             }),
           }))
         : [],
       gitHub: commit && source ? { commit, source } : null,
       skipped,
-      skills: choices,
+      skills,
     };
   });
+}
+
+/** The parts that someone chose, read once more from the source of the preview. */
+async function readChosen(
+  runtime: Runtime,
+  { from, skills: chosen, servers: selected }: InstallSkillsInput,
+) {
+  const {
+    commit,
+    skills,
+    servers: offered,
+    plugin: name,
+    source,
+  } = await findSkills(runtime, from);
+  const plugin = name
+    ? { name, source: source ? placeOn(source) : ({ kind: "uploaded" } as const) }
+    : null;
+  const servers = await Promise.all(
+    selected.map(async ({ name: wanted, base }) => {
+      const proposed = offered.find((item) => item.name === wanted);
+      const url = proposed && (await safeAddress(runtime, proposed.address).catch(() => null));
+      if (!url || !plugin) {
+        throw new SkillError("Check the server " + wanted + " in mcp.json.");
+      }
+      return { name: wanted, address: url.href, base };
+    }),
+  );
+  const parts = chosen.map(({ id, path, base }): Chosen => {
+    const item = skills.find((it) => it.path === path);
+    if (!item || "reason" in item) {
+      throw new SkillError(item ? item.reason : `There is no skill at ${path || "this link"}.`);
+    }
+    return { id, base, item };
+  });
+  return {
+    skills: parts.toSorted((one, other) =>
+      one.item.folder.name.localeCompare(other.item.folder.name),
+    ),
+    servers,
+    plugin,
+    commit,
+  };
+}
+type Bundle = Awaited<ReturnType<typeof readChosen>>;
+
+/** Saves the plugin with its servers. Gives the record that its skills belong to, if there is one. */
+async function savePlugin(
+  runtime: Runtime,
+  records: WorkspaceRecords,
+  workspaceId: string,
+  owner: Owner,
+  { plugin, servers, skills }: Bundle,
+) {
+  if (!plugin) {
+    return null;
+  }
+  const { plugins, connections } = records;
+  const save = (of: Owner) => plugins.save(of, plugin.name, plugin.source);
+  const { agentId } = owner;
+  // Its servers are for everyone, also when its skills are Mine.
+  const isMine = owner.userId !== null;
+  const ours = servers.length || !isMine ? await save({ userId: null, agentId }) : null;
+  if (ours && servers.length) {
+    const current = await connections.servers({ agentId });
+    for (const server of servers) {
+      await installServer(runtime, records, workspaceId, current, { ...ours, agentId }, server);
+    }
+  }
+  return isMine && skills.length ? save(owner) : ours;
+}
+
+interface Destination {
+  owner: Owner;
+  /** The plugin that brings the skill. */
+  record: Awaited<ReturnType<typeof savePlugin>>;
+  commit: string | null;
+  rows: Array<ListedRow>;
+}
+
+/** Adds the skill, or brings the one that is here already up to date. Gives its ID. */
+async function installSkill(
+  entry: Entry,
+  actor: Actor,
+  { owner, record, commit, rows }: Destination,
+  { id, base, item }: Chosen,
+): Promise<string> {
+  const { folder } = item;
+  const part = record ? { pluginId: record.id, pluginFolder: folderIn(item) } : ALONE;
+  const source: Source =
+    item.source && commit
+      ? { ...placeOn(item.source), commit }
+      : { kind: "uploaded", hash: record && folder.hash };
+  const previous = installedAs(rows, item, record?.name ?? null, owner);
+  if (!previous) {
+    if (base !== null) {
+      throw new Problem("changed_elsewhere");
+    }
+    await addSkill(entry, actor, id, owner, versionOf(folder, "", source), part);
+    return id;
+  }
+  const row = await editable(entry, previous.id);
+  await unarchive(entry, actor, row);
+  if (record && row.plugin?.id !== record.id) {
+    await entry.records.skills.change(row.id, { part });
+  }
+  // A newer version at its own source has its own review and Apply action.
+  if ((await stateOf(entry, row, item)) === "changed") {
+    if (id !== row.id || base !== row.newest.number) {
+      throw new Problem("changed_elsewhere");
+    }
+    await saveVersion(entry, actor, row, versionOf(folder, "Updated from plugin", source));
+  }
+  return row.id;
 }
 
 /** The download comes first. Then one transaction adds the selected components, or none. */
@@ -270,102 +396,33 @@ export async function installSkills(
   runtime: Runtime,
   actor: Actor,
   workspaceId: string,
-  { from, audience, skills: chosen, servers: selected }: InstallSkillsInput,
+  input: InstallSkillsInput,
 ): Promise<Array<SkillSummary>> {
   const request = { userId: actor.id, workspaceId };
-  const owner = ownerFor(actor, audience);
+  const owner = ownerFor(actor, input.audience);
   const checkAccess = async (entry: Entry) => {
-    if (owner.agentId || selected.length > 0) {
+    if (owner.agentId || input.servers.length > 0) {
       await checkManages(entry, owner.agentId);
     }
   };
   await enter(runtime.database, request, checkAccess);
-  const { found, servers, plugin, commit } = await orRefuse(async () => {
-    const {
-      commit,
-      skills,
-      servers: offered,
-      plugin: name,
-      source,
-    } = await findSkills(runtime, from);
-    const plugin = name && {
-      name,
-      source: source ? placeOn(source) : ({ kind: "uploaded" } as const),
-    };
-    const servers = await Promise.all(
-      selected.map(async ({ name, base }) => {
-        const proposed = offered.find((item) => item.name === name);
-        const url = proposed && (await safeAddress(runtime, proposed.address).catch(() => null));
-        if (!url || !plugin) {
-          throw new SkillError("Check the server " + name + " in mcp.json.");
-        }
-        return { name, address: url.href, base };
-      }),
-    );
-    const found = chosen.map(({ id, path, base }): Chosen => {
-      const item = skills.find((it) => it.path === path);
-      if (!item || "reason" in item) {
-        throw new SkillError(item ? item.reason : `There is no skill at ${path || "this link"}.`);
-      }
-      return { id, base, item };
-    });
-    return { found, servers, plugin, commit };
-  });
-  found.sort((one, other) => one.item.folder.name.localeCompare(other.item.folder.name));
-  return enter(runtime.database, { ...request, lock: plugin ? true : "shared" }, async (entry) => {
+  const bundle = await orRefuse(() => readChosen(runtime, input));
+  const lock = bundle.plugin ? true : "shared";
+  return enter(runtime.database, { ...request, lock }, async (entry) => {
     await checkAccess(entry);
-    const { skills, plugins, connections } = entry.records;
-    const { agentId } = owner;
-    const rows = found.length ? await skills.all() : [];
-    const save = (of: Owner) => (plugin ? plugins.save(of, plugin.name, plugin.source) : null);
-    // Its servers are for everyone, also when its skills are Mine.
-    const isMine = owner.userId !== null;
-    const ours = servers.length || !isMine ? await save({ userId: null, agentId }) : null;
-    if (ours && servers.length) {
-      const current = await connections.servers({ agentId });
-      const brought = { ...ours, agentId };
-      for (const server of servers) {
-        await installServer(runtime, entry.records, workspaceId, current, brought, server);
-      }
-    }
-    const record = isMine && found.length ? await save(owner) : ours;
+    const { skills, plugins, agents } = entry.records;
+    const rows = bundle.skills.length ? await skills.all() : [];
+    const record = await savePlugin(runtime, entry.records, workspaceId, owner, bundle);
     const ids = new Set<string>();
-    for (const { id, base, item } of found) {
-      const { folder } = item;
-      const part = record ? { pluginId: record.id, pluginFolder: folderIn(item) } : ALONE;
-      const source: Source =
-        item.source && commit
-          ? { ...placeOn(item.source), commit }
-          : { kind: "uploaded", hash: record && folder.hash };
-      const previous = installedAs(rows, item, record?.name ?? null, owner);
-      if (previous) {
-        const row = await editable(entry, previous.id);
-        await unarchive(entry, actor, row);
-        if (record && row.plugin?.id !== record.id) {
-          await skills.change(row.id, { part });
-        }
-        // A newer version at its own source has its own review and Apply action.
-        if ((await stateOf(entry, row, item)) === "changed") {
-          if (id !== row.id || base !== row.newest.number) {
-            throw new Problem("changed_elsewhere");
-          }
-          await saveVersion(entry, actor, row, versionOf(folder, "Updated from plugin", source));
-        }
-        ids.add(row.id);
-        continue;
-      }
-      if (base !== null) {
-        throw new Problem("changed_elsewhere");
-      }
-      const version = versionOf(folder, "", source);
-      await addSkill(entry, actor, id, owner, version, part);
-      ids.add(id);
+    for (const chosen of bundle.skills) {
+      const destination = { owner, record, commit: bundle.commit, rows };
+      ids.add(await installSkill(entry, actor, destination, chosen));
     }
     // A skill can move here from another plugin that is now empty.
     await plugins.removeEmpty();
-    const agents = await entry.records.agents.all();
+    const everyAgent = await agents.all();
     return (await skills.all())
       .filter(({ id }) => ids.has(id))
-      .map((row) => toSummary(row, agents));
+      .map((row) => toSummary(row, everyAgent));
   });
 }
