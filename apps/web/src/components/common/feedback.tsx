@@ -120,24 +120,29 @@ export function Broken({ retry }: { retry: () => void }) {
   );
 }
 
+const asItIs = (state: ReactNode) => state;
+
 /**
  * Shows the data, or why there is none. Losing access wins over data already on screen. A failed
  * reload does not. `frame` surrounds everything but the data.
  */
 export function Loaded<Data>({
   query,
-  frame = (state) => state,
+  frame = asItIs,
   workspace,
+  isKept = false,
   children,
 }: {
   query: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching" | "refetch">;
   frame?: (state: ReactNode) => ReactNode;
   /** Where the person still is when only this item is out of reach. */
   workspace?: { id: string; name: string };
+  /** The data stays without access too, because someone wrote a text here that is saved nowhere. */
+  isKept?: boolean;
   children: (data: Data) => ReactNode;
 }) {
   const code = codeOf(query.error);
-  if (code === "not_found" || code === "invalid") {
+  if ((code === "not_found" || code === "invalid") && !(isKept && query.data !== undefined)) {
     return frame(workspace ? <Unavailable workspace={workspace} /> : <Unavailable />);
   }
   if (query.data !== undefined) {

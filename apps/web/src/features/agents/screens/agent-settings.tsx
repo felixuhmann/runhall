@@ -132,10 +132,7 @@ export function AgentSettings() {
   const [hasDraft, setHasDraft] = useState(false);
   return (
     // Losing the agent must not take away text that is saved nowhere. Its writer can still copy it.
-    <LoadedScreen
-      query={hasDraft && query.data ? { ...query, error: null } : query}
-      workspace={workspace}
-    >
+    <LoadedScreen query={query} isKept={hasDraft} workspace={workspace}>
       {(agent) => {
         // Whoever only uses it still has a computer to look after, and maybe text to copy.
         const tabs = agent.canEdit || hasDraft ? tabsOf[agent.access.kind] : [computer];

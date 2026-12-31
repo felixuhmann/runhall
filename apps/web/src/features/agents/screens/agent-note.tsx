@@ -34,10 +34,7 @@ export function AgentNote() {
   const isKept = hasDraft && agentLoaded.data !== undefined && noteLoaded.data !== undefined;
   const isGone = [agentLoaded, noteLoaded].some(({ error }) => codeOf(error) === "not_found");
   return (
-    <LoadedScreen
-      query={isKept ? { ...agentLoaded, error: null } : agentLoaded}
-      workspace={workspace}
-    >
+    <LoadedScreen query={agentLoaded} isKept={isKept} workspace={workspace}>
       {(agent) => (
         <Screen
           title={`What ${agent.name} knows about you`}
@@ -54,10 +51,7 @@ export function AgentNote() {
               ? " It counts in shared threads too, where others read the answers, so leave out anything sensitive."
               : null}
           </p>
-          <Loaded
-            query={isKept ? { ...noteLoaded, error: null } : noteLoaded}
-            workspace={workspace}
-          >
+          <Loaded query={noteLoaded} isKept={isKept} workspace={workspace}>
             {(note) => (
               <NoteForm
                 key={agent.id}

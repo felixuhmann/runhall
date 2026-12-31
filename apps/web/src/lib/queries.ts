@@ -221,7 +221,7 @@ export const updatesQuery = (
   { kind, id, latest }: Pick<Project | Objective, "kind" | "id" | "latest">,
 ) =>
   queryOptions({
-    queryKey: [...workspaceKey(workspaceId), "updates", id, latest?.id],
+    queryKey: [...workspaceKey(workspaceId), "updates", kind, id, latest?.id],
     queryFn: ({ signal }) =>
       kind === "project"
         ? call(endpoints.projectUpdates, { workspaceId, projectId: id }, null, signal)
@@ -840,7 +840,7 @@ export function useStartable(workspaceId: string, agentId: string, isPublic: boo
   return {
     skills: usable(data),
     isPending,
-    latest: async () => usable(await client.fetchQuery(query)),
+    latest: async () => usable(await client.query(query)),
   };
 }
 
@@ -1076,11 +1076,11 @@ export function createClient(): QueryClient {
         if (code === "not_found" && scope === "w") {
           void client.invalidateQueries({ queryKey: meKey });
           if (what !== "workspace") {
-            void client.invalidateQueries({ queryKey: [scope, id, "workspace"] });
+            void client.invalidateQueries({ queryKey: workspaceQuery(String(id)).queryKey });
           }
           // Someone may have stopped sharing the agent, or deleted it.
           if (what === "agent" || what === "conversation") {
-            void client.invalidateQueries({ queryKey: [scope, id, "agents"] });
+            void client.invalidateQueries({ queryKey: agentsQuery(String(id)).queryKey });
           }
           if (what === "agent" || (what === "threads" && queryKey[3] === "one")) {
             dropThreadsOf(client, String(id), String(queryKey.at(-1)));
