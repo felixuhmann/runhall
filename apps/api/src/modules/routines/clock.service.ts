@@ -144,7 +144,7 @@ async function startOne(
   }
 }
 
-/** Starts what is due at this moment, and what events started since. Any number of workers can do it at once. */
+/** Starts what is due and what waits after an event. Any number of workers can do it at once. */
 export async function lookAtClock(database: Database, at: Date) {
   await database.queue.ready();
   for (const due of await database.dueRoutines(at)) {

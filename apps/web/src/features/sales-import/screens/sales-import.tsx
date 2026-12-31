@@ -457,7 +457,6 @@ function Columns({
           const goals = goalsOf(column, kind, fields, workspace.role);
           return (
             // Two columns can have the same name.
-            // oxlint-disable-next-line react/no-array-index-key
             <TableRow key={index}>
               <TableCell className="wrap-anywhere whitespace-normal">
                 {name}

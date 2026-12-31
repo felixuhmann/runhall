@@ -234,7 +234,8 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
 
     /**
      * The last ones of each routine, at most `limit`, without the times that were skipped or missed and
-     * without what has not begun. Also what was found missed last, however long ago. A run that waited can be missed long after its time.
+     * without what has not begun. Also what was found missed last, however long ago. A run that waited can
+     * be missed long after its time.
      */
     recent: (routineIds: Array<string>, limit: number) =>
       tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`

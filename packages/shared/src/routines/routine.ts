@@ -159,15 +159,7 @@ export type RoutineSummary = z.infer<typeof routineSummary>;
  * skipped, because no other one makes up for it: the last run still worked, or it failed and its plan
  * did not work yet, or its person had no access to the agent. `limit` is more events than start runs.
  */
-const missedBecause = z.enum([
-  "off",
-  "away",
-  "busy",
-  "working",
-  "failed",
-  "access",
-  "limit",
-]);
+const missedBecause = z.enum(["off", "away", "busy", "working", "failed", "access", "limit"]);
 export type MissedBecause = z.infer<typeof missedBecause>;
 /**
  * What no thread can say about a time. It was skipped because the last run still worked, or for the
