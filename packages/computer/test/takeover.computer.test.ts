@@ -33,6 +33,13 @@ const recordingIn = async (computer: Computer) =>
 const stopRecording = (computer: Computer, id: string) =>
   computer.call("POST", `/recordings/${id}/stop?person=mira&thread=a`);
 
+/** Waits until the page in the browser has what was sent to it. Its keys and clicks can come late. */
+const pageGot = (computer: Computer, words: string) =>
+  vi.waitFor(
+    async () => expect((await computer.run("curl -s localhost:8000/got")).output).toBe(words),
+    { timeout: 20_000, interval: 100 },
+  );
+
 const answered = async (answer: Promise<Response>) => {
   const { status } = await answer;
   return { status, at: performance.now() };
@@ -362,22 +369,25 @@ describe.concurrent("recording", () => {
     expect((await computer.call("PUT", "/recordings/one?person=mira&thread=a")).status).toBe(409);
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
-    await mira.click(place(places, "user"));
-    await mira.write("mira");
-    await mira.click(place(places, "pin"));
-    await mira.write("4711");
-    await mira.click(place(places, "word"));
-    await mira.write("hunter");
+    for (const [field, words] of [
+      ["user", "mira"],
+      ["pin", "4711"],
+      ["word", "hunter"],
+    ] as const) {
+      await mira.click(place(places, field));
+      await pageGot(computer, `/sign-in ${field} `);
+      await mira.write(words);
+      await pageGot(computer, `/sign-in ${field} ${words}`);
+    }
     await mira.click(place(places, "show"));
+    await pageGot(computer, "/sign-in show ");
     await mira.click(place(places, "word"));
+    await pageGot(computer, "/sign-in word hunter");
     await mira.write("2");
+    await pageGot(computer, "/sign-in word hunter2");
     await mira.pressKey(KEYS.enter);
-    await vi.waitFor(async () => {
-      expect((await recordingIn(computer))?.actions).toBeGreaterThan(7);
-    }, 5000);
-    const { state, actions } = await actionsOf(
-      await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
-    );
+    await pageGot(computer, "/welcome  ");
+    const { state, actions } = await actionsOf(await stopRecording(computer, "one"));
 
     expect(state).toBe("ended");
     const url = SITE + "/sign-in";

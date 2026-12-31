@@ -1,11 +1,18 @@
 // A website inside the computer, because a computer reaches no private address outside itself.
 import { createServer } from "node:http";
 
+// What a page has is told to /got, because the keys and clicks of a test can be ahead of a slow browser.
 const page = (body) => `<!doctype html><meta charset="utf-8"><title>Test site</title>
 <style>* { font-size: 20px } p { margin: 6px }</style>${body}
 <p id="places"></p>
 <script>
+  let told;
   setInterval(() => {
+    const { id, value = "" } = document.activeElement;
+    const got = [location.pathname, id, value].join(" ");
+    if (got !== told) {
+      navigator.sendBeacon("/got", (told = got));
+    }
     const found = {};
     for (const element of document.querySelectorAll("[id]:not(p)")) {
       const { x, y, width, height } = element.getBoundingClientRect();
@@ -118,6 +125,7 @@ const pages = {
 
 let orders = 0;
 let frozen = false;
+let got = "";
 createServer((request, response) => {
   const { pathname, search, searchParams } = new URL(request.url, "http://site");
   const cookies = request.headers.cookie ?? "";
@@ -126,6 +134,17 @@ createServer((request, response) => {
       frozen = true;
     }
     return response.end(String(frozen));
+  }
+  if (pathname === "/got") {
+    if (request.method !== "POST") {
+      return response.end(got);
+    }
+    let words = "";
+    request.on("data", (part) => (words += part));
+    return request.on("end", () => {
+      got = words;
+      response.end();
+    });
   }
   if (pathname.endsWith(".bin")) {
     response.writeHead(200, {
