@@ -3,7 +3,7 @@ import type { Milestone, MilestoneInput, Project } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { PendingButton } from "@/components/common/buttons";
+import { PendingButton, QuietButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
@@ -11,7 +11,6 @@ import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { RowMenu } from "@/components/common/row-menu";
 import { SideSection } from "@/components/common/side-section";
-import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -78,17 +77,13 @@ export function ProjectMilestones({ project }: { project: Project }) {
         </ul>
       ) : null}
       <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5"
+        <QuietButton
           onClick={() => {
             setOpen({ id: crypto.randomUUID(), start: null });
           }}
         >
-          <Plus aria-hidden data-icon="inline-start" />
           Add milestone
-        </Button>
+        </QuietButton>
       </div>
       {open ? (
         <MilestoneDialog

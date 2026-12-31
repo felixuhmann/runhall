@@ -1,10 +1,10 @@
 import { issueKey, sideName } from "@company/shared";
 import type { Issue, IssueStatus, RelationSide } from "@company/shared";
-import { Ban, CircleEqual, Hand, Link2, Plus, X } from "lucide-react";
+import { Ban, CircleEqual, Hand, Link2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
-import { PendingButton } from "@/components/common/buttons";
+import { QuietButton } from "@/components/common/buttons";
 import { SmallError } from "@/components/common/feedback";
 import { SideSection, SideTitle } from "@/components/common/side-section";
 import { Button } from "@/components/ui/button";
@@ -102,18 +102,7 @@ export function Relations({ issue }: { issue: Issue }) {
             }
           }}
         >
-          <DropdownMenuTrigger
-            render={
-              <PendingButton
-                ref={addButton}
-                icon={Plus}
-                pending={isPending}
-                variant="ghost"
-                size="sm"
-                className="-ml-2.5"
-              />
-            }
-          >
+          <DropdownMenuTrigger render={<QuietButton ref={addButton} pending={isPending} />}>
             Add relation
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-48">

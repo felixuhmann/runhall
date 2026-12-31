@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, Globe, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
-import { PendingButton } from "@/components/common/buttons";
+import { QuietButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { SmallError } from "@/components/common/feedback";
 import { SideSection } from "@/components/common/side-section";
@@ -76,20 +76,16 @@ export function WorkLinks({
         </ul>
       ) : null}
       <div>
-        <PendingButton
+        <QuietButton
           ref={addButton}
-          icon={Plus}
           pending={edit.isPending}
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5"
           onClick={() => {
             edit.forget();
             setIsPicking(true);
           }}
         >
           Add link
-        </PendingButton>
+        </QuietButton>
       </div>
       <SmallError>{edit.refusal && url === null ? edit.refusal : null}</SmallError>
       {isPicking ? (

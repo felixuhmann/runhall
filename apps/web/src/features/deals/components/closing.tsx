@@ -3,7 +3,7 @@ import type { Deal } from "@company/shared";
 import { Ban, RotateCcw, Trophy, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { PendingButton } from "@/components/common/buttons";
+import { PendingButton, QuietButton } from "@/components/common/buttons";
 import { Fact } from "@/components/common/property-row";
 import { Button } from "@/components/ui/button";
 import { LostDialog } from "@/features/deals/components/lost-dialog";
@@ -117,28 +117,16 @@ export function Renewals({ deal }: { deal: Deal }) {
           {willRenew ? (
             <span className="grid min-w-0 justify-items-start gap-1 px-2.5">
               <StartRenewal deal={deal} renewal={renewing} />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="-ml-2.5"
-                onClick={() => void renewing.setWillRenew(deal, false)}
-              >
-                <Ban aria-hidden data-icon="inline-start" />
+              <QuietButton icon={Ban} onClick={() => void renewing.setWillRenew(deal, false)}>
                 Will not be renewed
-              </Button>
+              </QuietButton>
             </span>
           ) : (
             <span className="grid min-w-0 justify-items-start gap-1 px-2.5">
               <span className="leading-7">Will not be renewed</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="-ml-2.5"
-                onClick={() => void renewing.setWillRenew(deal, true)}
-              >
-                <Undo2 aria-hidden data-icon="inline-start" />
+              <QuietButton icon={Undo2} onClick={() => void renewing.setWillRenew(deal, true)}>
                 Expect it again
-              </Button>
+              </QuietButton>
             </span>
           )}
         </Fact>

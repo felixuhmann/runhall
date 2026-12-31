@@ -1,14 +1,14 @@
 import { EMAIL_LIMIT, emailAddress } from "@company/shared";
 import type { Contact } from "@company/shared";
-import { Copy, Mail, Pencil, Plus, X } from "lucide-react";
+import { Copy, Mail, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { QuietButton } from "@/components/common/buttons";
 import { SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
 import { SideSection } from "@/components/common/side-section";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Outside } from "@/components/common/text-property";
-import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useContactEdit } from "@/features/customers/hooks/use-customer-edit";
 
@@ -69,18 +69,14 @@ export function Addresses({ contact }: { contact: Contact }) {
       ) : null}
       {emails.length < EMAIL_LIMIT ? (
         <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2.5"
+          <QuietButton
             onClick={() => {
               edit.forget();
               setOpen({ from: null });
             }}
           >
-            <Plus aria-hidden data-icon="inline-start" />
             Add address
-          </Button>
+          </QuietButton>
         </div>
       ) : null}
       <SmallError>{edit.refusal && !open ? edit.refusal : null}</SmallError>

@@ -2,6 +2,7 @@ import type { Company, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { QuietButton } from "@/components/common/buttons";
 import { SmallError } from "@/components/common/feedback";
 import { SideSection } from "@/components/common/side-section";
 import { Button } from "@/components/ui/button";
@@ -48,19 +49,19 @@ export function AddContact({
   isQuiet?: boolean;
 }) {
   const [isAdding, setIsAdding] = useState(false);
+  const add = () => {
+    setIsAdding(true);
+  };
   return (
     <>
-      <Button
-        variant={isQuiet ? "ghost" : "default"}
-        size="sm"
-        className={isQuiet ? "-ml-2.5" : ""}
-        onClick={() => {
-          setIsAdding(true);
-        }}
-      >
-        <Plus aria-hidden data-icon="inline-start" />
-        Add contact
-      </Button>
+      {isQuiet ? (
+        <QuietButton onClick={add}>Add contact</QuietButton>
+      ) : (
+        <Button size="sm" onClick={add}>
+          <Plus aria-hidden data-icon="inline-start" />
+          Add contact
+        </Button>
+      )}
       {isAdding ? (
         <NewContactDialog
           company={company}

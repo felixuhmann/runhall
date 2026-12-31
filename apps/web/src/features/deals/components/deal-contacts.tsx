@@ -1,9 +1,9 @@
 import type { Deal } from "@company/shared";
-import { CircleUserRound, Plus, UserMinus } from "lucide-react";
+import { CircleUserRound, UserMinus } from "lucide-react";
 import { useState } from "react";
+import { QuietButton } from "@/components/common/buttons";
 import { SmallError } from "@/components/common/feedback";
 import { SideSection } from "@/components/common/side-section";
-import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandSeparator } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -55,10 +55,7 @@ export function DealContacts({ deal }: { deal: Deal }) {
             setIsPicking(next);
           }}
         >
-          <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5" />}>
-            <Plus aria-hidden data-icon="inline-start" />
-            Add contact
-          </PopoverTrigger>
+          <PopoverTrigger render={<QuietButton />}>Add contact</PopoverTrigger>
           <PopoverContent align="start" aria-label="Add contact">
             <ContactOptions
               companyId={company.id}

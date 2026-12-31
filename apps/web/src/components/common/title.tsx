@@ -1,6 +1,7 @@
-import { Pencil, Plus } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import { EditTextButton } from "@/components/common/buttons";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Button } from "@/components/ui/button";
 import type { EditState } from "@/hooks/use-edit";
@@ -54,26 +55,13 @@ export function Title<Line>({
         {line === null ? null : (
           <p className="min-w-0 pt-0.5 wrap-anywhere text-muted-foreground">{line}</p>
         )}
-        {/* One button for both, so that the focus finds it again after the first line. */}
-        <Button
-          variant="ghost"
-          size={line === null ? "sm" : "icon-sm"}
-          className={line === null ? "-ml-2.5" : ""}
-          aria-label={line === null ? undefined : `Edit ${lineName}`}
-          title={line === null ? undefined : `Edit ${lineName}`}
+        <EditTextButton
+          name={lineName}
+          isEmpty={line === null}
           onClick={() => {
             setOpen("line");
           }}
-        >
-          {line === null ? (
-            <>
-              <Plus aria-hidden data-icon="inline-start" />
-              Add {lineName}
-            </>
-          ) : (
-            <Pencil aria-hidden />
-          )}
-        </Button>
+        />
       </div>
       {children}
       {open === "name" ? (

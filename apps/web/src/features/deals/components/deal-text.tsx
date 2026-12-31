@@ -2,6 +2,7 @@ import { createDealInput } from "@company/shared";
 import type { Deal } from "@company/shared";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
+import { QuietButton } from "@/components/common/buttons";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Button } from "@/components/ui/button";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
@@ -41,21 +42,14 @@ export function DealText({ deal }: { deal: Deal }) {
         </div>
       ) : null}
       <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5"
+        <QuietButton
+          icon={description ? Pencil : Plus}
           onClick={() => {
             setOpen("description");
           }}
         >
-          {description ? (
-            <Pencil aria-hidden data-icon="inline-start" />
-          ) : (
-            <Plus aria-hidden data-icon="inline-start" />
-          )}
           {description ? "Edit description" : "Add description"}
-        </Button>
+        </QuietButton>
       </div>
       {open === "name" ? (
         <TextDialog
