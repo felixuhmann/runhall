@@ -14,6 +14,16 @@ type Changeable = Omit<
 const orNothing = (value: Prisma.JsonValue) => value ?? Prisma.DbNull;
 /** `computer` is the name of the one that it runs on, which only its person sees and no agent. */
 export type RoutineRow = Saved & { computer: string | null };
+interface Named {
+  id: string;
+  name: string;
+}
+/** One as a person sees it, and up to when they have seen its trouble. */
+export type SeenRoutine = RoutineRow & {
+  agent: Named & { face: string };
+  pauser: Named | null;
+  readAt: Date | null;
+};
 
 export interface RunRow {
   id: string;
@@ -38,17 +48,19 @@ export interface RunRow {
 
 const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS "agentKind",
   "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", "when", "state"::text,
-  "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "next_at" AS "nextAt",
+  "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "paused_by" AS "pausedBy",
+  "next_at" AS "nextAt",
   "answers_in" AS "answersIn", "runs_left" AS "runsLeft",
   "device_id" AS "deviceId", "harness", "model", "unavailable", (
     SELECT d."name" FROM "device" d
     WHERE d."workspace_id" = "routine"."workspace_id" AND d."id" = "routine"."device_id"
   ) AS "computer"`;
 
-type OwnedRow = Pick<Row, "id" | "name" | "state" | "stateAt" | "pausedBecause" | "unavailable"> & {
-  agent: { id: string; name: string; face: string };
-  readAt: Date | null;
-};
+/** Also of someone who left. */
+const personNamed = (id: Prisma.Sql) => Prisma.sql`(
+  SELECT json_build_object('id', a."id", 'name', u."name") FROM "actor" a JOIN "user" u ON u."id" = a."user_id"
+  WHERE a."workspace_id" = "routine"."workspace_id" AND a."id" = ${id}
+)`;
 
 /**
  * How these rows of `routine_run` went, the newest first. It is their outcome, or else read from the
@@ -77,11 +89,14 @@ export const described = (rows: Prisma.Sql) => Prisma.sql`
     coalesce(s."outcome"->'reason', latest."reason", below."reason") AS "reason",
     s."outcome"->>'because' AS "missedBecause",
     s."outcome" IS NULL AND (latest."isAway" OR coalesce(below."areAway" AND NOT below."areWorking", false)) AS "isAway",
-    d."name" AS "computer",
+    -- Not a join, which can read every thread once for each routine.
+    (
+      SELECT d."name" FROM "conversation" c
+      JOIN "device" d ON d."workspace_id" = c."workspace_id" AND d."id" = c."device_id"
+      WHERE c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
+    ) AS "computer",
     coalesce(s."ended_at", latest."paused_at", below."paused_at", s."created_at") AS "at"
   FROM (${rows}) s
-  LEFT JOIN "conversation" c ON c."workspace_id" = s."workspace_id" AND c."id" = s."conversation_id"
-  LEFT JOIN "device" d ON d."workspace_id" = c."workspace_id" AND d."id" = c."device_id"
   LEFT JOIN LATERAL (
     SELECT r."id", r."status", r."reason", r."paused_at", ${WAITS_FOR_DEVICE} AS "isAway" FROM "run" r
     WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
@@ -111,6 +126,18 @@ export const described = (rows: Prisma.Sql) => Prisma.sql`
 export function routineRecords(tx: Transaction, workspaceId: string) {
   const isRoutine = (id: string) =>
     Prisma.sql`"workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid`;
+  const seen = (userId: string, which: Prisma.Sql) =>
+    tx.$queryRaw<Array<SeenRoutine>>`
+      SELECT ${COLUMNS}, (
+        SELECT json_build_object('id', a."id", 'name', a."name", 'face', a."face") FROM "actor" a
+        WHERE a."workspace_id" = "routine"."workspace_id" AND a."id" = "routine"."agent_id"
+      ) AS "agent", ${personNamed(Prisma.sql`"routine"."paused_by"`)} AS "pauser", (
+        SELECT r."read_at" FROM "routine_read" r
+        WHERE r."workspace_id" = "routine"."workspace_id" AND r."routine_id" = "routine"."id"
+          AND r."user_id" = ${userId}::uuid
+      ) AS "readAt"
+      FROM "routine" WHERE "workspace_id" = ${workspaceId}::uuid AND ${which}
+      ORDER BY lower("name"), "id"`;
 
   return {
     of: (agentId: string) =>
@@ -189,12 +216,38 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       return run;
     },
 
-    /** All that came, the newest first. */
-    runs: (routineId: string, limit: number) =>
+    /** All that came, or those for a time before `before`, the newest first. */
+    runs: (routineId: string, limit: number, before: Date | null = null) =>
       tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
         SELECT * FROM "routine_run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "routine_id" = ${routineId}::uuid
+          ${before ? Prisma.sql`AND "due_at" < ${before}` : Prisma.empty}
         ORDER BY "due_at" DESC, "id" LIMIT ${limit}`)}`,
+
+    /**
+     * What each of these runs told its people, and the seconds that its agent was at it. A run of a model
+     * ends with its last event, and the next one begins after an answer or a task.
+     */
+    work: (ids: Array<string>) =>
+      tx.$queryRaw<Array<{ id: string; line: string | null; tookSeconds: number | null }>>`
+        SELECT s."id", (
+          SELECT e."content"->'output'->>'line' FROM "event" e
+          JOIN "run" r ON r."workspace_id" = e."workspace_id" AND r."id" = e."run_id"
+          WHERE e."workspace_id" = s."workspace_id" AND e."conversation_id" = s."conversation_id"
+            AND e."kind" = 'result' AND e."content"->>'tool' = 'flag_result'
+            AND e."content"->'output'->>'line' IS NOT NULL AND r."routine_run_id" = s."id"
+          ORDER BY e."position" DESC LIMIT 1
+        ) AS "line", (
+          SELECT sum(extract(epoch FROM ended."at" - r."created_at"))::float8 FROM "run" r
+          CROSS JOIN LATERAL (
+            SELECT max(e."created_at") AS "at" FROM "event" e
+            WHERE e."workspace_id" = r."workspace_id" AND e."conversation_id" = r."conversation_id"
+              AND e."run_id" = r."id"
+          ) ended
+          WHERE r."workspace_id" = s."workspace_id" AND r."conversation_id" = s."conversation_id"
+            AND r."routine_run_id" = s."id"
+        ) AS "tookSeconds"
+        FROM "routine_run" s WHERE s."workspace_id" = ${workspaceId}::uuid AND s."id" = ANY(${ids}::uuid[])`,
 
     /** The newest one that has a thread. */
     last: async (routineId: string) => {
@@ -234,19 +287,19 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
         select: { id: true, name: true },
       }),
 
-    /** The routines that belong to this person, with their agents and up to when they have seen each. */
-    ownedBy: (userId: string) =>
-      tx.$queryRaw<Array<OwnedRow>>`
-        SELECT "id", "name", "state"::text, "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "unavailable", (
-          SELECT json_build_object('id', a."id", 'name', a."name", 'face', a."face") FROM "actor" a
-          WHERE a."workspace_id" = "routine"."workspace_id" AND a."id" = "routine"."agent_id"
-        ) AS "agent", (
-          SELECT r."read_at" FROM "routine_read" r
-          WHERE r."workspace_id" = "routine"."workspace_id" AND r."routine_id" = "routine"."id"
-            AND r."user_id" = ${userId}::uuid
-        ) AS "readAt"
-        FROM "routine"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND routine_owner("id") = ${userId}::uuid`,
+    /** Those that this person sees, by name, or only one of them. */
+    seenBy: (userId: string, id?: string) =>
+      seen(userId, id ? Prisma.sql`"id" = ${id}::uuid` : Prisma.sql`true`),
+
+    /** Those whose trouble falls to this person. */
+    ownedBy: (userId: string) => seen(userId, Prisma.sql`routine_owner("id") = ${userId}::uuid`),
+
+    /** To whom its trouble falls. */
+    owner: async (id: string) => {
+      const [row] = await tx.$queryRaw<Array<{ owner: Named }>>`
+        SELECT ${personNamed(Prisma.sql`routine_owner("routine"."id")`)} AS "owner" FROM "routine" WHERE ${isRoutine(id)}`;
+      return row?.owner;
+    },
 
     /** Keeps up to when they have seen it. Returns whether they can see it. */
     read: async (id: string, userId: string, through: string) => {

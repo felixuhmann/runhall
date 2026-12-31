@@ -13,8 +13,7 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import type { IssueNewsRow } from "../issues/comments.repository.ts";
-import type { RunRow } from "../routines/routines.repository.ts";
-import { areFailures, troubleOf } from "../routines/routines.rules.ts";
+import { standingOf } from "../routines/overview.service.ts";
 import { describe, toCards } from "../runs/requests.service.ts";
 import type { SalesNewsRow } from "../sales-activity/sales-activity.repository.ts";
 import type { NewsRow } from "./inbox.repository.ts";
@@ -67,41 +66,13 @@ function toSalesNews(rows: Array<SalesNewsRow>, nameOf: (id: string) => string):
   );
 }
 
-/**
- * The last runs of these routines, by the ID of each, and further back while all of them failed. What
- * someone has read is the trouble since the first failure, so that has to be there.
- */
-async function untilFirstFailure(
-  routines: WorkspaceRecords["routines"],
-  ids: Array<string>,
-  limit = 10,
-): Promise<Map<string, Array<RunRow>>> {
-  const runs = Map.groupBy(await routines.recent(ids, limit), ({ routineId }) => routineId);
-  const failing = ids.filter((id) => {
-    const last = runs.get(id) ?? [];
-    return last.length >= limit && areFailures(last);
-  });
-  return failing.length > 0
-    ? new Map([...runs, ...(await untilFirstFailure(routines, failing, limit * 10))])
-    : runs;
-}
-
-/** What keeps the routines of this person from their work, read from their runs. */
-async function routineNews({ routines }: WorkspaceRecords, userId: string) {
-  const owned = await routines.ownedBy(userId);
-  if (owned.length === 0) {
-    return [];
-  }
-  const runs = await untilFirstFailure(
-    routines,
-    owned.map(({ id }) => id),
-  );
+/** What keeps the routines of this person from their work. */
+async function routineNews(records: WorkspaceRecords, userId: string) {
+  const owned = await standingOf(records, await records.routines.ownedBy(userId));
   return owned
-    .flatMap((routine): Array<RoutineNews> => {
-      const items = troubleOf(routine, runs.get(routine.id) ?? []);
-      const { id, name, agent } = routine;
-      return items.length > 0 ? [{ routine: { id, name }, agent, items }] : [];
-    })
+    .flatMap(({ row: { id, name, agent }, trouble: items }): Array<RoutineNews> =>
+      items.length > 0 ? [{ routine: { id, name }, agent, items }] : [],
+    )
     .toSorted((one, other) =>
       (other.items[0]?.at ?? "").localeCompare(one.items[0]?.at ?? "", "en"),
     )
@@ -126,7 +97,16 @@ export function readInbox(
     return {
       waiting: cards.flatMap((card) => {
         const place = places.get(card.id);
-        return place ? [{ card, thread: place.thread, isOrigin: place.isOrigin }] : [];
+        return place
+          ? [
+              {
+                card,
+                thread: place.thread,
+                isOrigin: place.isOrigin,
+                routineRun: place.routineRun,
+              },
+            ]
+          : [];
       }),
       news: toNews(entries.filter((entry) => entry.kind !== "request")),
       issues: toIssueNews(issues.rows, issues.nameOf),

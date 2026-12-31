@@ -173,10 +173,13 @@ it("tells each trouble once, from when it began until a person has seen it", () 
     pausedBecause: null,
     unavailable: null,
     readAt: null,
+    nextAt: hour(1),
+    isHeldUp: false,
   };
-  expect(troubleOf(on, went("done", "missed"))).toMatchObject([{ kind: "missed" }]);
+  const now = hour(0);
+  expect(troubleOf(on, went("done", "missed"), now)).toMatchObject([{ kind: "missed" }]);
   const runs = went(failed, failed, "done");
-  expect(troubleOf(on, runs)).toEqual([
+  expect(troubleOf(on, runs, now)).toEqual([
     {
       kind: "failed",
       conversationId: "thread 0",
@@ -185,8 +188,15 @@ it("tells each trouble once, from when it began until a person has seen it", () 
     },
   ]);
   // The next failure is the same trouble. It is news again after a run that worked.
-  expect(troubleOf({ ...on, readAt: hour(-1) }, runs)).toEqual([]);
-  expect(troubleOf({ ...on, readAt: hour(-1) }, went(failed, "done", failed))).toHaveLength(1);
+  expect(troubleOf({ ...on, readAt: hour(-1) }, runs, now)).toEqual([]);
+  expect(troubleOf({ ...on, readAt: hour(-1) }, went(failed, "done", failed), now)).toHaveLength(1);
   const paused = { ...on, state: "paused" as const, stateAt: hour(1), pausedBecause: "too_long" };
-  expect(troubleOf(paused, runs)).toMatchObject([{ kind: "paused", reason: "too_long" }]);
+  expect(troubleOf(paused, runs, now)).toMatchObject([{ kind: "paused", reason: "too_long" }]);
+  // Two minutes are the time that a look may take.
+  const late = { ...on, nextAt: hour(-1) };
+  expect(troubleOf(late, [], new Date(hour(-1).getTime() + 60_000))).toEqual([]);
+  expect(troubleOf(late, [], now)).toMatchObject([
+    { kind: "overdue", dueAt: hour(-1).toISOString() },
+  ]);
+  expect(troubleOf({ ...late, isHeldUp: true }, [], now)).toEqual([]);
 });

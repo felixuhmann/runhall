@@ -1,36 +1,40 @@
-import { endpoints, runsInWords, whenInWords, zoneInWords } from "@company/shared";
 import type { Agent, Routine, RoutineRun } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Laptop, Lock, MessageSquare, Pencil, Play, Trash2, Users, X } from "lucide-react";
+import { Clock, Maximize2, Pencil, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { PendingButton } from "@/components/common/buttons";
-import { Confirm } from "@/components/common/confirm";
+import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { PanelEdge } from "@/components/common/panel-edge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { onlyMePath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { useStart, useWaiting } from "@/features/routines/api/routines";
 import {
-  canRun,
-  failureText,
-  routineStates,
-  runStates,
+  routinePath,
+  timeOf,
   useOpenRoutine,
   useRoutineAt,
   whyOf,
   writing,
 } from "@/features/routines/model/routines";
-import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
+import { DeleteRoutine } from "@/features/routines/parts/delete-routine";
+import {
+  Instruction,
+  Part,
+  RoutineFacts,
+  RoutineStanding,
+} from "@/features/routines/parts/routine-facts";
+import { RoutineNotices } from "@/features/routines/parts/routine-notices";
+import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { useFoldedThreads } from "@/features/threads/components/threads-sidebar";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, formatDay } from "@/lib/messages";
-import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
+import { codeOf } from "@/lib/api/call";
+import { explain } from "@/lib/messages";
+import { routineQuery } from "@/lib/queries";
 
 type Of = Pick<Agent, "id" | "name">;
 
@@ -113,6 +117,17 @@ function OpenRoutine({ routineId, ...opened }: Opened & { routineId: string }) {
         <h2 className="min-w-0 flex-1 font-semibold wrap-anywhere">
           {(isGone ? undefined : query.data?.name) ?? "Routine"}
         </h2>
+        {isGone ? null : (
+          <LinkButton
+            icon={Maximize2}
+            size="icon-sm"
+            variant="ghost"
+            title="Open its page"
+            to={routinePath(workspace.id, routineId)}
+          >
+            <span className="sr-only">Open its page</span>
+          </LinkButton>
+        )}
         <Button size="icon-sm" variant="ghost" aria-label="Close routine" onClick={opened.close}>
           <X aria-hidden />
         </Button>
@@ -128,34 +143,18 @@ function OpenRoutine({ routineId, ...opened }: Opened & { routineId: string }) {
   );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-1.5">
-      <h3 className="text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Run({
-  run,
-  agentId,
-  pausedBecause,
-}: {
-  run: RoutineRun;
-  agentId: string;
-  pausedBecause: Routine["pausedBecause"];
-}) {
+/** One of its last runs. All of them stand on its page. */
+function Run({ run, routine, isMine }: { run: RoutineRun; routine: Routine; isMine: boolean }) {
   const { workspace } = useShell();
-  const { conversationId, dueAt, startedBy, state } = run;
-  const why = whyOf(run, pausedBecause);
-  const time = formatDay(dueAt) + (startedBy === "hand" ? ", by hand" : "");
+  const { conversationId } = run;
+  const why = whyOf(run, routine.pausedBecause);
+  const time = timeOf(run);
   return (
     <li>
       <div className="flex items-center justify-between gap-2">
         {conversationId ? (
           <Link
-            to={conversationPath(workspace.id, agentId, conversationId)}
+            to={conversationPath(workspace.id, routine.agent.id, conversationId)}
             className="underline underline-offset-4"
           >
             {time}
@@ -163,9 +162,7 @@ function Run({
         ) : (
           <span>{time}</span>
         )}
-        <Badge variant={state === "done" ? "outline" : "secondary"}>
-          {state === "waits" && run.computer ? "Waiting for a computer" : runStates[state]}
-        </Badge>
+        <RunOutcome run={run} isMine={isMine} />
       </div>
       {why ? <p className="text-xs wrap-anywhere text-muted-foreground">{why}</p> : null}
     </li>
@@ -177,13 +174,9 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
   const navigate = useNavigate();
   const at = useRoutineAt();
   const [isDeleting, setIsDeleting] = useState(false);
-  const { id, name, instruction, when, nextAt, state } = routine;
-  const { pausedBecause, computer, runsLeft, answersIn } = routine;
-  const target = { workspaceId: workspace.id, routineId: id };
-  const start = useRoutineChange(workspace.id, () =>
-    call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
-  );
-  const remove = useChange(workspace.id, () => call(endpoints.deleteRoutine, target, null));
+  const { id, name, instruction, runs } = routine;
+  const start = useStart(id);
+  const waiting = useWaiting(routine);
   const edit = () => {
     // Its agent sees a routine for one person only where nobody else reads.
     const isElsewhere = isShared && !routine.isShared;
@@ -197,84 +190,24 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
-        <div className="flex items-center gap-3">
-          {canRun(routine) ? <RoutineSwitch routine={routine} /> : null}
-          <div>
-            <p>{routineStates[state]}</p>
-            {nextAt ? <p className="text-muted-foreground">Next run: {formatDay(nextAt)}</p> : null}
-          </div>
+        <RoutineStanding routine={routine} />
+        <div className="grid gap-3 empty:hidden">
+          <RoutineNotices routine={routine} />
         </div>
-        {pausedBecause ? (
-          <div role="status" className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2">
-            <p className="font-medium">Paused, because its runs failed</p>
-            <p className="wrap-anywhere text-muted-foreground">
-              {failureText(pausedBecause)}
-              {canRun(routine) ? " Switch it on again once that is solved." : null}
-            </p>
-          </div>
-        ) : null}
-        <Part title="Instruction">
-          <p className="wrap-anywhere whitespace-pre-wrap">{instruction}</p>
-        </Part>
-        <Part title="When to run">
-          <ul className="grid gap-1.5">
-            {when.map((start, index) => (
-              <li key={index} className="flex gap-2">
-                <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p>{whenInWords(start)}</p>
-                  <p className="text-muted-foreground">{zoneInWords(start.timeZone)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {runsLeft ? <p className="text-muted-foreground">{runsInWords(runsLeft)}</p> : null}
-        </Part>
-        {answersIn ? (
-          <Part title="Answers in">
-            <p className="flex gap-2">
-              <MessageSquare aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <Link
-                to={conversationPath(workspace.id, agent.id, answersIn)}
-                className="underline underline-offset-4"
-              >
-                The thread where someone asked for it
-              </Link>
-            </p>
-          </Part>
-        ) : null}
-        <Part title="Who can use it">
-          <p className="flex gap-2">
-            {routine.isShared ? (
-              <Users aria-hidden className="mt-0.5 size-4 shrink-0" />
-            ) : (
-              <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
-            )}
-            <span className="wrap-anywhere">
-              {routine.isShared ? `Everyone with access to ${agent.name}` : "Only me"}
-            </span>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            This never changes. For other people, ask for a new routine.
-          </p>
-        </Part>
-        {computer ? (
-          <Part title="Where it runs">
-            <p className="flex gap-2">
-              <Laptop aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span className="wrap-anywhere">
-                {computer.name ?? "On a computer that was disconnected, so its runs fail"}
-              </span>
-            </p>
-          </Part>
-        ) : null}
+        <Instruction text={instruction} />
+        <RoutineFacts routine={routine} />
         <Part title="Last runs">
-          {routine.runs.length === 0 ? (
+          {runs.length === 0 ? (
             <p className="text-muted-foreground">No runs yet</p>
           ) : (
             <ul aria-label="Last runs" className="grid gap-2">
-              {routine.runs.map((run) => (
-                <Run key={run.id} run={run} agentId={agent.id} pausedBecause={pausedBecause} />
+              {runs.map((run) => (
+                <Run
+                  key={run.id}
+                  run={run}
+                  routine={routine}
+                  isMine={waiting.some(({ routineRun }) => routineRun?.id === run.id)}
+                />
               ))}
             </ul>
           )}
@@ -313,22 +246,10 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           Edit
         </Button>
       </div>
-      <Confirm
-        icon={Trash2}
+      <DeleteRoutine
+        routine={routine}
         isOpen={isDeleting}
         onOpenChange={setIsDeleting}
-        title={`Delete ${name}?`}
-        body={`${
-          routine.isShared
-            ? `It goes for everyone with access to ${agent.name}`
-            : "It does not run any more"
-        }${
-          answersIn
-            ? ". The thread where it answers stays, with a run that works there and all cards."
-            : ", and a run that works or waits ends, unless someone wrote in it. The threads of runs that had something to say stay. The others can no longer be found."
-        } You cannot undo this.`}
-        action="Delete routine"
-        mutation={remove}
         onDone={close}
       />
     </>

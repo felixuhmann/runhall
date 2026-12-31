@@ -1,7 +1,7 @@
 import { whensInWords } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { canRun, routineStates, useRoutineAt } from "@/features/routines/model/routines";
+import { canRun, routineStates, useRoutineLink } from "@/features/routines/model/routines";
 import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { useShell } from "@/hooks/use-shell";
 import { agentRoutinesQuery } from "@/lib/queries";
@@ -9,7 +9,7 @@ import { agentRoutinesQuery } from "@/lib/queries";
 /** Above the threads of an agent. Nothing while it has none that can run. */
 export function AgentRoutines({ agentId }: { agentId: string }) {
   const { workspace } = useShell();
-  const at = useRoutineAt();
+  const routineLink = useRoutineLink();
   const { data = [] } = useQuery(agentRoutinesQuery(workspace.id, agentId));
   // One that only ran once would stay here for good. The line in its thread still opens it.
   const routines = data.filter(({ state }) => state !== "finished");
@@ -28,7 +28,7 @@ export function AgentRoutines({ agentId }: { agentId: string }) {
             className="relative flex items-center gap-3 px-3 py-2 hover:bg-sidebar-accent/60"
           >
             <Link
-              to={at(routine.id)}
+              to={routineLink(workspace.id, routine.id)}
               className="min-w-0 flex-1 rounded-sm outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
             >
               <span className="block truncate text-sm font-medium">{routine.name}</span>

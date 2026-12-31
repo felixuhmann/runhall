@@ -7,10 +7,11 @@ import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
+import { holdPlace } from "./place.service.ts";
+import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { failuresIn, heldBack, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
-import { beginRun, holdPlace, isAtWork, makeRoom, nextOf } from "./routines.service.ts";
-import type { Place } from "./routines.service.ts";
+import { beginRun, isAtWork, makeRoom, nextOf } from "./routines.service.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;

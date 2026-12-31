@@ -36,7 +36,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { onlyMePath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
 import { ComputerSpace } from "@/features/computers/parts/computer-panel";
 import { customerPath } from "@/features/customers/model/customers";
@@ -60,7 +59,7 @@ import { AuthorFace } from "@/features/people/parts/author";
 import { AgentFace } from "@/features/people/parts/names";
 import { deviceAwaited, placeOf } from "@/features/requests/model/requests";
 import { RequestCard } from "@/features/requests/parts/request-card";
-import { describeTrouble } from "@/features/routines/model/routines";
+import { describeTrouble, routinePath } from "@/features/routines/model/routines";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import { SnoozeItems } from "@/features/threads/parts/thread-menu";
 import { useOrganize } from "@/features/threads/parts/use-organize";
@@ -341,10 +340,7 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
           </ul>
           {read.error ? <ErrorText>{explain(read.error)}</ErrorText> : null}
           <div className="flex flex-wrap gap-2">
-            <LinkButton
-              icon={Clock}
-              to={`${onlyMePath(workspace.id, news.agent.id)}&routine=${routineId}`}
-            >
+            <LinkButton icon={Clock} to={routinePath(workspace.id, routineId)}>
               Open routine
             </LinkButton>
             {thread ? (

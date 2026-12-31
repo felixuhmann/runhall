@@ -1,7 +1,24 @@
-import type { MissedBecause, PauseReason, RoutineRunState, RoutineSummary } from "@company/shared";
+import type {
+  ListedRoutine,
+  MissedBecause,
+  PauseReason,
+  RoutineRunState,
+  RoutineSummary,
+} from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { formatDay } from "@/lib/messages";
-import { canRun, describeTrouble, isDue, whyOf } from "./routines.ts";
+import { formatDay, formatDayWithin } from "@/lib/messages";
+import {
+  canRun,
+  describeTrouble,
+  groupsOf,
+  happenedText,
+  isDue,
+  nextText,
+  outcomeText,
+  stateText,
+  tookText,
+  whyOf,
+} from "./routines.ts";
 
 const thread = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const limit: PauseReason = {
@@ -76,6 +93,10 @@ describe("a routine in the inbox", () => {
     expect(describeTrouble({ kind: "unavailable", reasons: ["Mail: sign in", "CRM"], at })).toEqual(
       { line: "Works without some of its tools", why: "Mail: sign in\nCRM" },
     );
+    expect(describeTrouble({ kind: "overdue", dueAt: at, at })).toMatchObject({
+      line: "Did not start",
+      why: expect.stringContaining(`It was due ${formatDayWithin(at)}.`),
+    });
   });
 });
 
@@ -101,4 +122,112 @@ it("knows that a time has come which waits for other work in the thread", () => 
   const [soon, past] = ["2027-01-07T08:00:01.000Z", "2027-01-07T08:00:00.000Z"];
   expect(isDue({ ...routine, nextAt: soon }, now.getTime())).toBe(false);
   expect(isDue({ ...routine, nextAt: past }, now.getTime())).toBe(true);
+});
+
+const person = { id, name: "Mia" };
+const routine = (more: Partial<ListedRoutine>): ListedRoutine => ({
+  id,
+  name: "Weekly",
+  when: fridays,
+  isShared: true,
+  runsLeft: null,
+  answersIn: null,
+  state: "on",
+  pausedBecause: null,
+  nextAt: "2027-01-08T16:00:00.000Z",
+  agent: { id, name: "Cleo", face: "🦊" },
+  computer: null,
+  pausedBy: null,
+  trouble: [],
+  last: null,
+  ...more,
+});
+const ran = (dueAt: string): ListedRoutine["last"] => ({
+  id,
+  conversationId: thread,
+  dueAt,
+  startedBy: "time",
+  ...run("done"),
+});
+const failed = (at: string): ListedRoutine["trouble"] => [
+  { kind: "failed", conversationId: thread, reason: "model_failed", at },
+];
+
+describe("the page of routines", () => {
+  it("puts one with trouble first, whatever else is true of it, and leaves out empty groups", () => {
+    const groups = groupsOf([
+      routine({ name: "By event", nextAt: null }),
+      routine({ name: "Later" }),
+      routine({ name: "Soon", nextAt: "2027-01-07T16:00:00.000Z" }),
+      routine({ name: "Old", state: "finished", last: ran("2027-01-01T08:00:00.000Z") }),
+      routine({ name: "New", state: "finished", last: ran("2027-01-02T08:00:00.000Z") }),
+      routine({ name: "Failed", trouble: failed("2027-01-02T08:00:00.000Z") }),
+      routine({ name: "Stopped", state: "paused", trouble: failed("2027-01-03T08:00:00.000Z") }),
+    ]);
+    expect(groups.map(({ name, routines }) => [name, routines.map((it) => it.name)])).toEqual([
+      ["Needs attention", ["Stopped", "Failed"]],
+      ["Scheduled", ["Soon", "Later", "By event"]],
+      ["Finished", ["New", "Old"]],
+    ]);
+    expect(groupsOf([])).toEqual([]);
+  });
+
+  it("says who paused one, or that its failures did", () => {
+    const paused = { state: "paused" as const, pausedBy: person, pausedBecause: null };
+    expect(stateText(paused, thread)).toBe("Paused by Mia");
+    expect(stateText(paused, person.id)).toBe("Paused by you");
+    expect(stateText({ ...paused, pausedBy: null }, thread)).toBe("Paused");
+    expect(stateText({ ...paused, pausedBy: null, pausedBecause: "too_long" }, thread)).toBe(
+      "Paused after failures",
+    );
+  });
+
+  it("says when one runs next, also while its time has come", () => {
+    const at = (nextAt: string | null, answersIn: string | null = null) =>
+      nextText({ nextAt, answersIn }, now);
+    expect(at(null)).toBeNull();
+    expect(at("2027-01-08T08:00:00.000Z")).toBe(formatDayWithin("2027-01-08T08:00:00.000Z", now));
+    expect(at("2027-01-07T07:59:00.000Z")).toBe("now");
+    expect(at("2027-01-07T07:59:00.000Z", thread)).toBe("once nothing else goes on in its thread");
+  });
+});
+
+const past = (...of: Parameters<typeof run>) => ({
+  id,
+  conversationId: null,
+  dueAt: "2027-01-07T08:00:00.000Z",
+  startedBy: "time" as const,
+  line: null,
+  tookSeconds: null,
+  ...run(...of),
+});
+
+describe("a run in the history", () => {
+  it("tells whether it waits for whoever looks, for others or for a computer", () => {
+    expect(outcomeText(run("waits"), true)).toBe("Waits for you");
+    expect(outcomeText(run("waits"))).toBe("Waits for a person");
+    expect(outcomeText(run("waits", { computer: "MacBook" }), true)).toBe("Waits for a computer");
+    expect(outcomeText(run("done"), true)).toBe("Done");
+  });
+
+  it("says what it had to say, or why there is nothing", () => {
+    expect(happenedText({ ...past("done"), line: "Wrote to Forge Labs" }, null)).toBe(
+      "Wrote to Forge Labs",
+    );
+    expect(happenedText(past("done"), null)).toBe("Nothing to say");
+    expect(happenedText(past("missed", { missedBecause: "off" }), null)).toBe("Runhall was off");
+    expect(happenedText(past("failed", { reason: limit }), limit)).toBe("For the reason above");
+    expect(happenedText(past("working"), null)).toBe("");
+  });
+
+  it("rounds how long it took", () => {
+    expect([0.2, 40, 59.6, 100, 3600, 3900].map(tookText)).toEqual([
+      "1 s",
+      "40 s",
+      "1 min",
+      "2 min",
+      "1 h",
+      "1 h 5 min",
+    ]);
+  });
 });
