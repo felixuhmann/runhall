@@ -16,10 +16,13 @@ import { beginRun } from "./routines.service.ts";
 const AT_ONCE = 1000;
 /** So many runs begin in it. A transaction that takes too long on a busy server would never end. */
 const RUNS_AT_ONCE = 5;
+/** After so many that could not begin, the rest of a routine waits for the next look too. */
+const FAILURES_AT_ONCE = 5;
 
 interface Hearer {
   routine: RoutineRow;
   standing: Standing;
+  failures: number;
 }
 interface Known {
   noted: Noted;
@@ -53,42 +56,50 @@ async function read(
 }
 
 /**
- * Takes these routines and says how they stand, without those that someone else has now. All their
- * threads come first: whoever works in one of them can be about to change a routine.
+ * Takes the threads in which these routines answer, before any routine: whoever works in one can be about
+ * to change a routine. All in the order of their IDs, as `holdBoth` does it.
  */
+async function holdThreads(records: WorkspaceRecords, ids: Array<string>) {
+  const { routines, runs, turns } = records;
+  const answers = new Map<string, string>();
+  for (const id of ids) {
+    const found = await records.asRoutineReader(id, () => routines.find(id));
+    if (found?.answersIn) {
+      answers.set(found.answersIn, id);
+    }
+  }
+  const threads = [...answers].toSorted(([one], [other]) => (one < other ? -1 : 1));
+  for (const [thread] of threads) {
+    await turns.holdTree(thread);
+  }
+  for (const [thread, id] of threads) {
+    await records.asRoutineReader(id, () => runs.hold(thread));
+  }
+}
+
+/** Takes these routines and says how they stand, without those that someone else has now. */
 async function takeHearers(
   records: WorkspaceRecords,
   ids: Array<string>,
-  { since, now, at }: { since: Date; now: Date; at: (routineId: string) => void },
+  { since, now }: { since: Date; now: Date },
 ) {
   const { routines } = records;
-  const places = new Map<string, boolean>();
-  for (const id of ids) {
-    at(id);
-    await records.asRoutineReader(id, async () => {
-      const found = await routines.find(id);
-      if (found) {
-        const { isBusy, left } = await holdPlace(records, found);
-        places.set(id, !isBusy && !left);
-      }
-    });
-  }
+  await holdThreads(records, ids);
   const hearers = new Map<string, Hearer>();
-  for (const [id, isFree] of places) {
-    at(id);
+  for (const id of ids) {
     await records.asRoutineReader(id, async (reader) => {
       const routine = await routines.lockFree(id);
       if (routine) {
+        const { isBusy, left } = await holdPlace(records, routine);
         const standing = {
           state: routine.state,
           stateAt: routine.stateAt,
           isForSomeone: await hasPerson(records, reader),
           held: await heldBackNow(records, routine, now),
-          isFree,
+          isFree: !isBusy && !left,
           starts: await routines.startedBy(id, since),
-          waiting: 0,
         };
-        hearers.set(id, { routine, standing });
+        hearers.set(id, { routine, standing, failures: 0 });
       }
     });
   }
@@ -121,14 +132,15 @@ async function carryOut(
   if (!happened) {
     return false;
   }
-  routine.runsLeft &&= routine.runsLeft - 1;
-  const isLast = routine.runsLeft === 0;
+  const runsLeft = routine.runsLeft && routine.runsLeft - 1;
+  const isLast = runsLeft === 0;
   const late = isLate(dueAt, now) ? { since: dueAt.toISOString(), at: now.toISOString() } : null;
   await beginRun(records, routine, { ...its, happened, isLast, late });
   await routines.change(routine.id, {
-    runsLeft: routine.runsLeft,
+    runsLeft,
     ...(isLast && { state: "finished", nextAt: null }),
   });
+  routine.runsLeft = runsLeft;
   standing.starts = [...standing.starts, { id: eventId, at: dueAt, isLimit: false }];
   standing.state = isLast ? "finished" : standing.state;
   return true;
@@ -136,14 +148,11 @@ async function carryOut(
 
 /**
  * What happened in one workspace. The runs and their jobs commit together with the end of what started
- * them, so a worker that dies leaves it as it was. It stays while a routine waits for a thread or is in
- * other hands, and once enough runs have begun. Returns whether there is more to do at once.
+ * them, so a worker that dies leaves it as it was. It stays while a routine waits for a thread, is in
+ * other hands or cannot begin, and once enough runs have begun. Returns whether there is more to do at
+ * once.
  */
-async function startIn(
-  records: WorkspaceRecords,
-  now: Date,
-  { without, at }: { without: ReadonlySet<string>; at: (routineId: string) => void },
-) {
+async function startIn(records: WorkspaceRecords, now: Date) {
   const { routines } = records;
   await records.lockShared();
   const all = await routines.happenings(AT_ONCE);
@@ -158,34 +167,42 @@ async function startIn(
     it,
     by: listening.filter(({ when }) => isAwaited(when, it.event, it.noted)).map(({ id }) => id),
   }));
-  const ids = new Set(awaited.flatMap(({ by }) => by.filter((id) => !without.has(id))));
+  const ids = [...new Set(awaited.flatMap(({ by }) => by))].toSorted();
   const since = new Date((known[0]?.noted.at ?? now).getTime() - HOUR_MS);
-  const hearers = await takeHearers(records, [...ids].toSorted(), { since, now, at });
+  const hearers = await takeHearers(records, ids, { since, now });
 
   const stay = new Set<Noted>();
   let begun = 0;
   for (const { it, by } of awaited) {
     for (const id of by) {
       const hearer = hearers.get(id);
-      if (!hearer || begun === RUNS_AT_ONCE) {
+      if (!hearer || begun === RUNS_AT_ONCE || hearer.failures === FAILURES_AT_ONCE) {
         stay.add(it.noted);
         continue;
       }
-      const next = startFor(it.noted, hearer.standing, now);
+      const { standing } = hearer;
+      const next = startFor(it.noted, standing, now);
       if (next.does === "nothing") {
         continue;
       }
       if (next.does === "wait") {
-        hearer.standing.waiting += 1;
+        const { id: eventId, at } = it.noted;
+        standing.starts = [...standing.starts, { id: eventId, at, isLimit: false }];
         stay.add(it.noted);
         continue;
       }
-      at(id);
-      if (await records.asRoutineReader(id, () => carryOut(records, hearer, it, { next, now }))) {
+      const did = await records.asRoutineReader(id, () =>
+        records.apart(() => carryOut(records, hearer, it, { next, now })),
+      );
+      if (did && "error" in did) {
+        logFailure("Starting a routine after an event failed", did.error);
+        hearer.failures += 1;
+        stay.add(it.noted);
+      } else if (did?.done) {
         begun += 1;
         const { answersIn } = hearer.routine;
-        for (const { routine, standing } of hearers.values()) {
-          standing.isFree &&= answersIn === null || routine.answersIn !== answersIn;
+        for (const other of hearers.values()) {
+          other.standing.isFree &&= answersIn === null || other.routine.answersIn !== answersIn;
         }
       }
     }
@@ -195,35 +212,17 @@ async function startIn(
   return begun === RUNS_AT_ONCE || (all.length === AT_ONCE && over.length > 0);
 }
 
-/** One routine that cannot begin holds up no other. What it waits for stays until the next look. */
-async function lookIn(database: Database, workspaceId: string, now: Date) {
-  const failed = new Set<string>();
-  for (;;) {
-    const working: { id: string | null } = { id: null };
-    try {
-      return await database.inWorkspace({ workspaceId }, (records) =>
-        startIn(records, now, {
-          without: failed,
-          at: (routineId) => {
-            working.id = routineId;
-          },
-        }),
-      );
-    } catch (error) {
-      logFailure("Starting a routine after an event failed", error);
-      if (working.id === null) {
-        return false;
-      }
-      failed.add(working.id);
-    }
-  }
-}
-
 /** Starts what waits for something that happened. Returns whether there is more to do at once. */
 export async function lookAtHappenings(database: Database, now: Date): Promise<boolean> {
   let isMore = false;
   for (const { workspaceId } of await database.workspacesWithHappenings()) {
-    isMore = (await lookIn(database, workspaceId, now)) || isMore;
+    const isMoreHere = await database
+      .inWorkspace({ workspaceId }, (records) => startIn(records, now))
+      .catch((error: unknown) => {
+        logFailure("Looking at what happened in a workspace failed", error);
+        return false;
+      });
+    isMore ||= isMoreHere;
   }
   return isMore;
 }

@@ -70,6 +70,10 @@ describe("a start by an event", () => {
       { on: "event", event: "deal_won", only: { stage: called("Lead") } },
       { on: "event", event: "contact_added", only: { label: called("Bug") } },
       { on: "event", event: "deal_added" },
+      // Only an issue is in a project.
+      { on: "event", event: "comment_added", only: { about: "deal", project: called("Website") } },
+      { on: "event", event: "comment_added", only: { about: "company", project: called("App") } },
+      { on: "event", event: "comment_added", only: { about: "issue", status: "done" } },
     ]) {
       expect(when.safeParse(start).success).toBe(false);
     }

@@ -25,7 +25,7 @@ import { problemsIn } from "../../tools/wording.text.ts";
 import { asCalled, calledWhen } from "../events.rules.ts";
 import { startsCalled } from "../events.service.ts";
 import type { RoutineRow } from "../routines.repository.ts";
-import { goesOn } from "../routines.rules.ts";
+import { goesOn, isStuck } from "../routines.rules.ts";
 import type { ChangedRoutine } from "../routines.schemas.ts";
 import {
   beginByHand,
@@ -60,6 +60,7 @@ const controlInput = z.object({
 });
 
 const timesOf = (row: Pick<RoutineRow, "when">) => whens.parse(row.when);
+const eventsOf = (all: Array<When>) => all.filter((one) => one.on === "event");
 const zonesOf = (all: Array<When>) => [
   ...new Set(all.flatMap((one) => (one.on === "event" ? [] : [one.timeZone]))),
 ];
@@ -336,7 +337,13 @@ async function prepareSave(
   // New times for one whose work was over are new work. A paused one stays paused.
   const isAgain = old?.state === "finished" && (given.when ?? given.runs) !== undefined;
   const state = !old || isAgain ? "on" : old.state;
+  if (state === "on" && isStuck(starts)) {
+    return "Something that its start names was deleted. Give when too. Nothing was saved.";
+  }
   const now = new Date();
+  // What happened before it waited for this starts nothing.
+  const isOther =
+    old?.state === "on" && !isDeepStrictEqual(eventsOf(timesOf(old)), eventsOf(starts));
   // A time that is due and waits for its thread stays when only other settings change.
   const isSameTime =
     old?.state === "on" &&
@@ -378,7 +385,7 @@ async function prepareSave(
         model,
       };
       if (old) {
-        await routines.change(id, { ...data, ...(isAgain && { stateAt: now }) });
+        await routines.change(id, { ...data, ...((isAgain || isOther) && { stateAt: now }) });
       } else {
         await routines.create({
           ...data,

@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { enterScope } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints, todayIn } from "@company/shared";
 import type { CreateDealInput, EventStart, Routine } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { workspaceRecords } from "../src/database/records.ts";
 import {
   addComment,
   addIssue,
+  db,
   holdAnswer,
   outcome,
   problem,
@@ -13,6 +16,7 @@ import {
   requestsAbout,
   say,
   unrestricted,
+  untilBlocked,
   untilRun,
   work,
 } from "./harness.ts";
@@ -35,6 +39,7 @@ import {
   question,
   remove,
   routineOf,
+  runtime,
   save,
   tell,
   troubleOf,
@@ -366,6 +371,19 @@ async function noteContact(
   });
 }
 
+/** As if its routines were there before all that happened, and no worker has looked since. */
+const noteAll = ({ workspaceId }: { workspaceId: string }) =>
+  unrestricted(async (tx) => {
+    await tx.routine.updateMany({ where: { workspaceId }, data: { stateAt: hoursAgo(1) } });
+    await tx.$executeRaw`
+      INSERT INTO "happening" ("workspace_id", "source", "id", "at")
+      SELECT "workspace_id", 'work_event', "id", "created_at" FROM "work_event"
+      WHERE "workspace_id" = ${workspaceId}::uuid
+      UNION ALL
+      SELECT "workspace_id", 'issue_revision', "issue_id", "created_at" FROM "issue_revision"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = 1`;
+  });
+
 describe.concurrent("what starts a routine", () => {
   it("is each kind of event, once", async () => {
     const at = await sales();
@@ -512,6 +530,56 @@ describe.concurrent("what starts a routine", () => {
     ]);
   });
 
+  it("is the stage that a deal got, also when it moved back and the stage has another name", async () => {
+    const at = await sales();
+    const { workspaceId, first, second } = at;
+    const { id } = await at.addDeal(at.jay);
+    await at.move(at.jay, id, first.id, second.id);
+    await at.move(at.jay, id, second.id, first.id);
+    await at.mira.ask(
+      endpoints.changeSalesSettings,
+      { workspaceId },
+      { change: "renameStage", id: second.id, from: second.name, to: "Talks" },
+    );
+    const [added, never, toFirst, toSecond] = [
+      await addFor(at.jay, at, [on("deal_added", { stage: first.name })]),
+      await addFor(at.jay, at, [on("deal_added", { stage: "Talks" })]),
+      await addFor(at.jay, at, [on("deal_moved", { stage: first.name })]),
+      await addFor(at.jay, at, [on("deal_moved", { stage: "Talks" })]),
+    ];
+    await noteAll(at);
+    await expect(events(at, added)).resolves.toEqual(["deal_added"]);
+    await expect(events(at, never)).resolves.toEqual([]);
+    await expect(events(at, toFirst)).resolves.toEqual(["deal_moved"]);
+    await expect(events(at, toSecond)).resolves.toEqual(["deal_moved"]);
+  });
+
+  it("is a label that an issue was added with, also when it lost it at once", async () => {
+    const at = await sales();
+    const { workspaceId } = at;
+    const [bug, later] = [await at.addLabel("Bug"), await at.addLabel("Later")];
+    const { number } = await addIssue(at.jay, workspaceId, { labelIds: [bug.id] });
+    const target = { workspaceId, number: String(number) };
+    for (const [from, to] of [
+      [bug.id, null],
+      [null, later.id],
+      [later.id, null],
+      [null, bug.id],
+      [bug.id, null],
+    ] as const) {
+      await at.jay.ask(endpoints.changeIssue, target, { property: "label", from, to });
+    }
+    const [labeled, added, never] = [
+      await addFor(at.jay, at, [on("issue_labeled", { label: "Bug" })]),
+      await addFor(at.jay, at, [on("issue_added", { label: "Bug" })]),
+      await addFor(at.jay, at, [on("issue_added", { label: "Later" })]),
+    ];
+    await noteAll(at);
+    await expect(events(at, labeled)).resolves.toEqual(["issue_added", "issue_labeled"]);
+    await expect(events(at, added)).resolves.toEqual(["issue_added"]);
+    await expect(events(at, never)).resolves.toEqual([]);
+  });
+
   it("is refused to its agent when nothing has that name", async () => {
     const at = await sales();
     const add = async (event: string, only: object) => {
@@ -526,6 +594,18 @@ describe.concurrent("what starts a routine", () => {
     await expect(add("issue_added", { assignee: "Nobody" })).resolves.toMatch(/no person called/u);
     await expect(add("deal_won", { stage: at.first.name })).resolves.toMatch(
       /cannot be filtered by stage/u,
+    );
+    await expect(add("comment_added", { stage: at.first.name })).resolves.toMatch(
+      /cannot be filtered by stage\./u,
+    );
+    const website = { id: randomUUID(), name: "Website", summary: null, leadId: null };
+    await at.mira.ask(
+      endpoints.createProject,
+      { workspaceId: at.workspaceId },
+      { ...website, status: "planned", startOn: null, targetOn: null, companyId: null },
+    );
+    await expect(add("comment_added", { about: "company", project: "Website" })).resolves.toMatch(
+      /Only an issue is in a project.*Nothing was saved/u,
     );
   });
 
@@ -576,6 +656,25 @@ describe.concurrent("whose routine hears of it", () => {
     const id = await addFor(at.jay, at, [on("contact_added")]);
     await unrestricted((tx) => noteContact(tx, at, hoursAgo(1)));
     await expect(starts(at, id)).resolves.toEqual([]);
+  });
+
+  it("is only one that waited for it when it happened", async () => {
+    const at = await sales();
+    const id = await addFor(at.jay, at, [on("deal_added")]);
+    await unrestricted(async (tx) => {
+      await tx.routine.updateMany({ where: { id }, data: { stateAt: hoursAgo(2) } });
+    });
+    const [change] = await tell(at.jay, at, [
+      save({ routineId: id, when: [on("contact_added")] }),
+      // What changes only something else forgets nothing.
+      save({ routineId: id, name: "Contacts" }),
+    ]);
+    expect(change?.routine?.id).toBe(id);
+    await unrestricted((tx) => noteContact(tx, at, hoursAgo(1)));
+    await expect(starts(at, id)).resolves.toEqual([]);
+    await at.addContact(at.jay, "Now");
+    await tell(at.jay, at, [save({ routineId: id, name: "People" })]);
+    await expect(events(at, id)).resolves.toEqual(["contact_added"]);
   });
 });
 
@@ -838,6 +937,101 @@ describe.concurrent("a routine that waits for an event", () => {
       const { runs } = await settled(at.jay, at, id, 1);
       expect(runs[0]).toMatchObject({ conversationId: target.conversationId });
     }
+  });
+
+  it("takes the threads in the order in which everyone does", async () => {
+    const at = await sales();
+    const { workspaceId } = at;
+    const settings = {
+      when: [{ on: "event", event: "contact_added", only: {} }],
+      answersIn: "this_thread",
+    } satisfies Parameters<typeof askToComeBack>[2];
+    const asked = [
+      await askToComeBack(at.jay, at, settings),
+      await askToComeBack(at.jay, at, settings),
+    ];
+    const [low = "", high = ""] = asked.map(({ target }) => target.conversationId).toSorted();
+    // The first routine answers in the last thread.
+    const ids = [randomUUID(), randomUUID()].toSorted();
+    await unrestricted(async (tx) => {
+      for (const [index, id] of ids.entries()) {
+        const answersIn = index === 0 ? high : low;
+        await tx.$executeRaw`
+          UPDATE "routine" SET "id" = ${id}::uuid
+          WHERE "workspace_id" = ${workspaceId}::uuid AND "answers_in" = ${answersIn}::uuid`;
+      }
+    });
+    await at.addContact(at.jay, "Ren");
+    // A run of the agent writes into another thread, as holdBoth does for it.
+    const scope = { workspaceId, agentId: at.agentId, privateTo: at.jay.id };
+    let looked: Promise<void> | undefined;
+    await db.$transaction(async (tx) => {
+      await enterScope(tx, scope);
+      const { runs } = workspaceRecords(tx, scope, runtime.database.queue);
+      await runs.hold(low);
+      looked = look();
+      await untilBlocked(tx);
+      // Sooner than the database would end one of the two and let the worker try again.
+      await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
+      await runs.holdBoth(low, high);
+    });
+    await looked;
+    for (const id of ids) {
+      await expect(starts(at, id)).resolves.toHaveLength(1);
+    }
+  });
+
+  it("goes on with the next one when one cannot begin", async () => {
+    const at = await sales();
+    const id = await addFor(at.jay, at, [on("contact_added")]);
+    // Before anyone looks, the database refuses a run for the first.
+    const fault = `fault_${id.replaceAll("-", "")}`;
+    const first = await unrestricted(async (tx) => {
+      await noteContact(tx, at, new Date());
+      const { id: eventId } = await tx.happening.findFirstOrThrow({
+        where: { workspaceId: at.workspaceId },
+      });
+      await tx.$executeRawUnsafe(
+        `ALTER TABLE "routine_run" ADD CONSTRAINT ${fault} CHECK ("event_id" <> '${eventId}') NOT VALID`,
+      );
+      return eventId;
+    });
+    try {
+      await at.addContact(at.jay, "Kim");
+      await vi.waitFor(async () => {
+        await look();
+        await expect(saved(id)).resolves.toHaveLength(1);
+      }, 40_000);
+      const left = await unrestricted((tx) =>
+        tx.happening.findMany({ where: { workspaceId: at.workspaceId } }),
+      );
+      expect(left).toMatchObject([{ id: first }]);
+    } finally {
+      await unrestricted((tx) =>
+        tx.$executeRawUnsafe(`ALTER TABLE "routine_run" DROP CONSTRAINT ${fault}`),
+      );
+    }
+    await expect(starts(at, id)).resolves.toHaveLength(2);
+  });
+
+  it("is not on again while something that it names is gone", async () => {
+    const at = await sales();
+    const { workspaceId } = at;
+    const bug = await at.addLabel("Bug");
+    const id = await addFor(at.jay, at, [on("issue_labeled", { label: "Bug" })], { runs: 1 });
+    await addIssue(at.jay, workspaceId, { labelIds: [bug.id] });
+    expect((await settled(at.jay, at, id, 1)).state).toBe("finished");
+    await at.mira.ask(endpoints.deleteLabel, { workspaceId, labelId: bug.id }, null);
+    const [change] = await tell(at.jay, at, [save({ routineId: id, runs: 2 })]);
+    expect(change?.text).toMatch(/was deleted.*Nothing was saved/u);
+    const target = { workspaceId, routineId: id };
+    await expect(
+      outcome(at.jay.call(endpoints.changeRoutine, target, { change: "resume" })),
+    ).resolves.toEqual(problem(409, "nothing_left"));
+    expect((await routineOf(at.jay, at, id)).state).toBe("finished");
+    // With other starts it can go on.
+    await tell(at.jay, at, [save({ routineId: id, runs: 2, when: [on("issue_added")] })]);
+    expect((await routineOf(at.jay, at, id)).state).toBe("on");
   });
 
   it("leaves nothing behind when it is deleted", async () => {

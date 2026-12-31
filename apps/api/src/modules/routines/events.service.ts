@@ -23,14 +23,17 @@ export async function startsCalled(
   given: Array<z.output<typeof calledWhen>> | undefined,
   timeZone: string,
 ): Promise<Array<When> | string | undefined> {
-  const isNamed = given?.some((start) => start.on === "event" && start.only);
+  const filters = given?.flatMap((start) => (start.on === "event" && start.only) || []) ?? [];
+  const isNamed = (key: keyof (typeof filters)[number]) =>
+    filters.some((only) => only[key] !== undefined);
   const known = {
-    stages: isNamed ? await records.stages.all() : [],
-    labels: isNamed ? await records.labels.all() : [],
-    projects: isNamed ? await records.projects.choices() : [],
-    people: isNamed
-      ? (await records.members()).map(({ userId, user }) => ({ id: userId, name: user.name }))
-      : [],
+    stages: isNamed("stage") ? await records.stages.all() : [],
+    labels: isNamed("label") ? await records.labels.all() : [],
+    projects: isNamed("project") ? await records.projects.choices() : [],
+    people:
+      isNamed("owner") || isNamed("assignee")
+        ? (await records.members()).map(({ userId, user }) => ({ id: userId, name: user.name }))
+        : [],
     me: "userId" in reader ? reader.userId : reader.privateTo,
   };
   const starts = given?.map((start) =>

@@ -91,8 +91,7 @@ CREATE FUNCTION listening_routines() RETURNS TABLE ("id" uuid, "when" jsonb)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
     SELECT r.id, r."when" FROM public."routine" r
-    WHERE r.workspace_id = public.scope_workspace() AND r.state = 'on' AND r."when" @> '[{"on": "event"}]'
-    ORDER BY r.id;
+    WHERE r.workspace_id = public.scope_workspace() AND r.state = 'on' AND r."when" @> '[{"on": "event"}]';
   END;
 REVOKE ALL ON FUNCTION note_happening(), workspaces_with_happenings(), listening_routines() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION workspaces_with_happenings(), listening_routines() TO company_app;

@@ -33,8 +33,9 @@ export function eventRecords(tx: Transaction, workspaceId: string) {
 
     /**
      * What happened in the workspace and no other worker has now, the oldest first, with what the filters
-     * of routines ask for. A stage and a status are what it got by that, and an issue that was added has
-     * the labels that it was added with. The rest is as it is now. Holds them until the transaction ends.
+     * of routines ask for. Holds them until the transaction ends. A stage and a status are what it got by
+     * that, and an issue that was added has the labels that it was added with. The first change after
+     * that says what these were, and without one they are as now. The rest is as it is now.
      */
     happenings: (limit: number) =>
       tx.$queryRaw<Array<Noted>>`
@@ -60,13 +61,11 @@ export function eventRecords(tx: Transaction, workspaceId: string) {
             WHERE moved."workspace_id" = h."workspace_id" AND moved."issue_id" = i."id" AND moved."kind" = 'status'
             ORDER BY moved."created_at" LIMIT 1
           ), i."status"::text) AS "status",
-          coalesce((
-            SELECT was."id" FROM "work_event" moved
-            JOIN "deal_stage" was ON was."workspace_id" = moved."workspace_id" AND was."name" = moved."detail"->>'from'
+          coalesce(CASE WHEN e."kind" = 'stage' THEN e."detail"->'to'->>'id' END, (
+            SELECT moved."detail"->'from'->>'id' FROM "work_event" moved
             WHERE moved."workspace_id" = h."workspace_id" AND moved."deal_id" = d."id" AND moved."kind" = 'stage'
-              AND moved."created_at" > e."created_at"
             ORDER BY moved."created_at" LIMIT 1
-          ), d."stage_id")::text AS "stage",
+          ), d."stage_id"::text) AS "stage",
           i."project_id"::text AS "project", i."assignee_id"::text AS "assignee",
           coalesce(d."owner_id", c."owner_id")::text AS "owner",
           e."detail"->'label'->>'id' AS "label",
@@ -75,9 +74,18 @@ export function eventRecords(tx: Transaction, workspaceId: string) {
             WHERE l."workspace_id" = h."workspace_id" AND l."issue_id" = i."id" AND NOT EXISTS (
               SELECT 1 FROM "work_event" given
               WHERE h."source" = 'issue_revision' AND given."workspace_id" = h."workspace_id"
-                AND given."issue_id" = i."id" AND given."kind" = 'label' AND given."detail"->>'added' = 'true'
+                AND given."issue_id" = i."id" AND given."kind" = 'label'
                 AND given."detail"->'label'->>'id' = l."label_id"::text
             )
+            UNION ALL
+            SELECT had."id" FROM (
+              SELECT DISTINCT ON (given."detail"->'label'->>'id') given."detail"->'label'->>'id' AS "id",
+                given."detail"->>'added' = 'false' AS "isTaken"
+              FROM "work_event" given
+              WHERE h."source" = 'issue_revision' AND given."workspace_id" = h."workspace_id"
+                AND given."issue_id" = i."id" AND given."kind" = 'label'
+              ORDER BY given."detail"->'label'->>'id', given."created_at"
+            ) had WHERE had."isTaken"
             UNION ALL
             SELECT l."label_id"::text FROM "deal_label" l
             WHERE l."workspace_id" = h."workspace_id" AND l."deal_id" = d."id"
@@ -123,7 +131,9 @@ export function eventRecords(tx: Transaction, workspaceId: string) {
         END AS "subject"
         FROM (
           SELECT "created_at", "actor_id", "issue_id", "deal_id", "contact_id", NULL::uuid,
-            "detail"->>'from', coalesce("detail"->>'to', "detail"->'label'->>'name'), NULL
+            CASE "kind" WHEN 'stage' THEN "detail"->'from'->>'name' ELSE "detail"->>'from' END,
+            CASE "kind" WHEN 'stage' THEN "detail"->'to'->>'name' WHEN 'label' THEN "detail"->'label'->>'name'
+              ELSE "detail"->>'to' END, NULL
           FROM "work_event" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${eventId}::uuid
           UNION ALL
           SELECT "created_at", "author_id", "issue_id", NULL, NULL, NULL, NULL, NULL, NULL

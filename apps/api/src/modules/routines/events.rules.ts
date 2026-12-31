@@ -95,6 +95,9 @@ export function startCalled({ event, only = {} }: CalledStart, known: Known): Ev
   if (wrong !== undefined) {
     return wrong;
   }
+  if (event === "comment_added" && project && about && about !== "issue") {
+    return "Only an issue is in a project, so project goes with about issue alone.";
+  }
   const given = Object.entries({ ...named, status, about }).filter(([, it]) => it !== undefined);
   const { data, error } = eventStart.safeParse({
     on: "event",
@@ -104,9 +107,10 @@ export function startCalled({ event, only = {} }: CalledStart, known: Known): Ev
   if (data) {
     return data;
   }
-  const extra = error.issues.flatMap((issue) =>
-    issue.code === "unrecognized_keys" ? issue.keys : [],
-  );
+  const extra = error.issues
+    // The last form of a filter with several has the most keys.
+    .flatMap((issue) => (issue.code === "invalid_union" ? (issue.errors.at(-1) ?? []) : [issue]))
+    .flatMap((issue) => (issue.code === "unrecognized_keys" ? issue.keys : []));
   return `${event} cannot be filtered by ${extra.join(" or ")}.`;
 }
 

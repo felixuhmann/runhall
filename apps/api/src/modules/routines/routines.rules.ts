@@ -2,6 +2,7 @@ import {
   happened,
   happenedInWords,
   hasEvents,
+  isGone,
   isPlanPause,
   MOST_FAILURES,
   pauseReason,
@@ -44,6 +45,10 @@ const ENDS = { pause: "paused", resume: "on", stop: "finished" } as const satisf
 /** One whose work is over is not paused as well. It runs again only when someone resumes it. */
 export const stateAfter = (state: RoutineState, change: RoutineChange): RoutineState =>
   state === "finished" && change === "pause" ? state : ENDS[change];
+
+/** Whether one of its starts names something that was deleted. Then nothing may switch it on. */
+export const isStuck = (when: Array<When>) =>
+  when.some((start) => start.on === "event" && isGone(start));
 
 /** Whether it has work left: a next time, or something that can happen. */
 export const goesOn = (

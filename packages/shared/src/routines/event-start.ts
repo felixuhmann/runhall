@@ -30,10 +30,11 @@ export const eventStart = z.discriminatedUnion("event", [
   z.strictObject({
     on,
     event: z.literal("comment_added"),
-    only: z.strictObject({
-      about: z.enum(["issue", "deal", "company"]).optional(),
-      project: named.optional(),
-    }),
+    // Only an issue is in a project.
+    only: z.union([
+      z.strictObject({ about: z.enum(["issue", "deal", "company"]).optional() }),
+      z.strictObject({ about: z.literal("issue").optional(), project: named }),
+    ]),
   }),
   z.strictObject({
     on,
@@ -89,9 +90,9 @@ export function eventInWords(start: EventStart): string {
       return `When ${issueOf(rest)} gets ${label ? `the label ${nameOf(label)}` : "a label"}`;
     }
     case "comment_added": {
-      const { about, project } = only;
-      return project
-        ? `When someone comments on ${issueOf({ project })}`
+      const { about } = only;
+      return "project" in only
+        ? `When someone comments on ${issueOf(only)}`
         : `When someone comments${about ? ` on ${about === "issue" ? "an issue" : `a ${about}`}` : ""}`;
     }
     case "contact_added":

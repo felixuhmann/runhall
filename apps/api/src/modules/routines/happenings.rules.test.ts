@@ -136,7 +136,6 @@ describe("a routine that waits for it", () => {
     held: null,
     isFree: true,
     starts: [],
-    waiting: 0,
   };
   const won = { id: "it", at: minutesAgo(1) };
   const next = (more: Partial<Standing>, noted = won) =>
@@ -161,7 +160,8 @@ describe("a routine that waits for it", () => {
     expect(next({ starts: starts(19, 30) })).toEqual({ does: "begin" });
     expect(next({ starts: starts(20, 30) })).toEqual(limit);
     // Those that wait for its thread count too.
-    expect(next({ starts: starts(15, 30), waiting: 5, isFree: false })).toEqual(limit);
+    expect(next({ starts: [...starts(15, 30), ...starts(5, 10)], isFree: false })).toEqual(limit);
+    expect(next({ starts: starts(20, 120), isFree: false })).toEqual({ does: "wait" });
     expect(next({ starts: [...starts(20, 30), ...starts(1, 20, true)] })).toEqual({
       does: "nothing",
     });

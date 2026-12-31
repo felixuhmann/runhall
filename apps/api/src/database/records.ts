@@ -75,12 +75,18 @@ export function workspaceRecords(
     const previous = current;
     await enterScope(tx, next);
     current = next;
+    let result: T;
     try {
-      return await work();
-    } finally {
+      result = await work();
+    } catch (error) {
       current = previous;
-      await enterScope(tx, previous);
+      // After an error of the database this fails too, and must not hide that one.
+      await enterScope(tx, previous).catch(() => undefined);
+      throw error;
     }
+    current = previous;
+    await enterScope(tx, previous);
+    return result;
   };
   const asReader = <T>(reader: Reader, work: () => Promise<T>) =>
     as(
@@ -137,6 +143,19 @@ export function workspaceRecords(
     ): Promise<T | null> => {
       const reader = await routineReader(tx, routineId);
       return reader && asReader(reader, () => work(reader));
+    },
+
+    /** When `work` fails, only what it did is taken back, and the transaction can go on. */
+    apart: async <T>(work: () => Promise<T>): Promise<{ done: T } | { error: unknown }> => {
+      await tx.$executeRaw`SAVEPOINT apart`;
+      try {
+        const done = await work();
+        await tx.$executeRaw`RELEASE SAVEPOINT apart`;
+        return { done };
+      } catch (error) {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT apart`;
+        return { error };
+      }
     },
     threads: threadRecords(tx, workspaceId),
     routines: routineRecords(tx, workspaceId),

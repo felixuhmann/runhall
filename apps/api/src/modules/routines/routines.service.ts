@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import {
   chosenTools,
   happened as happenedSchema,
-  isGone,
   nextTime,
   pauseReason,
   routinePause,
@@ -30,7 +29,14 @@ import { replyOf } from "../runs/timeline.rules.ts";
 import { holdPlace, isAtWork } from "./place.service.ts";
 import type { Open, Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
-import { goesOn, LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
+import {
+  goesOn,
+  isStuck,
+  LAST_LENGTH,
+  outcomeOf,
+  stateAfter,
+  unavailableTools,
+} from "./routines.rules.ts";
 import type { LastRun, RoutineStarted } from "./routines.rules.ts";
 
 interface Target {
@@ -271,8 +277,7 @@ export async function moveOn(
   const now = new Date();
   const nextAt = state === "on" ? await nextOf(records, routine, now) : null;
   const starts = whens.parse(routine.when);
-  const isStuck = starts.some((when) => when.on === "event" && isGone(when));
-  if (state === "on" && (isStuck || !goesOn({ ...routine, when: starts }, nextAt))) {
+  if (state === "on" && (isStuck(starts) || !goesOn({ ...routine, when: starts }, nextAt))) {
     throw new Problem("nothing_left");
   }
   const next = { state, stateAt: now, pausedBecause: null, nextAt };

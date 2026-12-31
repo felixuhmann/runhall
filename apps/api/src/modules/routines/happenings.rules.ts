@@ -98,7 +98,7 @@ export function fits(start: EventStart, event: RoutineEvent, noted: Noted): bool
 export const isAwaited = (when: ReadonlyArray<When>, event: RoutineEvent, noted: Noted) =>
   when.some((start) => start.on === "event" && fits(start, event, noted));
 
-/** A start of a routine by an event, or the line that says that there were too many. */
+/** A start of a routine by an event, one that waits for its thread, or the line that says that there were too many. */
 export interface Start {
   id: string;
   at: Date;
@@ -116,8 +116,6 @@ export interface Standing {
   /** Whether nothing else goes on in the thread where it answers. */
   isFree: boolean;
   starts: ReadonlyArray<Start>;
-  /** How many before this one still wait for that thread. */
-  waiting: number;
 }
 
 /** Without a run, `end` is what its history says instead. */
@@ -137,7 +135,7 @@ const missed = (because: MissedBecause): Next => ({
  */
 export function startFor(
   { id, at }: Pick<Noted, "id" | "at">,
-  { state, stateAt, isForSomeone, held, isFree, starts, waiting }: Standing,
+  { state, stateAt, isForSomeone, held, isFree, starts }: Standing,
   now: Date,
 ): Next {
   if (state !== "on" || at < stateAt || starts.some((start) => start.id === id)) {
@@ -145,7 +143,7 @@ export function startFor(
   }
   const recent = starts.filter((start) => at.getTime() - start.at.getTime() < HOUR_MS);
   const told = recent.filter(({ isLimit }) => isLimit).length;
-  if (recent.length - told + waiting >= MOST_EVENT_RUNS) {
+  if (recent.length - told >= MOST_EVENT_RUNS) {
     return told > 0 ? { does: "nothing" } : missed("limit");
   }
   if (!isForSomeone) {
