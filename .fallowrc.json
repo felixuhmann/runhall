@@ -443,7 +443,7 @@
       {
         "from": "jobs",
         "allow": ["runtime-services", "company-services", "pure", "platform", "shared"],
-        "allowTypeOnly": ["runtime"]
+        "allowTypeOnly": ["runtime", "database"]
       },
       {
         "from": "runtime-tools",
@@ -718,7 +718,7 @@
     // Batch 4, runs and threads.
     {
       "files": [
-        "apps/api/src/modules/runs/{calls,pictures,runs,tasks}.service.ts",
+        "apps/api/src/modules/runs/{calls,deliver,pictures,runs,stop,tasks}.service.ts",
         "apps/api/src/modules/runs/instructions.text.ts",
         "apps/api/src/modules/threads/tools/message-thread.ts"
       ],

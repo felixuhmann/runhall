@@ -227,6 +227,12 @@ function targetsOf(
 }
 const newNameOf = (header: string) => (readLine(header) ?? "").slice(0, 40).trim();
 
+const claim = <Key>(map: Map<Key, Subject>, key: Key, subject: Subject) => {
+  if (!map.has(key)) {
+    map.set(key, subject);
+  }
+};
+
 /**
  * The companies of the workspace and of the file. One is known by its domain, or else by its name.
  * Those in Trash are known by their domain only.
@@ -237,11 +243,6 @@ function companyBook(rows: Array<KnownRow>, newId: () => string) {
   const all: Array<Subject> = [];
   /** How the file writes the name of each. */
   const written = new Map<Subject, Map<string, string>>();
-  const claim = <Key>(map: Map<Key, Subject>, key: Key, subject: Subject) => {
-    if (!map.has(key)) {
-      map.set(key, subject);
-    }
-  };
   for (const row of rows) {
     const subject = subjectOf("company", row);
     all.push(subject);

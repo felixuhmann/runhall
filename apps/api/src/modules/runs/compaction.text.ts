@@ -107,12 +107,13 @@ export function transcript(messages: ReadonlyArray<Placed>): string {
   return lines.join("\n\n");
 }
 
+const canReplace = ({ role, isReport }: Placed) => role !== "user" || isReport;
+
 /**
  * Finds the steps that a summary can replace, or null when there are none. The newest step always
  * stays, because the model has not seen its results yet. What the person said stays anyway.
  */
 export function findOlder(messages: Array<Placed>) {
-  const canReplace = ({ role, isReport }: Placed) => role !== "user" || isReport;
   const steps = messages.filter(canReplace);
   const newest = steps.at(-1)?.position;
   const { older } = splitMessages({

@@ -63,6 +63,7 @@ import {
 import { partOf } from "../../../platform/text-part.ts";
 import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
 import type { Signer } from "../../../database/actors.ts";
+import type { Reader } from "../../../database/database.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { problemsIn } from "../../pages/agent-pages.service.ts";
 import { addRenewal, renewalInput } from "../closing.service.ts";
@@ -178,7 +179,7 @@ export function stagesCalled(
  */
 export async function ownersCalled(
   { records }: Pick<Entry, "records">,
-  reader: RunContext["reader"],
+  reader: Reader,
   deals: Array<DealSummary>,
   names: Array<string>,
 ) {
