@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { computerKey, publicAddresses, subnetOf } from "./docker.rules.ts";
-import { commandReceipt, cutOutput, TAIL, toldOf } from "./receipts.text.ts";
+import { cutOutput, TAIL } from "./output.rules.ts";
+import { commandReceipt, toldOf } from "./receipts.text.ts";
 
 /** What a computer answers about a log: 64 KB from an offset, or from as many bytes before its end. */
 function part(log: Buffer, after: number) {
