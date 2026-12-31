@@ -626,6 +626,9 @@ describe.concurrent("recording", () => {
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await fill(computer, mira, "/tries", places, { word: "swordfish" });
+    // Nobody gets anything of a recording that runs.
+    const running = await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    expect(await actionsOf(running)).toEqual({ state: "recording", actions: [], page: null });
     await mira.click(place(places, "go"));
     await pageGot(computer, "/tries/swordfish go You tried swordfish");
     await mira.click(place(places, "word"));

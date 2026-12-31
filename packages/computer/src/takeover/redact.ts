@@ -1,14 +1,5 @@
 import type { RecordedAction } from "../contract.ts";
-import { hideSecrets, hideWords, secretWords } from "./passwords.ts";
-
-/** What was typed during the recording: codes, and the passwords that someone was done with. */
-export interface Secrets {
-  codes: Array<string>;
-  passwords: Set<string>;
-}
-
-export const hide = (text: string, { codes, passwords }: Secrets) =>
-  hideWords(hideSecrets(text, passwords), codes);
+import { hideAt, placesOf, placesOfSecrets, secretWords } from "./passwords.ts";
 
 /** Letters and digits mixed at length are an identifier or a sign-in link rather than words. */
 const isRandom = (part: string) => /(?=[a-z\d]*\d)(?=[a-z\d]*[a-z])[a-z\d]{12}/iu.test(part);
@@ -16,64 +7,57 @@ const isRandom = (part: string) => /(?=[a-z\d]*\d)(?=[a-z\d]*[a-z])[a-z\d]{12}/i
 /** A key, unlike “Summerparty2026” or an email address. */
 const isKey = (word: string) =>
   isRandom(word) && !word.includes("@") && /\d[a-z]+\d|[a-z]\d+[a-z]/iu.test(word);
-const hideKeys = (text: string) =>
-  text.replaceAll(/[\w@.+/=~-]{12,}/gu, (word) => (isKey(word) ? "(hidden)" : word));
+const placesOfKeys = (text: string) => placesOf(text, /[\w@.+/=~-]{12,}/gu, isKey);
 
 /** They name harmless things too, so they hide only a number beside them. */
 const codeWords = /\b(?:code|pin|token|c[oó]digo|codice|kod)\b/iu;
 
+/** `words` finds the passwords and codes that are known. */
+const hide = (text: string, words: RegExp) => hideAt(text, placesOfSecrets(text, words));
+
+const hideValue = (text: string, words: RegExp) =>
+  hideAt(text, [...placesOfSecrets(text, words), ...placesOfKeys(text)]);
+
 /** For what a page shows, such as “Copy code 482913” or “Your password is: hunter2”. */
-function hideShown(text: string, secrets: Secrets) {
-  const shown = hideKeys(hide(text, secrets));
+function hideShown(text: string, words: RegExp) {
   const isSecret = secretWords.test(text);
-  const rest = isSecret ? shown.replace(/:\s.+$/su, ": (hidden)") : shown;
-  return isSecret || codeWords.test(text)
-    ? rest.replaceAll(/(?=[^\s"=[\]]*\d)[^\s"=[\]]{4,}/gu, "(hidden)")
-    : rest;
+  return hideAt(text, [
+    ...placesOfSecrets(text, words),
+    ...placesOfKeys(text),
+    ...(isSecret ? placesOf(text, /(?<=:\s).+$/gsu) : []),
+    ...(isSecret || codeWords.test(text)
+      ? placesOf(text, /(?=[^\s"=[\]]*\d)[^\s"=[\]]{4,}/gu)
+      : []),
+  ]);
 }
 
 const isControl = /^\s*- (?:button|link|textbox|combobox|checkbox|radio|tab|menuitem)\b/u;
 
-/**
- * A page can show a new password or a code that nobody typed, also below its heading. The labels are
- * those of the page itself, because a password can be a word of one.
- */
-export const withoutSecretLines = (page: string, secrets: Secrets) =>
+/** A page can show a new password or a code that nobody typed, also below its heading. */
+export const hideInPage = (page: string, words: RegExp) =>
   page
     .split("\n")
     .filter((line, index, lines) => {
       const above = lines[index - 1] ?? "";
       return !secretWords.test(line) && !(secretWords.test(above) && !isControl.test(above));
     })
-    .map((line) => hideShown(line, secrets))
-    .join("\n");
+    .map((line) => hideShown(line, words))
+    .join("\n")
+    .slice(0, 8000);
 
-/** Leaves out what is secret in an action, and what is too long. */
-export function cut(action: RecordedAction, isPassword: boolean, secrets: Secrets): RecordedAction {
+/** Leaves out what is secret in an action, and then what is too long. */
+export function hideInAction(action: RecordedAction, words: RegExp): RecordedAction {
+  const url = hide(action.url, words).slice(0, 2000);
   if (action.kind === "navigate") {
-    return action;
+    return { ...action, url };
   }
-  const { role, name } = action.target;
   const target = {
-    role: hide(role, secrets).slice(0, 40),
-    name: hideShown(name, secrets).slice(0, 120),
+    role: hide(action.target.role, words).slice(0, 40),
+    name: hideShown(action.target.name, words).slice(0, 120),
   };
-  switch (action.kind) {
-    case "type":
-    case "choose":
-      return {
-        ...action,
-        target,
-        value:
-          isPassword || secretWords.test(name) || action.value === null
-            ? null
-            : hideKeys(hide(action.value, secrets)).slice(0, 2000),
-      };
-    case "upload":
-      return { ...action, target, value: hideKeys(hide(action.value, secrets)).slice(0, 2000) };
-    default:
-      return { ...action, target };
-  }
+  return "value" in action && action.value !== null
+    ? { ...action, url, target, value: hideValue(action.value, words).slice(0, 2000) }
+    : { ...action, url, target };
 }
 
 /**
@@ -92,5 +76,5 @@ export function withoutSecrets(address: string) {
   const query = [...new Set(searchParams.keys())].map((name) =>
     isRandom(name) ? "…" : name + "=…",
   );
-  return (origin + path.join("/") + (query.length > 0 ? "?" + query.join("&") : "")).slice(0, 2000);
+  return origin + path.join("/") + (query.length > 0 ? "?" + query.join("&") : "");
 }

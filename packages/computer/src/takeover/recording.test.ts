@@ -58,11 +58,10 @@ test("an action keeps only what can be public of its address", () => {
   password("address", "hunter-4417");
   beginRecording("address", owner);
   record("https://shop.test/hunter-4417/k3J9xQ2mZ81bVt77aLpW?code=1234", { kind: "navigate" });
-  // Before its end, which hides secrets once more.
+  finish(null);
   expect(readRecording("address").actions).toEqual([
     { kind: "navigate", url: "https://shop.test/(hidden)/…?code=…" },
   ]);
-  finish(null);
 });
 
 const visit = () => record("https://example.test/", { kind: "navigate" });
@@ -75,16 +74,16 @@ test("recording stops accepting actions after ten minutes or a thousand actions"
     vi.advanceTimersByTime(600_001);
     visit();
     expect(fullRecording()).toBe("short");
-    expect(readRecording("short").actions).toHaveLength(1);
     finish(null);
+    expect(readRecording("short").actions).toHaveLength(1);
     beginRecording("many", owner);
     for (let count = 0; count < 1001; count += 1) {
       visit();
     }
     expect(fullRecording()).toBe("many");
+    finish(null);
     expect(readRecording("many").actions).toHaveLength(1000);
   } finally {
-    finish(null);
     vi.useRealTimers();
   }
 });
@@ -141,9 +140,24 @@ test("a password that is a word of a label does not hide what the label says", (
   expect(readRecording("label").page).toBe("- text: One (hidden) for all");
 });
 
-test("a recording that ended is kept back until every page has reported, and is then hidden for good", () => {
+test("a part that was known first does not leave the rest of a longer password", () => {
+  beginRecording("part", owner);
+  password("part", "seagull");
+  password("part", "");
+  record("https://example.test/", {
+    kind: "type",
+    target: field("Reference"),
+    value: "seagull-tuesday",
+  });
+  password("part", "seagull-tuesday");
+  finish(null);
+  expect(readRecording("part").actions).toMatchObject([{ value: "(hidden)" }]);
+});
+
+test("a recording is given out only once every page has reported, and is then hidden for good", () => {
   beginRecording("after", owner);
   record("https://example.test/in/swordfish-after", { kind: "navigate" });
+  expect(readRecording("after")).toEqual({ state: "recording", actions: [], page: null });
   endRecording("- text: Hello swordfish-after");
   expect(uncheckedRecording()).toBe("after");
   expect(() => readRecording("after")).toThrow("not reported yet");
