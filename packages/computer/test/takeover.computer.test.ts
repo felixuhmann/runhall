@@ -419,8 +419,9 @@ describe.concurrent("recording", () => {
     await mira.click([x - 250, y - 128]);
     await mira.write("jay");
     await computer.handBack("mira");
+    // Handing back ends it, before anyone stops it.
+    expect(await recordingIn(computer)).toMatchObject({ id: "two", state: "ended" });
     const frame = await actionsOf(await stopRecording(computer, "two"));
-    expect(frame.state).toBe("ended");
     expect(frame.actions.at(-1)).toMatchObject({ kind: "type", value: "jay" });
   });
 
