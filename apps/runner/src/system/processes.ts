@@ -81,3 +81,4 @@ export function startedBy(host: Host, root: () => number | undefined) {
     end: () => endAll(host, [...started.values()]),
   };
 }
+export type Processes = ReturnType<typeof startedBy>;

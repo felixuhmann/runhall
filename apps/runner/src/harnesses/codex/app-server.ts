@@ -107,3 +107,4 @@ export function startAppServer(
     },
   };
 }
+export type AppServer = ReturnType<typeof startAppServer>;

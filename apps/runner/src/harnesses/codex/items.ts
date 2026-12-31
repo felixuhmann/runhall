@@ -55,7 +55,7 @@ export const commandAsks = z.object({
     })
     .nullish(),
 });
-type CommandAsks = z.infer<typeof commandAsks>;
+export type CommandAsks = z.infer<typeof commandAsks>;
 
 /** The words in quotes that Codex puts around a script, as a shell reads them. */
 const QUOTED = /'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)|([^\s'"\\]+)/gsu;
