@@ -23,6 +23,8 @@ jobs:
       - name: The generated indexes are committed
         run: git diff --exit-code -- docs/CATALOG.md docs/PRODUCT.md
       - run: pnpm run build
+      - name: The workflows are safe
+        run: pipx run zizmor==1.34.0 --offline --min-severity medium .github
   runner:
     name: Program for computers
     runs-on: ubuntu-24.04
