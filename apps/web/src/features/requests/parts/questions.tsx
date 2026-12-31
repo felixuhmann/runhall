@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { choiceOf } from "@/features/requests/model/requests";
-import { useOnce } from "@/hooks/use-once";
 
 type Asked = Extract<RequestContent, { kind: "questions" }>["questions"];
 /** What someone answered so far, and the question they are at. */
@@ -32,11 +31,6 @@ export function Questions({
   send: (answers: Array<string>) => void;
 }) {
   const { at, answers } = draft;
-  const once = useOnce();
-  const sendOnce = (texts: Array<string>) =>
-    once(() => {
-      send(texts);
-    });
   const name = useId();
   const asked = useRef<HTMLDivElement>(null);
   const shown = useRef(at);
@@ -68,7 +62,7 @@ export function Questions({
     }
     const next = withAnswer({ text: choice, isOwn: false });
     if (questions.length === 1) {
-      sendOnce([choice]);
+      send([choice]);
     } else {
       go(isLast ? at : at + 1, next);
     }
@@ -80,7 +74,7 @@ export function Questions({
     if (!isLast) {
       go(at + 1);
     } else if (!isMissing) {
-      sendOnce(answers.map(({ text }) => text.trim()));
+      send(answers.map(({ text }) => text.trim()));
     }
   };
   return (
