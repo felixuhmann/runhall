@@ -18,6 +18,8 @@ export default defineConfig({
       "docs/CATALOG.md",
       "docs/PRODUCT.md",
       "design/Runhall.html",
+      // Compared word for word with what the code gives.
+      "apps/api/test/pins/**",
       ...shadcn,
     ],
   },

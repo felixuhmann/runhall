@@ -19,15 +19,16 @@ pnpm run dev
 
 Agents get computers of their own once you have built their image with `pnpm run computer`. That takes a few minutes and is needed again after a change in `packages/computer`. Everything else works without it.
 
-| Check              | Command                  | Needs the stack |
-| ------------------ | ------------------------ | --------------- |
-| Lint, types, units | `pnpm run verify`        | No              |
-| Your devices       | `pnpm run test:runner`   | No              |
-| Database and API   | `pnpm run test:db`       | Yes             |
-| Browser journeys   | `pnpm run test:e2e`      | Yes             |
-| Speed of issues    | `pnpm run test:speed`    | Yes             |
-| Killed workers     | `pnpm run test:crashes`  | Yes             |
-| Agent computers    | `pnpm run test:computer` | Yes             |
+| Check              | Command                   | Needs the stack |
+| ------------------ | ------------------------- | --------------- |
+| Lint, types, units | `pnpm run verify`         | No              |
+| Your devices       | `pnpm run test:runner`    | No              |
+| Database and API   | `pnpm run test:db`        | Yes             |
+| Browser journeys   | `pnpm run test:e2e`       | Yes             |
+| Speed of issues    | `pnpm run test:speed`     | Yes             |
+| Killed workers     | `pnpm run test:crashes`   | Yes             |
+| Agent computers    | `pnpm run test:computer`  | Yes             |
+| Looks of screens   | `pnpm run screens:record` | Yes             |
 
 `test:computer` builds the image of [an agent’s computer](docs/architecture/agents.md#the-computer) from `packages/computer`, starts containers of it and removes them again. GitHub runs it [every night](.github/workflows/computer.yml), when someone starts it and when a pull request changes that file or `packages/computer`, not for every push. Database and browser tests recreate their own databases, named `runhall_test…`, and leave your data alone. Browser tests need Chromium once, with `pnpm exec playwright install chromium`. On a public server, sign up before anyone else can reach it. An installation outside this setup runs the API, `apps/api/src/index.ts`, and at least one worker, `apps/api/src/worker.ts`, with the same environment. More workers share the questions and tasks, and one that stops hands its work to another. With computers for agents they all run on [one machine](#host-computers). It needs the variables in [.env.example](.env.example), including a mail server and the folder of the model for search. `node scripts/stack/search-model.ts <folder>` fetches that one. PostgreSQL needs the extensions pgvector and pg_trgm, tested with 1.0.0 as in `compose.yaml`. The API and each worker take about 600 MB of memory.
 

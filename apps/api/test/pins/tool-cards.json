@@ -1,0 +1,1741 @@
+[
+  {
+    "tool": "import_customers",
+    "input": {
+      "action": {
+        "what": "import",
+        "file": "Trade fair.csv",
+        "kind": "contact"
+      }
+    },
+    "card": {
+      "title": "Import 2 contacts from “Trade fair.csv”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "New",
+            "value": "2 contacts"
+          },
+          {
+            "name": "Columns",
+            "value": "Name → Name\nE-Mail → Email"
+          },
+          {
+            "name": "Undo",
+            "value": "Anyone can undo it for 30 days."
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<new 1>"
+        ]
+      }
+    },
+    "output": {
+      "did": "imported",
+      "text": "Imported Trade fair.csv: 2 contacts added, 0 here already and 0 left out. Undo it with its ID <new 2> within 30 days.",
+      "importId": "<new 2>"
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 1 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 1 in step 2 (import_customers). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"did\":\"imported\",\"text\":\"Imported Trade fair.csv: 2 contacts added, 0 here already and 0 left out. Undo it with its ID <new 2> within 30 days.\",\"importId\":\"<new 2>\"}"
+    ]
+  },
+  {
+    "tool": "create_issue",
+    "input": {
+      "title": "Send the offer",
+      "description": "With the **new** prices.",
+      "status": "todo",
+      "priority": "high",
+      "assignee": "Jay",
+      "due": "2999-03-05",
+      "labels": [
+        "Urgent"
+      ],
+      "parent": "4",
+      "deal": "<Portal>"
+    },
+    "card": {
+      "title": "Create the issue “Send the offer”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Description",
+            "value": "With the **new** prices."
+          },
+          {
+            "name": "Parent",
+            "value": "FOR-4 Spare"
+          },
+          {
+            "name": "Status",
+            "value": "To do"
+          },
+          {
+            "name": "Priority",
+            "value": "High"
+          },
+          {
+            "name": "Assignee",
+            "value": "Jay"
+          },
+          {
+            "name": "Due",
+            "value": "2999-03-05"
+          },
+          {
+            "name": "Labels",
+            "value": "Urgent"
+          },
+          {
+            "name": "Project",
+            "value": "No project"
+          },
+          {
+            "name": "Deal",
+            "value": "Portal"
+          },
+          {
+            "name": "Customer",
+            "value": "Northstar"
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<Jay>",
+          "<Urgent>",
+          "<Portal>",
+          "<Northstar>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Created FOR-6 “Send the offer”.",
+      "issue": {
+        "key": "FOR-6",
+        "title": "Send the offer",
+        "number": 6
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 2 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 2 in step 2 (create_issue). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Created FOR-6 “Send the offer”.\",\"issue\":{\"key\":\"FOR-6\",\"title\":\"Send the offer\",\"number\":6}}"
+    ]
+  },
+  {
+    "tool": "change_issue",
+    "input": {
+      "issue": "2",
+      "title": "Invoice for May",
+      "edits": [
+        {
+          "old": "Send it.",
+          "new": "Send it today."
+        }
+      ],
+      "status": "in_progress",
+      "addLabels": [
+        "Urgent"
+      ],
+      "due": "2999-03-05",
+      "project": "<Launch>",
+      "relation": {
+        "side": "blocks",
+        "issue": "4",
+        "on": true
+      }
+    },
+    "card": {
+      "title": "Change FOR-2 “Invoice”",
+      "content": {
+        "kind": "changes",
+        "text": "Description",
+        "edits": [
+          {
+            "new": "Send it today.",
+            "old": "Send it."
+          }
+        ],
+        "fields": [
+          {
+            "name": "Title",
+            "value": "Invoice → Invoice for May"
+          },
+          {
+            "name": "Status",
+            "value": "To do → In progress"
+          },
+          {
+            "name": "Due",
+            "value": "No day → 2999-03-05"
+          },
+          {
+            "name": "Labels",
+            "value": "No label → Urgent"
+          },
+          {
+            "name": "Project",
+            "value": "No project → Launch, No milestone"
+          },
+          {
+            "name": "Blocks",
+            "value": "FOR-4 Spare"
+          }
+        ],
+        "skillIds": []
+      },
+      "plan": {
+        "ids": [
+          "<Urgent>",
+          "<Spare>",
+          "<Launch>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Changed FOR-2: title Invoice → Invoice for May, status To do → In progress, due No day → 2999-03-05, labels No label → Urgent, project No project → Launch, No milestone, blocks FOR-4 Spare, description.",
+      "issue": {
+        "key": "FOR-2",
+        "title": "Invoice for May",
+        "number": 2
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 3 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 3 in step 2 (change_issue). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Changed FOR-2: title Invoice → Invoice for May, status To do → In progress, due No day → 2999-03-05, labels No label → Urgent, project No project → Launch, No milestone, blocks FOR-4 Spare, description.\",\"issue\":{\"key\":\"FOR-2\",\"title\":\"Invoice for May\",\"number\":2}}"
+    ]
+  },
+  {
+    "tool": "comment_on_issue",
+    "input": {
+      "issue": "4",
+      "text": "Done, see <issue:1>."
+    },
+    "card": {
+      "title": "Comment on FOR-4 “Spare”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Comment",
+            "value": "Done, see <issue:1>."
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Commented on FOR-4.",
+      "issue": {
+        "key": "FOR-4",
+        "title": "Spare",
+        "number": 4
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 4 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 4 in step 2 (comment_on_issue). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Commented on FOR-4.\",\"issue\":{\"key\":\"FOR-4\",\"title\":\"Spare\",\"number\":4}}"
+    ]
+  },
+  {
+    "tool": "create_project",
+    "input": {
+      "kind": "project",
+      "name": "App",
+      "lead": "Jay",
+      "target": "2999-03-05"
+    },
+    "card": {
+      "title": "Create the project “App”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Summary",
+            "value": "No summary"
+          },
+          {
+            "name": "Status",
+            "value": "Backlog"
+          },
+          {
+            "name": "Lead",
+            "value": "Jay"
+          },
+          {
+            "name": "Customer",
+            "value": "No customer"
+          },
+          {
+            "name": "Start",
+            "value": "No day"
+          },
+          {
+            "name": "Target",
+            "value": "2999-03-05"
+          },
+          {
+            "name": "Home page",
+            "value": "A new page that everyone can read"
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<Jay>"
+        ]
+      }
+    },
+    "output": {
+      "home": {
+        "id": "<new 3>",
+        "title": "App"
+      },
+      "text": "Created the project “App”.",
+      "project": {
+        "id": "<new 4>",
+        "kind": "project",
+        "name": "App"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 5 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 5 in step 2 (create_project). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"home\":{\"id\":\"<new 3>\",\"title\":\"App\"},\"text\":\"Created the project “App”.\",\"project\":{\"id\":\"<new 4>\",\"kind\":\"project\",\"name\":\"App\"}}"
+    ]
+  },
+  {
+    "tool": "change_project",
+    "input": {
+      "kind": "project",
+      "id": "<Launch>",
+      "change": {
+        "property": "milestone",
+        "to": {
+          "name": "Beta",
+          "due": "2999-03-05"
+        }
+      }
+    },
+    "card": {
+      "title": "Change the project “Launch”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Milestone",
+            "value": "Beta, 2999-03-05"
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Changed the project “Launch”: milestone Beta, 2999-03-05.",
+      "project": {
+        "id": "<Launch>",
+        "kind": "project",
+        "name": "Launch"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 6 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 6 in step 2 (change_project). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Changed the project “Launch”: milestone Beta, 2999-03-05.\",\"project\":{\"id\":\"<Launch>\",\"kind\":\"project\",\"name\":\"Launch\"}}"
+    ]
+  },
+  {
+    "tool": "post_update",
+    "input": {
+      "kind": "project",
+      "id": "<Launch>",
+      "health": "at_risk",
+      "text": "Late."
+    },
+    "card": {
+      "title": "Post an update on the project “Launch”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Health",
+            "value": "At risk"
+          },
+          {
+            "name": "Update",
+            "value": "Late."
+          },
+          {
+            "name": "Readers",
+            "value": "Everyone in the workspace. Nobody can change or delete it."
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "text": "Posted an update on the project “Launch”: At risk.",
+      "project": {
+        "id": "<Launch>",
+        "kind": "project",
+        "name": "Launch"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 7 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 7 in step 2 (post_update). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Posted an update on the project “Launch”: At risk.\",\"project\":{\"id\":\"<Launch>\",\"kind\":\"project\",\"name\":\"Launch\"}}"
+    ]
+  },
+  {
+    "tool": "create_customer",
+    "input": {
+      "kind": "company",
+      "name": "Aurora",
+      "owner": "Jay",
+      "website": "https://aurora.example",
+      "about": "Lamps",
+      "relationship": "partner",
+      "labels": [
+        "Urgent"
+      ]
+    },
+    "card": {
+      "title": "Create the company “Aurora”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Relationship",
+            "value": "Partner"
+          },
+          {
+            "name": "Website",
+            "value": "https://aurora.example/"
+          },
+          {
+            "name": "About",
+            "value": "Lamps"
+          },
+          {
+            "name": "Owner",
+            "value": "Jay"
+          },
+          {
+            "name": "Labels",
+            "value": "Urgent"
+          },
+          {
+            "name": "Readers",
+            "value": "Everyone in the workspace"
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<Jay>",
+          "<Urgent>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Created the company “Aurora”.",
+      "customer": {
+        "id": "<new 5>",
+        "kind": "company",
+        "name": "Aurora"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 8 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 8 in step 2 (create_customer). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Created the company “Aurora”.\",\"customer\":{\"id\":\"<new 5>\",\"kind\":\"company\",\"name\":\"Aurora\"}}"
+    ]
+  },
+  {
+    "tool": "create_customer",
+    "input": {
+      "kind": "contact",
+      "name": "Ida Lund",
+      "role": "Buyer",
+      "company": "<Lumen>",
+      "emails": [
+        "ida@lumen.example"
+      ],
+      "phone": "+43 1 234"
+    },
+    "card": {
+      "title": "Create the contact “Ida Lund”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Role",
+            "value": "Buyer"
+          },
+          {
+            "name": "Company",
+            "value": "Lumen"
+          },
+          {
+            "name": "Email",
+            "value": "ida@lumen.example"
+          },
+          {
+            "name": "Phone",
+            "value": "+43 1 234"
+          },
+          {
+            "name": "Owner",
+            "value": "No owner"
+          },
+          {
+            "name": "Readers",
+            "value": "Everyone in the workspace"
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<Lumen>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Created the contact “Ida Lund” at “Lumen”.",
+      "customer": {
+        "id": "<new 6>",
+        "kind": "contact",
+        "name": "Ida Lund"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 9 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 9 in step 2 (create_customer). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Created the contact “Ida Lund” at “Lumen”.\",\"customer\":{\"id\":\"<new 6>\",\"kind\":\"contact\",\"name\":\"Ida Lund\"}}"
+    ]
+  },
+  {
+    "tool": "change_customer",
+    "input": {
+      "kind": "company",
+      "id": "<Lumen>",
+      "change": {
+        "property": "about",
+        "to": "Lamps and shades"
+      }
+    },
+    "card": {
+      "title": "Change the company “Lumen”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "About",
+            "value": "None → Lamps and shades"
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Changed the company “Lumen”: about None → Lamps and shades.",
+      "customer": {
+        "id": "<Lumen>",
+        "kind": "company",
+        "name": "Lumen"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 10 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 10 in step 2 (change_customer). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Changed the company “Lumen”: about None → Lamps and shades.\",\"customer\":{\"id\":\"<Lumen>\",\"kind\":\"company\",\"name\":\"Lumen\"}}"
+    ]
+  },
+  {
+    "tool": "change_customer",
+    "input": {
+      "kind": "contact",
+      "id": "<Kim Berg>",
+      "change": {
+        "property": "email",
+        "from": null,
+        "to": "kim.berg@lumen.example"
+      }
+    },
+    "card": {
+      "title": "Change the contact “Kim Berg”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Email",
+            "value": "None → kim.berg@lumen.example"
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Changed the contact “Kim Berg”: email None → kim.berg@lumen.example.",
+      "customer": {
+        "id": "<Kim Berg>",
+        "kind": "contact",
+        "name": "Kim Berg"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 11 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 11 in step 2 (change_customer). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Changed the contact “Kim Berg”: email None → kim.berg@lumen.example.\",\"customer\":{\"id\":\"<Kim Berg>\",\"kind\":\"contact\",\"name\":\"Kim Berg\"}}"
+    ]
+  },
+  {
+    "tool": "create_deal",
+    "input": {
+      "name": "Shop",
+      "customer": "<Lumen>",
+      "owner": "Mira",
+      "once": 1500.5,
+      "monthly": 20,
+      "closesOn": "2999-03-05",
+      "source": "referral",
+      "sentBy": "<Kim Berg>",
+      "contacts": [
+        "<Kim Berg>"
+      ],
+      "labels": [
+        "Urgent"
+      ]
+    },
+    "card": {
+      "title": "Create the deal “Shop”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Customer",
+            "value": "Lumen"
+          },
+          {
+            "name": "Stage",
+            "value": "Lead"
+          },
+          {
+            "name": "Owner",
+            "value": "Mira"
+          },
+          {
+            "name": "Once",
+            "value": "€1,500.50"
+          },
+          {
+            "name": "Monthly",
+            "value": "€20"
+          },
+          {
+            "name": "Closes",
+            "value": "2999-03-05"
+          },
+          {
+            "name": "Source",
+            "value": "Referral"
+          },
+          {
+            "name": "Sent by",
+            "value": "Kim Berg"
+          },
+          {
+            "name": "Contacts",
+            "value": "Kim Berg"
+          },
+          {
+            "name": "Labels",
+            "value": "Urgent"
+          },
+          {
+            "name": "Readers",
+            "value": "Everyone in the workspace"
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<stage Lead>",
+          "<Mira>",
+          "<Urgent>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Created the deal “Shop” for “Lumen” in Lead.",
+      "customer": {
+        "id": "<new 7>",
+        "kind": "deal",
+        "name": "Shop"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 12 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 12 in step 2 (create_deal). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Created the deal “Shop” for “Lumen” in Lead.\",\"customer\":{\"id\":\"<new 7>\",\"kind\":\"deal\",\"name\":\"Shop\"}}"
+    ]
+  },
+  {
+    "tool": "change_deal",
+    "input": {
+      "id": "<Portal>",
+      "name": "Portal 2",
+      "monthly": 120,
+      "owner": "Jay",
+      "addPages": [
+        "<Prices>"
+      ],
+      "addLinks": [
+        {
+          "url": "https://forma.example/offer",
+          "title": "Offer"
+        }
+      ],
+      "edits": [
+        {
+          "old": "Everything",
+          "new": "All"
+        }
+      ]
+    },
+    "card": {
+      "title": "Change the deal “Portal”",
+      "content": {
+        "kind": "changes",
+        "text": "Description",
+        "edits": [
+          {
+            "new": "All",
+            "old": "Everything"
+          }
+        ],
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Portal → Portal 2"
+          },
+          {
+            "name": "Owner",
+            "value": "Mira → Jay"
+          },
+          {
+            "name": "Monthly",
+            "value": "€99 → €120"
+          },
+          {
+            "name": "Page",
+            "value": "<page:<Prices>>"
+          },
+          {
+            "name": "Link",
+            "value": "Offer, https://forma.example/offer"
+          }
+        ],
+        "skillIds": []
+      },
+      "plan": {
+        "ids": [
+          "<Jay>",
+          "<Mira>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Changed the deal “Portal”: name Portal → Portal 2, owner Mira → Jay, monthly €99 → €120, page <page:<Prices>>, link Offer, https://forma.example/offer, description.",
+      "customer": {
+        "id": "<Portal>",
+        "kind": "deal",
+        "name": "Portal 2"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 13 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 13 in step 2 (change_deal). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Changed the deal “Portal”: name Portal → Portal 2, owner Mira → Jay, monthly €99 → €120, page <page:<Prices>>, link Offer, https://forma.example/offer, description.\",\"customer\":{\"id\":\"<Portal>\",\"kind\":\"deal\",\"name\":\"Portal 2\"}}"
+    ]
+  },
+  {
+    "tool": "log_activity",
+    "input": {
+      "on": "deal",
+      "id": "<Hosting>",
+      "kind": "call",
+      "text": "They want it.",
+      "day": "2026-01-05",
+      "contacts": [
+        "<Ren Ito>"
+      ]
+    },
+    "card": {
+      "title": "Log a call on the deal “Hosting”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Day",
+            "value": "2026-01-05"
+          },
+          {
+            "name": "Contacts",
+            "value": "Ren Ito"
+          },
+          {
+            "name": "Call",
+            "value": "They want it."
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Logged a call with Ren Ito of 2026-01-05 on the deal “Hosting”.",
+      "customer": {
+        "id": "<Hosting>",
+        "kind": "deal",
+        "name": "Hosting"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 14 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 14 in step 2 (log_activity). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Logged a call with Ren Ito of 2026-01-05 on the deal “Hosting”.\",\"customer\":{\"id\":\"<Hosting>\",\"kind\":\"deal\",\"name\":\"Hosting\"}}"
+    ]
+  },
+  {
+    "tool": "create_label",
+    "input": {
+      "name": "Bug"
+    },
+    "card": {
+      "title": "Create the label “Bug”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "For",
+            "value": "Issues, companies and deals"
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "text": "Created the label “Bug”.",
+      "label": {
+        "id": "<new 8>"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 15 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 15 in step 2 (create_label). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Created the label “Bug”.\",\"label\":{\"id\":\"<new 8>\"}}"
+    ]
+  },
+  {
+    "tool": "write_page",
+    "input": {
+      "title": "Report",
+      "body": "# May\n\nNine.",
+      "readers": "everyone"
+    },
+    "card": {
+      "title": "Write the page “Report”",
+      "content": {
+        "body": "# May\n\nNine.",
+        "kind": "page",
+        "title": "Report",
+        "parent": null,
+        "readers": "everyone"
+      },
+      "plan": {
+        "readers": null
+      }
+    },
+    "output": {
+      "page": {
+        "id": "<new 9>",
+        "title": "Report",
+        "readers": "everyone",
+        "revision": 1
+      },
+      "text": "Created the page [Report](page:<new 9>)."
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 16 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 16 in step 2 (write_page). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"page\":{\"id\":\"<new 9>\",\"title\":\"Report\",\"readers\":\"everyone\",\"revision\":1},\"text\":\"Created the page [Report](page:<new 9>).\"}"
+    ]
+  },
+  {
+    "tool": "edit_page",
+    "input": {
+      "pageId": "<Prices>",
+      "edits": [
+        {
+          "old": "Nine",
+          "new": "Ten"
+        }
+      ]
+    },
+    "card": {
+      "title": "Change the page “Prices”",
+      "content": {
+        "kind": "edits",
+        "page": {
+          "id": "<Prices>",
+          "title": "Prices"
+        },
+        "edits": [
+          {
+            "new": "Ten",
+            "old": "Nine"
+          }
+        ],
+        "readers": "everyone"
+      },
+      "plan": {
+        "readers": null
+      }
+    },
+    "output": {
+      "page": {
+        "id": "<Prices>",
+        "title": "Prices",
+        "readers": "everyone",
+        "revision": 2
+      },
+      "text": "Saved the page [Prices](page:<Prices>)."
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 17 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 17 in step 2 (edit_page). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"page\":{\"id\":\"<Prices>\",\"title\":\"Prices\",\"readers\":\"everyone\",\"revision\":2},\"text\":\"Saved the page [Prices](page:<Prices>).\"}"
+    ]
+  },
+  {
+    "tool": "organize_thread",
+    "input": {
+      "action": "rename",
+      "title": "Figures"
+    },
+    "card": {
+      "title": "Rename a thread",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Thread",
+            "value": "Calls: [{\"name\":\"import_customers\",\"input\":{\"action\":{\"what\":\"import\",\"file\":\"Trade fair.csv\",\"kind\":\"contact\"}}},{\"name\":\"create_issue\",\"input\":{\"title\":\"Send the offer\",\"description\":\"With the **new"
+          },
+          {
+            "name": "New name",
+            "value": "Figures"
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Renamed to “Figures”.",
+      "isDone": true
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 18 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 18 in step 2 (organize_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Renamed to “Figures”.\",\"isDone\":true}"
+    ]
+  },
+  {
+    "tool": "save_routine",
+    "input": {
+      "name": "Late invoices",
+      "instruction": "Look for late invoices.",
+      "when": [
+        {
+          "on": "time",
+          "days": {
+            "week": [
+              "monday"
+            ]
+          },
+          "times": {
+            "at": [
+              "09:00"
+            ]
+          },
+          "timeZone": "Europe/Vienna"
+        }
+      ],
+      "who": "everyone"
+    },
+    "card": {
+      "title": "Add a routine",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Late invoices"
+          },
+          {
+            "name": "Instruction",
+            "value": "Look for late invoices."
+          },
+          {
+            "name": "When to run",
+            "value": "Mondays at 09:00, Europe/Vienna"
+          },
+          {
+            "name": "Answers in",
+            "value": "A new thread for each run"
+          },
+          {
+            "name": "Who can use it",
+            "value": "Everyone with access to Research"
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "did": "created",
+      "text": "Created the routine “Late invoices”. It runs: Mondays at 09:00, Europe/Vienna. It answers in: A new thread for each run. Next: Monday, <day> at 9:00 AM. Who sees it and its runs: Everyone with access to Research.",
+      "routine": {
+        "id": "<new 10>",
+        "name": "Late invoices"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 19 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 19 in step 2 (save_routine). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"did\":\"created\",\"text\":\"Created the routine “Late invoices”. It runs: Mondays at 09:00, Europe/Vienna. It answers in: A new thread for each run. Next: Monday, <day> at 9:00 AM. Who sees it and its runs: Everyone with access to Research.\",\"routine\":{\"id\":\"<new 10>\",\"name\":\"Late invoices\"}}"
+    ]
+  },
+  {
+    "tool": "save_routine",
+    "input": {
+      "name": "Look again",
+      "instruction": "Look again.",
+      "when": [
+        {
+          "on": "once",
+          "at": "2999-03-05T09:00",
+          "timeZone": "Europe/Vienna"
+        }
+      ]
+    },
+    "card": {
+      "title": "Add a routine",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Look again"
+          },
+          {
+            "name": "Instruction",
+            "value": "Look again."
+          },
+          {
+            "name": "When to run",
+            "value": "Once, on Tue 5 Mar at 09:00, Europe/Vienna"
+          },
+          {
+            "name": "Answers in",
+            "value": "This thread"
+          },
+          {
+            "name": "Who can use it",
+            "value": "Everyone with access to Research"
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "did": "created",
+      "text": "Created the routine “Look again”. It runs: Once, on Tue 5 Mar at 09:00, Europe/Vienna. It answers in: This thread. Next: Tuesday, March 5, 2999 at 9:00 AM. Who sees it and its runs: Everyone with access to Research.",
+      "routine": {
+        "id": "<new 11>",
+        "name": "Look again"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 20 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 20 in step 2 (save_routine). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"did\":\"created\",\"text\":\"Created the routine “Look again”. It runs: Once, on Tue 5 Mar at 09:00, Europe/Vienna. It answers in: This thread. Next: Tuesday, March 5, 2999 at 9:00 AM. Who sees it and its runs: Everyone with access to Research.\",\"routine\":{\"id\":\"<new 11>\",\"name\":\"Look again\"}}"
+    ]
+  },
+  {
+    "tool": "create_skill",
+    "input": {
+      "name": "send-offer",
+      "description": "Sends an offer.",
+      "body": "Write short offers.",
+      "reason": "Offers were long"
+    },
+    "card": {
+      "title": "Save the skill “send-offer”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Why",
+            "value": "Offers were long"
+          },
+          {
+            "name": "Who can read it",
+            "value": "Everyone who can use Research"
+          },
+          {
+            "name": "Description",
+            "value": "Sends an offer."
+          },
+          {
+            "name": "Instructions",
+            "value": "Write short offers."
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": "Saved the skill send-offer. You have it from the next message on.",
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 21 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 21 in step 2 (create_skill). Runhall made exactly that call, once. Do not make it again. Its result:\nSaved the skill send-offer. You have it from the next message on."
+    ]
+  },
+  {
+    "tool": "change_own_settings",
+    "input": {
+      "instructions": [
+        {
+          "old": "Prepare the report.",
+          "new": "Prepare the monthly report."
+        }
+      ],
+      "reason": "Mira asked for it"
+    },
+    "card": {
+      "title": "Change its own settings",
+      "content": {
+        "kind": "changes",
+        "text": "Instructions",
+        "edits": [
+          {
+            "new": "Prepare the monthly report.",
+            "old": "Prepare the report."
+          }
+        ],
+        "fields": [
+          {
+            "name": "Why",
+            "value": "Mira asked for it"
+          },
+          {
+            "name": "Who can read it",
+            "value": "Everyone who can use Research"
+          }
+        ],
+        "skillIds": []
+      },
+      "plan": null
+    },
+    "output": "Saved. It counts from the next message on, and people can undo it in this thread.",
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 22 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 22 in step 2 (change_own_settings). Runhall made exactly that call, once. Do not make it again. Its result:\nSaved. It counts from the next message on, and people can undo it in this thread."
+    ]
+  },
+  {
+    "tool": "close_deal",
+    "input": {
+      "id": "<Hosting>",
+      "to": "won",
+      "on": "2026-01-05",
+      "startsOn": "2026-02-01",
+      "endsOn": "2999-03-05",
+      "project": {
+        "name": "Hosting work",
+        "lead": "Jay",
+        "target": "2999-03-05"
+      },
+      "followUps": [
+        {
+          "key": "3",
+          "then": "move"
+        }
+      ],
+      "makeCustomer": true
+    },
+    "card": {
+      "title": "Mark the deal “Hosting” as won",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Customer",
+            "value": "Northstar"
+          },
+          {
+            "name": "Result",
+            "value": "Won on 2026-01-05"
+          },
+          {
+            "name": "Value",
+            "value": "€1,200 + €99 a month"
+          },
+          {
+            "name": "Runs",
+            "value": "from 2026-02-01 until 2999-03-05"
+          },
+          {
+            "name": "Project",
+            "value": "New: Hosting work"
+          },
+          {
+            "name": "Lead",
+            "value": "Jay"
+          },
+          {
+            "name": "Target",
+            "value": "2999-03-05"
+          },
+          {
+            "name": "Home page",
+            "value": "A new page that begins with the description of the deal"
+          },
+          {
+            "name": "FOR-3",
+            "value": "Call back: moves to the project"
+          },
+          {
+            "name": "Relationship",
+            "value": "Prospect → Customer"
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<Jay>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Marked the deal “Hosting” as won. Its project is “Hosting work” with the ID <new 12>.",
+      "customer": {
+        "id": "<Hosting>",
+        "kind": "deal",
+        "name": "Hosting"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 23 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 23 in step 2 (close_deal). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Marked the deal “Hosting” as won. Its project is “Hosting work” with the ID <new 12>.\",\"customer\":{\"id\":\"<Hosting>\",\"kind\":\"deal\",\"name\":\"Hosting\"}}"
+    ]
+  },
+  {
+    "tool": "move_to_trash",
+    "input": {
+      "kind": "issue",
+      "id": "5"
+    },
+    "card": {
+      "title": "Move the issue FOR-5 “Old note” to Trash",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "In Trash",
+            "value": "30 days. Anyone can restore it there."
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "item": {
+        "key": "FOR-5",
+        "kind": "issue",
+        "title": "Old note",
+        "number": 5
+      },
+      "text": "Moved the issue FOR-5 “Old note” to Trash."
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 24 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 24 in step 2 (move_to_trash). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"item\":{\"key\":\"FOR-5\",\"kind\":\"issue\",\"title\":\"Old note\",\"number\":5},\"text\":\"Moved the issue FOR-5 “Old note” to Trash.\"}"
+    ]
+  },
+  {
+    "tool": "restore",
+    "input": {
+      "kind": "issue",
+      "id": "1"
+    },
+    "card": {
+      "title": "Restore the issue FOR-1 “Old invoice”",
+      "content": {
+        "kind": "fields",
+        "fields": []
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "item": {
+        "key": "FOR-1",
+        "kind": "issue",
+        "title": "Old invoice",
+        "number": 1
+      },
+      "text": "Restored the issue FOR-1 “Old invoice”."
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 25 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 25 in step 2 (restore). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"item\":{\"key\":\"FOR-1\",\"kind\":\"issue\",\"title\":\"Old invoice\",\"number\":1},\"text\":\"Restored the issue FOR-1 “Old invoice”.\"}"
+    ]
+  },
+  {
+    "tool": "change_sales_settings",
+    "input": {
+      "change": {
+        "what": "addField",
+        "of": "deal",
+        "name": "Kind",
+        "type": "choice",
+        "choices": [
+          "New",
+          "Old"
+        ]
+      }
+    },
+    "card": {
+      "title": "Add the field “Kind” to deals",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Type",
+            "value": "Choice · New · Old"
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "Add the field “Kind” to deals: done. The fields of deals are Kind (New, Old)."
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 26 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 26 in step 2 (change_sales_settings). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Add the field “Kind” to deals: done. The fields of deals are Kind (New, Old).\"}"
+    ]
+  },
+  {
+    "tool": "merge_customers",
+    "input": {
+      "kind": "company",
+      "stays": "<Lumen>",
+      "other": "<Lumen Ltd>"
+    },
+    "card": {
+      "title": "Merge the company “Lumen Ltd” into “Lumen”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Lumen, not Lumen Ltd"
+          },
+          {
+            "name": "For good",
+            "value": "It cannot be undone. Old links lead to the one that stays."
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<Lumen>",
+          "<Lumen Ltd>"
+        ]
+      }
+    },
+    "output": {
+      "text": "Merged the company “Lumen Ltd” into “Lumen”.",
+      "customer": {
+        "id": "<Lumen>",
+        "kind": "company",
+        "name": "Lumen"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 27 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 27 in step 2 (merge_customers). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Merged the company “Lumen Ltd” into “Lumen”.\",\"customer\":{\"id\":\"<Lumen>\",\"kind\":\"company\",\"name\":\"Lumen\"}}"
+    ]
+  },
+  {
+    "tool": "message_thread",
+    "input": {
+      "threadId": "<other thread>",
+      "text": "The figures.",
+      "wake": false
+    },
+    "card": {
+      "title": "Leave a note in a thread",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Thread",
+            "value": "Calls: [{\"name\":\"list_agents\",\"input\":{}}]"
+          },
+          {
+            "name": "What it starts",
+            "value": "Nothing"
+          },
+          {
+            "name": "Message",
+            "value": "The figures."
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "text": "Left as a note. Nothing starts.",
+      "thread": {
+        "id": "<other thread>",
+        "title": "Calls: [{\"name\":\"list_agents\",\"input\":{}}]",
+        "agentId": "<Research>"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 28 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 28 in step 2 (message_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Left as a note. Nothing starts.\",\"thread\":{\"id\":\"<other thread>\",\"title\":\"Calls: [{\\\"name\\\":\\\"list_agents\\\",\\\"input\\\":{}}]\",\"agentId\":\"<Research>\"}}"
+    ]
+  },
+  {
+    "tool": "organize_thread",
+    "input": {
+      "threadId": "<other thread>",
+      "action": "settle"
+    },
+    "card": {
+      "title": "Settle a thread",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Thread",
+            "value": "Calls: [{\"name\":\"list_agents\",\"input\":{}}]"
+          }
+        ]
+      },
+      "plan": {
+        "ids": []
+      }
+    },
+    "output": {
+      "text": "“Calls: [{\"name\":\"list_agents\",\"input\":{}}]”: Settled.",
+      "isDone": true
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 29 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 29 in step 2 (organize_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"“Calls: [{\\\"name\\\":\\\"list_agents\\\",\\\"input\\\":{}}]”: Settled.\",\"isDone\":true}"
+    ]
+  },
+  {
+    "tool": "start_thread",
+    "input": {
+      "agentId": "<Helper>",
+      "text": "Say hello."
+    },
+    "card": {
+      "title": "Start a thread",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Agent",
+            "value": "Helper"
+          },
+          {
+            "name": "Who can open it",
+            "value": "Everyone who can use Helper"
+          },
+          {
+            "name": "Message",
+            "value": "Say hello."
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "text": "Started a thread with Helper. Its answer does not come back here.",
+      "thread": {
+        "id": "<new 13>",
+        "title": "Say hello.",
+        "agentId": "<Helper>"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 30 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 30 in step 2 (start_thread). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"text\":\"Started a thread with Helper. Its answer does not come back here.\",\"thread\":{\"id\":\"<new 13>\",\"title\":\"Say hello.\",\"agentId\":\"<Helper>\"}}"
+    ]
+  },
+  {
+    "tool": "delegate",
+    "input": {
+      "tasks": [
+        {
+          "agentId": "<Helper>",
+          "title": "Figures",
+          "task": "Wait 1"
+        }
+      ]
+    },
+    "card": {
+      "title": "Hand over a task",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Figures · Helper",
+            "value": "Wait 1"
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": "Handed over \"Figures\" to Helper (task <new 14>).\nRunhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer.",
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 31 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 31 in step 2 (delegate). Runhall made exactly that call, once. Do not make it again. Its result:\nHanded over \"Figures\" to Helper (task <new 14>).\nRunhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer."
+    ]
+  },
+  {
+    "tool": "change_skill",
+    "input": {
+      "name": "send-offer",
+      "old": "short",
+      "new": "brief",
+      "reason": "Clearer"
+    },
+    "card": {
+      "title": "Change the skill “send-offer”",
+      "content": {
+        "kind": "changes",
+        "text": "Instructions",
+        "edits": [
+          {
+            "new": "brief",
+            "old": "short"
+          }
+        ],
+        "fields": [
+          {
+            "name": "Why",
+            "value": "Clearer"
+          },
+          {
+            "name": "Who can read it",
+            "value": "Everyone who can use Research"
+          }
+        ],
+        "skillIds": [
+          "<new 15>"
+        ]
+      },
+      "plan": null
+    },
+    "output": "Saved send-offer as version 2. It counts from the next message on.",
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 1 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 1 in step 2 (change_skill). Runhall made exactly that call, once. Do not make it again. Its result:\nSaved send-offer as version 2. It counts from the next message on."
+    ]
+  },
+  {
+    "tool": "control_routine",
+    "input": {
+      "routineId": "<new 10>",
+      "action": "pause"
+    },
+    "card": {
+      "title": "Pause a routine",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Routine",
+            "value": "Late invoices"
+          },
+          {
+            "name": "When to run",
+            "value": "Mondays at 09:00"
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "did": "paused",
+      "text": "“Late invoices” is paused until someone resumes it.",
+      "routine": {
+        "id": "<new 10>",
+        "name": "Late invoices"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 2 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 2 in step 2 (control_routine). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"did\":\"paused\",\"text\":\"“Late invoices” is paused until someone resumes it.\",\"routine\":{\"id\":\"<new 10>\",\"name\":\"Late invoices\"}}"
+    ]
+  },
+  {
+    "tool": "save_routine",
+    "input": {
+      "routineId": "<new 11>",
+      "when": [
+        {
+          "on": "time",
+          "days": {
+            "week": [
+              "monday"
+            ]
+          },
+          "times": {
+            "at": [
+              "09:00"
+            ]
+          },
+          "timeZone": "Europe/Vienna"
+        }
+      ],
+      "runs": 3
+    },
+    "card": {
+      "title": "Change a routine",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Look again"
+          },
+          {
+            "name": "Instruction",
+            "value": "Look again."
+          },
+          {
+            "name": "When to run",
+            "value": "Mondays at 09:00, Europe/Vienna"
+          },
+          {
+            "name": "How often",
+            "value": "3 runs left"
+          },
+          {
+            "name": "Answers in",
+            "value": "The same thread as before"
+          },
+          {
+            "name": "Who can use it",
+            "value": "Everyone with access to Research"
+          }
+        ]
+      },
+      "plan": null
+    },
+    "output": {
+      "did": "changed",
+      "text": "Changed the routine “Look again”. It runs: Mondays at 09:00, Europe/Vienna. 3 runs left. It answers in: The same thread as before. Next: Monday, <day> at 9:00 AM. Who sees it and its runs: Everyone with access to Research.",
+      "routine": {
+        "id": "<new 11>",
+        "name": "Look again"
+      }
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 3 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 3 in step 2 (save_routine). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"did\":\"changed\",\"text\":\"Changed the routine “Look again”. It runs: Mondays at 09:00, Europe/Vienna. 3 runs left. It answers in: The same thread as before. Next: Monday, <day> at 9:00 AM. Who sees it and its runs: Everyone with access to Research.\",\"routine\":{\"id\":\"<new 11>\",\"name\":\"Look again\"}}"
+    ]
+  },
+  {
+    "tool": "import_customers",
+    "input": {
+      "action": {
+        "what": "undo",
+        "importId": "<new 2>"
+      }
+    },
+    "card": {
+      "title": "Undo the import of “Trade fair.csv”",
+      "content": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "Goes",
+            "value": "2 contacts and what others got from this file"
+          }
+        ]
+      },
+      "plan": {
+        "ids": [
+          "<new 2>"
+        ]
+      }
+    },
+    "output": {
+      "did": "undone",
+      "text": "Undid the import of Trade fair.csv.",
+      "importId": "<new 2>"
+    },
+    "heard": [
+      "Waiting for a person. Nothing was changed yet. A card shows exactly this call, as call 4 in step 2. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.",
+      "Note from Runhall, not from a person: Mira allowed call 4 in step 2 (import_customers). Runhall made exactly that call, once. Do not make it again. Its result:\n{\"did\":\"undone\",\"text\":\"Undid the import of Trade fair.csv.\",\"importId\":\"<new 2>\"}"
+    ]
+  },
+  {
+    "tool": "tasks",
+    "input": {
+      "action": "list"
+    },
+    "card": null,
+    "output": [],
+    "heard": [
+      "[]"
+    ]
+  },
+  {
+    "tool": "remember",
+    "input": {
+      "edits": [
+        {
+          "old": "",
+          "new": "Likes short answers."
+        }
+      ]
+    },
+    "card": null,
+    "output": {
+      "text": "Saved. Your note about Mira has 20 of 2,000 characters.",
+      "isSaved": true,
+      "revision": 1
+    },
+    "heard": [
+      "{\"text\":\"Saved. Your note about Mira has 20 of 2,000 characters.\",\"isSaved\":true,\"revision\":1}"
+    ]
+  }
+]

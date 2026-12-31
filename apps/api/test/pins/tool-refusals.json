@@ -1,0 +1,807 @@
+[
+  {
+    "tool": "create_issue",
+    "input": {
+      "title": " "
+    },
+    "card": null,
+    "output": "Enter a title. Nothing was saved.",
+    "heard": [
+      "Enter a title. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_issue",
+    "input": {
+      "title": "Offer",
+      "assignee": "Nobody",
+      "labels": [
+        "None"
+      ]
+    },
+    "card": null,
+    "output": "There is no member called “Nobody”. The members are Mira and Jay. Nothing was saved.",
+    "heard": [
+      "There is no member called “Nobody”. The members are Mira and Jay. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_issue",
+    "input": {
+      "issue": "999",
+      "title": "New"
+    },
+    "card": null,
+    "output": "There is no issue FOR-999. It may be in Trash. Nothing was saved.",
+    "heard": [
+      "There is no issue FOR-999. It may be in Trash. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_issue",
+    "input": {
+      "issue": "2"
+    },
+    "card": null,
+    "output": "FOR-2 is already so. Nothing was changed.",
+    "heard": [
+      "FOR-2 is already so. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "change_issue",
+    "input": {
+      "issue": "2",
+      "edits": [
+        {
+          "old": "Not there",
+          "new": "x"
+        }
+      ]
+    },
+    "card": null,
+    "output": "The old text of edit 1 is not in the issue, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Read the issue again. Nothing was saved.",
+    "heard": [
+      "The old text of edit 1 is not in the issue, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Read the issue again. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_issue",
+    "input": {
+      "issue": "2",
+      "parent": "2"
+    },
+    "card": null,
+    "output": "FOR-2 is this issue itself. Name another one. Nothing was saved.",
+    "heard": [
+      "FOR-2 is this issue itself. Name another one. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "comment_on_issue",
+    "input": {
+      "issue": "999",
+      "text": "Done."
+    },
+    "card": null,
+    "output": "There is no issue FOR-999. It may be in Trash. Nothing was saved.",
+    "heard": [
+      "There is no issue FOR-999. It may be in Trash. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "comment_on_issue",
+    "input": {
+      "issue": "2",
+      "text": " "
+    },
+    "card": null,
+    "output": "Write a comment. Nothing was saved.",
+    "heard": [
+      "Write a comment. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_project",
+    "input": {
+      "kind": "project",
+      "name": "",
+      "lead": "Mira"
+    },
+    "card": null,
+    "output": "Enter a name. Nothing was saved.",
+    "heard": [
+      "Enter a name. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_project",
+    "input": {
+      "kind": "objective",
+      "name": "Grow",
+      "lead": "Nobody"
+    },
+    "card": null,
+    "output": "There is no member called “Nobody”. The members are Mira and Jay. Nothing was saved.",
+    "heard": [
+      "There is no member called “Nobody”. The members are Mira and Jay. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_project",
+    "input": {
+      "kind": "project",
+      "id": "<nothing>",
+      "change": {
+        "property": "name",
+        "to": "New"
+      }
+    },
+    "card": null,
+    "output": "There is no project with the ID “<nothing>”. It may be in Trash. Look with find_projects. Nothing was saved.",
+    "heard": [
+      "There is no project with the ID “<nothing>”. It may be in Trash. Look with find_projects. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_project",
+    "input": {
+      "kind": "project",
+      "id": "<Launch>",
+      "change": {
+        "property": "target",
+        "to": "soon"
+      }
+    },
+    "card": null,
+    "output": "Invalid ISO date Nothing was saved.",
+    "heard": [
+      "Invalid ISO date Nothing was saved."
+    ]
+  },
+  {
+    "tool": "post_update",
+    "input": {
+      "kind": "project",
+      "id": "<nothing>",
+      "health": "on_track",
+      "text": "Good."
+    },
+    "card": null,
+    "output": "There is no project with the ID “<nothing>”. It may be in Trash. Look with find_projects. Nothing was saved.",
+    "heard": [
+      "There is no project with the ID “<nothing>”. It may be in Trash. Look with find_projects. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_customer",
+    "input": {
+      "kind": "contact",
+      "name": "Ida",
+      "company": "Lumen"
+    },
+    "card": null,
+    "output": "Invalid UUID Nothing was saved.",
+    "heard": [
+      "Invalid UUID Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_customer",
+    "input": {
+      "kind": "company",
+      "name": "Aurora",
+      "labels": [
+        "None"
+      ]
+    },
+    "card": null,
+    "output": "There is no label called “None”. The labels are Urgent. create_label makes a new one. Nothing was saved.",
+    "heard": [
+      "There is no label called “None”. The labels are Urgent. create_label makes a new one. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_customer",
+    "input": {
+      "kind": "company",
+      "id": "<nothing>",
+      "change": {
+        "property": "about",
+        "to": "Lamps"
+      }
+    },
+    "card": null,
+    "output": "There is no company with the ID “<nothing>”. It may be in Trash. Look with find_customers. Nothing was saved.",
+    "heard": [
+      "There is no company with the ID “<nothing>”. It may be in Trash. Look with find_customers. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_customer",
+    "input": {
+      "kind": "contact",
+      "id": "<Ren Ito>",
+      "change": {
+        "property": "relationship",
+        "to": "partner"
+      }
+    },
+    "card": null,
+    "output": "Only a company has a website, a line about it, a relationship, a main contact, labels, pages and web addresses. Nothing was saved.",
+    "heard": [
+      "Only a company has a website, a line about it, a relationship, a main contact, labels, pages and web addresses. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_deal",
+    "input": {
+      "name": "Shop"
+    },
+    "card": null,
+    "output": "Name the customer. Nothing was saved.",
+    "heard": [
+      "Name the customer. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_deal",
+    "input": {
+      "name": "Shop",
+      "customer": "<Lumen>",
+      "stage": "Nowhere"
+    },
+    "card": null,
+    "output": "There is no stage called “Nowhere”. The stages are Lead, Qualified, Proposal, and Negotiation. Nothing was saved.",
+    "heard": [
+      "There is no stage called “Nowhere”. The stages are Lead, Qualified, Proposal, and Negotiation. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_deal",
+    "input": {
+      "renews": "<Portal>"
+    },
+    "card": null,
+    "output": "Only a won deal with an end can be renewed. change_deal sets endsOn. Nothing was saved.",
+    "heard": [
+      "Only a won deal with an end can be renewed. change_deal sets endsOn. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_deal",
+    "input": {
+      "id": "<nothing>",
+      "name": "Shop"
+    },
+    "card": null,
+    "output": "There is no deal with the ID “<nothing>”. It may be in Trash. Look with find_deals. Nothing was saved.",
+    "heard": [
+      "There is no deal with the ID “<nothing>”. It may be in Trash. Look with find_deals. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "change_deal",
+    "input": {
+      "id": "<Portal>",
+      "once": 1.005
+    },
+    "card": null,
+    "output": "Amounts have at most two decimals. Nothing was saved.",
+    "heard": [
+      "Amounts have at most two decimals. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "log_activity",
+    "input": {
+      "on": "deal",
+      "id": "<nothing>",
+      "kind": "comment",
+      "text": "Hello."
+    },
+    "card": null,
+    "output": "There is no deal with the ID “<nothing>”. It may be in Trash. Look with find_deals. Nothing was saved.",
+    "heard": [
+      "There is no deal with the ID “<nothing>”. It may be in Trash. Look with find_deals. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "log_activity",
+    "input": {
+      "on": "deal",
+      "id": "<Portal>",
+      "kind": "call",
+      "text": "Hi.",
+      "day": "soon"
+    },
+    "card": null,
+    "output": "Invalid ISO date Nothing was saved.",
+    "heard": [
+      "Invalid ISO date Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_label",
+    "input": {
+      "name": "urgent"
+    },
+    "card": null,
+    "output": "There is a label called “urgent” already. Nothing was saved.",
+    "heard": [
+      "There is a label called “urgent” already. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "create_label",
+    "input": {
+      "name": " "
+    },
+    "card": null,
+    "output": "Enter a name. Nothing was saved.",
+    "heard": [
+      "Enter a name. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "write_page",
+    "input": {
+      "title": "",
+      "body": "x",
+      "readers": "everyone"
+    },
+    "card": null,
+    "output": "Enter a title. Nothing was saved.",
+    "heard": [
+      "Enter a title. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "write_page",
+    "input": {
+      "title": "Pay",
+      "body": "x",
+      "readers": {
+        "roles": [
+          "None"
+        ]
+      }
+    },
+    "card": null,
+    "output": "There is no role \"None\". There are none. Nothing was saved.",
+    "heard": [
+      "There is no role \"None\". There are none. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "edit_page",
+    "input": {
+      "pageId": "<nothing>",
+      "edits": [
+        {
+          "old": "Nine",
+          "new": "Ten"
+        }
+      ]
+    },
+    "card": null,
+    "output": "There is no page with this ID. Nothing was saved.",
+    "heard": [
+      "There is no page with this ID. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "edit_page",
+    "input": {
+      "pageId": "<Prices>",
+      "edits": [
+        {
+          "old": "Eight",
+          "new": "Ten"
+        }
+      ]
+    },
+    "card": null,
+    "output": "The old text of edit 1 is not in the page, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Read the page again. Nothing was saved.",
+    "heard": [
+      "The old text of edit 1 is not in the page, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Read the page again. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "organize_thread",
+    "input": {
+      "action": "rename"
+    },
+    "card": null,
+    "output": "Not renamed: title is missing.",
+    "heard": [
+      "Not renamed: title is missing."
+    ]
+  },
+  {
+    "tool": "organize_thread",
+    "input": {
+      "action": "assign",
+      "person": "Nobody"
+    },
+    "card": null,
+    "output": "Not assigned: nobody called “Nobody” can open this thread. It can go to Jay and Mira.",
+    "heard": [
+      "Not assigned: nobody called “Nobody” can open this thread. It can go to Jay and Mira."
+    ]
+  },
+  {
+    "tool": "organize_thread",
+    "input": {
+      "threadId": "<nothing>",
+      "action": "settle"
+    },
+    "card": null,
+    "output": "There is no thread with this ID.",
+    "heard": [
+      "There is no thread with this ID."
+    ]
+  },
+  {
+    "tool": "save_routine",
+    "input": {
+      "routineId": "<nothing>",
+      "name": "Weekly"
+    },
+    "card": null,
+    "output": "You have no routine with this ID. Look with find_routines.",
+    "heard": [
+      "You have no routine with this ID. Look with find_routines."
+    ]
+  },
+  {
+    "tool": "save_routine",
+    "input": {
+      "name": "Weekly"
+    },
+    "card": null,
+    "output": "A new routine needs a name, an instruction and when. Nothing was saved.",
+    "heard": [
+      "A new routine needs a name, an instruction and when. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "save_routine",
+    "input": {
+      "name": "Once",
+      "instruction": "Look.",
+      "when": [
+        {
+          "on": "once",
+          "at": "soonT09:00",
+          "timeZone": "Europe/Vienna"
+        }
+      ]
+    },
+    "card": null,
+    "heard": [
+      "AI_InvalidToolInputError: Invalid input for tool save_routine: AI_TypeValidationError: Type validation failed: Value: {\"name\":\"Once\",\"instruction\":\"Look.\",\"when\":[{\"on\":\"once\",\"at\":\"soonT09:00\",\"timeZone\":\"Europe/Vienna\"}]}.\nError message: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"when\",\n      0,\n      \"at\"\n    ],\n    \"message\": \"Write the day and time as 2027-01-07T09:00.\"\n  }\n]"
+    ]
+  },
+  {
+    "tool": "save_routine",
+    "input": {
+      "name": "Once",
+      "instruction": "Look.",
+      "when": [
+        {
+          "on": "once",
+          "at": "2999-03-05T09:00",
+          "timeZone": "Europe/Vienna"
+        }
+      ],
+      "where": "this_computer"
+    },
+    "card": null,
+    "output": "A routine that answers in a thread runs where that thread does. Leave where out. Nothing was saved.",
+    "heard": [
+      "A routine that answers in a thread runs where that thread does. Leave where out. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "control_routine",
+    "input": {
+      "routineId": "<nothing>",
+      "action": "pause"
+    },
+    "card": null,
+    "output": "You have no routine with this ID. Look with find_routines.",
+    "heard": [
+      "You have no routine with this ID. Look with find_routines."
+    ]
+  },
+  {
+    "tool": "create_skill",
+    "input": {
+      "name": "No Name",
+      "description": "x",
+      "body": "x",
+      "reason": "x"
+    },
+    "card": null,
+    "output": "name: Use small letters and digits, with a hyphen between words, such as weekly-report. Nothing changed.",
+    "heard": [
+      "name: Use small letters and digits, with a hyphen between words, such as weekly-report. Nothing changed."
+    ]
+  },
+  {
+    "tool": "change_skill",
+    "input": {
+      "name": "unknown",
+      "old": "a",
+      "new": "b",
+      "reason": "x"
+    },
+    "card": null,
+    "output": "There is no skill named unknown. Nothing changed.",
+    "heard": [
+      "There is no skill named unknown. Nothing changed."
+    ]
+  },
+  {
+    "tool": "change_own_settings",
+    "input": {
+      "reason": "Nothing"
+    },
+    "card": null,
+    "output": "Your settings say this already. Nothing changed.",
+    "heard": [
+      "Your settings say this already. Nothing changed."
+    ]
+  },
+  {
+    "tool": "change_own_settings",
+    "input": {
+      "skills": {
+        "on": [
+          "unknown"
+        ]
+      },
+      "reason": "x"
+    },
+    "card": null,
+    "output": "There is no skill named unknown. Nothing changed.",
+    "heard": [
+      "There is no skill named unknown. Nothing changed."
+    ]
+  },
+  {
+    "tool": "close_deal",
+    "input": {
+      "id": "<nothing>",
+      "to": "won"
+    },
+    "card": null,
+    "output": "There is no deal with the ID “<nothing>”. It may be in Trash. Look with find_deals. Nothing was saved.",
+    "heard": [
+      "There is no deal with the ID “<nothing>”. It may be in Trash. Look with find_deals. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "close_deal",
+    "input": {
+      "id": "<Hosting>",
+      "to": "open"
+    },
+    "card": null,
+    "output": "“Hosting” is open already. Nothing was changed.",
+    "heard": [
+      "“Hosting” is open already. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "close_deal",
+    "input": {
+      "id": "<Hosting>",
+      "to": "lost",
+      "followUps": [
+        {
+          "key": "2",
+          "then": "cancel"
+        }
+      ]
+    },
+    "card": null,
+    "output": "“2” is no open follow-up of this deal. These are: FOR-3. Nothing was saved.",
+    "heard": [
+      "“2” is no open follow-up of this deal. These are: FOR-3. Nothing was saved."
+    ]
+  },
+  {
+    "tool": "move_to_trash",
+    "input": {
+      "kind": "company",
+      "id": "<nothing>"
+    },
+    "card": null,
+    "output": "There is no company “<nothing>”. Look with find_customers. Nothing was changed.",
+    "heard": [
+      "There is no company “<nothing>”. Look with find_customers. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "move_to_trash",
+    "input": {
+      "kind": "issue",
+      "id": "1"
+    },
+    "card": null,
+    "output": "This issue is in Trash already. Nothing was changed.",
+    "heard": [
+      "This issue is in Trash already. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "restore",
+    "input": {
+      "kind": "deal",
+      "id": "<nothing>"
+    },
+    "card": null,
+    "output": "There is no deal “<nothing>” in Trash. No deal is there. Nothing was changed.",
+    "heard": [
+      "There is no deal “<nothing>” in Trash. No deal is there. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "restore",
+    "input": {
+      "kind": "issue",
+      "id": "2"
+    },
+    "card": null,
+    "output": "This issue is not in Trash. Nothing was changed.",
+    "heard": [
+      "This issue is not in Trash. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "change_sales_settings",
+    "input": {
+      "change": {
+        "what": "deleteStage",
+        "stage": "None",
+        "dealsTo": null
+      }
+    },
+    "card": null,
+    "output": "There is no stage called “None”. The stages are Lead, Qualified, Proposal, and Negotiation. Nothing was changed.",
+    "heard": [
+      "There is no stage called “None”. The stages are Lead, Qualified, Proposal, and Negotiation. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "merge_customers",
+    "input": {
+      "kind": "company",
+      "stays": "<Lumen>",
+      "other": "<Lumen>"
+    },
+    "card": null,
+    "output": "stays and other are the same company. Nothing was changed.",
+    "heard": [
+      "stays and other are the same company. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "merge_customers",
+    "input": {
+      "kind": "company",
+      "stays": "<Lumen>",
+      "other": "<nothing>"
+    },
+    "card": null,
+    "output": "There is no company with the ID “<nothing>”. It may be in Trash. Look with find_customers. Nothing was changed.",
+    "heard": [
+      "There is no company with the ID “<nothing>”. It may be in Trash. Look with find_customers. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "import_customers",
+    "input": {
+      "action": {
+        "what": "import",
+        "file": "None.csv",
+        "kind": "contact"
+      }
+    },
+    "card": null,
+    "output": "There is no file called “None.csv”. The files in this thread are Trade fair.csv. Nothing was changed.",
+    "heard": [
+      "There is no file called “None.csv”. The files in this thread are Trade fair.csv. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "import_customers",
+    "input": {
+      "action": {
+        "what": "undo",
+        "importId": "<nothing>"
+      }
+    },
+    "card": null,
+    "output": "There is no import “<nothing>”. Nobody imported anything in the last 30 days. Nothing was changed.",
+    "heard": [
+      "There is no import “<nothing>”. Nobody imported anything in the last 30 days. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "message_thread",
+    "input": {
+      "threadId": "<nothing>",
+      "text": "Hello.",
+      "wake": true
+    },
+    "card": null,
+    "output": "There is no thread with this ID.",
+    "heard": [
+      "There is no thread with this ID."
+    ]
+  },
+  {
+    "tool": "start_thread",
+    "input": {
+      "agentId": "<nothing>",
+      "text": "Hello."
+    },
+    "card": null,
+    "output": "You cannot use that agent. No thread was started.",
+    "heard": [
+      "You cannot use that agent. No thread was started."
+    ]
+  },
+  {
+    "tool": "delegate",
+    "input": {
+      "tasks": [
+        {
+          "agentId": "<nothing>",
+          "title": "Figures",
+          "task": "Add them up."
+        }
+      ]
+    },
+    "card": null,
+    "output": "You cannot use agent <nothing>. Nothing was changed.",
+    "heard": [
+      "You cannot use agent <nothing>. Nothing was changed."
+    ]
+  },
+  {
+    "tool": "tasks",
+    "input": {
+      "action": "read",
+      "taskId": "<nothing>"
+    },
+    "card": null,
+    "output": "There is no task with that ID in this thread.",
+    "heard": [
+      "There is no task with that ID in this thread."
+    ]
+  },
+  {
+    "tool": "remember",
+    "input": {
+      "edits": [
+        {
+          "old": "Not there",
+          "new": "x"
+        }
+      ]
+    },
+    "card": null,
+    "output": {
+      "text": "The old text of edit 1 is not in the note, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Nothing was saved. Your note about Mira has 0 of 2,000 characters.",
+      "isSaved": false,
+      "revision": 0
+    },
+    "heard": [
+      "{\"text\":\"The old text of edit 1 is not in the note, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Nothing was saved. Your note about Mira has 0 of 2,000 characters.\",\"isSaved\":false,\"revision\":0}"
+    ]
+  }
+]
