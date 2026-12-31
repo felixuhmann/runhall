@@ -215,7 +215,7 @@ async function startIn(records: WorkspaceRecords, now: Date) {
 /** Starts what waits for something that happened. Returns whether there is more to do at once. */
 export async function lookAtHappenings(database: Database, now: Date): Promise<boolean> {
   let isMore = false;
-  for (const { workspaceId } of await database.workspacesWithHappenings()) {
+  for (const { workspaceId } of await database.clock.workspacesWithHappenings()) {
     const isMoreHere = await database
       .inWorkspace({ workspaceId }, (records) => startIn(records, now))
       .catch((error: unknown) => {

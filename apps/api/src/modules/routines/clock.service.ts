@@ -119,7 +119,7 @@ async function startOne(
   { workspaceId, id }: { workspaceId: string; id: string },
   at: Date,
 ) {
-  const reader = await database.routineReader(workspaceId, id);
+  const reader = await database.clock.reader(workspaceId, id);
   if (!reader) {
     return;
   }
@@ -152,13 +152,13 @@ async function startOne(
  */
 export async function lookAtClock(database: Database, at: Date): Promise<boolean> {
   await database.queue.ready();
-  for (const due of await database.dueRoutines(at)) {
+  for (const due of await database.clock.due(at)) {
     await startOne(database, due, at).catch((error: unknown) => {
       logFailure("Starting a routine failed", error);
     });
   }
   const isMore = await lookAtHappenings(database, at);
-  await database.keepClock(at);
+  await database.clock.keep(at);
   return isMore;
 }
 
@@ -186,7 +186,7 @@ export function watchClock(database: Database): () => Promise<void> {
 
 /** Anyone can ask as often as they like, so everyone hears the same answer for five seconds. */
 export function healthOf(database: Database) {
-  const read = async () => ({ clockAt: (await database.clockAt())?.toISOString() ?? null });
+  const read = async () => ({ clockAt: (await database.clock.lastLook())?.toISOString() ?? null });
   let last: { answer: ReturnType<typeof read>; until: number } | undefined;
   return () => {
     if (!last || last.until <= performance.now()) {

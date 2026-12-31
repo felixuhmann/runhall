@@ -5,8 +5,9 @@ import { installationRecords } from "../modules/accounts/installation.repository
 import { computerLookups } from "../modules/computers/computers.repository.ts";
 import { deviceLookups } from "../modules/devices/gateway.repository.ts";
 import { draftAttempts } from "../modules/learning/recordings.repository.ts";
+import { clockRecords } from "../modules/routines/clock.repository.ts";
 import { passageRecords } from "../modules/search/passages.repository.ts";
-import { routineReader, threadReader } from "../modules/threads/readers.repository.ts";
+import { threadReader } from "../modules/threads/readers.repository.ts";
 import { membershipLookups } from "../modules/workspaces/members.repository.ts";
 import { openQueue } from "../platform/queue.ts";
 import type { Reader } from "./actors.ts";
@@ -28,6 +29,7 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
     computers: computerLookups(db),
     recordings: draftAttempts(db),
     passages: passageRecords(db),
+    clock: clockRecords(db),
 
     inWorkspace: <T>(
       scope: Scope & { workspaceId: string },
@@ -41,32 +43,6 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
      */
     threadReader: (workspaceId: string, conversationId: string): Promise<Reader | null> =>
       inScope(db, { workspaceId }, (tx) => threadReader(tx, conversationId)),
-
-    /** The same for a routine, whose clock names only the routine. */
-    routineReader: (workspaceId: string, routineId: string): Promise<Reader | null> =>
-      inScope(db, { workspaceId }, (tx) => routineReader(tx, routineId)),
-
-    /** Those of every workspace, the one that waits longest first. */
-    dueRoutines: (at: Date) =>
-      db.$queryRaw<
-        Array<{ workspaceId: string; id: string }>
-      >`SELECT * FROM due_routines(${at}::timestamptz)`,
-
-    /** Where something happened that no worker has looked at yet, the one that waits longest first. */
-    workspacesWithHappenings: () =>
-      db.$queryRaw<Array<{ workspaceId: string }>>`SELECT * FROM workspaces_with_happenings()`,
-
-    /** A worker that ends late takes nothing back. */
-    keepClock: async (at: Date) => {
-      await db.installation.updateMany({
-        where: { OR: [{ clockAt: null }, { clockAt: { lt: at } }] },
-        data: { clockAt: at },
-      });
-    },
-
-    /** When a worker last looked which routines are due. */
-    clockAt: async () =>
-      (await db.installation.findFirst({ select: { clockAt: true } }))?.clockAt ?? null,
 
     /**
      * Deletes what has been in Trash for more than 30 days, and what was uploaded a day ago without
