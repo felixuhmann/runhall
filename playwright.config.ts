@@ -29,9 +29,11 @@ export default defineConfig({
     { name: "claim", testMatch: "installation.spec.ts" },
     {
       name: "journeys",
-      testIgnore: ["installation.spec.ts", "speed.spec.ts"],
+      testIgnore: ["installation.spec.ts", "speed.spec.ts", "screens/**"],
       dependencies: ["claim"],
     },
+    // Only for `pnpm run screens:record`, which draws what this keeps.
+    { name: "screens", testMatch: "screens/answers.spec.ts", dependencies: ["claim"] },
     // Runs alone, because everything beside it would slow it down.
     { name: "speed", testMatch: "speed.spec.ts", dependencies: ["claim"] },
   ],
@@ -50,6 +52,8 @@ export default defineConfig({
       },
       // Answers 401 once both the web server and the API behind it are up.
       url: baseURL + "/api/me",
+      // The build of the web app takes over a minute on a busy computer.
+      timeout: 180_000,
       // The default kill leaves the servers under Turbo running.
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },
