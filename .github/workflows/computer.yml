@@ -1,12 +1,12 @@
 name: Computer of an agent
 # Builds the image and starts real containers, which takes too long for every push. Start it by hand
-# for a branch that changes packages/computer: gh workflow run computer.yml --ref <branch>
+# for another branch that can change what a computer does: gh workflow run computer.yml --ref <branch>
 on:
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/computer.yml]
+    paths: [.github/workflows/computer.yml, "packages/computer/**"]
 permissions:
   contents: read
 concurrency:
