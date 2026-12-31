@@ -201,6 +201,20 @@ test("a person reads, changes and clears what an agent knows about them", async 
   await expect(mira.getByText("It knows nothing about you yet.")).toBeVisible();
 });
 
+test("a double click on Save sends a note once", async ({ solo: { page, workspace } }) => {
+  const target = await withDesk(page, workspace);
+  await page.goto(`${workspace}/agents/${target.agentId}/note`);
+  let sent = 0;
+  page.on("request", (request) => {
+    sent += request.method() !== "GET" && request.url().endsWith("/note") ? 1 : 0;
+  });
+  await note(page).fill("I like short answers.");
+  await button(page, "Save").dblclick();
+  await expect(page.getByText("Note saved.")).toBeVisible();
+  await expect(page.getByText(/Last changed by Mira Klein/u)).toBeVisible();
+  expect(sent).toBe(1);
+});
+
 test("clearing a note is about the text on screen, also when someone saves nothing but spaces", async ({
   solo: { page, workspace },
 }) => {

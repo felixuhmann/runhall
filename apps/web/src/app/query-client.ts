@@ -1,11 +1,15 @@
 import type { Conversation } from "@company/shared";
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, notifyManager } from "@tanstack/react-query";
 import { forgetAccount } from "@/features/account/api/session";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { conversationQuery } from "@/features/chat/api/queries";
 import { workspaceQuery } from "@/features/workspace/api/queries";
 import { meKey } from "@/lib/api/keys";
 import { codeOf } from "@/lib/api/refusal";
+
+// A button hears that its change is on its way before the next click arrives. By default it hears it
+// one timeout later, so that a double click sends twice.
+notifyManager.setScheduler(queueMicrotask);
 
 /**
  * Nothing of a thread stays in memory once it or its agent is gone for this person. An open one is
