@@ -2,7 +2,6 @@ import {
   closesChoices,
   closesInWords,
   dealFilter,
-  dealLayout,
   dealOrder,
   dealState,
   dealStateName,
@@ -20,24 +19,21 @@ import {
   CircleDot,
   Columns3,
   List,
-  ListFilter,
   ListTodo,
   MessageCircleQuestion,
-  X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Choose, Words } from "@/components/common/choose";
-import { Chip, FilterChips, FilterChoices } from "@/components/common/filters";
-import type { FilterField } from "@/components/common/filters";
-import { Hint } from "@/components/common/hint";
-import { Button } from "@/components/ui/button";
+import { Choose } from "@/components/common/choose";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+  Chip,
+  FilterChips,
+  FilterChoices,
+  ActiveFilters,
+  FilterMenu,
+} from "@/components/common/filters";
+import type { FilterField } from "@/components/common/filters";
+import { LayoutToggle } from "@/components/common/segmented";
 import { customerViewName } from "@/features/customers/model/address";
 import {
   customerField,
@@ -59,10 +55,10 @@ import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
 import { useShell } from "@/hooks/use-shell";
 import { NO_SOURCE, sourceOptions } from "./source-picker.tsx";
 
-const layouts: Record<DealLayout, { name: string; icon: LucideIcon }> = {
-  table: { name: "Table", icon: List },
-  board: { name: "Board", icon: Columns3 },
-};
+const layouts: Array<{ value: DealLayout; name: string; icon: LucideIcon }> = [
+  { value: "table", name: "Table", icon: List },
+  { value: "board", name: "Board", icon: Columns3 },
+];
 
 type Field = Exclude<keyof DealFilter, "fields">;
 
@@ -166,20 +162,10 @@ export function DealToolbar({
   };
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3" role="group" aria-label="View">
-      <DropdownMenu open={isFilterOpen} onOpenChange={onFilterOpen}>
-        <Hint label="Filter" shortcut="F">
-          <DropdownMenuTrigger
-            render={<Button variant="outline" size="sm" aria-keyshortcuts="f" />}
-          >
-            <ListFilter aria-hidden data-icon="inline-start" />
-            <Words>Filter</Words>
-          </DropdownMenuTrigger>
-        </Hint>
-        <DropdownMenuContent className="w-48">
-          <FilterChoices fields={fields} values={address} onChange={set} />
-          {ownFilters.choices}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <FilterMenu opener={{ isOpen: isFilterOpen, onOpen: onFilterOpen }}>
+        <FilterChoices fields={fields} values={address} onChange={set} />
+        {ownFilters.choices}
+      </FilterMenu>
       {ownFilters.dialog}
       <Choose
         label="Order"
@@ -197,35 +183,21 @@ export function DealToolbar({
           {sumInWords(deals, currency)}
         </p>
       ) : null}
-      <ToggleGroup
-        className="ml-auto"
-        variant="outline"
-        size="sm"
-        spacing={0}
-        aria-label="Layout"
-        value={[isBoard ? "board" : "table"]}
-        onValueChange={([layout]) => {
-          // Pressing the one that is on would leave none.
-          const next = dealLayout.options.find((each) => each === layout);
-          if (next) {
-            change({ layout: next });
-          }
+      <LayoutToggle
+        hint="Table or board"
+        options={layouts}
+        value={isBoard ? "board" : "table"}
+        onChange={(layout) => {
+          change({ layout });
         }}
-      >
-        {dealLayout.options.map((layout) => {
-          const { name, icon: Icon } = layouts[layout];
-          return (
-            <Hint key={layout} label="Table or board" shortcut="V">
-              <ToggleGroupItem value={layout} aria-keyshortcuts="v">
-                <Icon aria-hidden data-icon="inline-start" />
-                <Words>{name}</Words>
-              </ToggleGroupItem>
-            </Hint>
-          );
-        })}
-      </ToggleGroup>
+      />
       {hasDealFilter(address) ? (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+        <ActiveFilters
+          className="w-full"
+          onClear={() => {
+            change(withoutDealFilters(address));
+          }}
+        >
           {hasDealScope(address) ? (
             <Chip
               words={`In ${customerViewName.deal.mine}`}
@@ -237,17 +209,7 @@ export function DealToolbar({
           ) : null}
           <FilterChips fields={fields} values={address} onChange={set} />
           {ownFilters.chips}
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              change(withoutDealFilters(address));
-            }}
-          >
-            <X aria-hidden data-icon="inline-start" />
-            Clear filters
-          </Button>
-        </div>
+        </ActiveFilters>
       ) : null}
     </div>
   );

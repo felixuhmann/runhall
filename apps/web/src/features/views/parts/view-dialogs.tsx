@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { TextDialog } from "@/components/common/text-dialog";
 import { useCreateView, useRenameView } from "@/features/views/api/mutations";
 import { viewKinds } from "@/features/views/model/kinds";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -16,8 +17,7 @@ export function SaveViewDialog({ kept, onClose }: { kept: KeptView; onClose: () 
   const { path, mine } = viewKinds[kept.kind];
   const { workspace } = useShell();
   const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer makes one.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const { id, renew } = useRetryId();
   const [refusal, setRefusal] = useState<string | null>(null);
   const { mutateAsync, isPending } = useCreateView(workspace.id);
   return (
@@ -42,7 +42,7 @@ export function SaveViewDialog({ kept, onClose }: { kept: KeptView; onClose: () 
           if (made.name === name) {
             return { isSaved: true };
           }
-          setId(crypto.randomUUID());
+          renew();
           setRefusal(
             `An earlier try already saved “${made.name}”, before you changed the name. Save view adds this one too.`,
           );

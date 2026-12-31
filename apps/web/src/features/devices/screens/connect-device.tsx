@@ -7,15 +7,9 @@ import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { OptionSelect } from "@/components/common/option-select";
+import { TextField } from "@/components/common/text-field";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
 import { useAllowDevice, useRefuseDevice } from "@/features/devices/api/mutations";
 import { deviceRequestQuery } from "@/features/devices/api/queries";
@@ -92,44 +86,28 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
             ) : (
               <FormField label="Workspace">
                 {(control) => (
-                  <Select
-                    items={me.workspaces.map(({ id, name: label }) => ({ value: id, label }))}
+                  <OptionSelect
+                    {...control}
+                    isLong
+                    className="w-full"
+                    placeholder="Choose a workspace"
+                    options={me.workspaces.map(({ id, name }) => ({ value: id, label: name }))}
                     value={workspaceId}
-                    onValueChange={setChosen}
-                  >
-                    <SelectTrigger {...control} className="w-full">
-                      <SelectValue placeholder="Choose a workspace" />
-                    </SelectTrigger>
-                    <SelectContent alignItemWithTrigger={false}>
-                      {me.workspaces.map((workspace) => (
-                        <SelectItem key={workspace.id} value={workspace.id}>
-                          <span className="wrap-anywhere whitespace-normal">{workspace.name}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onChange={setChosen}
+                  />
                 )}
               </FormField>
             )}
-            <FormField
+            <TextField
               label="Code"
               hint="Enter the code that this computer shows now. Never enter a code that someone sent you."
               error={isWrong ? explain(allow.error) : undefined}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  value={code}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder="XXXX-XXXX"
-                  onChange={({ target }) => {
-                    setCode(target.value);
-                  }}
-                />
-              )}
-            </FormField>
+              value={code}
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="XXXX-XXXX"
+              onText={setCode}
+            />
             <div className="grid gap-2 text-sm text-muted-foreground">
               <p>When an agent works with your own plan on this computer:</p>
               <ul className="grid list-disc gap-1 pl-5">

@@ -12,6 +12,7 @@ import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 import { StageIcon } from "@/features/deals/parts/icons";
 import { StagePicker } from "@/features/deals/parts/stage-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
+import { labelChange, labelsWith } from "@/features/labels/model/labels";
 import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { OpenProject } from "@/features/projects/parts/open-project";
@@ -27,11 +28,7 @@ export function DealProperties({ deal }: { deal: Deal }) {
   const { workspace } = useShell();
   const { data } = useQuery(dealsQuery(workspace.id));
   const { data: known = [] } = useQuery(labelsQuery(workspace.id));
-  // One that somebody just made can come with the deal before the list has it.
-  const labels = [
-    ...known,
-    ...deal.labels.filter(({ id }) => !known.some((label) => label.id === id)),
-  ];
+  const labels = labelsWith(known, deal.labels);
   const { fields } = useFields("deal");
   const { stage, company, owner, once, monthly, closesOn, source, sentBy, project } = deal;
   const isOpen = deal.state === "open";
@@ -167,20 +164,7 @@ export function DealProperties({ deal }: { deal: Deal }) {
           />
         )}
       </Row>
-      <Row
-        label="Labels"
-        deal={deal}
-        value={deal.labels.map(({ id }) => id)}
-        change={(from, to) => {
-          const added = to.find((id) => !from.includes(id));
-          const removed = from.find((id) => !to.includes(id));
-          return {
-            property: "label",
-            labelId: added ?? removed ?? "",
-            isOn: added !== undefined,
-          };
-        }}
-      >
+      <Row label="Labels" deal={deal} value={deal.labels.map(({ id }) => id)} change={labelChange}>
         {(props) => <LabelPicker {...props} labels={labels} />}
       </Row>
       <LastContactFact last={deal.lastContact} />

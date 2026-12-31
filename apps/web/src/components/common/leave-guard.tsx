@@ -1,5 +1,5 @@
 import { LogOut } from "lucide-react";
-import { useEffect, useId, useSyncExternalStore } from "react";
+import { useContext, useEffect, useId, useSyncExternalStore } from "react";
 import { useBlocker } from "react-router";
 import {
   AlertDialog,
@@ -21,6 +21,7 @@ import {
   subscribe,
 } from "@/lib/leaving";
 import type { Draft } from "@/lib/leaving";
+import { DraftPlace } from "./draft-place.ts";
 
 /**
  * Keeps what any `LeaveGuard` holds from getting lost on links, Back and closing the window. The app
@@ -56,10 +57,11 @@ export function LeaveBlocker() {
  */
 export function LeaveGuard({ draft }: { draft: Draft | undefined }) {
   const id = useId();
+  const place = useContext(DraftPlace);
   const question = useSyncExternalStore(subscribe, () => questionFor(id));
   useEffect(() => {
-    guardDraft(id, draft);
-  }, [id, draft]);
+    guardDraft(id, draft, place);
+  }, [id, draft, place]);
   useEffect(
     () => () => {
       dropGuard(id);

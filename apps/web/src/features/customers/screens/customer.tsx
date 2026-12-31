@@ -10,9 +10,10 @@ import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
 import { DetailLayout } from "@/components/common/detail-layout";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
 import { ScreenTabs } from "@/components/common/screen-tabs";
-import { Shown, useKept } from "@/components/common/shown";
+import { Shown } from "@/components/common/shown";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -68,7 +69,7 @@ export function CompanyScreen({ tab }: { tab: Tab }) {
   return (
     <Shown
       missing={<MissingCustomer kind="company" id={companyId} />}
-      query={useKept(useQuery(companyQuery(workspace.id, companyId)))}
+      query={companyQuery(workspace.id, companyId)}
     >
       {(company) => {
         const path = customerPath(workspace.id, { kind: "company", id: company.id });
@@ -154,7 +155,7 @@ function InTable({
       actions={add}
       tools={shown}
     >
-      <div className="h-full overflow-y-auto border-t px-4 pb-16">{children}</div>
+      <ListBody>{children}</ListBody>
     </Screen>
   );
 }
@@ -195,9 +196,9 @@ function CompanyProjects({ company, tabs: shown }: InTab) {
         {(projects) => {
           const own = projects.filter((project) => project.company?.id === company.id);
           return own.length > 0 ? (
-            <div className="h-full overflow-y-auto border-t px-4 pb-16">
+            <ListBody>
               <ProjectTable kind="project" rows={own} isOfCompany />
-            </div>
+            </ListBody>
           ) : (
             <EmptyState
               icon={Box}
@@ -226,7 +227,7 @@ export function ContactScreen() {
   return (
     <Shown
       missing={<MissingCustomer kind="contact" id={contactId} />}
-      query={useKept(useQuery(contactQuery(workspace.id, contactId)))}
+      query={contactQuery(workspace.id, contactId)}
     >
       {(contact) =>
         contact.id === contactId ? (

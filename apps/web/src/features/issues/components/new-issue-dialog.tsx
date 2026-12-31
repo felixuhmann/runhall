@@ -1,18 +1,17 @@
 import { byId, givenCustomerOf, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Plus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Building2 } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
+import { CreateForm } from "@/components/common/create-form";
 import { ErrorText } from "@/components/common/feedback";
 import { FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { LeaveGuard } from "@/components/common/leave-guard";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { TextField } from "@/components/common/text-field";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,8 +24,8 @@ import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
 import { peopleQuery } from "@/features/workspace/api/queries";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { formDraft } from "@/lib/leaving";
 
 interface Props {
   start: IssueStart;
@@ -38,8 +37,6 @@ interface Props {
   pathOf: (made: Issue) => string;
   /** Stands above the form. */
   notice?: ReactNode;
-  /** Tells whether someone wrote something that is not created. */
-  onDraft?: (isUnsaved: boolean) => void;
   onClose: () => void;
 }
 
@@ -74,7 +71,6 @@ function NewIssueForm({
   projects,
   isFollowUp = false,
   pathOf,
-  onDraft,
   onClose,
 }: Omit<Props, "notice">) {
   const { workspace } = useShell();
@@ -126,36 +122,31 @@ function NewIssueForm({
   const action = isFollowUp ? "Create follow-up" : "Create issue";
   const titleBox = useRef<HTMLInputElement>(null);
   const switchId = useId();
-  const [draft] = useState(() => formDraft(onDraft));
-  useEffect(() => {
-    draft.set(Boolean(text.title || text.body), [text.title, text.body].join("\n\n"));
-  }, [draft, text]);
-  useEffect(
-    () => () => {
+  const create = useIssueForm({
+    action,
+    onCreated: (made) => {
+      const path = pathOf(made);
+      toast.success(`${issueKey(workspace.issuePrefix, made.number)} created`, {
+        action: {
+          label: "Open",
+          onClick: () => void navigate(path),
+        },
+      });
+      setText(empty);
       draft.set(false);
+      if (isAnother) {
+        titleBox.current?.focus();
+      } else {
+        onClose();
+      }
     },
-    [draft],
-  );
-  const create = useIssueForm(action, (made) => {
-    const path = pathOf(made);
-    toast.success(`${issueKey(workspace.issuePrefix, made.number)} created`, {
-      action: {
-        label: "Open",
-        onClick: () => void navigate(path),
-      },
-    });
-    setText(empty);
-    draft.set(false);
-    if (isAnother) {
-      titleBox.current?.focus();
-    } else {
-      onClose();
-    }
   });
   const { problem } = create;
-  useEffect(() => {
-    draft.setSaving(create.isPending);
-  }, [draft, create.isPending]);
+  const draft = useFormDraft(
+    Boolean(text.title || text.body),
+    [text.title, text.body].join("\n\n"),
+    create.isPending,
+  );
 
   const submit = () => {
     if (isFollowUp && dealId === null) {
@@ -176,31 +167,32 @@ function NewIssueForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!create.isPending) {
-          submit();
-        }
-      }}
-    >
-      <LeaveGuard draft={draft} />
-      <FormField label="Title" error={problem.title}>
-        {(control) => (
-          <Input
-            {...control}
-            ref={titleBox}
-            value={text.title}
-            readOnly={create.isPending}
-            autoComplete="off"
-            onChange={({ target }) => {
-              setText({ ...text, title: target.value });
-            }}
+    <CreateForm
+      create={create}
+      draft={draft}
+      aside={
+        <div className="flex flex-1 items-center gap-2">
+          <Switch
+            id={switchId}
+            checked={isAnother}
+            disabled={create.isPending}
+            onCheckedChange={setIsAnother}
           />
-        )}
-      </FormField>
+          <Label htmlFor={switchId}>Create another</Label>
+        </div>
+      }
+      onSubmit={submit}
+    >
+      <TextField
+        label="Title"
+        error={problem.title}
+        ref={titleBox}
+        value={text.title}
+        readOnly={create.isPending}
+        onText={(typed) => {
+          setText({ ...text, title: typed });
+        }}
+      />
       <FormField label="Description" hint="You can format it with Markdown.">
         {(control) => (
           <Textarea
@@ -287,21 +279,6 @@ function NewIssueForm({
         )}
       </fieldset>
       {lost ? <ErrorText>{lost}</ErrorText> : null}
-      {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
-      <DialogFooter>
-        <div className="flex flex-1 items-center gap-2">
-          <Switch
-            id={switchId}
-            checked={isAnother}
-            disabled={create.isPending}
-            onCheckedChange={setIsAnother}
-          />
-          <Label htmlFor={switchId}>Create another</Label>
-        </div>
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          {action}
-        </PendingButton>
-      </DialogFooter>
-    </form>
+    </CreateForm>
   );
 }

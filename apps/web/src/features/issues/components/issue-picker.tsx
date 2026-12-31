@@ -1,21 +1,14 @@
 import { NO_PARENT, issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, CircleSlash, GitBranch, RotateCcw } from "lucide-react";
+import { ArrowUpRight, CircleSlash, GitBranch } from "lucide-react";
 import { useState } from "react";
-import { LinkButton, PendingButton } from "@/components/common/buttons";
-import { ErrorText, Loading } from "@/components/common/feedback";
+import { LinkButton } from "@/components/common/buttons";
 import { pickerTrigger } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
+import { SearchBox, SearchDialog, SearchOption } from "@/components/common/search-list";
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { CommandItem } from "@/components/ui/command";
 import { issuesQuery } from "@/features/issues/api/queries";
 import { IssueLabel } from "@/features/issues/components/issue-label";
 import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
@@ -44,60 +37,61 @@ export function IssuePicker({
 }) {
   const { workspace } = useShell();
   const [text, setText] = useState("");
-  const { data, error, isFetching, refetch } = useQuery(issuesQuery(workspace.id));
-  const others = data?.issues.filter(({ number }) => !without.has(number)) ?? [];
+  const query = useQuery(issuesQuery(workspace.id));
+  const others = query.data?.issues.filter(({ number }) => !without.has(number)) ?? [];
   const found = matchingIssues(others, workspace.issuePrefix, text);
   const pick = (number: number | null) => {
     onClose();
     onPick(number);
   };
   return (
-    <CommandDialog open onOpenChange={onClose} title={title} description="Choose an issue.">
-      {data ? (
-        <Command shouldFilter={false} label={title}>
-          <CommandInput value={text} onValueChange={setText} placeholder={`${title}…`} />
-          <CommandList>
-            <CommandEmpty>No issue matches.</CommandEmpty>
-            {none && !text.trim() ? (
-              <CommandItem
-                value="none"
-                onSelect={() => {
-                  pick(null);
-                }}
-              >
-                <CircleSlash aria-hidden />
-                {none}
-              </CommandItem>
-            ) : null}
-            {found.slice(0, MOST).map((issue) => (
-              <CommandItem
-                key={issue.id}
-                value={issue.id}
-                onSelect={() => {
-                  pick(issue.number);
-                }}
-              >
-                <IssueLabel {...issue} />
-              </CommandItem>
-            ))}
-          </CommandList>
-          {found.length > MOST ? (
-            <p className="px-3 py-2 text-xs text-muted-foreground">
-              These are {MOST} of {found.length}. Type more to find the others.
-            </p>
+    <SearchDialog
+      title={title}
+      description="Choose an issue."
+      query={query}
+      failed="The issues did not load."
+      onClose={onClose}
+    >
+      {() => (
+        <SearchBox
+          label={title}
+          placeholder={`${title}…`}
+          text={text}
+          onText={setText}
+          empty="No issue matches."
+          footer={
+            found.length > MOST ? (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                These are {MOST} of {found.length}. Type more to find the others.
+              </p>
+            ) : null
+          }
+        >
+          {none && !text.trim() ? (
+            <SearchOption
+              value="none"
+              icon={<CircleSlash aria-hidden />}
+              onChoose={() => {
+                pick(null);
+              }}
+            >
+              {none}
+            </SearchOption>
           ) : null}
-        </Command>
-      ) : error ? (
-        <div className="grid justify-items-start gap-3 p-4">
-          <ErrorText>The issues did not load.</ErrorText>
-          <PendingButton icon={RotateCcw} pending={isFetching} onClick={() => void refetch()}>
-            Try again
-          </PendingButton>
-        </div>
-      ) : (
-        <Loading />
+          {found.slice(0, MOST).map((issue) => (
+            <CommandItem
+              key={issue.id}
+              value={issue.id}
+              onSelect={() => {
+                pick(issue.number);
+              }}
+            >
+              <IssueLabel {...issue} />
+            </CommandItem>
+          ))}
+        </SearchBox>
       )}
-    </CommandDialog>
+    </SearchDialog>
   );
 }
 

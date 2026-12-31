@@ -2,18 +2,18 @@ import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
 import { DetailLayout } from "@/components/common/detail-layout";
-import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
-import { Heading } from "@/components/common/heading";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
+import { Shown } from "@/components/common/shown";
+import { SideSection } from "@/components/common/side-section";
+import { InTrash } from "@/components/common/trash";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,51 +55,32 @@ import { projectsPath } from "@/features/projects/model/address";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/refusal";
 
 const IssueEditor = lazy(() => import("@/features/issues/components/issue-editor"));
 
 export function IssueScreen() {
   const { workspace } = useShell();
   const { number = "" } = useParams();
-  const query = useQuery(issueQuery(workspace.id, number));
-  const [hasDraft, setHasDraft] = useState(false);
-  // Text that is saved nowhere stays, so that its writer can still copy it.
-  const isKept = hasDraft && query.data !== undefined;
-  const gone = codeOf(query.error) === "not_found" ? query.error : null;
-  if (gone && !isKept) {
-    return <MissingIssue number={number} />;
-  }
   return (
-    <LoadedScreen query={query} isKept={isKept}>
-      {(issue) => <IssueView key={issue.id} issue={issue} gone={gone} onDraft={setHasDraft} />}
-    </LoadedScreen>
+    <Shown query={issueQuery(workspace.id, number)} missing={<MissingIssue number={number} />}>
+      {(issue, gone) => <IssueView key={issue.id} issue={issue} gone={gone} />}
+    </Shown>
   );
 }
 
-/** An issue in Trash can come back. The rest is out of reach. */
 function MissingIssue({ number }: { number: string }) {
   const { workspace } = useShell();
-  const { data, isPending } = useQuery(trashedIssuesQuery(workspace.id));
-  const trashed = data?.find((issue) => String(issue.number) === number);
   return (
-    <Screen>
-      {trashed ? (
-        <EmptyState
-          icon={Trash2}
-          title={
-            <Heading title={`${issueKey(workspace.issuePrefix, trashed.number)} is in Trash`} />
-          }
-          body={trashed.title}
-        >
-          <RestoreIssue number={trashed.number} />
-        </EmptyState>
-      ) : isPending ? (
-        <Loading />
-      ) : (
-        <Unavailable workspace={workspace} />
-      )}
-    </Screen>
+    <InTrash
+      query={useQuery(trashedIssuesQuery(workspace.id))}
+      isIt={(issue) => String(issue.number) === number}
+    >
+      {(issue) => ({
+        name: issueKey(workspace.issuePrefix, issue.number),
+        body: issue.title,
+        restore: <RestoreIssue number={issue.number} />,
+      })}
+    </InTrash>
   );
 }
 
@@ -119,12 +100,10 @@ function SeeIssueNews({ issue: { id, number, news, seen } }: { issue: Issue }) {
 function IssueView({
   issue,
   gone,
-  onDraft,
 }: {
   issue: Issue;
+  /** Why it can no longer be read, while something that someone wrote here is saved nowhere. */
   gone: Error | null;
-  /** Tells whether something that someone wrote here is saved nowhere. */
-  onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
   const list = useIssueList();
@@ -143,17 +122,7 @@ function IssueView({
     fromCompany: company?.id ?? null,
   };
   const [draft, setDraft] = useState<IssueDraft | null>(null);
-  const [hasText, setHasText] = useState(false);
-  const [hasComment, setHasComment] = useState(false);
-  const [comments] = useState(() => new CommentDrafts(setHasComment));
-  const [hasNewIssue, setHasNewIssue] = useState(false);
-  const isUnsaved = hasText || hasComment || hasNewIssue;
-  useEffect(() => {
-    onDraft(isUnsaved);
-    return () => {
-      onDraft(false);
-    };
-  }, [isUnsaved, onDraft]);
+  const [comments] = useState(() => new CommentDrafts(() => undefined));
   const autosave = draft?.autosave;
   const reading = (
     <>
@@ -183,13 +152,7 @@ function IssueView({
       actions={
         <>
           {draft ? <SaveStatus state={draft.state} /> : null}
-          <Actions
-            issue={issue}
-            list={list}
-            address={address}
-            save={autosave?.flush}
-            onDraft={setHasNewIssue}
-          />
+          <Actions issue={issue} list={list} address={address} save={autosave?.flush} />
         </>
       }
     >
@@ -213,10 +176,10 @@ function IssueView({
               )}
             >
               <Suspense fallback={reading}>
-                <IssueEditor issue={issue} gone={gone} onDraft={setHasText} onState={setDraft} />
+                <IssueEditor issue={issue} gone={gone} onState={setDraft} />
               </Suspense>
             </Boundary>
-            <SubIssues issue={issue} isGone={gone !== null} onDraft={setHasNewIssue} />
+            <SubIssues issue={issue} isGone={gone !== null} />
           </>
         }
         properties={
@@ -240,14 +203,13 @@ function ContactsOfDeal({ dealId }: { dealId: string }) {
     dealQuery(workspace.id, dealId),
   );
   return contacts.length > 0 ? (
-    <section aria-label="Contacts of the deal" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Contacts of the deal</h2>
+    <SideSection label="Contacts of the deal">
       <ul className="grid gap-1">
         {contacts.map((contact) => (
           <ContactRow key={contact.id} contact={contact} isMain={contact.id === mainContact?.id} />
         ))}
       </ul>
-    </section>
+    </SideSection>
   ) : null;
 }
 
@@ -256,15 +218,12 @@ function Actions({
   list,
   address,
   save,
-  onDraft,
 }: {
   issue: Issue;
   list: ShownIssues;
   address: IssueAddress;
   /** Saves the text at once and tells whether that worked. Absent while nobody can write. */
   save: (() => Promise<boolean>) | undefined;
-  /** Tells whether someone is writing a new issue. */
-  onDraft: (isUnsaved: boolean) => void;
 }) {
   const { me, workspace } = useShell();
   const { number, assignee } = issue;
@@ -364,7 +323,6 @@ function Actions({
           labels={issue.labels}
           projects={issue.projects}
           pathOf={list.pathOf}
-          onDraft={onDraft}
           onClose={() => {
             setIsAdding(false);
           }}

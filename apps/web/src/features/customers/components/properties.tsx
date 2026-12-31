@@ -3,6 +3,7 @@ import type { ChangeCompanyInput, ChangeContactInput, Company, Contact } from "@
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import type { ComponentProps } from "react";
+import { SmallError } from "@/components/common/feedback";
 import { Fact, PropertyRow } from "@/components/common/property-row";
 import { Outside, TextProperty } from "@/components/common/text-property";
 import { Switch } from "@/components/ui/switch";
@@ -12,6 +13,7 @@ import { CompanyProperty } from "@/features/customers/parts/company-picker";
 import { LastContactFact } from "@/features/customers/parts/last-contact";
 import { RelationshipPicker } from "@/features/customers/parts/relationship-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
+import { labelChange, labelsWith } from "@/features/labels/model/labels";
 import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { rowOf } from "@/features/sales-fields/parts/fields";
@@ -23,11 +25,7 @@ import { useShell } from "@/hooks/use-shell";
 export function CompanyProperties({ company }: { company: Company }) {
   const { workspace } = useShell();
   const { data: known = [] } = useQuery(labelsQuery(workspace.id));
-  // One that somebody just made can come with the company before the list has it.
-  const labels = [
-    ...known,
-    ...company.labels.filter(({ id }) => !known.some((label) => label.id === id)),
-  ];
+  const labels = labelsWith(known, company.labels);
   const { fields } = useFields("company");
   const website = useCompanyEdit(company);
   const { domain } = company;
@@ -76,15 +74,7 @@ export function CompanyProperties({ company }: { company: Company }) {
         label="Labels"
         company={company}
         value={company.labels.map(({ id }) => id)}
-        change={(from, to) => {
-          const added = to.find((id) => !from.includes(id));
-          const removed = from.find((id) => !to.includes(id));
-          return {
-            property: "label",
-            labelId: added ?? removed ?? "",
-            isOn: added !== undefined,
-          };
-        }}
+        change={labelChange}
       >
         {(props) => <LabelPicker {...props} labels={labels} />}
       </CompanyRow>
@@ -205,11 +195,7 @@ function DoNotContact({ contact }: { contact: Contact }) {
           }}
         />
       </div>
-      {refusal ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {refusal}
-        </p>
-      ) : null}
+      <SmallError>{refusal}</SmallError>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { Link, useSearchParams } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded, Notice } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useSignIn, useSignUp } from "@/features/account/api/mutations";
@@ -59,27 +60,21 @@ export function SignIn() {
         }
       >
         <FieldGroup>
-          <FormField label="Email" error={errors.email?.message}>
-            {(control) => (
-              <Input
-                {...control}
-                {...form.register("email")}
-                type="email"
-                autoComplete="email"
-                readOnly={email !== null}
-              />
-            )}
-          </FormField>
-          <FormField label="Password" error={errors.password?.message}>
-            {(control) => (
-              <Input
-                {...control}
-                {...form.register("password")}
-                type="password"
-                autoComplete="current-password"
-              />
-            )}
-          </FormField>
+          <TextField
+            label="Email"
+            error={errors.email?.message}
+            {...form.register("email")}
+            type="email"
+            autoComplete="email"
+            readOnly={email !== null}
+          />
+          <TextField
+            label="Password"
+            error={errors.password?.message}
+            {...form.register("password")}
+            type="password"
+            autoComplete="current-password"
+          />
           {signIn.error ? <ErrorText>{explain(signIn.error)}</ErrorText> : null}
           <PendingButton icon={LogIn} type="submit" pending={signIn.isPending}>
             Sign in
@@ -157,31 +152,22 @@ function SignUpForm({ signUps }: { signUps: Exclude<SignUps, "invited"> }) {
           <FormField label="Name" hint="Teammates see this name." error={errors.name?.message}>
             {(control) => <Input {...control} {...form.register("name")} autoComplete="name" />}
           </FormField>
-          <FormField label="Email" error={errors.email?.message}>
-            {(control) => (
-              <Input
-                {...control}
-                {...form.register("email")}
-                type="email"
-                autoComplete="email"
-                readOnly={email !== null}
-              />
-            )}
-          </FormField>
-          <FormField
+          <TextField
+            label="Email"
+            error={errors.email?.message}
+            {...form.register("email")}
+            type="email"
+            autoComplete="email"
+            readOnly={email !== null}
+          />
+          <TextField
             label="Password"
             hint={`At least ${PASSWORD_LENGTH.min} characters.`}
             error={errors.password?.message}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                {...form.register("password")}
-                type="password"
-                autoComplete="new-password"
-              />
-            )}
-          </FormField>
+            {...form.register("password")}
+            type="password"
+            autoComplete="new-password"
+          />
           {signUp.error ? <ErrorText>{explain(signUp.error)}</ErrorText> : null}
           <PendingButton icon={UserPlus} type="submit" pending={signUp.isPending}>
             Create account

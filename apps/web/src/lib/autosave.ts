@@ -61,7 +61,8 @@ export class Autosave<Saved extends PageTextInput & { revision: number }> implem
     return this.#saved.revision;
   }
 
-  isUnsaved = () => this.#isUnsaved || this.#running !== null;
+  /** Agrees with the state at any time, because whoever hears that it is saved may ask at once. */
+  isUnsaved = () => this.#isUnsaved || this.state.kind === "saving";
 
   /** It saves by itself, so leaving waits for that and does not have to stay. */
   isSaving = () => false;

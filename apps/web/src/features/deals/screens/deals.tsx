@@ -4,6 +4,7 @@ import { useState } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Hint } from "@/components/common/hint";
+import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
 import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
@@ -176,7 +177,7 @@ export function DealsScreen() {
                           {...edits}
                         />
                       ) : (
-                        <div data-scroller className="h-full overflow-y-auto border-t px-4 pb-16">
+                        <ListBody>
                           <DealTable
                             deals={deals.slice(0, shown.countIn("table"))}
                             stages={stages}
@@ -193,7 +194,7 @@ export function DealsScreen() {
                               }}
                             />
                           ) : null}
-                        </div>
+                        </ListBody>
                       )
                     ) : ended && !hasDealFilter({ ...address, state: [] }) ? (
                       <EmptyState

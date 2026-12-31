@@ -1,6 +1,7 @@
 import type { Budget, UsageReport } from "@company/shared";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Segmented } from "@/components/common/segmented";
 import {
   Card,
   CardAction,
@@ -10,7 +11,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   costOf,
   formatAxis,
@@ -50,20 +50,16 @@ export function UsageChart({ months }: Pick<UsageReport, "months">) {
         </CardTitle>
         <CardDescription>Calendar months in UTC</CardDescription>
         <CardAction>
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            aria-label="Show bars in"
-            value={[shown]}
-            onValueChange={([next]) => {
-              if (next === "usd" || next === "tokens") {
-                setPicked(next);
-              }
-            }}
-          >
-            <ToggleGroupItem value="usd">Cost</ToggleGroupItem>
-            <ToggleGroupItem value="tokens">Tokens</ToggleGroupItem>
-          </ToggleGroup>
+          <Segmented
+            isApart
+            label="Show bars in"
+            options={[
+              { value: "usd", name: "Cost" },
+              { value: "tokens", name: "Tokens" },
+            ]}
+            value={shown}
+            onChange={setPicked}
+          />
         </CardAction>
       </CardHeader>
       <CardContent>

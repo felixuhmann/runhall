@@ -2,14 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, PanelLeft } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { SearchBox, SearchOption } from "@/components/common/search-list";
+import { CommandDialog } from "@/components/ui/command";
 import { pagesQuery } from "@/features/pages/api/queries";
 import { isBelow, lastBelow } from "@/features/pages/model/tree";
 import { useMovePage } from "@/features/pages/parts/use-move-page";
@@ -41,32 +35,34 @@ export function MoveDialog({
       title={`Move ${page.title}`}
       description="Choose the page it goes below."
     >
-      <Command shouldFilter={false} label="Move to">
-        <CommandInput value={text} onValueChange={setText} placeholder="Move below…" />
-        <CommandList>
-          <CommandEmpty>No page has this title.</CommandEmpty>
-          {places.map(({ id, title, icon: Icon }) => (
-            <CommandItem
-              key={id}
-              value={id ?? "top"}
-              onSelect={() => {
-                onClose();
-                const afterId = lastBelow(pages, workspaceId, id, page.id);
-                move({ pageId: page.id, parentId: id, afterId }, () =>
-                  toast.success(
-                    id
-                      ? `${page.title} is below ${title} now.`
-                      : `${page.title} is at the top level now.`,
-                  ),
-                );
-              }}
-            >
-              <Icon aria-hidden />
-              <span className="truncate">{title}</span>
-            </CommandItem>
-          ))}
-        </CommandList>
-      </Command>
+      <SearchBox
+        label="Move to"
+        placeholder="Move below…"
+        text={text}
+        onText={setText}
+        empty="No page has this title."
+      >
+        {places.map(({ id, title, icon: Icon }) => (
+          <SearchOption
+            key={id}
+            value={id ?? "top"}
+            icon={<Icon aria-hidden />}
+            onChoose={() => {
+              onClose();
+              const afterId = lastBelow(pages, workspaceId, id, page.id);
+              move({ pageId: page.id, parentId: id, afterId }, () =>
+                toast.success(
+                  id
+                    ? `${page.title} is below ${title} now.`
+                    : `${page.title} is at the top level now.`,
+                ),
+              );
+            }}
+          >
+            {title}
+          </SearchOption>
+        ))}
+      </SearchBox>
     </CommandDialog>
   );
 }

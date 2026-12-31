@@ -3,14 +3,15 @@ import type { Milestone, MilestoneInput, Project } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { PendingButton } from "@/components/common/buttons";
+import { PendingButton, QuietButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { RowMenu } from "@/components/common/row-menu";
-import { Button } from "@/components/ui/button";
+import { SideSection } from "@/components/common/side-section";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,7 @@ import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";
+import { rebase } from "@/lib/rebase";
 
 /** `start` is what someone saw when they opened the dialog, or null for a new one. */
 interface Open<Start = MilestoneInput | null> {
@@ -43,11 +45,16 @@ export function ProjectMilestones({ project }: { project: Project }) {
   const [deleting, setDeleting] = useState<Open<MilestoneInput> | null>(null);
   const edit = useProjectEdit(project);
   return (
-    <section aria-label="Progress" className="mt-6 grid content-start gap-3 text-sm">
-      <h2 className="text-muted-foreground tabular-nums">
-        Progress · {countOf(progress, "issue")}
-        {milestones.of > 0 ? ` · ${countOf(milestones, "milestone")}` : null}
-      </h2>
+    <SideSection
+      label="Progress"
+      title={
+        <span className="tabular-nums">
+          Progress · {countOf(progress, "issue")}
+          {milestones.of > 0 ? ` · ${countOf(milestones, "milestone")}` : null}
+        </span>
+      }
+      className="gap-3"
+    >
       <ProjectProgress label="Whole project" progress={progress} />
       {milestoneDetails.length > 0 ? (
         <ul aria-label="Milestones" className="grid gap-3">
@@ -72,17 +79,13 @@ export function ProjectMilestones({ project }: { project: Project }) {
         </ul>
       ) : null}
       <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5"
+        <QuietButton
           onClick={() => {
             setOpen({ id: crypto.randomUUID(), start: null });
           }}
         >
-          <Plus aria-hidden data-icon="inline-start" />
           Add milestone
-        </Button>
+        </QuietButton>
       </div>
       {open ? (
         <MilestoneDialog
@@ -104,7 +107,7 @@ export function ProjectMilestones({ project }: { project: Project }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }
 
@@ -222,10 +225,7 @@ function MilestoneDialog({
       return;
     }
     // What this person left alone follows the newer one, so that Save does not turn it back.
-    setValues({
-      name: values.name === seenName ? now.name : values.name,
-      dueOn: values.dueOn === seenDay ? now.dueOn : values.dueOn,
-    });
+    setValues(rebase(values, seen ?? empty, now));
     setSeen(now);
     setLate("changed");
   };
@@ -248,19 +248,15 @@ function MilestoneDialog({
         }}
       >
         <LeaveGuard draft={draft} />
-        <FormField label="Name" error={problems.name}>
-          {(control) => (
-            <Input
-              {...control}
-              value={values.name}
-              readOnly={isPending}
-              autoComplete="off"
-              onChange={({ target }) => {
-                setValues({ ...values, name: target.value });
-              }}
-            />
-          )}
-        </FormField>
+        <TextField
+          label="Name"
+          error={problems.name}
+          value={values.name}
+          readOnly={isPending}
+          onText={(typed) => {
+            setValues({ ...values, name: typed });
+          }}
+        />
         <FormField label="Day" error={problems.dueOn}>
           {(control) => (
             <Input
