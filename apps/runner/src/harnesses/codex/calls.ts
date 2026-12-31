@@ -49,9 +49,7 @@ export function openCalls(around: Around, fail: (error: unknown) => void) {
   };
 
   return {
-    begin: (its: Item) => {
-      callOf(its);
-    },
+    begin: callOf,
     end: (its: Item) => {
       callOf(its).end.resolve(its);
     },
