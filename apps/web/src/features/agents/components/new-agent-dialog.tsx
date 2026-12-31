@@ -24,6 +24,7 @@ import { modelChoicesQuery } from "@/features/models/api/queries";
 import { startingModel } from "@/features/models/model/sources";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { peopleQuery } from "@/features/workspace/api/queries";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -69,8 +70,7 @@ function NewAgentForm({ from, onCreated }: Props) {
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const people = useQuery(peopleQuery(workspace.id));
   const readRoles = people.data?.readRoles ?? [];
-  // Sending it again after a lost answer must not add a second one.
-  const [agentId, setAgentId] = useState(() => crypto.randomUUID());
+  const { id: agentId, renewIfTaken } = useRetryId();
   const copied = from && (from.yours ?? from.newest);
   const [start] = useState(() => {
     const { name, face } = from ?? { name: "", face: someFace() };
@@ -146,9 +146,7 @@ function NewAgentForm({ from, onCreated }: Props) {
               onCreated(agent);
             },
             onError: (error) => {
-              if (codeOf(error) === "already_created") {
-                setAgentId(crypto.randomUUID());
-              }
+              renewIfTaken(error);
               if (codeOf(error) === "model_removed") {
                 setPicked(null);
               }

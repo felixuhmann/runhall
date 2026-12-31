@@ -2,12 +2,13 @@ import { endpoints } from "@company/shared";
 import type { AskInput, CompanyInput, Conversation, SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { agentQuery } from "@/features/agents/api/queries";
 import { mergeResponse } from "@/features/chat/model/merge";
 import { markSeen } from "@/features/inbox/api/mark-seen";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import { modelChoicesQuery } from "@/features/models/api/queries";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { call, uploadFile } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { useChange } from "@/lib/api/use-change";
@@ -33,8 +34,7 @@ export function useAsk(
   }: { onAsked: (conversationId: string) => void | Promise<void>; onModelRemoved: () => void },
 ) {
   const client = useQueryClient();
-  // The same for every try, so that sending again asks once.
-  const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
+  const { id: conversationId, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (input: AskInput) => call(endpoints.ask, { workspaceId, conversationId }, input),
     onSuccess: (conversation) => {
@@ -42,9 +42,7 @@ export function useAsk(
       return onAsked(conversationId);
     },
     onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setConversationId(crypto.randomUUID());
-      }
+      renewIfTaken(error);
       if (codeOf(error) === "model_removed") {
         onModelRemoved();
         await Promise.all([
@@ -67,8 +65,7 @@ export function useSay(
   onTaken: () => void,
 ) {
   const client = useQueryClient();
-  // The same for every try, so that sending again says it once.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const { id, renew, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (words: Pick<SayInput, "text" | "files" | "skills" | "mention">) =>
       call(
@@ -77,14 +74,12 @@ export function useSay(
         { id, ...words, ...(model && { model }) },
       ),
     onSuccess: (update) => {
-      setId(crypto.randomUUID());
+      renew();
       show(client, workspaceId, update);
       onTaken();
     },
     onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setId(crypto.randomUUID());
-      }
+      renewIfTaken(error);
       if (["model_removed", "changed_elsewhere"].includes(codeOf(error) ?? "")) {
         onTaken();
         // The thread shows the model it has now, or none, and the picker shows what is left.
@@ -105,8 +100,7 @@ export function useContinueOnCompany(
   { onContinued, onModelRemoved }: { onContinued: () => void; onModelRemoved: () => void },
 ) {
   const client = useQueryClient();
-  // The same for every try, so that trying again does it once.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const { id, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (input: Omit<CompanyInput, "id">) =>
       call(endpoints.continueOnCompany, { workspaceId, conversationId }, { id, ...input }),
@@ -115,9 +109,7 @@ export function useContinueOnCompany(
       onContinued();
     },
     onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setId(crypto.randomUUID());
-      }
+      renewIfTaken(error);
       if (codeOf(error) === "model_removed") {
         onModelRemoved();
       }

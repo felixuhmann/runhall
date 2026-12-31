@@ -23,8 +23,8 @@ import { skillPath } from "@/features/skills/model/address";
 import { isChosen } from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/refusal";
 
 /**
  * The copy is a skill of its own that people can change. It gets no updates from the first one.
@@ -33,8 +33,7 @@ import { codeOf } from "@/lib/api/refusal";
 export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () => void }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer makes one.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const { id, renewIfTaken } = useRetryId();
   const [name, setName] = useState(`${skill.name}-copy`);
   const [audience, setAudience] = useState<AudienceChoice>({
     kind: skill.isMine || skill.owner ? "mine" : "team",
@@ -66,11 +65,7 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
                   void navigate(skillPath(workspace.id, made.id));
                   onClose();
                 },
-                onError: (error) => {
-                  if (codeOf(error) === "already_created") {
-                    setId(crypto.randomUUID());
-                  }
-                },
+                onError: renewIfTaken,
               });
             }
           }}

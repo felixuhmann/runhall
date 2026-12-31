@@ -32,9 +32,9 @@ import {
 } from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
-import { codeOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
 import { formDraft } from "@/lib/leaving";
 
@@ -271,8 +271,7 @@ function Upload({ isPlugin }: Kind) {
 function Write() {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer adds one.
-  const [skillId, setSkillId] = useState(() => crypto.randomUUID());
+  const { id: skillId, renewIfTaken } = useRetryId();
   const [values, setValues] = useState(NO_SKILL);
   const given = useGivenAudience();
   const [audience, setAudience] = useState<AudienceChoice>(given ?? { kind: "team" });
@@ -305,11 +304,7 @@ function Write() {
               toast.success(`${name} is ready.`);
               void navigate(skillPath(workspace.id, id));
             },
-            onError: (error) => {
-              if (codeOf(error) === "already_created") {
-                setSkillId(crypto.randomUUID());
-              }
-            },
+            onError: renewIfTaken,
           },
         );
       }}
