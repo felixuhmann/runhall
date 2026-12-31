@@ -12,7 +12,8 @@ import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.c
 import { destination, readCommandId, runInput } from "./computers.schemas.ts";
 import { hostOf } from "./host.service.ts";
 import type { AgentThread, Host } from "./host.service.ts";
-import { outcomeOf, plain, TAIL } from "./receipts.text.ts";
+import { plain, TAIL } from "./output.rules.ts";
+import { outcomeOf } from "./receipts.text.ts";
 
 /** A command that this thread sent, by the name that the model gave it, and where it went. */
 export async function findCommand(

@@ -11,7 +11,7 @@ import { destination } from "./computers.schemas.ts";
 import { inputPath, threadFolder } from "./folders.rules.ts";
 import { findLast, inThread, placeOf, wake } from "./host.service.ts";
 import type { AgentThread, Awake, Host } from "./host.service.ts";
-import { cutOutput, LATEST, plain, TAIL } from "./receipts.text.ts";
+import { cutOutput, LATEST, plain, TAIL } from "./output.rules.ts";
 import type { CommandReport } from "./receipts.text.ts";
 
 /** Seconds that one request waits for a command. */

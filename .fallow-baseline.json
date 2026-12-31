@@ -58,7 +58,6 @@
     "dev_dependencies_in_production": [],
     "boundary_violations": [
       "boundary-violation:apps/api/src/modules/computers/computer.client.ts:apps/api/src/app/runtime.ts",
-      "boundary-violation:apps/api/src/modules/computers/tools/browser-act.ts:apps/api/src/modules/computers/computer.client.ts",
       "boundary-violation:apps/api/src/modules/computers/tools/run-command.ts:apps/api/src/database/gate.ts",
       "boundary-violation:apps/api/src/modules/computers/tools/run-command.ts:apps/api/src/modules/computers/computer.client.ts",
       "boundary-violation:apps/api/src/modules/connections/mcp.client.ts:apps/api/src/app/runtime.ts",
