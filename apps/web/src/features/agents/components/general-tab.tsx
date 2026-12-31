@@ -9,7 +9,13 @@ import { AgentForm } from "@/features/agents/components/agent-form";
 import { useTabDraft } from "@/features/agents/hooks/use-tab-draft";
 import type { TabProps } from "@/features/agents/hooks/use-tab-draft";
 import { agentSettingsPath } from "@/features/agents/model/address";
-import { baseOf, inputOf, isSameInput, writtenIn } from "@/features/agents/model/agent";
+import {
+  baseOf,
+  describeSaved,
+  inputOf,
+  isSameInput,
+  writtenIn,
+} from "@/features/agents/model/agent";
 import { useShell } from "@/hooks/use-shell";
 import { useVersionedDraft } from "@/hooks/use-versioned-draft";
 import { explain } from "@/lib/api/explain";
@@ -31,15 +37,7 @@ export function GeneralTab({ agent, isGone, onDraft }: TabProps) {
       { ...values, base: baseOf(agent) },
       {
         onSuccess: (saved) => {
-          toast.success(
-            saved.newest.number === agent.newest.number
-              ? "Changes saved."
-              : saved.access.kind === "public"
-                ? "Changes saved. Every new message to it uses them."
-                : saved.shares.length > 0
-                  ? "Changes saved. Teammates get them when they choose Update."
-                  : "Changes saved.",
-          );
+          toast.success(describeSaved(saved, agent.newest));
         },
       },
     );
@@ -51,7 +49,8 @@ export function GeneralTab({ agent, isGone, onDraft }: TabProps) {
         <ErrorText>
           You can no longer change this agent, so your text cannot be saved. You can still copy it.
         </ErrorText>
-      ) : isBehind ? (
+      ) : null}
+      {isBehind && !isGone ? (
         <Conflict
           what="agent"
           path={agentSettingsPath(workspace.id, agent.id)}

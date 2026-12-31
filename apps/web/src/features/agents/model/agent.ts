@@ -1,6 +1,5 @@
 import { agentInput } from "@company/shared";
-import type { Agent, AgentInput, AgentRoles, PickedModel, ReadRole } from "@company/shared";
-import { formatNames } from "@/lib/format/names";
+import type { Agent, AgentInput, PickedModel, SkillSummary } from "@company/shared";
 
 /** What someone edits. */
 export const inputOf = ({
@@ -45,48 +44,40 @@ export const problemsOf = (input: AgentInput) =>
     message,
   }));
 
-export const isSameRoles = (one: AgentRoles, other: AgentRoles) =>
-  (["reads", "edits"] as const).every(
-    (grant) =>
-      one[grant].length === other[grant].length &&
-      one[grant].every((id) => other[grant].includes(id)),
-  );
+/** Those that a public agent can have. It works for everyone, so none that one person or agent has. */
+export const skillsForAll = (
+  skillIds: Array<string>,
+  known: Array<Pick<SkillSummary, "id" | "isMine" | "owner">>,
+) =>
+  skillIds.filter((id) => known.some((skill) => skill.id === id && !skill.isMine && !skill.owner));
 
-/**
- * What the roles of a public agent mean for it and for one person, as the server decides it.
- * `mine` are the roles this person is in.
- */
-export function accessWith(
-  roles: AgentRoles,
-  readRoles: Array<ReadRole>,
-  person: { userId: string; isOwner: boolean; isAdmin: boolean },
-) {
-  const mine = readRoles.filter(({ memberIds }) => memberIds.includes(person.userId));
-  const isMine = (id: string) => mine.some((role) => role.id === id);
-  const reads = readRoles.filter(({ id }) => roles.reads.includes(id));
-  const readsEveryPage = person.isOwner || mine.some(({ unrestricted }) => unrestricted);
-  return {
-    mine,
-    reads,
-    /** The roles it reads with that this person is not in. */
-    missing: readsEveryPage ? [] : reads.filter(({ id }) => !isMine(id)),
-    canEdit: person.isOwner || person.isAdmin || roles.edits.some(isMine),
-  };
+/** When a change of an agent counts, once it is saved. */
+export function describeSaved(
+  { access, newest, shares }: Pick<Agent, "access" | "newest" | "shares">,
+  before: Agent["newest"],
+): string {
+  if (newest.number === before.number) {
+    return "Changes saved.";
+  }
+  if (access.kind === "public") {
+    return "Changes saved. Every new message to it uses them.";
+  }
+  return shares.length > 0
+    ? "Changes saved. Teammates get them when they choose Update."
+    : "Changes saved.";
 }
 
-/** What a public agent can read, and who can ask it about that. */
-export function describeReads(reads: Array<ReadRole>, workspace: string): string {
-  const names = formatNames(reads.map(({ name }) => name));
-  const everything = reads.filter(({ unrestricted }) => unrestricted);
-  const pages =
-    everything.length > 0
-      ? `It reads every page of ${workspace}, because ${formatNames(everything.map(({ name }) => name))} ${everything.length === 1 ? "does" : "do"}.`
-      : reads.length > 0
-        ? `It reads the pages that are open to everyone and those open to ${names}.`
-        : "It reads the pages that are open to everyone, and no others.";
-  const people =
-    reads.length === 0
-      ? `Everyone in ${workspace} can use it and read its shared threads.`
-      : `${reads.length === 1 ? `People in ${names}` : `People who are in all of ${names}`} can use it and read its shared threads. So can whoever reads every page. They can ask it about everything it reads.`;
-  return `${pages} ${people}`;
+/** What someone reads before they delete an agent. */
+export function describeDeletion({ access, shares }: Pick<Agent, "access" | "shares">): string {
+  return `Its instructions, its versions and every thread with it are deleted${threadsOfOthers(access, shares.length)}. So are the skills, plugins and MCP servers that only it has, with their accounts. What it is doing now stops. Nobody can undo this.`;
+}
+
+function threadsOfOthers(access: Agent["access"], others: number) {
+  if (access.kind === "public") {
+    return ", also the threads of everyone else who uses it";
+  }
+  if (others === 0) {
+    return "";
+  }
+  return `, also those of the ${others === 1 ? "teammate" : `${others} teammates`} who can use it`;
 }

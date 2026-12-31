@@ -2,6 +2,7 @@ import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared
 import { useQuery } from "@tanstack/react-query";
 import { Package, Plug, Plus, Save, Server, X } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { useSetAgentTools } from "@/features/agents/api/mutations";
+import { describeServer, isOffered } from "@/features/agents/model/tools";
 import { serversQuery } from "@/features/connections/api/queries";
 import { Account, RemoveServer } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
@@ -51,8 +53,6 @@ export function ToolList({ agent }: { agent: Agent }) {
   const isPublic = agent.access.kind === "public";
   const change = (next: ChosenTools) =>
     setEdit({ base: edit?.base ?? agent.newest.number, tools: next });
-  const remove = (id: string, name: string) =>
-    change(tools.filter((tool) => tool.serverId !== id || tool.name !== name));
   return (
     <div className="grid gap-4">
       <LeaveGuard draft={draft} />
@@ -82,92 +82,41 @@ export function ToolList({ agent }: { agent: Agent }) {
               )}
               {tools.map((tool) => {
                 const account = accounts.get(tool.serverId);
-                if (
-                  account?.status === "ready" &&
-                  account.tools.some(
-                    (item) => item.name === tool.name && item.fingerprint === tool.fingerprint,
-                  )
-                ) {
-                  return null;
-                }
-                return (
-                  <div
+                return isOffered(tool, account) ? null : (
+                  <LostTool
                     key={tool.serverId + tool.name}
-                    className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
-                  >
-                    {account?.status === "reconnect"
-                      ? "Reconnect " + account.label + " to use " + tool.name
-                      : tool.name + " · Changed or unavailable"}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={save.isPending}
-                      aria-label={"Remove " + tool.name}
-                      onClick={() => remove(tool.serverId, tool.name)}
-                    >
-                      <X data-icon="inline-start" />
-                      Remove
-                    </Button>
-                  </div>
+                    name={tool.name}
+                    account={account}
+                    isLocked={save.isPending}
+                    onRemove={() => {
+                      change(
+                        tools.filter(
+                          ({ serverId, name }) => serverId !== tool.serverId || name !== tool.name,
+                        ),
+                      );
+                    }}
+                  />
                 );
               })}
-              {servers.map((server) => {
-                const [account] = server.accounts;
-                const list =
-                  account?.tools.filter((tool) =>
-                    (tool.name + " " + tool.description)
-                      .toLowerCase()
-                      .includes(filter.trim().toLowerCase()),
-                  ) ?? [];
-                return (
-                  <Card key={server.id}>
-                    <CardHeader>
-                      <CardTitle className="wrap-anywhere">
-                        <span className="flex flex-wrap items-center gap-2">
-                          {server.name}
-                          {server.agent ? <Badge variant="outline">Only this agent</Badge> : null}
-                        </span>
-                      </CardTitle>
-                      <CardDescription className="wrap-anywhere">
-                        {account?.owner.kind === "workspace"
-                          ? "Workspace default · " +
-                            account.label +
-                            (account.status === "ready" ? "" : " · Reconnect needed")
-                          : !account && isPublic && !server.agent
-                            ? "No workspace default"
-                            : server.address}
-                      </CardDescription>
-                      {server.agent && !edit ? (
-                        <CardAction>
-                          <RemoveServer server={server} />
-                        </CardAction>
-                      ) : null}
-                    </CardHeader>
-                    <CardContent>
-                      <div className="grid gap-4">
-                        {!edit ? (
-                          <Account
-                            server={server}
-                            owner={isPublic ? { kind: "agent", agentId: agent.id } : { kind: "me" }}
-                            title={isPublic ? "Agent account" : "Your account"}
-                            onConnect={setSetup}
-                          />
-                        ) : null}
-                        {account?.status === "ready" ? (
-                          <ServerTools
-                            server={server}
-                            list={list}
-                            tools={tools}
-                            filter={filter}
-                            disabled={save.isPending}
-                            change={change}
-                          />
-                        ) : null}
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+              {servers.map((server) => (
+                <ServerCard key={server.id} server={server} isPublic={isPublic} isEditing={!!edit}>
+                  {edit ? null : (
+                    <Account
+                      server={server}
+                      owner={isPublic ? { kind: "agent", agentId: agent.id } : { kind: "me" }}
+                      title={isPublic ? "Agent account" : "Your account"}
+                      onConnect={setSetup}
+                    />
+                  )}
+                  <ServerTools
+                    server={server}
+                    tools={tools}
+                    filter={filter}
+                    disabled={save.isPending}
+                    change={change}
+                  />
+                </ServerCard>
+              ))}
             </>
           );
         }}
@@ -232,21 +181,89 @@ export function ToolList({ agent }: { agent: Agent }) {
   );
 }
 
+/** A chosen tool that the agent cannot use now. */
+const LostTool = ({
+  name,
+  account,
+  isLocked,
+  onRemove,
+}: {
+  name: string;
+  account: ToolAccount | undefined;
+  isLocked: boolean;
+  onRemove: () => void;
+}) => (
+  <div className="flex items-center justify-between gap-2 text-sm wrap-anywhere">
+    {account?.status === "reconnect"
+      ? `Reconnect ${account.label} to use ${name}`
+      : `${name} · Changed or unavailable`}
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={isLocked}
+      aria-label={"Remove " + name}
+      onClick={onRemove}
+    >
+      <X data-icon="inline-start" />
+      Remove
+    </Button>
+  </div>
+);
+
+const ServerCard = ({
+  server,
+  isPublic,
+  isEditing,
+  children,
+}: {
+  server: McpServer;
+  isPublic: boolean;
+  isEditing: boolean;
+  children: ReactNode;
+}) => (
+  <Card>
+    <CardHeader>
+      <CardTitle className="wrap-anywhere">
+        <span className="flex flex-wrap items-center gap-2">
+          {server.name}
+          {server.agent ? <Badge variant="outline">Only this agent</Badge> : null}
+        </span>
+      </CardTitle>
+      <CardDescription className="wrap-anywhere">
+        {describeServer(server, isPublic)}
+      </CardDescription>
+      {server.agent && !isEditing ? (
+        <CardAction>
+          <RemoveServer server={server} />
+        </CardAction>
+      ) : null}
+    </CardHeader>
+    <CardContent>
+      <div className="grid gap-4">{children}</div>
+    </CardContent>
+  </Card>
+);
+
 function ServerTools({
   server,
-  list,
   tools,
   filter,
   disabled,
   change,
 }: {
   server: McpServer;
-  list: ToolAccount["tools"];
   tools: ChosenTools;
   filter: string;
   disabled: boolean;
   change: (tools: ChosenTools) => void;
 }) {
+  const [account] = server.accounts;
+  if (account?.status !== "ready") {
+    return null;
+  }
+  const list = account.tools.filter((tool) =>
+    `${tool.name} ${tool.description}`.toLowerCase().includes(filter.trim().toLowerCase()),
+  );
   if (!list.length) {
     return (
       <p className="text-sm text-muted-foreground">

@@ -1,47 +1,50 @@
-import { describe, expect, it } from "vite-plus/test";
-import { accessWith, describeReads, isSameRoles } from "./agent.ts";
+import type { Agent } from "@company/shared";
+import { expect, it } from "vite-plus/test";
+import { describeDeletion, describeSaved, skillsForAll } from "./agent.ts";
 
-const [jay, alex] = ["jay", "alex"];
-const role = (name: string, memberIds: Array<string>, unrestricted = false) => ({
-  id: name.toLowerCase(),
-  name,
-  unrestricted,
-  memberIds,
+const version = (number: number): Agent["newest"] => ({
+  number,
+  instructions: "Help.",
+  model: null,
+  skillIds: [],
+  tools: [],
+  by: "Mira",
+  at: "2026-01-01T00:00:00.000Z",
 });
-const finance = role("Finance", [jay]);
-const legal = role("Legal", []);
-const everything = role("Everything", [alex], true);
-const roles = [finance, legal, everything];
-const member = (userId: string) => ({ userId, isOwner: false, isAdmin: false });
+const isPublic = { kind: "public" as const, reads: [], edits: [] };
+const isPrivate = { kind: "private" as const };
+const shares = (...names: Array<string>) =>
+  names.map((name) => ({ userId: name, name, version: 1 }));
 
-describe("what the roles of a public agent mean for someone", () => {
-  it("lets them use it with every role it reads with, or when they read every page", () => {
-    const reads = { reads: ["finance", "legal"], edits: [] };
-    expect(accessWith(reads, roles, member(jay)).missing).toEqual([legal]);
-    expect(accessWith(reads, roles, member(alex)).missing).toEqual([]);
-    expect(accessWith(reads, roles, { ...member("mira"), isOwner: true }).missing).toEqual([]);
-    expect(accessWith({ reads: [], edits: [] }, roles, member("nia")).missing).toEqual([]);
-  });
-
-  it("lets admins and people in a role that edits it change it, and nobody else", () => {
-    const edits = { reads: [], edits: ["finance"] };
-    expect(accessWith(edits, roles, member(jay))).toMatchObject({ canEdit: true, mine: [finance] });
-    expect(accessWith(edits, roles, member(alex)).canEdit).toBe(false);
-    expect(accessWith(edits, roles, { ...member(alex), isAdmin: true }).canEdit).toBe(true);
-  });
+it("gives a public agent only skills that everyone has", () => {
+  const owner = { id: "desk", name: "Desk", face: "" };
+  const known = [
+    { id: "team", isMine: false, owner: null },
+    { id: "mine", isMine: true, owner: null },
+    { id: "desk", isMine: false, owner },
+  ];
+  expect(skillsForAll(["desk", "mine", "team", "unknown"], known)).toEqual(["team"]);
 });
 
-it.each([
-  [[], "It reads the pages that are open to everyone, and no others. Everyone in Forma can use it"],
-  [[finance], "those open to Finance. People in Finance can use it"],
-  [[finance, legal], "People who are in all of Finance and Legal can use it"],
-  [[finance, everything], "It reads every page of Forma, because Everything does."],
-])("says in plain words what an agent with %j reads", (reads, text) => {
-  expect(describeReads(reads, "Forma")).toContain(text);
+it("says when a change counts for others", () => {
+  const saved = { access: isPrivate, newest: version(2), shares: shares("Ana") };
+  expect(describeSaved(saved, version(1))).toContain("Teammates get them");
+  expect(describeSaved(saved, version(2))).toBe("Changes saved.");
+  expect(describeSaved({ ...saved, shares: [] }, version(1))).toBe("Changes saved.");
+  const forAll = { ...saved, access: isPublic, shares: [] };
+  expect(describeSaved(forAll, version(1))).toContain("Every new message to it uses them.");
 });
 
-it("compares roles whatever their order", () => {
-  const one = { reads: ["a", "b"], edits: [] };
-  expect(isSameRoles(one, { reads: ["b", "a"], edits: [] })).toBe(true);
-  expect(isSameRoles(one, { reads: ["a"], edits: ["b"] })).toBe(false);
+const deletionFor = (...names: Array<string>) =>
+  describeDeletion({ access: isPrivate, shares: shares(...names) });
+
+it("says whose threads go with an agent", () => {
+  expect(describeDeletion({ access: isPublic, shares: [] })).toContain(
+    "every thread with it are deleted, also the threads of everyone else who uses it. So are",
+  );
+  expect(deletionFor()).toContain("every thread with it are deleted. So are");
+  expect(deletionFor("Ana")).toContain(
+    "deleted, also those of the teammate who can use it. So are",
+  );
+  expect(deletionFor("Ana", "Jay")).toContain("also those of the 2 teammates who can use it.");
 });

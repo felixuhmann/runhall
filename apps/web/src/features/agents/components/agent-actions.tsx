@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { useDeleteAgent, useSetLearns } from "@/features/agents/api/mutations";
 import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
 import { agentsPath } from "@/features/agents/model/address";
+import { describeDeletion } from "@/features/agents/model/agent";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
@@ -76,7 +77,6 @@ export function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () 
   const navigate = useNavigate();
   const [isAsking, setIsAsking] = useState(false);
   const remove = useDeleteAgent(workspace.id, agent.id);
-  const others = agent.shares.length;
   return (
     <ActionItem
       title="Delete agent"
@@ -97,13 +97,7 @@ export function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () 
         onOpenChange={setIsAsking}
         icon={Trash2}
         title={`Delete ${agent.name}?`}
-        body={`Its instructions, its versions and every thread with it are deleted${
-          agent.access.kind === "public"
-            ? ", also the threads of everyone else who uses it"
-            : others > 0
-              ? `, also those of the ${others === 1 ? "teammate" : `${others} teammates`} who can use it`
-              : ""
-        }. So are the skills, plugins and MCP servers that only it has, with their accounts. What it is doing now stops. Nobody can undo this.`}
+        body={describeDeletion(agent)}
         action="Delete agent"
         mutation={remove}
         onDone={() => {

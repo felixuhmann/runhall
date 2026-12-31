@@ -1,4 +1,4 @@
-import type { Agent, AgentInput, AgentRoles, PickedModel } from "@company/shared";
+import type { Agent, AgentInput, PickedModel } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -11,8 +11,9 @@ import { useCreateAgent } from "@/features/agents/api/mutations";
 import { AgentForm } from "@/features/agents/components/agent-form";
 import { AgentKind } from "@/features/agents/components/agent-kind";
 import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
-import { isSameSkills, writtenIn } from "@/features/agents/model/agent";
+import { isSameSkills, skillsForAll, writtenIn } from "@/features/agents/model/agent";
 import { someFace } from "@/features/agents/model/faces";
+import { NO_ROLES } from "@/features/agents/model/roles";
 import { modelChoicesQuery } from "@/features/models/api/queries";
 import { startingModel } from "@/features/models/model/sources";
 import { skillsQuery } from "@/features/skills/api/queries";
@@ -28,8 +29,6 @@ export interface NewAgentFormProps {
   from?: Agent | undefined;
   onCreated: (agent: Agent) => void;
 }
-
-const NO_ROLES: AgentRoles = { reads: [], edits: [] };
 
 export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
   const { workspace } = useShell();
@@ -48,18 +47,12 @@ export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
   const [picked, setPicked] = useState<PickedModel | null>(copied?.model ?? null);
   const [kind, setKind] = useState<"public" | "private">("public");
   const [roles, setRoles] = useState(NO_ROLES);
-  const { missing, canEdit } = useAccessWith(roles, readRoles);
-  const isOutOfReach = kind === "public" && missing.length > 0 && !canEdit;
+  const access = useAccessWith(roles, readRoles);
+  const isOutOfReach = kind === "public" && access.isOutOfReach;
   const told: AgentInput = {
     ...written,
     model: picked ?? startingModel(choices.data),
-    // A public agent works for everyone, so it gets no skill that only one person or agent has.
-    skillIds:
-      kind === "public"
-        ? skillIds.filter((id) =>
-            known.some((skill) => skill.id === id && !skill.isMine && !skill.owner),
-          )
-        : skillIds,
+    skillIds: kind === "public" ? skillsForAll(skillIds, known) : skillIds,
   };
   // Created before the default is known, it would have no model.
   const isLoading = !picked && choices.isPending;
@@ -97,9 +90,8 @@ export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
         if (isOutOfReach || isLoading) {
           return;
         }
-        const access = kind === "public" ? { kind, ...roles } : { kind };
         create.mutate(
-          { ...told, access },
+          { ...told, access: kind === "public" ? { kind, ...roles } : { kind } },
           {
             onSuccess: (agent) => {
               draft.set(false);
@@ -121,15 +113,8 @@ export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
           You could neither use nor change this agent. Take away a role it reads with, or let a role
           you are in edit it.
         </ErrorText>
-      ) : create.error ? (
-        <ErrorText>
-          {codeOf(create.error) === "already_created"
-            ? "An earlier try already created an agent. You find it under Agents. Create agent now adds this one too."
-            : codeOf(create.error) === "invalid"
-              ? "This was not created. A role may have changed meanwhile. Check the roles and try again."
-              : explain(create.error)}
-        </ErrorText>
       ) : null}
+      {create.error && !isOutOfReach ? <ErrorText>{explainCreated(create.error)}</ErrorText> : null}
       <DialogFooter>
         <CancelButton isSaving={create.isPending} />
         <PendingButton icon={Plus} type="submit" pending={create.isPending} disabled={isLoading}>
@@ -138,4 +123,15 @@ export function NewAgentForm({ from, onCreated }: NewAgentFormProps) {
       </DialogFooter>
     </AgentForm>
   );
+}
+
+function explainCreated(error: Error) {
+  switch (codeOf(error)) {
+    case "already_created":
+      return "An earlier try already created an agent. You find it under Agents. Create agent now adds this one too.";
+    case "invalid":
+      return "This was not created. A role may have changed meanwhile. Check the roles and try again.";
+    default:
+      return explain(error);
+  }
 }

@@ -92,9 +92,11 @@ export function NoteForm({
         <ErrorText>
           You can no longer use this agent, so your text cannot be saved. You can still copy it.
         </ErrorText>
-      ) : isBehind ? (
+      ) : null}
+      {isBehind && !isGone ? (
         <NewerNote note={note} pending={change.isPending} onDiscard={discard} onOverwrite={save} />
-      ) : isOther ? (
+      ) : null}
+      {isOther && !isBehind && !isGone ? (
         <ErrorText>
           The note changed before you cleared it, so nothing was cleared. Look at it again.
         </ErrorText>
@@ -126,15 +128,7 @@ export function NoteForm({
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <p className="mr-auto text-sm wrap-anywhere text-muted-foreground">
-          {isUnsaved ? (
-            "Unsaved changes"
-          ) : note.lastEdit ? (
-            <>
-              Last changed by <Author by={note.lastEdit.by} />, {formatInstant(note.lastEdit.at)}
-            </>
-          ) : (
-            "It knows nothing about you yet."
-          )}
+          {isUnsaved ? "Unsaved changes" : <LastEdit edit={note.lastEdit} />}
         </p>
         {note.text && !isUnsaved ? (
           <Button type="button" variant="outline" onClick={askToClear}>
@@ -167,6 +161,15 @@ export function NoteForm({
     </form>
   );
 }
+
+const LastEdit = ({ edit }: { edit: PersonNote["lastEdit"] }) =>
+  edit ? (
+    <>
+      Last changed by <Author by={edit.by} />, {formatInstant(edit.at)}
+    </>
+  ) : (
+    "It knows nothing about you yet."
+  );
 
 /** Shows the newer text, so that saving over it never loses something unseen. */
 function NewerNote({
