@@ -1,34 +1,38 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { lastCome, MOST_FAILURES, whens } from "@company/shared";
+import { lastCome, whens } from "@company/shared";
 import type { MissedBecause, RoutineOutcome } from "@company/shared";
-import type { Database, Reader } from "../../database/database.ts";
+import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
+import { hasPerson, heldBackNow, startWaiting } from "./events.service.ts";
+import { holdPlace, isAtWork } from "./place.service.ts";
+import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
-import { failuresIn, heldBack, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
-import { beginRun, holdPlace, isAtWork, makeRoom, nextOf } from "./routines.service.ts";
-import type { Place } from "./routines.service.ts";
+import { goesOn, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
+import { beginRun, makeRoom, nextOf } from "./routines.service.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;
 
-/** Nobody works for a person who can no longer use the agent. */
-const hasPerson = async ({ threads }: WorkspaceRecords, reader: Reader) =>
-  !("agentId" in reader) ||
-  !reader.privateTo ||
-  (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo);
+const isOn = ({ when, runsLeft }: Pick<RoutineRow, "when" | "runsLeft">, nextAt: Date | null) =>
+  goesOn({ when: whens.parse(when), runsLeft }, nextAt);
 
-/** One without another time is over, whatever became of the last one. */
+/** One that has no other time and waits for no event is over, whatever became of the last one. */
 const moveTo = (
   { routines }: WorkspaceRecords,
-  { id, runsLeft }: Pick<RoutineRow, "id" | "runsLeft">,
+  routine: Pick<RoutineRow, "id" | "when" | "runsLeft">,
   nextAt: Date | null,
-) => routines.change(id, { runsLeft, nextAt, ...(!nextAt && { state: "finished" }) });
+) =>
+  routines.change(routine.id, {
+    runsLeft: routine.runsLeft,
+    nextAt,
+    ...(!isOn(routine, nextAt) && { state: "finished" }),
+  });
 
 /**
- * What becomes of a time that came. Two runs of a routine never stand side by side: while the last one
+ * What becomes of a time that came. Two runs by time never stand side by side: while the last one
  * works, the time is skipped, and one that waits makes room. That needs the workspace alone, because it
  * walks down the tasks of that run. Without `isAlone`, it then does nothing yet and returns false.
  * While other work goes on in the thread where the routine answers, the time stays due, and the next
@@ -73,18 +77,9 @@ async function meet(
   if (await isAtWork(records, routine, open)) {
     return pass({ kind: "skipped", reason: null }, "working");
   }
-  const failures = failuresIn(
-    await routines.recent([routineId], 2 * MOST_FAILURES),
-    routine.stateAt,
-  );
-  const held = heldBack(failures, now);
-  if (held?.isOver && next) {
-    await routines.change(routineId, {
-      state: "paused",
-      stateAt: now,
-      pausedBecause: held.by,
-      nextAt: null,
-    });
+  const held = await heldBackNow(records, routine, now);
+  if (held?.isOver && isOn(routine, next)) {
+    await routines.pause(routineId, held.by, now);
     return true;
   }
   if (held) {
@@ -108,7 +103,8 @@ async function meet(
     id: randomUUID(),
     dueAt: last,
     startedBy: "time",
-    isLast: nextAt === null,
+    happened: null,
+    isLast: !isOn(left, nextAt),
     late: isDelayed ? { since: first.toISOString(), at: now.toISOString() } : null,
   });
   await moveTo(records, left, nextAt);
@@ -148,12 +144,17 @@ async function startOne(
   }
 }
 
-/** Starts what is due at this moment. Any number of workers can do it at once. */
+/** Starts what is due at this moment, and what events started since. Any number of workers can do it at once. */
 export async function lookAtClock(database: Database, at: Date) {
   await database.queue.ready();
   for (const due of await database.dueRoutines(at)) {
     await startOne(database, due, at).catch((error: unknown) => {
       logFailure("Starting a routine failed", error);
+    });
+  }
+  for (const waiting of await database.waitingRoutineRuns()) {
+    await startWaiting(database, waiting, at).catch((error: unknown) => {
+      logFailure("Starting a routine after an event failed", error);
     });
   }
   await database.keepClock(at);

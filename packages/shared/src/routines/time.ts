@@ -1,5 +1,6 @@
 import { dayAfter, todayIn } from "../issues/filter.ts";
 import { instantOf } from "../local-time.ts";
+import { eventInWords } from "./event-start.ts";
 import { clockTimes, LEAST_MINUTES, weekday } from "./routine.ts";
 import type { Repeated, StartDays, Times, Weekday, When } from "./routine.ts";
 
@@ -49,13 +50,16 @@ function nextOf(when: When, after: Date): Date | null {
   if (when.on === "time") {
     return nextRepeated(when, after);
   }
+  if (when.on === "event") {
+    return null;
+  }
   const once = instantOf(when.at, when.timeZone);
   return once && once > after ? once : null;
 }
 
 /**
  * When a routine runs next, always later than `after`. Null when it runs only at times that have
- * passed. It keeps the time that clocks show all year. A time that they skip moves on, and one that
+ * passed, or when something happens. It keeps the time that clocks show all year. A time that they skip moves on, and one that
  * they show twice counts once.
  */
 export function nextTime(whens: Array<When>, after: Date): Date | null {
@@ -139,10 +143,16 @@ const onceDay = new Intl.DateTimeFormat("en-GB", {
 const onceInWords = (at: string) =>
   `Once, on ${onceDay.format(new Date(`${at}Z`)).replace(",", "")} at ${at.slice(11)}`;
 
-/** Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, or Once, on Thu 7 Jan at 09:00. */
+/**
+ * Such as Weekdays at 08:30, Every hour, 08:00 to 18:00, Once, on Thu 7 Jan at 09:00, or When a deal is
+ * added.
+ */
 export function whenInWords(when: When): string {
   if (when.on === "once") {
     return onceInWords(when.at);
+  }
+  if (when.on === "event") {
+    return eventInWords(when);
   }
   const { days, times } = when;
   const [on, at] = [daysInWords(days), timesInWords(times)];
@@ -154,6 +164,9 @@ export function whenInWords(when: When): string {
 export const runsInWords = (runsLeft: number) =>
   runsLeft === 1 ? "One run left" : `${runsLeft} runs left`;
 export const whensInWords = (whens: Array<When>) => whens.map(whenInWords).join(" · ");
+
+/** Whether something that happens can start it. */
+export const hasEvents = (whens: Array<When>) => whens.some(({ on }) => on === "event");
 
 /** Such as Vienna time. */
 export const zoneInWords = (timeZone: string) =>

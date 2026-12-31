@@ -983,6 +983,7 @@ model Routine {
 enum RoutineStart {
   time
   hand
+  event
 
   @@map("routine_start")
 }
@@ -994,11 +995,15 @@ model RoutineRun {
   /// Also that of the run of a model which it began.
   id             String       @db.Uuid
   routineId      String       @map("routine_id") @db.Uuid
-  /// Null for a time that was missed or skipped.
+  /// Null for a time that was missed or skipped, and until a worker begins what an event started.
   conversationId String?      @map("conversation_id") @db.Uuid
-  /// The time that it was for. A routine has one run for each.
+  /// The time that it was for, or when the event happened. The migration keeps one run for each time.
   dueAt          DateTime     @map("due_at") @db.Timestamptz(3)
   startedBy      RoutineStart @map("started_by")
+  /// `RoutineEvent` in the contract, and the ID of the `WorkEvent` or comment that says what happened, or
+  /// of the issue that was added. Null unless an event started it.
+  event          String?
+  eventId        String?      @map("event_id") @db.Uuid
   /// `RoutineOutcome` in the contract.
   outcome        Json?
   /// When that happened. For a run that failed, when it did.
@@ -1009,7 +1014,8 @@ model RoutineRun {
   thread  Conversation? @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([workspaceId, id])
-  @@unique([workspaceId, routineId, dueAt])
+  @@unique([workspaceId, routineId, eventId])
+  @@index([workspaceId, routineId, dueAt])
   @@index([conversationId, workspaceId])
   @@map("routine_run")
 }

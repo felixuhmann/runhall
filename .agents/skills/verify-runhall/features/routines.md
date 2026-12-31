@@ -1,6 +1,6 @@
 # Routines
 
-A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread.
+A person asks an agent for something regular, such as “every Friday at 4, summarize my projects”. The agent keeps a routine, and from then on the work begins by itself. Each run is a thread that people see only when there is something to say. Or they ask it to “look again in an hour”, and it comes back once to the same thread. Or to do something whenever a deal is won.
 
 ## Sub-features
 
@@ -14,6 +14,10 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes, in an open window without a reload, also in an Only me thread. While other work goes on there or is paused, the line says `once nothing else goes on here`. A run of its own that failed or waits for a computer makes room, unless a person continued it.
 - `cancel` ends it. The panel says `Finished`, and its switch turns it on again while the time is still ahead.
 - `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
+- `event` is a start such as `When a deal is won` or `When an issue gets the label Bug`, with a flash instead of a clock. It has no next time, and the switch says that it runs when something happens. It counts for what a person did, and not for what a run of a routine changed.
+- `happened` is what began such a run, above its thread as `Started when Jay won the deal …`, and in `Last runs`. Several of them stand side by side.
+- `limit` is `Missed` once an hour after 20 starts by events within an hour, in the history and in the inbox.
+- `start-gone` is a routine whose label, stage, project or person was deleted. It is `Paused`, and the panel names what is gone.
 - `finished` has no switch once no time or run is left, and leaves the list above the threads. One that was paused when its last time passed stays there as `Paused`, also without a switch. A last time without a run says `Missed` in the inbox.
 - `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list, and so does a card or a pause in a task below it.
 - `works-for` is the person whose words the run has read last, also when it began for someone else. Their time zone counts, and what the agent makes or hands on is theirs. When a task reports or someone decides a card, the agent goes on for whoever had asked, also when others asked something in between.
@@ -74,6 +78,18 @@ come_back mira 2 '{}'
 - **Comes back to one person.** As Ana, choose `Only me` before a message to Cleo that saves a routine for the next minute, with the instruction `Calls: [{"name":"ask_person","input":{"questions":[{"question":"Which month?","choices":[]}]}}]`. Leave the window as it is. Within ten seconds after the time, the line goes and the question is there without a reload. Mira sees nothing of it.
 - **Two people.** Set the time zone of Ana to another one than that of Mira. As Mira, tell Cleo in a shared thread to come back tomorrow. As Ana, tell it there to change the instruction of that routine, with its ID. The owners of the thread stay as they were. Then tell it as Ana to start a thread that adds a routine without a time zone. The panel of that routine has the time zone of Ana, and she owns the thread.
 - **Someone asks in between.** As Ana, tell Cleo in a shared thread `Then: [{"name":"change_sales_settings","input":{"change":{"what":"addStage","name":"Trial"}}}]` and on the next line `Calls: [{"name":"delegate","input":{"tasks":[{"title":"Look","task":"Task 1. Wait 20000"}]}}]`. Once it says that it handed over the work, ask as Mira `What day is it? Continue.` When the task is done, a card asks for the stage. Allow it as Mira. The answer says that Ana is neither owner nor admin, and Sales has no new stage.
+- **When something happens.** Run the lines below as Mira. The panel of `Won deals` says `When a deal is won`. As Ana, mark two deals as won, one after the other. Within ten seconds there are two runs, each with its deal. Then tell Cleo as Mira to add a routine whose instruction changes a deal, start it with **Run now**, and see that `Won deals` has no third run.
+
+```sh
+on_event() { # person, name, instruction, start as JSON
+  app as "$1" goto "$AGENT"
+  tell "$1" "Please. Calls: $(node -p 'JSON.stringify([{ name: "save_routine", input: { name: process.argv[1], instruction: process.argv[2], when: [JSON.parse(process.argv[3])], answersIn: "new_threads" } }])' "$2" "$3" "$4")"
+  app see "$1" "Created routine"
+}
+on_event mira "Won deals" "$FLAG" '{"on":"event","event":"deal_won"}'
+```
+
+- **Something it names is gone.** Run `on_event mira "Bugs" "$FLAG" '{"on":"event","event":"issue_labeled","only":{"label":"Bug"}}'` with a label of that name, and delete the label. The panel says `Paused` and that the label Bug was deleted, and the inbox has one line.
 - **Settles itself.** Run `come_back mira 2 '{"instruction":"Calls: [{\"name\":\"organize_thread\",\"input\":{\"action\":\"settle\"}}]"}'` and wait. The thread is among the settled ones after the answer.
 - **Cancel.** Run `come_back mira 2 '{}'` and choose `Cancel` as Ana. The line goes for both. Wait until the time has passed. Nothing new is in the thread, and the panel says `Finished`.
 - **A number of runs.** Run `come_back mira 2 '{"runs":2,"when":[{"on":"time","days":{"week":["monday"]},"times":{"at":["09:00"]},"timeZone":"UTC"}],"answersIn":"this_thread"}'`. The panel says `2 runs left`. `Run now` answers in the thread and leaves the number.

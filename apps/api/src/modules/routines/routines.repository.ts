@@ -1,7 +1,8 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { WAITS_FOR_DEVICE } from "../threads/threads.repository.ts";
-import type { MissedBecause, Outcome, RunState } from "./routines.rules.ts";
+import { eventRecords, NAMED_STARTS } from "./events.repository.ts";
+import type { MissedBecause, Outcome, PausedBecause, RunState } from "./routines.rules.ts";
 
 type Row = Prisma.RoutineModel;
 type Saved = Omit<Row, "workspaceId" | "createdAt">;
@@ -18,10 +19,12 @@ export type RoutineRow = Saved & { computer: string | null };
 export interface RunRow {
   id: string;
   routineId: string;
-  /** Null for a time that brought no run. */
+  /** Null for a time that brought no run, and until one that an event started begins. */
   conversationId: string | null;
   dueAt: Date;
-  startedBy: "time" | "hand";
+  startedBy: "time" | "hand" | "event";
+  /** As `happened` in the contract. Null for a time or a person, and until it begins. */
+  happened: unknown;
   state: RunState;
   /** Why it failed, as `pauseReason` in the contract. */
   reason: unknown;
@@ -37,7 +40,7 @@ export interface RunRow {
 }
 
 const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS "agentKind",
-  "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", "when", "state"::text,
+  "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", ${NAMED_STARTS} AS "when", "state"::text,
   "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "next_at" AS "nextAt",
   "answers_in" AS "answersIn", "runs_left" AS "runsLeft",
   "device_id" AS "deviceId", "harness", "model", "unavailable", (
@@ -57,9 +60,14 @@ type OwnedRow = Pick<Row, "id" | "name" | "state" | "stateAt" | "pausedBecause" 
  */
 export const described = (rows: Prisma.Sql) => Prisma.sql`
   SELECT s."id", s."routine_id" AS "routineId", s."conversation_id" AS "conversationId", s."due_at" AS "dueAt",
-    s."started_by"::text AS "startedBy", latest."id" AS "latestId",
+    s."started_by"::text AS "startedBy", latest."id" AS "latestId", (
+      SELECT e."content"->'happened' FROM "event" e
+      WHERE e."workspace_id" = s."workspace_id" AND e."conversation_id" = s."conversation_id"
+        AND e."run_id" = s."id" AND e."kind" = 'routine' LIMIT 1
+    ) AS "happened",
     CASE
       WHEN s."outcome" IS NOT NULL THEN s."outcome"->>'kind'
+      WHEN s."conversation_id" IS NULL THEN 'working'
       WHEN latest."isAway" THEN 'waits'
       WHEN latest."status" IN ('queued', 'running') THEN 'working'
       WHEN latest."status" = 'paused' THEN 'failed'
@@ -113,6 +121,8 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     Prisma.sql`"workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid`;
 
   return {
+    ...eventRecords(tx, workspaceId),
+
     of: (agentId: string) =>
       tx.$queryRaw<Array<RoutineRow>>`
         SELECT ${COLUMNS} FROM "routine"
@@ -134,6 +144,14 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       return routine;
     },
 
+    /** Undefined when someone else has it. */
+    lockFree: async (id: string) => {
+      const [routine] = await tx.$queryRaw<
+        Array<RoutineRow>
+      >`SELECT ${COLUMNS} FROM "routine" WHERE ${isRoutine(id)} FOR UPDATE SKIP LOCKED`;
+      return routine;
+    },
+
     /** Undefined when another worker has it, and once it is no longer due. */
     lockDue: async (id: string, at: Date) => {
       const [routine] = await tx.$queryRaw<Array<RoutineRow & { nextAt: Date }>>`
@@ -146,7 +164,7 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
       await tx.routine.createMany({ data: { workspaceId, ...routine } });
     },
 
-    /** Needs `lock` or `lockDue`. */
+    /** Needs one of the locks. */
     change: async (
       id: string,
       { when, pausedBecause, unavailable, ...data }: Partial<Changeable>,
@@ -159,6 +177,14 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
           ...(pausedBecause !== undefined && { pausedBecause: orNothing(pausedBecause) }),
           ...(unavailable !== undefined && { unavailable: orNothing(unavailable) }),
         },
+      });
+    },
+
+    /** Because its runs failed. Needs one of the locks. */
+    pause: async (id: string, because: PausedBecause, stateAt: Date) => {
+      await tx.routine.updateMany({
+        where: { workspaceId, id },
+        data: { state: "paused", stateAt, pausedBecause: because, nextAt: null },
       });
     },
 
@@ -207,8 +233,8 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * The last ones of each routine, at most `limit`, without the times that were skipped or missed. Also
-     * what was found missed last, however long ago. A run that waited can be missed long after its time.
+     * The last ones of each routine, at most `limit`, without the times that were skipped or missed and
+     * without what has not begun. Also what was found missed last, however long ago. A run that waited can be missed long after its time.
      */
     recent: (routineIds: Array<string>, limit: number) =>
       tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
@@ -217,6 +243,7 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
             SELECT * FROM "routine_run" r
             WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
               AND (r."outcome"->>'kind' IN ('skipped', 'missed')) IS NOT TRUE
+              AND r."conversation_id" IS NOT NULL
             ORDER BY r."due_at" DESC, r."id" LIMIT ${limit}
           )
           UNION ALL
@@ -278,10 +305,13 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     /**
      * Its runs that are not over: they work, or they wait for a person, a budget or a computer. It also
      * knows how a task stands that whoever acts cannot open. Make sure first that they see the routine.
+     * One that an event started stands beside all others.
      */
     open: (routineId: string) =>
       tx.$queryRaw<
-        Array<{ id: string; conversationId: string; isWorking: boolean }>
-      >`SELECT * FROM routine_open(${routineId}::uuid)`,
+        Array<{ id: string; conversationId: string; isWorking: boolean; isByEvent: boolean }>
+      >`
+        SELECT o.*, s."event_id" IS NOT NULL AS "isByEvent" FROM routine_open(${routineId}::uuid) o
+        JOIN "routine_run" s ON s."workspace_id" = ${workspaceId}::uuid AND s."id" = o."id"`,
   };
 }

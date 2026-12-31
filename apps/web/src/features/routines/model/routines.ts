@@ -1,8 +1,9 @@
-import { nextTime } from "@company/shared";
+import { happenedInWords, hasEvents, isGone, MOST_EVENT_RUNS, nextTime } from "@company/shared";
 import type {
   ConversationEvent,
   MissedBecause,
   PauseReason,
+  RoutinePause,
   RoutineRun,
   RoutineRunState,
   RoutineSummary,
@@ -47,15 +48,30 @@ export const routineStates: Record<RoutineSummary["state"], string> = {
   finished: "Finished",
 };
 
-/** Whether it runs now or could again. One that only ran once has nothing left to resume. */
+/**
+ * Whether it runs now or could again. One that only ran once has nothing left to resume, and one that
+ * waits for something which was deleted needs another start first.
+ */
 export const canRun = (
   { state, runsLeft, when }: Pick<RoutineSummary, "state" | "runsLeft" | "when">,
   now = new Date(),
-) => state === "on" || (runsLeft !== 0 && nextTime(when, now) !== null);
+) =>
+  state === "on" ||
+  (runsLeft !== 0 &&
+    !when.some((start) => start.on === "event" && isGone(start)) &&
+    (hasEvents(when) || nextTime(when, now) !== null));
 
 /** Whether its time has come. It stays while other work goes on in the thread where it answers. */
 export const isDue = ({ nextAt }: Thread["returns"][number], now = Date.now()) =>
-  Date.parse(nextAt) <= now;
+  nextAt !== null && Date.parse(nextAt) <= now;
+
+/** What the line of a run says beside its state: when it was for, and what started it. */
+export const runName = ({
+  dueAt,
+  startedBy,
+  happened,
+}: Pick<RoutineRun, "dueAt" | "startedBy" | "happened">): string =>
+  `${formatDay(dueAt)}${startedBy === "hand" ? ", by hand" : happened ? `, ${happenedInWords(happened)}` : ""}`;
 
 export const runStates: Record<RoutineRunState, string> = {
   working: "Working",
@@ -74,6 +90,18 @@ export const failureText = (reason: PauseReason) =>
     ? "The model of its agent was removed, or its computer was disconnected. Choose a model in the settings of the agent, or ask the agent to run it in the workspace."
     : pauseText(reason, "Try again");
 
+/** Why Runhall paused it: what is the matter, and what someone can do about it. */
+export const describePause = (reason: RoutinePause): { title: string; why: string } =>
+  typeof reason === "object" && reason.kind === "start_gone"
+    ? {
+        title:
+          reason.what === "person"
+            ? `Paused, because ${reason.name} left`
+            : `Paused, because the ${reason.what} ${reason.name} was deleted`,
+        why: "One of its starts waits for that. Edit it to give it another one.",
+      }
+    : { title: "Paused, because its runs failed", why: failureText(reason) };
+
 const missedText = (because: MissedBecause, computer: string | null) =>
   ({
     off: "Runhall was off",
@@ -82,17 +110,21 @@ const missedText = (because: MissedBecause, computer: string | null) =>
     working: "The last run still worked",
     failed: "The runs before it failed",
     access: "You could not use its agent then",
+    limit: `More than ${MOST_EVENT_RUNS} things that start it happened within an hour. The others started nothing`,
   })[because];
 
-type Went = Pick<RoutineRun, "state" | "reason" | "computer" | "missedBecause">;
+type Went = Pick<
+  RoutineRun,
+  "state" | "reason" | "computer" | "missedBecause" | "startedBy" | "conversationId"
+>;
 
 /**
  * Why a run did not do its work, or what it waits for. Null when its state says enough, or when it
  * failed for the reason why its routine was paused, which stands above all runs.
  */
 export function whyOf(
-  { state, reason, computer, missedBecause }: Went,
-  pausedBecause: PauseReason | null = null,
+  { state, reason, computer, missedBecause, startedBy, conversationId }: Went,
+  pausedBecause: RoutinePause | null = null,
 ): string | null {
   switch (state) {
     case "waits":
@@ -107,11 +139,15 @@ export function whyOf(
       return "Nobody answered before the next run";
     case "failed": {
       const why = reason && failureText(reason);
-      return pausedBecause && why === failureText(pausedBecause) ? null : why;
+      return pausedBecause && why === describePause(pausedBecause).why ? null : why;
     }
-    case "working":
-    case "done":
     case "stopped":
+      return startedBy === "event" && !conversationId
+        ? "Its routine was paused or ended before it began, or what happened was deleted"
+        : null;
+    case "working":
+      return startedBy === "event" && !conversationId ? "Begins soon" : null;
+    case "done":
       return null;
   }
 }
@@ -128,11 +164,11 @@ export function describeTrouble(trouble: RoutineTrouble): { line: string; why: s
     }
     case "failed":
       return { line: "Its last run failed", why: failureText(trouble.reason) };
-    case "paused":
-      return {
-        line: "Paused after failures",
-        why: failureText(trouble.reason),
-      };
+    case "paused": {
+      const { title, why } = describePause(trouble.reason);
+      const isGone = typeof trouble.reason === "object" && trouble.reason.kind === "start_gone";
+      return { line: isGone ? title : "Paused after failures", why };
+    }
     case "unavailable":
       return { line: "Works without some of its tools", why: trouble.reasons.join("\n") };
   }

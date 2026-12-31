@@ -64,6 +64,12 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
         Array<{ workspaceId: string; id: string }>
       >`SELECT * FROM due_routines(${at}::timestamptz)`,
 
+    /** What events started in any workspace and no worker began yet, the oldest first. */
+    waitingRoutineRuns: () =>
+      db.$queryRaw<
+        Array<{ workspaceId: string; routineId: string; id: string }>
+      >`SELECT * FROM waiting_routine_runs()`,
+
     /** A worker that ends late takes nothing back. */
     keepClock: async (at: Date) => {
       await db.installation.updateMany({

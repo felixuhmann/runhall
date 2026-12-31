@@ -1,7 +1,18 @@
 import { endpoints, runsInWords, whenInWords, zoneInWords } from "@company/shared";
 import type { Agent, Routine, RoutineRun } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Laptop, Lock, MessageSquare, Pencil, Play, Trash2, Users, X } from "lucide-react";
+import {
+  Clock,
+  Laptop,
+  Lock,
+  MessageSquare,
+  Pencil,
+  Play,
+  Trash2,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -16,8 +27,9 @@ import { onlyMePath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
 import {
   canRun,
-  failureText,
+  describePause,
   routineStates,
+  runName,
   runStates,
   useOpenRoutine,
   useRoutineAt,
@@ -147,21 +159,21 @@ function Run({
   pausedBecause: Routine["pausedBecause"];
 }) {
   const { workspace } = useShell();
-  const { conversationId, dueAt, startedBy, state } = run;
+  const { conversationId, state } = run;
   const why = whyOf(run, pausedBecause);
-  const time = formatDay(dueAt) + (startedBy === "hand" ? ", by hand" : "");
+  const name = runName(run);
   return (
     <li>
       <div className="flex items-center justify-between gap-2">
         {conversationId ? (
           <Link
             to={conversationPath(workspace.id, agentId, conversationId)}
-            className="underline underline-offset-4"
+            className="min-w-0 wrap-anywhere underline underline-offset-4"
           >
-            {time}
+            {name}
           </Link>
         ) : (
-          <span>{time}</span>
+          <span className="min-w-0 wrap-anywhere">{name}</span>
         )}
         <Badge variant={state === "done" ? "outline" : "secondary"}>
           {state === "waits" && run.computer ? "Waiting for a computer" : runStates[state]}
@@ -179,6 +191,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
   const [isDeleting, setIsDeleting] = useState(false);
   const { id, name, instruction, when, nextAt, state } = routine;
   const { pausedBecause, computer, runsLeft, answersIn } = routine;
+  const pause = pausedBecause && describePause(pausedBecause);
   const target = { workspaceId: workspace.id, routineId: id };
   const start = useRoutineChange(workspace.id, () =>
     call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
@@ -204,11 +217,11 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
             {nextAt ? <p className="text-muted-foreground">Next run: {formatDay(nextAt)}</p> : null}
           </div>
         </div>
-        {pausedBecause ? (
+        {pause ? (
           <div role="status" className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2">
-            <p className="font-medium">Paused, because its runs failed</p>
+            <p className="font-medium wrap-anywhere">{pause.title}</p>
             <p className="wrap-anywhere text-muted-foreground">
-              {failureText(pausedBecause)}
+              {pause.why}
               {canRun(routine) ? " Switch it on again once that is solved." : null}
             </p>
           </div>
@@ -220,10 +233,16 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           <ul className="grid gap-1.5">
             {when.map((start, index) => (
               <li key={index} className="flex gap-2">
-                <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p>{whenInWords(start)}</p>
-                  <p className="text-muted-foreground">{zoneInWords(start.timeZone)}</p>
+                {start.on === "event" ? (
+                  <Zap aria-hidden className="mt-0.5 size-4 shrink-0" />
+                ) : (
+                  <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="wrap-anywhere">{whenInWords(start)}</p>
+                  {start.on === "event" ? null : (
+                    <p className="text-muted-foreground">{zoneInWords(start.timeZone)}</p>
+                  )}
                 </div>
               </li>
             ))}

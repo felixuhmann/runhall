@@ -28,6 +28,7 @@ export function noneCalled(
       | "agent"
       | "label"
       | "stage"
+      | "project"
       | "field"
       | "choice"
       | "file"

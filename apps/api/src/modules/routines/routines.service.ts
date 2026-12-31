@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { chosenTools, nextTime, pauseReason, timeAfter, whens } from "@company/shared";
+import {
+  chosenTools,
+  happened as happenedSchema,
+  isGone,
+  nextTime,
+  pauseReason,
+  routinePause,
+  timeAfter,
+  whens,
+} from "@company/shared";
 import type {
   ReadInput,
   Routine,
@@ -18,8 +27,10 @@ import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { replyOf } from "../runs/history.rules.ts";
 import { OPEN } from "../runs/runs.repository.ts";
 import { stopTree } from "../runs/tasks.service.ts";
+import { holdPlace, isAtWork } from "./place.service.ts";
+import type { Open, Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
-import { LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
+import { goesOn, LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
 import type { LastRun, RoutineStarted } from "./routines.rules.ts";
 
 interface Target {
@@ -38,7 +49,7 @@ export const summaryOf = (row: RoutineRow): RoutineSummary => ({
   runsLeft: row.runsLeft,
   answersIn: row.answersIn,
   state: row.state,
-  pausedBecause: pauseReason.nullable().parse(row.pausedBecause),
+  pausedBecause: routinePause.nullable().parse(row.pausedBecause),
   nextAt: row.nextAt?.toISOString() ?? null,
 });
 
@@ -53,6 +64,7 @@ export const runsOf = async (
     conversationId: run.conversationId,
     dueAt: run.dueAt.toISOString(),
     startedBy: run.startedBy,
+    happened: happenedSchema.nullable().parse(run.happened),
     state: run.state,
     reason: pauseReason.nullable().parse(run.reason),
     missedBecause: run.missedBecause,
@@ -125,64 +137,6 @@ const modelOf = ({ deviceId, harness, model }: RoutineRow, agent: UsableAgent) =
   return deviceId && deviceModelOf({ deviceId, harness, model });
 };
 
-type Latest = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
-
-export interface Place {
-  /** Whether other work goes on or is paused there. A run begins only after that, so it never mixes with it. */
-  isBusy: boolean;
-  /** The last run of the routine itself, when it failed there or waits for a computer. */
-  left: Latest | null;
-}
-
-/**
- * Whether this start of the routine is still its own. Once a person continued it in the thread where the
- * routine answers, it is other work there, whether it is paused, waits for a computer or works.
- */
-const isItsOwn = async (
-  { runs }: WorkspaceRecords,
-  { answersIn }: Pick<RoutineRow, "answersIn">,
-  start: { id: string; conversationId: string },
-) =>
-  start.conversationId !== answersIn || !(await runs.isContinued(start.conversationId, start.id));
-
-/** Whether one of its open runs works, so that no other begins. */
-export async function isAtWork(records: WorkspaceRecords, routine: RoutineRow, open: Open) {
-  for (const run of open) {
-    if (run.isWorking && (await isItsOwn(records, routine, run))) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Takes the thread in which a routine answers, if it has one, and says how it stands there. */
-export async function holdPlace(
-  records: WorkspaceRecords,
-  { id, answersIn }: RoutineRow,
-): Promise<Place> {
-  const { runs, turns } = records;
-  if (!answersIn) {
-    return { isBusy: false, left: null };
-  }
-  await turns.holdTree(answersIn);
-  const latest = await runs.hold(answersIn);
-  if (!latest || !OPEN.includes(latest.status)) {
-    return { isBusy: false, left: null };
-  }
-  const isStuck = latest.status === "paused" || latest.waitsForDevice;
-  // Not once a person gave it other work.
-  const isLeft =
-    isStuck &&
-    latest.routineRunId !== null &&
-    (await runs.workOf(latest.id)).routineId === id &&
-    (await isItsOwn(
-      records,
-      { answersIn },
-      { id: latest.routineRunId, conversationId: answersIn },
-    ));
-  return { isBusy: !isLeft, left: isLeft ? latest : null };
-}
-
 /**
  * Lets the agent begin, in a new thread or in the one where the routine answers. Needs the lock on the
  * routine, so that a time gets one run, and room. The thread is an ordinary one from here on. When
@@ -196,18 +150,23 @@ export async function beginRun(
     id,
     dueAt,
     startedBy,
+    happened,
     late,
     isLast,
-  }: { id: string; dueAt: Date; startedBy: RoutineStart } & Pick<RoutineStarted, "late" | "isLast">,
+  }: { id: string; dueAt: Date; startedBy: RoutineStart } & Pick<
+    RoutineStarted,
+    "happened" | "late" | "isLast"
+  >,
 ) {
   const { agents, routines, runs, threads } = records;
   const [agent] = await agents.usable(routine.agentId);
-  const [first] = whens.parse(routine.when);
-  if (!agent || !first) {
+  if (!agent) {
     throw new Problem("not_found");
   }
+  const timed = whens.parse(routine.when).find((when) => when.on !== "event");
+  const { timeZone } = timed ?? (await runs.clockOf(routine.ownerId));
   const isBack = routine.answersIn !== null;
-  const last = isBack ? null : await lastOf(records, routine.id);
+  const last = isBack || happened ? null : await lastOf(records, routine.id);
   const unavailable = await lookAtTools(records, routine, agent);
   const conversationId = routine.answersIn ?? randomUUID();
   const model = modelOf(routine, agent);
@@ -230,7 +189,9 @@ export async function beginRun(
     const owners = await threads.owners(conversationId);
     const userId =
       owners.find((owner) => owner === routine.ownerId) ?? owners[0] ?? routine.ownerId;
-    await routines.addRun({ id, routineId: routine.id, conversationId, dueAt, startedBy });
+    await (happened
+      ? routines.begin(id, conversationId)
+      : routines.addRun({ id, routineId: routine.id, conversationId, dueAt, startedBy }));
     await runs.start(
       { userId, version: agent.number },
       { conversationId, runId: id },
@@ -240,8 +201,9 @@ export async function beginRun(
           routine: { id: routine.id, name: routine.name },
           text: routine.instruction,
           at: dueAt.toISOString(),
-          timeZone: first.timeZone,
+          timeZone,
           startedBy,
+          happened,
           isBack,
           isLast,
           late,
@@ -249,7 +211,7 @@ export async function beginRun(
           last,
         },
       },
-      { requestId: id, handOffs: 0, isUnwatched: startedBy === "time" },
+      { requestId: id, handOffs: 0, isUnwatched: startedBy !== "hand" },
     );
   });
 }
@@ -269,6 +231,7 @@ export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow
     id: runId,
     dueAt: new Date(),
     startedBy: "hand",
+    happened: null,
     late: null,
     isLast: false,
   });
@@ -307,7 +270,9 @@ export async function moveOn(
   }
   const now = new Date();
   const nextAt = state === "on" ? await nextOf(records, routine, now) : null;
-  if (state === "on" && !nextAt) {
+  const starts = whens.parse(routine.when);
+  const isStuck = starts.some((when) => when.on === "event" && isGone(when));
+  if (state === "on" && (isStuck || !goesOn({ ...routine, when: starts }, nextAt))) {
     throw new Problem("nothing_left");
   }
   const next = { state, stateAt: now, pausedBecause: null, nextAt };
@@ -330,8 +295,6 @@ async function hasPerson(records: WorkspaceRecords, conversationId: string): Pro
   }
   return false;
 }
-
-type Open = Awaited<ReturnType<WorkspaceRecords["routines"]["open"]>>;
 
 /** Needs the access of whoever reads in its thread, before the run ends there. */
 async function saveOutcome({ routines }: WorkspaceRecords, id: string) {
@@ -367,16 +330,20 @@ async function endRuns(records: WorkspaceRecords, { answersIn }: RoutineRow, ope
 }
 
 /**
- * Makes room for the next run. A thread has one run at a time, so where the routine answers, its own
- * last run that failed or waits for a computer ends. All else in that thread stays, also the cards and
- * tasks of that run. Needs the workspace alone and `holdPlace`.
+ * Makes room for the next run. Those that events started stay. A thread has one run at a time, so where
+ * the routine answers, its own last run that failed or waits for a computer ends. All else in that thread
+ * stays, also the cards and tasks of that run. Needs the workspace alone and `holdPlace`.
  */
 export async function makeRoom(
   records: WorkspaceRecords,
   routine: RoutineRow,
   { open, place: { left } }: { open: Open; place: Place },
 ) {
-  await endRuns(records, routine, open);
+  await endRuns(
+    records,
+    routine,
+    open.filter(({ isByEvent }) => !isByEvent),
+  );
   if (routine.answersIn && left?.routineRunId) {
     const save = await saveOutcome(records, left.routineRunId);
     await records.runs.stop({ conversationId: routine.answersIn, runId: left.id }, OPEN);

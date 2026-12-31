@@ -273,6 +273,7 @@ test("other texts for models", async () => {
     at: "2026-01-02T09:00:00.000Z",
     timeZone: "Europe/Vienna",
     startedBy: "time",
+    happened: null,
     isBack: false,
     isLast: false,
     late: null,
@@ -326,6 +327,19 @@ test("other texts for models", async () => {
       ...routine,
       late: { since: "2026-01-01T09:00:00.000Z", at: "2026-01-02T12:00:00.000Z" },
       unavailable: ["Mail is not connected."],
+    }),
+    "routine, after an event": routineMessage({
+      ...routine,
+      startedBy: "event",
+      happened: {
+        event: "deal_moved",
+        at: routine.at,
+        by: "Ana Rivera",
+        subject: { kind: "deal", id: routine.routine.id, name: "Harbor" },
+        from: "Lead",
+        to: "Negotiation",
+        text: null,
+      },
     }),
     "routine, back in its thread": routineMessage({ ...routine, isBack: true }),
     "routine, back in its thread, late and for the last time": routineMessage({

@@ -1,7 +1,7 @@
 import type { MissedBecause, PauseReason, RoutineRunState, RoutineSummary } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { formatDay } from "@/lib/messages";
-import { canRun, describeTrouble, isDue, whyOf } from "./routines.ts";
+import { canRun, describePause, describeTrouble, isDue, runName, whyOf } from "./routines.ts";
 
 const thread = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const limit: PauseReason = {
@@ -14,7 +14,15 @@ const limit: PauseReason = {
 const run = (
   state: RoutineRunState,
   more: { reason?: PauseReason; computer?: string; missedBecause?: MissedBecause } = {},
-) => ({ state, reason: null, computer: null, missedBecause: null, ...more });
+) => ({
+  state,
+  reason: null,
+  computer: null,
+  missedBecause: null,
+  startedBy: "time" as const,
+  conversationId: thread,
+  ...more,
+});
 
 describe("the reason below a run", () => {
   it("tells apart why a time brought nothing", () => {
@@ -96,9 +104,59 @@ it("offers to resume only a routine that has a run and a time left", () => {
   expect(canRun({ state: "on", runsLeft: null, when: once("2027-01-07T08:00") }, now)).toBe(true);
 });
 
+const named = (name: string | null): RoutineSummary["when"] => [
+  { on: "event", event: "issue_labeled", only: { label: { id, name } } },
+];
+it("offers to resume one that waits for an event, unless what it waits for is gone", () => {
+  const paused = { state: "paused" as const, runsLeft: null };
+  expect(canRun({ ...paused, when: named("Bug") }, now)).toBe(true);
+  expect(canRun({ ...paused, when: named("Bug"), runsLeft: 0 }, now)).toBe(false);
+  expect(canRun({ ...paused, when: named(null) }, now)).toBe(false);
+  expect(canRun({ ...paused, when: [...fridays, ...named(null)] }, now)).toBe(false);
+});
+
+it("says why Runhall paused a routine", () => {
+  const gone = { kind: "start_gone", what: "label", name: "Bug" } as const;
+  expect(describePause(gone).title).toBe("Paused, because the label Bug was deleted");
+  expect(describePause({ ...gone, what: "person", name: "Ana" }).title).toBe(
+    "Paused, because Ana left",
+  );
+  expect(describeTrouble({ kind: "paused", reason: gone, at: "2027-01-01T09:00:00.000Z" })).toEqual(
+    {
+      line: "Paused, because the label Bug was deleted",
+      why: "One of its starts waits for that. Edit it to give it another one.",
+    },
+  );
+  expect(describePause("too_long").title).toBe("Paused, because its runs failed");
+});
+
+it("names a run by what started it", () => {
+  const dueAt = "2027-01-07T08:00:00.000Z";
+  const happened = {
+    event: "deal_won",
+    at: dueAt,
+    by: "Jay",
+    subject: { kind: "deal", id, name: "Harbor" },
+    from: null,
+    to: null,
+    text: null,
+  } as const;
+  const time = formatDay(dueAt);
+  expect(runName({ dueAt, startedBy: "time", happened: null })).toBe(time);
+  expect(runName({ dueAt, startedBy: "hand", happened: null })).toBe(`${time}, by hand`);
+  expect(runName({ dueAt, startedBy: "event", happened })).toBe(`${time}, Jay won the deal Harbor`);
+  const waiting = { ...run("working"), startedBy: "event" as const, conversationId: null };
+  expect(whyOf(waiting)).toBe("Begins soon");
+  expect(whyOf({ ...waiting, state: "stopped" })).toMatch(/before it began/u);
+  expect(whyOf({ ...waiting, state: "missed", missedBecause: "limit" })).toMatch(
+    /^More than 20 things/u,
+  );
+});
+
 it("knows that a time has come which waits for other work in the thread", () => {
   const routine = { id, name: "Look again" };
   const [soon, past] = ["2027-01-07T08:00:01.000Z", "2027-01-07T08:00:00.000Z"];
   expect(isDue({ ...routine, nextAt: soon }, now.getTime())).toBe(false);
   expect(isDue({ ...routine, nextAt: past }, now.getTime())).toBe(true);
+  expect(isDue({ ...routine, nextAt: null }, now.getTime())).toBe(false);
 });

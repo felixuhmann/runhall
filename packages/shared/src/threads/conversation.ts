@@ -6,6 +6,7 @@ import type { PlanPause } from "../devices/turn.ts";
 import { lesson, undoneLesson } from "../learning/lesson.ts";
 import { budgetUsedUp } from "../learning/recording.ts";
 import type { DraftProblem } from "../learning/recording.ts";
+import { happened } from "../routines/happened.ts";
 import { agentSkillIds, namedAgent, startedSkillIds } from "../skills/skill.ts";
 import { memberRole, role } from "../workspaces/access.ts";
 
@@ -639,7 +640,7 @@ export const trashItem = z.discriminatedUnion("kind", [
   issueName.extend({ kind: z.literal("issue") }),
 ]);
 export type TrashItem = z.infer<typeof trashItem>;
-export const routineStart = z.enum(["time", "hand"]);
+export const routineStart = z.enum(["time", "hand", "event"]);
 export type RoutineStart = z.infer<typeof routineStart>;
 /** What stands for a routine wherever its name shows. */
 export const routineRef = z.object({ id, name: z.string() });
@@ -882,7 +883,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
   /**
    * A routine began the thread with this instruction and for this time, or came back to it. A person can
-   * start one by hand.
+   * start one by hand. `happened` is what started it, or null for a time or a person.
    */
   z.object({
     position,
@@ -891,6 +892,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     text: z.string(),
     at: instant,
     startedBy: routineStart,
+    happened: happened.nullable(),
     isBack: z.boolean(),
     /** When it really began, for one that came late because Runhall was off or its thread was busy. */
     lateAt: instant.nullable(),
@@ -1284,8 +1286,11 @@ export const thread = z.object({
   sales: aboutSales.nullable(),
   /** The routine that opened it for a run. Null for any other thread, and once that was deleted. */
   routine: routineRef.nullable(),
-  /** The routines that answer here, and when each runs next. A time that has passed waits for this thread. */
-  returns: z.array(routineRef.extend({ nextAt: instant })),
+  /**
+   * The routines that answer here, and when each runs next. A time that has passed waits for this
+   * thread. It is null for one that only comes back when something happens.
+   */
+  returns: z.array(routineRef.extend({ nextAt: instant.nullable() })),
   /** When something last happened in it, or a snooze ended. */
   at: instant,
   /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */

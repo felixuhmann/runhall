@@ -113,7 +113,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   request_open: "A request is still open in this thread. Answer it first.",
   already_running:
     "Its last run, or other work in the thread where it answers, is not over yet. Start it again after that.",
-  nothing_left: "It has no run or no time left. Edit it to give it a new one.",
+  nothing_left: "It has no run or no start left. Edit it to give it a new one.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
   not_finished:
     "This thread is still working, waiting or paused. Share it once it is done or stopped.",

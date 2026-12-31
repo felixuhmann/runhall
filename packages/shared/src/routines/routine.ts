@@ -10,6 +10,8 @@ import {
   timeZone,
   uuid,
 } from "../threads/conversation.ts";
+import { eventStart } from "./event-start.ts";
+import { happened } from "./happened.ts";
 
 export const weekday = z.enum([
   "monday",
@@ -94,6 +96,7 @@ const clockDate = z
 export const when = z.discriminatedUnion("on", [
   z.strictObject({ on: z.literal("time"), days: startDays, times, timeZone }),
   z.strictObject({ on: z.literal("once"), at: clockDate, timeZone }),
+  eventStart,
 ]);
 export type When = z.infer<typeof when>;
 /** One that comes again and again. */
@@ -102,20 +105,34 @@ export type Repeated = Extract<When, { on: "time" }>;
 export const whens = z
   .array(when)
   .min(1, "Choose when it runs.")
-  .max(MOST_STARTS, `A routine has at most ${MOST_STARTS} times.`);
+  .max(MOST_STARTS, `A routine has at most ${MOST_STARTS} starts.`);
 
 const name = personName.shape.name;
 export const routineName = name;
-/** How many more times it runs by time. Null when nothing but a person or its agent ends it. */
+/** How many more times it runs by itself. Null when nothing but a person or its agent ends it. */
 const runsLeft = z.int().min(0).max(1000).nullable();
 const instruction = z.string().trim().min(1, "Say what to do.").max(10_000);
 
-/** `finished` is one whose work is over. Only one that is on has a next time. */
+/** `finished` is one whose work is over. Only one that is on can have a next time. */
 export const routineState = z.enum(["on", "paused", "finished"]);
 export type RoutineState = z.infer<typeof routineState>;
 /** What can happen to one. `stop` ends it, because its work is over or nobody wants it any more. */
 export const routineChange = z.enum(["pause", "resume", "stop"]);
 export type RoutineChange = z.infer<typeof routineChange>;
+
+/**
+ * Why Runhall paused one: its runs failed, or something that one of its starts names was deleted, so that
+ * it could never start again.
+ */
+export const routinePause = z.union([
+  pauseReason,
+  z.object({
+    kind: z.literal("start_gone"),
+    what: z.enum(["stage", "label", "project", "person"]),
+    name: z.string(),
+  }),
+]);
+export type RoutinePause = z.infer<typeof routinePause>;
 
 export const routineSettings = z.object({
   name,
@@ -133,7 +150,7 @@ export const routineSummary = routineSettings.omit({ instruction: true }).extend
   id: uuid,
   state: routineState,
   /** Why Runhall paused it. Null when a person did, and while it is not paused. */
-  pausedBecause: pauseReason.nullable(),
+  pausedBecause: routinePause.nullable(),
   nextAt: instant.nullable(),
 });
 export type RoutineSummary = z.infer<typeof routineSummary>;
@@ -141,19 +158,29 @@ export type RoutineSummary = z.infer<typeof routineSummary>;
  * Why a time was missed. Runhall was off, the computer of the run was away until the next time, or other
  * work went on in the thread where the routine answers. The last time of a routine is missed instead of
  * skipped, because no other one makes up for it: the last run still worked, or it failed and its plan
- * did not work yet, or its person had no access to the agent.
+ * did not work yet, or its person had no access to the agent. `limit` is more events than start runs.
  */
-export const missedBecause = z.enum(["off", "away", "busy", "working", "failed", "access"]);
+export const missedBecause = z.enum([
+  "off",
+  "away",
+  "busy",
+  "working",
+  "failed",
+  "access",
+  "limit",
+]);
 export type MissedBecause = z.infer<typeof missedBecause>;
 /**
  * What no thread can say about a time. It was skipped because the last run still worked, or for the
  * reason why the plan of its person does not work yet. A run expired when the next one came before
- * anyone answered, and it failed when nobody continued it.
+ * anyone answered, and it failed when nobody continued it. One that an event started is stopped when its
+ * routine was paused or ended, or what happened was gone again, before it began.
  */
 export const routineOutcome = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("missed"), because: missedBecause }),
   z.object({ kind: z.literal("skipped"), reason: pauseReason.nullable() }),
   z.object({ kind: z.literal("expired") }),
+  z.object({ kind: z.literal("stopped") }),
   z.object({ kind: z.literal("failed"), reason: pauseReason }),
 ]);
 export type RoutineOutcome = z.infer<typeof routineOutcome>;
@@ -171,10 +198,12 @@ export const routineRunState = z.enum([
 export type RoutineRunState = z.infer<typeof routineRunState>;
 export const routineRun = z.object({
   id: uuid,
-  /** Null for a time that brought no run. */
+  /** Null for a time that brought no run, and until one that an event started begins. */
   conversationId: uuid.nullable(),
   dueAt: instant,
   startedBy: routineStart,
+  /** What started it. Null for a time or a person, and until it begins. */
+  happened: happened.nullable(),
   state: routineRunState,
   /** Why it failed, or why the plan of its person did not work when it was skipped. */
   reason: pauseReason.nullable(),
@@ -201,6 +230,8 @@ export const startRoutineInput = z.object({ runId: uuid });
 
 /** After so many failed runs in a row, Runhall pauses a routine. */
 export const MOST_FAILURES = 5;
+/** So many runs of one routine start from events within an hour. The migration has the same number. */
+export const MOST_EVENT_RUNS = 20;
 
 /** What keeps a routine from its work. */
 const routineTrouble = z.discriminatedUnion("kind", [
@@ -215,7 +246,7 @@ const routineTrouble = z.discriminatedUnion("kind", [
   }),
   /** The newest of the runs that failed one after the other, and when the first of them did. */
   z.object({ kind: z.literal("failed"), conversationId: uuid, reason: pauseReason, at: instant }),
-  z.object({ kind: z.literal("paused"), reason: pauseReason, at: instant }),
+  z.object({ kind: z.literal("paused"), reason: routinePause, at: instant }),
   /** Tools that its agent cannot use now, such as those of an account that is signed out. */
   z.object({ kind: z.literal("unavailable"), reasons: z.array(z.string()).min(1), at: instant }),
 ]);

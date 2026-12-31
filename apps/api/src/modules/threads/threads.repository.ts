@@ -54,7 +54,7 @@ export type ThreadRow = {
   issueNumber: number | null;
   sales: About | null;
   routine: { id: string; name: string } | null;
-  returns: Array<{ id: string; name: string; nextAt: string }>;
+  returns: Array<{ id: string; name: string; nextAt: string | null }>;
   revision: number;
 } & (
   | { place: "active" }
