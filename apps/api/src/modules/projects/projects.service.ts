@@ -3,12 +3,10 @@ import type {
   CreateProjectInput,
   Objective,
   ObjectiveSummary,
-  PostUpdateInput,
   Project,
   ProjectKind,
   ProjectSummary,
   TrashedProject,
-  WorkUpdate,
 } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
@@ -19,10 +17,10 @@ import { Problem } from "../../platform/problem.ts";
 import { chosenCustomer } from "../customers/customers.service.ts";
 import { daysLeft } from "../workspaces/trash.rules.ts";
 import { countProject, countProjects } from "./projects.rules.ts";
-import type { ProjectRow } from "./projects.rules.ts";
+import type { ProjectRow } from "./projects.schemas.ts";
 
 /** Which of the two an ID is of. */
-interface Named<Kind extends ProjectKind = ProjectKind> {
+export interface Named<Kind extends ProjectKind = ProjectKind> {
   kind: Kind;
   id: string;
 }
@@ -145,21 +143,6 @@ export function readProject<Kind extends ProjectKind>(
   );
 }
 
-export function listUpdates(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, ...target }: Target,
-): Promise<Array<WorkUpdate>> {
-  return enter(
-    database,
-    { userId: actor.id, workspaceId, isSnapshot: true },
-    async ({ records }) => {
-      const { id } = await live(records, target);
-      return recordsOf(records, target.kind).updates(id);
-    },
-  );
-}
-
 /** Needs either workspace lock, so that nobody chosen here can go in between. */
 export async function checkLead(records: WorkspaceRecords, userId: string | null) {
   if (userId !== null && !(await records.members.find(userId))) {
@@ -207,38 +190,6 @@ export const createProject = <Kind extends ProjectKind>(
   enter(database, alone(actor, workspaceId), ({ records }) =>
     createWithHome(records, byPerson(actor), kind, input),
   );
-
-/**
- * Posts an update once. Of two requests with one ID the second finds the first, because it needs the
- * workspace alone. That is also why the newest update is the last one posted.
- */
-export async function addUpdate(
-  records: WorkspaceRecords,
-  by: Signer,
-  { kind, id }: Named,
-  update: PostUpdateInput,
-) {
-  const projects = recordsOf(records, kind);
-  const authorId = await projects.authorOfUpdate(id, update.id);
-  if (authorId === undefined) {
-    await projects.addUpdate(by, id, update);
-  } else if (authorId !== by.id) {
-    throw new Problem("already_created");
-  }
-}
-
-export function postUpdate(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, ...target }: Target,
-  update: PostUpdateInput,
-): Promise<null> {
-  return enter(database, alone(actor, workspaceId), async ({ records }) => {
-    await live(records, target);
-    await addUpdate(records, byPerson(actor), target, update);
-    return null;
-  });
-}
 
 /**
  * Doing either twice changes nothing the second time. Its issues and pages stay, and so do its

@@ -1,4 +1,5 @@
 import { History } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,10 @@ interface Changed {
   at: string;
   thread: ComponentProps<typeof ThreadLink>["thread"] | null;
 }
+
+export const LineIcon = ({ icon: Icon }: { icon: LucideIcon }) => (
+  <Icon aria-hidden className="size-4 shrink-0" />
+);
 
 /** A change in a few words, with when it was and where an agent made it. */
 export const ChangeLine = ({

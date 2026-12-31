@@ -9,15 +9,26 @@ import { createCustomer } from "../modules/customers/tools/create-customer.ts";
 import { findCustomers } from "../modules/customers/tools/find-customers.ts";
 import { mergeCustomers } from "../modules/customers/tools/merge-customers.ts";
 import { readCustomer } from "../modules/customers/tools/read-customer.ts";
-import { dealTools } from "../modules/deals/tools/change-deal.ts";
-import { closingTools } from "../modules/deals/tools/close-deal.ts";
-import { salesReportTools } from "../modules/deals/tools/read-sales-report.ts";
-import { issueTools } from "../modules/issues/tools/change-issue.ts";
-import { labelTools } from "../modules/issues/tools/create-label.ts";
+import { changeDeal } from "../modules/deals/tools/change-deal.ts";
+import { closeDeal } from "../modules/deals/tools/close-deal.ts";
+import { createDeal } from "../modules/deals/tools/create-deal.ts";
+import { findDeals } from "../modules/deals/tools/find-deals.ts";
+import { readDeal } from "../modules/deals/tools/read-deal.ts";
+import { readSalesReport } from "../modules/deals/tools/read-sales-report.ts";
+import { changeIssue } from "../modules/issues/tools/change-issue.ts";
+import { commentOnIssue } from "../modules/issues/tools/comment-on-issue.ts";
+import { createIssue } from "../modules/issues/tools/create-issue.ts";
+import { createLabel } from "../modules/issues/tools/create-label.ts";
+import { findIssues } from "../modules/issues/tools/find-issues.ts";
+import { readIssue } from "../modules/issues/tools/read-issue.ts";
 import { learningTools } from "../modules/learning/tools/change-skill.ts";
 import { pageTools } from "../modules/pages/tools/search-pages.ts";
 import { writingTools } from "../modules/pages/tools/write-page.ts";
-import { projectTools } from "../modules/projects/tools/change-project.ts";
+import { changeProject } from "../modules/projects/tools/change-project.ts";
+import { createProject } from "../modules/projects/tools/create-project.ts";
+import { findProjects } from "../modules/projects/tools/find-projects.ts";
+import { postUpdate } from "../modules/projects/tools/post-update.ts";
+import { readProject } from "../modules/projects/tools/read-project.ts";
 import { controlRoutine } from "../modules/routines/tools/control-routine.ts";
 import { findRoutines } from "../modules/routines/tools/find-routines.ts";
 import { readRoutine } from "../modules/routines/tools/read-routine.ts";
@@ -39,16 +50,28 @@ export const toolFamilies: Array<Family> = [
     rule: "on",
     tools: {
       ...pageTools,
-      ...issueTools,
-      ...projectTools,
+      // Everyone in a workspace can see and change its issues, projects and objectives, and so can every agent.
+      find_issues: findIssues,
+      read_issue: readIssue,
+      create_issue: createIssue,
+      change_issue: changeIssue,
+      comment_on_issue: commentOnIssue,
+      find_projects: findProjects,
+      read_project: readProject,
+      create_project: createProject,
+      change_project: changeProject,
+      post_update: postUpdate,
       find_customers: findCustomers,
       read_customer: readCustomer,
       create_customer: createCustomer,
       change_customer: changeCustomer,
-      ...dealTools,
+      find_deals: findDeals,
+      read_deal: readDeal,
+      create_deal: createDeal,
+      change_deal: changeDeal,
       log_activity: logActivity,
-      ...salesReportTools,
-      ...labelTools,
+      read_sales_report: readSalesReport,
+      create_label: createLabel,
       list_agents: listAgents,
       delegate,
       tasks,
@@ -73,7 +96,7 @@ export const toolFamilies: Array<Family> = [
   {
     rule: "ask",
     tools: {
-      ...closingTools,
+      close_deal: closeDeal,
       ...trashTools,
       change_sales_settings: changeSalesSettings,
       merge_customers: mergeCustomers,

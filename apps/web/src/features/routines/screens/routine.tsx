@@ -1,5 +1,4 @@
 import type { Routine } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -40,10 +39,9 @@ export function RoutineScreen() {
   const { routineId = "" } = useParams();
   const { workspace } = useShell();
   const trail = useTrail();
-  const query = useQuery(routineQuery(workspace.id, routineId));
   return (
     <Shown
-      query={query}
+      query={routineQuery(workspace.id, routineId)}
       missing={
         <Screen title="Routine" trail={trail}>
           <MissingRoutine id={routineId} />

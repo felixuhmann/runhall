@@ -1,15 +1,9 @@
 import type { Usage, UsageReport, UsedBudget } from "@company/shared";
 import type { ReactNode } from "react";
 import { Figure } from "@/components/common/figure";
+import { OptionSelect } from "@/components/common/option-select";
 import { TableSection } from "@/components/common/table-section";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { AgentFace } from "@/features/people/parts/names";
@@ -39,24 +33,14 @@ export function MonthSelect({
     .map((each) => ({ value: each.month, label: formatMonth(each.month) }))
     .toReversed();
   return (
-    <Select
-      items={items}
+    <OptionSelect
+      aria-label="Month"
+      options={items}
       value={month ?? current ?? null}
-      onValueChange={(value) => {
+      onChange={(value) => {
         onChange(value === current ? null : value);
       }}
-    >
-      <SelectTrigger aria-label="Month">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
-        {items.map(({ value, label }) => (
-          <SelectItem key={value} value={value}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   );
 }
 

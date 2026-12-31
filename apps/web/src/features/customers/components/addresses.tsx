@@ -1,12 +1,14 @@
 import { EMAIL_LIMIT, emailAddress } from "@company/shared";
 import type { Contact } from "@company/shared";
-import { Copy, Mail, Pencil, Plus, X } from "lucide-react";
+import { Copy, Mail, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { QuietButton } from "@/components/common/buttons";
+import { SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
+import { SideSection } from "@/components/common/side-section";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Outside } from "@/components/common/text-property";
-import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useContactEdit } from "@/features/customers/hooks/use-customer-edit";
 
@@ -16,8 +18,7 @@ export function Addresses({ contact }: { contact: Contact }) {
   /** The address that is being changed, or null for a new one. */
   const [open, setOpen] = useState<{ from: string | null } | null>(null);
   return (
-    <section aria-label="Addresses" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Email addresses</h2>
+    <SideSection label="Addresses" title="Email addresses">
       {emails.length > 0 ? (
         <ul>
           {emails.map((email) => (
@@ -68,25 +69,17 @@ export function Addresses({ contact }: { contact: Contact }) {
       ) : null}
       {emails.length < EMAIL_LIMIT ? (
         <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2.5"
+          <QuietButton
             onClick={() => {
               edit.forget();
               setOpen({ from: null });
             }}
           >
-            <Plus aria-hidden data-icon="inline-start" />
             Add address
-          </Button>
+          </QuietButton>
         </div>
       ) : null}
-      {edit.refusal && !open ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {edit.refusal}
-        </p>
-      ) : null}
+      <SmallError>{edit.refusal && !open ? edit.refusal : null}</SmallError>
       {open ? (
         <TextDialog
           title={open.from === null ? "Add address" : "Edit address"}
@@ -104,6 +97,6 @@ export function Addresses({ contact }: { contact: Contact }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }

@@ -19,16 +19,10 @@ import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { OptionSelect } from "@/components/common/option-select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Author, AuthorFace, ThreadLink } from "@/features/people/parts/author";
 import { usePostUpdate } from "@/features/projects/api/mutations";
@@ -243,23 +237,16 @@ function WriteUpdateDialog({
         <LeaveGuard draft={draft} />
         <FormField label="Health" error={problems.health}>
           {(control) => (
-            <Select
-              items={healths}
+            <OptionSelect
+              {...control}
+              ref={healthBox}
+              className="w-full"
+              placeholder="Choose how it stands"
+              options={healths}
               value={health}
               disabled={post.isPending}
-              onValueChange={setHealth}
-            >
-              <SelectTrigger {...control} ref={healthBox} className="w-full">
-                <SelectValue placeholder="Choose how it stands" />
-              </SelectTrigger>
-              <SelectContent alignItemWithTrigger={false}>
-                {healths.map(({ value, label }) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={setHealth}
+            />
           )}
         </FormField>
         <FormField label="Update" error={problems.body}>

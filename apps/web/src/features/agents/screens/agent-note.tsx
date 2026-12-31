@@ -1,8 +1,7 @@
 import { NOTE_LENGTH, saveNoteInput } from "@company/shared";
 import type { Agent, PersonNote } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { Check, Eraser, Save, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
@@ -10,8 +9,8 @@ import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
+import { KeptRecord, Shown } from "@/components/common/shown";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,53 +18,50 @@ import { useClearNote, useSaveNote } from "@/features/agents/api/mutations";
 import { agentQuery, noteQuery } from "@/features/agents/api/queries";
 import { agentPath, agentsPath } from "@/features/agents/model/address";
 import { Author } from "@/features/people/parts/author";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
-import { formDraft } from "@/lib/leaving";
 
 /** What an agent knows about whoever opens this. */
 export function AgentNote() {
   const { workspace } = useShell();
   const { agentId = "" } = useParams();
-  const agentLoaded = useQuery(agentQuery(workspace.id, agentId));
-  const noteLoaded = useQuery(noteQuery(workspace.id, agentId));
-  const [hasDraft, setHasDraft] = useState(false);
-  // Losing the agent must not take away text that is saved nowhere. Its writer can still copy it.
-  const isKept = hasDraft && agentLoaded.data !== undefined && noteLoaded.data !== undefined;
-  const isGone = [agentLoaded, noteLoaded].some(({ error }) => codeOf(error) === "not_found");
   return (
-    <LoadedScreen query={agentLoaded} isKept={isKept}>
-      {(agent) => (
-        <Screen
-          title={`What ${agent.name} knows about you`}
-          trail={[
-            { label: "Agents", to: agentsPath(workspace.id) },
-            { label: agent.name, to: agentPath(workspace.id, agent.id) },
-          ]}
-        >
-          <p className="text-sm wrap-anywhere text-muted-foreground">
-            {agent.name} gets this note each time you begin something with it. Only you can open it,
-            not even those who can change the agent.
-            {agent.access.kind === "public"
-              ? " It counts in shared threads too, where others read the answers, so leave out anything sensitive."
-              : null}
-          </p>
-          <Loaded query={noteLoaded} isKept={isKept} workspace={workspace}>
-            {(note) => (
-              <NoteForm
-                key={agent.id}
-                agent={agent}
-                note={note}
-                isGone={isGone}
-                onDraft={setHasDraft}
-              />
-            )}
-          </Loaded>
-        </Screen>
+    <KeptRecord query={noteQuery(workspace.id, agentId)}>
+      {(noteLoaded, noteGone) => (
+        <Shown query={agentQuery(workspace.id, agentId)}>
+          {(agent, agentGone) => (
+            <Screen
+              title={`What ${agent.name} knows about you`}
+              trail={[
+                { label: "Agents", to: agentsPath(workspace.id) },
+                { label: agent.name, to: agentPath(workspace.id, agent.id) },
+              ]}
+            >
+              <p className="text-sm wrap-anywhere text-muted-foreground">
+                {agent.name} gets this note each time you begin something with it. Only you can open
+                it, not even those who can change the agent.
+                {agent.access.kind === "public"
+                  ? " It counts in shared threads too, where others read the answers, so leave out anything sensitive."
+                  : null}
+              </p>
+              <Loaded query={noteLoaded} workspace={workspace}>
+                {(note) => (
+                  <NoteForm
+                    key={agent.id}
+                    agent={agent}
+                    note={note}
+                    isGone={(noteGone ?? agentGone) !== null}
+                  />
+                )}
+              </Loaded>
+            </Screen>
+          )}
+        </Shown>
       )}
-    </LoadedScreen>
+    </KeptRecord>
   );
 }
 
@@ -76,14 +72,11 @@ function NoteForm({
   agent,
   note,
   isGone,
-  onDraft,
 }: {
   agent: Agent;
   note: PersonNote;
   /** The agent is out of reach, so what is written here can only be copied. */
   isGone: boolean;
-  /** Tells whether something here is not saved. */
-  onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
   /** What someone writes, and the note as it was when they began. */
@@ -93,15 +86,11 @@ function NoteForm({
   const isUnsaved = edit !== null;
   /** It changed meanwhile, in another window or in a thread. */
   const isBehind = edit !== null && !isSame(edit.on.text, note.text);
-  const [draft] = useState(formDraft);
-  useEffect(() => {
-    draft.set(isUnsaved, text);
-    onDraft(isUnsaved);
-  }, [draft, isUnsaved, text, onDraft]);
   const [problem, setProblem] = useState<string>();
   /** The note as it was when someone chose to clear it. */
   const [toClear, setToClear] = useState<PersonNote | null>(null);
   const change = useSaveNote(workspace.id, agent.id);
+  const draft = useFormDraft(isUnsaved, text);
   const clear = useClearNote(workspace.id, agent.id, (toClear ?? note).revision);
   /** The question is about the note that was on screen. Another one has to be looked at first. */
   const isOther = toClear !== null && !clear.isPending && toClear.revision !== note.revision;

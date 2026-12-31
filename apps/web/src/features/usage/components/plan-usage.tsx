@@ -5,11 +5,11 @@ import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Figure } from "@/components/common/figure";
+import { Segmented } from "@/components/common/segmented";
 import { TableSection } from "@/components/common/table-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { planNameOf } from "@/features/chat/model/pauses";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { planUsageQuery } from "@/features/usage/api/queries";
@@ -44,14 +44,14 @@ export function PlanUsageView({ workspaceId }: { workspaceId: string }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Choice
+        <Segmented
           label="Show"
           options={views.map((value) => ({ value, name: viewNames[value] }))}
           value={view}
           onChange={(next) => void setView(next)}
         />
         {view === "limits" ? null : (
-          <Choice
+          <Segmented
             label="Period"
             options={lengths.map((value) => ({ value, name: value }))}
             value={period}
@@ -88,41 +88,6 @@ export function PlanUsageView({ workspaceId }: { workspaceId: string }) {
         }
       </Loaded>
     </>
-  );
-}
-
-function Choice<Value extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: Array<{ value: Value; name: string }>;
-  value: Value;
-  onChange: (value: Value) => void;
-}) {
-  return (
-    <ToggleGroup
-      variant="outline"
-      size="sm"
-      spacing={0}
-      aria-label={label}
-      value={[value]}
-      onValueChange={([next]) => {
-        const picked = options.find((option) => option.value === next);
-        // Pressing the one that is on would leave none.
-        if (picked) {
-          onChange(picked.value);
-        }
-      }}
-    >
-      {options.map(({ value: each, name }) => (
-        <ToggleGroupItem key={each} value={each}>
-          {name}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
   );
 }
 

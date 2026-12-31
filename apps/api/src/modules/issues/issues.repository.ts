@@ -7,7 +7,7 @@ import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.t
 import type { Wanted } from "../../database/ranking.ts";
 import { asAgent } from "../agents/agents.repository.ts";
 import type { NamedAgent } from "../agents/agents.repository.ts";
-import type { Relation } from "./activity.rules.ts";
+import type { Relation } from "./relations.rules.ts";
 
 const OPEN_STATUSES = issueStatus.options.filter(isOpen);
 

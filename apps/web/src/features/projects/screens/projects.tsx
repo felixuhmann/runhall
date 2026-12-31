@@ -1,11 +1,12 @@
-import { TRASH_DAYS, projectStatusName } from "@company/shared";
+import { projectStatusName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Box, CircleCheck, Goal, Layers, ListFilter, Plus, Trash2, X } from "lucide-react";
+import { Box, CircleCheck, Goal, Layers, ListFilter, Plus, X } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
+import { TrashList } from "@/components/common/trash";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,14 +15,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TableCell } from "@/components/ui/table";
 import {
   objectivesQuery,
   projectsQuery,
@@ -121,9 +115,9 @@ function ProjectList({ view }: { view: Exclude<ProjectView, "trash"> }) {
             status.length > 0 ? all.filter((project) => status.includes(project.status)) : all;
           if (shown.length > 0) {
             return (
-              <Rows>
+              <ListBody>
                 <ProjectTable kind="project" rows={shown} />
-              </Rows>
+              </ListBody>
             );
           }
           if (all.length > 0) {
@@ -191,9 +185,9 @@ export function ObjectivesScreen() {
       <Loaded query={useQuery(objectivesQuery(workspace.id))}>
         {(objectives) =>
           objectives.length > 0 ? (
-            <Rows>
+            <ListBody>
               <ProjectTable kind="objective" rows={objectives} />
-            </Rows>
+            </ListBody>
           ) : (
             <EmptyState
               icon={Goal}
@@ -217,12 +211,6 @@ export function ObjectivesScreen() {
   );
 }
 
-const Rows = ({ children }: { children: ReactNode }) => (
-  <div className="h-full overflow-y-auto border-t px-4 pb-16">{children}</div>
-);
-
-const lifetime = `Projects and objectives are deleted for good ${TRASH_DAYS} days after they were moved here. Their issues and pages stay.`;
-
 function ProjectTrash() {
   const { workspace } = useShell();
   return (
@@ -230,45 +218,19 @@ function ProjectTrash() {
       title={projectViewName.trash}
       trail={[{ label: "Projects", to: projectsPath(workspace.id) }]}
     >
-      <Loaded query={useQuery(trashedProjectsQuery(workspace.id))}>
-        {(projects) =>
-          projects.length > 0 ? (
-            <>
-              <p className="text-sm text-muted-foreground">{lifetime}</p>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Kind</TableHead>
-                    <TableHead>Time left</TableHead>
-                    <TableHead>
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {projects.map((project) => (
-                    <TableRow key={project.id}>
-                      <TableCell className="max-w-32 truncate sm:max-w-96">
-                        {project.name}
-                      </TableCell>
-                      <TableCell>{project.kind === "project" ? "Project" : "Objective"}</TableCell>
-                      <TableCell>
-                        {project.daysLeft === 1 ? "1 day" : `${project.daysLeft} days`} left
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <RestoreProject project={project} isSmall />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          ) : (
-            <EmptyState icon={Trash2} title="Trash is empty" body={lifetime} />
-          )
-        }
-      </Loaded>
+      <TrashList
+        query={useQuery(trashedProjectsQuery(workspace.id))}
+        what="Projects and objectives"
+        stays="Their issues and pages stay."
+        columns={["Name", "Kind"]}
+        cells={({ name, kind }) => (
+          <>
+            <TableCell className="max-w-32 truncate sm:max-w-96">{name}</TableCell>
+            <TableCell>{kind === "project" ? "Project" : "Objective"}</TableCell>
+          </>
+        )}
+        actions={(project) => <RestoreProject project={project} isSmall />}
+      />
     </Screen>
   );
 }

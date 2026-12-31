@@ -6,7 +6,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,15 +17,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useCopySkill } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { skillPath } from "@/features/skills/model/address";
 import { isChosen } from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/refusal";
 
 /**
  * The copy is a skill of its own that people can change. It gets no updates from the first one.
@@ -34,8 +33,7 @@ import { codeOf } from "@/lib/api/refusal";
 export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () => void }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer makes one.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const { id, renewIfTaken } = useRetryId();
   const [name, setName] = useState(`${skill.name}-copy`);
   const [audience, setAudience] = useState<AudienceChoice>({
     kind: skill.isMine || skill.owner ? "mine" : "team",
@@ -67,29 +65,19 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
                   void navigate(skillPath(workspace.id, made.id));
                   onClose();
                 },
-                onError: (error) => {
-                  if (codeOf(error) === "already_created") {
-                    setId(crypto.randomUUID());
-                  }
-                },
+                onError: renewIfTaken,
               });
             }
           }}
         >
           <fieldset disabled={copy.isPending} className="contents">
-            <FormField label="Name" error={problem}>
-              {(control) => (
-                <Input
-                  {...control}
-                  value={name}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  onChange={({ target }) => {
-                    setName(target.value);
-                  }}
-                />
-              )}
-            </FormField>
+            <TextField
+              label="Name"
+              error={problem}
+              value={name}
+              autoCapitalize="none"
+              onText={setName}
+            />
             <AudienceField value={audience} onChange={setAudience} />
           </fieldset>
           {copy.error ? <ErrorText>{explainAdded(copy.error)}</ErrorText> : null}

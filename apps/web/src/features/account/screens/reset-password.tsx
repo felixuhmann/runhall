@@ -6,9 +6,8 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Notice } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { useResetPassword, useSendReset } from "@/features/account/api/mutations";
 import { useAccountSearch } from "@/features/account/hooks/use-account-search";
 import { accountPath } from "@/features/account/model/next";
@@ -38,11 +37,13 @@ export function ForgotPassword() {
         }
       >
         <FieldGroup>
-          <FormField label="Email" error={form.formState.errors.email?.message}>
-            {(control) => (
-              <Input {...control} {...form.register("email")} type="email" autoComplete="email" />
-            )}
-          </FormField>
+          <TextField
+            label="Email"
+            error={form.formState.errors.email?.message}
+            {...form.register("email")}
+            type="email"
+            autoComplete="email"
+          />
           {request.error ? <ErrorText>{explain(request.error)}</ErrorText> : null}
           <PendingButton icon={Send} type="submit" pending={request.isPending}>
             Send link
@@ -92,20 +93,14 @@ export function ResetPassword({ me }: { me: Me | null }) {
         }
       >
         <FieldGroup>
-          <FormField
+          <TextField
             label="New password"
             hint={`At least ${PASSWORD_LENGTH.min} characters.`}
             error={form.formState.errors.newPassword?.message}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                {...form.register("newPassword")}
-                type="password"
-                autoComplete="new-password"
-              />
-            )}
-          </FormField>
+            {...form.register("newPassword")}
+            type="password"
+            autoComplete="new-password"
+          />
           {reset.error ? <ErrorText>{explain(reset.error)}</ErrorText> : null}
           <PendingButton icon={Check} type="submit" pending={reset.isPending}>
             Save password

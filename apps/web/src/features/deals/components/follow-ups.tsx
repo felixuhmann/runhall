@@ -3,10 +3,11 @@ import type { ChangeIssueInput, Deal, IssueSummary, NamedAgent } from "@company/
 import { cn } from "cn";
 import { ChevronDown, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { ListCard } from "@/components/common/list-card";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -40,18 +41,17 @@ export function FollowUps({ deal: { id, state } }: { deal: Deal }) {
   return (
     <Loaded query={query}>
       {() => (
-        <section
-          aria-label="Follow-ups"
-          className="@container overflow-hidden rounded-xl border text-sm"
-        >
-          <div className="flex h-11 items-center gap-3 px-4">
-            <h2 className="font-semibold">Follow-ups</h2>
-            {open.length > 0 ? (
+        <ListCard
+          title="Follow-ups"
+          className="@container"
+          head={
+            open.length > 0 ? (
               <span className="text-muted-foreground tabular-nums">{open.length}</span>
             ) : state === "open" ? (
               <NextFollowUp next={undefined} />
-            ) : null}
-          </div>
+            ) : null
+          }
+        >
           {open.length > 0 ? <ul className="divide-y border-t">{open.map(line)}</ul> : null}
           <NewFollowUp dealId={id} />
           {finished.length > 0 ? (
@@ -77,7 +77,7 @@ export function FollowUps({ deal: { id, state } }: { deal: Deal }) {
               </Collapsible>
             </div>
           ) : null}
-        </section>
+        </ListCard>
       )}
     </Loaded>
   );
@@ -114,16 +114,16 @@ function FollowUpLine({
           edit({ property: "status", from: status, to: isUnfinished ? "done" : "todo" });
         }}
       />
-      <Link
+      <TextLink
         to={issuePath(workspace.id, number, isUnfinished ? followUpsAddress : {})}
         title={title}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-w-0 flex-1 items-center gap-3"
       >
         <span className="shrink-0 text-muted-foreground tabular-nums">
           {issueKey(workspace.issuePrefix, number)}
         </span>
         <span className={cn("truncate", !isUnfinished && "text-muted-foreground")}>{title}</span>
-      </Link>
+      </TextLink>
       <span className="flex min-w-0 items-center gap-1 @max-lg:w-full @max-lg:pl-4">
         <span className={cn("flex min-w-0 @lg:w-32", isLate(issue, today) && "text-destructive")}>
           <DuePicker
@@ -162,10 +162,13 @@ function NewFollowUp({ dealId }: { dealId: string }) {
   const [dueOn, setDueOn] = useState("");
   const [assigneeId, setAssigneeId] = useState<string | null>(me.user.id);
   const titleBox = useRef<HTMLInputElement>(null);
-  const { send, isPending, problem } = useIssueForm("Add", () => {
-    setTitle("");
-    setDueOn("");
-    titleBox.current?.focus();
+  const { send, isPending, problem } = useIssueForm({
+    action: "Add",
+    onCreated: () => {
+      setTitle("");
+      setDueOn("");
+      titleBox.current?.focus();
+    },
   });
   const wrong = problem.title ?? problem.form;
   return (

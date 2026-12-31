@@ -55,23 +55,10 @@ const shown = [
   },
 ];
 
-/** The parts of the editor with a look of their own. The other two only place shadcn components. */
-const editor = [
-  "ask-ai",
-  "bubble",
-  "drag",
-  "find",
-  "keys",
-  "live-link-view",
-  "outline-panel",
-  "plain-text",
-  "rich-text",
-  "save-status",
-  "slash",
-  "text-editor",
-  "title-box",
-  "toolbar",
-].map((name) => `apps/web/src/features/editor/parts/${name}.tsx`);
+/** The parts of the editor with a look of their own. The others only place shadcn components. */
+const editor = ["ask-ai", "bubble", "drag", "find", "outline-panel", "rich-text", "toolbar"].map(
+  (name) => `apps/web/src/features/editor/parts/${name}.tsx`,
+);
 
 /** These read as text or void in a browser, so a forgotten variable would not be an error. */
 const confusing = [
@@ -264,13 +251,11 @@ export const lint: OxlintConfig = {
         "apps/web/src/features/chat/components/**/*.tsx",
         "apps/web/src/features/requests/parts/**/*.tsx",
         "apps/web/src/features/threads/components/**/*.tsx",
-        "apps/web/src/components/common/{detail-layout,panel-edge,panel-item,typed-menu}.tsx",
+        "apps/web/src/components/common/{detail-layout,panel-nav,typed-menu}.tsx",
         "apps/web/src/features/inbox/components/inbox-panel.tsx",
-        "apps/web/src/features/issues/components/issues-panel.tsx",
         "apps/web/src/features/models/parts/model-picker.tsx",
         "apps/web/src/features/pages/components/page-tree.tsx",
-        "apps/web/src/features/projects/components/projects-panel.tsx",
-        "apps/web/src/features/threads/parts/{share-dialog,thread-bar}.tsx",
+        "apps/web/src/features/threads/parts/share-dialog.tsx",
         ...editor,
       ],
       rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },

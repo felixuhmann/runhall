@@ -7,7 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import { PendingButton } from "@/components/common/buttons";
 import { Checklist, toggled } from "@/components/common/checklist";
 import { ErrorText } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +19,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { PeopleGroup } from "@/features/people/parts/people-group";
 import { useSaveRole } from "@/features/workspace/api/mutations";
@@ -78,11 +77,12 @@ function RoleForm({ role, members, onSaved }: Props) {
         })(event);
       }}
     >
-      <FormField label="Name" error={form.formState.errors.name?.message}>
-        {(control) => (
-          <Input {...control} {...form.register("name")} autoComplete="off" placeholder="Finance" />
-        )}
-      </FormField>
+      <TextField
+        label="Name"
+        error={form.formState.errors.name?.message}
+        {...form.register("name")}
+        placeholder="Finance"
+      />
       <Controller
         control={form.control}
         name="memberIds"

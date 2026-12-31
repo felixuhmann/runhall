@@ -14,13 +14,12 @@ import { Bell, BellOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useMatch } from "react-router";
 import { ErrorText } from "@/components/common/feedback";
+import { PanelGroup } from "@/components/common/panel-nav";
 import { Button } from "@/components/ui/button";
 import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupLabel,
-  SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
@@ -66,14 +65,14 @@ export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
           <p className="px-4 text-sm text-muted-foreground">Nothing new.</p>
         ) : null}
         {data && data.waiting.length > 0 ? (
-          <Group label="Waiting for you">
+          <PanelGroup title="Waiting for you" aria-label="Waiting for you">
             {data.waiting.map((request) => (
               <WaitingRow key={request.card.id} workspaceId={workspace.id} request={request} />
             ))}
-          </Group>
+          </PanelGroup>
         ) : null}
         {data && newsIn(data).length > 0 ? (
-          <Group label="News">
+          <PanelGroup title="News" aria-label="News">
             {newsIn(data).map((news) =>
               news.kind === "thread" ? (
                 <NewsRow key={news.thread.id} workspaceId={workspace.id} news={news} />
@@ -90,20 +89,11 @@ export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
                 These are the newest. Older news follow once you have read some.
               </li>
             ) : null}
-          </Group>
+          </PanelGroup>
         ) : null}
       </SidebarContent>
       <Notifications userId={me.user.id} />
     </>
-  );
-}
-
-function Group({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <SidebarGroup className="py-1">
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarMenu aria-label={label}>{children}</SidebarMenu>
-    </SidebarGroup>
   );
 }
 
