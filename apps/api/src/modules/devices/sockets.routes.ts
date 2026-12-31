@@ -3,10 +3,9 @@ import { DEVICE_CLOSED, DEVICE_PING_SECONDS, fromDevice } from "@company/shared"
 import type { FromDevice, ToDevice } from "@company/shared";
 import { WebSocket } from "ws";
 import type { Runtime } from "../../app/runtime.ts";
-import { enter } from "../../database/gate.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { withPictures } from "../runs/pictures.service.ts";
-import { claimDevice, releaseDevice } from "./connection.service.ts";
+import { claimDevice, releaseDevice, saveReport } from "./connection.service.ts";
 import type { DeviceOfKey } from "./devices.service.ts";
 import type { SentDraft } from "./turns.schemas.ts";
 
@@ -135,19 +134,12 @@ export function deviceSockets(runtime: Runtime) {
       case "resume":
         one.turns ??= new Map(message.turns.map(({ turnId, heard }) => [turnId, heard]));
         return;
-      case "report": {
-        const { workspaceId, userId, id } = device;
-        await database.queue.ready();
-        // A failure ends the connection, so that the next one wakes them.
-        await enter(database, { workspaceId, userId, lock: "shared" }, async ({ records }) => {
-          if (await records.devices.report(id, connection, message.harnesses)) {
-            await records.runs.wakeWaiting(id);
-          }
-        });
+      case "report":
+        // A failure ends the connection, so that the next one wakes the runs that wait.
+        await saveReport(runtime, device, connection, message.harnesses);
         clearTimeout(one.patience);
         one.isAsked = false;
         return;
-      }
       case "part": {
         const { turnId, number } = message;
         const isOpen = await database.devices.addTurnPart(connection, message);

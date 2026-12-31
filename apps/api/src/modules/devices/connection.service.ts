@@ -1,3 +1,4 @@
+import type { DeviceHarness } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { logFailure } from "../../platform/failure-log.ts";
@@ -36,3 +37,18 @@ export const releaseDevice = (
     .catch((error: unknown) => {
       logFailure("Releasing the connection of a device failed", error);
     });
+
+/** What the computer offers from now on. Runs that waited for this go on. */
+export async function saveReport(
+  { database }: Runtime,
+  { workspaceId, userId, id }: DeviceOfKey,
+  connection: string,
+  harnesses: Array<DeviceHarness>,
+): Promise<void> {
+  await database.queue.ready();
+  await enter(database, { workspaceId, userId, lock: "shared" }, async ({ records }) => {
+    if (await records.devices.report(id, connection, harnesses)) {
+      await records.runs.wakeWaiting(id);
+    }
+  });
+}
