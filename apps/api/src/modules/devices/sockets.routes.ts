@@ -47,12 +47,20 @@ function end(socket: WebSocket, code: number) {
   }, 1000).unref();
 }
 
-/** Each computer connects again, to a process that works. */
-function endAll(held: AllHeld) {
-  for (const { socket } of held.values()) {
+/**
+ * Each computer connects again, to a process that works, and is offline until then. What it said
+ * before, and `work` for it, comes to its end first.
+ */
+async function letGo(runtime: Runtime, held: AllHeld, ...work: Array<Promise<void> | undefined>) {
+  const now = [...held.values()];
+  held.clear();
+  for (const { socket } of now) {
     end(socket, RESTART);
   }
-  held.clear();
+  await Promise.all([...work, ...now.map(({ reading }) => reading)]);
+  await Promise.all(
+    now.map(({ connection, device }) => releaseDevice(runtime, device, connection)),
+  );
 }
 
 const send = (socket: WebSocket, message: ToDevice) => {
@@ -200,11 +208,12 @@ export function deviceSockets(runtime: Runtime) {
   let ticks = 0;
   let looking: Promise<void> | undefined;
   let telling: Promise<void> | undefined;
-  let stopped: Promise<unknown> | undefined;
+  let stopped: Promise<void> | undefined;
 
-  const letGo = (what: string) => (error: unknown) => {
+  const failed = (what: string) => (error: unknown) => {
     logFailure(what, error);
-    endAll(held);
+    // Nobody waits for it, so that this process can take new connections meanwhile.
+    void letGo(runtime, held);
   };
 
   const timer = setInterval(() => {
@@ -218,14 +227,14 @@ export function deviceSockets(runtime: Runtime) {
     const isSecond = ticks % SECOND === 0;
     if (isSecond && !looking && all.length > 0) {
       looking = look(runtime, held)
-        .catch(letGo("Looking after the connections of devices failed"))
+        .catch(failed("Looking after the connections of devices failed"))
         .finally(() => {
           looking = undefined;
         });
     }
     if (!telling && all.some(({ turns }) => turns !== null && (isSecond || turns.size > 0))) {
       telling = tell(runtime, held)
-        .catch(letGo("Bringing turns to devices failed"))
+        .catch(failed("Bringing turns to devices failed"))
         .finally(() => {
           telling = undefined;
         });
@@ -286,15 +295,8 @@ export function deviceSockets(runtime: Runtime) {
 
     /** Its devices are offline at once, until they have found another process. */
     stop: () => {
-      stopped ??= (async () => {
-        clearInterval(timer);
-        const now = [...held.values()];
-        endAll(held);
-        await Promise.all([looking, telling, ...now.map(({ reading }) => reading)]);
-        await Promise.all(
-          now.map(({ connection, device }) => releaseDevice(runtime, device, connection)),
-        );
-      })();
+      clearInterval(timer);
+      stopped ??= letGo(runtime, held, looking, telling);
       return stopped;
     },
   };

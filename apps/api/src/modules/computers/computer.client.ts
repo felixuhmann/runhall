@@ -1,4 +1,10 @@
-import { ANSWER_HEADER, COMMAND_MEMORY_MS, status, problem as refusal } from "@company/computer";
+import {
+  ANSWER_HEADER,
+  COMMAND_MEMORY_MS,
+  page,
+  status,
+  problem as refusal,
+} from "@company/computer";
 import type { Address } from "./computers.schemas.ts";
 import { computerKey } from "./docker.rules.ts";
 
@@ -66,3 +72,6 @@ export async function refusalIn(answer: Response): Promise<string> {
   const { data } = refusal.safeParse(await answer.json().catch(() => null));
   return data?.message ?? `The computer failed with error ${answer.status}.`;
 }
+
+/** The page that a computer shows now. Throws when the answer is none. */
+export const pageIn = async (answer: Response) => page.parse(await answer.json());
