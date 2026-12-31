@@ -33,7 +33,7 @@ import { changeableTools, settingOf, toolsFor, toolsIn } from "../src/modules/to
 import { deliver } from "../src/platform/mail.ts";
 import type { Mailer } from "../src/platform/mail.ts";
 import { overlapping, registered, standIn } from "./bare-app.ts";
-import { answerSchemaOf, bodySchemaOf, contracts } from "./contracts.ts";
+import { answerSchemaOf, bodySchemaOf, contracts, eventSchemaOf } from "./contracts.ts";
 
 // Loading everything takes a while on a busy computer.
 vi.setConfig({ testTimeout: 60_000 });
@@ -82,7 +82,10 @@ test("contracts", async () => {
   // By address and not by name, because the name of an endpoint is no part of what the server answers.
   const hashes = contracts.map(([, endpoint]) => {
     const body = hash(bodySchemaOf(endpoint) ?? z.null(), "input");
-    const answer = hash(answerSchemaOf(endpoint) ?? z.unknown(), "output");
+    const answer = hash(
+      answerSchemaOf(endpoint) ?? eventSchemaOf(endpoint) ?? z.unknown(),
+      "output",
+    );
     return `${endpoint.path} ${endpoint.method} in ${body} out ${answer}`;
   });
   await expect(lines(hashes.toSorted())).toMatchFileSnapshot("pins/contracts.txt");

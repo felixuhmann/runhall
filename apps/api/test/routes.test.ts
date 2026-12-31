@@ -2,20 +2,17 @@ import { expect, test } from "vite-plus/test";
 import { inWrongOrder, overlapping, registered } from "./bare-app.ts";
 import { contracts } from "./contracts.ts";
 
-/** What the server answers without an entry in the contract, because no JSON goes in and out there. */
-const WITHOUT_CONTRACT = [
-  // The limit on the size of a request.
-  "ALL /*",
-  // Better Auth answers these itself.
-  "GET /api/auth/*",
-  "POST /api/auth/*",
-  // Another service sends people back here after they signed in to a tool.
-  "GET /api/tool-oauth/callback",
-  // The limit on how often a computer can ask to be connected.
-  "ALL /api/device-requests",
-  // The program that a computer downloads.
-  "GET /api/runner/:file",
-];
+/** What the server has without an entry in the contract, and why. */
+const WITHOUT_CONTRACT = {
+  "ALL /*": "Sets what every route needs and limits the size of a request.",
+  "GET /api/auth/*": "Better Auth answers it.",
+  "POST /api/auth/*": "Better Auth answers it.",
+  "GET /api/tool-oauth/callback":
+    "Another service sends people here after they signed in to a tool. It sends them on.",
+  "ALL /api/device-requests": "Limits how often a computer can ask to be connected.",
+  "GET /api/runner/:file": "A computer downloads its program here. It is no JSON.",
+};
+const withoutContract = Object.keys(WITHOUT_CONTRACT);
 
 /** Open to someone who is not signed in. A computer shows its key instead. */
 const WITHOUT_SESSION = [
@@ -40,7 +37,7 @@ test("every endpoint of the contract is registered once", () => {
 
 test("nothing is registered without a contract, except what is named here", () => {
   expect(addresses.filter((address) => !contract.includes(address)).toSorted()).toEqual(
-    WITHOUT_CONTRACT.toSorted(),
+    withoutContract.toSorted(),
   );
 });
 
@@ -55,7 +52,7 @@ test("every endpoint asks for a session once and before anything else, except wh
     ({ layers }) => layers[0] !== "session" || layers.lastIndexOf("session") > 0,
   );
   expect(others.map(({ address }) => address).toSorted()).toEqual(
-    [...WITHOUT_CONTRACT, ...WITHOUT_SESSION].toSorted(),
+    [...withoutContract, ...WITHOUT_SESSION].toSorted(),
   );
   // One that is registered twice in a row would only have more layers.
   expect(others.filter(({ layers }) => layers.length !== 1)).toEqual([]);

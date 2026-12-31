@@ -33,6 +33,9 @@ export function bodySchemaOf(endpoint: AnyEndpoint) {
 /** The schema of an answer. One without it answers with something else than JSON. */
 export const answerSchemaOf = (endpoint: AnyEndpoint) =>
   "output" in endpoint ? endpoint.output : endpoint.response;
+/** The schema of one message of a stream. */
+export const eventSchemaOf = (endpoint: AnyEndpoint) =>
+  "output" in endpoint ? undefined : endpoint.event;
 /** Reads a successful answer. */
 export const answerIn = <E extends AnyEndpoint>(endpoint: E, body: unknown) =>
   z.custom<AnswerOf<E>>().parse(answerSchemaOf(endpoint)?.parse(body));
