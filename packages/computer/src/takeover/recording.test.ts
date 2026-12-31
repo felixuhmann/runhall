@@ -1,8 +1,8 @@
 import { expect, test, vi } from "vite-plus/test";
-import { rememberPassword } from "./passwords.ts";
 import {
   beginRecording,
   checkOwner,
+  checkRecording,
   currentRecording,
   deleteRecording,
   endRecording,
@@ -10,10 +10,22 @@ import {
   fullRecording,
   readRecording,
   record,
+  recordPassword,
+  uncheckedRecording,
 } from "./recording.ts";
 import { withoutSecrets } from "./redact.ts";
 
 const owner = { person: "mira", thread: "a" };
+
+/** What a page reports with each key, and once more when someone is done with the field. */
+const password = (field: string, words: string, isWhole = true) =>
+  recordPassword({ field, password: words, isWhole });
+
+/** Ends it when every page has reported. */
+function finish(page: string | null) {
+  endRecording(page);
+  checkRecording();
+}
 
 test.for([
   [
@@ -38,19 +50,18 @@ test("the computer also checks the label of a field and the keys a page reports"
   const target = { role: "input", name: "Verification code" };
   record(url, { kind: "type", target, value: "123456" });
   record(url, { kind: "press", target, key: "1" });
-  endRecording(null);
+  finish(null);
   expect(readRecording("test").actions).toEqual([{ kind: "type", target, value: null, url }]);
 });
 
 test("an action keeps only what can be public of its address", () => {
-  rememberPassword({ field: "address", password: "hunter-4417" });
+  password("address", "hunter-4417");
   beginRecording("address", owner);
   record("https://shop.test/hunter-4417/k3J9xQ2mZ81bVt77aLpW?code=1234", { kind: "navigate" });
-  // Before its end, which hides secrets once more.
+  finish(null);
   expect(readRecording("address").actions).toEqual([
     { kind: "navigate", url: "https://shop.test/(hidden)/…?code=…" },
   ]);
-  endRecording(null);
 });
 
 const visit = () => record("https://example.test/", { kind: "navigate" });
@@ -63,16 +74,16 @@ test("recording stops accepting actions after ten minutes or a thousand actions"
     vi.advanceTimersByTime(600_001);
     visit();
     expect(fullRecording()).toBe("short");
+    finish(null);
     expect(readRecording("short").actions).toHaveLength(1);
-    endRecording(null);
     beginRecording("many", owner);
     for (let count = 0; count < 1001; count += 1) {
       visit();
     }
     expect(fullRecording()).toBe("many");
+    finish(null);
     expect(readRecording("many").actions).toHaveLength(1000);
   } finally {
-    endRecording(null);
     vi.useRealTimers();
   }
 });
@@ -83,13 +94,13 @@ test("a secret is hidden in what came before it, in names, in card numbers and o
   beginRecording("late", owner);
   const url = "https://example.test/in/hunter-late";
   record(url, { kind: "type", target: field("User"), value: "hunter-late" });
-  rememberPassword({ field: "late", password: "hunter-late" });
-  rememberPassword({ field: "code", password: "482913" });
+  password("late", "hunter-late");
+  password("code", "482913");
   record(url, { kind: "click", target: { role: "button", name: "Hello hunter-late, 482 913" } });
   record(url, { kind: "click", target: { role: "button", name: "Copy code 771204" } });
   record(url, { kind: "type", target: field("Note"), value: "4111 1111 1111 1111" });
   record(url, { kind: "type", target: field("Order"), value: "4111 1111 1111 1112" });
-  endRecording("- heading “Saved 27”\n- text: 482-913\n- text: Your new password is swordfish");
+  finish("- heading “Saved 27”\n- text: 482-913\n- text: Your new password is swordfish");
   const kept = readRecording("late");
   expect(kept.page).toBe("- heading “Saved 27”\n- text: (hidden)");
   expect(
@@ -104,11 +115,100 @@ test("a secret is hidden in what came before it, in names, in card numbers and o
   expect(JSON.stringify(kept)).not.toMatch(/hunter|swordfish|482|771204/u);
 });
 
+test("a password that someone replaced stays hidden, but not the parts that they typed or deleted", () => {
+  password("replaced", "marlin-early");
+  beginRecording("replaced", owner);
+  for (const part of ["s", "sword", "swordfish"]) {
+    password("replaced", part, false);
+  }
+  password("replaced", "swordfish");
+  password("replaced", "swordfish!", false);
+  password("replaced", "swordfish!");
+  password("replaced", "swordf", false);
+  password("replaced", "other", false);
+  finish("- text: marlin-early swordfish swordfish! other\n- text: sword swordf");
+  expect(readRecording("replaced").page).toBe(
+    "- text: (hidden) (hidden) (hidden) (hidden)\n- text: sword swordf",
+  );
+});
+
+test("a password that is a word of a label does not hide what the label says", () => {
+  beginRecording("label", owner);
+  password("label", "code");
+  password("label", "other");
+  finish("- text: One code for all\n- text: Your sign-in code is 482913");
+  expect(readRecording("label").page).toBe("- text: One (hidden) for all");
+});
+
+test("a part that was known first does not leave the rest of a longer password", () => {
+  beginRecording("part", owner);
+  password("part", "seagull");
+  password("part", "");
+  record("https://example.test/", {
+    kind: "type",
+    target: field("Reference"),
+    value: "seagull-tuesday",
+  });
+  password("part", "seagull-tuesday");
+  finish(null);
+  expect(readRecording("part").actions).toMatchObject([{ value: "(hidden)" }]);
+});
+
+test("a recording is given out only once every page has reported, and is then hidden for good", () => {
+  beginRecording("after", owner);
+  record("https://example.test/in/swordfish-after", { kind: "navigate" });
+  expect(readRecording("after")).toEqual({ state: "recording", actions: [], page: null });
+  endRecording("- text: Hello swordfish-after");
+  expect(uncheckedRecording()).toBe("after");
+  expect(() => readRecording("after")).toThrow("not hidden yet");
+  expect(currentRecording()).toMatchObject({ id: "after", state: "ended", actions: 1 });
+  password("after", "swordfish-after");
+  checkRecording();
+  const kept = {
+    state: "ended",
+    actions: [{ kind: "navigate", url: "https://example.test/in/(hidden)" }],
+    page: "- text: Hello (hidden)",
+  };
+  expect(readRecording("after")).toEqual(kept);
+  password("after", "swordfish-after!");
+  password("after", "");
+  expect(readRecording("after")).toEqual(kept);
+  expect(uncheckedRecording()).toBeNull();
+});
+
+test("a password that someone replaced is forgotten with its recording", () => {
+  vi.useFakeTimers();
+  try {
+    const ends = {
+      deleted: () => deleteRecording("first", owner),
+      expired: () => {
+        vi.advanceTimersByTime(301_000);
+        forgetOldRecording();
+      },
+      followed: () => {},
+    };
+    for (const [word, end] of Object.entries(ends)) {
+      beginRecording("first", owner);
+      password("forgotten", word);
+      password("forgotten", "");
+      finish("- text: " + word);
+      expect(readRecording("first").page).toBe("- text: (hidden)");
+      end();
+      beginRecording("second", owner);
+      finish("- text: " + word);
+      expect(readRecording("second").page).toBe("- text: " + word);
+      deleteRecording("second", owner);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 /** What is kept of a value that someone types into a field, and of the same value on the last page. */
 function typed(name: string, value: string, isShort = false) {
   beginRecording("typed", owner);
   record("https://example.test/", { kind: "type", target: field(name), value, isShort });
-  endRecording(`- text: Saved ${value}`);
+  finish(`- text: Saved ${value}`);
   const { actions, page } = readRecording("typed");
   deleteRecording("typed", owner);
   return [actions[0]?.kind === "type" ? actions[0].value : undefined, page];
@@ -142,7 +242,7 @@ test("a secret that a page shows is hidden where someone clicks it and on the la
   for (const name of ["sk_live_51HabcDEFghiJKL77", "Your new password is: Hunter2!x9", "Help"]) {
     record("https://example.test/", { kind: "click", target: { role: "code", name } });
   }
-  endRecording(
+  finish(
     [
       '- heading "Your API key" [level=2]',
       "- code: hunter-key",
@@ -174,7 +274,7 @@ test("a recording belongs to one person in one thread, and is gone five minutes 
       deleteRecording("own", other);
     }
     vi.advanceTimersByTime(83_000);
-    endRecording(null);
+    finish(null);
     expect(() => beginRecording("next", { person: "jay", thread: "a" })).toThrow("waits");
     vi.advanceTimersByTime(299_000);
     forgetOldRecording();

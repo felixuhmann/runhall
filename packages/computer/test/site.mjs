@@ -110,6 +110,40 @@ const pages = {
       navigator.sendBeacon('/got', event.key);
       const until = Date.now() + (event.key === 'Escape' ? 5000 : 400);
       while (Date.now() < until) {}"><button>Send</button></form>`),
+  // Escape keeps it busy until someone asks for /free.
+  "/tries": () =>
+    page(`<p><label>Reference <input id="reference" autofocus onkeydown="
+      if (event.key === 'Escape') {
+        const held = new XMLHttpRequest();
+        held.open('GET', '/held', false);
+        held.send();
+      }"></label></p>
+      <p><label>Word <input id="word" type="password"></label>
+      <button id="stay" onmousedown="event.preventDefault()" onclick="tried()">Go on</button>
+      <button id="go" onclick="tried()">Go</button></p>
+      <p id="all"></p>
+      <script>
+        const tried = () => {
+          history.pushState(null, "", "/tries/" + word.value);
+          go.textContent = "You tried " + word.value;
+          all.textContent += "/" + word.value;
+        };
+        word.onkeydown = ({ key }) => {
+          if (key === "Enter") {
+            tried();
+          }
+        };
+      </script>`),
+  // The frame is of another site, so this page goes on while that one is busy.
+  "/holds": () =>
+    page(`<iframe id="frame" src="http://localhost:8000/tries" width="900" height="300"></iframe>
+      <p><button id="move" onclick="frame.src = '/'">Move</button>
+      <button id="remove" onclick="frame.remove()">Remove</button></p>`),
+  // Neither frame gets a page: the first one is too far down, and nothing answers the second one.
+  "/unloaded": () =>
+    page(`<label>Note <input id="note" autofocus></label><p style="height:9000px"></p>
+      <iframe src="http://localhost:8000/sign-in" loading="lazy"></iframe>
+      <iframe src="http://localhost:8000/held" style="position:absolute;top:0;right:0"></iframe>`),
   // The new tab runs in the same process, so this page is busy whenever that one is.
   "/opens-busy": () =>
     page(`<button id="open" autofocus onclick="window.open('/busy')">Open</button>`),
@@ -138,6 +172,7 @@ const pages = {
 
 let orders = 0;
 let frozen = false;
+let free = () => {};
 /** The last words of each page. */
 const got = new Map();
 createServer((request, response) => {
@@ -159,6 +194,15 @@ createServer((request, response) => {
       got.set(words.split(" ")[0], words);
       response.end();
     });
+  }
+  if (pathname === "/held") {
+    got.set(pathname, pathname);
+    free = () => response.end();
+    return;
+  }
+  if (pathname === "/free") {
+    free();
+    return response.end();
   }
   if (pathname.endsWith(".bin")) {
     response.writeHead(200, {

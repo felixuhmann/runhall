@@ -45,6 +45,7 @@ export async function controlServer() {
   let idle = 300_000;
   let deadline = 0;
   let losePage = false;
+  let pageHangs = false;
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
 
   const endRecording = () => {
@@ -132,7 +133,7 @@ export async function controlServer() {
         return [404, null];
       }
       recording.state = "ended";
-      return [200, { state: "ended", ...shown }];
+      return pageHangs ? [409, null] : [200, { state: "ended", ...shown }];
     }
     if (url.pathname.endsWith("/picture") || url.pathname.endsWith("/screen")) {
       return [200, picture ?? Buffer.from("picture-" + url.pathname.split("/").at(-1))];
@@ -279,6 +280,10 @@ export async function controlServer() {
     /** The person has done nothing for as long as a takeover lasts. */
     forgetDriver: () => {
       deadline = 0;
+    },
+    /** A page that does not say what was typed into it, so that nobody gets the recording. */
+    hangPage: (hangs: boolean) => {
+      pageHangs = hangs;
     },
     /** What the computer still has of a recording. */
     recording: () => recording,
