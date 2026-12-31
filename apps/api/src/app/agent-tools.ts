@@ -13,7 +13,10 @@ import { learningTools } from "../modules/learning/tools/change-skill.ts";
 import { pageTools } from "../modules/pages/tools/search-pages.ts";
 import { writingTools } from "../modules/pages/tools/write-page.ts";
 import { projectTools } from "../modules/projects/tools/change-project.ts";
-import { routineTools } from "../modules/routines/tools/save-routine.ts";
+import { controlRoutine } from "../modules/routines/tools/control-routine.ts";
+import { findRoutines } from "../modules/routines/tools/find-routines.ts";
+import { readRoutine } from "../modules/routines/tools/read-routine.ts";
+import { saveRoutine } from "../modules/routines/tools/save-routine.ts";
 import { peopleTools } from "../modules/runs/tools/ask-person.ts";
 import { salesActivityTools } from "../modules/sales-activity/tools/log-activity.ts";
 import { salesSettingsTools } from "../modules/sales-fields/tools/change-sales-settings.ts";
@@ -44,7 +47,10 @@ export const toolFamilies: Array<Family> = [
       ...organizeTools,
       ...threadTools,
       ...flagTools,
-      ...routineTools,
+      find_routines: findRoutines,
+      read_routine: readRoutine,
+      save_routine: saveRoutine,
+      control_routine: controlRoutine,
       ...skillTools,
       ...learningTools,
     },
