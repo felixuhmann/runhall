@@ -38,7 +38,12 @@ export function RenewalsScreen() {
     today,
     followUps: new Map(),
   });
-  const parts = renewalWhen.options.map((when) => ({ when, deals: toRenew(shown, when, today) }));
+  const parts = renewalWhen.options
+    .map((when) => ({ when, deals: toRenew(shown, when, today) }))
+    .filter(({ deals }) => deals.length > 0);
+  const clear = () => {
+    change(none);
+  };
   return (
     <Screen
       isFilled
@@ -54,12 +59,7 @@ export function RenewalsScreen() {
       }
       tools={
         isFiltered ? (
-          <ActiveFilters
-            className="px-4 pb-3"
-            onClear={() => {
-              change(none);
-            }}
-          >
+          <ActiveFilters className="px-4 pb-3" onClear={clear}>
             <FilterChips fields={fields} values={address} onChange={set} />
           </ActiveFilters>
         ) : null
@@ -67,47 +67,44 @@ export function RenewalsScreen() {
     >
       <Loaded query={query}>
         {() =>
-          parts.some(({ deals }) => deals.length > 0) ? (
+          parts.length > 0 ? (
             <div className="grid h-full content-start gap-8 overflow-y-auto border-t px-4 pt-4 pb-16">
-              {parts.map(({ when, deals }) =>
-                deals.length > 0 ? (
-                  <RenewalPart key={when} when={when} deals={deals} renewing={renewing} />
-                ) : null,
-              )}
+              {parts.map(({ when, deals }) => (
+                <RenewalPart key={when} when={when} deals={deals} renewing={renewing} />
+              ))}
             </div>
-          ) : isFiltered ? (
-            <EmptyState
-              icon={ListFilter}
-              title="No renewals match these filters"
-              body="Other renewals are hidden by them."
-            >
-              <Button
-                variant="outline"
-                onClick={() => {
-                  change(none);
-                }}
-              >
-                <X aria-hidden data-icon="inline-start" />
-                Clear filters
-              </Button>
-            </EmptyState>
           ) : (
-            <EmptyState
-              icon={Repeat}
-              title="Nothing to renew"
-              body="Won deals with a monthly value and an end show up here."
-            >
-              <LinkButton
-                icon={Layers}
-                variant="outline"
-                to={dealsPath(workspace.id, { state: ["won"] })}
-              >
-                Won deals
-              </LinkButton>
-            </EmptyState>
+            <NoRenewals {...(isFiltered && { onClear: clear })} />
           )
         }
       </Loaded>
     </Screen>
+  );
+}
+
+/** Why there is nothing to renew. `onClear` takes away the filters that hide the rest. */
+function NoRenewals({ onClear }: { onClear?: () => void }) {
+  const { workspace } = useShell();
+  return onClear ? (
+    <EmptyState
+      icon={ListFilter}
+      title="No renewals match these filters"
+      body="Other renewals are hidden by them."
+    >
+      <Button variant="outline" onClick={onClear}>
+        <X aria-hidden data-icon="inline-start" />
+        Clear filters
+      </Button>
+    </EmptyState>
+  ) : (
+    <EmptyState
+      icon={Repeat}
+      title="Nothing to renew"
+      body="Won deals with a monthly value and an end show up here."
+    >
+      <LinkButton icon={Layers} variant="outline" to={dealsPath(workspace.id, { state: ["won"] })}>
+        Won deals
+      </LinkButton>
+    </EmptyState>
   );
 }

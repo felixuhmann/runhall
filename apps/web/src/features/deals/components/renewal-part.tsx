@@ -88,15 +88,15 @@ function RenewalRow({
   const { id, name, company, monthly, lastContact, owner, renewal } = deal;
   const endsOn = deal.endsOn ?? today;
   const value = formatMoney(monthly ?? 0, workspace.currency);
-  const next = renewal ? (
-    <RenewalLink renewal={renewal} />
-  ) : when === "due" ? (
-    <StartRenewal deal={deal} renewal={renewing} />
-  ) : (
-    <span className="text-muted-foreground">
-      Moves up on {formatDay(dayAfter(endsOn, -RENEWAL_DAYS), true)}
-    </span>
-  );
+  const start =
+    when === "due" ? (
+      <StartRenewal deal={deal} renewal={renewing} />
+    ) : (
+      <span className="text-muted-foreground">
+        Moves up on {formatDay(dayAfter(endsOn, -RENEWAL_DAYS), true)}
+      </span>
+    );
+  const next = renewal ? <RenewalLink renewal={renewal} /> : start;
   return (
     <TableRow data-row={id}>
       <NameCell

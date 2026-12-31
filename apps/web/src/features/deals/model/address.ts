@@ -76,12 +76,13 @@ export function dealListName(
   shown: Pick<DealAddress, "view" | "state" | "saved">,
   savedView?: SavedDealView,
 ) {
+  if (shown.saved !== null) {
+    return savedView?.name ?? "Saved view";
+  }
   const ended = endedView(shown);
-  return shown.saved !== null
-    ? (savedView?.name ?? "Saved view")
-    : ended && shown.view === "all"
-      ? `${dealStateName[ended]} deals`
-      : customerViewName.deal[shown.view];
+  return ended && shown.view === "all"
+    ? `${dealStateName[ended]} deals`
+    : customerViewName.deal[shown.view];
 }
 export const ALL_STATES: Array<DealState> = dealState.options;
 

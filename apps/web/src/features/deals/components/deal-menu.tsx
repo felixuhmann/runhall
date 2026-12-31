@@ -31,23 +31,20 @@ import { stageOptions } from "@/features/deals/parts/stage-picker";
 import { useShell } from "@/hooks/use-shell";
 import { TrashDeal } from "./trash-deal.tsx";
 
-/** What can be done with a deal in a list. */
-export function DealMenu({
-  deal,
-  stages,
-  path,
-  edit,
-}: {
+interface Props {
   deal: DealSummary;
   stages: Array<DealStage>;
   path: string;
   edit: DealEdits["edit"];
-}) {
+}
+
+/** What can be done with a deal in a list. */
+export function DealMenu({ deal, stages, path, edit }: Props) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   const [open, setOpen] = useState<"won" | "lost" | "trash" | null>(null);
   const { reopen } = useReopen();
-  const { id, name, state, stage, owner } = deal;
+  const { id, name, state, owner } = deal;
   const close = () => {
     setOpen(null);
   };
@@ -56,29 +53,7 @@ export function DealMenu({
       <RowMenu name={name}>
         {state === "open" ? (
           <>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <ArrowRight />
-                Move to stage
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuRadioGroup
-                  value={stage.id}
-                  onValueChange={(to: string) => {
-                    if (to !== stage.id) {
-                      void edit(deal, { property: "stage", from: stage.id, to });
-                    }
-                  }}
-                >
-                  {stageOptions(stages).map(({ value, label, icon }) => (
-                    <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-                      {icon}
-                      <span className="truncate">{label}</span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+            <MoveToStage deal={deal} stages={stages} edit={edit} />
             <DropdownMenuItem
               onClick={() => {
                 setOpen("won");
@@ -140,3 +115,29 @@ export function DealMenu({
     </>
   );
 }
+
+const MoveToStage = ({ deal, stages, edit }: Omit<Props, "path">) => (
+  <DropdownMenuSub>
+    <DropdownMenuSubTrigger>
+      <ArrowRight />
+      Move to stage
+    </DropdownMenuSubTrigger>
+    <DropdownMenuSubContent>
+      <DropdownMenuRadioGroup
+        value={deal.stage.id}
+        onValueChange={(to: string) => {
+          if (to !== deal.stage.id) {
+            void edit(deal, { property: "stage", from: deal.stage.id, to });
+          }
+        }}
+      >
+        {stageOptions(stages).map(({ value, label, icon }) => (
+          <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+            {icon}
+            <span className="truncate">{label}</span>
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuSubContent>
+  </DropdownMenuSub>
+);

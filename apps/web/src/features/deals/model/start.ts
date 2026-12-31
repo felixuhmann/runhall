@@ -25,9 +25,9 @@ const only = <Value extends string>([first, ...others]: Array<Value | "none">): 
 export function dealStartIn(shown: DealAddress, userId: string) {
   const label = only(shown.label);
   const [chosen = "me", ...others] = shown.owner;
-  const owner = shown.view === "mine" || others.length > 0 ? "me" : chosen;
+  const owner = shown.view === "mine" || others.length > 0 || chosen === "me" ? userId : chosen;
   return {
-    ownerId: owner === "none" ? null : owner === "me" ? userId : owner,
+    ownerId: owner === "none" ? null : owner,
     companyId: only(shown.company),
     stageId: only(shown.stage),
     source: only(shown.source),

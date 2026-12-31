@@ -38,20 +38,12 @@ export function FollowUps({ deal: { id, state } }: { deal: Deal }) {
       edit={(input) => void edit([{ issue, input }])}
     />
   );
+  const count = <span className="text-muted-foreground tabular-nums">{open.length}</span>;
+  const none = state === "open" ? <NextFollowUp next={undefined} /> : null;
   return (
     <Loaded query={query}>
       {() => (
-        <ListCard
-          title="Follow-ups"
-          className="@container"
-          head={
-            open.length > 0 ? (
-              <span className="text-muted-foreground tabular-nums">{open.length}</span>
-            ) : state === "open" ? (
-              <NextFollowUp next={undefined} />
-            ) : null
-          }
-        >
+        <ListCard title="Follow-ups" className="@container" head={open.length > 0 ? count : none}>
           {open.length > 0 ? <ul className="divide-y border-t">{open.map(line)}</ul> : null}
           <NewFollowUp dealId={id} />
           {finished.length > 0 ? (
