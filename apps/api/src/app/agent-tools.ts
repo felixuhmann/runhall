@@ -1,4 +1,5 @@
 import { agentTools } from "../modules/agents/tools/delegate.ts";
+import type { PICTURE_TOOLS } from "../modules/computers/browser.text.ts";
 import { askToTakeOver } from "../modules/computers/tools/ask-to-take-over.ts";
 import { attachFile } from "../modules/computers/tools/attach-file.ts";
 import { browserAct } from "../modules/computers/tools/browser-act.ts";
@@ -48,6 +49,7 @@ import { flagTools } from "../modules/threads/tools/flag-result.ts";
 import { threadTools } from "../modules/threads/tools/message-thread.ts";
 import { organizeTools } from "../modules/threads/tools/organize-thread.ts";
 import type { Family } from "../modules/tools/registry.ts";
+import type { ToolSpec } from "../modules/tools/tool.ts";
 import { moveToTrash } from "../modules/workspaces/tools/move-to-trash.ts";
 import { restore } from "../modules/workspaces/tools/restore.ts";
 
@@ -105,9 +107,12 @@ export const toolFamilies: Array<Family> = [
       browser_open: browserOpen,
       browser_read: browserRead,
       browser_act: browserAct,
-      browser_look: browserLook,
-      screen_look: screenLook,
-      screen_act: screenAct,
+      // Exactly those whose picture the model gets to see.
+      ...({
+        browser_look: browserLook,
+        screen_look: screenLook,
+        screen_act: screenAct,
+      } satisfies Record<keyof typeof PICTURE_TOOLS, ToolSpec>),
     },
   },
   {

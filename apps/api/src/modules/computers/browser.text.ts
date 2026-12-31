@@ -27,7 +27,7 @@ export const fieldsOf = (values: Record<string, string>) => ({
  * The tools that give back a picture, each with an input as a script writes it. The model sees the
  * picture with its next request.
  */
-export const PICTURE_TOOLS: Record<string, string> = {
+export const PICTURE_TOOLS = {
   browser_look: "{}",
   screen_look: "{ area: null }",
   screen_act: '{ action: "click", x: 640, y: 400 }',

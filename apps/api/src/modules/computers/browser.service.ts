@@ -72,7 +72,7 @@ export const visitPage = (context: Dispatch, action: PageAction) =>
 /** For tools that show the model a picture. */
 export const onScreen = (context: RunContext) => onComputer(context) && context.readsPictures;
 
-/** Its tool is one of `PICTURE_TOOLS`. Without an action it shows the page, not the desktop. */
+/** Without an action it shows the page, not the desktop. */
 export function takePicture(context: Dispatch, action: ScreenAction | null) {
   const { host, thread } = placeIn(context);
   const path = action
