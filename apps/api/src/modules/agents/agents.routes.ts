@@ -8,13 +8,11 @@ import {
   listAgents,
   readAgent,
   readAgentChanges,
-  setAgentRoles,
-  shareAgent,
-  stopSharingAgent,
   updateAgent,
 } from "./agents.service.ts";
 import { createAgent, saveAgent } from "./change.service.ts";
 import { readNote, saveNote } from "./notes.service.ts";
+import { setAgentRoles, shareAgent, stopSharingAgent } from "./sharing.service.ts";
 import { listAgentVersions, restoreAgent } from "./versions.service.ts";
 
 const { agents } = api;
