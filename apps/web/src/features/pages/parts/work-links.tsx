@@ -27,6 +27,10 @@ import { useChange } from "@/lib/api/use-change";
 
 const [, webTarget] = linkTarget.options;
 const NO_PAGES: Array<string> = [];
+interface AddLink {
+  property: "link";
+  to: LinkTarget;
+}
 const linkClass =
   "flex min-w-0 flex-1 items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
@@ -36,6 +40,7 @@ export function WorkLinks({
   links,
   otherPages = NO_PAGES,
   edit,
+  titleEdit,
   unlink,
 }: {
   /** What has these links. */
@@ -43,9 +48,12 @@ export function WorkLinks({
   links: Array<WorkLink>;
   /** Pages that it shows somewhere else, so nobody links them here. */
   otherPages?: Array<string>;
-  edit: EditState & {
-    send: (input: { property: "link"; to: LinkTarget }) => Promise<Answer<unknown>>;
+  /** Adds one link after another, without a wait for the last one. */
+  edit: Pick<EditState, "refusal" | "forget"> & {
+    sendNext: (input: AddLink) => Promise<Answer<unknown>>;
   };
+  /** For the dialog of a web address, which waits for its own link and shows only its refusal. */
+  titleEdit: EditState & { send: (input: AddLink) => Promise<Answer<unknown>> };
   unlink: (linkId: string) => Promise<{ id: string }>;
 }) {
   const [isPicking, setIsPicking] = useState(false);
@@ -75,7 +83,6 @@ export function WorkLinks({
       <div>
         <QuietButton
           ref={addButton}
-          pending={edit.isPending}
           onClick={() => {
             edit.forget();
             setIsPicking(true);
@@ -84,7 +91,7 @@ export function WorkLinks({
           Add link
         </QuietButton>
       </div>
-      <SmallError>{edit.refusal && url === null ? edit.refusal : null}</SmallError>
+      <SmallError>{edit.refusal}</SmallError>
       {isPicking ? (
         <LinkPicker
           without={
@@ -94,7 +101,7 @@ export function WorkLinks({
             ])
           }
           onPage={(pageId) => {
-            void edit.send({ property: "link", to: { kind: "page", pageId } });
+            void edit.sendNext({ property: "link", to: { kind: "page", pageId } });
           }}
           onAddress={setUrl}
           onClose={() => {
@@ -111,9 +118,9 @@ export function WorkLinks({
           icon={Plus}
           action="Add link"
           read={(title) => webTarget.safeParse({ kind: "web", url, title })}
-          edit={edit}
+          edit={titleEdit}
           save={async (to) => {
-            const answer = await edit.send({ property: "link", to });
+            const answer = await titleEdit.send({ property: "link", to });
             return answer.isSaved ? answer : { ...answer, now: null };
           }}
           onClose={() => {
