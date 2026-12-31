@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   browser,
@@ -346,11 +346,11 @@ describe("with another clock or console", () => {
     const workspaceId = await found(owner);
     const invite = async (email: string) => {
       const input = { email, role: "member" } as const;
-      return (await outcome(owner.call(endpoints.invite, { workspaceId }, input)))[1];
+      return (await outcome(owner.call(api.people.invite, { workspaceId }, input)))[1];
     };
     const refused = problem(429, "too_many_emails")[1];
     const email = newEmail();
-    const first = await owner.ask(endpoints.invite, { workspaceId }, { email, role: "member" });
+    const first = await owner.ask(api.people.invite, { workspaceId }, { email, role: "member" });
     for (let count = 1; count < 5; count += 1) {
       await expect(invite(email.toUpperCase())).resolves.toContain(email);
     }
@@ -360,7 +360,7 @@ describe("with another clock or console", () => {
     await expect(invite(owner.email)).resolves.toContain("already_member");
     const params = { workspaceId, invitationId: first.id };
     for (let count = 0; count < 5; count += 1) {
-      await owner.ask(endpoints.resendInvitation, params, null);
+      await owner.ask(api.people.resendInvitation, params, null);
     }
     for (let count = 0; count < 18; count += 1) {
       await expect(invite(newEmail())).resolves.toContain("pending");
@@ -369,10 +369,10 @@ describe("with another clock or console", () => {
       const target = { workspaceId, userId: owner.id };
       await owner.ask(api.accounts.sendPasswordReset, target, null);
     }
-    await expect(outcome(owner.call(endpoints.resendInvitation, params, null))).resolves.toEqual(
+    await expect(outcome(owner.call(api.people.resendInvitation, params, null))).resolves.toEqual(
       problem(429, "too_many_emails"),
     );
-    await later(HOUR + 1000, () => owner.ask(endpoints.resendInvitation, params, null));
+    await later(HOUR + 1000, () => owner.ask(api.people.resendInvitation, params, null));
   });
 
   it("a password reset looks the same for an unknown address, even when mail fails", async () => {

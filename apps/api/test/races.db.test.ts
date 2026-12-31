@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import {
   accessOf,
@@ -45,14 +45,14 @@ it("gives the last seat to one of two invitations", async () => {
     await invite(owner, workspaceId, newEmail());
   }
   const attempt = (actor: Person) =>
-    actor.call(endpoints.invite, { workspaceId }, { email: newEmail(), role: "member" });
+    actor.call(api.people.invite, { workspaceId }, { email: newEmail(), role: "member" });
   for (const _ of ROUNDS) {
     const results = await statuses(attempt(owner), attempt(admin), attempt(owner));
     expect(results.toSorted((a, b) => a - b)).toEqual([200, 409, 409]);
-    const { seats, invitations } = await owner.ask(endpoints.people, { workspaceId }, null);
+    const { seats, invitations } = await owner.ask(api.people.list, { workspaceId }, null);
     expect(seats.used).toBe(20);
     const params = { workspaceId, invitationId: invitations.at(-1)!.id };
-    await owner.ask(endpoints.revokeInvitation, params, null);
+    await owner.ask(api.people.revokeInvitation, params, null);
   }
 });
 
@@ -62,9 +62,8 @@ it("keeps exactly one owner when a transfer meets the removal of its target", as
     await join(owner, workspaceId, admin, "admin");
     await join(owner, workspaceId, target);
     const transfer = () =>
-      owner.call(endpoints.transferOwnership, { workspaceId }, { userId: target.id });
-    const removal = () =>
-      admin.call(endpoints.removeMember, { workspaceId, userId: target.id }, null);
+      owner.call(api.workspaces.transferOwnership, { workspaceId }, { userId: target.id });
+    const removal = () => admin.call(api.people.remove, { workspaceId, userId: target.id }, null);
     const results =
       round % 2 === 0
         ? await statuses(transfer(), removal())
@@ -73,7 +72,7 @@ it("keeps exactly one owner when a transfer meets the removal of its target", as
       [200, 409],
       [404, 200],
     ]).toContainEqual(results);
-    const { members } = await admin.ask(endpoints.people, { workspaceId }, null);
+    const { members } = await admin.ask(api.people.list, { workspaceId }, null);
     const owners = members.filter(({ role }) => role === "owner").map(({ userId }) => userId);
     expect(owners).toEqual([results[0] === 200 ? target.id : owner.id]);
   });
@@ -84,8 +83,8 @@ it("never lets a demoted admin's change land after the demotion", async () => {
     const workspaceId = await found(owner);
     await join(owner, workspaceId, admin, "admin");
     const [demotion, change] = await statuses(
-      owner.call(endpoints.changeRole, { workspaceId, userId: admin.id }, { role: "member" }),
-      admin.call(endpoints.invite, { workspaceId }, { email: newEmail(), role: "admin" }),
+      owner.call(api.people.changeRole, { workspaceId, userId: admin.id }, { role: "member" }),
+      admin.call(api.people.invite, { workspaceId }, { email: newEmail(), role: "admin" }),
     );
     expect(demotion).toBe(200);
     const { events } = await stored(workspaceId);
@@ -103,7 +102,7 @@ it("rechecks a waiting admin's role once it gets the lock", async () => {
   const { waiting } = await inScope(db, { userId: owner.id, workspaceId }, async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR UPDATE`;
     const request = admin.call(
-      endpoints.invite,
+      api.people.invite,
       { workspaceId },
       { email: newEmail(), role: "admin" },
     );
@@ -122,7 +121,7 @@ it("creates one workspace from simultaneous identical requests", async () => {
   await inGroups(async () => {
     const workspaceId = randomUUID();
     const create = () =>
-      owner.ask(endpoints.createWorkspace, { workspaceId }, { name: "Forma", timeZone: "UTC" });
+      owner.ask(api.workspaces.create, { workspaceId }, { name: "Forma", timeZone: "UTC" });
     const [first, second, third] = await Promise.all([create(), create(), create()]);
     expect(second).toEqual(first);
     expect(third).toEqual(first);
@@ -223,7 +222,7 @@ it("finishes writing, removals and access changes that arrive together", async (
         access: { kind: "selected", readerIds: [target.id], roleIds: [] },
         base: { kind: "everyone" },
       }),
-      owner.call(endpoints.removeMember, { workspaceId, userId: target.id }, null),
+      owner.call(api.people.remove, { workspaceId, userId: target.id }, null),
     );
     expect(results).not.toContain(500);
     expect(results.at(-1)).toBe(200);

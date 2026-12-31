@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, PASSWORD_LENGTH } from "@company/shared";
+import { api, PASSWORD_LENGTH } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { runtimeOptions } from "../src/app/options.ts";
@@ -52,20 +52,20 @@ async function team() {
 const actions = {
   edit: (actor: Person, workspaceId: string) =>
     actor.call(
-      endpoints.editWorkspace,
+      api.workspaces.edit,
       { workspaceId },
       { name: "New", timeZone: "UTC", issuePrefix: "NEW" },
     ),
   invite: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.invite, { workspaceId }, { email: newEmail(), role: "member" }),
+    actor.call(api.people.invite, { workspaceId }, { email: newEmail(), role: "member" }),
   resend: (actor: Person, workspaceId: string, invitationId: string) =>
-    actor.call(endpoints.resendInvitation, { workspaceId, invitationId }, null),
+    actor.call(api.people.resendInvitation, { workspaceId, invitationId }, null),
   revoke: (actor: Person, workspaceId: string, invitationId: string) =>
-    actor.call(endpoints.revokeInvitation, { workspaceId, invitationId }, null),
+    actor.call(api.people.revokeInvitation, { workspaceId, invitationId }, null),
   changeRole: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.changeRole, { workspaceId, userId: other.id }, { role: "admin" }),
+    actor.call(api.people.changeRole, { workspaceId, userId: other.id }, { role: "admin" }),
   remove: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.removeMember, { workspaceId, userId: other.id }, null),
+    actor.call(api.people.remove, { workspaceId, userId: other.id }, null),
   sendReset: (actor: Person, workspaceId: string) =>
     actor.call(api.accounts.sendPasswordReset, { workspaceId, userId: other.id }, null),
   setBudget: (actor: Person, workspaceId: string) =>
@@ -81,9 +81,9 @@ const actions = {
       { budget: { unit: "usd", amount: 20 } },
     ),
   transfer: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.transferOwnership, { workspaceId }, { userId: other.id }),
+    actor.call(api.workspaces.transferOwnership, { workspaceId }, { userId: other.id }),
   delete: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.deleteWorkspace, { workspaceId }, null),
+    actor.call(api.workspaces.delete, { workspaceId }, null),
 };
 type ActionName = keyof typeof actions;
 
@@ -148,19 +148,17 @@ describe.concurrent("the owner", () => {
     const target = { workspaceId, userId: owner.id };
     const stays = problem(409, "owner_must_stay");
     for (const actor of [owner, admin]) {
-      await expect(outcome(actor.call(endpoints.removeMember, target, null))).resolves.toEqual(
-        stays,
-      );
+      await expect(outcome(actor.call(api.people.remove, target, null))).resolves.toEqual(stays);
       await expect(
-        outcome(actor.call(endpoints.changeRole, target, { role: "member" })),
+        outcome(actor.call(api.people.changeRole, target, { role: "member" })),
       ).resolves.toEqual(stays);
     }
-    await expect(outcome(member.call(endpoints.removeMember, target, null))).resolves.toEqual(
+    await expect(outcome(member.call(api.people.remove, target, null))).resolves.toEqual(
       problem(403, "forbidden"),
     );
 
     const workspace = await owner.ask(
-      endpoints.transferOwnership,
+      api.workspaces.transferOwnership,
       { workspaceId },
       { userId: member.id },
     );
@@ -168,20 +166,20 @@ describe.concurrent("the owner", () => {
       role: "admin",
       owner: { userId: member.id, name: "Member" },
     });
-    const { members } = await member.ask(endpoints.people, { workspaceId }, null);
+    const { members } = await member.ask(api.people.list, { workspaceId }, null);
     expect(Object.fromEntries(members.map((row) => [row.name, row.role]))).toEqual({
       Owner: "admin",
       Admin: "admin",
       Member: "owner",
       Other: "member",
     });
-    expect((await owner.call(endpoints.removeMember, target, null)).status).toBe(200);
+    expect((await owner.call(api.people.remove, target, null)).status).toBe(200);
   });
 
   it("cannot hand over to someone outside", async () => {
     const workspaceId = await found(owner);
     await expect(
-      outcome(owner.call(endpoints.transferOwnership, { workspaceId }, { userId: other.id })),
+      outcome(owner.call(api.workspaces.transferOwnership, { workspaceId }, { userId: other.id })),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 });
@@ -189,8 +187,8 @@ describe.concurrent("the owner", () => {
 describe.concurrent("a member", () => {
   it("can leave and then loses access", async () => {
     const workspaceId = await team();
-    await member.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null);
-    await expect(outcome(member.call(endpoints.workspace, { workspaceId }, null))).resolves.toEqual(
+    await member.ask(api.people.remove, { workspaceId, userId: member.id }, null);
+    await expect(outcome(member.call(api.workspaces.read, { workspaceId }, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     const { workspaces } = await member.ask(api.accounts.me, {}, null);
@@ -219,7 +217,7 @@ describe.concurrent("a workspace", () => {
   it("is created once however often the request repeats", async () => {
     const workspaceId = randomUUID();
     const input = { name: " Forma ", timeZone: "Europe/Vienna" } as const;
-    const first = await owner.ask(endpoints.createWorkspace, { workspaceId }, input);
+    const first = await owner.ask(api.workspaces.create, { workspaceId }, input);
     expect(first).toEqual({
       id: workspaceId,
       name: "Forma",
@@ -230,29 +228,27 @@ describe.concurrent("a workspace", () => {
       owner: { userId: owner.id, name: "Owner" },
       lastEdit: null,
     });
-    await expect(owner.ask(endpoints.createWorkspace, { workspaceId }, input)).resolves.toEqual(
-      first,
-    );
+    await expect(owner.ask(api.workspaces.create, { workspaceId }, input)).resolves.toEqual(first);
     for (const change of [{ name: "Changed" }, { timeZone: "UTC" }] as const) {
       const changed = { ...input, ...change };
       await expect(
-        outcome(owner.call(endpoints.createWorkspace, { workspaceId }, changed)),
+        outcome(owner.call(api.workspaces.create, { workspaceId }, changed)),
       ).resolves.toEqual(problem(409, "already_created"));
     }
     await expect(
-      outcome(other.call(endpoints.createWorkspace, { workspaceId }, input)),
+      outcome(other.call(api.workspaces.create, { workspaceId }, input)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
   it("shows who last saved its settings", async () => {
     const workspaceId = await team();
     await owner.ask(
-      endpoints.editWorkspace,
+      api.workspaces.edit,
       { workspaceId },
       { name: "One", timeZone: "UTC", issuePrefix: "ONE" },
     );
     const saved = await admin.ask(
-      endpoints.editWorkspace,
+      api.workspaces.edit,
       { workspaceId },
       { name: "Two", timeZone: "Asia/Tokyo", issuePrefix: "TW2" },
     );
@@ -262,7 +258,7 @@ describe.concurrent("a workspace", () => {
       issuePrefix: "TW2",
       lastEdit: { by: "Admin" },
     });
-    await expect(member.ask(endpoints.workspace, { workspaceId }, null)).resolves.toEqual({
+    await expect(member.ask(api.workspaces.read, { workspaceId }, null)).resolves.toEqual({
       ...saved,
       role: "member",
     });
@@ -303,7 +299,7 @@ describe.concurrent("an invitation email", () => {
       email: owner.email,
       password: PASSWORD,
     });
-    await sender.ask(endpoints.invite, { workspaceId }, { email, role: "member" });
+    await sender.ask(api.people.invite, { workspaceId }, { email, role: "member" });
     const { messages } = await mailpit(
       "search?query=" + encodeURIComponent(`to:"${email}"`),
       z.object({ messages: z.tuple([z.object({ ID: z.string() })]) }),

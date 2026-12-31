@@ -56,7 +56,7 @@ async function team(access: "public" | "finance" | "private" = "public", model =
   await join(mira, workspaceId, jay);
   const finance = randomUUID();
   await mira.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId: finance },
     { name: "Finance", unrestricted: false, memberIds: [mira.id] },
   );
@@ -455,7 +455,7 @@ describe("clearing a note", () => {
     await start(jay, agent, script("One", [add("Quokka one")]));
     const question = `Leaves ${randomUUID()}`;
     during(question, 1, async () => {
-      await mira.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+      await mira.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
     });
     const target = { workspaceId, conversationId: randomUUID() };
     const call = script(question, [add("Quokka two")]);
@@ -480,7 +480,7 @@ describe("clearing a note", () => {
       const { workspaceId, agentId } = agent;
       const holdFinance = (...memberIds: Array<string>) =>
         mira.ask(
-          endpoints.saveReadRole,
+          api.people.saveReadRole,
           { workspaceId, roleId: finance },
           { name: "Finance", unrestricted: false, memberIds },
         );
@@ -501,7 +501,7 @@ describe("clearing a note", () => {
       await expect(jay.call(endpoints.conversation, target, null)).resolves.toMatchObject({
         status: 404,
       });
-      await mira.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+      await mira.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
       expect(await keptIn(agent)).not.toMatch(/Quokka|Thought 1/u);
     });
 

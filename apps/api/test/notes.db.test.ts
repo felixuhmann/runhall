@@ -256,7 +256,7 @@ describe.concurrent("a run that pauses", () => {
     const target = await start(jay, agent, question, true);
     await untilRun(jay, target, "paused");
     const { workspaceId } = agent;
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
     await join(owner, workspaceId, jay);
     await jay.ask(api.agents.saveNote, agent, { text: "Wombat", baseRevision: 0 });
 
@@ -325,11 +325,7 @@ describe.concurrent("saving a note", () => {
     await expect(outcome(jay.call(api.agents.readNote, agent, null))).resolves.toEqual(missing);
     await expect(outcome(saveNote(jay, agent, "More", 1))).resolves.toEqual(missing);
     expect(await rowsOf(agent)).toHaveLength(1);
-    await owner.ask(
-      endpoints.removeMember,
-      { workspaceId: agent.workspaceId, userId: jay.id },
-      null,
-    );
+    await owner.ask(api.people.remove, { workspaceId: agent.workspaceId, userId: jay.id }, null);
     await expect(rowsOf(agent)).resolves.toEqual([]);
   });
 });
@@ -402,11 +398,7 @@ describe.concurrent("an agent that changes its note", () => {
     const target = await start(jay, agent, "Remember this", true);
     await untilRun(jay, target, "complete");
     const desk = await agentIn(target);
-    await owner.ask(
-      endpoints.removeMember,
-      { workspaceId: agent.workspaceId, userId: jay.id },
-      null,
-    );
+    await owner.ask(api.people.remove, { workspaceId: agent.workspaceId, userId: jay.id }, null);
     await expect(desk.remember({ old: "", new: "Likes tables" })).resolves.toEqual({
       isSaved: false,
       revision: 0,

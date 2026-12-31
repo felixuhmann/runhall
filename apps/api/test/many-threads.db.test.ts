@@ -21,7 +21,7 @@ it(`shows the first of 5,000 threads of ${AGENTS} agents in ${FAST_MS} ms, whate
   // Mira can use the agents only through a role, so the database has to look that up.
   const roleId = randomUUID();
   await kim.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [mira.id] },
   );

@@ -24,6 +24,7 @@ import { searchRoutes } from "../modules/search/search.routes.ts";
 import { skillRoutes } from "../modules/skills/skills.routes.ts";
 import { toolRoutes } from "../modules/tools/tools.routes.ts";
 import { viewRoutes } from "../modules/views/views.routes.ts";
+import { workspaceRoutes } from "../modules/workspaces/workspaces.routes.ts";
 import { onError } from "../platform/http/errors.ts";
 import { Problem } from "../platform/problem.ts";
 import { closeRuntime, createRuntime } from "./create-runtime.ts";
@@ -105,6 +106,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     skillRoutes,
     toolRoutes,
     viewRoutes,
+    workspaceRoutes,
   ]) {
     app.route("/", routes);
   }

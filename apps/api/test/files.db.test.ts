@@ -106,7 +106,7 @@ describe.concurrent("a file", () => {
     await expect(
       outcome(
         mira.call(
-          endpoints.editWorkspace,
+          api.workspaces.edit,
           { workspaceId },
           {
             name: "x".repeat(1024 * 1024),

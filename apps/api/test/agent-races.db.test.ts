@@ -66,7 +66,7 @@ it.each<
     await tx.$executeRaw`LOCK TABLE agent_version IN ACCESS EXCLUSIVE MODE`;
     const read = reading(alex, target);
     await untilBlocked(tx);
-    const removed = owner.call(endpoints.removeMember, { ...target, userId: alex.id }, null);
+    const removed = owner.call(api.people.remove, { ...target, userId: alex.id }, null);
     await Promise.race([removed, untilBlocked(tx, 2)]);
     return [read, removed] as const;
   });

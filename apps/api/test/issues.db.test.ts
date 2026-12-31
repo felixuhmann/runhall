@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ChangeIssueInput, CreateIssueInput, IssueActivity } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -63,7 +63,7 @@ const trash = (editor: Person, workspaceId: string, number: number) =>
 const list = (reader: Person, workspaceId: string, since: string | null = null) =>
   reader.ask(api.issues.list, { workspaceId }, { since });
 const remove = (actor: Person, workspaceId: string, target: Person) =>
-  actor.call(endpoints.removeMember, { workspaceId, userId: target.id }, null);
+  actor.call(api.people.remove, { workspaceId, userId: target.id }, null);
 
 const priority = (from: "none" | "high", to: "high" | "low"): ChangeIssueInput => ({
   property: "priority",
@@ -584,17 +584,15 @@ describe("the prefix", () => {
     const workspaceId = await team();
     const { number } = await add(ana, workspaceId);
     const about = { name: "Forma", timeZone: "UTC" };
-    const { issuePrefix } = await sam.ask(endpoints.workspace, { workspaceId }, null);
+    const { issuePrefix } = await sam.ask(api.workspaces.read, { workspaceId }, null);
     expect(issuePrefix).toBe("FOR");
     for (const refused of ["frm", "F", "1RM", "FORMAL", "F-M"]) {
       await expect(
-        outcome(
-          ana.call(endpoints.editWorkspace, { workspaceId }, { ...about, issuePrefix: refused }),
-        ),
+        outcome(ana.call(api.workspaces.edit, { workspaceId }, { ...about, issuePrefix: refused })),
       ).resolves.toEqual(problem(400, "invalid"));
     }
-    await ana.ask(endpoints.editWorkspace, { workspaceId }, { ...about, issuePrefix: "FRM" });
-    await expect(sam.ask(endpoints.workspace, { workspaceId }, null)).resolves.toMatchObject({
+    await ana.ask(api.workspaces.edit, { workspaceId }, { ...about, issuePrefix: "FRM" });
+    await expect(sam.ask(api.workspaces.read, { workspaceId }, null)).resolves.toMatchObject({
       issuePrefix: "FRM",
     });
     await expect(read(sam, workspaceId, number)).resolves.toMatchObject({ number: 1 });

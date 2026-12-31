@@ -59,7 +59,7 @@ const saveRole = (
   unrestricted = false,
 ) =>
   owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name, unrestricted, memberIds: members.map(({ id }) => id) },
   );
@@ -666,7 +666,7 @@ describe.concurrent("a run of a public agent", () => {
     for await (const { events, run } of follow(jay, shared)) {
       if (events.some((event) => event.position > 1)) {
         running = run.status === "running";
-        await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+        await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
         break;
       }
     }
@@ -1014,7 +1014,7 @@ describe.concurrent("the roles of a public agent", () => {
       await create(jay, workspaceId, model, { edits: [editors, finance] }, "Front desk"),
     ];
     const remove = (roleId: string) =>
-      owner.call(endpoints.deleteReadRole, { workspaceId, roleId }, null);
+      owner.call(api.people.deleteReadRole, { workspaceId, roleId }, null);
     await expect(outcome(remove(finance))).resolves.toEqual([
       409,
       JSON.stringify({ error: "role_held", agents: ["Front desk", "Payroll desk"] }),

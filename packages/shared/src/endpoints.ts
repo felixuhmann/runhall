@@ -26,7 +26,7 @@ import { plugins, skills } from "./skills/endpoints.ts";
 import { threadsEndpoints } from "./threads/endpoints.ts";
 import { agentTools } from "./tools/endpoints.ts";
 import { views } from "./views/endpoints.ts";
-import { workspacesEndpoints } from "./workspaces/endpoints.ts";
+import { workspaces, people } from "./workspaces/endpoints.ts";
 
 export { countingNumber } from "./endpoint.ts";
 export type { Contract, PathParam } from "./endpoint.ts";
@@ -46,6 +46,7 @@ export const api = {
   models,
   objectives,
   pages,
+  people,
   plugins,
   projects,
   salesActivity,
@@ -55,6 +56,7 @@ export const api = {
   skills,
   spending,
   views,
+  workspaces,
 } as const;
 
 /**
@@ -70,7 +72,6 @@ export const endpoints = {
   ...routinesEndpoints,
   ...runsEndpoints,
   ...threadsEndpoints,
-  ...workspacesEndpoints,
   /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
   health: {
     method: "GET",

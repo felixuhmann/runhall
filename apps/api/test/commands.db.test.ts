@@ -312,7 +312,7 @@ describe.concurrent("Stop", () => {
     await askNew(mira, workspaceId, steps([run("make for Mira")]), agentId);
     await untilStarted(computer, "make for Ana");
     await untilStarted(computer, "make for Mira");
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: ana.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: ana.id }, null);
     await until(() => expect(computer.stateOf("make for Ana")).toBe("stopped"));
     expect(computer.stateOf("make for Mira")).toBe("running");
     computer.end("make for Mira");
@@ -734,7 +734,7 @@ describe.concurrent("a file that an agent attaches", () => {
     const [agentId, roleId] = [randomUUID(), randomUUID()];
     const setPeople = (...people: Array<Person>) =>
       mira.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId, roleId },
         { name: "Finance", unrestricted: false, memberIds: people.map(({ id }) => id) },
       );

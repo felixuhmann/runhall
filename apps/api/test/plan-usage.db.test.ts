@@ -165,7 +165,7 @@ it("shows nothing of it to anyone else, and lets nobody add to it", async () => 
   );
   expect(report.months.at(-1)?.usage).toMatchObject({ cost: 0, tokensIn: 0 });
 
-  await mira.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+  await mira.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
   const left = await unrestricted((tx) =>
     tx.planUsage.findMany({ where: { workspaceId }, select: { userId: true } }),
   );

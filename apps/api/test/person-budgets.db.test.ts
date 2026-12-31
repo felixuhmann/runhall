@@ -347,7 +347,7 @@ describe.concurrent("who sets and sees it", () => {
     ]) {
       await expect(outcome(answer)).resolves.toEqual(problem(403, "forbidden"));
     }
-    const [, people] = await outcome(sam.call(endpoints.people, { workspaceId }, null));
+    const [, people] = await outcome(sam.call(api.people.list, { workspaceId }, null));
     expect(people).not.toMatch(/budget|4321/u);
     const { personBudgets } = await stored(workspaceId);
     expect(personBudgets.map(({ amount }) => amount)).toEqual([4321, 4321, 4321]);
@@ -359,7 +359,7 @@ describe.concurrent("who sets and sees it", () => {
     await allow(sam, COST);
     const { id } = await invite(mira, workspaceId, newEmail());
     const about = { workspaceId, userId: sam.id };
-    await mira.ask(endpoints.removeMember, about, null);
+    await mira.ask(api.people.remove, about, null);
     expect((await stored(workspaceId)).personBudgets).toEqual([]);
     const budget = { unit: "usd" as const, amount: COST };
     for (const userId of [sam.id, id]) {

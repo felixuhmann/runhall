@@ -760,7 +760,7 @@ describe("a plan that begins to cost extra while others work", () => {
       const roleId = randomUUID();
       const mayRead = (memberIds: Array<string>) =>
         mira.ask(
-          endpoints.saveReadRole,
+          api.people.saveReadRole,
           { workspaceId, roleId },
           { name: "Finance", memberIds, unrestricted: false },
         );

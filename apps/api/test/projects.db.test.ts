@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
 import type { Transaction } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   Assignment,
   ChangeIssueInput,
@@ -153,7 +153,7 @@ describe("one home", () => {
       from: "Mobile launch",
       to: "App",
     });
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     await ana.ask(api.pages.trash, { workspaceId, pageId: home!.id }, null);
     await expect(add(ana, workspaceId, input)).resolves.toMatchObject({
       name: "App",
@@ -450,7 +450,7 @@ const lead = (workspaceId: string, id: string) =>
   change(ana, workspaceId, id, { property: "lead", from: null, to: sam.id });
 
 const removal = (workspaceId: string) =>
-  ana.call(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+  ana.call(api.people.remove, { workspaceId, userId: sam.id }, null);
 
 const addIssue = (author: Person, workspaceId: string, input: Partial<CreateIssueInput> = {}) =>
   author.ask(api.issues.create, { workspaceId }, issueDraft(input));
@@ -696,7 +696,7 @@ describe("leaving", () => {
     const { id: closed } = await add(ana, workspaceId, { ...mine, status: "completed" });
     await trash(ana, workspaceId, trashed);
     const remover = how === "leaves" ? sam : ana;
-    await remover.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await remover.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     await restore(ana, workspaceId, trashed);
 
     const who = { userId: sam.id, name: "Sam" };

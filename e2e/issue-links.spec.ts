@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { callApi, heading, test, workspaceIn } from "./person.ts";
 
 const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
@@ -129,7 +129,7 @@ test("a pasted address of an issue becomes a link that says how it stands now", 
   await expect(linkIn(mira, "To do FOR-2 Tell the customers")).toBeVisible();
 
   // Links and results carry the prefix of now, also where the tab knows an older one.
-  await callApi(mira, endpoints.editWorkspace, target, {
+  await callApi(mira, api.workspaces.edit, target, {
     name: "Forma Studio",
     timeZone: "UTC",
     issuePrefix: "FRM",

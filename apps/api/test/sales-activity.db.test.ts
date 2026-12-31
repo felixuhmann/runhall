@@ -313,7 +313,7 @@ describe("a call, meeting or email", () => {
 
   it("lies behind, and names contacts who are there", async () => {
     const at = await team();
-    const { timeZone } = await ana.ask(endpoints.workspace, { workspaceId: at.workspaceId }, null);
+    const { timeZone } = await ana.ask(api.workspaces.read, { workspaceId: at.workspaceId }, null);
     const dayIn = (days: number) =>
       todayIn(timeZone, new Date(Date.now() + days * 24 * 60 * 60 * 1000));
     expect((await send(jay, at, logged(at.deal, dayIn(0)))).status).toBe(200);
@@ -517,7 +517,7 @@ describe("news", () => {
   it("ends for someone who leaves, and what they wrote keeps their name", async () => {
     const at = await team();
     await write(sam, at, comment(at.deal, "Here."));
-    await ana.ask(endpoints.removeMember, { workspaceId: at.workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId: at.workspaceId, userId: sam.id }, null);
     expect(writtenOn(await readDeal(ana, at))).toMatchObject([{ by: { name: "Sam" } }]);
     await expect(
       unrestricted((tx) =>

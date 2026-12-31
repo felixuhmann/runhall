@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   allow,
@@ -212,7 +212,7 @@ describe.concurrent("a thread with a card", () => {
     const target = await ask(calls(question), agentId, jay);
     await expect(onlyCard(target)).resolves.toMatchObject({ asked: "Jay", state: "open" });
     expect((await threadOf(owner, target)).owners).toMatchObject([{ name: "Jay" }]);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
     const card = await onlyCard(target);
     expect(card).toMatchObject({ asked: null, state: "open" });
     await expect(threadOf(owner, target)).resolves.toMatchObject({
@@ -303,7 +303,7 @@ describe.concurrent("a thread with a card", () => {
     await join(owner, at.workspaceId, jane);
     const target = await at.ask(calls(organizeCall({ action: "assign", person: "Jane" })));
     const card = await onlyCard(target);
-    await owner.ask(endpoints.removeMember, { workspaceId: at.workspaceId, userId: jane.id }, null);
+    await owner.ask(api.people.remove, { workspaceId: at.workspaceId, userId: jane.id }, null);
     await join(owner, at.workspaceId, await person("Jane"));
     await allow(owner, target, card);
     expect(await told(target, card.id)).toEqual([

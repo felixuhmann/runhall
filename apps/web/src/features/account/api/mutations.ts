@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   WorkspaceSummary,
   createWorkspaceInput,
@@ -84,7 +84,7 @@ export function useSignOut({
 
 export const useCreateWorkspace = (workspaceId: string) =>
   useChange(workspaceId, (input: z.infer<typeof createWorkspaceInput>) =>
-    call(endpoints.createWorkspace, { workspaceId }, input),
+    call(api.workspaces.create, { param: { workspaceId }, json: input }),
   );
 
 export interface InvitationLink {

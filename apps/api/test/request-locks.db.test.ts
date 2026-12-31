@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { allow, calls, delegate, jay, onlyCard, owner, team } from "./cards.ts";
 import { holdAnswer, read, say, stop, stored, unrestricted, untilBlocked } from "./harness.ts";
@@ -42,7 +42,7 @@ it("lets a call, a finished task, a rule, an agent, Stop and a removal take turn
       await untilBlocked(tx, 4);
       const stopped = stop(owner, target);
       await untilBlocked(tx, 5);
-      const removed = owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+      const removed = owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
       await untilBlocked(tx, 6);
       return [off, saved, stopped, removed];
     });

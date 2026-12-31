@@ -552,7 +552,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
   const { workspaceId, create, ask, agentId } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [], unrestricted: false },
   );
@@ -638,7 +638,7 @@ it("withholds a result when the caller lost the role while the task ran", async 
   const { workspaceId, agentId, ask, create } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [], unrestricted: false },
   );
@@ -1104,7 +1104,7 @@ it("offers only people who can read the agent's shared threads", async () => {
   const { workspaceId, create } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [], unrestricted: false },
   );
@@ -1115,7 +1115,7 @@ it("offers only people who can read the agent's shared threads", async () => {
       .map((it) => it.id);
   expect(await people(agentId)).not.toContain(jay.id);
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [jay.id], unrestricted: false },
   );

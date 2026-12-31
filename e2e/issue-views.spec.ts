@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { IssueViewSettings } from "../packages/shared/src/index.ts";
 import {
   addIssue,
@@ -394,7 +394,7 @@ test("a new issue is for nobody who has left", async ({ team: { mira, ana, works
     await expect(dialog(mira).getByRole("button", { name: "Assignee: Ana Rivera" })).toBeVisible();
   }
   await dialog(mira).getByLabel("Title").fill("Incoming invoices");
-  await callApi(mira, endpoints.removeMember, { workspaceId, userId: user.id }, null);
+  await callApi(mira, api.people.remove, { workspaceId, userId: user.id }, null);
   await expect(dialog(mira).getByRole("alert")).toContainText("The assignee has left");
   await expect(dialog(mira).getByRole("button", { name: "Assignee: No assignee" })).toBeVisible();
   await button(mira, "Create issue").click();

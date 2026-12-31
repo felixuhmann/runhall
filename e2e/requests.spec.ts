@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { ToolRule } from "../packages/shared/src/index.ts";
 import { callApi, loseAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -320,7 +320,7 @@ test("a card shows a very long new page, its place and its readers on a phone", 
   const roles = { Finance: crypto.randomUUID(), Board: crypto.randomUUID() };
   for (const [name, roleId] of Object.entries(roles)) {
     const role = { name, unrestricted: false, memberIds: [] };
-    await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, role);
   }
   // An agent writes only pages that it can open itself.
   const { path } = await research(mira, workspace, "ask", "write_page", [roles.Finance]);

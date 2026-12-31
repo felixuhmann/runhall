@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeCompanyInput,
   ChangeContactInput,
@@ -574,7 +574,7 @@ describe("the team", () => {
     const kept = await addCompany(workspaceId, { name: "Kept", ownerId: ana.id });
     const ren = await addContact(workspaceId, mine);
     await trashCompany(workspaceId, trashed.id);
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     await ana.ask(api.companies.restore, { workspaceId, companyId: trashed.id }, null);
     const left = { kind: "owner_left", by: "Ana", who: { userId: sam.id, name: "Sam" } };
     for (const id of [first.id, trashed.id]) {

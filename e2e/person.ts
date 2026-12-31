@@ -9,7 +9,7 @@ import type {
   PlaywrightWorkerArgs,
 } from "@playwright/test";
 import type { z } from "zod";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type {
   CreateCompanyInput,
   CreateContactInput,
@@ -116,14 +116,14 @@ export const test = base.extend<
     const page = await openWindow(browser, mira);
     const workspaceId = randomUUID();
     const input = { name: "Forma Studio", timeZone: "UTC" };
-    await callApi(page, endpoints.createWorkspace, { workspaceId }, input);
+    await callApi(page, api.workspaces.create, { workspaceId }, input);
     await provide({ page, workspace: "/w/" + workspaceId });
   },
   team: async ({ browser, accounts, solo: { page: mira, workspace } }, provide) => {
     const workspaceId = workspaceIn(workspace);
     const { email } = accounts.ana;
     const ana = await openWindow(browser, accounts.ana);
-    await callApi(mira, endpoints.invite, { workspaceId }, { email, role: "member" });
+    await callApi(mira, api.people.invite, { workspaceId }, { email, role: "member" });
     accounts.ana.emails += 1;
     const [, token = ""] = (await linkFor(email, accounts.ana.emails)).split(workspaceId + "/");
     await callApi(ana, api.accounts.acceptInvitation, {}, { workspaceId, token });

@@ -517,7 +517,7 @@ describe("a thread that handed work over", () => {
     const words = randomUUID();
     const held = holdAnswer(words);
     const target = await ask(jay, at, [handOver({ title: "Part", task: "Wait 1" })], { words });
-    await mira.ask(endpoints.removeMember, { ...target, userId: jay.id }, null);
+    await mira.ask(api.people.remove, { ...target, userId: jay.id }, null);
     held.release();
     await untilResults(mira, target);
     const [task] = (await read(mira, target)).tasks;

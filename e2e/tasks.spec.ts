@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { PickedModel } from "../packages/shared/src/index.ts";
 import { callApi, holdAnswer, newMark, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -113,7 +113,7 @@ test("a task paused two levels down is named and continued from its row, and the
   const finance = crypto.randomUUID();
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId: finance },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
@@ -182,7 +182,7 @@ test("Continue opens the model picker in the paused thread or tells a teammate w
   const roleId = crypto.randomUUID();
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
@@ -261,7 +261,7 @@ test("a task paused for the budget of a person says so on its row and offers no 
   const steps = await pickModel(page, workspace, "steps-2", "Local");
   const { workspaceId, create } = await prepare(page, workspace);
   const [lead, legal] = [await create("Research"), await create("Legal", steps)];
-  const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
+  const { members } = await callApi(page, api.people.list, { workspaceId }, null);
   const mine = { workspaceId, userId: members[0]?.userId ?? "" };
   const allow = (amount: number) =>
     callApi(page, api.spending.setPersonBudget, mine, { budget: { unit: "usd", amount } });
@@ -304,7 +304,7 @@ test("a refused Continue leads to the task it is about, also beside another paus
   const roleId = crypto.randomUUID();
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );

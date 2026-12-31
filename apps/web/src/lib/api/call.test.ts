@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { call, fillPath } from "./call.ts";
 import { codeOf } from "./refusal.ts";
@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe("fillPath", () => {
   it("fills every parameter", () => {
-    expect(fillPath(endpoints.changeRole.path, { workspaceId, userId })).toBe(
+    expect(fillPath(api.people.changeRole.path, { workspaceId, userId })).toBe(
       `/api/workspaces/${workspaceId}/members/${userId}`,
     );
   });
@@ -44,14 +44,17 @@ describe("call", () => {
         joinedAt: "2026-12-25T10:00:00.000Z",
       }),
     );
-    const member = await call(endpoints.changeRole, { workspaceId, userId }, { role: "admin" });
+    const member = await call(api.people.changeRole, {
+      param: { workspaceId, userId },
+      json: { role: "admin" },
+    });
     expect(member.role).toBe("admin");
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "PATCH", body: '{"role":"admin"}' });
   });
 
   it("accepts an empty answer where the contract returns nothing", async () => {
     answer(204, "");
-    expect(await call(endpoints.removeMember, { workspaceId, userId }, null)).toBeNull();
+    expect(await call(api.people.remove, { param: { workspaceId, userId } })).toBeNull();
   });
 
   it("carries the problem code", async () => {

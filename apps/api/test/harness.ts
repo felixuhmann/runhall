@@ -238,7 +238,7 @@ export type Person = Awaited<ReturnType<typeof person>>;
 
 export async function found(owner: Person, name = "Forma") {
   const { id } = await owner.ask(
-    endpoints.createWorkspace,
+    api.workspaces.create,
     { workspaceId: randomUUID() },
     { name, timeZone: "UTC" },
   );
@@ -273,7 +273,7 @@ export const invite = (
   workspaceId: string,
   email: string,
   role: MemberRole = "member",
-) => inviter.ask(endpoints.invite, { workspaceId }, { email, role });
+) => inviter.ask(api.people.invite, { workspaceId }, { email, role });
 
 export async function inviteToken(
   inviter: Person,

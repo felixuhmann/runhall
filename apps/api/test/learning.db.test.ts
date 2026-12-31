@@ -228,7 +228,7 @@ describe("whose a lesson is", () => {
 
   it("is hidden with a public agent that the person may not use", async () => {
     const role = { workspaceId, roleId: randomUUID() };
-    await mira.ask(endpoints.saveReadRole, role, {
+    await mira.ask(api.people.saveReadRole, role, {
       name: unique(),
       unrestricted: false,
       memberIds: [mira.id],

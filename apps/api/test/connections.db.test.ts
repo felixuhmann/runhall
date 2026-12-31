@@ -443,7 +443,7 @@ it("uses the legacy session, refuses incomplete lists, and deletes grants with t
   expect(
     await unrestricted((tx) => tx.connection.count({ where: { workspaceId, userId: alex.id } })),
   ).toBe(1);
-  await owner.ask(endpoints.removeMember, { workspaceId, userId: alex.id }, null);
+  await owner.ask(api.people.remove, { workspaceId, userId: alex.id }, null);
   expect(
     await unrestricted((tx) => tx.connection.count({ where: { workspaceId, userId: alex.id } })),
   ).toBe(0);

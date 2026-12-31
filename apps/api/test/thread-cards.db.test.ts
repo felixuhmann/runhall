@@ -101,7 +101,7 @@ describe.concurrent("a message on a card", () => {
     } else {
       const roleId = crypto.randomUUID();
       await owner.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId, roleId },
         { name: "Legal", unrestricted: false, memberIds: [owner.id] },
       );

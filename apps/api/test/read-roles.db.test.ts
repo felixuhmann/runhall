@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { accessOf, addPage, found, join, outcome, person, problem, stored } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -34,7 +34,7 @@ const save = (
   roleId: string = randomUUID(),
 ) =>
   actor.call(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name, unrestricted: false, memberIds: members.map(({ id }) => id) },
   );
@@ -83,7 +83,7 @@ describe.concurrent("a role", () => {
     await expect(canRead(kim, workspaceId, page.id)).resolves.toBe(false);
     await expect(canRead(admin, workspaceId, page.id)).resolves.toBe(true);
 
-    await owner.ask(endpoints.deleteReadRole, { workspaceId, roleId: finance }, null);
+    await owner.ask(api.people.deleteReadRole, { workspaceId, roleId: finance }, null);
     await expect(canRead(admin, workspaceId, page.id)).resolves.toBe(false);
     await expect(canRead(ana, workspaceId, page.id)).resolves.toBe(true);
     await expect(accessOf(owner, workspaceId, page.id)).resolves.toEqual({
@@ -96,7 +96,7 @@ describe.concurrent("a role", () => {
   it("is seen by everyone and changed by the owner only", async () => {
     const workspaceId = await team();
     const finance = await addRole(workspaceId, "Finance", [kim]);
-    const { readRoles } = await ana.ask(endpoints.people, { workspaceId }, null);
+    const { readRoles } = await ana.ask(api.people.list, { workspaceId }, null);
     expect(readRoles).toEqual([
       { id: finance, name: "Finance", unrestricted: false, memberIds: [kim.id] },
     ]);
@@ -105,7 +105,7 @@ describe.concurrent("a role", () => {
       for (const attempt of [
         save(actor, workspaceId, "Mine", [actor]),
         save(actor, workspaceId, "Finance", [actor], finance),
-        actor.call(endpoints.deleteReadRole, { workspaceId, roleId: finance }, null),
+        actor.call(api.people.deleteReadRole, { workspaceId, roleId: finance }, null),
       ]) {
         await expect(outcome(attempt)).resolves.toEqual(problem(403, "forbidden"));
       }

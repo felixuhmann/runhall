@@ -398,7 +398,7 @@ describe.concurrent("tools for projects", () => {
     await join(owner, workspaceId, kim);
     const asked = await start(change(id, { property: "lead", to: "Kim" }));
     const card = await onlyCard(asked);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     await join(owner, workspaceId, await person("Kim"));
     await allow(owner, asked, card);
     await untilRun(owner, asked, "complete");

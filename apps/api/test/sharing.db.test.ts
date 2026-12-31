@@ -274,7 +274,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const input = inputFor(await preview(source, research));
     const roleId = randomUUID();
     await mira.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Legal", unrestricted: false, memberIds: [mira.id] },
     );

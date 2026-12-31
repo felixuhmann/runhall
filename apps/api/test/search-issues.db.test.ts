@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { IssueMatch } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { addComment, addIssue, addPage, found, join, person, untilRead, work } from "./harness.ts";
@@ -120,8 +120,8 @@ describe.concurrent("search", () => {
     const list = (since: string | null) => ana.ask(api.issues.list, { workspaceId }, { since });
     const { cursor, issuePrefix: before } = await list(null);
     expect(before).toBe("FOR");
-    const { name, timeZone } = await ana.ask(endpoints.workspace, { workspaceId }, null);
-    await ana.ask(endpoints.editWorkspace, { workspaceId }, { name, timeZone, issuePrefix: "FRM" });
+    const { name, timeZone } = await ana.ask(api.workspaces.read, { workspaceId }, null);
+    await ana.ask(api.workspaces.edit, { workspaceId }, { name, timeZone, issuePrefix: "FRM" });
     await expect(list(cursor)).resolves.toMatchObject({ issuePrefix: "FRM" });
     const { issues, issuePrefix } = await search(workspaceId, "FRM-1");
     expect(issues).toMatchObject([{ number: 1, isExact: true }]);

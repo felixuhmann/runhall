@@ -34,7 +34,7 @@ const OPEN = new Set([
   "accounts.signUpInvited",
   "requestDevice",
 ]);
-const FOUNDING = "createWorkspace";
+const FOUNDING = "workspaces.create";
 const inWorkspace = contracts.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
 );
@@ -194,12 +194,12 @@ const inputs = (
       },
     ],
     ["setAgentTools", { base: 1, tools: [] }],
-    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
-    ["transferOwnership", { userId: memberId }],
-    ["changeRole", { role: "admin" }],
-    ["invite", { email: newEmail(), role: "member" }],
+    ["workspaces.edit", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
+    ["workspaces.transferOwnership", { userId: memberId }],
+    ["people.changeRole", { role: "admin" }],
+    ["people.invite", { email: newEmail(), role: "member" }],
     ["pages.create", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
-    ["saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
+    ["people.saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
     ["issues.list", { since: null }],
     ["issues.create", newIssue()],
     ["issues.saveText", { title: "Taken", body: "Taken", baseRevision: 1 }],
@@ -357,7 +357,7 @@ async function world() {
   const workspaceId = await found(owner);
   await join(owner, workspaceId, bystander);
   await join(owner, workspaceId, removed);
-  await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
+  await owner.ask(api.people.remove, { workspaceId, userId: removed.id }, null);
   const { id: invitationId } = await invite(owner, workspaceId, newEmail());
   const page = await addPage(owner, workspaceId);
   const label = { id: randomUUID(), name: "Salaries" };
@@ -416,7 +416,7 @@ async function world() {
   await owner.ask(api.issues.comment, { workspaceId, number: "1" }, comment);
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
@@ -905,18 +905,18 @@ describe("two workspaces", () => {
     await invite(owner, first, email, "admin");
     const other = await invite(outsider, second, email, "member");
     await owner.ask(
-      endpoints.revokeInvitation,
+      api.people.revokeInvitation,
       {
         workspaceId: first,
-        invitationId: (await owner.ask(endpoints.people, { workspaceId: first }, null))
+        invitationId: (await owner.ask(api.people.list, { workspaceId: first }, null))
           .invitations[0]!.id,
       },
       null,
     );
-    const people = await outsider.ask(endpoints.people, { workspaceId: second }, null);
+    const people = await outsider.ask(api.people.list, { workspaceId: second }, null);
     expect(people.invitations).toEqual([other]);
     const crossed = await owner.call(
-      endpoints.revokeInvitation,
+      api.people.revokeInvitation,
       { workspaceId: first, invitationId: other.id },
       null,
     );
@@ -927,8 +927,8 @@ describe("two workspaces", () => {
     const [shared, elsewhere] = [await found(owner, "Forma"), await found(bystander, "Juniper")];
     await join(owner, shared, bystander, "admin");
     const seen = JSON.stringify([
-      await owner.ask(endpoints.people, { workspaceId: shared }, null),
-      await owner.ask(endpoints.workspace, { workspaceId: shared }, null),
+      await owner.ask(api.people.list, { workspaceId: shared }, null),
+      await owner.ask(api.workspaces.read, { workspaceId: shared }, null),
       await owner.ask(api.accounts.me, {}, null),
     ]);
     expect(seen).not.toContain(elsewhere);

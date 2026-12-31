@@ -306,7 +306,7 @@ describe("before a question arrives", () => {
     const { target, id } = await changedBefore(
       () => ask(calls(delegate(calls(named))) + REPLY + "\nShow tools"),
       async () => {
-        await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+        await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
       },
     );
     expect(reportsIn(await read(owner, target))).toEqual([]);
@@ -319,7 +319,7 @@ describe("before a question arrives", () => {
     const { ask, create, workspaceId, agentId } = await team();
     const roleId = randomUUID();
     await owner.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", unrestricted: false, memberIds: [owner.id] },
     );

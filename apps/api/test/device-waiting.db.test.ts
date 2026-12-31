@@ -417,7 +417,7 @@ async function outOfReach() {
   const [agentId, roleId] = [randomUUID(), randomUUID()];
   const keep = (memberIds: Array<string>) =>
     mira.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", memberIds, unrestricted: false },
     );

@@ -45,7 +45,7 @@ beforeEach(async () => {
   for (const one of [ana, sam, jay]) {
     await join(mira, workspaceId, one);
   }
-  await mira.ask(endpoints.changeRole, { workspaceId, userId: ana.id }, { role: "admin" });
+  await mira.ask(api.people.changeRole, { workspaceId, userId: ana.id }, { role: "admin" });
   await pickModel(mira, workspaceId, "teammate");
 });
 
@@ -202,7 +202,7 @@ it("is added, seen and removed by whoever can do that with the agent", async () 
   const priv = await makeAgent(sam, "Payroll");
   const roleId = randomUUID();
   await mira.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [sam.id], unrestricted: false },
   );

@@ -206,7 +206,7 @@ test("a computer becomes a device of the person who allowed it, until they disco
   await invite(mira, workspace, sam.email);
   await joinAsNewAccount(sam, await linkFor(sam.email));
   const own = { workspaceId: randomUUID() };
-  await callApi(page, endpoints.createWorkspace, own, { name: "Sam alone", timeZone: "UTC" });
+  await callApi(page, api.workspaces.create, own, { name: "Sam alone", timeZone: "UTC" });
   await choose(page, "Sam Ortiz", "Your devices");
   const computer = await connect(await commandIn(page, workspace), "Studio");
 
@@ -549,9 +549,9 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   const ana = await newPerson(browser, "Ana Rivera");
   await invite(page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
-  const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
+  const { members } = await callApi(page, api.people.list, { workspaceId }, null);
   const userId = members.find(({ name }) => name === "Ana Rivera")?.userId ?? "";
-  await callApi(page, endpoints.changeRole, { workspaceId, userId }, { role: "admin" });
+  await callApi(page, api.people.changeRole, { workspaceId, userId }, { role: "admin" });
   await ana.page.goto(workspace + "/settings/usage?tab=plans&view=tokens");
   await expect(ana.page.getByText("No plan is connected")).toBeVisible();
   await ana.page.getByRole("main").getByRole("link", { name: "Your devices" }).click();

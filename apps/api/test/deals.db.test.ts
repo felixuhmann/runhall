@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeDealInput,
   ChangeSalesSettingsInput,
@@ -428,7 +428,7 @@ describe("the settings of Sales", () => {
     await expect(changeSettings(ana, workspaceId, { ...change, to: "GBP" })).resolves.toEqual(
       refused,
     );
-    await expect(ana.ask(endpoints.workspace, { workspaceId }, null)).resolves.toMatchObject({
+    await expect(ana.ask(api.workspaces.read, { workspaceId }, null)).resolves.toMatchObject({
       currency: "USD",
     });
     expect((await listDeals(workspaceId)).deals).toMatchObject([{ once: 100_000 }]);
@@ -438,7 +438,7 @@ describe("the settings of Sales", () => {
     const { workspaceId, stage } = await team();
     const change = { change: "deleteStage", id: stage("Lead").id, to: null } as const;
     await expect(changeSettings(sam, workspaceId, change)).resolves.toEqual(forbidden);
-    await ana.ask(endpoints.changeRole, { workspaceId, userId: sam.id }, { role: "admin" });
+    await ana.ask(api.people.changeRole, { workspaceId, userId: sam.id }, { role: "admin" });
     await expect(changeSettings(sam, workspaceId, change)).resolves.toEqual(done);
   });
 });
@@ -450,7 +450,7 @@ describe("the team", () => {
     const [first, trashed] = [await addDeal(mine), await addDeal(mine)];
     const kept = await addDeal({ ownerId: ana.id });
     await trashDeal(workspaceId, trashed.id);
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     await ana.ask(api.deals.restore, { workspaceId, dealId: trashed.id }, null);
     for (const { id } of [first, trashed]) {
       const { owner, activity } = await readDeal(workspaceId, id);

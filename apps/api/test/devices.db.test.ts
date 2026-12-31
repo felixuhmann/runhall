@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
+  api,
   DEVICE_CODE_TRIES,
   DEVICE_HEADER,
   endpoints,
@@ -272,7 +273,7 @@ describe.concurrent("a connected computer", () => {
     ]);
     expect(existsSync(second.folder)).toBe(true);
 
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     expect(await second.ended).toBe(0);
     expect(await readdir(resolve(second.host.data, "devices"))).toEqual([]);
   });
@@ -281,7 +282,7 @@ describe.concurrent("a connected computer", () => {
     const mira = await person("Mira");
     const workspaceId = await found(mira);
     const { ended, folder } = await device(mira, workspaceId);
-    await mira.ask(endpoints.deleteWorkspace, { workspaceId }, null);
+    await mira.ask(api.workspaces.delete, { workspaceId }, null);
     expect(await ended).toBe(0);
     expect(existsSync(folder)).toBe(false);
   });

@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   actOn,
   callApi,
@@ -205,7 +205,7 @@ test("text for an agent stays on screen to copy when someone can no longer chang
   const inFinance = (memberIds: Array<string>) =>
     callApi(
       mira,
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", unrestricted: false, memberIds },
     );
@@ -381,7 +381,7 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   const inFinance = (memberIds: Array<string>) =>
     callApi(
       mira,
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", unrestricted: false, memberIds },
     );
@@ -483,7 +483,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   ] as const) {
     await callApi(
       mira,
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name, unrestricted: false, memberIds: [...memberIds] },
     );

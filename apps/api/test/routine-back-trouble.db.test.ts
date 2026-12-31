@@ -235,7 +235,7 @@ describe.concurrent("the last time of a routine never ends without a word", () =
     const { id } = await askToComeBack(at.jay, at);
     const roleId = randomUUID();
     const role = { name: "Finance", unrestricted: false, memberIds: [] };
-    await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await mira.ask(api.people.saveReadRole, { workspaceId, roleId }, role);
     const all = { reads: [], edits: [] };
     const finance = { reads: [roleId], edits: [] };
     await mira.ask(api.agents.setRoles, at.agentOf(), { ...finance, base: all });

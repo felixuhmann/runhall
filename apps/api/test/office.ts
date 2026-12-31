@@ -21,7 +21,7 @@ export async function office() {
   await join(owner, workspaceId, ana);
   await join(owner, workspaceId, ben);
   await owner.ask(
-    endpoints.editWorkspace,
+    api.workspaces.edit,
     { workspaceId },
     { name: "Forma", timeZone: "Europe/Vienna", issuePrefix: "FOR" },
   );

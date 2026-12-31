@@ -434,7 +434,7 @@ describe("losing and reopening", () => {
     const { workspaceId, addDeal, close, read } = await team();
     const open = await addDeal({ name: "Audit" });
     await close(ana, won());
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     await expect(read()).resolves.toMatchObject({ owner: { userId: sam.id } });
     await expect(read(open.id)).resolves.toMatchObject({ owner: null });
     await close(ana, { to: "open", id: randomUUID() });

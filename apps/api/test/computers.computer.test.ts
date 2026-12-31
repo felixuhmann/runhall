@@ -697,7 +697,7 @@ describe("a worker with Docker", () => {
     expect(left()).toEqual([true, false, true]);
 
     await mira.ask(api.agents.delete, target, null);
-    await mira.ask(endpoints.deleteWorkspace, { workspaceId: other.target.workspaceId }, null);
+    await mira.ask(api.workspaces.delete, { workspaceId: other.target.workspaceId }, null);
     await removeLeftovers(host);
     expect(left()).toEqual([false, false, false]);
     for (const list of ["volume", "network"]) {

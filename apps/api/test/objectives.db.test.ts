@@ -278,7 +278,7 @@ describe("an objective", () => {
       await addObjective({ ...mine, status: "completed" }),
     ];
     await ana.ask(api.objectives.trash, inObjective(trashed.id), null);
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     await ana.ask(api.objectives.restore, inObjective(trashed.id), null);
     for (const { id } of [open, trashed]) {
       const { lead, activity } = await objective(id);
@@ -422,7 +422,7 @@ describe("an update", () => {
     const left = await stored(workspaceId);
     expect(left.updates).toMatchObject([{ projectId: id }]);
     expect(left.projects).toMatchObject([{ id, served: [] }]);
-    await ana.ask(endpoints.deleteWorkspace, { workspaceId }, null);
+    await ana.ask(api.workspaces.delete, { workspaceId }, null);
     expect(await unrestricted((tx) => tx.workUpdate.count({ where: { workspaceId } }))).toBe(0);
   });
 });

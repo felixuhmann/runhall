@@ -43,12 +43,12 @@ async function team() {
   const finance = randomUUID();
   const legal = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId: finance },
     { name: "Finance", unrestricted: false, memberIds: [mira.id] },
   );
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId: legal },
     { name: "Legal", unrestricted: false, memberIds: [] },
   );
@@ -360,7 +360,7 @@ describe.concurrent("a plan that a person approved", () => {
     expect(approved.readers).toEqual({ readerIds: [mira.id], roleIds: [finance] });
     const rename = (roleId: string, name: string, member: Person) =>
       owner.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId, roleId },
         { name, unrestricted: false, memberIds: [member.id] },
       );

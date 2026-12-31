@@ -570,7 +570,7 @@ describe("a look back under way", () => {
     });
     await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
     const { workspaceId: id } = team;
-    await team.mira.ask(endpoints.removeMember, { workspaceId: id, userId: team.jay.id }, null);
+    await team.mira.ask(api.people.remove, { workspaceId: id, userId: team.jay.id }, null);
     release();
     await settled(target);
     await expect(skillsNamed(id, name)).resolves.toEqual([]);

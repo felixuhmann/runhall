@@ -249,7 +249,7 @@ describe.concurrent("tools for objectives", () => {
     await expect(
       jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({ kind: "fields", fields: [{ name: "Owner", value: "No owner → Kim" }] });
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     await join(owner, workspaceId, await person("Kim"));
     await allow(owner, asked, card);
     await untilRun(owner, asked, "complete");

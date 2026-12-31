@@ -508,7 +508,7 @@ describe("following", () => {
 });
 
 const remove = (workspaceId: string, { id }: Person) =>
-  ana.call(endpoints.removeMember, { workspaceId, userId: id }, null);
+  ana.call(api.people.remove, { workspaceId, userId: id }, null);
 
 describe("someone who leaves", () => {
   it("keeps the name on what they wrote and where they are named, and follows nothing", async () => {

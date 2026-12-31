@@ -532,7 +532,7 @@ describe.concurrent("a routine goes with", () => {
     const own = await addRoutine(at.jay, at);
     const everyones = await addRoutine(at.jay, at, { name: "Shared", who: "everyone" });
     const target = { workspaceId: at.workspaceId, userId: at.jay.id };
-    await at.mira.ask(endpoints.removeMember, target, null);
+    await at.mira.ask(api.people.remove, target, null);
     await expect(left(own)).resolves.toEqual({ routines: 0, runs: 0 });
 
     await comeDue(everyones);
@@ -559,7 +559,7 @@ describe.concurrent("a routine goes with", () => {
     const id = await addRoutine(at.jay, at);
     const roleId = randomUUID();
     const role = { name: "Sales", unrestricted: false, memberIds: [] };
-    await at.mira.ask(endpoints.saveReadRole, { workspaceId: at.workspaceId, roleId }, role);
+    await at.mira.ask(api.people.saveReadRole, { workspaceId: at.workspaceId, roleId }, role);
     const none = { reads: [], edits: [] };
     await at.mira.ask(api.agents.setRoles, at.agentOf(), {
       base: none,

@@ -103,7 +103,7 @@ const noBudget = ({ workspaceId }: Team) =>
 const ownersOf = async (target: Target, who = kim) =>
   (await threadOf(who, target)).owners.map(({ name }) => name);
 const leave = (who: Person, { workspaceId }: Target) =>
-  kim.ask(endpoints.removeMember, { workspaceId, userId: who.id }, null);
+  kim.ask(api.people.remove, { workspaceId, userId: who.id }, null);
 
 const byNumber = (one: unknown, other: unknown) => Number(one) - Number(other);
 
@@ -688,7 +688,7 @@ describe.concurrent("the owners of a thread", () => {
     const finance = randomUUID();
     const setFinance = (people: Array<Person>) =>
       kim.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId: at.workspaceId, roleId: finance },
         { name: "Finance", unrestricted: false, memberIds: people.map(({ id }) => id) },
       );

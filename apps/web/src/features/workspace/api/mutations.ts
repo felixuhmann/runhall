@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   MemberRole,
   SaveReadRoleInput,
@@ -16,30 +16,32 @@ import { workspaceQuery } from "./queries.ts";
 
 export const useInvite = (workspaceId: string) =>
   useChange(workspaceId, (input: z.infer<typeof inviteInput>) =>
-    call(endpoints.invite, { workspaceId }, input),
+    call(api.people.invite, { param: { workspaceId }, json: input }),
   );
 
 export const useResendInvitation = (workspaceId: string, invitationId: string) =>
   useChange(workspaceId, () =>
-    call(endpoints.resendInvitation, { workspaceId, invitationId }, null),
+    call(api.people.resendInvitation, { param: { workspaceId, invitationId } }),
   );
 
 export const useRevokeInvitation = (workspaceId: string, invitationId: string) =>
   useChange(workspaceId, () =>
-    call(endpoints.revokeInvitation, { workspaceId, invitationId }, null),
+    call(api.people.revokeInvitation, { param: { workspaceId, invitationId } }),
   );
 
 /** Creates a role or changes it. The ID is known before it is saved, so sending it again adds none. */
 export const useSaveRole = (workspaceId: string, roleId: string) =>
   useChange(workspaceId, (input: SaveReadRoleInput) =>
-    call(endpoints.saveReadRole, { workspaceId, roleId }, input),
+    call(api.people.saveReadRole, { param: { workspaceId, roleId }, json: input }),
   );
 
 export const useDeleteRole = (workspaceId: string, roleId: string) =>
-  useChange(workspaceId, () => call(endpoints.deleteReadRole, { workspaceId, roleId }, null));
+  useChange(workspaceId, () => call(api.people.deleteReadRole, { param: { workspaceId, roleId } }));
 
 export const useChangeRole = (workspaceId: string, userId: string, role: MemberRole) =>
-  useChange(workspaceId, () => call(endpoints.changeRole, { workspaceId, userId }, { role }));
+  useChange(workspaceId, () =>
+    call(api.people.changeRole, { param: { workspaceId, userId }, json: { role } }),
+  );
 
 export const useSendPasswordReset = (workspaceId: string, userId: string) =>
   useChange(workspaceId, () =>
@@ -47,10 +49,12 @@ export const useSendPasswordReset = (workspaceId: string, userId: string) =>
   );
 
 export const useTransferOwnership = (workspaceId: string, userId: string) =>
-  useChange(workspaceId, () => call(endpoints.transferOwnership, { workspaceId }, { userId }));
+  useChange(workspaceId, () =>
+    call(api.workspaces.transferOwnership, { param: { workspaceId }, json: { userId } }),
+  );
 
 export const useRemoveMember = (workspaceId: string, userId: string) =>
-  useChange(workspaceId, () => call(endpoints.removeMember, { workspaceId, userId }, null));
+  useChange(workspaceId, () => call(api.people.remove, { param: { workspaceId, userId } }));
 
 type Details = z.infer<typeof editWorkspaceInput>;
 
@@ -66,7 +70,7 @@ export function useEditWorkspace(
   return useChange(workspaceId, async ({ input, sent }: { input: Details; sent: Details }) => {
     const query = workspaceQuery(workspaceId);
     const saved = await sendAndShow(client, query, () =>
-      call(endpoints.editWorkspace, { workspaceId }, input),
+      call(api.workspaces.edit, { param: { workspaceId }, json: input }),
     );
     onSaved(client.getQueryData(query.queryKey) ?? saved, sent);
   });
@@ -85,10 +89,10 @@ function useEnding<Output>(workspaceId: string, mutationFn: () => Promise<Output
 
 /** `userId` is who is signed in. */
 export const useLeaveWorkspace = (workspaceId: string, userId: string) =>
-  useEnding(workspaceId, () => call(endpoints.removeMember, { workspaceId, userId }, null));
+  useEnding(workspaceId, () => call(api.people.remove, { param: { workspaceId, userId } }));
 
 export const useDeleteWorkspace = (workspaceId: string) =>
-  useEnding(workspaceId, () => call(endpoints.deleteWorkspace, { workspaceId }, null));
+  useEnding(workspaceId, () => call(api.workspaces.delete, { param: { workspaceId } }));
 
 export function useEditInstallation(openSignUps: boolean) {
   const client = useQueryClient();

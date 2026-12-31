@@ -31,12 +31,9 @@ const removals: Array<[string, (setup: Case) => Promise<Response>]> = [
   [
     "removing a member",
     ({ owner, alex, target }) =>
-      owner.call(endpoints.removeMember, { ...target, userId: alex.id }, null),
+      owner.call(api.people.remove, { ...target, userId: alex.id }, null),
   ],
-  [
-    "deleting a workspace",
-    ({ owner, target }) => owner.call(endpoints.deleteWorkspace, target, null),
-  ],
+  ["deleting a workspace", ({ owner, target }) => owner.call(api.workspaces.delete, target, null)],
 ];
 
 /** Alex writes to an agent of Mira. */

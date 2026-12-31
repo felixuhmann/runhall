@@ -226,7 +226,7 @@ test("news leave the screen of someone who can no longer open the thread", async
   await expect(happened).toContainText("Payroll is ready");
   const roleId = crypto.randomUUID();
   const role = { name: "Finance", unrestricted: false, memberIds: [] };
-  await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId }, role);
+  await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, role);
   const roles = { reads: [roleId], edits: [], base: { reads: [], edits: [] } };
   await callApi(mira, api.agents.setRoles, { workspaceId, agentId }, roles);
   await expect(ana.getByText("Nothing new here")).toBeVisible();

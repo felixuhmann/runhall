@@ -368,7 +368,7 @@ describe.concurrent("what was used", () => {
     await untilRun(jay, await ask("Before", { who: jay }), "complete");
     const before = await used(workspaceId);
     await owner.ask(api.agents.delete, { workspaceId, agentId }, null);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
     await owner.ask(api.models.removeConnection, { workspaceId, connectionId: hostedId }, null);
     expect(before).toHaveLength(1);
     await expect(used(workspaceId)).resolves.toEqual(before);

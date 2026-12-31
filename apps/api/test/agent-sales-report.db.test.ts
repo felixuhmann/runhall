@@ -1,5 +1,6 @@
 import { inScope } from "@company/db";
 import {
+  api,
   closesInWords,
   daysOfMonth,
   endpoints,
@@ -139,7 +140,7 @@ describe.concurrent("the sales report of an agent", () => {
     expect(mine).toMatchObject({ won: COUNTED.jay.won, openNow: COUNTED.jay.open });
     expect(nobody).toMatchObject({ won: { deals: 1, once: 9800 }, lost: 2 });
 
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
     const [gone] = await reports([{ ...YEAR, owner: "Jay" }]);
     // What he had open belongs to nobody now, and what he won stays his.
     expect(gone).toMatchObject({

@@ -127,7 +127,7 @@ async function team() {
 async function roleOf(member: Person, workspaceId: string) {
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Legal", unrestricted: false, memberIds: [member.id] },
   );

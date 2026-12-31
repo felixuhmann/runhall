@@ -262,7 +262,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   const { ask, create, setRule, workspaceId } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Legal", unrestricted: false, memberIds: [] },
   );

@@ -77,7 +77,7 @@ async function team(access: AgentAccess = { kind: "public", reads: [], edits: []
   await join(mira, workspaceId, jay);
   await join(mira, workspaceId, sam);
   await mira.ask(
-    endpoints.editWorkspace,
+    api.workspaces.edit,
     { workspaceId },
     { name: "Forma", timeZone: "Europe/Vienna", issuePrefix: "FOR" },
   );
@@ -210,7 +210,7 @@ describe.concurrent("tools for issues", () => {
     }
     await mira.ask(api.issues.trash, { workspaceId, number: "6" }, null);
     // Kim keeps the closed issue.
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     const asked: Array<[object, Partial<IssueFilter>, IssueOrder?]> = [
       [{}, {}],
       [
@@ -797,7 +797,7 @@ describe.concurrent("tools for issues", () => {
     for (const title of ["One", "Two"]) {
       await addIssue(mira, workspaceId, { title, assigneeId: kim.id, status: "done" });
     }
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     await start(true, [
       change("1", { status: "todo", assignee: "jay" }),
       change("2", { status: "todo" }),

@@ -1,95 +1,107 @@
-import { nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
+import { inWorkspace, nothing, workspacePath } from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
+import { id } from "../primitives.ts";
 import {
   changeRoleInput,
   invitation,
   inviteInput,
   member,
-  people,
+  people as peopleList,
   readRole,
   saveReadRoleInput,
 } from "./people.ts";
 import { createWorkspaceInput, editWorkspaceInput, transferInput, workspace } from "./workspace.ts";
 
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
+const ofMember = inWorkspace.extend({ userId: id });
+const ofInvitation = inWorkspace.extend({ invitationId: id });
+const ofRole = inWorkspace.extend({ roleId: id });
 
-export const workspacesEndpoints = {
+export const workspaces = {
   /**
    * The client picks the ID, so repeating the request returns the same workspace. Repeating it with
    * other values answers `already_created`.
    */
-  createWorkspace: {
+  create: {
     method: "PUT",
     path: workspacePath,
-    input: createWorkspaceInput,
-    output: workspace,
+    param: inWorkspace,
+    json: createWorkspaceInput,
+    response: workspace,
   },
-  workspace: { method: "GET", path: workspacePath, input: nothing, output: workspace },
-  editWorkspace: {
+  read: { method: "GET", path: workspacePath, param: inWorkspace, response: workspace },
+  edit: {
     method: "PATCH",
     path: workspacePath,
-    input: editWorkspaceInput,
-    output: workspace,
+    param: inWorkspace,
+    json: editWorkspaceInput,
+    response: workspace,
   },
   /** Deletes everything in it for good. */
-  deleteWorkspace: { method: "DELETE", path: workspacePath, input: nothing, output: nothing },
+  delete: { method: "DELETE", path: workspacePath, param: inWorkspace, response: nothing },
   transferOwnership: {
     method: "PUT",
     path: `${workspacePath}/owner`,
-    input: transferInput,
-    output: workspace,
+    param: inWorkspace,
+    json: transferInput,
+    response: workspace,
   },
+} as const satisfies Contracts;
 
-  people: {
+export const people = {
+  list: {
     method: "GET",
     path: `${workspacePath}/people`,
-    input: nothing,
-    output: people,
+    param: inWorkspace,
+    response: peopleList,
   },
   changeRole: {
     method: "PATCH",
     path: `${workspacePath}/members/:userId`,
-    input: changeRoleInput,
-    output: member,
+    param: ofMember,
+    json: changeRoleInput,
+    response: member,
   },
   /** Removing yourself leaves the workspace. */
-  removeMember: {
+  remove: {
     method: "DELETE",
     path: `${workspacePath}/members/:userId`,
-    input: nothing,
-    output: nothing,
+    param: ofMember,
+    response: nothing,
   },
   /** Inviting an address again replaces its link, role and expiry. */
   invite: {
     method: "POST",
     path: `${workspacePath}/invitations`,
-    input: inviteInput,
-    output: invitation,
+    param: inWorkspace,
+    json: inviteInput,
+    response: invitation,
   },
   /** Replaces the link and expiry, and keeps the role the invitation has now. */
   resendInvitation: {
     method: "POST",
     path: `${workspacePath}/invitations/:invitationId/resend`,
-    input: nothing,
-    output: invitation,
+    param: ofInvitation,
+    response: invitation,
   },
   revokeInvitation: {
     method: "DELETE",
     path: `${workspacePath}/invitations/:invitationId`,
-    input: nothing,
-    output: nothing,
+    param: ofInvitation,
+    response: nothing,
   },
 
   /** The client picks the ID of a new role. Answers `role_exists` when another one has the name. */
   saveReadRole: {
     method: "PUT",
     path: readRolePath,
-    input: saveReadRoleInput,
-    output: readRole,
+    param: ofRole,
+    json: saveReadRoleInput,
+    response: readRole,
   },
   /**
    * Whoever read a page only through this role loses it. Answers `role_held` with the names of the
    * agents that read with it or are edited by it, and deletes nothing.
    */
-  deleteReadRole: { method: "DELETE", path: readRolePath, input: nothing, output: nothing },
-} as const satisfies Endpoints;
+  deleteReadRole: { method: "DELETE", path: readRolePath, param: ofRole, response: nothing },
+} as const satisfies Contracts;

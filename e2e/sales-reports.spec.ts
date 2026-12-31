@@ -6,7 +6,6 @@ import {
   api,
   closesInWords,
   daysOfMonth,
-  endpoints,
   monthAfter,
   writeDays,
 } from "../packages/shared/src/index.ts";
@@ -58,7 +57,7 @@ async function answerForty(page: Page, workspace: string) {
   expect(summary?.id).toBe(template.id);
   const { members } = await callApi(
     page,
-    endpoints.people,
+    api.people.list,
     { workspaceId: workspaceIn(workspace) },
     null,
   );

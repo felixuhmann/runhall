@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   actOn,
   addIssue as seed,
@@ -351,7 +351,7 @@ test("a link to an issue works alone, from Trash and not from another workspace"
   const issue = await seed(mira, workspace, { title: "Ask the bank" });
   const { id: workspaceId } = await callApi(
     ana,
-    endpoints.createWorkspace,
+    api.workspaces.create,
     { workspaceId: randomUUID() },
     { name: "Forma Berlin", timeZone: "UTC" },
   );
@@ -625,7 +625,7 @@ test("nobody leaves before it is known how many issues they have", async ({
 test("a long number is never cut off", async ({ solo: { page, workspace } }) => {
   await callApi(
     page,
-    endpoints.editWorkspace,
+    api.workspaces.edit,
     { workspaceId: workspaceIn(workspace) },
     { name: "Forma Studio", timeZone: "UTC", issuePrefix: "WWWWW" },
   );

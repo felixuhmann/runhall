@@ -67,7 +67,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   await callApi(mira, api.labels.create, at, label);
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { ...at, roleId: randomUUID() },
     {
       name: "Finance",
@@ -75,7 +75,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
       memberIds: [me.id],
     },
   );
-  await callApi(mira, endpoints.invite, at, { email: "lee@forma.example", role: "admin" });
+  await callApi(mira, api.people.invite, at, { email: "lee@forma.example", role: "admin" });
 
   await mira.goto(workspace + "/brain");
   await expect(mira.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();

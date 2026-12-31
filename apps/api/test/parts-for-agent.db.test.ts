@@ -62,7 +62,7 @@ beforeEach(async () => {
   for (const one of [ana, sam, jay]) {
     await join(mira, workspaceId, one);
   }
-  await mira.ask(endpoints.changeRole, { workspaceId, userId: ana.id }, { role: "admin" });
+  await mira.ask(api.people.changeRole, { workspaceId, userId: ana.id }, { role: "admin" });
   learner = await pickModel(mira, workspaceId, "learner");
   teammate = await pickModel(mira, workspaceId, "teammate");
 });
@@ -74,7 +74,7 @@ const make = (by: Person, name: string, kind: "private" | "public" = "private", 
 async function makeDesk(model = teammate) {
   const [agentId, roleId] = [await make(mira, "Desk", "public", model), randomUUID()];
   await mira.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", memberIds: [sam.id], unrestricted: false },
   );

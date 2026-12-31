@@ -98,8 +98,8 @@ const everythingFor = async (reader: Person, workspaceId: string) =>
     await reader.ask(api.pages.listTrash, { workspaceId }, null),
     await search(reader, workspaceId, "salaries"),
     await search(reader, workspaceId, "pay"),
-    await reader.ask(endpoints.people, { workspaceId }, null),
-    await reader.ask(endpoints.workspace, { workspaceId }, null),
+    await reader.ask(api.people.list, { workspaceId }, null),
+    await reader.ask(api.workspaces.read, { workspaceId }, null),
   ]);
 
 interface Endpoint {
@@ -572,7 +572,7 @@ describe.concurrent("page access", () => {
     const workspaceId = await team();
     const outsider = await person("Outsider");
     const page = await addPage(ana, workspaceId);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     const before = await stored(workspaceId);
     for (const reader of [outsider, kim]) {
       await expect(outcome(setAccess(ana, workspaceId, page, only(reader)))).resolves.toEqual(
@@ -592,12 +592,12 @@ describe.concurrent("page access", () => {
     const workspaceId = await team();
     const roleId = randomUUID();
     const role = { name: "Finance", unrestricted: false, memberIds: [kim.id] };
-    await owner.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await owner.ask(api.people.saveReadRole, { workspaceId, roleId }, role);
     const access = { kind: "selected" as const, readerIds: [kim.id], roleIds: [roleId] };
     const page = await addPage(ana, workspaceId, { access });
     await expect(read(kim, workspaceId, page)).resolves.toMatchObject({ title: "Pay" });
     for (const reader of [kim, ana]) {
-      await owner.ask(endpoints.removeMember, { workspaceId, userId: reader.id }, null);
+      await owner.ask(api.people.remove, { workspaceId, userId: reader.id }, null);
       await join(owner, workspaceId, reader);
       await expect(
         outcome(reader.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
@@ -612,7 +612,7 @@ describe.concurrent("page access", () => {
   it("follows ownership", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId, { access: only() });
-    await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: kim.id });
+    await owner.ask(api.workspaces.transferOwnership, { workspaceId }, { userId: kim.id });
     await expect(read(kim, workspaceId, page)).resolves.toMatchObject({ canManageAccess: true });
     await expect(
       outcome(owner.call(api.pages.read, { workspaceId, pageId: page.id }, null)),

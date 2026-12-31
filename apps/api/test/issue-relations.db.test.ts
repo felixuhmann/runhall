@@ -518,7 +518,7 @@ describe("a duplicate", () => {
     const { issues } = await sam.ask(endpoints.inbox, { workspaceId }, null);
     expect(issues.flatMap(({ items }) => items.map(({ kind }) => kind))).toContain("closed");
 
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     const open = await saved(workspaceId, 1, status("duplicate", "todo"));
     expect(open).toMatchObject({ assignee: null, pointsTo: [] });
   });

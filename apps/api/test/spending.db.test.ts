@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { SpendingInput, Usage } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -76,7 +76,7 @@ async function team() {
     const roleId = randomUUID();
     const memberIds = holders.map(({ id }) => id);
     await mira.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name, unrestricted: false, memberIds },
     );
@@ -205,7 +205,7 @@ describe("spending", () => {
     // Ana left too, and used nothing in the last 12 months.
     await add(ana, "2025-12-31", { cost: 9 });
     for (const { id: userId } of [sam, ana]) {
-      await mira.ask(endpoints.removeMember, { workspaceId, userId }, null);
+      await mira.ask(api.people.remove, { workspaceId, userId }, null);
     }
     await on(NOW, async () => {
       const { report, people, withoutRole } = await spending(mira);

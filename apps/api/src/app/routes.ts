@@ -91,22 +91,6 @@ import {
   organizeThread,
   readThread,
 } from "../modules/threads/threads.service.ts";
-import {
-  changeRole,
-  invite,
-  listPeople,
-  removeMember,
-  resendInvitation,
-  revokeInvitation,
-  transferOwnership,
-} from "../modules/workspaces/people.service.ts";
-import { deleteReadRole, saveReadRole } from "../modules/workspaces/read-roles.service.ts";
-import {
-  createWorkspace,
-  deleteWorkspace,
-  editWorkspace,
-  readWorkspace,
-} from "../modules/workspaces/workspaces.service.ts";
 import { logFailure } from "../platform/failure-log.ts";
 import { isProblem, Problem } from "../platform/problem.ts";
 import { emailLimits } from "./email-limits.ts";
@@ -277,50 +261,9 @@ export function registerRoutes(
     const limits = emailLimits(async (c) => recipient(await readCall(c, endpoint.input)));
     signedIn(endpoint, handle, ...limits);
   }
-
-  signedIn(endpoints.createWorkspace, (actor, { input, params }) =>
-    createWorkspace(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.workspace, (actor, { params }) =>
-    readWorkspace(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.editWorkspace, (actor, { input, params }) =>
-    editWorkspace(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.deleteWorkspace, (actor, { params }) =>
-    deleteWorkspace(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.transferOwnership, (actor, { input, params }) =>
-    transferOwnership(runtime, actor, { ...params, userId: input.userId }),
-  );
-
-  signedIn(endpoints.people, (actor, { params }) => listPeople(runtime, actor, params.workspaceId));
   signedIn(endpoints.planUsage, (actor, { input, params }) =>
     readPlanUsage(runtime, actor, params.workspaceId, input.period),
   );
-  signedIn(endpoints.changeRole, (actor, { input, params }) =>
-    changeRole(runtime, actor, params, input.role),
-  );
-  signedIn(endpoints.removeMember, (actor, { params }) => removeMember(runtime, actor, params));
-  emailing(
-    endpoints.invite,
-    ({ input }) => input.email,
-    (actor, { input, params }) => invite(runtime, actor, params.workspaceId, input),
-  );
-  emailing(
-    endpoints.resendInvitation,
-    ({ params }) => params.invitationId,
-    (actor, { params }) =>
-      resendInvitation(runtime, actor, params.workspaceId, params.invitationId),
-  );
-  signedIn(endpoints.revokeInvitation, (actor, { params }) =>
-    revokeInvitation(runtime, actor, params.workspaceId, params.invitationId),
-  );
-
-  signedIn(endpoints.saveReadRole, (actor, { input, params }) =>
-    saveReadRole(runtime, actor, params, input),
-  );
-  signedIn(endpoints.deleteReadRole, (actor, { params }) => deleteReadRole(runtime, actor, params));
   signedIn(endpoints.agentRoutines, (actor, { params }) =>
     listAgentRoutines(runtime, actor, params),
   );

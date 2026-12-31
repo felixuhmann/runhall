@@ -568,7 +568,7 @@ describe.concurrent("Allow in this routine", () => {
     const run = await untilLast(jay, at, id, "waits");
     const roleId = randomUUID();
     const role = { name: "Finance", unrestricted: false, memberIds: [] };
-    await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await mira.ask(api.people.saveReadRole, { workspaceId, roleId }, role);
     await mira.ask(api.agents.setRoles, target, {
       reads: [roleId],
       edits: [],
@@ -626,7 +626,7 @@ it("a shared routine goes on with the account of the company when its owner leav
   await expect(waitingFor(at.mira, at)).resolves.toEqual([]);
 
   const target = { workspaceId: at.workspaceId, userId: at.jay.id };
-  await at.mira.ask(endpoints.removeMember, target, null);
+  await at.mira.ask(api.people.remove, target, null);
   await comeDue(id);
   await untilRuns(at.mira, at, id, ["waits", "expired"]);
   const card = await cardOf(at.mira, await untilLast(at.mira, at, id, "waits"));

@@ -408,7 +408,7 @@ describe.concurrent("leaving and returning", () => {
       updates += 1;
       first?.release();
       if (updates === 2) {
-        await owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null);
+        await owner.ask(api.people.remove, { workspaceId, userId: member.id }, null);
         second?.release();
       }
     }
@@ -482,7 +482,7 @@ describe("access that ends between two steps", () => {
         await untilBlocked(tx);
         await (what === "stops the run"
           ? stop(member, target)
-          : owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null));
+          : owner.ask(api.people.remove, { workspaceId, userId: member.id }, null));
       });
       await vi.waitFor(() =>
         expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]),
@@ -916,7 +916,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const parent = await addPage(member, workspaceId);
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [member.id] },
   );
@@ -1138,20 +1138,20 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const before = Object.entries(await stored(workspaceId));
   expect(before.filter(([, rows]) => !rows || (Array.isArray(rows) && !rows.length))).toEqual([]);
 
-  await owner.ask(endpoints.deleteWorkspace, { workspaceId }, null);
+  await owner.ask(api.workspaces.delete, { workspaceId }, null);
   const after = Object.entries(await stored(workspaceId));
   expect(after.filter(([, rows]) => rows && !(Array.isArray(rows) && !rows.length))).toEqual([]);
   await expect(stored(other)).resolves.toEqual(untouched);
 
   const gone = problem(404, "not_found");
-  await expect(outcome(member.call(endpoints.workspace, { workspaceId }, null))).resolves.toEqual(
+  await expect(outcome(member.call(api.workspaces.read, { workspaceId }, null))).resolves.toEqual(
     gone,
   );
   await expect(
     outcome(member.call(api.accounts.previewInvitation, {}, { workspaceId, token })),
   ).resolves.toEqual(gone);
   // Repeating it after a lost answer changes nothing.
-  await expect(
-    outcome(owner.call(endpoints.deleteWorkspace, { workspaceId }, null)),
-  ).resolves.toEqual(gone);
+  await expect(outcome(owner.call(api.workspaces.delete, { workspaceId }, null))).resolves.toEqual(
+    gone,
+  );
 });

@@ -191,7 +191,7 @@ describe.concurrent("a computer", () => {
     // Nothing of the old one comes back.
     await expect(look(ana, target)).resolves.toMatchObject({ state: "asleep" });
     await wake(ana, target);
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: ana.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: ana.id }, null);
     await expect(left()).resolves.toEqual([mira.id]);
 
     await mira.ask(api.agents.delete, target, null);

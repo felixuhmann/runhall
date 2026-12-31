@@ -336,7 +336,7 @@ describe.concurrent("losing an agent", () => {
     await expect(say(alex, his, null)).resolves.toMatchObject({ run: { status: "stopped" } });
     await expect(read(mira, hers)).resolves.toMatchObject({ run: { status: "paused" } });
 
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: mira.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: mira.id }, null);
     const { runs } = await stored(workspaceId);
     expect(runs.map(({ conversationId }) => conversationId)).toEqual([his.conversationId]);
   });
@@ -379,13 +379,13 @@ describe.concurrent("losing an agent", () => {
     await askNew(mira, workspaceId, "Long?", target.agentId);
     const his = await askNew(alex, workspaceId, "Long too?", target.agentId);
 
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: mira.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: mira.id }, null);
     await expect(threadsWith(alex, target)).resolves.toMatchObject([{ id: his.conversationId }]);
     await expect(readAgent(alex, target)).resolves.toMatchObject({
       creator: { name: "Mira" },
       yours: { number: 1, by: "Mira" },
     });
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: alex.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: alex.id }, null);
     const { conversations, runs, agents } = await stored(workspaceId);
     expect([conversations, runs]).toEqual([[], []]);
     expect(agents).toMatchObject([{ id: target.agentId, shares: [] }]);

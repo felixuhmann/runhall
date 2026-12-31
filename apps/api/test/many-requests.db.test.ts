@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { askPerson, calls, jay, MONTH, onlyCard, owner, team } from "./cards.ts";
 import { join, person, untilRead, untilRun } from "./harness.ts";
@@ -23,7 +23,7 @@ it("shows 200 open cards and the news among 5,000 threads in well under a second
   const gone = await person("Ada");
   await join(owner, workspaceId, gone);
   await gone.ask(endpoints.readThread, read, { through: inTime(0) });
-  await owner.ask(endpoints.removeMember, { workspaceId, userId: gone.id }, null);
+  await owner.ask(api.people.remove, { workspaceId, userId: gone.id }, null);
   await countedNow();
   await owner.ask(endpoints.readThread, read, { through: inTime(0) });
   // Otherwise the workers read the passages of all copies meanwhile.

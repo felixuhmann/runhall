@@ -184,7 +184,7 @@ describe("what waits", () => {
     const { ask, create, workspaceId } = await team();
     const roleId = randomUUID();
     await owner.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Legal", unrestricted: false, memberIds: [] },
     );
@@ -211,7 +211,7 @@ describe("what waits", () => {
     const { ask, create, workspaceId } = await team();
     const roleId = randomUUID();
     await owner.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Legal", unrestricted: false, memberIds: [] },
     );

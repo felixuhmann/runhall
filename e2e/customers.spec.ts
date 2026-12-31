@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   actOn,
@@ -221,7 +221,7 @@ test("another workspace never learns of a customer", async ({ team: { mira, ana,
   const other = randomUUID();
   await callApi(
     ana,
-    endpoints.createWorkspace,
+    api.workspaces.create,
     { workspaceId: other },
     { name: "Studio", timeZone: "UTC" },
   );

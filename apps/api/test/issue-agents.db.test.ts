@@ -69,7 +69,7 @@ async function team() {
   await join(mira, workspaceId, jay);
   await join(mira, workspaceId, sam);
   await mira.ask(
-    endpoints.editWorkspace,
+    api.workspaces.edit,
     { workspaceId },
     { name: "Forma", timeZone: "Europe/Vienna", issuePrefix: "FOR" },
   );

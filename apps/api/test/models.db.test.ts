@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
 import type { Server } from "node:net";
 import type { Transaction } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ModelFailure } from "@company/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -339,7 +339,7 @@ describe("changing a connection", () => {
     const connectionId = await connectModels(owner, workspaceId, { key: MODEL_KEY });
     const rotated = await person("Owner", startApp({ encryptionSecret: "another".repeat(8) }));
     await join(owner, workspaceId, rotated);
-    await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: rotated.id });
+    await owner.ask(api.workspaces.transferOwnership, { workspaceId }, { userId: rotated.id });
     await expect(outcome(save(rotated, { workspaceId, connectionId }))).resolves.toEqual(
       problem(409, "key_required"),
     );
@@ -577,7 +577,7 @@ describe("managing models", () => {
     await expect(stored(workspaceId)).resolves.toEqual(before);
     expect(modelServer.requests).toHaveLength(requests);
 
-    await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: admin.id });
+    await owner.ask(api.workspaces.transferOwnership, { workspaceId }, { userId: admin.id });
     await expect(attempts(owner)).resolves.toEqual(refused);
     await connectModels(admin, workspaceId, { connectionId, models: ["needs-key"] });
     expect((await list(admin, workspaceId)).connections).toMatchObject([

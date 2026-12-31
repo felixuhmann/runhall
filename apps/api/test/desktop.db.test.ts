@@ -120,11 +120,11 @@ it.each(["removal", "losing a role"])(
     await other.ask(endpoints.takeOver, thread, null);
     const closed = once(socket, "close");
     if (reason === "removal") {
-      await owner.ask(endpoints.removeMember, { workspaceId, userId: other.id }, null);
+      await owner.ask(api.people.remove, { workspaceId, userId: other.id }, null);
     } else {
       const roleId = randomUUID();
       await owner.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId, roleId },
         { name: "Finance", unrestricted: false, memberIds: [] },
       );

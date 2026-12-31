@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Page, PageAccessInput } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import {
@@ -118,7 +118,11 @@ it("shows nothing of a page to those who may not open it, whatever they ask", as
   // The access changes with the role of the reader, in the same moment.
   const roleId = randomUUID();
   const role = { name: "People", unrestricted: false };
-  await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, { ...role, memberIds: [jay.id] });
+  await mira.ask(
+    api.people.saveReadRole,
+    { workspaceId, roleId },
+    { ...role, memberIds: [jay.id] },
+  );
   await mira.ask(
     api.pages.setAccess,
     { workspaceId, pageId: page.id },
@@ -128,7 +132,7 @@ it("shows nothing of a page to those who may not open it, whatever they ask", as
     },
   );
   await expectFor(jay, ["Time off"]);
-  await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, { ...role, memberIds: [] });
+  await mira.ask(api.people.saveReadRole, { workspaceId, roleId }, { ...role, memberIds: [] });
   await expectFor(jay, []);
 });
 

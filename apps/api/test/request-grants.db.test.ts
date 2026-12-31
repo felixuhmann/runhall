@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   allow,
@@ -144,7 +144,7 @@ it("asks nobody by name who cannot open the thread", async () => {
   const { ask, create, workspaceId } = await team();
   const roleId = randomUUID();
   await owner.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Legal", unrestricted: false, memberIds: [] },
   );
