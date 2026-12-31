@@ -179,6 +179,21 @@ it("starts a newly discovered tool on Ask and a read-only tool on On", async () 
   });
 });
 
+it("counts the letters of an address as it is saved", async () => {
+  const add = (path: string) =>
+    owner.call(
+      api.toolServers.add,
+      { workspaceId, serverId: randomUUID() },
+      { name: "Long", address: address + path, agentId: null, headers: {} },
+    );
+  const room = 2048 - address.length - 1;
+  const fits = "/" + "ä".repeat(Math.floor(room / 6)) + "a".repeat(room % 6);
+  expect((await add(fits + "a")).status).toBe(400);
+  expect((await add(fits)).status).toBe(200);
+  const all = await owner.ask(api.toolServers.list, { workspaceId }, null);
+  expect(all.map((it) => it.address.length)).toContain(2048);
+});
+
 it("checks management before validating a private address", async () => {
   const params = { workspaceId, serverId: randomUUID() };
   const input = {

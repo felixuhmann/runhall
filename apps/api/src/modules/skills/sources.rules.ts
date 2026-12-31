@@ -1,3 +1,4 @@
+import { serverAddress } from "@company/shared";
 import { guardedFetch } from "guarded-fetch";
 import { z } from "zod";
 import { checkPaths, fileBytes, SkillError, skillPath, skipSkillFile } from "./files.rules.ts";
@@ -124,8 +125,8 @@ const serverEntry = z.strictObject({
   type: z.literal("streamable-http"),
   url: z
     .url()
-    .max(2048)
-    .refine((value) => !/[\s$\\{}]/u.test(value)),
+    .refine((value) => !/[\s$\\{}]/u.test(value))
+    .pipe(serverAddress),
 });
 
 function whyNot(value: unknown) {
