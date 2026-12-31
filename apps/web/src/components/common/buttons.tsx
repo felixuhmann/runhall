@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 import { Pencil, Plus } from "lucide-react";
+import { useRef } from "react";
 import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,16 +12,40 @@ interface Labelled {
   icon: LucideIcon;
 }
 
-/** While `pending` it ignores clicks but keeps keyboard focus. */
+/**
+ * While `pending` it ignores clicks but keeps keyboard focus. A change says one timeout after its
+ * click that it is on its way, so until then a second click counts as the same one.
+ */
 export function PendingButton({
   icon: Icon,
   pending,
   disabled = false,
+  onClick,
   children,
   ...props
 }: ComponentProps<typeof Button> & Labelled & { pending: boolean }) {
+  const isStarting = useRef(false);
   return (
-    <Button {...props} disabled={pending || disabled} focusableWhenDisabled={pending}>
+    <Button
+      {...props}
+      disabled={pending || disabled}
+      focusableWhenDisabled={pending}
+      onClick={(event) => {
+        if (isStarting.current) {
+          // Neither what it does nor the form it sends.
+          event.preventDefault();
+          return;
+        }
+        isStarting.current = true;
+        // The timeout of the change comes after the first of these two and before the second.
+        setTimeout(() => {
+          setTimeout(() => {
+            isStarting.current = false;
+          });
+        });
+        onClick?.(event);
+      }}
+    >
       {pending ? (
         <Spinner aria-hidden data-icon="inline-start" />
       ) : (
