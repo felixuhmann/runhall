@@ -1,6 +1,7 @@
 import { page } from "@company/computer";
 import type { PageAction, ScreenAction } from "@company/computer";
-import { fileIdOf, readUpTo, saveComputerFile } from "../files/computer-files.service.ts";
+import { readUpTo, saveComputerFile } from "../files/computer-files.service.ts";
+import { fileIdOf } from "../files/files.rules.ts";
 import { refusal } from "../tools/plan.ts";
 import type { Dispatch, Outcome, RunContext } from "../tools/tool.ts";
 import { visitTitle } from "./browser.text.ts";

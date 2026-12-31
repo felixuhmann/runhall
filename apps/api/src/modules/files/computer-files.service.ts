@@ -1,7 +1,5 @@
-import { createHash } from "node:crypto";
 import { FILE_SIZE_LIMIT } from "@company/shared";
 import type { ThreadFile } from "@company/shared";
-import { z } from "zod";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { refusalIn } from "../computers/computer.client.ts";
@@ -10,30 +8,9 @@ import { hostOf, inThread, placeOf, placeIn } from "../computers/host.service.ts
 import type { AgentThread, Host } from "../computers/host.service.ts";
 import { reach } from "../computers/reach.service.ts";
 import { whyOffText } from "../computers/receipts.text.ts";
-import type { Bringing, Dispatch } from "../tools/tool.ts";
-import { safeName } from "./files.rules.ts";
+import type { Bringing } from "../tools/tool.ts";
+import { fileIdOf, safeName } from "./files.rules.ts";
 import { sendAsAgent } from "./files.service.ts";
-
-/** Repeating the call uses the same file and no second one. `parts` tell several of a call apart. */
-export function fileIdOf(
-  { job, step, call }: Pick<Dispatch, "job" | "step" | "call">,
-  ...parts: Array<number>
-): string {
-  const hash = createHash("sha256")
-    .update([job.conversationId, step, call, ...parts].join(" "))
-    .digest("hex");
-  return z
-    .uuid()
-    .parse(
-      [
-        hash.slice(0, 8),
-        hash.slice(8, 12),
-        "8" + hash.slice(13, 16),
-        "8" + hash.slice(17, 20),
-        hash.slice(20, 32),
-      ].join("-"),
-    );
-}
 
 /**
  * Keeps the files of each message that this call sends to other agents, or says which one is missing.

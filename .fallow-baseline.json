@@ -57,7 +57,6 @@
     "test_only_dependencies": [],
     "dev_dependencies_in_production": [],
     "boundary_violations": [
-      "boundary-violation:apps/api/src/modules/computers/computer.client.ts:apps/api/src/app/runtime.ts",
       "boundary-violation:apps/api/src/modules/connections/mcp.client.ts:apps/api/src/app/runtime.ts",
       "boundary-violation:apps/api/src/modules/connections/mcp.client.ts:apps/api/src/modules/connections/connections.repository.ts",
       "boundary-violation:apps/api/src/modules/connections/oauth.client.ts:apps/api/src/app/runtime.ts",

@@ -1,11 +1,15 @@
 import { ANSWER_HEADER, COMMAND_MEMORY_MS, status, problem as refusal } from "@company/computer";
-import type { Runtime } from "../../app/runtime.ts";
 import type { Address } from "./computers.schemas.ts";
 import { computerKey } from "./docker.rules.ts";
 
+/** Every computer has a key of its own, made from this. */
+interface Secret {
+  encryptionSecret: string;
+}
+
 /** One attempt. Throws when no answer came back, and then it may still have arrived. */
 export const sendTo = (
-  { encryptionSecret }: Pick<Runtime, "encryptionSecret">,
+  { encryptionSecret }: Secret,
   { id, port }: Address,
   method: string,
   path: string,
@@ -29,10 +33,10 @@ export const isNobody = ({ headers, status: code }: Response) =>
 const about = status.pick({ idleSeconds: true, homeBytes: true });
 
 /** Null while it is not awake. This is no use of the computer, so it can still fall asleep. */
-export async function statusOf(runtime: Pick<Runtime, "encryptionSecret">, address: Address) {
+export async function statusOf(secret: Secret, address: Address) {
   try {
     const signal = AbortSignal.timeout(2000);
-    const answer = await sendTo(runtime, address, "GET", "/status", { signal });
+    const answer = await sendTo(secret, address, "GET", "/status", { signal });
     return isNobody(answer) ? null : about.parse(await answer.json());
   } catch {
     return null;

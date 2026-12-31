@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { attachFile as attach, fileIdOf } from "../../files/computer-files.service.ts";
+import { attachFile as attach } from "../../files/computer-files.service.ts";
+import { fileIdOf } from "../../files/files.rules.ts";
 import { outside } from "../../tools/tool.ts";
 import { filePath } from "../computers.schemas.ts";
 import { onComputer, placeIn } from "../host.service.ts";

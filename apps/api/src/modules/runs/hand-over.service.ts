@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { handedOver } from "../computers/computers.schemas.ts";
 import { isOnDevice } from "../devices/devices.rules.ts";
-import { fileIdOf } from "../files/computer-files.service.ts";
+import { fileIdOf } from "../files/files.rules.ts";
 import { sendAsAgent } from "../files/files.service.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { workOf } from "../tools/tool.ts";
