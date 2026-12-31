@@ -44,10 +44,10 @@ import { useRenewal } from "@/features/deals/hooks/use-closing";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
 import { dealPath, dealsPath, describeEnd, useDealAddress } from "@/features/deals/model/deals";
 import { customerIcon } from "@/features/deals/parts/icons";
-import { formatDay } from "@/features/issues/model/issues";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { UNDO_MS } from "@/features/threads/parts/use-organize";
 import { useShell, useToday } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 
 type Field = "owner" | "company";
 const none = { owner: [], company: [] };

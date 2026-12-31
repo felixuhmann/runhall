@@ -1,14 +1,13 @@
 import { endpoints } from "@company/shared";
 import type { Page } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen } from "@/app/shell/shell";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
+import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,37 +18,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Markdown } from "@/features/editor/parts/markdown";
 import { MoveDialog } from "@/features/pages/components/move-dialog";
 import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
-import { pagePath, pagesAbove } from "@/features/pages/model/pages";
+import { usePage, useTrail } from "@/features/pages/hooks/use-page";
+import { pagePath } from "@/features/pages/model/pages";
+import { PageBody } from "@/features/pages/parts/page-body";
 import { PageRelations } from "@/features/pages/parts/page-relations";
 import { Edit } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { describeReaders } from "@/lib/messages";
-import { pageQuery, pagesQuery, useChange } from "@/lib/queries";
+import { useChange } from "@/lib/queries";
 
 export function Home() {
   const { workspace } = useShell();
   return <Navigate to={pagePath(workspace.id, workspace.id)} replace />;
-}
-
-/** Loads the page that the URL names. */
-export function usePage() {
-  const { workspace } = useShell();
-  const { pageId = "" } = useParams();
-  return useQuery(pageQuery(workspace.id, pageId));
-}
-
-/** The pages above one, as steps on the way to it. */
-export function useTrail(parentId: string | null) {
-  const { workspace } = useShell();
-  const { data: pages = [] } = useQuery(pagesQuery(workspace.id));
-  return pagesAbove(pages, parentId).map(({ id, title }) => ({
-    label: title,
-    to: pagePath(workspace.id, id),
-  }));
 }
 
 const PageEditor = lazy(() => import("@/features/pages/components/page-editor"));
@@ -236,16 +219,5 @@ function PageMenu({
         )}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-export function PageBody({ text }: { text: string }) {
-  const { workspace } = useShell();
-  return text.trim() ? (
-    <div className="page-text">
-      <Markdown workspaceId={workspace.id} text={text} />
-    </div>
-  ) : (
-    <p className="text-sm text-muted-foreground">This page is empty.</p>
   );
 }

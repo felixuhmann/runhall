@@ -14,10 +14,11 @@ import { Input } from "@/components/ui/input";
 import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { followUpsAddress, issuePath } from "@/features/issues/model/issues";
-import { AssigneePicker, DuePicker } from "@/features/issues/parts/pickers";
+import { DuePicker } from "@/features/issues/parts/pickers";
 import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
 import { useEdits } from "@/features/issues/parts/use-edits";
 import { AgentFace } from "@/features/people/parts/names";
+import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
 

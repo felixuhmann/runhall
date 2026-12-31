@@ -17,7 +17,6 @@ import { Chat } from "@/features/chat/components/chat";
 import { Audience } from "@/features/chat/components/composer/audience";
 import { CompanyButton, ContinueOnCompany } from "@/features/chat/components/continue-on-company";
 import type { Interrupted } from "@/features/chat/components/continue-on-company";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import { SendFailed } from "@/features/chat/components/send-failed";
 import {
   activityOf,
@@ -27,6 +26,7 @@ import {
   messagesOf,
   turnsOf,
 } from "@/features/chat/model/conversations";
+import { TaskContext } from "@/features/chat/parts/thread-context";
 import { ComputerPanel, ComputerSpace } from "@/features/computers/parts/computer-panel";
 import {
   ModelName,

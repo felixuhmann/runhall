@@ -1,8 +1,8 @@
 import type { Usage, UsageReport, UsedBudget } from "@company/shared";
-import { useId } from "react";
 import type { ReactNode } from "react";
+import { Figure } from "@/components/common/figure";
+import { TableSection } from "@/components/common/table-section";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -10,14 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { AgentFace } from "@/features/people/parts/names";
 import { UsageChart } from "@/features/usage/components/usage-chart";
@@ -85,32 +78,6 @@ export function UsageSummary({ report: { month, months } }: { report: UsageRepor
       ) : null}
       <UsageChart months={months} />
     </>
-  );
-}
-
-export function Figure({
-  label,
-  note,
-  children,
-}: {
-  label: string;
-  note?: ReactNode;
-  children: string;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardTitle>
-          <span className="text-2xl wrap-anywhere tabular-nums">{children}</span>
-        </CardTitle>
-      </CardHeader>
-      {note ? (
-        <CardContent>
-          <p className="text-muted-foreground tabular-nums">{note}</p>
-        </CardContent>
-      ) : null}
-    </Card>
   );
 }
 
@@ -233,27 +200,6 @@ export function UsageTable({
         ) : null}
       </TableBody>
     </TableSection>
-  );
-}
-
-export function TableSection({
-  title,
-  note,
-  children,
-}: {
-  title: string;
-  note?: string;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="grid grid-cols-1 gap-2">
-      <h2 id={id} className="font-medium">
-        {title}
-      </h2>
-      {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-      <Table aria-labelledby={id}>{children}</Table>
-    </section>
   );
 }
 

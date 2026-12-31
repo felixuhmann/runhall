@@ -18,13 +18,13 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +47,7 @@ import { AgentFace } from "@/features/people/parts/names";
 import { CopySkillDialog } from "@/features/skills/components/copy-skill-dialog";
 import { SavedFiles } from "@/features/skills/components/skill-files";
 import { SkillForm } from "@/features/skills/components/skill-form";
-import { Details, Instructions, Part } from "@/features/skills/components/skill-preview";
+import { Details, Instructions } from "@/features/skills/components/skill-preview";
 import { SkillUpdate } from "@/features/skills/components/skill-update";
 import {
   describeSource,
@@ -60,6 +60,7 @@ import {
   valuesOf,
 } from "@/features/skills/model/skills";
 import type { SkillValues } from "@/features/skills/model/skills";
+import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";

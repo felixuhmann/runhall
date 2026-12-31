@@ -2,6 +2,7 @@ import { daysOf, namedPeriod, periodInWords, periodName, writeDays } from "@comp
 import type { DealSummary, Period, SalesReport } from "@company/shared";
 import { CalendarDays, Check, Download, Users } from "lucide-react";
 import { useState } from "react";
+import { DayField } from "@/components/common/day-field";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,7 +15,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useOwnerField } from "@/features/customers/parts/filter-fields";
-import { DayField } from "@/features/deals/components/closing-fields";
 import { download, reportTable } from "@/features/sales-import/model/sales-export";
 import { useShell, useToday } from "@/hooks/use-shell";
 

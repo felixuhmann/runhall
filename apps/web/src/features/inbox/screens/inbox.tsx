@@ -1,4 +1,4 @@
-import { SEAT_LIMIT, can, endpoints, issueKey } from "@company/shared";
+import { endpoints, issueKey } from "@company/shared";
 import type {
   ActivityTarget,
   Inbox as Entries,
@@ -19,16 +19,14 @@ import {
   Clock,
   Inbox,
   MessageSquareText,
-  UserPlus,
-  Users,
 } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen } from "@/app/shell/shell";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText } from "@/components/common/feedback";
+import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -633,30 +631,5 @@ function NextEntry({ next }: Pick<ReturnType<typeof useNext>, "next">) {
     <LinkButton icon={ArrowRight} variant="outline" size="sm" to={next}>
       Next
     </LinkButton>
-  );
-}
-
-export function Welcome() {
-  const { workspace } = useShell();
-  if (!can(workspace.role, "people.manage")) {
-    return <Navigate to={`/w/${workspace.id}/inbox`} replace />;
-  }
-  return (
-    <Screen title={`Welcome to ${workspace.name}`} workspace={workspace.name}>
-      <EmptyState
-        icon={Users}
-        title="Your workspace is ready"
-        body={`Invite the people you work with. Up to ${SEAT_LIMIT - 1} can join you.`}
-      >
-        <div className="flex flex-wrap justify-center gap-2">
-          <LinkButton icon={UserPlus} to={`/w/${workspace.id}/settings/members?invite=true`}>
-            Invite people
-          </LinkButton>
-          <LinkButton icon={ArrowRight} to={`/w/${workspace.id}/inbox`} variant="outline">
-            Skip for now
-          </LinkButton>
-        </div>
-      </EmptyState>
-    </Screen>
   );
 }

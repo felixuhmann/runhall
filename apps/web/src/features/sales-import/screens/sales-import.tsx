@@ -54,7 +54,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { CustomerLink } from "@/features/customers/components/customer-table";
 import {
   countRecords,
   customerViewName,
@@ -64,6 +63,7 @@ import {
   newImportPath,
   salesPath,
 } from "@/features/customers/model/customers";
+import { CustomerLink } from "@/features/customers/parts/customer-link";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import {

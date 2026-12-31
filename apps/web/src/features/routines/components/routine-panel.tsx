@@ -25,7 +25,7 @@ import {
   writing,
 } from "@/features/routines/model/routines";
 import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
-import { useFoldedThreads } from "@/features/threads/components/threads-sidebar";
+import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";

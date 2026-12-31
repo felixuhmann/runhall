@@ -26,8 +26,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import type { Work } from "@/features/chat/model/conversations";
+import { TaskContext } from "@/features/chat/parts/thread-context";
 import { ComputerPanel } from "@/features/computers/parts/computer-panel";
 import { AgentFace } from "@/features/people/parts/names";
 import {

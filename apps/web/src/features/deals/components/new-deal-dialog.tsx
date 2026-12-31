@@ -10,6 +10,7 @@ import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { DayPicker } from "@/components/common/picker";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,7 +24,6 @@ import {
   useQuickCompany,
 } from "@/features/customers/parts/pickers";
 import { newDeal } from "@/features/deals/model/deals";
-import { DayPicker } from "@/features/issues/parts/pickers";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";

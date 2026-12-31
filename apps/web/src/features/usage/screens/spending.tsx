@@ -4,9 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert, Wallet } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
-import { UnknownScreen } from "@/app/shell/shell";
 import { Loaded, Loading } from "@/components/common/feedback";
+import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
+import { TableSection } from "@/components/common/table-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,6 @@ import {
   isUsedUp,
   leftOf,
   MonthSelect,
-  TableSection,
   UsageSplits,
   UsageSummary,
   UsageTable,

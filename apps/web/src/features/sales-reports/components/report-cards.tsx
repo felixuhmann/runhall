@@ -12,6 +12,7 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Figure } from "@/components/common/figure";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import {
@@ -29,7 +30,6 @@ import {
   formatMonthTick,
   formatMoneyTick,
 } from "@/features/sales-reports/model/sales-report";
-import { Figure } from "@/features/usage/components/usage-report";
 import { useShell, useToday } from "@/hooks/use-shell";
 
 const countDeals = (count: number) => countRecords("deal", count);

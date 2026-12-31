@@ -41,10 +41,12 @@ import {
 import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
+import { Choose } from "@/components/common/choose";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FilterChips, FilterChoices } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
 import { Screen } from "@/components/common/screen";
+import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -78,8 +80,6 @@ import type { View } from "@/features/customers/model/customers";
 import { useLabelField, useOwnerField } from "@/features/customers/parts/filter-fields";
 import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
 import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
-import { ShowMore } from "@/features/issues/components/issue-item";
-import { Choose } from "@/features/issues/components/toolbar";
 import { fieldsInTable, nameById } from "@/features/sales-fields/model/fields";
 import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
 import { useFields } from "@/features/sales-fields/parts/use-fields";

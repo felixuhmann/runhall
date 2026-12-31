@@ -9,16 +9,7 @@ import type {
   WorkUpdate,
 } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ChevronRight,
-  CircleCheck,
-  CircleDashed,
-  MessageSquareText,
-  OctagonAlert,
-  Plus,
-  Send,
-  TriangleAlert,
-} from "lucide-react";
+import { ChevronRight, MessageSquareText, Plus, Send } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router";
@@ -28,7 +19,6 @@ import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -42,24 +32,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Author, AuthorFace, ThreadLink } from "@/features/people/parts/author";
 import { formatUpdateDay, projectPath } from "@/features/projects/model/projects";
+import { Health, healthIcon } from "@/features/projects/parts/health";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf, isUnanswered } from "@/lib/api/call";
 import { explain, formatInstant } from "@/lib/messages";
 import { updatesQuery, useChange } from "@/lib/queries";
-
-const healthIcon: Record<WorkHealth, ReactNode> = {
-  on_track: <CircleCheck aria-hidden className="text-done" />,
-  at_risk: <TriangleAlert aria-hidden className="text-in-progress" />,
-  off_track: <OctagonAlert aria-hidden className="text-destructive" />,
-};
-
-export const Health = ({ health }: { health: WorkHealth | undefined }) => (
-  <Badge variant="secondary">
-    {health ? healthIcon[health] : <CircleDashed aria-hidden />}
-    {health ? healthName[health] : NO_UPDATE}
-  </Badge>
-);
 
 const UpdateDay = ({ at }: Pick<WorkUpdate, "at">) => (
   <time dateTime={at} title={formatInstant(at)}>

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Choose, Words } from "@/components/common/choose";
 import { Chip, FilterChips, FilterChoices } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
 import { Hint } from "@/components/common/hint";
@@ -53,7 +54,6 @@ import {
   withoutDealFilters,
 } from "@/features/deals/model/deals";
 import { SourceIcon, StageIcon, StateIcon } from "@/features/deals/parts/icons";
-import { Choose, Words } from "@/features/issues/components/toolbar";
 import { nameById } from "@/features/sales-fields/model/fields";
 import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
 import { useShell } from "@/hooks/use-shell";

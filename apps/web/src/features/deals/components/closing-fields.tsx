@@ -2,49 +2,12 @@ import { issueKey } from "@company/shared";
 import type { IssueSummary } from "@company/shared";
 import { useId } from "react";
 import type { ReactNode } from "react";
-import { FormField } from "@/components/common/form-field";
+import { Picker } from "@/components/common/picker";
+import type { Option } from "@/components/common/picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { StatusIcon } from "@/features/issues/parts/icons";
-import { Picker } from "@/features/issues/parts/pickers";
-import type { Option } from "@/features/issues/parts/pickers";
 import { useShell } from "@/hooks/use-shell";
-
-export function DayField({
-  label,
-  value,
-  onChange,
-  max = "9999-12-31",
-  error,
-  className = "",
-}: {
-  label: string;
-  value: string;
-  onChange: (day: string) => void;
-  max?: string;
-  error?: string | undefined;
-  className?: string;
-}) {
-  return (
-    <div className={className}>
-      <FormField label={label} error={error}>
-        {(control) => (
-          <Input
-            {...control}
-            type="date"
-            value={value}
-            min="0001-01-01"
-            max={max}
-            onChange={({ target }) => {
-              onChange(target.value);
-            }}
-          />
-        )}
-      </FormField>
-    </div>
-  );
-}
 
 export function CheckField({
   isChecked,

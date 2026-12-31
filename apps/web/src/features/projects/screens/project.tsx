@@ -26,7 +26,7 @@ import { MainContact } from "@/features/customers/components/company-contacts";
 import { IssueView } from "@/features/issues/components/issue-view";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import { pagePath } from "@/features/pages/model/pages";
-import { PageBody } from "@/features/pages/screens/page";
+import { PageBody } from "@/features/pages/parts/page-body";
 import { ProjectActivity } from "@/features/projects/components/activity";
 import { ProjectDeals } from "@/features/projects/components/deals";
 import { ProjectLinks } from "@/features/projects/components/links";

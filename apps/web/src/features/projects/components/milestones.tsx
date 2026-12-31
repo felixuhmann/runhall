@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { formatDay } from "@/features/issues/model/issues";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import type { ProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import { countOf, milestoneStatus } from "@/features/projects/model/projects";
@@ -23,6 +22,7 @@ import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
+import { formatDay } from "@/lib/format/time";
 import { projectQuery, useChange } from "@/lib/queries";
 
 /** `start` is what someone saw when they opened the dialog, or null for a new one. */

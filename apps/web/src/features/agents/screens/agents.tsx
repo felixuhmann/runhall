@@ -2,19 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Bot, MessagesSquare, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ShellOutlet } from "@/app/shell/shell";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { ShellOutlet } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
 import { agentPath } from "@/features/agents/model/agents";
 import { ThreadList } from "@/features/threads/components/thread-list";
-import {
-  NewMessage,
-  ThreadsSpace,
-  useAreThreadsShown,
-} from "@/features/threads/components/threads-sidebar";
+import { NewMessage, ThreadsSpace } from "@/features/threads/components/threads-sidebar";
+import { useAreThreadsShown } from "@/features/threads/parts/threads-button";
 import { useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
 import { agentsQuery } from "@/lib/queries";

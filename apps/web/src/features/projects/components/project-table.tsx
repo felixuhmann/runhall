@@ -11,14 +11,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CustomerLink } from "@/features/customers/components/customer-table";
-import { formatDay } from "@/features/issues/model/issues";
+import { CustomerLink } from "@/features/customers/parts/customer-link";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { LatestHealth } from "@/features/projects/components/updates";
 import { countOf, countProjects, percentOf, projectPath } from "@/features/projects/model/projects";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { useShell } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 
 type Row = ProjectSummary | ObjectiveSummary;
 

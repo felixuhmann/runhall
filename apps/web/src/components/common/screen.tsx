@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { ThreadsButton } from "@/features/threads/components/threads-sidebar";
+import { ThreadsButton } from "@/features/threads/parts/threads-button";
 
 const NO_TRAIL: Array<{ label: string; to: string }> = [];
 

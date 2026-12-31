@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { PickerProps } from "@/features/issues/parts/pickers";
+import type { PickerProps } from "./picker.tsx";
 
 /** Shows the choice while it is on its way, and what someone else chose when they were faster. */
 export function PropertyRow<Value, Input>({

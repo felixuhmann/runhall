@@ -65,6 +65,7 @@ import { addressIn } from "@/features/pages/model/pages";
 import type { Here } from "@/features/pages/model/pages";
 import { linked, parseAsId, useViews, viewAddress, viewsOf } from "@/features/views/model/views";
 import { codeOf } from "@/lib/api/call";
+import { formatDay } from "@/lib/format/time";
 import { explain } from "@/lib/messages";
 
 export const viewName: Record<IssueView | "trash", string> = {
@@ -516,21 +517,6 @@ export function describeLeaving(
       ? ""
       : ` ${who} the owner of ${owned === 1 ? "1 open objective. It" : `${owned} open objectives. They`} will have no owner.`,
   ].join("");
-}
-
-const dayAndMonth = { day: "numeric", timeZone: "UTC" } as const;
-const short = new Intl.DateTimeFormat("en-GB", { ...dayAndMonth, month: "short" });
-const long = new Intl.DateTimeFormat("en-GB", { ...dayAndMonth, month: "long" });
-const withYear = new Intl.DateTimeFormat("en-GB", {
-  ...dayAndMonth,
-  month: "short",
-  year: "numeric",
-});
-
-/** Such as 5 Jan, or 5 January when `isLong`. Another year than this one is named. */
-export function formatDay(day: string, isLong = false, now = new Date()): string {
-  const isThisYear = day.startsWith(`${now.getFullYear()}-`);
-  return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
 }
 
 /** The day a follow-up is due, beside a deal. */

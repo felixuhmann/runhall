@@ -5,6 +5,7 @@ import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Hint } from "@/components/common/hint";
 import { Screen } from "@/components/common/screen";
+import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
 import { customerViewName, salesPath } from "@/features/customers/model/customers";
 import { DealBoard } from "@/features/deals/components/deal-board";
@@ -24,7 +25,6 @@ import {
   withoutDealFilters,
 } from "@/features/deals/model/deals";
 import { stateIcon } from "@/features/deals/parts/icons";
-import { ShowMore } from "@/features/issues/components/issue-item";
 import { fieldsInTable } from "@/features/sales-fields/model/fields";
 import { dealsTable } from "@/features/sales-import/model/sales-export";
 import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";

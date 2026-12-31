@@ -23,16 +23,11 @@ import {
   useDeal,
 } from "@/features/customers/parts/pickers";
 import type { IssueStart } from "@/features/issues/model/issues";
-import {
-  AssigneePicker,
-  DuePicker,
-  MilestonePicker,
-  PriorityPicker,
-  ProjectPicker,
-  StatusPicker,
-} from "@/features/issues/parts/pickers";
+import { DuePicker, PriorityPicker, StatusPicker } from "@/features/issues/parts/pickers";
 import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
 import { LabelPicker } from "@/features/labels/parts/labels";
+import { AssigneePicker } from "@/features/people/parts/person-picker";
+import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
 import { useShell } from "@/hooks/use-shell";
 import { formDraft } from "@/lib/leaving";
 import { peopleQuery } from "@/lib/queries";
