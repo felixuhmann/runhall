@@ -174,6 +174,7 @@ async function look({
         // As in the run, because a provider reads what it has cached for less.
         clock: { now: last.agent.beganAt.toISOString(), ...last.clock },
         computerIn: runtime.computers && conversationId,
+        connected: [],
       }).text,
       messages: [
         ...messagesWithin(kept, last.names, thread.shared, {

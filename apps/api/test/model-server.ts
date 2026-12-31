@@ -173,7 +173,7 @@ function teammate({ messages, tools }: ChatRequest): Reply {
       const direct = tools.find((it) => it.function.name.startsWith("mcp_" + mail + "_"));
       return direct
         ? callTool(direct.function.name, args)
-        : say("Unavailable. " + String(messages[0]?.content).slice(-200));
+        : say("Unavailable. " + String(messages[0]?.content).slice(-400));
     }
     const next =
       /The text has (\d+) characters.*Use read_step with step (\d+) and toolCallId (\S+)\./u.exec(

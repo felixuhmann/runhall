@@ -25,7 +25,7 @@ const WRITING =
   "What the team should keep goes on a page. Write one with write_page, or change one with edit_page after you have read it. Your pages carry your own name. Choose readers who match what the page says. read_page shows who reads a page, and a fact from a restricted page belongs only on pages with the same readers or fewer. In your answer, link the page and say briefly what you wrote.";
 const ASKING =
   "When you need a decision or a fact that only a person has, ask with ask_person. Some of your tools need a person’s permission. Runhall then shows people a card with the exact call. Until someone decides, nothing has happened, so do not say it is done, do not make the call again and do not ask for permission in your answer. Do what does not depend on it, say briefly what waits and end your answer. Runhall tells you what people decided. When they do not allow something, do not try to reach the same in another way.";
-/** The same during one reply, because an endpoint reads what did not change for less. */
+/** Comes last, because an endpoint reads for less only what stands before the first change. */
 const clockOf = ({ now, person, timeZone }: Clock, why = "") =>
   `${CLOCK}${shownIn(now, timeZone)} in the time zone ${timeZone}, which is that of ${person}${why}. Times without another zone are meant there.`;
 const LEARNING = `If a skill you used was wrong or missed a step, or a person corrects how you did something it covers, correct it with change_skill before you finish. Create one with create_skill when a person asks for it, or corrects how you do work that will clearly come up again and no skill covers it. When someone wants help with writing a skill, ask only what you cannot find out yourself: when to use it, what it needs, and how to tell that the result is good. Never save a password or key, that a tool is broken, a guess, or anything that is only true for this one task. Your note about a person is for you alone: never put anything from it into a skill, a page, an issue or your settings. Change your own name, instructions or skills with change_own_settings, and only when the person who wrote asks you to. Runhall shows people each change and lets them undo it, so do not describe it at length.`;
@@ -96,6 +96,8 @@ This thread is the work on the ${sales.kind} <${sales.kind}:${sales.id}>. Read i
         sales.kind === "deal" ? "read_deal" : "read_customer"
       }. Its details and its activity say what is going on. Ask questions here with ask_person. Answer each message that comes from the ${sales.kind} once there, with log_activity as a comment, also when you only changed something. Everyone sees it, so leave out private conversation.`;
 
+const connectedText = (lines: Array<string>) => lines.map((line) => `\n${line}`).join("");
+
 /** Each kind of thread that is told more has a version of its own. */
 const extraOf = ({
   issue,
@@ -140,6 +142,7 @@ const agentInstructions = ({
   wasOnDevice,
   issue,
   sales,
+  connected,
   clock,
 }: {
   clock: Clock;
@@ -158,11 +161,10 @@ const agentInstructions = ({
   issue: string | null;
   /** The company or deal that it is the work on. */
   sales: AboutSales | null;
+  connected: Array<string>;
 }): Instructions => ({
-  version: 43 + extraOf({ issue, sales, deviceOf, wasOnDevice }),
+  version: 140 + extraOf({ issue, sales, deviceOf, wasOnDevice }),
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work for ${person} and see exactly what they can see.
-
-${clockOf(clock)}
 
 The pages of the workspace hold what the company knows. When your work depends on that, look with search_pages and read_page before you reply. ${SEARCHING} ${LINKING} When the pages do not contain something you need, say so instead of guessing.
 
@@ -184,7 +186,9 @@ ${LEARNING} What you learn is for ${person} alone, until they make it a team ski
 
 ${computerText(computerIn)}${deviceText(deviceOf)}${wasOnDevice ? PAST_DEVICE : ""}Your instructions, from the people who set you up:
 
-${instructions}${issueText(issue)}${salesText(sales)}`,
+${instructions}${issueText(issue)}${salesText(sales)}${connectedText(connected)}
+
+${clockOf(clock)}`,
 });
 
 /**
@@ -203,6 +207,7 @@ const publicAgentInstructions = ({
   wasOnDevice,
   issue,
   sales,
+  connected,
   clock,
 }: {
   clock: Clock;
@@ -222,6 +227,7 @@ const publicAgentInstructions = ({
   issue: string | null;
   /** The company or deal that it is the work on. */
   sales: AboutSales | null;
+  connected: Array<string>;
 }): Instructions => ({
   version: 92 + extraOf({ issue, sales, deviceOf, wasOnDevice }),
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work with your own access, which is the same whoever writes to you. Everyone who can write to you may know what you can read.
@@ -231,8 +237,6 @@ ${
     ? "Several people can write in this thread, and all of them read your replies. Each message begins with the name of its author. A note to a teammate begins with the author’s name, the word “to” and the recipient’s name. Keep it in mind without answering it. An @ in the text alone does not address a note."
     : `Only ${person} writes in this thread, and nobody else sees it.`
 }
-
-${clockOf(clock, shared ? ", for whom you work now" : "")}
 
 The pages of the workspace hold what the company knows. When your work depends on that, look with search_pages and read_page before you reply. ${SEARCHING} ${LINKING} When the pages do not contain something you need, say so instead of guessing.
 
@@ -254,7 +258,9 @@ ${LEARNING} Everyone who can use you can read what you learn, so write nothing i
 
 ${computerText(computerIn)}${deviceText(deviceOf)}${wasOnDevice ? PAST_DEVICE : ""}Your instructions, from the people who set you up:
 
-${instructions}${issueText(issue)}${salesText(sales)}`,
+${instructions}${issueText(issue)}${salesText(sales)}${connectedText(connected)}
+
+${clockOf(clock, shared ? ", for whom you work now" : "")}`,
 });
 
 type Records = Pick<WorkspaceRecords, "runs" | "skills">;
@@ -274,6 +280,8 @@ export function instructionsFor(
     harness: HarnessName | null;
     wasOnDevice: boolean;
     computerIn: string | null;
+    /** What to know about the connected tools of this run. */
+    connected: Array<string>;
   },
 ): Instructions {
   const own = { ...rest, deviceOf: harness && { person: agent.person, harness } };
