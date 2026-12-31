@@ -1,12 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import {
-  amountReader,
-  dayReader,
-  guessTargets,
-  numberReader,
-  readUrl,
-  typesFor,
-} from "./cells.rules.ts";
+import { amountReader, dayReader, numberReader, readUrl, typesFor } from "./cells.rules.ts";
+import { guessTargets } from "./columns.rules.ts";
 
 const fields = [
   {

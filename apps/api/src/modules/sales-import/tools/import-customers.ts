@@ -18,7 +18,7 @@ import { workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, listOf, noneCalled } from "../../tools/wording.text.ts";
 import { roleOf } from "../../workspaces/workspaces.rules.ts";
-import { guessTargets } from "../cells.rules.ts";
+import { guessTargets } from "../columns.rules.ts";
 import type { ImportedSales } from "../sales-import.schemas.ts";
 import { describeImport, planOf, savePlan, tableIn } from "../sales-import.service.ts";
 import { countOf, importInWords, previewInWords } from "../sales-import.text.ts";
