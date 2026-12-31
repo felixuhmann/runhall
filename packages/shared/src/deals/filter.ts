@@ -1,17 +1,17 @@
 import { z } from "zod";
 import { fits, isOwned, ownerFilter } from "../customers/filter.ts";
-import { isLate } from "../issues/filter.ts";
-import type { Looker } from "../issues/filter.ts";
-import type { IssueSummary } from "../issues/issue.ts";
+import { isLate } from "../issues/order.ts";
+import type { Looker } from "../issues/order.ts";
+import type { IssueSummary } from "../issues/status.ts";
 import { dayRange, daysOf, isWithinDays, period, periodInWords } from "../period.ts";
-import { dealSource } from "../sales-activity/activity.ts";
+import { id } from "../primitives.ts";
 import type { SalesField } from "../sales-fields/field.ts";
 import { byField, fieldFilter, fieldTexts, fieldsMatch } from "../sales-fields/filter.ts";
 import { hasWords } from "../text.ts";
-import { savedViewOf, uuid as id } from "../threads/conversation.ts";
-import { dealState, lostReason } from "./closing.ts";
+import { savedViewOf } from "../views/saved-view.ts";
 import { dealStage, dealSummary } from "./deal.ts";
 import type { DealStage, DealSummary } from "./deal.ts";
+import { dealSource, dealState, lostReason } from "./state.ts";
 
 const NONE = "none";
 

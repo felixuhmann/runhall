@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { customerName } from "../threads/conversation.ts";
+import { customerName } from "../names.ts";
 
 /** A property of two companies or contacts that become one, in words. Null is empty. */
 const mergeProperty = z.object({

@@ -1,13 +1,11 @@
 import { isOwned } from "../customers/filter.ts";
 import { daysOf, daysOfMonth, isWithinDays, monthAfter, monthsIn, writeDays } from "../period.ts";
 import type { Days, Period } from "../period.ts";
-import { dealSource } from "../sales-activity/activity.ts";
-import type { DealSource } from "../sales-activity/activity.ts";
-import { lostReason } from "./closing.ts";
-import type { LostReason } from "./closing.ts";
 import type { DealSummary } from "./deal.ts";
 import { sumOfDeals } from "./filter.ts";
 import type { DealFilter } from "./filter.ts";
+import { dealSource, lostReason } from "./state.ts";
+import type { DealSource, LostReason } from "./state.ts";
 
 interface Worth {
   deals: number;

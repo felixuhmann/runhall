@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { activityLine, day, oneLine, salesKind, uuid as id } from "../threads/conversation.ts";
+import { activityLine, salesKind } from "../names.ts";
+import { id, day, oneLine } from "../primitives.ts";
 
 export const fieldType = z.enum(["text", "number", "date", "choice"]);
 export type FieldType = z.infer<typeof fieldType>;

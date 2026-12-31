@@ -1,6 +1,14 @@
 import { z } from "zod";
-import { label } from "../issues/issue.ts";
 import { linkTarget, webUrl, workLink } from "../links.ts";
+import {
+  label,
+  activityLine as line,
+  customerName,
+  projectName,
+  salesRef,
+  workPerson,
+} from "../names.ts";
+import { email, id, oneLine } from "../primitives.ts";
 import { workHealth } from "../projects/project.ts";
 import {
   dealLine,
@@ -10,17 +18,7 @@ import {
   writtenLines,
 } from "../sales-activity/activity.ts";
 import { changeFieldInput, fieldActivity, fieldValues } from "../sales-fields/field.ts";
-import {
-  activityLine as line,
-  customerName,
-  emailAddress,
-  oneLine,
-  projectName,
-  relationship,
-  salesRef,
-  uuid as id,
-  workPerson,
-} from "../threads/conversation.ts";
+import { relationship } from "./relationship.ts";
 
 export const NO_OWNER = "No owner";
 export const NO_COMPANY = "No company";
@@ -76,7 +74,7 @@ export const createContactInput = z.object({
   company: newContactCompany,
   /** The first one is the one to write to. */
   emails: z
-    .array(emailAddress)
+    .array(email)
     .max(EMAIL_LIMIT, `Use ${EMAIL_LIMIT} addresses or fewer.`)
     .overwrite((addresses) => [...new Set(addresses)]),
   phone,
@@ -99,8 +97,8 @@ export const changeContactInput = z.discriminatedUnion("property", [
   /** From null adds an address, and to null removes it. Leaves all others alone. */
   z.object({
     property: z.literal("email"),
-    from: emailAddress.nullable(),
-    to: emailAddress.nullable(),
+    from: email.nullable(),
+    to: email.nullable(),
   }),
   changeFieldInput,
 ]);
