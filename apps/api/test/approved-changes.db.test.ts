@@ -25,8 +25,8 @@ const changeCustomer = (kind: "company" | "contact", id: string, change: object)
 
 /** A workspace that has two of each name, so that a card says the same about either. */
 async function desk() {
-  const { workspaceId, agentId, setRule, ask } = await team();
-  for (const tool of ["change_deal", "change_customer", "create_deal"]) {
+  const { workspaceId, agentId, setRule } = await team();
+  for (const tool of ["change_deal", "change_customer", "create_deal", "import_customers"]) {
     await setRule("ask", "on", agentId, tool);
   }
   const at = { workspaceId };
@@ -88,7 +88,18 @@ async function desk() {
   };
   return {
     workspaceId,
-    ask,
+    ask: async ({ call, file }: Case) => {
+      const target = { ...at, conversationId: randomUUID() };
+      const files = file ? [(await owner.upload(workspaceId, file.name, file.text)).id] : [];
+      await owner.ask(api.conversations.ask, target, {
+        question: calls(call),
+        agentId,
+        shared: true,
+        files,
+        skills: [],
+      });
+      return target;
+    },
     company,
     contact,
     project,
@@ -104,10 +115,11 @@ async function desk() {
 type Desk = Awaited<ReturnType<typeof desk>>;
 let shared: Promise<Desk> | undefined;
 
-/** What an agent asks for, and how the one that this takes away becomes another one of its name. */
+/** What an agent asks for, and how what the card names becomes another one of its name. */
 interface Case {
   call: Call;
-  swap: () => Promise<unknown>;
+  file?: { name: string; text: string };
+  swap: () => Promise<object | null>;
 }
 const CASES: Record<string, (its: Desk) => Promise<Case>> = {
   "the contact who sent a deal": async ({ company, contact, deal, setDeal }) => {
@@ -154,7 +166,7 @@ const CASES: Record<string, (its: Desk) => Promise<Case>> = {
       call: changeDeal(id, { removeContacts: [ren, namesake] }),
       swap: async () => {
         await setDeal(id, { property: "contact", contactId: ren, isOn: false });
-        await setDeal(id, { property: "contact", contactId: namesake, isOn: true });
+        return setDeal(id, { property: "contact", contactId: namesake, isOn: true });
       },
     };
   },
@@ -231,21 +243,41 @@ const CASES: Record<string, (its: Desk) => Promise<Case>> = {
       swap: () => setDeal(id, { property: "project", from: portal, to: namesake }),
     };
   },
+  "the stage that a word of a file means": async ({ workspaceId }) => ({
+    file: { name: "Deals.csv", text: `Name,Company,Stage\n${randomUUID()},Kestrel,Hot` },
+    call: {
+      name: "import_customers",
+      input: {
+        action: {
+          what: "import",
+          file: "Deals.csv",
+          kind: "deal",
+          stages: [{ inFile: "Hot", stage: "Lead" }],
+        },
+      },
+    },
+    swap: () =>
+      owner.ask(
+        api.salesFields.changeSettings,
+        { workspaceId },
+        { change: "addStage", id: randomUUID(), name: "Hot" },
+      ),
+  }),
 };
 
 // One after the other in one workspace, because each asks an agent twice.
 it.each(Object.entries(CASES))(
-  "an approved call runs once, and not when someone of the same name is now %s",
+  "an approved call runs once, and not when another one of the same name is now %s",
   async (_, prepare) => {
     shared ??= desk();
     const its = await shared;
     const { workspaceId, ask } = its;
     const outcomeOf = async (isSwapped: boolean) => {
-      const { call, swap } = await prepare(its);
-      const target = await ask(calls(call));
+      const asked = await prepare(its);
+      const target = await ask(asked);
       const card = await onlyCard(target);
       if (isSwapped) {
-        await swap();
+        await asked.swap();
       }
       await allow(owner, target, card);
       await untilRun(owner, target, "complete");

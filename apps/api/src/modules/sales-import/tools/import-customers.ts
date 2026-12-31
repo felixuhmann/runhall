@@ -14,7 +14,7 @@ import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
 import type { Problem } from "../../../platform/problem.ts";
 import { stageCalled } from "../../deals/by-name.service.ts";
-import { prepared, signerOf, unchanged } from "../../tools/plan.ts";
+import { idsIn, prepared, signerOf, unchanged } from "../../tools/plan.ts";
 import { workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, listOf, noneCalled } from "../../tools/wording.text.ts";
@@ -159,7 +159,7 @@ async function planFile(call: Call, action: OfFile): Promise<Approvable | string
     }
     return importing(call, { kind, file: file.name }, plan, {
       fields,
-      ids: [file.id, ...Object.values(chosen)],
+      ids: idsIn([file.id, plan.stages]),
     });
   } catch (error) {
     if (!isProblem(error)) {
