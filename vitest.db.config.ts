@@ -3,7 +3,7 @@ import { defineConfig } from "vite-plus";
 // Tests against the PostgreSQL and mail catcher that `pnpm run stack` starts, in databases of their own.
 export default defineConfig({
   test: {
-    include: ["apps/**/*.db.test.ts", "packages/**/*.db.test.ts", "scripts/**/*.db.test.mjs"],
+    include: ["apps/**/*.db.test.ts", "packages/**/*.db.test.ts", "scripts/**/*.db.test.{ts,mjs}"],
     globalSetup: "scripts/test/db.template.ts",
     setupFiles: "scripts/test/db.setup.ts",
     // On a busy computer a test can take ten times as long. None of them measures speed by this.
