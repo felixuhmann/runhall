@@ -58,7 +58,6 @@
     "dev_dependencies_in_production": [],
     "boundary_violations": [
       "boundary-violation:apps/api/src/modules/runs/instructions.text.ts:apps/api/src/database/records.ts",
-      "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/pages/tools/search-pages.ts",
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/search/passages.service.ts"
     ],
     "boundary_coverage_violations": [],

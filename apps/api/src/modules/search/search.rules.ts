@@ -59,6 +59,15 @@ export function termsOf(query: string): { terms: Array<Term>; said: string } {
   return { terms, said: said.join(" ") };
 }
 
+type Decision = Extract<RunEvent, { kind: "decided" }>["content"]["decision"];
+
+function wordsOf(decision: Decision): string {
+  if (decision.kind === "answer") {
+    return decision.answers.map(({ question, text }) => `${question}\n${text}`).join("\n\n");
+  }
+  return decision.kind === "decline" ? (decision.reason ?? "") : "";
+}
+
 /**
  * What people and agents wrote, for the search and for agents that read a thread. Never what a tool
  * was asked or answered: that would find every page an agent ever read, and what it noted about a
@@ -78,14 +87,8 @@ export function wordsIn({ kind, content }: RunEvent): string {
       return content.text;
     case "continued":
       return content.text ?? "";
-    case "decided": {
-      const { decision } = content;
-      return decision.kind === "answer"
-        ? decision.answers.map(({ question, text }) => `${question}\n${text}`).join("\n\n")
-        : decision.kind === "decline"
-          ? (decision.reason ?? "")
-          : "";
-    }
+    case "decided":
+      return wordsOf(content.decision);
     // Each run repeats the instruction.
     case "routine":
     case "sent":

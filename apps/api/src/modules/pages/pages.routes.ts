@@ -2,20 +2,17 @@ import { api } from "@company/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../app/handler.ts";
 import { defineHandler } from "../../app/handler.ts";
+import { setPageAccess } from "./access.service.ts";
 import {
   createPage,
   listPages,
-  listRevisions,
   listTrash,
   movePage,
   readPage,
-  readRevision,
   restorePage,
-  restoreRevision,
-  savePage,
-  setPageAccess,
   trashPage,
 } from "./pages.service.ts";
+import { listRevisions, readRevision, restoreRevision, savePage } from "./revisions.service.ts";
 import { complete, rewrite } from "./writing.service.ts";
 
 const { pages } = api;
