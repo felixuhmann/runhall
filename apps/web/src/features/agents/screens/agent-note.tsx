@@ -2,7 +2,7 @@ import { NOTE_LENGTH, saveNoteInput } from "@company/shared";
 import type { Agent, PersonNote } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Eraser, Save, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
@@ -12,6 +12,7 @@ import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
+import { useKept } from "@/components/common/shown";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,12 +32,11 @@ export function AgentNote() {
   const { agentId = "" } = useParams();
   const agentLoaded = useQuery(agentQuery(workspace.id, agentId));
   const noteLoaded = useQuery(noteQuery(workspace.id, agentId));
-  const [hasDraft, setHasDraft] = useState(false);
   // Losing the agent must not take away text that is saved nowhere. Its writer can still copy it.
-  const isKept = hasDraft && agentLoaded.data !== undefined && noteLoaded.data !== undefined;
+  const [agentKept, noteKept] = [useKept(agentLoaded), useKept(noteLoaded)];
   const isGone = [agentLoaded, noteLoaded].some(({ error }) => codeOf(error) === "not_found");
   return (
-    <LoadedScreen query={agentLoaded} isKept={isKept}>
+    <LoadedScreen query={agentKept}>
       {(agent) => (
         <Screen
           title={`What ${agent.name} knows about you`}
@@ -52,16 +52,8 @@ export function AgentNote() {
               ? " It counts in shared threads too, where others read the answers, so leave out anything sensitive."
               : null}
           </p>
-          <Loaded query={noteLoaded} isKept={isKept} workspace={workspace}>
-            {(note) => (
-              <NoteForm
-                key={agent.id}
-                agent={agent}
-                note={note}
-                isGone={isGone}
-                onDraft={setHasDraft}
-              />
-            )}
+          <Loaded query={noteKept} workspace={workspace}>
+            {(note) => <NoteForm key={agent.id} agent={agent} note={note} isGone={isGone} />}
           </Loaded>
         </Screen>
       )}
@@ -76,14 +68,11 @@ function NoteForm({
   agent,
   note,
   isGone,
-  onDraft,
 }: {
   agent: Agent;
   note: PersonNote;
   /** The agent is out of reach, so what is written here can only be copied. */
   isGone: boolean;
-  /** Tells whether something here is not saved. */
-  onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
   /** What someone writes, and the note as it was when they began. */
@@ -93,9 +82,6 @@ function NoteForm({
   const isUnsaved = edit !== null;
   /** It changed meanwhile, in another window or in a thread. */
   const isBehind = edit !== null && !isSame(edit.on.text, note.text);
-  useEffect(() => {
-    onDraft(isUnsaved);
-  }, [isUnsaved, onDraft]);
   const [problem, setProblem] = useState<string>();
   /** The note as it was when someone chose to clear it. */
   const [toClear, setToClear] = useState<PersonNote | null>(null);

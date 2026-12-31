@@ -162,10 +162,13 @@ function NewFollowUp({ dealId }: { dealId: string }) {
   const [dueOn, setDueOn] = useState("");
   const [assigneeId, setAssigneeId] = useState<string | null>(me.user.id);
   const titleBox = useRef<HTMLInputElement>(null);
-  const { send, isPending, problem } = useIssueForm("Add", () => {
-    setTitle("");
-    setDueOn("");
-    titleBox.current?.focus();
+  const { send, isPending, problem } = useIssueForm({
+    action: "Add",
+    onCreated: () => {
+      setTitle("");
+      setDueOn("");
+      titleBox.current?.focus();
+    },
   });
   const wrong = problem.title ?? problem.form;
   return (

@@ -8,6 +8,7 @@ import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
 import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
+import { useKept } from "@/components/common/shown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,13 +37,10 @@ export function Home() {
 const PageEditor = lazy(() => import("@/features/pages/components/page-editor"));
 
 export function PageScreen() {
-  const query = usePage();
-  const [hasDraft, setHasDraft] = useState(false);
+  // Losing access must not take away text that is saved nowhere. Its writer can still copy it.
+  const query = useKept(usePage());
   return (
-    // Losing access must not take away text that is saved nowhere. Its writer can still copy it.
-    <LoadedScreen query={hasDraft && query.data ? { ...query, error: null } : query}>
-      {(page) => <PageView key={page.id} page={page} onDraft={setHasDraft} />}
-    </LoadedScreen>
+    <LoadedScreen query={query}>{(page) => <PageView key={page.id} page={page} />}</LoadedScreen>
   );
 }
 
@@ -50,7 +48,7 @@ export function PageScreen() {
 type Open = "menu" | "visibility" | "move" | "trash" | null;
 
 /** Whoever can read a page can write in it. It shows as text until the editor has loaded. */
-function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean) => void }) {
+function PageView({ page }: { page: Page }) {
   const { workspace } = useShell();
   // Kept here, because the editor replaces what stands around the text when it has loaded.
   const [open, setOpen] = useState<Open>(null);
@@ -106,13 +104,7 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
         }
       >
         <Suspense fallback={reading()}>
-          <PageEditor
-            page={page}
-            onDraft={onDraft}
-            trail={trail}
-            description={description}
-            actions={actions}
-          />
+          <PageEditor page={page} trail={trail} description={description} actions={actions} />
         </Suspense>
       </Boundary>
       {open === "move" ? (

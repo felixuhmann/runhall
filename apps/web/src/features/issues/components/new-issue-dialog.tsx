@@ -2,7 +2,7 @@ import { byId, givenCustomerOf, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Building2 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -24,8 +24,8 @@ import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
 import { peopleQuery } from "@/features/workspace/api/queries";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { formDraft } from "@/lib/leaving";
 
 interface Props {
   start: IssueStart;
@@ -37,8 +37,6 @@ interface Props {
   pathOf: (made: Issue) => string;
   /** Stands above the form. */
   notice?: ReactNode;
-  /** Tells whether someone wrote something that is not created. */
-  onDraft?: (isUnsaved: boolean) => void;
   onClose: () => void;
 }
 
@@ -73,7 +71,6 @@ function NewIssueForm({
   projects,
   isFollowUp = false,
   pathOf,
-  onDraft,
   onClose,
 }: Omit<Props, "notice">) {
   const { workspace } = useShell();
@@ -125,36 +122,31 @@ function NewIssueForm({
   const action = isFollowUp ? "Create follow-up" : "Create issue";
   const titleBox = useRef<HTMLInputElement>(null);
   const switchId = useId();
-  const [draft] = useState(() => formDraft(onDraft));
-  useEffect(() => {
-    draft.set(Boolean(text.title || text.body), [text.title, text.body].join("\n\n"));
-  }, [draft, text]);
-  useEffect(
-    () => () => {
+  const create = useIssueForm({
+    action,
+    onCreated: (made) => {
+      const path = pathOf(made);
+      toast.success(`${issueKey(workspace.issuePrefix, made.number)} created`, {
+        action: {
+          label: "Open",
+          onClick: () => void navigate(path),
+        },
+      });
+      setText(empty);
       draft.set(false);
+      if (isAnother) {
+        titleBox.current?.focus();
+      } else {
+        onClose();
+      }
     },
-    [draft],
-  );
-  const create = useIssueForm(action, (made) => {
-    const path = pathOf(made);
-    toast.success(`${issueKey(workspace.issuePrefix, made.number)} created`, {
-      action: {
-        label: "Open",
-        onClick: () => void navigate(path),
-      },
-    });
-    setText(empty);
-    draft.set(false);
-    if (isAnother) {
-      titleBox.current?.focus();
-    } else {
-      onClose();
-    }
   });
   const { problem } = create;
-  useEffect(() => {
-    draft.setSaving(create.isPending);
-  }, [draft, create.isPending]);
+  const draft = useFormDraft(
+    Boolean(text.title || text.body),
+    [text.title, text.body].join("\n\n"),
+    create.isPending,
+  );
 
   const submit = () => {
     if (isFollowUp && dealId === null) {

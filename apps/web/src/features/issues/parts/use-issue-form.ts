@@ -19,7 +19,13 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   made.labelIds.every((id) => sent.labelIds.includes(id));
 
 /** Creates issues for a form whose button says `action`, with what is wrong with the last try. */
-export function useIssueForm(action: string, onCreated: (made: Issue) => void) {
+export function useIssueForm({
+  action,
+  onCreated,
+}: {
+  action: string;
+  onCreated: (made: Issue) => void;
+}) {
   const { workspace } = useShell();
   return useCreate({
     mutation: useCreateIssue(workspace.id),

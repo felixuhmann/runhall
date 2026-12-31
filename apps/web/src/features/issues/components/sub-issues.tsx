@@ -18,13 +18,10 @@ const ADD = "Add sub-issue";
 export function SubIssues({
   issue,
   isGone,
-  onDraft,
 }: {
   issue: Issue;
   /** Whether nobody can open the issue any more, while something unsaved keeps it on the screen. */
   isGone: boolean;
-  /** Tells whether someone is writing a new one. */
-  onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
   const { address } = useIssueAddress();
@@ -86,7 +83,6 @@ export function SubIssues({
           labels={issue.labels}
           projects={issue.projects}
           pathOf={(made) => issuePath(workspace.id, made.number, address)}
-          onDraft={onDraft}
           notice={
             isGone ? (
               <div className="grid justify-items-start gap-2">

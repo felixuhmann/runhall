@@ -43,6 +43,11 @@ export function subscribe(listener: () => void) {
 /** The question that this guard has to show. The newest shows it, so it stands above every dialog. */
 export const questionFor = (guard: string) => (guard === newest() ? question : null);
 
+/** For a draft that saves by itself. It tells when it has something to save, and when no longer. */
+export const tellOfDraft = () => {
+  ask(question);
+};
+
 export function guardDraft(guard: string, draft: Draft | undefined) {
   drafts.set(guard, draft);
   ask(question);
