@@ -1,7 +1,7 @@
 import type { AgentSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { MessagesSquare, PanelRight, Plus } from "lucide-react";
-import { createContext, use, useLayoutEffect, useState } from "react";
+import { createContext, use, useLayoutEffect, useMemo, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { PanelEdge } from "@/components/common/panel-edge";
@@ -64,17 +64,21 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   const isInMiddle = !isWide && pathname === agentsPath(workspace.id);
   const isBeside = isWide && hasThreads && panel.isOpen;
   const isShown = isBeside && !isFolded;
-  const toggle = () => {
-    if (isWide && !isFolded) {
-      panel.setIsOpen(!isShown);
-    } else {
-      setOpenedAt(key);
-    }
-  };
+  const { setIsOpen } = panel;
+  const shared = useMemo(() => {
+    const toggle = () => {
+      if (isWide && !isFolded) {
+        setIsOpen(!isShown);
+      } else {
+        setOpenedAt(key);
+      }
+    };
+    return hasThreads && !isInMiddle ? { isShown, toggle, setFolds } : null;
+  }, [hasThreads, isInMiddle, isShown, isWide, isFolded, setIsOpen, key]);
   const routines = agentId ? <AgentRoutines key={agentId} agentId={agentId} /> : null;
   const list = <ThreadList key={agentId} agentId={agentId} />;
   return (
-    <ThreadsContext value={hasThreads && !isInMiddle ? { isShown, toggle, setFolds } : null}>
+    <ThreadsContext value={shared}>
       <div ref={panel.space} className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
         {isBeside ? (
@@ -168,7 +172,7 @@ export function NewMessage({ agentId }: { agentId: string | null }) {
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger title="New message" className={look}>
+      <DropdownMenuTrigger title="New message" render={<button type="button" className={look} />}>
         <Plus aria-hidden />
         <span className="sr-only">New message</span>
       </DropdownMenuTrigger>

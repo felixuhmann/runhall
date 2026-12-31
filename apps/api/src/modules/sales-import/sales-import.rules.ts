@@ -365,7 +365,7 @@ const domainOf = ({ name, adds: { values } }: Draft) =>
     : name !== null && isDomain(name)
       ? domainOfWebsite(`https://${name}`)
       : null;
-const placeKey = (name: string, companyId: string | null) => `${companyId} ${keyOf(name)}`;
+const placeKey = (name: string, companyId: string | null) => `${companyId ?? ""} ${keyOf(name)}`;
 
 /** What an import would do. Null when a column cannot go where it should. It writes nothing. */
 export function planImport(
@@ -912,7 +912,7 @@ export function planImport(
         const example = cells[index]?.[0] ?? null;
         return {
           name,
-          example: example && example.slice(0, 200),
+          example: example?.slice(0, 200) ?? null,
           readAs: readAs(index, example),
           to: columns[index] ?? null,
           newFields: types[index] ?? [],

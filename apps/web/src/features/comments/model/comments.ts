@@ -207,8 +207,8 @@ export const withLinks = (text: string, here: Here): string =>
 
 /** The same links as addresses, for a box without them. Code stays as it is here too. */
 export const withAddresses = (text: string, workspaceId: string, { origin }: Here): string =>
-  text.replaceAll(/(`+).*?\1|<([^\s<>]+)>/gsu, (written, _, link: string = "") => {
-    const target = targetOf(link);
+  text.replaceAll(/(`+).*?\1|<([^\s<>]+)>/gsu, (written, _, link?: string) => {
+    const target = targetOf(link ?? "");
     if (!target) {
       return written;
     }

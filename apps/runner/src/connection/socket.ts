@@ -65,6 +65,9 @@ function once(
       }
     };
     signal.addEventListener("abort", stop, { once: true });
+    if (signal.aborted) {
+      stop();
+    }
     socket.on("open", listen);
     socket.on("message", (data: Buffer, isBinary) => {
       const message = isBinary ? undefined : read(data.toString());

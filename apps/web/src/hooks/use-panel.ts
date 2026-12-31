@@ -73,6 +73,13 @@ export function usePanel({ name, width: usual, min, max }: Limits, beside = CHAT
       observer.disconnect();
     };
   }, []);
+  const changeIsOpen = useCallback(
+    (next: boolean) => {
+      setIsOpen(next);
+      remember(`${name}-open`, String(next));
+    },
+    [name],
+  );
   return {
     space,
     min,
@@ -86,9 +93,6 @@ export function usePanel({ name, width: usual, min, max }: Limits, beside = CHAT
       remember(`${name}-width`, String(clamp(next)));
     },
     isOpen,
-    setIsOpen: (next: boolean) => {
-      setIsOpen(next);
-      remember(`${name}-open`, String(next));
-    },
+    setIsOpen: changeIsOpen,
   };
 }

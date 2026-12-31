@@ -461,7 +461,7 @@ it("stops a row and its nested work, then reports it with the other row", async 
   await vi.waitFor(async () => expect((await stored(workspaceId)).tasks).toHaveLength(3), {
     timeout: 30_000,
   });
-  const [nested] = (await read(owner, target)).tasks.filter((it) => it.title === "Nested");
+  const nested = (await read(owner, target)).tasks.find((it) => it.title === "Nested");
   const row = { ...target, taskId: nested?.id ?? "" };
   await owner.ask(endpoints.stopTask, row, null);
   await owner.ask(endpoints.stopTask, row, null);

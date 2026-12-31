@@ -49,8 +49,8 @@ import { explain, formatInstant } from "@/lib/messages";
 import { updatesQuery, useChange } from "@/lib/queries";
 
 const healthIcon: Record<WorkHealth, ReactNode> = {
-  on_track: <CircleCheck aria-hidden className="text-emerald-600 dark:text-emerald-500" />,
-  at_risk: <TriangleAlert aria-hidden className="text-amber-600 dark:text-amber-500" />,
+  on_track: <CircleCheck aria-hidden className="text-done" />,
+  at_risk: <TriangleAlert aria-hidden className="text-in-progress" />,
   off_track: <OctagonAlert aria-hidden className="text-destructive" />,
 };
 

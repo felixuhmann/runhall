@@ -143,14 +143,14 @@ export function describeCommon(line: Common, kind: SalesKind): string {
       return `${line.who.name} left the workspace, so this ${kind} has no owner`;
     case "field": {
       const { name, type } = line.field;
-      const [from, to] = [line.from, line.to].map((value) =>
-        value === null ? null : writeValue(type, value),
-      );
-      return to === null
-        ? `${who} cleared ${name}, which was ${from}`
-        : from === null
-          ? `${who} set ${name} to ${to}`
-          : `${who} changed ${name} from ${from} to ${to}`;
+      const from = line.from === null ? "" : writeValue(type, line.from);
+      if (line.to === null) {
+        return `${who} cleared ${name}, which was ${from}`;
+      }
+      const to = writeValue(type, line.to);
+      return line.from === null
+        ? `${who} set ${name} to ${to}`
+        : `${who} changed ${name} from ${from} to ${to}`;
     }
     case "trashed":
       return `${who} moved ${them} to Trash`;

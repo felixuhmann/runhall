@@ -98,7 +98,7 @@ export function OldRevision() {
   const { revision } = useParams();
   return (
     <LoadedScreen query={usePage()} workspace={workspace}>
-      {(page) => <VersionView key={`${page.id}/${revision}`} page={page} />}
+      {(page) => <VersionView key={`${page.id}/${revision ?? ""}`} page={page} />}
     </LoadedScreen>
   );
 }

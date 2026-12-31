@@ -269,11 +269,7 @@ function teammate({ messages, tools }: ChatRequest): Reply {
     );
   }
   if (text.includes("Circle")) {
-    const [one, two] =
-      text
-        .match(/Circle [a-f0-9-]+ [a-f0-9-]+/u)?.[0]
-        .split(" ")
-        .slice(1) ?? [];
+    const [one, two] = /Circle [a-f0-9-]+ [a-f0-9-]+/u.exec(text)?.[0].split(" ").slice(1) ?? [];
     return callTool("delegate", {
       tasks: [{ agentId: one, title: "Next", task: `Circle ${two} ${one}` }],
     });

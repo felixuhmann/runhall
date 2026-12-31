@@ -4,7 +4,7 @@ import { MANY } from "../sales-fields/by-name.rules.ts";
 import { typeInWords } from "../sales-fields/sales-fields.text.ts";
 import { listOf } from "../tools/wording.text.ts";
 
-const inFull = (count: number) => count.toLocaleString("en");
+export const inFull = (count: number) => count.toLocaleString("en");
 export const countOf = (count: number, kind: SalesKind) =>
   `${inFull(count)} ${count === 1 ? kind : MANY[kind]}`;
 
@@ -15,7 +15,7 @@ function targetName(kind: SalesKind, to: string, fields: Array<SalesField>): str
   return (
     own?.[1] ??
     fields.find(({ id }) => to === `field:${id}`)?.name ??
-    `a new field, ${type?.toLowerCase()}`
+    `a new field, ${type?.toLowerCase() ?? to}`
   );
 }
 

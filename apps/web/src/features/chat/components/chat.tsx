@@ -163,7 +163,11 @@ export function Chat({
     convertMessage: toThreadMessage,
     isRunning: activity !== undefined || sending !== undefined,
     onNew,
-    onCancel: stop && (async () => void (await stop())),
+    onCancel:
+      stop &&
+      (async () => {
+        await stop();
+      }),
     // Lets people write during the work. The server decides what a message does then.
     queue: {
       items: [],
@@ -323,12 +327,13 @@ function UserMessage({
   }
   const isMine = !authors || by === undefined || by === authors.me;
   const author = authors && (by === undefined ? authors.names[authors.me] : authors.names[by]);
-  const name = person ? `${author}, working for ${authors?.names[person]}` : author;
+  const name = person
+    ? `${author ?? "Someone"}, working for ${authors?.names[person] ?? "someone"}`
+    : author;
   const isNote = to !== undefined;
   const readers = formatNames((to ?? []).flatMap((id) => authors?.names[id] ?? []));
-  const note = person
-    ? `${name} · starts no work`
-    : `${name ?? "You"} to ${readers || "a teammate"} · starts no work`;
+  const receivers = person ? "" : ` to ${readers || "a teammate"}`;
+  const note = `${name ?? "You"}${receivers} · starts no work`;
   return (
     <MessagePrimitive.Root
       ref={ref}

@@ -5,7 +5,11 @@ import type { cardOf, decided, made, closed } from "./requests.schemas.ts";
 
 type Named = Omit<z.infer<typeof cardOf>, "requestId">;
 
-type Names = ReadonlyMap<string, string>;
+/** The names of people and agents, by their ID. */
+export type Names = ReadonlyMap<string, string>;
+/** The name of a person or an agent, also when nobody knows it any more. */
+export const nameIn = (names: Names, id: string) => names.get(id) ?? "Someone";
+
 const NOTE = "Note from Runhall, not from a person: ";
 
 export const handedBackMessage =
@@ -13,7 +17,7 @@ export const handedBackMessage =
   "The person who took over has handed the computer back or was idle for five minutes. Check the page and continue.";
 
 /** Who said something for a person, as another agent reads it. */
-export const agentFor = (agent: string | undefined, person: string | undefined) =>
+export const agentFor = (agent: string, person: string) =>
   `Agent "${agent}", working for ${person}`;
 
 /** One step can call a tool several times, so its name alone would not say which call is meant. */
@@ -45,8 +49,8 @@ export function answersMessage(
   answers: ReadonlyArray<{ question: string; text: string }>,
   names: Names,
 ) {
-  const by = names.get(card.by);
-  const who = card.for === null ? by : agentFor(by, names.get(card.for));
+  const by = nameIn(names, card.by);
+  const who = card.for === null ? by : agentFor(by, nameIn(names, card.for));
   return [
     `${who} answered your questions of ${nameOf(card)}:`,
     ...answers.flatMap(({ question, text }) => [`Question: ${question}`, `Answer: ${text}`]),
@@ -58,14 +62,14 @@ export function declinedMessage(
   reason: string | null,
   names: Names,
 ) {
-  const who = names.get(card.by);
+  const who = nameIn(names, card.by);
   return `${NOTE}${who} did not allow ${withTool(card)}. Nothing was changed.${
     reason === null ? "" : ` ${who} wrote why: “${reason}”`
   } Do not reach the same result another way. Go on with what does not need it.`;
 }
 
 export function madeMessage(card: z.infer<typeof made>, names: Names) {
-  const who = names.get(card.by);
+  const who = nameIn(names, card.by);
   const output = inWords(card.output);
   return card.hasRun
     ? `${NOTE}${who} allowed ${withTool(card)}. Runhall made exactly that call, once. Do not make it again. Its result:\n${output}`

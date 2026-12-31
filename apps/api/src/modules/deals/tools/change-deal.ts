@@ -324,7 +324,7 @@ async function planNew(
       }
       const { id, name } = data;
       return saved({
-        text: `Created the deal “${name}” for “${company}” in ${stage.name}.`,
+        text: `Created the deal “${name}” for “${company ?? data.companyId}” in ${stage.name}.`,
         customer: { kind: "deal", id, name },
       });
     },

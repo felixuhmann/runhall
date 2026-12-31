@@ -380,7 +380,7 @@ function WorkspaceMenu({ me, workspace }: Props) {
       <DropdownMenuTrigger
         aria-label={`${workspace.name}, menu`}
         title={workspace.name}
-        className={railItemClass}
+        render={<button type="button" className={railItemClass} />}
       >
         <WorkspaceMark name={workspace.name} />
       </DropdownMenuTrigger>

@@ -550,13 +550,13 @@ describe("where a thread stands", () => {
     expect([first.conversations.length, first.counts.active]).toEqual([20, 26]);
     const shown = new Set(first.conversations.map(({ id }) => id));
     const rest = targets.filter(({ conversationId }) => !shown.has(conversationId));
-    const top = targets.filter(({ conversationId }) => shown.has(conversationId));
+    const top = targets.find(({ conversationId }) => shown.has(conversationId));
     const unmoved = await listOf(mira, at, "active", first.next);
     expect(unmoved.conversations.map(({ id }) => id).toSorted()).toEqual(
       rest.map(({ conversationId }) => conversationId).toSorted(),
     );
     // One leaves from each part, and one of the second part comes to the top.
-    const [gone, settled, woken] = [top[0], rest[0], rest[1]];
+    const [gone, settled, woken] = [top, rest[0], rest[1]];
     if (!gone || !settled || !woken) {
       throw new Error("The list has no second page");
     }

@@ -125,7 +125,7 @@ const liveKinds = ["page", "issue", "company", "contact", "deal"] as const;
 export function targetIn(node: { readonly attrs: Attributes }): LiveTarget | undefined {
   const attributes = attributesOf(node);
   const kind = liveKinds.find((each) => attributes[named[each]]);
-  return kind && targetOf(`${kind}:${attributes[named[kind]]}`);
+  return kind && targetOf(`${kind}:${String(attributes[named[kind]])}`);
 }
 /** The node for such a link. */
 export const liveNode = (target: LiveTarget) => ({
@@ -150,7 +150,7 @@ const liveLink = (kind: LiveTarget["kind"]) =>
         tag: `a[data-${kind}]`,
         priority: 60,
         getAttrs: ({ dataset }) => {
-          const target = targetOf(`${kind}:${dataset[kind]}`);
+          const target = targetOf(`${kind}:${dataset[kind] ?? ""}`);
           return target ? liveNode(target).attrs : false;
         },
       },

@@ -142,7 +142,9 @@ export function fillPath<Path extends string>(
   path: Path,
   params: Record<PathParam<Path>, string>,
 ): string {
-  return path.replaceAll(/:(\w+)/g, (_, name: PathParam<Path>) => encodeURIComponent(params[name]));
+  return path.replaceAll(/:(\w+)/gu, (_, name: PathParam<Path>) =>
+    encodeURIComponent(params[name]),
+  );
 }
 
 const TOO_MANY: { error: string } & Named = { error: "too_many_requests" };
@@ -238,6 +240,10 @@ export const uploadFile = (
     signal.addEventListener("abort", () => {
       request.abort();
     });
+    if (signal.aborted) {
+      reject(new Error("The upload was cut off"));
+      return;
+    }
     request.send(file);
   });
 

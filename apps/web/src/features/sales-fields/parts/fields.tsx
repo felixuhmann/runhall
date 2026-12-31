@@ -82,11 +82,7 @@ export const rowOf = (field: SalesField, values: FieldValues) => ({
 });
 
 /** The wider a table is, the more of its fields get a column. The others stand below the name. */
-const COLUMNS = [
-  { column: "hidden @5xl:table-cell", below: "@5xl:hidden" },
-  { column: "hidden @6xl:table-cell", below: "@6xl:hidden" },
-  { column: "hidden @7xl:table-cell", below: "@7xl:hidden" },
-];
+const BELOW = ["@5xl:hidden", "@6xl:hidden", "@7xl:hidden"];
 export const FieldHeads = ({
   fields,
   isInset = false,
@@ -96,7 +92,15 @@ export const FieldHeads = ({
   isInset?: boolean;
 }) =>
   fields.map(({ id, name }, index) => (
-    <TableHead key={id} className={cn("max-w-40", COLUMNS[index]?.column)}>
+    <TableHead
+      key={id}
+      className={cn(
+        "max-w-40",
+        index === 0 && "hidden @5xl:table-cell",
+        index === 1 && "hidden @6xl:table-cell",
+        index === 2 && "hidden @7xl:table-cell",
+      )}
+    >
       <span title={name} className={cn("block truncate", isInset && "pl-3")}>
         {name}
       </span>
@@ -110,7 +114,15 @@ export const FieldCells = ({
   children: (field: SalesField) => ReactNode;
 }) =>
   fields.map((field, index) => (
-    <TableCell key={field.id} className={cn("max-w-40 min-w-28", COLUMNS[index]?.column)}>
+    <TableCell
+      key={field.id}
+      className={cn(
+        "max-w-40 min-w-28",
+        index === 0 && "hidden @5xl:table-cell",
+        index === 1 && "hidden @6xl:table-cell",
+        index === 2 && "hidden @7xl:table-cell",
+      )}
+    >
       {children(field)}
     </TableCell>
   ));
@@ -159,7 +171,7 @@ export const FieldsBelow = ({
       return text === null ? null : (
         <span
           key={field.id}
-          className={cn("line-clamp-2 wrap-anywhere whitespace-normal", COLUMNS[index]?.below)}
+          className={cn("line-clamp-2 wrap-anywhere whitespace-normal", BELOW[index])}
         >
           {field.name}: {text}
         </span>

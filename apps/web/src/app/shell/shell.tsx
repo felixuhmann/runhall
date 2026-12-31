@@ -36,7 +36,7 @@ function useSignInNotice() {
     }
     const next = new URLSearchParams(params);
     next.delete("sign-in");
-    void change(next, { replace: true });
+    change(next, { replace: true });
   }, [params, change]);
 }
 

@@ -165,7 +165,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
       const openBelow = async (rows: Array<Task>, from: string): Promise<boolean> => {
         for (const row of rows.filter(leadsThere)) {
           if (row.conversationId) {
-            const child: Conversation = await client.fetchQuery(
+            const child: Conversation = await client.query(
               conversationQuery(workspaceId, row.conversationId),
             );
             if (blocked ? child.id === blocked.conversationId : child.run.status === "paused") {

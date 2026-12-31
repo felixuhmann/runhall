@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { agentSettingsPath } from "@/features/agents/model/agents";
 import { TaskContext } from "@/features/chat/components/messages/task-group";
-import { mergeResponse, nameFor } from "@/features/chat/model/conversations";
+import { nameFor } from "@/features/chat/model/conversations";
 import type { Authors, Learned } from "@/features/chat/model/conversations";
 import { ChangedFile } from "@/features/skills/components/skill-update";
 import { skillPath } from "@/features/skills/model/skills";
@@ -26,9 +26,9 @@ import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 import {
+  addToThread,
   agentsQuery,
   agentVersionsQuery,
-  conversationQuery,
   skillFileQuery,
   skillsQuery,
   skillVersionQuery,
@@ -52,9 +52,14 @@ export function LearnedLine({
   const { data: agents = [] } = useQuery(agentsQuery(workspace.id));
   const [isLooking, setIsLooking] = useState(false);
   const target = { workspaceId: workspace.id, conversationId: conversation?.id ?? "" };
-  const undo = useChange(workspace.id, () =>
-    call(endpoints.undoLesson, { ...target, position: String(lesson.position) }, null),
-  );
+  const undo = useChange(workspace.id, async () => {
+    const undone = await call(
+      endpoints.undoLesson,
+      { ...target, position: String(lesson.position) },
+      null,
+    );
+    addToThread(client, workspace.id, undone);
+  });
   const { name, reason, change, undoneBy } = lesson;
   const isSkill = change.of === "skill";
   const mayUndo = isSkill || agents.some(({ id, canEdit }) => id === agentId && canEdit);
@@ -91,12 +96,7 @@ export function LearnedLine({
               variant="outline"
               pending={undo.isPending}
               onClick={() => {
-                undo.mutate(undefined, {
-                  onSuccess: (undone) => {
-                    const { queryKey } = conversationQuery(workspace.id, undone.id);
-                    client.setQueryData(queryKey, (saved) => mergeResponse(saved, undone));
-                  },
-                });
+                undo.mutate();
               }}
             >
               Undo

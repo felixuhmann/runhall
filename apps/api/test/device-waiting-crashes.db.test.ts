@@ -369,7 +369,7 @@ async function goesOnAfter(cause: Cause, name: keyof typeof thinking) {
     steps: events.filter(({ kind }) => kind === "step").length,
     waits: (await eventsOf(target, "waited")).length,
     turns: await unrestricted((tx) => tx.turn.count({ where: { workspaceId } })),
-    asked: it.asked && it.asked.length,
+    asked: it.asked?.length ?? null,
   };
 }
 

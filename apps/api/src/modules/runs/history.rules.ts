@@ -20,11 +20,13 @@ import {
   declinedMessage,
   handedBackMessage,
   madeMessage,
+  nameIn,
   stillWaitingMessage,
   STOPPED,
   stoppedCommandMessage,
   UNKNOWN,
 } from "./requests.text.ts";
+import type { Names } from "./requests.text.ts";
 import type { RunEvent, Saved, ContentOf, Company, Copied, OfRun } from "./runs.schemas.ts";
 import { isStep, isSummary } from "./runs.schemas.ts";
 import { resultsMessage, taskMessage } from "./tasks.text.ts";
@@ -224,9 +226,6 @@ const companyMessage = ({ device }: Company) =>
 
 const user = (content: string, position: number): Placed => ({ role: "user", content, position });
 
-/** The names of people and agents, by their ID. */
-type Names = ReadonlyMap<string, string>;
-
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
 type Writer = Pick<Copied, "by" | "for" | "isAnswer">;
@@ -237,8 +236,8 @@ export const namedBy = (copied: Writer | null | undefined): Array<string> =>
 
 /** Who wrote a message of a private thread that was copied, the way tools and models read it. */
 export function writerOf({ by, for: person, isAnswer }: Writer, names: Names): string {
-  const name = names.get(by) ?? "Someone";
-  return person ? agentFor(name, names.get(person)) : isAnswer ? `Agent "${name}"` : name;
+  const name = nameIn(names, by);
+  return person ? agentFor(name, nameIn(names, person)) : isAnswer ? `Agent "${name}"` : name;
 }
 
 /** Several can follow each other, so each one says that it asks for nothing. */
@@ -278,13 +277,13 @@ const wordsOf = (
   if ("delegateTo" in content && content.delegateTo) {
     return [
       user(
-        `${names.get(content.by)} chose "${names.get(content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}${started}`,
+        `${nameIn(names, content.by)} chose "${nameIn(names, content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}${started}`,
         position,
       ),
     ];
   }
   if ("for" in content && content.for) {
-    const agent = agentFor(names.get(content.by), names.get(content.for));
+    const agent = agentFor(nameIn(names, content.by), nameIn(names, content.for));
     return [user(`${agent}: ${content.text}`, position)];
   }
   const name = shared && names.get(content.by);
@@ -346,7 +345,10 @@ function messagesOf(
       .filter((part) => part.type === "tool-call")[call - 1]?.input;
     return [
       {
-        ...user(macAllowed(event.content, names.get(by), macCall.parse(input), onDevice), position),
+        ...user(
+          macAllowed(event.content, nameIn(names, by), macCall.parse(input), onDevice),
+          position,
+        ),
         isReport: true,
       },
     ];

@@ -612,7 +612,7 @@ test("control survives full screen, another width and a phone", async ({
   await screen.locator("canvas").focus();
   await mira.keyboard.type(" and May");
   await expect.poll(sent).toContain("note?April%20and%20May ");
-  expect(await mira.locator("body").getAttribute("data-seen")).toBe("You have control");
+  await expect(mira.locator("body")).toHaveAttribute("data-seen", "You have control");
   expect(connections.open()).toBe(1);
 
   await screen.getByRole("button", { name: "Hand back" }).click();

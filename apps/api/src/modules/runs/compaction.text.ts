@@ -123,7 +123,8 @@ export function findOlder(messages: Array<Placed>) {
 
 export function summaryPrompt(older: Array<Placed>, contextWindow: number | null): string {
   const { summary, messages } = extractSummary(older);
-  const previous = String(summary?.content ?? "").slice(SUMMARY_START.length, -SUMMARY_END.length);
+  const said = typeof summary?.content === "string" ? summary.content : "";
+  const previous = said.slice(SUMMARY_START.length, -SUMMARY_END.length);
   const results = messages.filter(({ role }) => role === "tool").length;
   const limit = Math.max(
     TOOL_RESULT_CHARS,

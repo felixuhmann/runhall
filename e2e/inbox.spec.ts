@@ -87,6 +87,7 @@ test("the owners of a thread allow a call, one in the inbox and one in the chat,
     await page.route(/\/requests\/[^/]+$/u, async (route) => {
       if (route.request().method() === "POST") {
         pressed += 1;
+        // oxlint-disable-next-line playwright/no-conditional-expect -- it waits here, and checks nothing
         await expect.poll(() => pressed).toBe(2);
       }
       await route.continue();
@@ -98,7 +99,7 @@ test("the owners of a thread allow a call, one in the inbox and one in the chat,
   ]);
   const decided = approval(ana).getByText(/Allowed once by (?:Mira Klein|Ana Rivera)/u);
   await expect(decided).toBeVisible();
-  const whose = /by (?<name>\w+ \w+)/u.exec((await decided.textContent()) ?? "")?.groups?.["name"];
+  const whose = /by (?<name>\w+ \w+)/u.exec((await decided.textContent()) ?? "")?.groups?.name;
   for (const page of [mira, second, ana]) {
     await expect(rail(page, 0)).toBeVisible();
   }

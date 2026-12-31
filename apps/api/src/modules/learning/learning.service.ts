@@ -8,6 +8,7 @@ import { editable } from "../agents/agents.service.ts";
 import { changeAgent } from "../agents/change.service.ts";
 import { isSameWork } from "../agents/versions.service.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
+import { nameIn } from "../runs/requests.text.ts";
 import { SkillError } from "../skills/files.rules.ts";
 import { changedFiles } from "../skills/folder.rules.ts";
 import { checkWritten } from "../skills/markdown.rules.ts";
@@ -46,7 +47,9 @@ const ownerOf = ({ reader, agentId }: Learner): Owner =>
 async function readersOf({ records: { runs }, job }: Learner, what: "skill" | "settings") {
   const agent = await runs.agentOf(job.runId);
   const isMine = what === "skill" && agent?.kind === "private";
-  const value = isMine ? `Only ${agent.person}` : `Everyone who can use ${agent?.name}`;
+  const value = isMine
+    ? `Only ${agent.person}`
+    : `Everyone who can use ${agent?.name ?? "this agent"}`;
   return { name: "Who can read it", value };
 }
 
@@ -58,7 +61,7 @@ async function tell({ records: { runs }, job }: Learner, lesson: Lesson) {
 
 /** For the model, which has to send what is right. */
 const refuse = ({ issues: [issue] }: z.ZodError) =>
-  `${issue?.path[0]?.toString() ?? "reason"}: ${issue?.message} Nothing changed.`;
+  `${issue?.path[0]?.toString() ?? "reason"}: ${issue?.message ?? "This is not right."} Nothing changed.`;
 const reasonText = saveSkillInput.shape.reason.min(1, "Say what changed and why.");
 
 export const plannedSkill = (
@@ -167,7 +170,7 @@ export const plannedSkillChange = (
     const target = path === null ? null : before.files.find((it) => it.path === path);
     const text = target === undefined ? null : target ? textOf(target.bytes) : before.body;
     if (text === null) {
-      return `The skill ${name} has no text file named ${file}. Load it without file to see its files. Nothing changed.`;
+      return `The skill ${name} has no text file named ${path ?? "SKILL.md"}. Load it without file to see its files. Nothing changed.`;
     }
     const edited = applyEdits(text, [{ old, new: next }]);
     if ("refusal" in edited) {
@@ -304,8 +307,8 @@ export async function plannedSettings(
       async () => (await records.agents.find(agentId))?.canEdit,
     );
     if (!mayEdit) {
-      const who = (await records.runs.names([userId])).get(userId);
-      return `${who} may not change your settings. Nothing changed.`;
+      const names = await records.runs.names([userId]);
+      return `${nameIn(names, userId)} may not change your settings. Nothing changed.`;
     }
   }
   const asEditor = <T>(work: () => Promise<T>) =>

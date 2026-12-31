@@ -114,7 +114,7 @@ function pluginRoot(entries: Array<SkillEntry>, skipped: Array<{ path: string; r
   const version = parsed.$schema.split("/")[4];
   if (version !== "1.0.0" && version !== "1.1.0") {
     throw new SkillError(
-      `Plugin version ${version} is not supported. Link to its skills/ folder instead.`,
+      `Plugin version ${version ?? "unknown"} is not supported. Link to its skills/ folder instead.`,
     );
   }
   return { prefix, name: parsed.name, version };
@@ -254,7 +254,7 @@ export function listSkills(entries: Array<SkillEntry>, path?: string, exact = fa
   const skills: Array<Candidate> = [];
   const hashes = new Set<string>();
   const roots: Array<string> = [];
-  for (const folder of folders.sort()) {
+  for (const folder of folders.toSorted()) {
     if (roots.some((outer) => folder.startsWith(outer))) {
       continue;
     }
@@ -375,7 +375,7 @@ async function fetchArchive(
     ) {
       break;
     }
-    ref += "/" + parts.shift();
+    ref += "/" + (parts.shift() ?? "");
     path = parts.join("/");
   }
   throw new SkillError("There is no public repository or branch at this link.");

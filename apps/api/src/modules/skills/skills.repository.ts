@@ -391,7 +391,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         where: { workspaceId_skillId_number_path: { workspaceId, skillId, number, path } },
         select: { bytes: true },
       });
-      return found && found.bytes;
+      return found?.bytes ?? null;
     },
 
     /** All files with their bytes, for a copy, a zip or a comparison. */

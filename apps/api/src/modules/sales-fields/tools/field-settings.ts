@@ -173,7 +173,7 @@ export async function fieldCardOf(
       );
     case "deleteChoice": {
       const choice = choices.find((it) => it.id === data.id) ?? null;
-      const title = `Delete the choice “${choice?.name}” of ${whose}`;
+      const title = `Delete the choice “${choice?.name ?? data.id}” of ${whose}`;
       return card(kind, title, await usedBy(choice), [id, data.id]);
     }
   }

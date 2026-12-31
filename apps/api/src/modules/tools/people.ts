@@ -24,8 +24,9 @@ export async function memberCalled(call: Call, name: string) {
 export async function textNaming(call: Call, text: string) {
   const members = await membersOf(call);
   const { body, unclear } = namingIn(text, members);
-  if (unclear.length > 0) {
-    return `Several members are called “${unclear[0]}”. Write the full name, or leave out the @.`;
+  const [first] = unclear;
+  if (first !== undefined) {
+    return `Several members are called “${first}”. Write the full name, or leave out the @.`;
   }
   const nameOf = (id: string) => members.find(({ userId }) => userId === id)?.name;
   const named = mentionedIn(body).map(({ id }) => ({ id, name: nameOf(id) }));

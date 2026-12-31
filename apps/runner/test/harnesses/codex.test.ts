@@ -631,7 +631,12 @@ describe("the end of a turn", { timeout: 30_000 }, () => {
   });
 
   it.each([
-    ["signed out", async (home: string) => void (await signOut(home))],
+    [
+      "signed out",
+      async (home: string) => {
+        await signOut(home);
+      },
+    ],
     ["switched it off", switchedOff],
     [
       "signed in with another account",
