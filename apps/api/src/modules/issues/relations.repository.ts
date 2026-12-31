@@ -1,8 +1,8 @@
 import type { Transaction } from "@company/db";
-import { sideAt } from "./activity.rules.ts";
-import type { Relation } from "./activity.rules.ts";
 import { current, short } from "./issues.repository.ts";
 import type { SummaryRow } from "./issues.repository.ts";
+import { sideAt } from "./relations.rules.ts";
+import type { Relation } from "./relations.rules.ts";
 
 /** How the issues of one workspace belong together. */
 export function relationRecords(tx: Transaction, workspaceId: string) {

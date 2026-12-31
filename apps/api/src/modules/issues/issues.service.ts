@@ -1,16 +1,5 @@
-import { byId, clashOf, customerOf } from "@company/shared";
-import type {
-  Assignment,
-  Clash,
-  CustomerName,
-  Issue,
-  IssueSide,
-  IssueSummary,
-  Placement,
-  Places,
-  ProjectChoice,
-  TrashedIssue,
-} from "@company/shared";
+import { byId } from "@company/shared";
+import type { Issue, IssueSummary, Places, ProjectChoice, TrashedIssue } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
@@ -19,8 +8,8 @@ import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { daysLeft } from "../workspaces/trash.rules.ts";
-import { relationAt, sideAt } from "./activity.rules.ts";
-import type { Relation } from "./activity.rules.ts";
+import { customerIn } from "./place.rules.ts";
+import type { Place, PlaceFacts } from "./place.rules.ts";
 
 export interface Target {
   workspaceId: string;
@@ -64,45 +53,37 @@ export const toSummary = ({
   position,
 });
 
-/** What gives an issue its customer: all projects, and of the deals only these. */
+const idsIn = (ids: Array<string | null | undefined>) => new Set(ids.flatMap((id) => id ?? []));
+
+/** What gives an issue in one of these places its customer: all projects, and of the deals theirs. */
 export async function placesAmong(
   { deals }: WorkspaceRecords,
   projects: Array<ProjectChoice>,
-  dealIds: Array<string | null>,
+  candidates: Array<Pick<Place, "dealId">>,
 ): Promise<Places> {
   const known = [];
-  for (const id of new Set(dealIds)) {
-    known.push((id !== null && (await deals.choice(id))) || []);
+  for (const id of idsIn(candidates.map(({ dealId }) => dealId))) {
+    known.push((await deals.choice(id)) ?? []);
   }
   return { projects: byId(projects), deals: byId(known.flat()) };
 }
 
-/** The customer that counts for an issue. Its deal has to be among the places. */
-export async function customerNow(
-  { companies }: WorkspaceRecords,
-  issue: Pick<IssueSummary, "assignment" | "dealId" | "companyId">,
-  places: Places,
-): Promise<CustomerName | null> {
-  const id = customerOf(issue, places);
-  const company = id === null ? undefined : await companies.find(id);
-  return company && !company.trashedAt ? { id: company.id, name: company.name } : null;
-}
-
-/** Why an issue cannot have both this project and this deal, or null when it can. */
-export async function clashNow(
-  { companies }: WorkspaceRecords,
-  issue: Pick<IssueSummary, "assignment" | "dealId">,
-  places: Places,
-): Promise<Clash | null> {
-  const clash = clashOf(issue, places);
-  if (!clash) {
-    return null;
-  }
-  const named = async ({ name, companyId }: (typeof clash)["project"]) => ({
-    name,
-    customer: (await companies.find(companyId))?.name ?? "",
-  });
-  return { project: await named(clash.project), deal: await named(clash.deal) };
+/** What is there of these places, with every company that can count as the customer in one of them. */
+export async function placeFacts(
+  records: WorkspaceRecords,
+  projects: Array<ProjectChoice>,
+  candidates: Array<Place>,
+): Promise<PlaceFacts> {
+  const places = await placesAmong(records, projects, candidates);
+  const ids = idsIn([
+    ...candidates.flatMap(({ assignment, companyId }) => [
+      companyId,
+      places.projects.get(assignment?.projectId ?? "")?.companyId,
+    ]),
+    ...[...places.deals.values()].map(({ companyId }) => companyId),
+  ]);
+  const companies = ids.size > 0 ? await records.companies.named([...ids]) : [];
+  return { projects, places, companies: byId(companies) };
 }
 
 export async function describeIssue(
@@ -110,7 +91,7 @@ export async function describeIssue(
   row: IssueRow,
 ): Promise<Issue> {
   const projects = await records.projects.choices();
-  const places = await placesAmong(records, projects, [row.dealId]);
+  const facts = await placeFacts(records, projects, [row]);
   return {
     ...toSummary(row),
     agent: row.agent,
@@ -123,8 +104,8 @@ export async function describeIssue(
     },
     labels: await records.labels.all(),
     projects,
-    deal: [...places.deals.values()][0] ?? null,
-    customer: await customerNow(records, row, places),
+    deal: [...facts.places.deals.values()][0] ?? null,
+    customer: customerIn(row, facts),
     activity: await records.workEvents.activity(row.id),
     relations: await records.relations.list(row.number),
     news: row.news,
@@ -160,54 +141,6 @@ export async function checkLabels(records: WorkspaceRecords, ids: Array<string>)
   }
 }
 
-/**
- * The names of a project and a milestone. The project cannot be in Trash and has that milestone.
- * Needs either workspace lock, so that neither can go in between.
- */
-export function placementOf(projects: Array<ProjectChoice>, assignment: Assignment): Placement {
-  if (!assignment) {
-    return null;
-  }
-  const project = projects.find(({ id }) => id === assignment.projectId);
-  const milestone = project?.milestones.find(({ id }) => id === assignment.milestoneId) ?? null;
-  if (!project || (assignment.milestoneId !== null && !milestone)) {
-    throw new Problem("invalid");
-  }
-  return { project: { id: project.id, name: project.name }, milestone };
-}
-
-/** The other issue of a relation has to be there, and not in Trash. */
-export async function checkOther({ issues }: WorkspaceRecords, number: number) {
-  const other = await issues.find({ number });
-  if (!other || other.trashedAt) {
-    throw new Problem("invalid");
-  }
-}
-
-/** Adds or removes a relation and says so on both issues, except on one that is about to be purged. */
-export async function saveRelation(
-  { issues, relations, workEvents }: WorkspaceRecords,
-  by: Signer,
-  relation: Relation,
-  added: boolean,
-) {
-  await (added ? relations.relate(relation) : relations.unrelate(relation));
-  const { source, target } = relation;
-  for (const [number, other] of [
-    [source, target],
-    [target, source],
-  ] as const) {
-    const id = await issues.idOf(number);
-    if (id) {
-      const detail = { side: sideAt(number, relation), number: other, added };
-      await workEvents.record(by, id, { kind: "relation", detail });
-      if (number === source) {
-        await issues.touch([id]);
-      }
-    }
-  }
-}
-
 export function readIssue(
   { database }: Runtime,
   actor: Actor,
@@ -216,23 +149,6 @@ export function readIssue(
   return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, (entry) =>
     describeNow(entry, number),
   );
-}
-
-export const originalOf = ({ pointsTo }: IssueRow) =>
-  pointsTo.find(({ kind }) => kind === "duplicate")?.number ?? null;
-
-/**
- * Whether a new relation would lead an issue back to itself. Needs the workspace alone: two changes
- * that each look fine can close a loop together, also when they have no issue in common.
- */
-export function closesLoop(
-  { relations }: WorkspaceRecords,
-  number: number,
-  side: IssueSide,
-  other: number,
-) {
-  const { source, kind, target } = relationAt(number, side, other);
-  return relations.leads(kind, target, source);
 }
 
 /** Doing either twice changes nothing the second time. */
