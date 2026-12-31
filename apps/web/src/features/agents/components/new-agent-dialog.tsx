@@ -1,7 +1,7 @@
 import type { Agent, AgentInput, AgentRoles, PickedModel } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
@@ -24,11 +24,11 @@ import { modelChoicesQuery } from "@/features/models/api/queries";
 import { startingModel } from "@/features/models/model/sources";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { peopleQuery } from "@/features/workspace/api/queries";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { formDraft } from "@/lib/leaving";
 
 interface Props {
   /** A private agent to copy as a public one, in the version this person has. It stays as it is. */
@@ -97,7 +97,6 @@ function NewAgentForm({ from, onCreated }: Props) {
   };
   // Created before the default is known, it would have no model.
   const isLoading = !picked && choices.isPending;
-  const [draft] = useState(formDraft);
   const isUnsaved =
     written.name !== start.name ||
     written.instructions !== start.instructions ||
@@ -105,13 +104,8 @@ function NewAgentForm({ from, onCreated }: Props) {
     picked !== (copied?.model ?? null) ||
     !isSameSkills(skillIds, copied?.skillIds ?? []) ||
     roles !== NO_ROLES;
-  useEffect(() => {
-    draft.set(isUnsaved, writtenIn(written));
-  }, [draft, isUnsaved, written]);
   const create = useCreateAgent(workspace.id, agentId);
-  useEffect(() => {
-    draft.setSaving(create.isPending);
-  }, [draft, create.isPending]);
+  const draft = useFormDraft(isUnsaved, writtenIn(written), create.isPending);
   return (
     <AgentForm
       agentId={null}

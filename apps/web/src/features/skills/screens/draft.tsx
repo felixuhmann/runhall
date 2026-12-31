@@ -2,7 +2,7 @@ import { ANSWER_LENGTH, answerDraftInput } from "@company/shared";
 import type { DraftProblem, Recording } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Laptop, MessageSquare, RotateCcw, Save, Send, SkipForward, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -36,6 +36,7 @@ import { encodeText, isChosen, isSameSkill } from "@/features/skills/model/skill
 import type { AudienceChoice, SkillValues } from "@/features/skills/model/skill";
 import { explainDraft } from "@/features/skills/model/wording";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -225,10 +226,7 @@ function OneQuestion({
   const [answer, setAnswer] = useState("");
   const [problem, setProblem] = useState<string>();
   const change = useAnswerDraft(workspace.id, recording.id);
-  const [guard] = useState(formDraft);
-  useEffect(() => {
-    guard.set(answer.trim() !== "", answer);
-  }, [guard, answer]);
+  const guard = useFormDraft(answer.trim() !== "", answer, change.isPending);
   return (
     <form
       noValidate

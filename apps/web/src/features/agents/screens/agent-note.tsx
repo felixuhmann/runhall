@@ -19,11 +19,11 @@ import { useClearNote, useSaveNote } from "@/features/agents/api/mutations";
 import { agentQuery, noteQuery } from "@/features/agents/api/queries";
 import { agentPath, agentsPath } from "@/features/agents/model/address";
 import { Author } from "@/features/people/parts/author";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
-import { formDraft } from "@/lib/leaving";
 
 /** What an agent knows about whoever opens this. */
 export function AgentNote() {
@@ -93,15 +93,14 @@ function NoteForm({
   const isUnsaved = edit !== null;
   /** It changed meanwhile, in another window or in a thread. */
   const isBehind = edit !== null && !isSame(edit.on.text, note.text);
-  const [draft] = useState(formDraft);
   useEffect(() => {
-    draft.set(isUnsaved, text);
     onDraft(isUnsaved);
-  }, [draft, isUnsaved, text, onDraft]);
+  }, [isUnsaved, onDraft]);
   const [problem, setProblem] = useState<string>();
   /** The note as it was when someone chose to clear it. */
   const [toClear, setToClear] = useState<PersonNote | null>(null);
   const change = useSaveNote(workspace.id, agent.id);
+  const draft = useFormDraft(isUnsaved, text, change.isPending);
   const clear = useClearNote(workspace.id, agent.id, (toClear ?? note).revision);
   /** The question is about the note that was on screen. Another one has to be looked at first. */
   const isOther = toClear !== null && !clear.isPending && toClear.revision !== note.revision;

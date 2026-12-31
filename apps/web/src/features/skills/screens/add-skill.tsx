@@ -32,11 +32,11 @@ import {
 } from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formatNames } from "@/lib/format/names";
-import { formDraft } from "@/lib/leaving";
 
 const ways = [
   { path: "", label: "From GitHub", Content: FromGitHub },
@@ -275,12 +275,8 @@ function Write() {
   const [values, setValues] = useState(NO_SKILL);
   const given = useGivenAudience();
   const [audience, setAudience] = useState<AudienceChoice>(given ?? { kind: "team" });
-  const [draft] = useState(formDraft);
-  const isUnsaved = !isSameSkill(values, NO_SKILL);
-  useEffect(() => {
-    draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
   const create = useCreateSkill(workspace.id, skillId);
+  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), "", create.isPending);
   return (
     <SkillForm
       values={values}

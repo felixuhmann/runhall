@@ -65,12 +65,12 @@ import {
 import { ComputerSettings } from "@/features/computers/components/computer-settings";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { peopleQuery } from "@/features/workspace/api/queries";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
 import { formatInstant } from "@/lib/format/time";
-import { formDraft } from "@/lib/leaving";
 
 const general = { path: "", label: "General", Content: General };
 function Tools({ agent }: TabProps) {
@@ -111,11 +111,13 @@ interface TabProps {
 }
 
 /** Tells the guard and the screen around a form whether something in it is not saved. */
-function useDraft(isUnsaved: boolean, onDraft: TabProps["onDraft"], text = "") {
-  const [draft] = useState(formDraft);
-  useEffect(() => {
-    draft.set(isUnsaved, text);
-  }, [draft, isUnsaved, text]);
+function useDraft(
+  isUnsaved: boolean,
+  text: string,
+  isSaving: boolean,
+  onDraft: TabProps["onDraft"],
+) {
+  const draft = useFormDraft(isUnsaved, text, isSaving);
   useEffect(() => {
     onDraft(isUnsaved);
     return () => {
@@ -211,11 +213,11 @@ function General({ agent, isGone, onDraft }: TabProps) {
   const isUnsaved = edit !== null;
   /** Someone else changed what is on screen. A restore of the same text is no conflict. */
   const isBehind = edit !== null && !isSameInput(inputOf(agent), inputOf(edit.on));
-  const draft = useDraft(isUnsaved, onDraft, writtenIn(values));
   const change = useSaveAgent(workspace.id, agent.id, (saved, input) => {
     // Something written while it was being saved stays.
     setWritten((now) => (now && !isSameInput(now.values, input) ? { ...now, on: saved } : null));
   });
+  const draft = useDraft(isUnsaved, writtenIn(values), change.isPending, onDraft);
   const save = () => {
     change.mutate(
       { ...values, base: baseOf(agent) },
@@ -437,7 +439,6 @@ function RolesForm({
   const isUnsaved = edit !== null;
   /** Someone else changed the roles on screen. */
   const isBehind = edit !== null && !isSameRoles(edit.on, saved);
-  const draft = useDraft(isUnsaved, onDraft);
   const { missing, canEdit } = useAccessWith(roles, readRoles);
   const isOutOfReach = missing.length > 0 && !canEdit;
   const opensToAll = saved.reads.length > 0 && roles.reads.length === 0;
@@ -452,10 +453,11 @@ function RolesForm({
   // Naming what is there now is how someone saves over the choice of another editor.
   const base = asking?.on ?? saved;
   const change = useSetAgentRoles(workspace.id, agent.id, { reads, edits, base }, () => {
-    draft.set(false);
     setWritten(null);
   });
+  const draft = useDraft(isUnsaved, "", change.isPending, onDraft);
   const onSaved = (changed: Agent) => {
+    draft.set(false);
     toast.success("Roles saved. They count from now on, also for what the agent is doing.");
     if (!changed.canEdit) {
       const next = changed.canUse ? agentPath(workspace.id, agent.id) : agentsPath(workspace.id);

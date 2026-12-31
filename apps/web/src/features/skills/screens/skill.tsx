@@ -13,7 +13,7 @@ import {
   TriangleAlert,
   Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -71,11 +71,12 @@ import type { SkillValues } from "@/features/skills/model/skill";
 import { describeSource, gitHubLink, shortCommit } from "@/features/skills/model/source";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
-import { askToLeave, formDraft } from "@/lib/leaving";
+import { askToLeave } from "@/lib/leaving";
 
 const tabs = [
   { path: "", label: "Skill", Content: General },
@@ -385,14 +386,11 @@ function EditSkill({
   const isUnsaved = edit !== null;
   /** Someone else saved another version since. */
   const isBehind = edit !== null && edit.on.newest.number !== skill.newest.number;
-  const [draft] = useState(formDraft);
-  useEffect(() => {
-    draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
   const change = useSaveSkill(workspace.id, skill.id, () => {
     onWrite(null);
     setReason("");
   });
+  const draft = useFormDraft(isUnsaved, "", change.isPending);
   const save = () => {
     change.mutate(
       { ...values, reason, base: skill.newest.number },

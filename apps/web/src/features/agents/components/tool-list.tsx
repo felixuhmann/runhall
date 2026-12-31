@@ -1,7 +1,7 @@
 import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Package, Plug, Plus, Save, Server, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
@@ -32,9 +32,9 @@ import { Account, RemoveServer } from "@/features/connections/parts/server-accou
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { audienceSearch, pluginsPath } from "@/features/skills/model/address";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
-import { formDraft } from "@/lib/leaving";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
@@ -44,11 +44,10 @@ export function AgentTools({ agent }: { agent: Agent }) {
   const [filter, setFilter] = useState("");
   const [edit, setEdit] = useState<{ base: number; tools: ChosenTools }>();
   const tools = edit?.tools ?? agent.newest.tools;
-  const [draft] = useState(formDraft);
-  useEffect(() => draft.set(!!edit), [draft, edit]);
   const save = useSetAgentTools(workspaceId, agent.id, () => {
     setEdit(undefined);
   });
+  const draft = useFormDraft(edit !== undefined, "", save.isPending);
   const isPublic = agent.access.kind === "public";
   const change = (next: ChosenTools) =>
     setEdit({ base: edit?.base ?? agent.newest.number, tools: next });
