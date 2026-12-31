@@ -1,25 +1,60 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": ["apps/api/src/platform/embedder-thread.ts"],
+  "minimumVersion": "4.2.0",
+  // Files that something starts by a name that fallow does not see. An entry in package.json or a
+  // configuration needs no line, so a script that nobody uses any more is reported.
   "supportEntry": [
-    "packages/computer/test/{docker-setup,measure,site}.{ts,mjs}",
+    // Tests start them as programs of their own.
     "apps/api/test/outside-worker.ts",
     "apps/runner/test/main.ts",
-    "scripts/**/*.{ts,mts,mjs}"
+    "packages/computer/test/{docker-setup,measure}.ts",
+    // Vitest configurations name them, which fallow does not read.
+    "scripts/test/{db,computer}.setup.ts",
+    "scripts/test/db.template.ts",
+    "scripts/migrations/*.db.test.mjs",
+    // The skill verify-runhall starts it.
+    "scripts/verify/app.ts",
+    // Started by hand: it connects an agent with the wireframes in design/.
+    "scripts/figcraft.mjs"
   ],
-  "usedClassMembers": ["isSaving", "unsavedText"],
-  "ignoreExportsUsedInFile": true,
+  "ignorePatterns": ["design/**"],
+  // Our packages are for this repository only, so what they export needs someone who uses it.
+  "workspaces": { "settings": { "packages/*": { "includeEntryExports": true } } },
   "ignoreExports": [
     {
       "file": "apps/web/src/components/ui/**",
       "exports": ["*"]
+    },
+    // Vitest calls them.
+    {
+      "file": "packages/computer/test/docker-setup.ts",
+      "exports": ["setup", "teardown"]
     }
   ],
+  // An export that its own file and a test use is fine. One that only its own file uses is not.
+  "ignoreExportsUsedInFile": { "testOnlyExports": true },
   "ignoreBinaries": ["setpriv"],
   "rules": {
+    "unused-file": "error",
+    "test-only-export": "error",
+    "test-only-file": "error",
+    "absent-component-prop": "error",
+    "constant-parameter": "error",
+    "prop-drilling": "error",
+    "thin-wrapper": "error",
+    "duplicate-prop-shape": "error",
+    "unused-return-key": "error",
+    "missing-suppression-reason": "error",
+    // The same word means different things in the API and the web app.
     "duplicate-export": "off",
-    "test-only-export": "error"
+    "low-signal-test": "off",
+    "high-crap-score": "off",
+    "dropped-mapped-column": "off"
   },
+  "overrides": [{ "files": ["e2e/**"], "rules": { "test-only-file": "off" } }],
+  // Off, because it guesses what tests cover.
+  "health": { "maxCrap": 1000000 },
+  "audit": { "css": false },
   "boundaries": {
     "coverage": {
       "requireAllFiles": true

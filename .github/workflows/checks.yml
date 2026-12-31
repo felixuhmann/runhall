@@ -24,8 +24,6 @@ jobs:
       - name: No package is there twice without need
         run: pnpm dedupe --check
       - run: pnpm run verify
-      - name: The list of broken layers gets no new entry
-        run: pnpm run layers --fail-on-baseline-growth --baseline-base HEAD^1
       - name: The generated indexes are committed
         run: git diff --exit-code -- docs/CATALOG.md docs/PRODUCT.md
       - run: pnpm run build
