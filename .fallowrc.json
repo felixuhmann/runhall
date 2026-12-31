@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "minimumVersion": "4.1.0",
+  "minimumVersion": "4.2.0",
   // Files that something starts by a name that fallow does not see. An entry in package.json or a
   // configuration needs no line, so a script that nobody uses any more is reported.
   "supportEntry": [
@@ -43,11 +43,13 @@
     "prop-drilling": "error",
     "thin-wrapper": "error",
     "duplicate-prop-shape": "error",
+    "unused-return-key": "error",
     "missing-suppression-reason": "error",
     // The same word means different things in the API and the web app.
     "duplicate-export": "off",
     "low-signal-test": "off",
-    "high-crap-score": "off"
+    "high-crap-score": "off",
+    "dropped-mapped-column": "off"
   },
   "overrides": [{ "files": ["e2e/**", "**/*.fixtures.ts"], "rules": { "test-only-file": "off" } }],
   // The second is off, because it guesses what tests cover.
