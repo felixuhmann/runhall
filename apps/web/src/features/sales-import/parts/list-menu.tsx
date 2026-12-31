@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { newImportPath } from "@/features/customers/model/customers";
+import { newImportPath } from "@/features/customers/model/address";
 import { download } from "@/features/sales-import/model/sales-export";
 import type { Table } from "@/features/sales-import/model/sales-export";
 import { useShell, useToday } from "@/hooks/use-shell";

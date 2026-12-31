@@ -7,19 +7,17 @@ import type {
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { Refusal } from "@/lib/api/refusal";
+import { customersIn } from "./address.ts";
+import { companyOfEmail, shortAddress, typedAddress } from "./company.ts";
+import { countCustomers } from "./names.ts";
 import {
-  companyOfEmail,
-  countCustomers,
-  customersIn,
   describeLastContact,
   describeCompanyActivity,
   describeCompanyRefusal,
   describeContactActivity,
   describeContactRefusal,
   describeOwned,
-  shortAddress,
-  typedAddress,
-} from "./customers.ts";
+} from "./wording.ts";
 
 const by = (name: string) => ({
   by: { name, face: null },

@@ -8,7 +8,7 @@ import {
   SidebarGroupLabel,
   SidebarMenu,
 } from "@/components/ui/sidebar";
-import { SaveViewDialog } from "@/features/views/parts/view-actions";
+import { SaveViewDialog } from "./view-dialogs.tsx";
 
 /** The saved views of an area, and a way to save the list that is open. */
 export function ViewsGroup({

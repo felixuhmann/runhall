@@ -3,7 +3,7 @@ import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { useRestoreCustomer } from "@/features/customers/api/mutations";
-import { manyCustomers } from "@/features/customers/model/customers";
+import { manyCustomers } from "@/features/customers/model/names";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 

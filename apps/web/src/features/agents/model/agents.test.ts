@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { accessWith, describeReads, isSameRoles } from "./agents.ts";
+import { accessWith, describeReads, isSameRoles } from "./agent.ts";
 
 const [jay, alex] = ["jay", "alex"];
 const role = (name: string, memberIds: Array<string>, unrestricted = false) => ({

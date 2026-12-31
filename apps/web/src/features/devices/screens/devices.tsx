@@ -27,7 +27,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { agentsQuery } from "@/features/agents/api/queries";
-import { onlyMePath } from "@/features/agents/model/agents";
+import { onlyMePath } from "@/features/agents/model/address";
 import { useDisconnectDevice } from "@/features/devices/api/mutations";
 import { devicesQuery } from "@/features/devices/api/queries";
 import { harnessText, platformName } from "@/features/devices/model/wording";

@@ -1,22 +1,11 @@
 import type { Change, CommandOutcome, Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  activityOf,
-  attachedIn,
-  changeName,
-  commandName,
-  nameFor,
-  interruptionOf,
-  latestAnswer,
-  mergeConversation,
-  mergeResponse,
-  messagesOf,
-  summaryOf,
-  troubleOf,
-  turnsOf,
-  withoutOldLooks,
-  writerIn,
-} from "./conversations.ts";
+import { mergeConversation, mergeResponse } from "./merge.ts";
+import { nameFor, latestAnswer, messagesOf, writerIn } from "./messages.ts";
+import { activityOf, interruptionOf } from "./thread-text.ts";
+import { turnsOf } from "./turns.ts";
+import { changeName, commandName, troubleOf } from "./work-text.ts";
+import { attachedIn, summaryOf, withoutOldLooks } from "./work.ts";
 
 const mira = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const jay = "bbbbbbbb-6f0c-4d0e-9d3b-0a4a3c1f7e11";

@@ -7,8 +7,8 @@ import {
   contactsQuery,
 } from "@/features/customers/api/queries";
 import { dealsQuery } from "@/features/deals/api/queries";
-import { customerIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
+import { customerIcon } from "./icons.tsx";
 
 /** All links of one kind ask together, as those to issues do. */
 function useCustomerNames(kind: SalesKind) {

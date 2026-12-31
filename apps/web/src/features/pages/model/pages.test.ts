@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  addressFrom,
-  isWithin,
-  linkedPageId,
-  moveTo,
-  pagesAbove,
-  pageTree,
-  withMoved,
-} from "./pages.ts";
-import type { PageNode, Side } from "./pages.ts";
+import { addressFrom, linkedPageId } from "./address.ts";
+import { isBelow, moveTo, pagesAbove, pageTree, withMoved } from "./tree.ts";
+import type { PageNode, Side } from "./tree.ts";
 
 const HOME = "00000000-0000-4000-8000-000000000000";
 const OTHER = "11111111-1111-4111-8111-111111111111";
@@ -39,7 +32,7 @@ describe("the page tree", () => {
   it("names the pages above another", () => {
     expect(pagesAbove(pages, "b1").map(({ id }) => id)).toEqual(["b", "b1"]);
     expect(pagesAbove(pages, "hidden")).toEqual([]);
-    expect([isWithin(pages, "b1", "b"), isWithin(pages, "b", "b1")]).toEqual([true, false]);
+    expect([isBelow(pages, "b1", "b"), isBelow(pages, "b", "b1")]).toEqual([true, false]);
   });
 
   it.each<[string, string, Side, Array<unknown>]>([

@@ -14,8 +14,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IssueLabel } from "@/features/issues/components/issue-label";
 import { IssuePicker } from "@/features/issues/components/issue-picker";
+import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
 import { useIssueEdit } from "@/features/issues/hooks/use-issue-edit";
-import { issuePath, useIssueAddress } from "@/features/issues/model/issues";
+import { issuePath } from "@/features/issues/model/address";
 import { useShell } from "@/hooks/use-shell";
 
 type Side =

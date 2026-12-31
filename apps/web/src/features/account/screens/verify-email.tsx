@@ -6,7 +6,8 @@ import { LinkButton } from "@/components/common/buttons";
 import { Loaded } from "@/components/common/feedback";
 import { verifyQuery } from "@/features/account/api/queries";
 import { NeedInvitation } from "@/features/account/components/need-invitation";
-import { accountPath, useAccountSearch } from "@/features/account/model/next";
+import { useAccountSearch } from "@/features/account/hooks/use-account-search";
+import { accountPath } from "@/features/account/model/next";
 import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
 import { reasonOf } from "@/lib/api/refusal";
 

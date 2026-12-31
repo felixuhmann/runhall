@@ -5,10 +5,10 @@ import { Box, Building2, FileText, Goal, Handshake } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { customerPath } from "@/features/customers/model/customers";
+import { customerPath } from "@/features/customers/model/address";
 import { pageQuery, pagesQuery } from "@/features/pages/api/queries";
-import { pagePath } from "@/features/pages/model/pages";
-import { projectPath } from "@/features/projects/model/projects";
+import { pagePath } from "@/features/pages/model/address";
+import { projectPath } from "@/features/projects/model/address";
 
 /** Ends a page with the page above it, the pages it links to and what has it as a link or a home. */
 export function PageRelations({ workspaceId, pageId }: { workspaceId: string; pageId: string }) {

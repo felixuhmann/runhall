@@ -18,7 +18,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { pagesQuery } from "@/features/pages/api/queries";
-import { addressFrom, pagePath, pastedPage } from "@/features/pages/model/pages";
+import { addressFrom, pagePath, pastedPage } from "@/features/pages/model/address";
 import type { Answer, EditState } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 import { useChange } from "@/lib/api/use-change";

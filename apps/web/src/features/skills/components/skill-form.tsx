@@ -5,8 +5,8 @@ import { FormField } from "@/components/common/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FilesField } from "@/features/skills/components/skill-files";
-import { skillProblemsOf } from "@/features/skills/model/skills";
-import type { SkillValues } from "@/features/skills/model/skills";
+import { skillProblemsOf } from "@/features/skills/model/skill";
+import type { SkillValues } from "@/features/skills/model/skill";
 
 /** Everything that someone writes about a skill. `children` holds the buttons. */
 export function SkillForm({

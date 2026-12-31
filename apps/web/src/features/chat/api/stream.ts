@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { mergeConversation } from "@/features/chat/model/conversations";
+import { mergeConversation } from "@/features/chat/model/merge";
 import { useIsSeen } from "@/hooks/use-is-seen";
 import { fillPath } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";

@@ -1,10 +1,11 @@
 import type { Page } from "@company/shared";
 import type { ReactNode } from "react";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
+import { DraftNotice } from "@/features/editor/parts/draft-notice";
 import { SaveStatus } from "@/features/editor/parts/save-status";
+import { useDraft } from "@/features/editor/parts/use-draft";
 import { useSavePage } from "@/features/pages/api/mutations";
-import { NEW_PAGE_TITLE, pagePath } from "@/features/pages/model/pages";
+import { NEW_PAGE_TITLE, pagePath } from "@/features/pages/model/address";
 import { useShell } from "@/hooks/use-shell";
 import { DocumentEditor } from "./document-editor.tsx";
 import { EditorItems } from "./editor-menu.tsx";

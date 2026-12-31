@@ -6,15 +6,8 @@ import type {
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { Refusal } from "@/lib/api/refusal";
-import {
-  countOf,
-  countProjects,
-  describeProjectActivity,
-  describeProjectRefusal,
-  milestoneStatus,
-  percentOf,
-  projectsIn,
-} from "./projects.ts";
+import { countOf, countProjects, milestoneStatus, percentOf, projectsIn } from "./progress.ts";
+import { describeProjectActivity, describeProjectRefusal } from "./wording.ts";
 
 const by = (name: string) => ({
   by: { name, face: null },

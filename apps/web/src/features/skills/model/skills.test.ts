@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  audienceSearch,
-  decodeText,
-  encode,
-  encodeText,
-  gitHubLink,
-  matching,
-  startedIn,
-  typedAt,
-} from "./skills.ts";
+import { audienceSearch } from "./address.ts";
+import { decodeText, encode, encodeText } from "./skill.ts";
+import { gitHubLink } from "./source.ts";
+import { matching, startedIn, typedAt } from "./typing.ts";
 
 const skills = ["weekly-report", "report", "invoice"].map((name) => ({
   id: name + "-id",

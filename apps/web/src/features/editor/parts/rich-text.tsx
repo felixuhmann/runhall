@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { Completion } from "@/features/editor/model/completion";
+import { elementAt } from "@/features/editor/model/dom";
 import { liveLinkWithSpace } from "@/features/editor/model/schema";
 import { Search } from "@/features/editor/model/search";
 import { PageRelations } from "@/features/pages/parts/page-relations";
@@ -16,25 +17,24 @@ import { useNewPage } from "@/features/pages/parts/use-new-page";
 import { useShell } from "@/hooks/use-shell";
 import { AskAi, AskAiButton } from "./ask-ai.tsx";
 import { SELECTION_MENU, SelectionMenu, TableMenu } from "./bubble.tsx";
+import { CommandPalette } from "./command-palette.tsx";
 import { COMMANDS, allCommands } from "./commands.ts";
 import type { Panel, Session } from "./commands.ts";
 import { BlockHandle } from "./drag.tsx";
 import { FindBar } from "./find.tsx";
+import { ImageDialog } from "./image-dialog.tsx";
 import { keyText } from "./keys.tsx";
-import { LinkCard, LinkDialog } from "./links.tsx";
-import {
-  CommandPalette,
-  ImageDialog,
-  OutlinePanel,
-  ShortcutsPanel,
-  TableDialog,
-} from "./panels.tsx";
+import { LinkCard } from "./link-card.tsx";
+import { LinkDialog } from "./link-dialog.tsx";
+import { OutlinePanel } from "./outline-panel.tsx";
+import { ShortcutsPanel } from "./shortcuts-panel.tsx";
 import { SlashMenu } from "./slash.tsx";
+import { TableDialog } from "./table-dialog.tsx";
 import { useTextEditor } from "./text-editor.tsx";
 import type { TextHandle } from "./text-editor.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { useCompletion } from "./use-completion.ts";
-import { elementAt, useScrollMemory } from "./view.ts";
+import { useScrollMemory } from "./use-scroll-memory.ts";
 
 const extensions = [Search, Completion];
 

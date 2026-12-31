@@ -26,6 +26,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { formatLeft } from "@/features/threads/model/snooze";
+import { nameOfThread } from "@/features/threads/model/threads";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
 import {
   SnoozeItems,
@@ -33,7 +34,7 @@ import {
   describeOwners,
   describePlace,
 } from "@/features/threads/parts/thread-menu";
-import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
+import { useOrganize } from "@/features/threads/parts/use-organize";
 import { formatAge, formatAgo } from "@/lib/format/time";
 
 /**
@@ -63,7 +64,7 @@ export function ThreadRow({
   const handingOver = useHandOverFocus();
   const id = useId();
   const { agent, shared, starter, at, place, model, device } = thread;
-  const name = nameOf(thread);
+  const name = nameOfThread(thread);
   const runsOn = model && device ? `${model} on ${device}` : model;
   const isActive = place.kind === "active";
   const audience = shared
@@ -277,7 +278,7 @@ function Actions({
   open: (form: ThreadForm) => void;
 }) {
   const { place, revision: base } = thread;
-  const name = nameOf(thread);
+  const name = nameOfThread(thread);
   const settle = () => {
     change({ action: "settle", base });
   };

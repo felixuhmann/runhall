@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { accessWith, describeReads } from "@/features/agents/model/agents";
+import { accessWith, describeReads } from "@/features/agents/model/agent";
 import { useShell } from "@/hooks/use-shell";
 import { formatNames } from "@/lib/format/names";
 

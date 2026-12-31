@@ -16,16 +16,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  CustomerPicker,
-  DealPicker,
-  useCustomer,
-  useDeal,
-} from "@/features/customers/parts/pickers";
-import type { IssueStart } from "@/features/issues/model/issues";
+import { CustomerPicker, useCustomer } from "@/features/customers/parts/company-picker";
+import { DealPicker, useDeal } from "@/features/deals/parts/deal-picker";
+import type { IssueStart } from "@/features/issues/model/start";
 import { DuePicker, PriorityPicker, StatusPicker } from "@/features/issues/parts/pickers";
 import { useIssueForm } from "@/features/issues/parts/use-issue-form";
-import { LabelPicker } from "@/features/labels/parts/labels";
+import { LabelPicker } from "@/features/labels/parts/label-picker";
 import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
 import { peopleQuery } from "@/features/workspace/api/queries";

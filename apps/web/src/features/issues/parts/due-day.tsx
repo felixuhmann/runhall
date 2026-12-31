@@ -1,6 +1,6 @@
 import { isLate } from "@company/shared";
 import type { IssueSummary } from "@company/shared";
-import { formatDue } from "@/features/issues/model/issues";
+import { formatDue } from "@/features/issues/model/wording";
 
 /** When an issue is due. A late one looks late. */
 export function DueDay({

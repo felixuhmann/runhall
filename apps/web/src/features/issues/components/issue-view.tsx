@@ -31,20 +31,15 @@ import { SelectionBar } from "@/features/issues/components/selection-bar";
 import { Toolbar } from "@/features/issues/components/toolbar";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import type { ShownIssues } from "@/features/issues/hooks/use-issue-list";
-import {
-  hasFilter,
-  isWithin,
-  issuesPath,
-  moveIssue,
-  startIn,
-  titleOf,
-  viewName,
-  whyGiven,
-  withoutFilters,
-} from "@/features/issues/model/issues";
-import type { Within } from "@/features/issues/model/issues";
+import { isWithinScope, issuesPath, withoutFilters } from "@/features/issues/model/address";
+import { hasFilter, titleOf } from "@/features/issues/model/arrangement";
+import { moveIssue } from "@/features/issues/model/move";
+import { startIn } from "@/features/issues/model/start";
+import type { Within } from "@/features/issues/model/start";
+import { viewName, whyGiven } from "@/features/issues/model/wording";
 import { useEdits } from "@/features/issues/parts/use-edits";
-import { SaveViewDialog, ViewActions } from "@/features/views/parts/view-actions";
+import { ViewActions } from "@/features/views/parts/view-actions";
+import { SaveViewDialog } from "@/features/views/parts/view-dialogs";
 import { useDrag } from "@/hooks/use-drag";
 import { useFocused } from "@/hooks/use-focused";
 import { useKeys } from "@/hooks/use-keys";
@@ -307,7 +302,7 @@ export function IssueView({
                 deals={deals}
                 companies={companies}
               >
-                {isWithin(address) ? null : (
+                {isWithinScope(address) ? null : (
                   <ViewActions
                     list={list}
                     onSave={() => {

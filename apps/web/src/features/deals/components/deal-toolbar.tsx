@@ -38,25 +38,26 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { customerViewName } from "@/features/customers/model/customers";
+import { customerViewName } from "@/features/customers/model/address";
 import {
   customerField,
   useLabelField,
   useOwnerField,
 } from "@/features/customers/parts/filter-fields";
-import { NO_SOURCE, sourceOptions, stageOptions } from "@/features/customers/parts/pickers";
 import type { ShownDeals } from "@/features/deals/hooks/use-deal-list";
 import {
   dealOrderName,
   hasDealFilter,
   hasDealScope,
-  sumInWords,
   withoutDealFilters,
-} from "@/features/deals/model/deals";
+} from "@/features/deals/model/address";
+import { sumInWords } from "@/features/deals/model/amount";
 import { SourceIcon, StageIcon, StateIcon } from "@/features/deals/parts/icons";
+import { stageOptions } from "@/features/deals/parts/stage-picker";
 import { nameById } from "@/features/sales-fields/model/fields";
 import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
 import { useShell } from "@/hooks/use-shell";
+import { NO_SOURCE, sourceOptions } from "./source-picker.tsx";
 
 const layouts: Record<DealLayout, { name: string; icon: LucideIcon }> = {
   table: { name: "Table", icon: List },

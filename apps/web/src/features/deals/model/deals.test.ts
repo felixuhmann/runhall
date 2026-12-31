@@ -4,21 +4,17 @@ import { Refusal } from "@/lib/api/refusal";
 import {
   dealListName,
   dealPath,
-  dealStartIn,
   dealViews,
   dealsPath,
-  describeDealActivity,
-  describeDealRefusal,
-  describeEnd,
   hasDealFilter,
   isBoardOf,
-  readAmount,
   readDealAddress,
-  sumInWords,
   withoutDealFilters,
-  writeAmount,
-} from "./deals.ts";
-import type { DealAddress } from "./deals.ts";
+} from "./address.ts";
+import type { DealAddress } from "./address.ts";
+import { readAmount, sumInWords, writeAmount } from "./amount.ts";
+import { dealStartIn } from "./start.ts";
+import { describeDealActivity, describeDealRefusal, describeEnd } from "./wording.ts";
 
 const deal = (once: number | null, monthly: number | null): DealSummary => ({
   id: "portal",

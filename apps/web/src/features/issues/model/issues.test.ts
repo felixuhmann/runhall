@@ -12,29 +12,20 @@ import type {
 import { describe, expect, it } from "vite-plus/test";
 import { formatDay } from "@/lib/format/time";
 import {
-  arrangementOf,
-  assignmentTo,
-  describeActivity,
-  describeLeaving,
-  describeRefusal,
-  hasFilter,
   issuePath,
   issueViews,
   issuesPath,
   linkedIssue,
-  matchingIssues,
-  mergeIssues,
-  moveIssue,
   pastedIssue,
-  placeIn,
   readAddress,
-  sinceOf,
-  startIn,
-  titleOf,
-  whyGiven,
   withoutFilters,
-} from "./issues.ts";
-import type { IssueAddress } from "./issues.ts";
+} from "./address.ts";
+import type { IssueAddress } from "./address.ts";
+import { arrangementOf, hasFilter, matchingIssues, titleOf } from "./arrangement.ts";
+import { mergeIssues, sinceOf } from "./merge.ts";
+import { assignmentTo, moveIssue, placeIn } from "./move.ts";
+import { startIn } from "./start.ts";
+import { describeActivity, describeLeaving, describeIssueRefusal, whyGiven } from "./wording.ts";
 
 const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary => ({
   id: `id-${number}`,
@@ -477,7 +468,7 @@ describe("a change that is refused", () => {
 
   it("names who changed the same property last", () => {
     expect(
-      describeRefusal(
+      describeIssueRefusal(
         elsewhere,
         { property: "priority", from: "low", to: "urgent" },
         activity,
@@ -485,9 +476,9 @@ describe("a change that is refused", () => {
       ),
     ).toBe("Ana set priority to High. Your change was not saved.");
     const moved = "Sam moved it to Done. Your change was not saved.";
-    expect(describeRefusal(elsewhere, status, activity, "FOR")).toBe(moved);
+    expect(describeIssueRefusal(elsewhere, status, activity, "FOR")).toBe(moved);
     expect(
-      describeRefusal(
+      describeIssueRefusal(
         elsewhere,
         { property: "position", to: "5", change: status },
         activity,
@@ -495,36 +486,56 @@ describe("a change that is refused", () => {
       ),
     ).toBe(moved);
     expect(
-      describeRefusal(elsewhere, { property: "assignee", from: "sam", to: "ana" }, activity, "FOR"),
+      describeIssueRefusal(
+        elsewhere,
+        { property: "assignee", from: "sam", to: "ana" },
+        activity,
+        "FOR",
+      ),
     ).toBe("Sam left the workspace, so this issue has no assignee. Your change was not saved.");
     expect(
-      describeRefusal(elsewhere, { property: "label", from: "bug", to: "idea" }, activity, "FOR"),
+      describeIssueRefusal(
+        elsewhere,
+        { property: "label", from: "bug", to: "idea" },
+        activity,
+        "FOR",
+      ),
     ).toBe("Kim removed the label Bug. Your change was not saved.");
     expect(
-      describeRefusal(
+      describeIssueRefusal(
         elsewhere,
         { property: "due", from: "2020-03-19", to: "2027-01-05" },
         activity,
         "FOR",
       ),
     ).toBe("Kim removed the due day. Your change was not saved.");
-    expect(describeRefusal(elsewhere, status, [], "FOR")).toBe(
+    expect(describeIssueRefusal(elsewhere, status, [], "FOR")).toBe(
       "This changed elsewhere. Your change was not saved.",
     );
   });
 
   it("names what is gone", () => {
-    expect(describeRefusal(refusal("not_found"), "trash", [], "FOR")).toBe(
+    expect(describeIssueRefusal(refusal("not_found"), "trash", [], "FOR")).toBe(
       "Someone moved this issue to Trash.",
     );
     expect(
-      describeRefusal(refusal("invalid"), { property: "label", from: null, to: "bug" }, [], "FOR"),
+      describeIssueRefusal(
+        refusal("invalid"),
+        { property: "label", from: null, to: "bug" },
+        [],
+        "FOR",
+      ),
     ).toBe("Someone deleted this label. Your change was not saved.");
     expect(
-      describeRefusal(refusal("invalid"), { property: "agent", from: null, to: "cleo" }, [], "FOR"),
+      describeIssueRefusal(
+        refusal("invalid"),
+        { property: "agent", from: null, to: "cleo" },
+        [],
+        "FOR",
+      ),
     ).toBe("You can’t use this agent any more. Your change was not saved.");
     expect(
-      describeRefusal(
+      describeIssueRefusal(
         refusal("model_removed"),
         { property: "agent", from: null, to: "cleo" },
         [],
@@ -532,7 +543,7 @@ describe("a change that is refused", () => {
       ),
     ).toContain("has no model to work with");
     expect(
-      describeRefusal(
+      describeIssueRefusal(
         refusal("invalid"),
         { property: "project", from: null, to: { projectId: "app", milestoneId: null } },
         [],
@@ -540,14 +551,14 @@ describe("a change that is refused", () => {
       ),
     ).toBe("That project or milestone is no longer there. Your change was not saved.");
     const customer = { property: "customer", from: null, to: "northstar" } as const;
-    expect(describeRefusal(refusal("invalid"), customer, [], "FOR")).toBe(
+    expect(describeIssueRefusal(refusal("invalid"), customer, [], "FOR")).toBe(
       "This company is no longer there. Your change was not saved.",
     );
-    expect(describeRefusal(refusal("customer_given"), customer, [], "FOR")).toBe(
+    expect(describeIssueRefusal(refusal("customer_given"), customer, [], "FOR")).toBe(
       "This issue has the customer of its project or its deal.",
     );
     const deal = { property: "deal", from: null, to: "spring" } as const;
-    expect(describeRefusal(refusal("invalid"), deal, [], "FOR")).toBe(
+    expect(describeIssueRefusal(refusal("invalid"), deal, [], "FOR")).toBe(
       "That deal is no longer there. Your change was not saved.",
     );
   });
@@ -561,10 +572,10 @@ describe("a change that is refused", () => {
       added: true,
       status: "todo",
     } as const;
-    expect(describeRefusal(elsewhere, parent, activity, "FOR")).toBe(
+    expect(describeIssueRefusal(elsewhere, parent, activity, "FOR")).toBe(
       "Ana made this a sub-issue of FOR-2. Your change was not saved.",
     );
-    expect(describeRefusal(elsewhere, original, activity, "FOR")).toBe(
+    expect(describeIssueRefusal(elsewhere, original, activity, "FOR")).toBe(
       "Kim marked this as a duplicate of FOR-4. Your change was not saved.",
     );
     const closed = {
@@ -573,15 +584,15 @@ describe("a change that is refused", () => {
       from: "todo" as const,
       to: "done" as const,
     };
-    expect(describeRefusal(elsewhere, original, [...activity, closed], "FOR")).toBe(
+    expect(describeIssueRefusal(elsewhere, original, [...activity, closed], "FOR")).toBe(
       "Mira moved it to Done. Your change was not saved.",
     );
     for (const change of [parent, original]) {
-      expect(describeRefusal(refusal("invalid"), change, [], "FOR")).toBe(
+      expect(describeIssueRefusal(refusal("invalid"), change, [], "FOR")).toBe(
         "That issue is no longer there. Your change was not saved.",
       );
     }
-    expect(describeRefusal(refusal("issue_loop"), parent, activity, "FOR")).toBe(
+    expect(describeIssueRefusal(refusal("issue_loop"), parent, activity, "FOR")).toBe(
       "This would link an issue back to itself.",
     );
   });

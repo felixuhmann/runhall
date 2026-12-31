@@ -44,7 +44,7 @@ import type { LucideIcon } from "lucide-react";
 import { rangeIn } from "@/features/editor/model/passage";
 import { CALLOUTS } from "@/lib/callouts";
 import type { CalloutKind } from "@/lib/callouts";
-import type { View } from "./view.ts";
+import type { View } from "./use-view.ts";
 
 export type Panel =
   | "ai"

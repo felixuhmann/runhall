@@ -1,6 +1,6 @@
 import type { ProjectName } from "@company/shared";
 import { OpenLink } from "@/components/common/open-link";
-import { projectPath } from "@/features/projects/model/projects";
+import { projectPath } from "@/features/projects/model/address";
 import { useShell } from "@/hooks/use-shell";
 
 export function OpenProject({ project: { id, name } }: { project: ProjectName }) {

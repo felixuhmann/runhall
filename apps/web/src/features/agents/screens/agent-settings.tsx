@@ -53,17 +53,15 @@ import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog"
 import { ShareDialog } from "@/features/agents/components/share-agent-dialog";
 import { AgentTools } from "@/features/agents/components/tool-list";
 import { AgentTools as ToolRules } from "@/features/agents/components/tool-rules";
+import { agentPath, agentSettingsPath, agentsPath } from "@/features/agents/model/address";
 import {
-  agentPath,
-  agentSettingsPath,
-  agentsPath,
   baseOf,
   inputOf,
   isSameInput,
   isSameRoles,
   isSameWork,
   writtenIn,
-} from "@/features/agents/model/agents";
+} from "@/features/agents/model/agent";
 import { ComputerSettings } from "@/features/computers/components/computer-settings";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { peopleQuery } from "@/features/workspace/api/queries";

@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useUpdateAgent } from "@/features/agents/api/mutations";
-import { isSameModel, isSameSkills } from "@/features/agents/model/agents";
+import { isSameModel, isSameSkills } from "@/features/agents/model/agent";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

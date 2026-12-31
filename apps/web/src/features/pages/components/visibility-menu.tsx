@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useSetPageAccess } from "@/features/pages/api/mutations";
-import { accessInput } from "@/features/pages/model/pages";
+import { accessInput } from "@/features/pages/model/tree";
 import { PeopleGroup, RolesGroup } from "@/features/people/parts/people-group";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";

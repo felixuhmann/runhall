@@ -5,11 +5,11 @@ import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { DayPicker } from "@/components/common/picker";
 import { Fact, PropertyRow } from "@/components/common/property-row";
+import { CustomerPicker } from "@/features/customers/parts/company-picker";
 import { OpenCompany } from "@/features/customers/parts/open-company";
-import { CustomerPicker } from "@/features/customers/parts/pickers";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import type { ProjectChange } from "@/features/projects/hooks/use-project-edit";
-import { projectPath } from "@/features/projects/model/projects";
+import { projectPath } from "@/features/projects/model/address";
 import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
 import { useShell } from "@/hooks/use-shell";
 

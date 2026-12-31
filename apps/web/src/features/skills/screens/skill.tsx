@@ -66,17 +66,10 @@ import { SavedFiles } from "@/features/skills/components/skill-files";
 import { SkillForm } from "@/features/skills/components/skill-form";
 import { Details, Instructions } from "@/features/skills/components/skill-preview";
 import { SkillUpdate } from "@/features/skills/components/skill-update";
-import {
-  describeSource,
-  gitHubLink,
-  isSameSkill,
-  pluginsPath,
-  shortCommit,
-  skillPath,
-  skillsPath,
-  valuesOf,
-} from "@/features/skills/model/skills";
-import type { SkillValues } from "@/features/skills/model/skills";
+import { pluginsPath, skillPath, skillsPath } from "@/features/skills/model/address";
+import { isSameSkill, valuesOf } from "@/features/skills/model/skill";
+import type { SkillValues } from "@/features/skills/model/skill";
+import { describeSource, gitHubLink, shortCommit } from "@/features/skills/model/source";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";

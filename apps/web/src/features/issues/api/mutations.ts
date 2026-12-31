@@ -9,7 +9,7 @@ import type {
 } from "@company/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
-import { describeRefusal } from "@/features/issues/model/issues";
+import { describeIssueRefusal } from "@/features/issues/model/wording";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
 import { codeOf, isUnanswered } from "@/lib/api/refusal";
@@ -123,7 +123,7 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
               () => [],
             )
           : [];
-      return describeRefusal(
+      return describeIssueRefusal(
         error instanceof Error ? error : new Error("Unknown"),
         input,
         activity,

@@ -18,7 +18,7 @@ import { useDeleteMilestone } from "@/features/projects/api/mutations";
 import { projectQuery } from "@/features/projects/api/queries";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import type { ProjectEdit } from "@/features/projects/hooks/use-project-edit";
-import { countOf, milestoneStatus } from "@/features/projects/model/projects";
+import { countOf, milestoneStatus } from "@/features/projects/model/progress";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { useFormDraft } from "@/hooks/use-form-draft";
