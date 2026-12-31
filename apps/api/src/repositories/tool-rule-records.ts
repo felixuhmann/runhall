@@ -26,7 +26,7 @@ export function toolRuleRecords(tx: Transaction, workspaceId: string) {
       }),
       grants: await tx.toolGrant.findMany({
         where: { workspaceId, agentId },
-        select: { tool: true, userId: true, conversationId: true },
+        select: { tool: true, userId: true, conversationId: true, routineId: true },
       }),
     }),
 
@@ -43,6 +43,7 @@ export function toolRuleRecords(tx: Transaction, workspaceId: string) {
           tool: true,
           userId: true,
           conversationId: true,
+          routineId: true,
           grantedAt: true,
           granter: { select: actorFields },
         },

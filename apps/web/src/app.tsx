@@ -20,6 +20,7 @@ import {
   IssueNewsScreen,
   NewsScreen,
   RequestScreen,
+  RoutineNewsScreen,
   SalesNewsScreen,
   Welcome,
 } from "@/routes/inbox";
@@ -117,6 +118,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<InboxScreen />} />
             <Route path="requests/:requestId" element={<RequestScreen />} />
             <Route path="news/:conversationId" element={<NewsScreen />} />
+            <Route path="routines/:routineId" element={<RoutineNewsScreen />} />
             <Route path="issues/:number" element={<IssueNewsScreen />} />
             <Route path="companies/:id" element={<SalesNewsScreen kind="company" />} />
             <Route path="deals/:id" element={<SalesNewsScreen kind="deal" />} />

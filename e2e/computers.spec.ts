@@ -4,8 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import type { Locator, Page, WebSocket } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { databaseUrl } from "../scripts/fresh-database.mjs";
-import { computerOf } from "../scripts/remove-computers.mjs";
+import { databaseUrl } from "../scripts/fresh-database.mts";
+import { computerOf } from "../scripts/stack/remove-computers.ts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
 /** An agent that everyone in the workspace uses together. Returns the path of its page. */

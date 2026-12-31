@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { newAgent } from "./desk.ts";
-import { confirm, newMark, test } from "./person.ts";
+import { callApi, confirm, newMark, test, workspaceIn } from "./person.ts";
 
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 const threads = (page: Page) => page.getByRole("complementary", { name: "Threads" });
@@ -45,6 +47,7 @@ for (const width of [1440, 390]) {
     await expect(routine.getByText("Fridays at 16:00")).toBeVisible();
     await expect(routine.getByText("Vienna time")).toBeVisible();
     await expect(routine.getByText("Everyone with access to Cleo")).toBeVisible();
+    await expect(routine.getByText("This never changes.", { exact: false })).toBeVisible();
     await expect(routine.getByText("No runs yet")).toBeVisible();
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
@@ -103,4 +106,88 @@ test("a routine for one person is theirs, and Edit leaves a shared thread for it
   await expect(ana).toHaveURL(/\?for=me/u);
   await expect(message(ana)).toHaveValue("Edit your routine “Weekly summary”: ");
   await expect(ana.getByRole("button", { name: /Only me/u })).toBeVisible();
+});
+
+test("a card that nobody answers expires, and the routine goes on alone once someone allows it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  const tool = { workspaceId: workspaceIn(workspace), agentId: cleo, tool: "delegate" };
+  await callApi(mira, endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await mira.goto(`${workspace}/agents/${cleo}`);
+  const tasks = [{ title: "Check", task: "Compare May with April." }];
+  await say(
+    mira,
+    weekly(`Do it. Calls: ${JSON.stringify([{ name: "delegate", input: { tasks } }])}`),
+  );
+  await expect(mira.getByText("Created routine")).toBeVisible();
+  await mira.getByRole("link", { name: "Weekly summary" }).first().click();
+  const routine = panel(mira, 1440);
+  const runs = routine.getByRole("list", { name: "Last runs" }).getByRole("listitem");
+  const runNow = () => routine.getByRole("button", { name: "Run now" }).click();
+
+  await runNow();
+  await expect(runs.first()).toContainText("Waiting for a person");
+  const first = await runs.first().getByRole("link").getAttribute("href");
+  await ana.goto(first ?? "");
+  const card = ana.getByRole("group", { name: "Cleo: Hand over a task" });
+  await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+
+  // The next one takes its place, and Ana can no longer begin the work of the first.
+  await runNow();
+  await expect(runs).toHaveCount(2);
+  await expect(runs.last()).toContainText("Nobody answered before the next run");
+  await expect(card.getByRole("status")).toContainText("Expired");
+  await expect(card.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+  await expect(runs.first()).toContainText("Waiting for a person");
+  await mira.getByRole("link", { name: "Inbox, 1 waiting" }).click();
+  await expect(
+    mira.getByRole("list", { name: "Waiting for you", exact: true }).getByRole("listitem"),
+  ).toHaveCount(1);
+
+  await card.getByRole("button", { name: "Allow in this routine" }).click();
+  await expect(card.getByText(/no longer asks for this from its next run on/u)).toBeVisible();
+  await mira.goto(`${workspace}/agents/${cleo}`);
+  await threads(mira).getByRole("region", { name: "Routines" }).getByRole("link").click();
+  await runNow();
+  await expect(runs).toHaveCount(3);
+  await expect(runs.first()).toContainText("Done");
+  await card.getByRole("button", { name: "Ask again" }).click();
+  await expect(card.getByRole("button", { name: "Allow in this routine" })).toBeVisible();
+});
+
+test("a run that Runhall missed is one line in the inbox of whoever asked for it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await mira.goto(`${workspace}/agents/${cleo}`);
+  // Ten days from today, so that no other time came in the last hours.
+  const day = ((new Date().getUTCDate() + 9) % 28) + 1;
+  const days = { month: [day] };
+  const when = [{ on: "time", days, times: { at: ["09:00"] }, timeZone: "UTC" }];
+  await say(mira, save({ name: "Report", instruction: "Write the report.", when }));
+  await expect(mira.getByText("Created routine")).toBeVisible();
+  await runSql(databaseUrl("runhall_test_e2e"), {
+    text: `UPDATE routine SET next_at = now() - interval '13 hours' WHERE workspace_id = $1`,
+    values: [workspaceIn(workspace)],
+  });
+  await mira.goto(`${workspace}/inbox`);
+  // A worker looks at the clock every ten seconds.
+  await mira.getByRole("link", { name: /Missed a run/u }).click({ timeout: 30_000 });
+  await expect(mira.getByText(/Runhall was off$/u)).toBeVisible();
+  await ana.goto(`${workspace}/inbox`);
+  await expect(ana.getByRole("heading", { name: "Inbox" }).first()).toBeVisible();
+  await expect(ana.getByText("Missed a run")).toHaveCount(0);
+
+  await mira.getByRole("link", { name: "Open routine" }).click();
+  const routine = mira.getByRole("complementary", { name: "Routine" });
+  await expect(routine.getByRole("list", { name: "Last runs" })).toContainText("Missed");
+  await expect(routine.getByText(/^Next run: /u)).toBeVisible();
+  await mira.goBack();
+  await mira.getByRole("button", { name: "Mark as read" }).click();
+  await expect(mira.getByText("Missed a run")).toHaveCount(0);
+  await mira.reload();
+  await expect(mira.getByRole("heading", { name: "Inbox" }).first()).toBeVisible();
+  await expect(mira.getByText("Missed a run")).toHaveCount(0);
 });

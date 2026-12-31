@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { author, inboxNews, inboxRequest, instant, salesRef, uuid as id } from "./contracts.ts";
 import { issueStatus } from "./issue-contracts.ts";
+import { routineNews } from "./routine-contracts.ts";
 import { activityTarget } from "./sales-activity-contracts.ts";
 
 /** `position` is its number among the news of the issue, company or deal. */
@@ -52,5 +53,7 @@ export const inbox = z.object({
   issues: z.array(issueNews),
   /** The newest `NEWS_LIMIT` companies and deals. */
   sales: z.array(salesNews),
+  /** One for each routine that has trouble and belongs to the caller. */
+  routines: z.array(routineNews),
 });
 export type Inbox = z.infer<typeof inbox>;

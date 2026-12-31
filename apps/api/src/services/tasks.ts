@@ -271,10 +271,16 @@ export async function deliver({ database }: Runtime, { workspaceId, conversation
  * Nobody decides any more, and a call that someone allowed does not run. Needs the lock on `run`.
  * The history says so, because the agent was told that both would come.
  */
-async function closeRequests({ requests, runs }: WorkspaceRecords, run: RunKey) {
-  const closed = await requests.close(run.conversationId);
+async function closeRequests(
+  { requests, runs }: WorkspaceRecords,
+  run: RunKey,
+  because: "stopped" | "expired",
+) {
+  const closed = await (because === "expired"
+    ? requests.expire(run.conversationId)
+    : requests.close(run.conversationId));
   for (const { id, step, call, tool } of closed) {
-    const content = { requestId: id, step, call, tool, because: "stopped" as const };
+    const content = { requestId: id, step, call, tool, because };
     await runs.append(run, { kind: "closed", content });
   }
   return closed.length > 0;
@@ -315,12 +321,14 @@ async function endCommands(records: WorkspaceRecords, conversationId: string) {
 /**
  * Needs the exclusive workspace lock. No descendant can start a task or wake while we walk down.
  * The cards of tasks close with them. Those of an ordinary thread stay, because its run has usually
- * ended by then.
+ * ended by then. With `expired` they close too, because nobody waits for that work any more. An answer
+ * that only waited for its cards stays complete.
  */
 export async function stopTree(
   records: WorkspaceRecords,
   conversationId: string,
   expected?: string,
+  because: "stopped" | "expired" = "stopped",
 ) {
   const { runs, tasks } = records;
   const stop = async (id: string, runId?: string) => {
@@ -335,8 +343,9 @@ export async function stopTree(
     }
     const edge = runId ? await tasks.of(id) : null;
     await dropDueCalls(records, key, run.awaited);
+    const isTask = !runId || (edge !== null && !edge.endedAt);
     const isClosed =
-      (!runId || (edge !== null && !edge.endedAt)) && (await closeRequests(records, key));
+      (isTask || because === "expired") && (await closeRequests(records, key, because)) && isTask;
     const children = await tasks.stop(id);
     const finished = await tasks.open(id);
     await tasks.report(finished.map((it) => it.id));

@@ -5,34 +5,38 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
+import { z } from "zod";
 
 const TEST_PREFIX = "runhall_test";
 const TEMPLATE_PREFIX = TEST_PREFIX + "_template_";
 const MIGRATIONS = resolve(import.meta.dirname, "../packages/db/prisma/migrations");
 
-export function databaseUrl(name) {
-  const url = new URL(process.env.DATABASE_URL);
+export function databaseUrl(name: string) {
+  const url = new URL(process.env.DATABASE_URL ?? "");
   url.pathname = "/" + name;
   return url.href;
 }
 
-export async function runSql(url, ...statements) {
+type Statement = string | { text: string; values: Array<unknown> };
+
+/** Returns the rows of the last statement. */
+export async function runSql(url: string, ...statements: Array<Statement>) {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
-    let result;
+    let rows: Array<unknown> = [];
     for (const statement of statements) {
-      result = await client.query(statement);
+      ({ rows } = await client.query(statement));
     }
-    return result.rows;
+    return rows;
   } finally {
     await client.end();
   }
 }
 
-const drop = (name) => `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`;
+const drop = (name: string) => `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`;
 
-function testName(url) {
+function testName(url: string) {
   const name = new URL(url).pathname.slice(1);
   if (!/^\w+$/u.test(name) || !name.startsWith(TEST_PREFIX)) {
     throw new Error("Refusing to drop " + name + ". Test databases start with " + TEST_PREFIX);
@@ -40,7 +44,9 @@ function testName(url) {
   return name;
 }
 
-export const dropDatabase = (url) => runSql(databaseUrl("postgres"), drop(testName(url)));
+export const dropDatabase = (url: string) => runSql(databaseUrl("postgres"), drop(testName(url)));
+
+const databases = z.array(z.object({ datname: z.string() }));
 
 /** Applies the migrations once for each version of them. Every test database is a copy. */
 export async function migrateTemplate() {
@@ -52,9 +58,11 @@ export async function migrateTemplate() {
   }
   const template = TEMPLATE_PREFIX + hash.digest("hex").slice(0, 12);
   const postgres = databaseUrl("postgres");
-  const found = await runSql(
-    postgres,
-    `SELECT datname FROM pg_database WHERE starts_with(datname, '${TEMPLATE_PREFIX}')`,
+  const found = databases.parse(
+    await runSql(
+      postgres,
+      `SELECT datname FROM pg_database WHERE starts_with(datname, '${TEMPLATE_PREFIX}')`,
+    ),
   );
   if (!found.some(({ datname }) => datname === template)) {
     // Named last, so that a template is never half migrated.
@@ -72,7 +80,7 @@ export async function migrateTemplate() {
   return template;
 }
 
-export async function freshDatabase(url) {
+export async function freshDatabase(url: string) {
   const name = testName(url);
   const template = await migrateTemplate();
   await runSql(
@@ -85,7 +93,7 @@ export async function freshDatabase(url) {
 }
 
 /** Makes a fresh database with an admin, and names it in DATABASE_URL. */
-export async function claimedDatabase(name) {
+export async function claimedDatabase(name: string) {
   const url = databaseUrl(name);
   await freshDatabase(url);
   await runSql(
@@ -100,5 +108,5 @@ export async function claimedDatabase(name) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  await freshDatabase(process.env.DATABASE_URL);
+  await freshDatabase(process.env.DATABASE_URL ?? "");
 }

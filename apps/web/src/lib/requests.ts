@@ -41,7 +41,7 @@ export function isCounted(
 }
 
 /** How a card ended, before the name of who decided. Null while it is open. */
-export function outcomeOf({ state, allowance, by, kind }: RequestCard): string | null {
+export function outcomeOf({ state, allowance, by, kind, routine }: RequestCard): string | null {
   const name = by ? ` by ${by.name}` : "";
   switch (state) {
     case "open":
@@ -53,12 +53,16 @@ export function outcomeOf({ state, allowance, by, kind }: RequestCard): string |
       return `Not allowed${name}`;
     case "closed":
       return kind === "question" ? "Closed without an answer" : "Closed without a decision";
+    case "expired":
+      return "Expired";
     case "allowed":
       return allowance === "thread"
         ? `Allowed${name} for one thread and its tasks`
-        : allowance === "always"
-          ? `Always allowed${name}`
-          : `Allowed once${name}`;
+        : allowance === "routine"
+          ? `Allowed${name} in the routine${routine ? ` “${routine.name}”` : ""}`
+          : allowance === "always"
+            ? `Always allowed${name}`
+            : `Allowed once${name}`;
   }
 }
 

@@ -1,7 +1,7 @@
 import { endpoints, whenInWords, zoneInWords } from "@company/shared";
-import type { Agent, Routine } from "@company/shared";
+import type { Agent, Routine, RoutineRun } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Lock, Pencil, Play, Trash2, Users, X } from "lucide-react";
+import { Clock, Laptop, Lock, Pencil, Play, Trash2, Users, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -21,7 +21,15 @@ import { conversationPath } from "@/lib/conversations";
 import { explain, formatDay } from "@/lib/messages";
 import { ROUTINE, usePanel } from "@/lib/panel";
 import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
-import { routineStates, runStates, useOpenRoutine, useRoutineAt, writing } from "@/lib/routines";
+import {
+  failureText,
+  routineStates,
+  runStates,
+  useOpenRoutine,
+  useRoutineAt,
+  whyOf,
+  writing,
+} from "@/lib/routines";
 
 type Of = Pick<Agent, "id" | "name">;
 
@@ -128,12 +136,47 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function Run({
+  run,
+  agentId,
+  pausedBecause,
+}: {
+  run: RoutineRun;
+  agentId: string;
+  pausedBecause: Routine["pausedBecause"];
+}) {
+  const { workspace } = useShell();
+  const { conversationId, dueAt, startedBy, state } = run;
+  const why = whyOf(run, pausedBecause);
+  const time = formatDay(dueAt) + (startedBy === "hand" ? ", by hand" : "");
+  return (
+    <li>
+      <div className="flex items-center justify-between gap-2">
+        {conversationId ? (
+          <Link
+            to={conversationPath(workspace.id, agentId, conversationId)}
+            className="underline underline-offset-4"
+          >
+            {time}
+          </Link>
+        ) : (
+          <span>{time}</span>
+        )}
+        <Badge variant={state === "done" ? "outline" : "secondary"}>
+          {state === "waits" && run.computer ? "Waiting for a computer" : runStates[state]}
+        </Badge>
+      </div>
+      {why ? <p className="text-xs wrap-anywhere text-muted-foreground">{why}</p> : null}
+    </li>
+  );
+}
+
 function Details({ routine, agent, isShared, isBeside, close }: Opened & { routine: Routine }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const at = useRoutineAt();
   const [isDeleting, setIsDeleting] = useState(false);
-  const { id, name, instruction, when, nextAt, state } = routine;
+  const { id, name, instruction, when, nextAt, state, pausedBecause, computer } = routine;
   const target = { workspaceId: workspace.id, routineId: id };
   const start = useRoutineChange(workspace.id, () =>
     call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
@@ -159,6 +202,14 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
             {nextAt ? <p className="text-muted-foreground">Next run: {formatDay(nextAt)}</p> : null}
           </div>
         </div>
+        {pausedBecause ? (
+          <div role="status" className="grid gap-1 rounded-lg border bg-muted/40 px-3 py-2">
+            <p className="font-medium">Paused, because its runs failed</p>
+            <p className="wrap-anywhere text-muted-foreground">
+              {failureText(pausedBecause)} Switch it on again once that is solved.
+            </p>
+          </div>
+        ) : null}
         <Part title="Instruction">
           <p className="whitespace-pre-wrap wrap-anywhere">{instruction}</p>
         </Part>
@@ -186,25 +237,27 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
               {routine.isShared ? `Everyone with access to ${agent.name}` : "Only me"}
             </span>
           </p>
+          <p className="text-xs text-muted-foreground">
+            This never changes. For other people, ask for a new routine.
+          </p>
         </Part>
+        {computer ? (
+          <Part title="Where it runs">
+            <p className="flex gap-2">
+              <Laptop aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span className="wrap-anywhere">
+                {computer.name ?? "On a computer that was disconnected, so its runs fail"}
+              </span>
+            </p>
+          </Part>
+        ) : null}
         <Part title="Last runs">
           {routine.runs.length === 0 ? (
             <p className="text-muted-foreground">No runs yet</p>
           ) : (
-            <ul className="grid gap-1.5">
+            <ul aria-label="Last runs" className="grid gap-2">
               {routine.runs.map((run) => (
-                <li key={run.id} className="flex items-center justify-between gap-2">
-                  <Link
-                    to={conversationPath(workspace.id, agent.id, run.conversationId)}
-                    className="underline underline-offset-4"
-                  >
-                    {formatDay(run.dueAt)}
-                    {run.startedBy === "hand" ? ", by hand" : null}
-                  </Link>
-                  <Badge variant={run.state === "done" ? "outline" : "secondary"}>
-                    {runStates[run.state]}
-                  </Badge>
-                </li>
+                <Run key={run.id} run={run} agentId={agent.id} pausedBecause={pausedBecause} />
               ))}
             </ul>
           )}
@@ -252,7 +305,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           routine.isShared
             ? `It goes for everyone with access to ${agent.name}`
             : "It does not run any more"
-        }, and a run that is working stops, unless someone wrote in it. The threads of runs that had something to say stay. The others can no longer be found. You cannot undo this.`}
+        }, and a run that works or waits ends, unless someone wrote in it. The threads of runs that had something to say stay. The others can no longer be found. You cannot undo this.`}
         action="Delete routine"
         mutation={remove}
         onDone={close}

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { effectiveRule } from "./tool-rule.ts";
 
-const jay = { userId: "jay", threads: ["copy", "task", "top"] };
-const forPerson = (userId: string) => ({ userId, conversationId: null });
-const inThread = (conversationId: string) => ({ userId: null, conversationId });
-const everywhere = { userId: null, conversationId: null };
+const jay = { userId: "jay", threads: ["copy", "task", "top"], routineId: null };
+const everywhere = { userId: null, conversationId: null, routineId: null };
+const forPerson = (userId: string) => ({ ...everywhere, userId });
+const inThread = (conversationId: string) => ({ ...everywhere, conversationId });
+const inRoutine = (routineId: string) => ({ ...everywhere, routineId });
 
 describe("the rule of a tool", () => {
   it("asks until someone allows it for themselves, for everyone or for a thread", () => {
@@ -21,8 +22,16 @@ describe("the rule of a tool", () => {
     expect(effectiveRule("ask", [inThread("another")], jay)).toBe("ask");
   });
 
+  it("covers the work of one routine, and neither another one nor a person", () => {
+    const grants = [inRoutine("summary")];
+    expect(effectiveRule("ask", grants, { ...jay, routineId: "summary" })).toBe("on");
+    expect(effectiveRule("ask", grants, { ...jay, routineId: "invoices" })).toBe("ask");
+    expect(effectiveRule("ask", grants, jay)).toBe("ask");
+  });
+
   it("does not let an allowance turn on what is off, or a missing person match everyone", () => {
     expect(effectiveRule("off", [everywhere], jay)).toBe("off");
-    expect(effectiveRule("ask", [forPerson("jay")], { userId: null, threads: [] })).toBe("ask");
+    const nobody = { userId: null, threads: [], routineId: null };
+    expect(effectiveRule("ask", [forPerson("jay")], nobody)).toBe("ask");
   });
 });

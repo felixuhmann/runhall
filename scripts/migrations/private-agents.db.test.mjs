@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
-import { databaseUrl, dropDatabase, runSql } from "./fresh-database.mjs";
+import { databaseUrl, dropDatabase, runSql } from "../fresh-database.mts";
 
 const MIGRATION = "20261228120000_private_agents";
-const folder = resolve(import.meta.dirname, "../packages/db/prisma/migrations");
+const folder = resolve(import.meta.dirname, "../../packages/db/prisma/migrations");
 const name = "runhall_test_private_agents_" + process.pid;
 const url = databaseUrl(name);
 

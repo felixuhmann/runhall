@@ -5,6 +5,7 @@ import type {
   InboxRequest,
   IssueNews,
   Me,
+  RoutineNews,
   SalesNews,
   Workspace,
 } from "@company/shared";
@@ -33,14 +34,16 @@ import {
   newsIn,
   newsPath,
   requestPath,
+  routineNewsPath,
   salesNewsPath,
 } from "@/lib/inbox";
 import { explain, formatAgo } from "@/lib/messages";
 import { turnOff, turnOn, useNotifyState } from "@/lib/notifications";
 import { inboxQuery } from "@/lib/queries";
+import { describeTrouble } from "@/lib/routines";
 
-const hasMore = ({ news, issues, sales }: Inbox) =>
-  [news, issues, sales].some(({ length }) => length === NEWS_LIMIT);
+const hasMore = ({ news, routines, issues, sales }: Inbox) =>
+  [news, routines, issues, sales].some(({ length }) => length === NEWS_LIMIT);
 
 /** Everything in the inbox of this person. The open entry stands beside it. */
 export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
@@ -73,6 +76,8 @@ export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
             {newsIn(data).map((news) =>
               news.kind === "thread" ? (
                 <NewsRow key={news.thread.id} workspaceId={workspace.id} news={news} />
+              ) : news.kind === "routine" ? (
+                <RoutineRow key={news.routine.id} workspaceId={workspace.id} news={news} />
               ) : news.kind === "issue" ? (
                 <IssueRow key={news.issue.id} workspace={workspace} news={news} />
               ) : (
@@ -136,6 +141,28 @@ function NewsRow({
       face={<AgentFace face={latest.agent.face} />}
       title={describeItem(latest)}
       about={`${latest.agent.name} · ${thread.name}`}
+      at={latest.at}
+    />
+  );
+}
+
+function RoutineRow({
+  workspaceId,
+  news: { routine, agent, items },
+}: {
+  workspaceId: string;
+  news: RoutineNews;
+}) {
+  const [latest] = items;
+  if (!latest) {
+    return null;
+  }
+  return (
+    <Row
+      to={routineNewsPath(workspaceId, routine.id)}
+      face={<AgentFace face={agent.face} />}
+      title={describeTrouble(latest).line}
+      about={`${agent.name} · ${routine.name}`}
       at={latest.at}
     />
   );

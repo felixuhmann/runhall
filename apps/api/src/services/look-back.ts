@@ -125,7 +125,7 @@ async function look({
       }
       const allowed = {
         saved: await toolRules.of(thread.agent.id),
-        place: await placeOf(records, reader, conversationId),
+        place: await placeOf(records, reader, { conversationId, routineId: null }),
       };
       if (LEARNS_WITH.every((tool) => ruleOf(allowed.saved, tool, allowed.place) !== "on")) {
         return null;
