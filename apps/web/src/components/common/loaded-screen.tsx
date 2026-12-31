@@ -26,8 +26,11 @@ export function ShellOutlet() {
 }
 
 /** `Loaded` for a whole screen. The bar above stays while there is nothing to show. */
-export function LoadedScreen<Data>(props: Omit<ComponentProps<typeof Loaded<Data>>, "frame">) {
-  return <Loaded {...props} frame={(state) => <Screen>{state}</Screen>} />;
+export function LoadedScreen<Data>(
+  props: Omit<ComponentProps<typeof Loaded<Data>>, "frame" | "workspace">,
+) {
+  const { workspace } = useShell();
+  return <Loaded {...props} workspace={workspace} frame={(state) => <Screen>{state}</Screen>} />;
 }
 
 export function UnknownScreen() {

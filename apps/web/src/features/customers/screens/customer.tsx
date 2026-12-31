@@ -149,7 +149,6 @@ function InTable({
     <Screen
       isFilled
       title={company.name}
-      workspace={workspace.name}
       trail={trailTo(workspace.id, "company")}
       actions={add}
       tools={shown}
@@ -187,7 +186,6 @@ function CompanyProjects({ company, tabs: shown }: InTab) {
     <Screen
       isFilled
       title={company.name}
-      workspace={workspace.name}
       trail={trailTo(workspace.id, "company")}
       actions={add}
       tools={shown}
@@ -291,7 +289,6 @@ function Frame({
     <Screen
       isFilled
       title={customer.name}
-      workspace={workspace.name}
       trail={trailTo(workspace.id, kind)}
       actions={<Actions kind={kind} customer={customer} />}
       tools={tools}

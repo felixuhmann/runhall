@@ -77,7 +77,6 @@ export function RenewalsScreen() {
     <Screen
       isFilled
       title="Renewals"
-      workspace={workspace.name}
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
         { label: customerViewName.deal.all, to: dealsPath(workspace.id) },

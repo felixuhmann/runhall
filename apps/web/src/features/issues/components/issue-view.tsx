@@ -275,7 +275,6 @@ export function IssueView({
       <Screen
         isFilled
         title={titleOf(address, savedView)}
-        workspace={workspace.name}
         trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}
         {...(frame && { title: frame.title, trail: frame.trail })}
         actions={
@@ -444,11 +443,7 @@ const lifetime = `Issues are deleted for good ${TRASH_DAYS} days after they were
 function IssueTrash() {
   const { workspace } = useShell();
   return (
-    <Screen
-      title={viewName.trash}
-      workspace={workspace.name}
-      trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}
-    >
+    <Screen title={viewName.trash} trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}>
       <Loaded query={useQuery(trashedIssuesQuery(workspace.id))}>
         {(issues) =>
           issues.length > 0 ? (

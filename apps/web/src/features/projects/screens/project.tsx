@@ -176,7 +176,6 @@ function Frame({ project, tab, children }: { project: It; tab: Tab; children: Re
     <Screen
       isFilled
       title={project.name}
-      workspace={workspace.name}
       trail={[listOf(workspace.id, project.kind)]}
       actions={
         <>

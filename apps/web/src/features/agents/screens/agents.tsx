@@ -38,7 +38,6 @@ export function AllAgents() {
   return (
     <Screen
       title="All agents"
-      workspace={workspace.name}
       isFilled
       actions={hasAgents && !isWide ? <NewMessage agentId={null} /> : null}
     >

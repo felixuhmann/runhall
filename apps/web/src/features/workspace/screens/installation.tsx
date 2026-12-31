@@ -16,9 +16,9 @@ import { meQuery } from "@/lib/queries";
 
 /** Settings for everyone on this server, not for one workspace. */
 export function InstallationSettings() {
-  const { me, workspace } = useShell();
+  const { me } = useShell();
   return me.installation ? (
-    <Screen title="Installation" workspace={workspace.name}>
+    <Screen title="Installation">
       <Card>
         <CardHeader>
           <CardTitle>Accounts</CardTitle>

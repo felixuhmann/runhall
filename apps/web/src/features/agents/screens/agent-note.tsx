@@ -34,11 +34,10 @@ export function AgentNote() {
   const isKept = hasDraft && agentLoaded.data !== undefined && noteLoaded.data !== undefined;
   const isGone = [agentLoaded, noteLoaded].some(({ error }) => codeOf(error) === "not_found");
   return (
-    <LoadedScreen query={agentLoaded} isKept={isKept} workspace={workspace}>
+    <LoadedScreen query={agentLoaded} isKept={isKept}>
       {(agent) => (
         <Screen
           title={`What ${agent.name} knows about you`}
-          workspace={workspace.name}
           trail={[
             { label: "Agents", to: agentsPath(workspace.id) },
             { label: agent.name, to: agentPath(workspace.id, agent.id) },

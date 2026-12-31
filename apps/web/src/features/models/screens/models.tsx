@@ -61,7 +61,6 @@ function ManageModels() {
   return (
     <Screen
       title="Models"
-      workspace={workspace.name}
       actions={
         <Button
           size="sm"

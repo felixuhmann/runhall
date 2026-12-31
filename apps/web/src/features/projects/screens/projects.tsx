@@ -66,7 +66,6 @@ function ProjectList({ view }: { view: Exclude<ProjectView, "trash"> }) {
     <Screen
       isFilled
       title={view === "all" ? "Projects" : projectViewName[view]}
-      workspace={workspace.name}
       trail={view === "all" ? [] : [{ label: "Projects", to: projectsPath(workspace.id) }]}
       actions={
         <>
@@ -187,7 +186,7 @@ export function ObjectivesScreen() {
     </Button>
   );
   return (
-    <Screen isFilled title="Objectives" workspace={workspace.name} actions={newObjective}>
+    <Screen isFilled title="Objectives" actions={newObjective}>
       <Loaded query={useQuery(objectivesQuery(workspace.id))}>
         {(objectives) =>
           objectives.length > 0 ? (
@@ -228,7 +227,6 @@ function ProjectTrash() {
   return (
     <Screen
       title={projectViewName.trash}
-      workspace={workspace.name}
       trail={[{ label: "Projects", to: projectsPath(workspace.id) }]}
     >
       <Loaded query={useQuery(trashedProjectsQuery(workspace.id))}>

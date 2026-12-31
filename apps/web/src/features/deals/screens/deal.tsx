@@ -58,7 +58,6 @@ function DealView({ deal }: { deal: Deal }) {
     <Screen
       isFilled
       title={deal.name}
-      workspace={workspace.name}
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
         {

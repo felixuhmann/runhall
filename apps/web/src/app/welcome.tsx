@@ -12,7 +12,7 @@ export function Welcome() {
     return <Navigate to={`/w/${workspace.id}/inbox`} replace />;
   }
   return (
-    <Screen title={`Welcome to ${workspace.name}`} workspace={workspace.name}>
+    <Screen title={`Welcome to ${workspace.name}`}>
       <EmptyState
         icon={Users}
         title="Your workspace is ready"

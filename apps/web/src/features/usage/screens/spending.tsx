@@ -58,7 +58,7 @@ function WorkspaceSpending() {
   );
   const query = useQuery(spendingQuery(workspace.id, { month, whose }));
   return (
-    <Screen title="Spending" workspace={workspace.name}>
+    <Screen title="Spending">
       <Loaded query={query}>
         {(spending) => (
           <>
@@ -247,7 +247,7 @@ export function YourUsage() {
   const { workspace } = useShell();
   const [tab, setTab] = useQueryState("tab", parseAsStringLiteral(tabs).withDefault("company"));
   return (
-    <Screen title="Your usage" workspace={workspace.name}>
+    <Screen title="Your usage">
       <Tabs
         value={tab}
         onValueChange={(next: (typeof tabs)[number]) => {

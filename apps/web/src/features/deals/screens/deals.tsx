@@ -112,7 +112,6 @@ export function DealsScreen() {
     <Screen
       isFilled
       title={title}
-      workspace={workspace.name}
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
         ...(title === customerViewName.deal.all

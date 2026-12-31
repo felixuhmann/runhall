@@ -69,7 +69,7 @@ export function AddSkill({ isPlugin }: Kind) {
   const base = list.to + "/new";
   const search = given ? audienceSearch(given) : "";
   return (
-    <Screen title={isPlugin ? "Add plugin" : "Add skill"} workspace={workspace.name} trail={[list]}>
+    <Screen title={isPlugin ? "Add plugin" : "Add skill"} trail={[list]}>
       <Tabs value={open.path}>
         <TabsList>
           {tabs.map(({ path, label }) => (

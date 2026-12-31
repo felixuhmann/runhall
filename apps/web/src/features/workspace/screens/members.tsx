@@ -61,7 +61,6 @@ export function Members() {
   return (
     <Screen
       title="Teammates"
-      workspace={workspace.name}
       actions={
         isManager ? (
           <Button size="sm" onClick={() => void setIsInviting(true)}>

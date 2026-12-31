@@ -53,7 +53,6 @@ export function Skills() {
   return (
     <Screen
       title="Skills"
-      workspace={workspace.name}
       actions={
         <LinkButton icon={Plus} size="sm" to={`${skillsPath(workspace.id)}/new`}>
           Add skill

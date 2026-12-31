@@ -33,7 +33,6 @@ export function McpServers() {
   return (
     <Screen
       title="MCP servers"
-      workspace={workspace.name}
       actions={
         canAdd ? (
           <Button

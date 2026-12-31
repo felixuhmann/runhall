@@ -38,15 +38,11 @@ export function Home() {
 const PageEditor = lazy(() => import("@/features/pages/components/page-editor"));
 
 export function PageScreen() {
-  const { workspace } = useShell();
   const query = usePage();
   const [hasDraft, setHasDraft] = useState(false);
   return (
     // Losing access must not take away text that is saved nowhere. Its writer can still copy it.
-    <LoadedScreen
-      query={hasDraft && query.data ? { ...query, error: null } : query}
-      workspace={workspace}
-    >
+    <LoadedScreen query={hasDraft && query.data ? { ...query, error: null } : query}>
       {(page) => <PageView key={page.id} page={page} onDraft={setHasDraft} />}
     </LoadedScreen>
   );
@@ -90,7 +86,6 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
     <Screen
       isDocument
       title={page.title}
-      workspace={workspace.name}
       trail={trail}
       description={description}
       actions={actions()}

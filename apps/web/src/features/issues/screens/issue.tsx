@@ -79,7 +79,7 @@ export function IssueScreen() {
     return <MissingIssue number={number} />;
   }
   return (
-    <LoadedScreen query={query} isKept={isKept} workspace={workspace}>
+    <LoadedScreen query={query} isKept={isKept}>
       {(issue) => <IssueView key={issue.id} issue={issue} gone={gone} onDraft={setHasDraft} />}
     </LoadedScreen>
   );
@@ -175,7 +175,6 @@ function IssueView({
     <Screen
       isFilled
       title={issueKey(workspace.issuePrefix, issue.number)}
-      workspace={workspace.name}
       trail={[
         project
           ? { label: "Projects", to: projectsPath(workspace.id) }

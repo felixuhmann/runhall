@@ -282,7 +282,6 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
     <Screen
       isFilled
       title={names[view]}
-      workspace={workspace.name}
       trail={[
         { label: "Sales", to: salesPath(workspace.id) },
         ...(view === "all" ? [] : [{ label: names.all, to: customersPath(workspace.id, kind) }]),
@@ -427,11 +426,7 @@ export function SalesTrash() {
   const { workspace } = useShell();
   const [deleting, setDeleting] = useState<TrashedCustomer | null>(null);
   return (
-    <Screen
-      title="Trash"
-      workspace={workspace.name}
-      trail={[{ label: "Sales", to: salesPath(workspace.id) }]}
-    >
+    <Screen title="Trash" trail={[{ label: "Sales", to: salesPath(workspace.id) }]}>
       <Loaded query={useQuery(trashedCustomersQuery(workspace.id))}>
         {(customers) =>
           customers.length > 0 ? (

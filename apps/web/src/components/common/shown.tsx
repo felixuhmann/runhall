@@ -1,7 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/call";
 import { isUnsaved, subscribe } from "@/lib/leaving";
 import { LoadedScreen } from "./loaded-screen.tsx";
@@ -26,12 +25,9 @@ export function Shown<Data>({
   missing: ReactNode;
   children: (data: Data) => ReactNode;
 }) {
-  const { workspace } = useShell();
   return codeOf(query.error) === "not_found" ? (
     missing
   ) : (
-    <LoadedScreen query={query} workspace={workspace}>
-      {children}
-    </LoadedScreen>
+    <LoadedScreen query={query}>{children}</LoadedScreen>
   );
 }

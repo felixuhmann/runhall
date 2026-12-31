@@ -37,13 +37,12 @@ export function AgentScreen() {
   // It says what the agent does right now.
   const query = useQuery({ ...agentQuery(workspace.id, agentId), refetchInterval: 5000 });
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(agent) =>
         agent.yours ? (
           <Screen
             title={agent.name}
             mark={<AgentFace face={agent.face} />}
-            workspace={workspace.name}
             trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}
             isFilled
             actions={<AgentActions agent={agent} />}
@@ -88,7 +87,6 @@ export function ThreadScreen() {
   return (
     <Screen
       {...(named && { title: named.name, mark: <AgentFace face={named.face} /> })}
-      workspace={workspace.name}
       trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}
       isFilled
       actions={

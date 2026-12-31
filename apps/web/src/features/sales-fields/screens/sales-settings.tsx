@@ -40,9 +40,8 @@ import { call } from "@/lib/api/call";
 import { useChange } from "@/lib/queries";
 
 export function SalesSettings() {
-  const { workspace } = useShell();
   return (
-    <Screen title="Sales" workspace={workspace.name}>
+    <Screen title="Sales">
       <Loaded query={useDeals()}>
         {(list) => (
           <>

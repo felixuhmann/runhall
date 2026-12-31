@@ -39,9 +39,8 @@ import { explain, formatInstant } from "@/lib/messages";
 import { meQuery, sendAndShow, useChange, workspaceQuery } from "@/lib/queries";
 
 export function GeneralSettings() {
-  const { workspace } = useShell();
   return (
-    <Screen title="General" workspace={workspace.name}>
+    <Screen title="General">
       <WorkspaceDetails />
       <DangerZone />
     </Screen>

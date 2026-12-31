@@ -42,7 +42,7 @@ export function Plugins() {
     </LinkButton>
   );
   return (
-    <Screen title="Plugins" workspace={workspace.name} actions={add}>
+    <Screen title="Plugins" actions={add}>
       <p className="text-sm text-muted-foreground">
         A plugin brings skills and MCP servers that belong together, and removing it takes them all
         away.

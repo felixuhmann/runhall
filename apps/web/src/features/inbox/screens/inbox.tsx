@@ -73,11 +73,11 @@ export function InboxScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => {
         const first = nextPath(workspace.id, inbox, inboxPath(workspace.id));
         return first === inboxPath(workspace.id) ? (
-          <Screen title="Inbox" workspace={workspace.name}>
+          <Screen title="Inbox">
             <EmptyState
               icon={Inbox}
               title="You are all caught up"
@@ -110,9 +110,7 @@ function Request({ requestId }: { requestId: string }) {
     initialDataUpdatedAt: 0,
   });
   return (
-    <LoadedScreen query={query} workspace={workspace}>
-      {(request) => <RequestEntry request={request} />}
-    </LoadedScreen>
+    <LoadedScreen query={query}>{(request) => <RequestEntry request={request} />}</LoadedScreen>
   );
 }
 
@@ -149,7 +147,6 @@ function RequestEntry({ request: { card, thread, isOrigin } }: { request: InboxR
   const entry = (
     <Screen
       title={card.title}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={
         <EntryActions
@@ -201,7 +198,7 @@ export function NewsScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <News key={conversationId} inbox={inbox} conversationId={conversationId} />}
     </LoadedScreen>
   );
@@ -223,7 +220,6 @@ function News({ inbox, conversationId }: { inbox: Entries; conversationId: strin
   return (
     <Screen
       title={news?.thread.name ?? "News"}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={
         <EntryActions
@@ -300,7 +296,7 @@ export function RoutineNewsScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <NewsOfRoutine key={routineId} inbox={inbox} routineId={routineId} />}
     </LoadedScreen>
   );
@@ -326,7 +322,6 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
   return (
     <Screen
       title={news?.routine.name ?? "News"}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={<NextEntry next={next} />}
     >
@@ -406,7 +401,7 @@ export function IssueNewsScreen() {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <NewsOfIssue key={number} inbox={inbox} number={Number(number)} />}
     </LoadedScreen>
   );
@@ -438,7 +433,7 @@ export function SalesNewsScreen({ kind }: { kind: ActivityTarget["kind"] }) {
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(inbox) => <NewsOfSales key={id} inbox={inbox} target={{ kind, id }} />}
     </LoadedScreen>
   );
@@ -493,7 +488,6 @@ function NewsOf({
   return (
     <Screen
       title={title ?? "News"}
-      workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={<NextEntry next={next} />}
     >

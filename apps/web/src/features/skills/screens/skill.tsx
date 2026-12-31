@@ -88,7 +88,7 @@ export function SkillScreen() {
   const { skillId = "", tab = "" } = useParams();
   const query = useQuery(skillQuery(workspace.id, skillId));
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(skill) => {
         const open = tabs.find(({ path }) => path === tab);
         if (!open) {
@@ -98,7 +98,6 @@ export function SkillScreen() {
         return (
           <Screen
             title={skill.name}
-            workspace={workspace.name}
             trail={[{ label: "Skills", to: skillsPath(workspace.id) }]}
             actions={<DownloadZip skill={skill} />}
           >

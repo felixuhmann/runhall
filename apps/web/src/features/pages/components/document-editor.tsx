@@ -58,13 +58,7 @@ export function DocumentEditor({
 
   const controls: Controls = { view, changeView: change, open: setPanel };
   return (
-    <Screen
-      title={name}
-      workspace={workspace.name}
-      trail={trail}
-      actions={actions(controls)}
-      tools={<div ref={setTools} />}
-    >
+    <Screen title={name} trail={trail} actions={actions(controls)} tools={<div ref={setTools} />}>
       <div className="grid min-w-0 gap-1" data-writing>
         <TitleBox
           ref={titleBox}

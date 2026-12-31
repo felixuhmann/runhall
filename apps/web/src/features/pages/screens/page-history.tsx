@@ -32,12 +32,7 @@ import { explain, formatInstant } from "@/lib/messages";
 import { revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
 
 export function History() {
-  const { workspace } = useShell();
-  return (
-    <LoadedScreen query={usePage()} workspace={workspace}>
-      {(page) => <VersionList page={page} />}
-    </LoadedScreen>
-  );
+  return <LoadedScreen query={usePage()}>{(page) => <VersionList page={page} />}</LoadedScreen>;
 }
 
 function VersionList({ page }: { page: Page }) {
@@ -46,11 +41,7 @@ function VersionList({ page }: { page: Page }) {
   const trail = useTrail(page.parentId);
   const query = useQuery(revisionsQuery(workspace.id, page.id));
   return (
-    <Screen
-      title="History"
-      workspace={workspace.name}
-      trail={[...trail, { label: page.title, to: path }]}
-    >
+    <Screen title="History" trail={[...trail, { label: page.title, to: path }]}>
       <Loaded query={query}>
         {(revisions) => (
           <Table>
@@ -95,10 +86,9 @@ function VersionList({ page }: { page: Page }) {
 }
 
 export function OldRevision() {
-  const { workspace } = useShell();
   const { revision } = useParams();
   return (
-    <LoadedScreen query={usePage()} workspace={workspace}>
+    <LoadedScreen query={usePage()}>
       {(page) => <VersionView key={`${page.id}/${revision ?? ""}`} page={page} />}
     </LoadedScreen>
   );
@@ -146,12 +136,11 @@ function VersionView({ page }: { page: Page }) {
     </PendingButton>
   );
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {({ number, title, body, ...edit }) => (
         <Screen
           isDocument
           title={title}
-          workspace={workspace.name}
           trail={[
             ...trail,
             { label: page.title, to: path },
