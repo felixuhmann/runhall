@@ -13,6 +13,7 @@ import {
 import { outcome, problem, read, say, unrestricted, untilRun, work } from "./harness.ts";
 import {
   ask,
+  bringForward,
   comeDue,
   FRIDAY,
   HOUR_MS,
@@ -20,6 +21,7 @@ import {
   look,
   makeDue,
   office,
+  onceIn,
   PLAIN,
   routineOf,
   runNow,
@@ -98,6 +100,30 @@ describe.concurrent("a run that a person continued while their computer is away"
     const back = await at.device.dial();
     (await back.begin()).say(2, stepOf("Nothing is late."));
     await untilRuns(at.mira, at, at.id, ["done"]);
+  });
+
+  it("is other work also once it works again, so the last time of the routine is not lost", async () => {
+    const { at, old } = await continued({
+      answersIn: "this_thread",
+      when: [onceIn(60), onceIn(120)],
+    });
+    const { mira, id, thread } = at;
+    const back = await at.device.dial();
+    const { say: answer } = await back.begin();
+    await untilRuns(mira, at, id, ["working"]);
+    const due = await bringForward(id);
+    await look();
+    await expect(routineOf(mira, at, id)).resolves.toMatchObject({
+      state: "on",
+      nextAt: due,
+      runs: [{ id: old.id, state: "working" }],
+    });
+    answer(2, stepOf("Nothing is late."));
+    await untilRun(mira, thread, "complete");
+    await look();
+    (await back.begin()).say(2, stepOf("Still nothing."));
+    await untilRuns(mira, at, id, ["done", "done"]);
+    await expect(routineOf(mira, at, id)).resolves.toMatchObject({ state: "finished" });
   });
 
   it("stays in a thread of its own, and the next one begins beside it", async () => {

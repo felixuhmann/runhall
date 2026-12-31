@@ -8,7 +8,7 @@ import type { RoutineRow } from "../repositories/routine-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
-import { beginRun, holdPlace, makeRoom, nextOf } from "./routines.ts";
+import { beginRun, holdPlace, isAtWork, makeRoom, nextOf } from "./routines.ts";
 import type { Place } from "./routines.ts";
 
 const LOOK_MS = 10_000;
@@ -70,7 +70,7 @@ async function meet(
     return true;
   }
   const open = await routines.open(routineId);
-  if (open.some(({ isWorking }) => isWorking)) {
+  if (await isAtWork(records, routine, open)) {
     return pass({ kind: "skipped", reason: null }, "working");
   }
   const failures = failuresIn(

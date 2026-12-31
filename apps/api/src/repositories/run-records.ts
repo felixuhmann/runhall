@@ -1071,9 +1071,11 @@ export function runRecords(
       return stored && { ...stored, ...readEvent(stored) };
     },
 
-    /** Only people continue a run, with words or without. */
-    isContinued: async (run: RunKey) =>
-      (await tx.event.count({ where: { workspaceId, ...run, kind: "continued" } })) > 0,
+    /** Whether a person continued this start of a routine, with words or without. Nobody else can. */
+    isContinued: async (conversationId: string, routineRunId: string) =>
+      (await tx.event.count({
+        where: { workspaceId, conversationId, kind: "continued", run: { routineRunId } },
+      })) > 0,
 
     hasContinuedAfter: (run: RunKey, position: number) => hasAfter(["continued"], run, position),
 

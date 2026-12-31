@@ -134,11 +134,33 @@ export interface Place {
   left: Latest | null;
 }
 
+/**
+ * Whether this start of the routine is still its own. Once a person continued it in the thread where the
+ * routine answers, it is other work there, whether it is paused, waits for a computer or works.
+ */
+const isItsOwn = async (
+  { runs }: WorkspaceRecords,
+  { answersIn }: Pick<RoutineRow, "answersIn">,
+  start: { id: string; conversationId: string },
+) =>
+  start.conversationId !== answersIn || !(await runs.isContinued(start.conversationId, start.id));
+
+/** Whether one of its open runs works, so that no other begins. */
+export async function isAtWork(records: WorkspaceRecords, routine: RoutineRow, open: Open) {
+  for (const run of open) {
+    if (run.isWorking && (await isItsOwn(records, routine, run))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Takes the thread in which a routine answers, if it has one, and says how it stands there. */
 export async function holdPlace(
-  { runs, turns }: WorkspaceRecords,
+  records: WorkspaceRecords,
   { id, answersIn }: RoutineRow,
 ): Promise<Place> {
+  const { runs, turns } = records;
   if (!answersIn) {
     return { isBusy: false, left: null };
   }
@@ -148,11 +170,16 @@ export async function holdPlace(
     return { isBusy: false, left: null };
   }
   const isStuck = latest.status === "paused" || latest.waitsForDevice;
-  // Not once a person gave it other work or continued it.
+  // Not once a person gave it other work.
   const isLeft =
     isStuck &&
+    latest.routineRunId !== null &&
     (await runs.workOf(latest.id)).routineId === id &&
-    !(await runs.isContinued({ conversationId: answersIn, runId: latest.id }));
+    (await isItsOwn(
+      records,
+      { answersIn },
+      { id: latest.routineRunId, conversationId: answersIn },
+    ));
   return { isBusy: !isLeft, left: isLeft ? latest : null };
 }
 
@@ -234,7 +261,7 @@ export async function beginRun(
 export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow, runId: string) {
   const place = await holdPlace(records, routine);
   const open = await records.routines.open(routine.id);
-  if (place.isBusy || open.some(({ isWorking }) => isWorking)) {
+  if (place.isBusy || (await isAtWork(records, routine, open))) {
     throw new Problem("already_running");
   }
   await makeRoom(records, routine, { open, place });
