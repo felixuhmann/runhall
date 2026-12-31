@@ -1,5 +1,5 @@
 import { TRASH_DAYS, dayIn, dueGroup, flat, issueKey } from "@company/shared";
-import type { ArrangedGroup, IssueSummary, KeptView, TrashedIssue } from "@company/shared";
+import type { ArrangedGroup, IssueSummary, KeptView } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Bookmark, CalendarClock, CircleDot, ListFilter, Plus, Trash2, X, Zap } from "lucide-react";
 import { useState } from "react";
@@ -10,15 +10,9 @@ import { Confirm } from "@/components/common/confirm";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Hint } from "@/components/common/hint";
 import { Screen } from "@/components/common/screen";
+import { TrashList } from "@/components/common/trash";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TableCell } from "@/components/ui/table";
 import type { IssueEdit } from "@/features/issues/api/mutations";
 import { trashedIssuesQuery } from "@/features/issues/api/queries";
 import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
@@ -433,56 +427,24 @@ export function IssueView({
   );
 }
 
-const lifetime = `Issues are deleted for good ${TRASH_DAYS} days after they were moved here.`;
-
 function IssueTrash() {
   const { workspace } = useShell();
   return (
     <Screen title={viewName.trash} trail={[{ label: "Issues", to: issuesPath(workspace.id) }]}>
-      <Loaded query={useQuery(trashedIssuesQuery(workspace.id))}>
-        {(issues) =>
-          issues.length > 0 ? (
-            <>
-              <p className="text-sm text-muted-foreground">{lifetime}</p>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Issue</TableHead>
-                    <TableHead>Time left</TableHead>
-                    <TableHead>
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {issues.map((issue) => (
-                    <TrashRow key={issue.id} issue={issue} />
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          ) : (
-            <EmptyState icon={Trash2} title="Trash is empty" body={lifetime} />
-          )
-        }
-      </Loaded>
+      <TrashList
+        query={useQuery(trashedIssuesQuery(workspace.id))}
+        what="Issues"
+        columns={["Issue"]}
+        cells={({ number, title }) => (
+          <TableCell className="max-w-32 truncate sm:max-w-96">
+            <span className="mr-2 text-muted-foreground tabular-nums">
+              {issueKey(workspace.issuePrefix, number)}
+            </span>
+            {title}
+          </TableCell>
+        )}
+        actions={({ number }) => <RestoreIssue number={number} isSmall />}
+      />
     </Screen>
-  );
-}
-
-function TrashRow({ issue: { number, title, daysLeft } }: { issue: TrashedIssue }) {
-  const { workspace } = useShell();
-  const key = issueKey(workspace.issuePrefix, number);
-  return (
-    <TableRow>
-      <TableCell className="max-w-32 truncate sm:max-w-96">
-        <span className="mr-2 text-muted-foreground tabular-nums">{key}</span>
-        {title}
-      </TableCell>
-      <TableCell>{daysLeft === 1 ? "1 day" : `${daysLeft} days`} left</TableCell>
-      <TableCell className="text-right">
-        <RestoreIssue number={number} isSmall />
-      </TableCell>
-    </TableRow>
   );
 }

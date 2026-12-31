@@ -2,6 +2,7 @@ import type { ReadRole, SaveReadRoleInput } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
+import { checkPeople } from "./people.service.ts";
 
 interface Target {
   workspaceId: string;
@@ -18,10 +19,7 @@ export function saveReadRole(
   input: SaveReadRoleInput,
 ): Promise<ReadRole> {
   return enter(database, access(actor, workspaceId), async ({ records }) => {
-    const members = new Set((await records.members.list()).map(({ userId }) => userId));
-    if (!input.memberIds.every((userId) => members.has(userId))) {
-      throw new Problem("invalid");
-    }
+    await checkPeople(records, input.memberIds);
     const isTaken = (await records.readRoles.all()).some(
       (role) => role.id !== id && role.name.toLowerCase() === input.name.toLowerCase(),
     );

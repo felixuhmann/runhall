@@ -1,5 +1,4 @@
 import {
-  TRASH_DAYS,
   byField,
   companyFilter,
   companyHasWords,
@@ -34,7 +33,6 @@ import {
   MessageSquareOff,
   Plus,
   Star,
-  Trash2,
   UserX,
   X,
 } from "lucide-react";
@@ -43,25 +41,15 @@ import type { ComponentType, ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { Choose } from "@/components/common/choose";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { FilterChips, FilterChoices } from "@/components/common/filters";
+import { FilterChips, FilterChoices, ActiveFilters, FilterMenu } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
+import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
 import { ShowMore } from "@/components/common/show-more";
+import { TrashList } from "@/components/common/trash";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TableCell } from "@/components/ui/table";
 import {
   companiesQuery,
   contactsQuery,
@@ -315,16 +303,10 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
               change({ find: target.value });
             }}
           />
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-              <ListFilter aria-hidden data-icon="inline-start" />
-              Filter
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-48">
-              {choices}
-              {ownFilters.choices}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <FilterMenu>
+            {choices}
+            {ownFilters.choices}
+          </FilterMenu>
           {ownFilters.dialog}
           <Choose
             label="Order"
@@ -337,18 +319,10 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
             }}
           />
           {hasFilter ? (
-            <div
-              role="group"
-              aria-label="Filters"
-              className="flex min-w-0 flex-wrap items-center gap-2"
-            >
+            <ActiveFilters label="Filters" onClear={clear}>
               {chips}
               {ownFilters.chips}
-              <Button variant="ghost" size="xs" onClick={clear}>
-                <X aria-hidden data-icon="inline-start" />
-                Clear filters
-              </Button>
-            </div>
+            </ActiveFilters>
           ) : null}
         </div>
       }
@@ -359,7 +333,7 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
             {() => {
               if (shown.length > 0) {
                 return (
-                  <div data-scroller className="h-full overflow-y-auto border-t px-4 pb-16">
+                  <ListBody>
                     <Rows
                       rows={shown.slice(0, drawn.countIn("table"))}
                       fields={fieldsInTable(fields, orderField)}
@@ -372,7 +346,7 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
                         }}
                       />
                     ) : null}
-                  </div>
+                  </ListBody>
                 );
               }
               if (all.length > 0) {
@@ -426,46 +400,35 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
   );
 }
 
-const lifetime = `Companies, contacts and deals are deleted for good ${TRASH_DAYS} days after they were moved here.`;
-
 export function SalesTrash() {
   const { workspace } = useShell();
   const [deleting, setDeleting] = useState<TrashedCustomer | null>(null);
   return (
     <Screen title="Trash" trail={[{ label: "Sales", to: salesPath(workspace.id) }]}>
-      <Loaded query={useQuery(trashedCustomersQuery(workspace.id))}>
-        {(customers) =>
-          customers.length > 0 ? (
-            <>
-              <p className="text-sm text-muted-foreground">{lifetime}</p>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Time left</TableHead>
-                    <TableHead>
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {customers.map((customer) => (
-                    <TrashRow
-                      key={customer.id}
-                      customer={customer}
-                      onDelete={() => {
-                        setDeleting(customer);
-                      }}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          ) : (
-            <EmptyState icon={Trash2} title="Trash is empty" body={lifetime} />
-          )
-        }
-      </Loaded>
+      <TrashList
+        query={useQuery(trashedCustomersQuery(workspace.id))}
+        what="Companies, contacts and deals"
+        columns={["Name"]}
+        cells={(customer) => <TrashedName customer={customer} />}
+        actions={(customer) => (
+          <span className="flex justify-end gap-2">
+            {customer.kind === "contact" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Delete ${customer.name} now`}
+                onClick={() => {
+                  setDeleting(customer);
+                }}
+              >
+                <UserX aria-hidden data-icon="inline-start" />
+                Delete now
+              </Button>
+            ) : null}
+            <RestoreCustomer customer={customer} isSmall />
+          </span>
+        )}
+      />
       {deleting ? (
         <DeleteContact
           contact={deleting}
@@ -485,46 +448,27 @@ const kindName: Record<SalesKind, string> = {
   deal: "Deal",
 };
 
-function TrashRow({ customer, onDelete }: { customer: TrashedCustomer; onDelete: () => void }) {
-  const { kind, name, withCompany, daysLeft } = customer;
+function TrashedName({ customer }: { customer: TrashedCustomer }) {
+  const { kind, name, withCompany } = customer;
   const Icon = customerIcon[kind];
   return (
-    <TableRow>
-      <TableCell className="w-full max-w-0">
-        <span className="flex min-w-0 items-center gap-3">
-          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span title={name} className="truncate">
-            {name}
-          </span>
+    <TableCell className="w-full max-w-0">
+      <span className="flex min-w-0 items-center gap-3">
+        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span title={name} className="truncate">
+          {name}
         </span>
-        <span className="flex min-w-0 items-center gap-1 pl-7 text-xs text-muted-foreground">
-          {kindName[kind]}
-          {withCompany ? (
-            <>
-              {" · went along with "}
-              <Building2 aria-hidden className="size-3 shrink-0" />
-              <span className="truncate">{withCompany.name}</span>
-            </>
-          ) : null}
-        </span>
-      </TableCell>
-      <TableCell>{daysLeft === 1 ? "1 day" : `${daysLeft} days`} left</TableCell>
-      <TableCell>
-        <span className="flex justify-end gap-2">
-          {kind === "contact" ? (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`Delete ${name} now`}
-              onClick={onDelete}
-            >
-              <UserX aria-hidden data-icon="inline-start" />
-              Delete now
-            </Button>
-          ) : null}
-          <RestoreCustomer customer={customer} isSmall />
-        </span>
-      </TableCell>
-    </TableRow>
+      </span>
+      <span className="flex min-w-0 items-center gap-1 pl-7 text-xs text-muted-foreground">
+        {kindName[kind]}
+        {withCompany ? (
+          <>
+            {" · went along with "}
+            <Building2 aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{withCompany.name}</span>
+          </>
+        ) : null}
+      </span>
+    </TableCell>
   );
 }

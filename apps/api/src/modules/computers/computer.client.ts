@@ -1,12 +1,15 @@
-import { ANSWER_HEADER, COMMAND_MEMORY_MS, status } from "@company/computer";
-import type { Runtime } from "../../app/runtime.ts";
-import type { Ending } from "../../platform/queue.ts";
+import { ANSWER_HEADER, COMMAND_MEMORY_MS, status, problem as refusal } from "@company/computer";
 import type { Address } from "./computers.schemas.ts";
 import { computerKey } from "./docker.rules.ts";
 
+/** Every computer has a key of its own, made from this. */
+interface Secret {
+  encryptionSecret: string;
+}
+
 /** One attempt. Throws when no answer came back, and then it may still have arrived. */
 export const sendTo = (
-  { encryptionSecret }: Pick<Runtime, "encryptionSecret">,
+  { encryptionSecret }: Secret,
   { id, port }: Address,
   method: string,
   path: string,
@@ -30,10 +33,10 @@ export const isNobody = ({ headers, status: code }: Response) =>
 const about = status.pick({ idleSeconds: true, homeBytes: true });
 
 /** Null while it is not awake. This is no use of the computer, so it can still fall asleep. */
-export async function statusOf(runtime: Pick<Runtime, "encryptionSecret">, address: Address) {
+export async function statusOf(secret: Secret, address: Address) {
   try {
     const signal = AbortSignal.timeout(2000);
-    const answer = await sendTo(runtime, address, "GET", "/status", { signal });
+    const answer = await sendTo(secret, address, "GET", "/status", { signal });
     return isNobody(answer) ? null : about.parse(await answer.json());
   } catch {
     return null;
@@ -58,31 +61,8 @@ export const pathOf = ({ runId, id }: CommandKey) => `/runs/${runId}/commands/${
 /** A computer remembers no command that was sent before this, and ended it long ago. */
 export const oldestCommand = () => new Date(Date.now() - COMMAND_MEMORY_MS);
 
-/** Milliseconds for a computer to end the commands of a run. */
-const STOP_MS = 10_000;
-
-/**
- * Ends every command of these runs, for good: one that arrives later does not start. A computer that
- * fell asleep in the meantime runs nothing.
- */
-export async function endCommands(
-  runtime: Runtime,
-  { computerId, port, runIds }: Ending,
-  signal: AbortSignal,
-): Promise<void> {
-  for (const runId of runIds) {
-    try {
-      const answer = await sendTo(runtime, { id: computerId, port }, "DELETE", "/runs/" + runId, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(STOP_MS)]),
-      });
-      await answer.body?.cancel();
-      if (!answer.ok && !isNobody(answer)) {
-        throw new Error("A computer did not end its commands");
-      }
-    } catch (error) {
-      if (!isRefused(error)) {
-        throw error;
-      }
-    }
-  }
+/** The words of a computer that refused something. */
+export async function refusalIn(answer: Response): Promise<string> {
+  const { data } = refusal.safeParse(await answer.json().catch(() => null));
+  return data?.message ?? `The computer failed with error ${answer.status}.`;
 }

@@ -17,15 +17,12 @@ const isNew = ({ title, body, revision }: Page) =>
 /** A page that saves itself while someone writes it. */
 export default function PageEditor({
   page,
-  onDraft,
   trail,
   description,
   actions,
 }: {
   /** The newest version this window knows. */
   page: Page;
-  /** Tells whether something here is not saved. */
-  onDraft: (isUnsaved: boolean) => void;
   trail: Array<{ label: string; to: string }>;
   description: ReactNode;
   /** What can be done with the page. Its menu begins with the items of the editor. */
@@ -36,7 +33,6 @@ export default function PageEditor({
     newest: page,
     caret: isNew(page) ? "title" : null,
     send: useSavePage(workspace.id, page.id),
-    onDraft,
   });
   return (
     <>

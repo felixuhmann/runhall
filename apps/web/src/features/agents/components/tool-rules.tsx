@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
+import { OptionSelect } from "@/components/common/option-select";
 import {
   Item,
   ItemActions,
@@ -14,13 +15,6 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useSetAgentTool } from "@/features/agents/api/mutations";
 import { agentToolsQuery } from "@/features/agents/api/queries";
 import { useShell } from "@/hooks/use-shell";
@@ -112,27 +106,18 @@ function ToolRow({
         ) : null}
       </ItemContent>
       <ItemActions>
-        <Select
-          items={items}
+        <OptionSelect
+          aria-label={title}
+          className="w-20"
+          options={items}
           value={change.isPending && picked ? picked : rule}
           disabled={change.isPending}
-          onValueChange={(next) => {
-            if (next && next !== rule) {
+          onChange={(next) => {
+            if (next !== rule) {
               pick(next);
             }
           }}
-        >
-          <SelectTrigger aria-label={title} className="w-20">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            {items.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        />
       </ItemActions>
       {grants.length > 0 ? (
         <Allowed grants={grants}>

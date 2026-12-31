@@ -6,8 +6,7 @@ import type {
   DealSummary,
   SalesField,
 } from "@company/shared";
-import { cn } from "cn";
-import { Link } from "react-router";
+import { NameCell } from "@/components/common/name-cell";
 import { DayPicker } from "@/components/common/picker";
 import {
   Table,
@@ -112,17 +111,7 @@ function DealRow({
   ];
   return (
     <TableRow data-row={id} aria-busy={isBusy}>
-      <TableCell className="w-full max-w-0">
-        <Link
-          to={path}
-          title={name}
-          className={cn(
-            "flex min-w-0 items-center gap-2 rounded-md py-1 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
-            isBusy && "opacity-50",
-          )}
-        >
-          <span className="truncate font-medium">{name}</span>
-        </Link>
+      <NameCell to={path} name={name} isBusy={isBusy}>
         <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           {isOfCompany ? null : (
             <span title={company.name} className="truncate">
@@ -140,7 +129,7 @@ function DealRow({
         </p>
         <div className="mt-1 flex min-w-0 text-xs @4xl:hidden">{next}</div>
         <FieldsBelow fields={fields} values={deal.fields} />
-      </TableCell>
+      </NameCell>
       <TableCell className="max-w-40">
         {isOpen ? (
           <StagePicker

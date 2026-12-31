@@ -3,10 +3,12 @@ import type { LinkTarget, WorkLink } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Globe, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link } from "react-router";
-import { PendingButton } from "@/components/common/buttons";
+import { QuietButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
+import { SmallError } from "@/components/common/feedback";
+import { SideSection } from "@/components/common/side-section";
 import { TextDialog } from "@/components/common/text-dialog";
+import { OutsideLink, TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -26,7 +28,7 @@ import { useChange } from "@/lib/api/use-change";
 const [, webTarget] = linkTarget.options;
 const NO_PAGES: Array<string> = [];
 const linkClass =
-  "flex min-w-0 flex-1 items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
+  "flex min-w-0 flex-1 items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
 /** Pages of this workspace and addresses in the web. Leaves out pages that this person cannot open. */
 export function WorkLinks({
@@ -52,8 +54,7 @@ export function WorkLinks({
   const addButton = useRef<HTMLButtonElement>(null);
   const [removing, setRemoving] = useState<WorkLink | null>(null);
   return (
-    <section aria-label="Links" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Links</h2>
+    <SideSection label="Links">
       {links.length > 0 ? (
         <ul>
           {links.map((link) => (
@@ -75,26 +76,18 @@ export function WorkLinks({
         </ul>
       ) : null}
       <div>
-        <PendingButton
+        <QuietButton
           ref={addButton}
-          icon={Plus}
           pending={edit.isPending}
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5"
           onClick={() => {
             edit.forget();
             setIsPicking(true);
           }}
         >
           Add link
-        </PendingButton>
+        </QuietButton>
       </div>
-      {edit.refusal && url === null ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {edit.refusal}
-        </p>
-      ) : null}
+      <SmallError>{edit.refusal && url === null ? edit.refusal : null}</SmallError>
       {isPicking ? (
         <LinkPicker
           without={
@@ -144,7 +137,7 @@ export function WorkLinks({
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }
 
@@ -181,21 +174,15 @@ function LinkTo({ link }: { link: WorkLink }) {
   const { workspace } = useShell();
   const { title } = link;
   return link.kind === "page" ? (
-    <Link to={pagePath(workspace.id, link.pageId)} title={title} className={linkClass}>
+    <TextLink to={pagePath(workspace.id, link.pageId)} title={title} className={linkClass}>
       <FileText aria-hidden />
       <span className="truncate">{title}</span>
-    </Link>
+    </TextLink>
   ) : (
-    <a
-      href={link.url}
-      target="_blank"
-      rel="noreferrer"
-      title={`${title}\n${link.url}`}
-      className={linkClass}
-    >
+    <OutsideLink href={link.url} title={`${title}\n${link.url}`} className={linkClass}>
       <Globe aria-hidden />
       <span className="truncate">{title}</span>
-    </a>
+    </OutsideLink>
   );
 }
 

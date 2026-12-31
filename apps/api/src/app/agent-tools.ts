@@ -1,8 +1,16 @@
 import { agentTools } from "../modules/agents/tools/delegate.ts";
 import { remember } from "../modules/agents/tools/remember.ts";
-import { browserTools } from "../modules/computers/tools/browser-act.ts";
-import { computerTools } from "../modules/computers/tools/run-command.ts";
-import { screenTools } from "../modules/computers/tools/screen-act.ts";
+import { askToTakeOver } from "../modules/computers/tools/ask-to-take-over.ts";
+import { attachFile } from "../modules/computers/tools/attach-file.ts";
+import { browserAct } from "../modules/computers/tools/browser-act.ts";
+import { browserLook } from "../modules/computers/tools/browser-look.ts";
+import { browserOpen } from "../modules/computers/tools/browser-open.ts";
+import { browserRead } from "../modules/computers/tools/browser-read.ts";
+import { checkCommand } from "../modules/computers/tools/check-command.ts";
+import { runCommand } from "../modules/computers/tools/run-command.ts";
+import { screenAct } from "../modules/computers/tools/screen-act.ts";
+import { screenLook } from "../modules/computers/tools/screen-look.ts";
+import { stopCommand } from "../modules/computers/tools/stop-command.ts";
 import { changeCustomer } from "../modules/customers/tools/change-customer.ts";
 import { createCustomer } from "../modules/customers/tools/create-customer.ts";
 import { findCustomers } from "../modules/customers/tools/find-customers.ts";
@@ -44,7 +52,8 @@ import { threadTools } from "../modules/threads/tools/message-thread.ts";
 import { organizeTools } from "../modules/threads/tools/organize-thread.ts";
 import { readStep } from "../modules/threads/tools/read-step.ts";
 import type { Family } from "../modules/tools/registry.ts";
-import { trashTools } from "../modules/workspaces/tools/move-to-trash.ts";
+import { moveToTrash } from "../modules/workspaces/tools/move-to-trash.ts";
+import { restore } from "../modules/workspaces/tools/restore.ts";
 
 /** What each area lets an agent do. The order is the one in which a model gets the tools. */
 export const toolFamilies: Array<Family> = [
@@ -95,13 +104,26 @@ export const toolFamilies: Array<Family> = [
   {
     rule: "on",
     needsComputer: true,
-    tools: { ...computerTools, ...browserTools, ...screenTools },
+    tools: {
+      run_command: runCommand,
+      check_command: checkCommand,
+      stop_command: stopCommand,
+      attach_file: attachFile,
+      ask_to_take_over: askToTakeOver,
+      browser_open: browserOpen,
+      browser_read: browserRead,
+      browser_act: browserAct,
+      browser_look: browserLook,
+      screen_look: screenLook,
+      screen_act: screenAct,
+    },
   },
   {
     rule: "ask",
     tools: {
       close_deal: closeDeal,
-      ...trashTools,
+      move_to_trash: moveToTrash,
+      restore,
       change_sales_settings: changeSalesSettings,
       merge_customers: mergeCustomers,
       ...salesImportTools,

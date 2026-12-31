@@ -12,7 +12,7 @@ import {
   UserRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Activity } from "@/features/comments/parts/activity";
+import { Activity, LineIcon } from "@/features/comments/parts/activity";
 import { describeProjectActivity } from "@/features/projects/model/wording";
 import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 
@@ -30,12 +30,11 @@ const icons: Record<Exclude<Line["kind"], "status">, LucideIcon> = {
   restored: Undo2,
 };
 
-function LineIcon({ line }: { line: Line }) {
+function EventIcon({ line }: { line: Line }) {
   if (line.kind === "status") {
     return <ProjectStatusIcon status={line.to} />;
   }
-  const Icon = icons[line.kind];
-  return <Icon aria-hidden className="size-4 shrink-0" />;
+  return <LineIcon icon={icons[line.kind]} />;
 }
 
 export const ProjectActivity = ({
@@ -45,7 +44,7 @@ export const ProjectActivity = ({
 }) => (
   <Activity
     lines={activity}
-    icon={(line) => <LineIcon line={line} />}
+    icon={(line) => <EventIcon line={line} />}
     describe={(line) => describeProjectActivity(line, kind)}
   />
 );

@@ -2,9 +2,9 @@ import { leadName } from "@company/shared";
 import type { Objective, Project } from "@company/shared";
 import { Goal } from "lucide-react";
 import type { ComponentProps } from "react";
-import { Link } from "react-router";
 import { DayPicker } from "@/components/common/picker";
 import { Fact, PropertyRow } from "@/components/common/property-row";
+import { TextLink } from "@/components/common/text-link";
 import { CustomerPicker } from "@/features/customers/parts/company-picker";
 import { OpenCompany } from "@/features/customers/parts/open-company";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
@@ -89,14 +89,14 @@ function Objectives({ objectives }: Pick<Project, "objectives">) {
     <ul className="grid min-w-0">
       {objectives.map(({ id, name }) => (
         <li key={id} className="min-w-0">
-          <Link
+          <TextLink
             to={projectPath(workspace.id, { kind: "objective", id })}
             title={name}
-            className="flex min-h-7 min-w-0 items-center gap-1.5 rounded-md px-2.5 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex min-h-7 min-w-0 items-center gap-1.5 px-2.5"
           >
             <Goal aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{name}</span>
-          </Link>
+          </TextLink>
         </li>
       ))}
     </ul>

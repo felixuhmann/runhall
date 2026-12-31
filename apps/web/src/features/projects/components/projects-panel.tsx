@@ -2,8 +2,8 @@ import type { Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { CircleUserRound, Goal, Layers, Trash2, TriangleAlert } from "lucide-react";
 import { useLocation } from "react-router";
-import { PanelItem } from "@/components/common/panel-item";
-import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
+import { NavItem, PanelGroup } from "@/components/common/panel-nav";
+import { SidebarContent, SidebarFooter, SidebarMenu } from "@/components/ui/sidebar";
 import { objectivesQuery, projectsQuery } from "@/features/projects/api/queries";
 import { useProjectAddress } from "@/features/projects/hooks/use-project-address";
 import { objectivesPath, projectViewName, projectsPath } from "@/features/projects/model/address";
@@ -29,29 +29,27 @@ export function ProjectsPanel({ me, workspace }: { me: Me; workspace: Workspace 
   return (
     <>
       <SidebarContent>
-        <SidebarGroup className="py-1">
-          <SidebarMenu>
-            {views.map(({ view, icon }) => (
-              <PanelItem
-                key={view}
-                {...toView(view)}
-                icon={icon}
-                count={data && projectsIn(view, data, me.user.id).length}
-              />
-            ))}
-            <PanelItem
-              label="Objectives"
-              to={objectivesAt}
-              icon={Goal}
-              isActive={isInObjectives}
-              count={objectives?.length}
+        <PanelGroup>
+          {views.map(({ view, icon: Icon }) => (
+            <NavItem
+              key={view}
+              {...toView(view)}
+              icon={<Icon aria-hidden />}
+              count={data && projectsIn(view, data, me.user.id).length}
             />
-          </SidebarMenu>
-        </SidebarGroup>
+          ))}
+          <NavItem
+            label="Objectives"
+            to={objectivesAt}
+            icon={<Goal aria-hidden />}
+            isActive={isInObjectives}
+            count={objectives?.length}
+          />
+        </PanelGroup>
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <PanelItem {...toView("trash")} icon={Trash2} />
+          <NavItem {...toView("trash")} icon={<Trash2 aria-hidden />} />
         </SidebarMenu>
       </SidebarFooter>
     </>

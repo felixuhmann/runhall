@@ -1,24 +1,17 @@
 import { api } from "@company/shared";
-import type { AskInput, CompanyInput, Conversation, SayInput, ThreadModel } from "@company/shared";
+import type { AskInput, CompanyInput, SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { agentQuery } from "@/features/agents/api/queries";
-import { mergeResponse } from "@/features/chat/model/merge";
 import { markSeen } from "@/features/inbox/api/mark-seen";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import { modelChoicesQuery } from "@/features/models/api/queries";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { call, uploadFile } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
 import { useChange } from "@/lib/api/use-change";
-import { addToThread, commandQuery, conversationQuery } from "./queries.ts";
-
-/** Shows the answer to a change in its thread, also when the app has forgotten that meanwhile. */
-function show(client: QueryClient, workspaceId: string, update: Conversation) {
-  client.setQueryData(conversationQuery(workspaceId, update.id).queryKey, (saved) =>
-    mergeResponse(saved, update),
-  );
-}
+import { commandQuery, conversationQuery } from "./queries.ts";
+import { addToThread, showConversation } from "./show.ts";
 
 /**
  * The first message of a new thread. It counts as under way until `onAsked` is done.
@@ -33,8 +26,7 @@ export function useAsk(
   }: { onAsked: (conversationId: string) => void | Promise<void>; onModelRemoved: () => void },
 ) {
   const client = useQueryClient();
-  // The same for every try, so that sending again asks once.
-  const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
+  const { id: conversationId, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (input: AskInput) =>
       call(api.conversations.ask, { param: { workspaceId, conversationId }, json: input }),
@@ -43,9 +35,7 @@ export function useAsk(
       return onAsked(conversationId);
     },
     onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setConversationId(crypto.randomUUID());
-      }
+      renewIfTaken(error);
       if (codeOf(error) === "model_removed") {
         onModelRemoved();
         await Promise.all([
@@ -68,8 +58,7 @@ export function useSay(
   onTaken: () => void,
 ) {
   const client = useQueryClient();
-  // The same for every try, so that sending again says it once.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const { id, renew, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (words: Pick<SayInput, "text" | "files" | "skills" | "mention">) =>
       call(api.conversations.say, {
@@ -77,14 +66,12 @@ export function useSay(
         json: { id, ...words, ...(model && { model }) },
       }),
     onSuccess: (update) => {
-      setId(crypto.randomUUID());
-      show(client, workspaceId, update);
+      renew();
+      showConversation(client, workspaceId, update);
       onTaken();
     },
     onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setId(crypto.randomUUID());
-      }
+      renewIfTaken(error);
       if (["model_removed", "changed_elsewhere"].includes(codeOf(error) ?? "")) {
         onTaken();
         // The thread shows the model it has now, or none, and the picker shows what is left.
@@ -105,8 +92,7 @@ export function useContinueOnCompany(
   { onContinued, onModelRemoved }: { onContinued: () => void; onModelRemoved: () => void },
 ) {
   const client = useQueryClient();
-  // The same for every try, so that trying again does it once.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const { id, renewIfTaken } = useRetryId();
   return useMutation({
     mutationFn: (input: Omit<CompanyInput, "id">) =>
       call(api.threads.continueOnCompany, {
@@ -114,13 +100,11 @@ export function useContinueOnCompany(
         json: { id, ...input },
       }),
     onSuccess: (update) => {
-      show(client, workspaceId, update);
+      showConversation(client, workspaceId, update);
       onContinued();
     },
     onError: async (error) => {
-      if (codeOf(error) === "already_created") {
-        setId(crypto.randomUUID());
-      }
+      renewIfTaken(error);
       if (codeOf(error) === "model_removed") {
         onModelRemoved();
       }
@@ -144,7 +128,7 @@ export function useStopRun(workspaceId: string, conversationId: string, runId: s
     mutationFn: () =>
       call(api.runs.stop, { param: { workspaceId, conversationId }, json: { runId } }),
     onSuccess: (stopped) => {
-      show(client, workspaceId, stopped);
+      showConversation(client, workspaceId, stopped);
     },
   });
 }
@@ -159,7 +143,7 @@ export function useSteerTask(workspaceId: string, conversationId: string, taskId
     mutationFn: (action: "stop" | "continue") =>
       call(api.tasks[action], { param: { workspaceId, conversationId, taskId } }),
     onSuccess: (update) => {
-      show(client, workspaceId, update);
+      showConversation(client, workspaceId, update);
     },
   });
 }

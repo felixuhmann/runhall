@@ -3,6 +3,7 @@ import { ImagePlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,11 +46,12 @@ export function ImageDialog({ session: { editor }, onClose }: PanelProps) {
         </DialogHeader>
         <form noValidate onSubmit={(event) => void insert(event)}>
           <FieldGroup>
-            <FormField label="Address" error={formState.errors.address?.message}>
-              {(control) => (
-                <Input {...control} {...register("address")} autoComplete="off" inputMode="url" />
-              )}
-            </FormField>
+            <TextField
+              label="Address"
+              error={formState.errors.address?.message}
+              {...register("address")}
+              inputMode="url"
+            />
             <FormField label="Description" hint="What the image shows.">
               {(control) => <Input {...control} {...register("words")} autoComplete="off" />}
             </FormField>

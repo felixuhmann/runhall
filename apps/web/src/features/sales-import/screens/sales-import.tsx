@@ -4,7 +4,6 @@ import {
   IMPORT_ROW_LIMIT,
   IMPORT_SIZE_LIMIT,
   leftOutText,
-  salesKind,
 } from "@company/shared";
 import type {
   DealStage,
@@ -19,13 +18,15 @@ import { useQuery } from "@tanstack/react-query";
 import { FileUp, List, Merge, Undo2, Upload, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
+import { Segmented } from "@/components/common/segmented";
 import { Shown } from "@/components/common/shown";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -52,7 +53,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   customerViewName,
   customersPath,
@@ -136,29 +136,24 @@ function ChooseFile({ kind, onFile }: { kind: SalesKind; onFile: (fileId: string
     >
       <div className="grid gap-2">
         <h2 className="text-sm font-medium">What each row is</h2>
-        <ToggleGroup
-          variant="outline"
-          spacing={0}
-          aria-label="What each row is"
-          value={[kind]}
-          onValueChange={([next]) => {
-            // Pressing the one that is on would leave none.
-            const chosen = salesKind.safeParse(next).data;
-            if (chosen) {
-              void navigate(newImportPath(workspace.id, chosen), { replace: true });
-            }
-          }}
-        >
-          {(["company", "contact", "deal"] as const).map((each) => {
-            const Icon = customerIcon[each];
-            return (
-              <ToggleGroupItem key={each} value={each}>
-                <Icon aria-hidden data-icon="inline-start" />
-                {customerViewName[each].all}
-              </ToggleGroupItem>
-            );
+        <Segmented
+          label="What each row is"
+          size="default"
+          options={(["company", "contact", "deal"] as const).map((value) => {
+            const Icon = customerIcon[value];
+            return {
+              value,
+              name: (
+                <>
+                  <Icon aria-hidden data-icon="inline-start" />
+                  {customerViewName[value].all}
+                </>
+              ),
+            };
           })}
-        </ToggleGroup>
+          value={kind}
+          onChange={(next) => void navigate(newImportPath(workspace.id, next), { replace: true })}
+        />
         <p className="text-sm text-muted-foreground">
           {kind === "company"
             ? "Companies are known by their domain, or else by their name."
@@ -233,13 +228,13 @@ function RecentImports() {
           {data.map((each) => (
             <TableRow key={each.id}>
               <TableCell className="w-full max-w-0">
-                <Link
+                <TextLink
                   to={importPath(workspace.id, each.id)}
                   title={each.file}
-                  className="block truncate rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="block truncate font-medium"
                 >
                   {each.file}
-                </Link>
+                </TextLink>
                 <span className="block truncate text-xs text-muted-foreground">
                   {countRecords(each.kind, each.newCount)}
                   {each.isUndone ? " · undone" : ""}
@@ -654,7 +649,7 @@ export function ImportedScreen() {
   const { workspace } = useShell();
   const { importId = "" } = useParams();
   return (
-    <Shown query={useQuery(importQuery(workspace.id, importId))} missing={<GoneImport />}>
+    <Shown query={importQuery(workspace.id, importId)} missing={<GoneImport />}>
       {(imported) => <Imported key={imported.id} imported={imported} />}
     </Shown>
   );

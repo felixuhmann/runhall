@@ -1,6 +1,6 @@
 import { decideInput, waitReason } from "@company/shared";
 import { z } from "zod";
-import { bringFiles } from "../../computers/watched-commands.service.ts";
+import { bringFiles } from "../../files/computer-files.service.ts";
 import { answersTo, carryOn } from "../../runs/decisions.service.ts";
 import { questionsOf } from "../../runs/deliver.service.ts";
 import { isPlanOut, handOver, assignments } from "../../runs/hand-over.service.ts";

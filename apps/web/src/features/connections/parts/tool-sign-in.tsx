@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { DraftPlace, useDialogPlace } from "@/components/common/draft-place";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
@@ -101,6 +102,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
     });
   });
   const [draft] = useState(formDraft);
+  const place = useDialogPlace();
   const dirty = Boolean(key || client || address || headers.length || name !== original);
   useEffect(() => draft.set(dirty && save.data?.kind !== "authorize"), [dirty, draft, save.data]);
   const cancel = () => {
@@ -116,7 +118,9 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
   const authorization = save.data?.kind === "authorize" ? save.data : null;
   return (
     <Dialog open disablePointerDismissal onOpenChange={cancel}>
-      <LeaveGuard draft={draft} />
+      <DraftPlace value={place}>
+        <LeaveGuard draft={draft} />
+      </DraftPlace>
       <DialogContent className="max-h-svh overflow-y-auto" showCloseButton={!save.isPending}>
         <DialogHeader>
           <DialogTitle>{setup.kind === "server" ? "Add MCP server" : setup.title}</DialogTitle>

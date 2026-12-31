@@ -16,6 +16,7 @@ import { cn } from "cn";
 import { Bot, Box, Building2, Calendar, Plus, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { Board, BoardColumn } from "@/components/common/board";
+import { GroupHeader } from "@/components/common/group-header";
 import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
 import type { Items } from "@/features/issues/components/issue-item";
@@ -94,16 +95,18 @@ function describe(
   }
 }
 
-function useGroup(group: ArrangedGroup, { items, isClosed, onAdd }: Omit<Props, "groups" | "end">) {
-  const { name, icon, look } = describe(items, group);
+function useGroup(
+  group: ArrangedGroup,
+  isBoard: boolean,
+  { items, isClosed, onAdd }: Omit<Props, "groups" | "end">,
+) {
+  const shown = describe(items, group);
+  const { name } = shown;
   return {
     section: { "aria-label": name, "data-group": group.key, ...items.drag.group(group) },
     isOver: items.drag.over?.group === group.key,
     header: (
-      <>
-        {icon}
-        <h2 className={cn("min-w-0 truncate font-medium", look)}>{name}</h2>
-        <span className="text-muted-foreground tabular-nums">{group.issues.length}</span>
+      <GroupHeader isBoard={isBoard} {...shown} count={group.issues.length}>
         {isClosed(group) ? null : (
           <Button
             variant="ghost"
@@ -118,7 +121,7 @@ function useGroup(group: ArrangedGroup, { items, isClosed, onAdd }: Omit<Props, 
             <Plus aria-hidden />
           </Button>
         )}
-      </>
+      </GroupHeader>
     ),
   };
 }
@@ -157,10 +160,10 @@ function ListGroup({
   room,
   ...rest
 }: Omit<Props, "groups" | "end"> & { group: ArrangedGroup; room: number }) {
-  const { section, isOver, header } = useGroup(group, rest);
+  const { section, isOver, header } = useGroup(group, false, rest);
   return (
     <section {...section} className={cn(isOver && "bg-muted/40")}>
-      <div className="flex h-10 items-center gap-3 bg-muted/60 pr-2 pl-4 text-sm">{header}</div>
+      {header}
       <ul className="divide-y">
         {group.issues.slice(0, room).map((issue, index) => (
           <Row key={issue.id} issue={issue} index={index} group={group} items={rest.items} />
@@ -180,17 +183,11 @@ export const IssueBoard = ({ groups, end, ...rest }: Props) => (
 );
 
 function Column({ group, ...rest }: Omit<Props, "groups" | "end"> & { group: ArrangedGroup }) {
-  const { section, isOver, header } = useGroup(group, rest);
+  const { section, isOver, header } = useGroup(group, true, rest);
   const { shown } = rest.items;
   const count = shown.countIn(group.key);
   return (
-    <BoardColumn
-      {...section}
-      isOver={isOver}
-      header={
-        <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-3 text-sm">{header}</div>
-      }
-    >
+    <BoardColumn {...section} isOver={isOver} header={header}>
       <ul className="grid gap-2">
         {group.issues.slice(0, count).map((issue, index) => (
           <IssueCard key={issue.id} issue={issue} index={index} group={group} items={rest.items} />

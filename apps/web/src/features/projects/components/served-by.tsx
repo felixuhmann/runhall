@@ -1,19 +1,13 @@
 import type { Objective, ProjectSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Box, Plus, RotateCcw, X } from "lucide-react";
+import { Box, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
-import { ErrorText, Loading } from "@/components/common/feedback";
+import { SmallError } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { SearchBox, SearchDialog, SearchOption } from "@/components/common/search-list";
+import { SideSection } from "@/components/common/side-section";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useRemoveFromObjective } from "@/features/projects/api/mutations";
 import { projectsQuery } from "@/features/projects/api/queries";
@@ -25,8 +19,11 @@ import { useShell } from "@/hooks/use-shell";
 
 /** How many of its projects are completed. That does not complete the objective. */
 export const ObjectiveProgress = ({ objective: { progress } }: { objective: Objective }) => (
-  <section aria-label="Progress" className="mt-6 grid content-start gap-3 text-sm">
-    <h2 className="text-muted-foreground tabular-nums">Progress · {countProjects(progress)}</h2>
+  <SideSection
+    label="Progress"
+    title={<span className="tabular-nums">Progress · {countProjects(progress)}</span>}
+    className="gap-3"
+  >
     {progress.of > 0 ? (
       <ProjectProgress
         label="Whole objective"
@@ -34,7 +31,7 @@ export const ObjectiveProgress = ({ objective: { progress } }: { objective: Obje
         words={countProjects(progress)}
       />
     ) : null}
-  </section>
+  </SideSection>
 );
 
 /** The projects that serve an objective. A canceled one is listed, and not counted. */
@@ -62,11 +59,7 @@ export function ServedBy({ objective }: { objective: Objective }) {
           Add project
         </PendingButton>
       </div>
-      {edit.refusal ? (
-        <p role="alert" className="text-sm wrap-anywhere text-destructive">
-          {edit.refusal}
-        </p>
-      ) : null}
+      <SmallError>{edit.refusal}</SmallError>
       {projects.length > 0 ? (
         <ProjectTable
           kind="project"
@@ -152,45 +145,42 @@ function AddProject({
   onClose: () => void;
 }) {
   const { workspace } = useShell();
-  const { data, error, isFetching, refetch } = useQuery(projectsQuery(workspace.id));
+  const query = useQuery(projectsQuery(workspace.id));
   const [text, setText] = useState("");
-  const others = data?.filter(({ id }) => !without.has(id)) ?? [];
+  const others = query.data?.filter(({ id }) => !without.has(id)) ?? [];
   const wanted = text.trim().toLowerCase();
   const found = others.filter(({ name }) => name.toLowerCase().includes(wanted));
   return (
-    <CommandDialog open onOpenChange={onClose} title="Add project" description="Choose a project.">
-      {data ? (
-        <Command shouldFilter={false} label="Add project">
-          <CommandInput value={text} onValueChange={setText} placeholder="Find a project…" />
-          <CommandList>
-            <CommandEmpty>
-              {others.length > 0 ? "No project matches." : "No more projects to add."}
-            </CommandEmpty>
-            {found.map(({ id, name }) => (
-              <CommandItem
-                key={id}
-                value={id}
-                onSelect={() => {
-                  onClose();
-                  onPick(id);
-                }}
-              >
-                <Box aria-hidden />
-                <span className="truncate">{name}</span>
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      ) : error ? (
-        <div className="grid justify-items-start gap-3 p-4">
-          <ErrorText>The projects did not load.</ErrorText>
-          <PendingButton icon={RotateCcw} pending={isFetching} onClick={() => void refetch()}>
-            Try again
-          </PendingButton>
-        </div>
-      ) : (
-        <Loading />
+    <SearchDialog
+      title="Add project"
+      description="Choose a project."
+      query={query}
+      failed="The projects did not load."
+      onClose={onClose}
+    >
+      {() => (
+        <SearchBox
+          label="Add project"
+          placeholder="Find a project…"
+          text={text}
+          onText={setText}
+          empty={others.length > 0 ? "No project matches." : "No more projects to add."}
+        >
+          {found.map(({ id, name }) => (
+            <SearchOption
+              key={id}
+              value={id}
+              icon={<Box aria-hidden />}
+              onChoose={() => {
+                onClose();
+                onPick(id);
+              }}
+            >
+              {name}
+            </SearchOption>
+          ))}
+        </SearchBox>
       )}
-    </CommandDialog>
+    </SearchDialog>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { SmallError } from "@/components/common/feedback";
 import type { PickerProps } from "./picker.tsx";
 
 /** Shows the choice while it is on its way, and what someone else chose when they were faster. */
@@ -36,11 +37,7 @@ export function PropertyRow<Value, Input>({
           isPlain: true,
         })}
       </div>
-      {refusal ? (
-        <p role="alert" className="text-sm wrap-anywhere text-destructive">
-          {refusal}
-        </p>
-      ) : null}
+      <SmallError>{refusal}</SmallError>
     </div>
   );
 }

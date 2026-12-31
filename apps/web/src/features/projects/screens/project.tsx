@@ -10,11 +10,11 @@ import { LinkButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
 import { DetailLayout } from "@/components/common/detail-layout";
-import { EmptyState, ErrorText, Loading, Unavailable } from "@/components/common/feedback";
-import { Heading } from "@/components/common/heading";
+import { ErrorText, Loading } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
 import { ScreenTabs } from "@/components/common/screen-tabs";
-import { Shown, useKept } from "@/components/common/shown";
+import { Shown } from "@/components/common/shown";
+import { InTrash } from "@/components/common/trash";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -58,7 +58,7 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
   return (
     <Shown
       missing={<Missing kind="project" id={projectId} />}
-      query={useKept(useQuery(projectQuery(workspace.id, projectId)))}
+      query={projectQuery(workspace.id, projectId)}
     >
       {(project) =>
         tab === "issues" ? (
@@ -89,7 +89,7 @@ export function ObjectiveScreen({ tab }: { tab: Exclude<Tab, "issues"> }) {
   return (
     <Shown
       missing={<Missing kind="objective" id={objectiveId} />}
-      query={useKept(useQuery(objectiveQuery(workspace.id, objectiveId)))}
+      query={objectiveQuery(workspace.id, objectiveId)}
     >
       {(objective) => (
         <Frame key={objective.id} project={objective} tab={tab}>
@@ -107,27 +107,19 @@ const inTrash: Record<ProjectKind, string> = {
   objective: "Its projects and its home page are still where they were.",
 };
 
-/** What is in Trash can come back. The rest is out of reach. */
 function Missing({ kind, id }: Target) {
   const { workspace } = useShell();
-  const { data, isPending } = useQuery(trashedProjectsQuery(workspace.id));
-  const trashed = data?.find((each) => each.id === id && each.kind === kind);
   return (
-    <Screen>
-      {trashed ? (
-        <EmptyState
-          icon={Trash2}
-          title={<Heading title={`${trashed.name} is in Trash`} />}
-          body={inTrash[kind]}
-        >
-          <RestoreProject project={trashed} />
-        </EmptyState>
-      ) : isPending ? (
-        <Loading />
-      ) : (
-        <Unavailable workspace={workspace} />
-      )}
-    </Screen>
+    <InTrash
+      query={useQuery(trashedProjectsQuery(workspace.id))}
+      isIt={(each) => each.id === id && each.kind === kind}
+    >
+      {(project) => ({
+        name: project.name,
+        body: inTrash[kind],
+        restore: <RestoreProject project={project} />,
+      })}
+    </InTrash>
   );
 }
 

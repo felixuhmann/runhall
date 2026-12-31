@@ -7,8 +7,8 @@ import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -85,19 +85,13 @@ export function NewFieldDialog({ kind, onClose }: { kind: SalesKind; onClose: ()
         }}
       >
         <LeaveGuard draft={draft} />
-        <FormField label="Name" error={problem.name}>
-          {(control) => (
-            <Input
-              {...control}
-              value={name}
-              readOnly={isPending}
-              autoComplete="off"
-              onChange={({ target }) => {
-                setName(target.value);
-              }}
-            />
-          )}
-        </FormField>
+        <TextField
+          label="Name"
+          error={problem.name}
+          value={name}
+          readOnly={isPending}
+          onText={setName}
+        />
         <FormField label="Type" hint="It stays. Everything else can change later.">
           {(control) => (
             <Select

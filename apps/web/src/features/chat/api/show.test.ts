@@ -1,7 +1,8 @@
 import type { Conversation } from "@company/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
-import { addToThread, conversationQuery } from "./queries.ts";
+import { conversationQuery } from "./queries.ts";
+import { addToThread } from "./show.ts";
 
 const workspaceId = "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a";
 const issue = { id: "7c0a4c0e-41a5-4b1e-8f0e-2f7a9f5f8d11" };

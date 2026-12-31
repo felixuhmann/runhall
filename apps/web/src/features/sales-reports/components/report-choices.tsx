@@ -4,16 +4,10 @@ import { CalendarDays, Check, Download, Users } from "lucide-react";
 import { useState } from "react";
 import { DayField } from "@/components/common/day-field";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
+import { OptionSelect } from "@/components/common/option-select";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SelectItem, SelectSeparator } from "@/components/ui/select";
 import { useOwnerField } from "@/features/customers/parts/filter-fields";
 import { download, reportTable } from "@/features/sales-import/model/sales-export";
 import { useShell, useToday } from "@/hooks/use-shell";
@@ -33,31 +27,23 @@ export function PeriodSelect({
   const periods = [...named, ...(isNamed ? [] : [{ value: period, label: periodInWords(period) }])];
   return (
     <>
-      <Select
-        items={periods}
+      <OptionSelect
+        aria-label="Period"
+        className="max-w-full"
+        icon={<CalendarDays aria-hidden />}
+        options={periods}
         value={period}
-        onValueChange={(value) => {
+        onChange={(value) => {
           if (value === OTHER) {
             setIsAsking(true);
-          } else if (value !== null) {
+          } else {
             onChange(value);
           }
         }}
       >
-        <SelectTrigger aria-label="Period" className="max-w-full">
-          <CalendarDays aria-hidden />
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
-          {periods.map(({ value, label }) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
-          <SelectSeparator />
-          <SelectItem value={OTHER}>Other days…</SelectItem>
-        </SelectContent>
-      </Select>
+        <SelectSeparator />
+        <SelectItem value={OTHER}>Other days…</SelectItem>
+      </OptionSelect>
       {isAsking ? (
         <DaysDialog
           period={period}
@@ -157,25 +143,17 @@ export function OwnerSelect({
       : [{ value: owner, label: gone }]),
   ];
   return (
-    <Select
-      items={owners}
+    <OptionSelect
+      isLong
+      aria-label="Owner"
+      className="max-w-full"
+      icon={<Users aria-hidden />}
+      options={owners}
       value={owner ?? EVERYONE}
-      onValueChange={(value) => {
+      onChange={(value) => {
         onChange(value === EVERYONE ? null : value);
       }}
-    >
-      <SelectTrigger aria-label="Owner" className="max-w-full">
-        <Users aria-hidden />
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
-        {owners.map(({ value, label }) => (
-          <SelectItem key={value} value={value}>
-            <span className="wrap-anywhere whitespace-normal">{label}</span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   );
 }
 

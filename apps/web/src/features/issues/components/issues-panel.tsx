@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleDashed, CircleUserRound, Layers, Trash2, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMemo } from "react";
-import { PanelItem } from "@/components/common/panel-item";
-import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
+import { NavItem, PanelGroup } from "@/components/common/panel-nav";
+import { SidebarContent, SidebarFooter, SidebarMenu } from "@/components/ui/sidebar";
 import { issuesQuery } from "@/features/issues/api/queries";
 import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
 import { isWithinScope, issuesPath } from "@/features/issues/model/address";
@@ -52,13 +52,16 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
   return (
     <>
       <SidebarContent>
-        <SidebarGroup className="py-1">
-          <SidebarMenu>
-            {views.map(({ view, icon }) => (
-              <PanelItem key={view} {...link(view)} icon={icon} count={counts.get(view)} />
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        <PanelGroup>
+          {views.map(({ view, icon: Icon }) => (
+            <NavItem
+              key={view}
+              {...link(view)}
+              icon={<Icon aria-hidden />}
+              count={counts.get(view)}
+            />
+          ))}
+        </PanelGroup>
         <ViewsGroup
           title="Views"
           views={data?.views ?? []}
@@ -70,7 +73,7 @@ export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace })
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <PanelItem {...link("trash")} icon={Trash2} />
+          <NavItem {...link("trash")} icon={<Trash2 aria-hidden />} />
         </SidebarMenu>
       </SidebarFooter>
     </>
