@@ -43,13 +43,20 @@ export function describeUses(kind: SalesKind, { count, inTrash }: Omit<FieldUse,
   return inTrash === 0 ? uses : `${uses} ${trashed} ${inTrash === 1 ? "loses" : "lose"} it too.`;
 }
 
+function verbOf({ from, to }: { from: string | null; to: string | null }) {
+  if (to === null) {
+    return "removed";
+  }
+  return from === null ? "wrote" : "changed";
+}
+
 export function describeCompanyActivity(line: CompanyActivity): string {
   const who = line.by.name;
   switch (line.kind) {
     case "website":
       return `${who} ${describeText("website", line)}`;
     case "about":
-      return `${who} ${line.to === null ? "removed" : line.from === null ? "wrote" : "changed"} what it does`;
+      return `${who} ${verbOf(line)} what it does`;
     case "relationship":
       return `${who} moved it from ${relationshipName[line.from]} to ${relationshipName[line.to]}`;
     case "mainContact":
@@ -96,7 +103,7 @@ export function describeLastContact(last: LastContact | null, today: string): st
     return NO_CONTACT;
   }
   const days = Math.round((Date.parse(today) - Date.parse(last.day)) / 86_400_000);
-  const when = days === 0 ? "today" : days === 1 ? "yesterday" : formatDay(last.day);
+  const when = ["today", "yesterday"][days] ?? formatDay(last.day);
   return `${loggedKindName[last.kind]}, ${when}`;
 }
 

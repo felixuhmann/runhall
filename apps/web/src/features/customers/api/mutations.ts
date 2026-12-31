@@ -9,8 +9,11 @@ import type {
   MergeInput,
   SalesRef,
 } from "@company/shared";
+import { hashKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
+import { meKey, workspaceKey } from "@/lib/api/keys";
 import { useChange } from "@/lib/api/use-change";
+import { mergeQuery } from "./queries.ts";
 
 export const changeCompany = (workspaceId: string, companyId: string, input: ChangeCompanyInput) =>
   call(api.companies.change, { param: { workspaceId, companyId }, json: input });
@@ -32,24 +35,39 @@ export const useCreateContact = (workspaceId: string) =>
 export const useDeleteContact = (workspaceId: string, contactId: string) =>
   useChange(workspaceId, () => call(api.contacts.delete, { param: { workspaceId, contactId } }));
 
-/** The other one becomes a part of the one that stays. */
-export const useMergeCustomers = (
+/**
+ * The other one becomes a part of the one that stays. Then the two cannot be compared any more, so
+ * their preview is left out of what loads again. After a refusal it loads too, to look at it anew.
+ */
+export function useMergeCustomers(
   workspaceId: string,
   kind: CustomerKind,
   staysId: string,
   otherId: string,
-) =>
-  useChange(workspaceId, (input: MergeInput): Promise<CustomerName> =>
-    kind === "company"
-      ? call(api.companies.merge, {
-          param: { workspaceId, otherId, companyId: staysId },
-          json: input,
-        })
-      : call(api.contacts.merge, {
-          param: { workspaceId, otherId, contactId: staysId },
-          json: input,
+) {
+  const client = useQueryClient();
+  const preview = hashKey(mergeQuery(workspaceId, { kind, id: staysId }, otherId).queryKey);
+  return useMutation({
+    mutationFn: (input: MergeInput): Promise<CustomerName> =>
+      kind === "company"
+        ? call(api.companies.merge, {
+            param: { workspaceId, otherId, companyId: staysId },
+            json: input,
+          })
+        : call(api.contacts.merge, {
+            param: { workspaceId, otherId, contactId: staysId },
+            json: input,
+          }),
+    onSettled: (_, error) =>
+      Promise.all([
+        client.invalidateQueries({
+          queryKey: workspaceKey(workspaceId),
+          predicate: ({ queryHash }) => error !== null || queryHash !== preview,
         }),
-  );
+        client.invalidateQueries({ queryKey: meKey }),
+      ]),
+  });
+}
 
 export const useTrashCustomer = (workspaceId: string, kind: CustomerKind, id: string) =>
   useChange(workspaceId, () =>
