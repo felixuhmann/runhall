@@ -106,20 +106,14 @@ export function requestedScopes(challenge: string) {
   return scopeList.safeParse(request?.split(" ").filter(Boolean)).data;
 }
 
-export async function authorize(
-  web: ToolWeb & { baseUrl: string },
-  address: string,
-  workspaceId: string,
-  client: string | null,
-  extra: Array<string>,
-  challenge: string,
-) {
+/** Where people sign in for a server. Null when the server does not say, so that it needs a key. */
+async function findProvider(web: ToolWeb, address: string, challenge: string) {
   const endpoint = new URL(address);
   const hint = /\bresource_metadata="([^"]+)"/iu.exec(challenge)?.[1];
   const base = endpoint.origin + "/.well-known/oauth-protected-resource";
   const resource = await metadata(web, hint ? [hint] : [base + endpoint.pathname, base]);
   if (!resource) {
-    return { kind: "key" } as const;
+    return null;
   }
   const info = z
     .object({
@@ -128,11 +122,8 @@ export async function authorize(
       scopes_supported: scopeList.optional(),
     })
     .parse(resource);
-  if (new URL(info.resource).href !== endpoint.href) {
-    throw missing();
-  }
-  const issuer = info.authorization_servers[0];
-  if (!issuer) {
+  const [issuer] = info.authorization_servers;
+  if (new URL(info.resource).href !== endpoint.href || !issuer) {
     throw missing();
   }
   const authority = await safeAddress(web, issuer);
@@ -158,37 +149,54 @@ export async function authorize(
     );
   const destination = await safeAddress(web, provider.authorization_endpoint);
   await safeAddress(web, provider.token_endpoint);
+  return { provider, destination, scopes: info.scopes_supported ?? [] };
+}
+
+/** Makes Runhall known to a provider. Null when it wants a client that a person has set up there. */
+async function register(web: ToolWeb, address: string, redirect: string) {
+  const response = await request(web, address, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Runhall",
+      application_type: "web",
+      redirect_uris: [redirect],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+  if (response.status >= 400 && response.status < 500) {
+    await response.body?.cancel();
+    return null;
+  }
+  return z
+    .object({ client_id: value, token_endpoint_auth_method: z.literal("none").optional() })
+    .parse(await json(response)).client_id;
+}
+
+export async function authorize(
+  web: ToolWeb & { baseUrl: string },
+  address: string,
+  workspaceId: string,
+  client: string | null,
+  extra: Array<string>,
+  challenge: string,
+) {
+  const found = await findProvider(web, address, challenge);
+  if (!found) {
+    return { kind: "key" } as const;
+  }
+  const { provider, destination } = found;
+  const { registration_endpoint: registration } = provider;
   const redirect = web.baseUrl + callbackPath;
-  let clientId = client;
+  const clientId = client || (registration ? await register(web, registration, redirect) : null);
   if (!clientId) {
-    if (!provider.registration_endpoint) {
-      return { kind: "client" } as const;
-    }
-    const response = await request(web, provider.registration_endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_name: "Runhall",
-        application_type: "web",
-        redirect_uris: [redirect],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-      }),
-    });
-    if (response.status >= 400 && response.status < 500) {
-      await response.body?.cancel();
-      return { kind: "client" } as const;
-    }
-    clientId = z
-      .object({ client_id: value, token_endpoint_auth_method: z.literal("none").optional() })
-      .parse(await json(response)).client_id;
+    return { kind: "client" } as const;
   }
   const state = workspaceId + "." + random();
   const verifier = random();
-  const scopes = [
-    ...new Set([...(requestedScopes(challenge) ?? info.scopes_supported ?? []), ...extra]),
-  ];
+  const scopes = [...new Set([...(requestedScopes(challenge) ?? found.scopes), ...extra])];
   destination.search = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
@@ -207,7 +215,12 @@ export async function authorize(
     state,
     url: destination.href,
     exchange: {
-      registration: { clientId, issuer, tokenUrl: provider.token_endpoint, resource: address },
+      registration: {
+        clientId,
+        issuer: provider.issuer,
+        tokenUrl: provider.token_endpoint,
+        resource: address,
+      },
       redirect,
       verifier,
       scopes,

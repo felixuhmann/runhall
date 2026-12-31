@@ -5,6 +5,7 @@ import type { AccountAction, ChosenTools, ToolOwner } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
 import { enter, enterAs } from "../../database/gate.ts";
+import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem, isProblem } from "../../platform/problem.ts";
 import { sealKey } from "../../platform/sealed-key.ts";
@@ -54,6 +55,79 @@ function locked<T>(
 
 const CLAIM_MS = 20_000;
 
+/** What to do about the token. A refresh is claimed, so that nobody else spends the same one. */
+const claimToken = (
+  runtime: Runtime,
+  target: Access,
+  expected: Expected,
+  rejected?: string | null,
+) =>
+  locked(runtime, target, expected, async ({ connections }, server, row, now) => {
+    const grant = openGrant(runtime, server, row);
+    if (!grant) {
+      throw new Problem("sign_in_failed");
+    }
+    if (row.startedAt && now.getTime() - row.startedAt.getTime() < CLAIM_MS) {
+      return { kind: "wait" } as const;
+    }
+    const { token, expires, registration, refresh, requestId } = grant;
+    if (
+      !row.startedAt &&
+      token !== rejected &&
+      (expires === null || expires > now.getTime() + (refresh ? 60_000 : 0))
+    ) {
+      return { kind: "ready", server, token, refreshable: !!refresh } as const;
+    }
+    if (row.startedAt || !refresh || !registration) {
+      await connections.update(row, disconnected(row.scopes));
+      return { kind: "reconnect" } as const;
+    }
+    await connections.update(row, { startedAt: now });
+    return { kind: "refresh", now, registration, refresh, requestId, row, server } as const;
+  });
+type Claimed = Extract<Awaited<ReturnType<typeof claimToken>>, { kind: "refresh" }>;
+
+/** Spends the refresh token that was claimed. */
+async function renew(
+  runtime: Runtime,
+  target: Access,
+  expected: Expected,
+  claimed: Claimed,
+): Promise<string> {
+  const renewed = await issue(
+    runtime,
+    claimed.registration,
+    { grant_type: "refresh_token", refresh_token: claimed.refresh },
+    claimed.row.scopes,
+  ).catch((error: unknown) =>
+    isProblem(error) && error.code === "server_unavailable" ? ("outage" as const) : null,
+  );
+  await locked(runtime, target, expected, async ({ connections }, server, row) => {
+    if (row.startedAt?.getTime() !== claimed.now.getTime()) {
+      throw new Problem("changed_elsewhere");
+    }
+    if (renewed === "outage") {
+      return connections.update(row, { startedAt: null });
+    }
+    if (!renewed) {
+      return connections.update(row, disconnected(row.scopes));
+    }
+    const sealed = sealKey(
+      runtime.encryptionSecret,
+      place(server, row),
+      JSON.stringify({ ...renewed.credentials, requestId: claimed.requestId }),
+    );
+    return connections.update(row, { sealed, startedAt: null, scopes: renewed.scopes });
+  });
+  if (renewed === "outage") {
+    throw new Problem("server_unavailable");
+  }
+  if (!renewed) {
+    throw new Problem("sign_in_failed");
+  }
+  return renewed.credentials.token;
+}
+
 /** The claim commits before the exchange. A lost reply can mean the token was already spent. */
 async function accessToken(
   runtime: Runtime,
@@ -65,81 +139,36 @@ async function accessToken(
   const deadline = performance.now() + CLAIM_MS;
   for (;;) {
     signal.throwIfAborted();
-    const result = await locked(
-      runtime,
-      target,
-      expected,
-      async ({ connections }, server, row, now) => {
-        const grant = openGrant(runtime, server, row);
-        if (!grant) {
-          throw new Problem("sign_in_failed");
-        }
-        if (row.startedAt && now.getTime() - row.startedAt.getTime() < CLAIM_MS) {
-          return { kind: "wait" } as const;
-        }
-        const { token, expires, registration, refresh, requestId } = grant;
-        if (
-          !row.startedAt &&
-          token !== rejected &&
-          (expires === null || expires > now.getTime() + (refresh ? 60_000 : 0))
-        ) {
-          return { kind: "ready", server, token, refreshable: !!refresh } as const;
-        }
-        if (row.startedAt || !refresh || !registration) {
-          await connections.update(row, disconnected(row.scopes));
-          return { kind: "reconnect" } as const;
-        }
-        await connections.update(row, { startedAt: now });
-        return { kind: "refresh", now, registration, refresh, requestId, row, server } as const;
-      },
-    );
+    const result = await claimToken(runtime, target, expected, rejected);
     if (result.kind === "ready") {
       return result;
     }
     if (result.kind === "reconnect") {
       throw new Problem("sign_in_failed");
     }
-    if (result.kind === "wait") {
-      if (performance.now() > deadline) {
-        throw new Problem("server_unavailable");
-      }
-      await wait(100, undefined, { signal });
-      continue;
+    if (result.kind === "refresh") {
+      const token = await renew(runtime, target, expected, result);
+      return { server: result.server, token, refreshable: true };
     }
-    const renewed = await issue(
-      runtime,
-      result.registration,
-      { grant_type: "refresh_token", refresh_token: result.refresh },
-      result.row.scopes,
-    ).catch((error: unknown) =>
-      isProblem(error) && error.code === "server_unavailable" ? ("outage" as const) : null,
-    );
-    await locked(runtime, target, expected, async ({ connections }, server, row) => {
-      if (row.startedAt?.getTime() !== result.now.getTime()) {
-        throw new Problem("changed_elsewhere");
-      }
-      if (renewed === "outage") {
-        return connections.update(row, { startedAt: null });
-      }
-      if (!renewed) {
-        return connections.update(row, disconnected(row.scopes));
-      }
-      const sealed = sealKey(
-        runtime.encryptionSecret,
-        place(server, row),
-        JSON.stringify({ ...renewed.credentials, requestId: result.requestId }),
-      );
-      return connections.update(row, { sealed, startedAt: null, scopes: renewed.scopes });
-    });
-    if (renewed === "outage") {
+    if (performance.now() > deadline) {
       throw new Problem("server_unavailable");
     }
-    if (!renewed) {
-      throw new Problem("sign_in_failed");
-    }
-    return { server: result.server, token: renewed.credentials.token, refreshable: true };
+    await wait(100, undefined, { signal });
   }
 }
+
+/** Remembers the rights that the server wants, so that the next sign-in asks for them. */
+const signOut = (
+  runtime: Runtime,
+  target: Access,
+  expected: Expected,
+  { challenge }: { challenge: string },
+) =>
+  locked(runtime, target, expected, ({ connections }, _server, row) => {
+    const extra = requestedScopes(challenge) ?? [];
+    const scopes = [...new Set([...row.scopes, ...extra])].slice(0, 64);
+    return connections.update(row, disconnected(scopes));
+  });
 
 /** Only discovery may start over. The call's own answer always wins, even if the account changed. */
 async function withAccount<T>(
@@ -171,13 +200,7 @@ async function withAccount<T>(
       const needsScope =
         error.status === 403 && /\berror="?insufficient_scope\b/iu.test(error.challenge);
       if (needsScope || (error.status === 401 && !refreshable)) {
-        await locked(runtime, target, expected, ({ connections }, _server, row) => {
-          const extra = requestedScopes(error.challenge) ?? [];
-          return connections.update(
-            row,
-            disconnected([...new Set([...row.scopes, ...extra])].slice(0, 64)),
-          );
-        }).catch((error_: unknown) => {
+        await signOut(runtime, target, expected, error).catch((error_: unknown) => {
           throw error.answer ? error : error_;
         });
         if (error.answer) {
@@ -192,6 +215,55 @@ async function withAccount<T>(
   }
 }
 
+/** The account to refresh, or null when the change is done. */
+async function applyAction(entry: Entry, serverId: string, input: AccountAction) {
+  const { owner, action } = input;
+  const { row, server } = await checked(entry, serverId, input);
+  if (!row) {
+    throw new Problem("not_found");
+  }
+  if (action.kind === "refresh") {
+    return row;
+  }
+  const { connections } = entry.records;
+  if (action.kind === "revoke") {
+    await connections.update(row, disconnected([]));
+    return null;
+  }
+  if (owner.kind !== "agent" || server.agentId) {
+    throw new Problem("invalid");
+  }
+  const agentServer = await entry.records.actingAs(owner, () => connections.server(serverId));
+  const fallback = agentServer && accountOf(agentServer, { kind: "workspace" });
+  if (!agentServer || (fallback?.revision ?? null) !== action.workspaceRevision) {
+    throw new Problem("changed_elsewhere");
+  }
+  await connections.remove(row.id);
+  return null;
+}
+
+async function refreshCatalog(
+  runtime: Runtime,
+  access: Access,
+  initial: Grant,
+  signal: AbortSignal,
+) {
+  const tools = await withAccount(runtime, access, initial, signal, (server, token) =>
+    listCatalog(runtime, server, token, signal),
+  ).catch(async (error: unknown) => {
+    if (isProblem(error) && error.code === "server_unavailable") {
+      await noteAvailability(runtime, access, initial, false);
+    }
+    throw error;
+  });
+  await locked(runtime, access, initial, async ({ connections }, _server, row, now) => {
+    if (row.checkedAt.getTime() !== initial.checkedAt.getTime()) {
+      throw new Problem("changed_elsewhere");
+    }
+    await connections.update(row, { catalog: tools, checkedAt: now });
+  });
+}
+
 export async function changeAccount(
   runtime: Runtime,
   userId: string,
@@ -200,53 +272,14 @@ export async function changeAccount(
   signal: AbortSignal,
 ) {
   const { workspaceId, serverId } = target;
-  const { owner, action } = input;
-  const initial = await enter(
+  const row = await enter(
     runtime.database,
-    { workspaceId, userId, lock: action.kind === "refresh" ? "shared" : true },
-    async (entry) => {
-      const { row, server } = await checked(entry, serverId, input);
-      if (!row) {
-        throw new Problem("not_found");
-      }
-      const { connections } = entry.records;
-      if (action.kind === "inherit") {
-        if (owner.kind !== "agent" || server.agentId) {
-          throw new Problem("invalid");
-        }
-        const agentServer = await entry.records.actingAs(owner, () => connections.server(serverId));
-        if (
-          !agentServer ||
-          (accountOf(agentServer, { kind: "workspace" })?.revision ?? null) !==
-            action.workspaceRevision
-        ) {
-          throw new Problem("changed_elsewhere");
-        }
-        await connections.remove(row.id);
-      } else if (action.kind === "revoke") {
-        await connections.update(row, disconnected([]));
-      } else {
-        return row;
-      }
-      return null;
-    },
+    { workspaceId, userId, lock: input.action.kind === "refresh" ? "shared" : true },
+    (entry) => applyAction(entry, serverId, input),
   );
-  if (initial) {
-    const access = { ...target, reader: { userId }, owner };
-    const tools = await withAccount(runtime, access, initial, signal, (server, token) =>
-      listCatalog(runtime, server, token, signal),
-    ).catch(async (error: unknown) => {
-      if (isProblem(error) && error.code === "server_unavailable") {
-        await noteAvailability(runtime, access, initial, false);
-      }
-      throw error;
-    });
-    await locked(runtime, access, initial, async ({ connections }, _server, row, now) => {
-      if (row.checkedAt.getTime() !== initial.checkedAt.getTime()) {
-        throw new Problem("changed_elsewhere");
-      }
-      await connections.update(row, { catalog: tools, checkedAt: now });
-    });
+  if (row) {
+    const access = { ...target, reader: { userId }, owner: input.owner };
+    await refreshCatalog(runtime, access, row, signal);
   }
   return null;
 }
@@ -345,6 +378,16 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
 }
 type Prepared = Extract<Awaited<ReturnType<typeof prepareCall>>, { kind: "ready" }>;
 
+function whyNotSent(error: unknown, signal: AbortSignal) {
+  if (isProblem(error) && error.code === "sign_in_failed") {
+    return "Reconnect this account.";
+  }
+  if (isProblem(error) && error.code === "changed_elsewhere") {
+    return "The account or tool changed.";
+  }
+  return signal.aborted ? "Stopped." : "Server unavailable. Try again later.";
+}
+
 /** Blocked means no dispatch, even if Stop arrived just after markSent committed. */
 export async function callTool(
   runtime: Runtime,
@@ -384,17 +427,6 @@ export async function callTool(
     if (isRefused(error) && error.answer) {
       return error.answer;
     }
-    const message =
-      isProblem(error) && error.code === "sign_in_failed"
-        ? "Reconnect this account."
-        : isProblem(error) && error.code === "changed_elsewhere"
-          ? "The account or tool changed."
-          : signal.aborted
-            ? "Stopped."
-            : "Server unavailable. Try again later.";
-    return {
-      kind: "blocked",
-      text: "Not sent. " + message,
-    };
+    return { kind: "blocked", text: "Not sent. " + whyNotSent(error, signal) };
   }
 }
