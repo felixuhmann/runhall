@@ -200,15 +200,16 @@ Tools do not find everything. Of 244 fixes in the history, rules reach about 11.
 
 ## How we know that nothing changed
 
-| Check                                     | Pins                                                                                                | Runs                     |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------ |
-| `apps/api/test/pins.test.ts`              | Routes in order with their layers, contracts, agent tools, prompts, emails                          | `pnpm run verify`        |
-| `apps/api/test/routes.test.ts`            | Each endpoint is registered once and asks for a session first, except those named there             | `pnpm run verify`        |
-| `apps/api/test/paths.test.ts`             | Which values each part of each path accepts, and what comes out                                     | `pnpm run verify`        |
-| `apps/api/test/model-requests.db.test.ts` | What a model gets from a run, a turn of Codex and a draft, with connected tools and server skills   | `pnpm run test:db`       |
-| `apps/api/test/tool-cards.db.test.ts`     | Cards, results and refusals of the tools that change something, and what the model hears about them | `pnpm run test:db`       |
-| `apps/api/test/extra-fields.ts`           | No answer has a field beyond its contract                                                           | `pnpm run test:db`       |
-| `pnpm run screens:compare`                | The looks of every screen, and that none asks the server for something new                          | By hand, on one computer |
+| Check                                     | Pins                                                                                                                                                                              | Runs                     |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `apps/api/test/pins.test.ts`              | Routes with their layers, which routes fit the same address, contracts, agent tools, prompts, emails                                                                              | `pnpm run verify`        |
+| `apps/api/test/routes.test.ts`            | Each endpoint is registered once with its own contract and asks for a session first, except those named there. Of two routes that fit one address, the more exact one comes first | `pnpm run verify`        |
+| `packages/shared/test/endpoints.test.ts`  | A contract names the parts of its path, and an answer reads the same when it is read twice                                                                                        | `pnpm run verify`        |
+| `apps/api/test/paths.test.ts`             | Which values each part of each path accepts, and what comes out                                                                                                                   | `pnpm run verify`        |
+| `apps/api/test/model-requests.db.test.ts` | What a model gets from a run, a turn of Codex and a draft, with connected tools and server skills                                                                                 | `pnpm run test:db`       |
+| `apps/api/test/tool-cards.db.test.ts`     | Cards, results and refusals of the tools that change something, and what the model hears about them                                                                               | `pnpm run test:db`       |
+| `apps/api/test/extra-fields.ts`           | No answer of routines and the inbox has a field beyond its contract. It goes away with the old form                                                                               | `pnpm run test:db`       |
+| `pnpm run screens:compare`                | The looks of every screen, and that none asks the server for something new                                                                                                        | By hand, on one computer |
 
 A move never changes one of these snapshots. When a change is meant, `pnpm run pins:update` writes them again, and the pull request shows the difference. It needs the stack.
 
@@ -253,6 +254,10 @@ Moves and changes are separate commits. A move commit holds only what a script w
 
 **Step 4.** Dead code is gone, and `pnpm run verify` fails when new comes in, also for what our own packages export. In a pull request, a function that is new or got harder to read gets a note at its line from a cognitive complexity of 25. The lint rules are on, with their findings fixed.
 
-**Step 6.** Each area has its schemas and its `endpoints.ts`, and `packages/shared/src/endpoints.ts` puts them together. The new form of an endpoint and the routes for each area are still open.
+**Step 6.** Each area has its schemas and its `endpoints.ts`, and `packages/shared/src/endpoints.ts` puts them together. `api` there holds the contracts by what they are about, so the API and the web app both say `api.issues.read`. A contract has the method, the path, and a schema for `param`, `json` and `response`. A stream has `event` instead of `response`. One without either answers with something else than JSON, such as a file or a socket.
+
+`defineHandler` in `app/handler.ts` makes a route from its contract. It asks for a session, checks the request and then the answer, so an answer never has a field that its contract does not name. An answer that does not fit is a 500. The log says which field of which route it was, and nothing of what was in it. `defineOpenHandler` is the same without a session. What has to happen before a request is read, such as a limit, is a layer in front. `routes.test.ts` names each route without a contract and the reason.
+
+Routines and the inbox still have the old form, `endpoints`, and `app/routes.ts` registers it. Both go away together, once the open work on routines has landed.
 
 **Step 7.** The list of all agent tools is in `app/agent-tools.ts`, and `app/create-runtime.ts` gives it to the runtime. The runtime and `platform` know no area. Tools that read get `inRecords` and open no transaction of their own. What only one area uses is in that area. Each area owns its repositories, and `database/` has the transactions, the scope of a workspace, what empties Trash, and their list. The queries for the clock of routines are still there, until the open work on routines lands. The larger files of tools are still to be split.
