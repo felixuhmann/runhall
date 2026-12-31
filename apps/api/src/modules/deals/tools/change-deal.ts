@@ -1,11 +1,11 @@
 import { changeDealInput } from "@company/shared";
-import type { ChangeDealInput, DealStage } from "@company/shared";
+import type { ChangeDealInput } from "@company/shared";
 import { z } from "zod";
+import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
-import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
 import { SET_FIELDS } from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
@@ -46,21 +46,48 @@ const input = z.object({
 
 const set = (property: ChangeDealInput["property"], from: unknown, to: unknown) =>
   to === undefined ? [] : [{ property, from, to }];
+type Given = z.output<typeof input>;
+
+/** Whom and what the call names, or why something is not there. */
+async function meantBy(call: Call, given: Given) {
+  const { records } = call;
+  const { addContacts = [], sentBy, mainContact } = given;
+  const owner = given.owner ? await memberCalled(call, given.owner) : null;
+  if (typeof owner === "string") {
+    return owner;
+  }
+  const stage =
+    given.stage === undefined ? null : stageCalled(await records.stages.all(), given.stage);
+  if (typeof stage === "string") {
+    return stage;
+  }
+  const labels = await records.labels.all();
+  const added = labelsCalled(labels, given.addLabels ?? []);
+  const removed = labelsCalled(labels, given.removeLabels ?? []);
+  if (typeof added === "string") {
+    return added;
+  }
+  if (typeof removed === "string") {
+    return removed;
+  }
+  /** The ID of now of a company or a contact. */
+  const idOf = await customerIds(records, {
+    company: given.customer,
+    contacts: [...addContacts, ...[sentBy, mainContact].flatMap((id) => id ?? [])],
+  });
+  if (typeof idOf === "string") {
+    return idOf;
+  }
+  if (!isAmount(given.once) || !isAmount(given.monthly)) {
+    return NO_CENTS;
+  }
+  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
+  return typeof values === "string" ? values : { owner, stage, added, removed, idOf, values };
+}
+type Meant = Exclude<Awaited<ReturnType<typeof meantBy>>, string>;
+
 /** Everything that the agent wants, one change each, with the values of now as what it saw. */
-function changesOf(
-  row: DealRow,
-  given: z.output<typeof input>,
-  named: {
-    ownerId: string | null;
-    stage: DealStage | null;
-    added: Array<{ id: string }>;
-    removed: Array<{ id: string }>;
-    values: Array<NamedValue>;
-    description: string;
-    /** The ID of now of a company or a contact. */
-    idOf: (given: string) => string;
-  },
-): Array<unknown> {
+function changesOf(row: DealRow, given: Given, named: Meant, description: string): Array<unknown> {
   const now = (id: string | null | undefined) => (typeof id === "string" ? named.idOf(id) : id);
   const { name, customer, once, monthly, closesOn, source, sentBy, mainContact } = given;
   const starts = set("startsOn", row.startsOn, given.startsOn);
@@ -70,7 +97,9 @@ function changesOf(
     ...set("name", row.name, name),
     ...set("company", row.company.id, now(customer)),
     ...set("stage", row.stage.id, named.stage?.id),
-    ...(given.owner === undefined ? [] : set("owner", row.owner?.userId ?? null, named.ownerId)),
+    ...(given.owner === undefined
+      ? []
+      : set("owner", row.owner?.userId ?? null, named.owner?.userId ?? null)),
     ...(once === undefined ? [] : set("once", row.once, hundredths(once))),
     ...(monthly === undefined ? [] : set("monthly", row.monthly, hundredths(monthly))),
     ...set("closesOn", row.closesOn, closesOn),
@@ -99,90 +128,42 @@ function changesOf(
       from: row.fields[id] ?? null,
       to: value,
     })),
-    ...set("description", row.description, given.edits && named.description),
+    ...set("description", row.description, given.edits && description),
   ];
 }
 
-async function planChange(call: Call, given: z.output<typeof input>): Promise<Approvable | string> {
-  const { records } = call;
-  const row = await dealWith(records, given.id);
-  if (typeof row === "string") {
-    return refused(row);
-  }
-  if (given.customer !== undefined && given.project !== undefined) {
-    return refused("Change the customer and the project one after the other.");
-  }
-  const { edits = [], addContacts = [], sentBy, mainContact } = given;
-  const edited = applyEdits(row.description, edits);
-  if ("refusal" in edited) {
-    const why = explainRefusal(edited.refusal, "deal");
-    return refused(edited.refusal.reason === "missing" ? `${why} Read the deal again.` : why);
-  }
-  const owner = given.owner ? await memberCalled(call, given.owner) : null;
-  if (typeof owner === "string") {
-    return refused(owner);
-  }
-  const stage =
-    given.stage === undefined ? null : stageCalled(await records.stages.all(), given.stage);
-  if (typeof stage === "string") {
-    return refused(stage);
-  }
-  const labels = await records.labels.all();
-  const added = labelsCalled(labels, given.addLabels ?? []);
-  const removed = labelsCalled(labels, given.removeLabels ?? []);
-  if (typeof added === "string") {
-    return refused(added);
-  }
-  if (typeof removed === "string") {
-    return refused(removed);
-  }
-  const idOf = await customerIds(records, {
-    company: given.customer,
-    contacts: [...addContacts, ...[sentBy, mainContact].flatMap((id) => id ?? [])],
-  });
-  if (typeof idOf === "string") {
-    return refused(idOf);
-  }
-  if (!isAmount(given.once) || !isAmount(given.monthly)) {
-    return refused(NO_CENTS);
-  }
-  const values = valuesCalled(await records.fields.all(), "deal", given.fields ?? []);
-  if (typeof values === "string") {
-    return refused(values);
-  }
-  const { data: inputs, error } = z.array(changeDealInput).safeParse(
-    changesOf(row, given, {
-      ownerId: owner?.userId ?? null,
-      stage,
-      added,
-      removed,
-      values,
-      description: edited.text,
-      idOf,
-    }),
-  );
-  if (error) {
-    return refused(problemsIn(error));
-  }
+/** What each change does to the deal as those before it leave it, or why one of them cannot be. */
+async function plansOf(
+  records: WorkspaceRecords,
+  row: DealRow,
+  changes: Array<ChangeDealInput>,
+): Promise<Array<DealPlan> | string> {
   const plans: Array<DealPlan> = [];
   let { startsOn, endsOn } = row;
-  for (const change of inputs) {
+  for (const change of changes) {
     try {
       const plan = await planDealChange(records, { ...row, startsOn, endsOn }, change);
       if (plan) {
         plans.push(plan);
         ({ startsOn, endsOn } = { startsOn, endsOn, ...plan.values });
       }
-    } catch (error_) {
-      if (!isProblem(error_)) {
-        throw error_;
+    } catch (error) {
+      if (!isProblem(error)) {
+        throw error;
       }
-      return refused(whyNot(error_, change));
+      return whyNot(error, change);
     }
   }
-  if (plans.length === 0) {
-    return `“${row.name}” is already so. Nothing was changed.`;
-  }
+  return plans;
+}
+
+/** What a card says about the changes, except for the description. */
+async function fieldsOf(
+  records: WorkspaceRecords,
+  row: DealRow,
+  plans: Array<DealPlan>,
+  owner: Meant["owner"],
+) {
   const events = plans.flatMap((plan) => plan.events);
   const customers = new Map<string, string>();
   for (const id of new Set(events.flatMap(customersOf))) {
@@ -195,7 +176,7 @@ async function planChange(call: Call, given: z.output<typeof input>): Promise<Ap
     person: (id: string) => (id === owner?.userId ? owner.name : (row.owner?.name ?? id)),
     customer: (id: string) => customers.get(id) ?? null,
   };
-  const fields = [
+  return [
     ...events.flatMap((event) =>
       event.kind === "description" ? [] : inWords(toDealChange(event, what), currency),
     ),
@@ -203,11 +184,48 @@ async function planChange(call: Call, given: z.output<typeof input>): Promise<Ap
       part?.property === "link" || part?.property === "unlink" ? linkFields(part, links) : [],
     ),
   ];
-  const isText = events.some(({ kind }) => kind === "description");
+}
+
+async function planChange(call: Call, given: Given): Promise<Approvable | string> {
+  const { records } = call;
+  const row = await dealWith(records, given.id);
+  if (typeof row === "string") {
+    return refused(row);
+  }
+  if (given.customer !== undefined && given.project !== undefined) {
+    return refused("Change the customer and the project one after the other.");
+  }
+  const { edits = [] } = given;
+  const edited = applyEdits(row.description, edits);
+  if ("refusal" in edited) {
+    const why = explainRefusal(edited.refusal, "deal");
+    return refused(edited.refusal.reason === "missing" ? `${why} Read the deal again.` : why);
+  }
+  const meant = await meantBy(call, given);
+  if (typeof meant === "string") {
+    return refused(meant);
+  }
+  const { data: changes, error } = z
+    .array(changeDealInput)
+    .safeParse(changesOf(row, given, meant, edited.text));
+  if (error) {
+    return refused(problemsIn(error));
+  }
+  const plans = await plansOf(records, row, changes);
+  if (typeof plans === "string") {
+    return refused(plans);
+  }
+  if (plans.length === 0) {
+    return `“${row.name}” is already so. Nothing was changed.`;
+  }
+  const { owner, stage, added, removed, values } = meant;
+  const fields = await fieldsOf(records, row, plans, owner);
+  const isText = plans.some(({ events }) => events.some(({ kind }) => kind === "description"));
   const said = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
     ...(isText ? ["description"] : []),
   ];
+  const owners = given.owner === undefined ? [] : [owner, row.owner];
   return {
     title: `Change the deal “${row.name}”`,
     content: isText
@@ -215,12 +233,11 @@ async function planChange(call: Call, given: z.output<typeof input>): Promise<Ap
       : { kind: "fields", fields },
     // The call names everything else by its ID.
     plan: {
-      ids: [...(stage ? [stage] : []), ...added, ...removed]
-        .map(({ id }) => id)
-        .concat(
-          given.owner === undefined ? [] : [owner, row.owner].flatMap((it) => it?.userId ?? []),
-          values.flatMap(namedIds),
-        ),
+      ids: [
+        ...[...(stage ? [stage] : []), ...added, ...removed].map(({ id }) => id),
+        ...owners.flatMap((it) => it?.userId ?? []),
+        ...values.flatMap(namedIds),
+      ],
     },
     run: async () => {
       for (const plan of plans) {

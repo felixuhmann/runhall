@@ -163,8 +163,7 @@ interface Field {
 
 export const PERIODS =
   "month, last_month, quarter, last_quarter, year, last_year, twelve_months, which ends with this month, or two days such as 2026-03-01..2026-03-31";
-export const inCurrency = (hundredths: number | null) =>
-  hundredths === null ? null : hundredths / 100;
+const inCurrency = (hundredths: number | null) => (hundredths === null ? null : hundredths / 100);
 /** What a deal alone does not say. */
 export interface AboutDeals {
   currency: Currency;
