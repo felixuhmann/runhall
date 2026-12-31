@@ -113,6 +113,7 @@ async function perform(page: Page, action: PageAction) {
     case "read":
       return null;
     case "click":
+      // oxlint-disable-next-line typescript/no-deprecated -- without it, a click waits for the page it opens
       return await page.getByRef(action.ref).click({ timeout, noWaitAfter: true });
     case "hover":
       return await page.getByRef(action.ref).hover({ timeout });

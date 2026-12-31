@@ -52,6 +52,18 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-done: var(--done);
+  --color-in-progress: var(--in-progress);
+  --color-in-review: var(--in-review);
+  --color-urgent: var(--urgent);
+  --color-under-way: var(--under-way);
+  --color-waiting: var(--waiting);
+  --color-completing: var(--completing);
+  --color-suggested: var(--suggested);
+  --color-suggested-foreground: var(--suggested-foreground);
+  --color-inserted: var(--inserted);
+  --color-line-added: var(--line-added);
+  --color-line-removed: var(--line-removed);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -94,6 +106,19 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* What something is, beyond the colors of shadcn. */
+  --done: var(--color-emerald-600);
+  --in-progress: var(--color-amber-600);
+  --in-review: var(--color-blue-600);
+  --urgent: var(--color-orange-600);
+  --under-way: var(--color-blue-700);
+  --waiting: var(--color-amber-700);
+  --completing: var(--color-emerald-600);
+  --suggested: var(--color-emerald-500);
+  --suggested-foreground: var(--color-emerald-900);
+  --inserted: var(--color-emerald-500);
+  --line-added: var(--color-green-500);
+  --line-removed: var(--color-red-500);
 }
 
 .dark {
@@ -128,6 +153,15 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --done: var(--color-emerald-500);
+  --in-progress: var(--color-amber-500);
+  --in-review: var(--color-blue-400);
+  --urgent: var(--color-orange-500);
+  --under-way: var(--color-blue-400);
+  --waiting: var(--color-amber-400);
+  --completing: var(--color-emerald-400);
+  --suggested: var(--color-emerald-400);
+  --suggested-foreground: var(--color-emerald-100);
 }
 
 @layer base {

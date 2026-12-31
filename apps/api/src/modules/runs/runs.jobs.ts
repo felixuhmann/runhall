@@ -18,8 +18,7 @@ async function unlessGone(work: Promise<void>, failure: string) {
   } catch (error) {
     if (!isProblem(error) || error.code !== "not_found") {
       logFailure(failure, error);
-      // pg-boss stores what it catches with every cause, and those can quote a thread.
-      // oxlint-disable-next-line preserve-caught-error
+      // oxlint-disable-next-line preserve-caught-error -- pg-boss stores every cause, which can quote a thread
       throw new Error("Failed");
     }
   }

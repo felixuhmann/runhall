@@ -198,7 +198,7 @@ function placeFor(
 
 /** What the routine will be, or why it cannot be that. */
 function toSave(
-  { agentId, reader }: Call,
+  { reader }: Call,
   old: RoutineRow | undefined,
   { who, when: starts, name, instruction, runs }: Given,
   { personId, answersIn }: { personId: string; answersIn: string | null },

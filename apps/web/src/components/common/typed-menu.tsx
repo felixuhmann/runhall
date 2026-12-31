@@ -174,8 +174,7 @@ function Options<Item extends { id: string }>({
       className={`${panel} max-h-[min(16rem,40svh)] overflow-y-auto p-1.5`}
     >
       {items.map((item) => (
-        // The text field keeps the focus and handles the keys.
-        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
+        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- the text field keeps the focus and handles the keys
         <div
           key={item.id}
           id={optionId(item)}

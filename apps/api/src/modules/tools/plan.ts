@@ -23,9 +23,10 @@ export const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runI
 export const refused = (why: string) => `${ended(why)} Nothing was saved.`;
 /** For a tool that would have changed more than one thing, or something that has no text. */
 export const unchanged = (why: string) => `${why} Nothing was changed.`;
-export const saved = <Output extends ChangedCustomer | ChangedIssue | ChangedProject>(
-  output: Output,
-): Outcome => ({ output, isDone: true });
+export const saved = (output: ChangedCustomer | ChangedIssue | ChangedProject): Outcome => ({
+  output,
+  isDone: true,
+});
 
 export const refusal = (output: string): Outcome => ({ output, isDone: false });
 

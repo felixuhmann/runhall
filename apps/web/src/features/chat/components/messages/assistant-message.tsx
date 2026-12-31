@@ -2,7 +2,7 @@ import {
   ActionBarPrimitive,
   AuiIf,
   MessagePrimitive,
-  useMessagePartText,
+  useAuiState,
   useSmooth,
 } from "@assistant-ui/react";
 import { isUnderWay } from "@company/shared";
@@ -103,9 +103,15 @@ export function AssistantMessage({
   );
 }
 
+/** For a moment, a part of another thread can stand in the place of a text. */
+const NO_TEXT = { type: "text", text: "", status: { type: "complete" } } as const;
+
 function Text() {
   const { workspace } = useShell();
-  const { text } = useSmooth(useMessagePartText(), true);
+  const part = useAuiState(({ part }) =>
+    part.type === "text" || part.type === "reasoning" ? part : NO_TEXT,
+  );
+  const { text } = useSmooth(part, true);
   return <Markdown workspaceId={workspace.id} text={text} />;
 }
 

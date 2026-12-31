@@ -21,7 +21,7 @@ export function daysSoFar(months: SalesReport["months"], today: string): string 
   const isRunning = last && last.closed === writeDays(daysOfMonth(today.slice(0, 7)));
   const days = Number(today.slice(8));
   return isRunning && days < Number(last.closed.slice(-2))
-    ? `${formatMonthOf(last.month).split(" ")[0]} has ${days === 1 ? "1 day" : `${days} days`} so far.`
+    ? `${formatMonthOf(last.month).split(" ")[0] ?? ""} has ${days === 1 ? "1 day" : `${days} days`} so far.`
     : null;
 }
 

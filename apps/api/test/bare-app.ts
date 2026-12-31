@@ -4,6 +4,7 @@ import { createApp } from "../src/app/http.ts";
 import type { AppOptions } from "../src/app/http.ts";
 
 /** Passes for whatever a test needs. Give it all that the code under test reads. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- whoever calls it says what this passes for
 export const standIn = <T>(value: unknown) => z.custom<T>().parse(value);
 
 /** The app without a database behind it, for tests that only look at what is registered. */

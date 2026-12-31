@@ -101,14 +101,6 @@ export function PageTree({ workspaceId }: { workspaceId: string }) {
 /** Deeper levels stop indenting, so a long chain of pages keeps its titles readable. */
 const INDENTED_LEVELS = 4;
 
-const BELOW_ROW = "shadow-[inset_0_-2px_0_var(--ring)]";
-const dropMark: Record<Side, string> = {
-  before: "shadow-[inset_0_2px_0_var(--ring)]",
-  after: BELOW_ROW,
-  first: BELOW_ROW,
-  inside: "bg-sidebar-accent ring-2 ring-inset",
-};
-
 /** The edges of a row put a page beside it, and the middle puts it inside. */
 function sideAt({ currentTarget, clientY }: DragEvent, isOpen: boolean): Side {
   const { top, height } = currentTarget.getBoundingClientRect();
@@ -138,6 +130,8 @@ function PageItem({
     <PageItem key={child.id} node={child} tree={tree} level={level + 1} />
   ));
   const isExpanded = hasChildren && isOpen;
+  /** Where a page goes that someone drops now. */
+  const mark = drag?.over?.id === id ? drag.over.side : undefined;
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen} render={<SidebarMenuItem />}>
       <SidebarMenuButton
@@ -147,7 +141,9 @@ function PageItem({
           "*:pointer-events-none",
           hasChildren && "pr-14!",
           drag?.pageId === id && "opacity-50",
-          drag?.over?.id === id && dropMark[drag.over.side],
+          mark === "before" && "shadow-[inset_0_2px_0_var(--ring)]",
+          (mark === "after" || mark === "first") && "shadow-[inset_0_-2px_0_var(--ring)]",
+          mark === "inside" && "bg-sidebar-accent ring-2 ring-inset",
         )}
         render={
           <Link

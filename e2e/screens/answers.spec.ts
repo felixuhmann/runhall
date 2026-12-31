@@ -529,6 +529,7 @@ async function visit(
   const page = await context.newPage();
   for (const path of paths) {
     await page.goto(path);
+    // oxlint-disable-next-line playwright/no-networkidle -- every answer has to be in the recording
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
   }

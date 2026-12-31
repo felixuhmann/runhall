@@ -1,17 +1,22 @@
 import { expect } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   actOn,
+  callApi,
   confirm,
   createWorkspace,
+  delayAnswer,
   heading,
   invite,
   joinAsNewAccount,
+  loseReloads,
   newPerson,
   register,
   signIn,
   signUp,
   test,
+  workspaceIn,
 } from "./person.ts";
 
 test("an invited person joins and sees only what a member may do", async ({ browser }) => {
@@ -60,6 +65,59 @@ test("two tabs keep separate workspaces", async ({ solo: { page, workspace } }) 
   await expect(secondTab.getByLabel("Name")).toHaveValue("My desk");
   await page.reload();
   await expect(page.getByLabel("Name")).toHaveValue("Forma Studio");
+});
+
+test("settings show what another tab saved while the answer to an earlier save was on its way", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  await page.getByLabel("Name").fill("By Mira");
+  const workspaceId = workspaceIn(workspace);
+  const { arrived, release } = await delayAnswer(page, "PATCH", "**/workspaces/" + workspaceId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  const other = { name: "Renamed elsewhere", timeZone: "UTC", issuePrefix: "NEW" };
+  await callApi(page, endpoints.editWorkspace, { workspaceId }, other);
+  release();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Renamed elsewhere");
+  await expect(page.getByLabel("Issue prefix")).toHaveValue("NEW");
+});
+
+test("settings keep what someone writes while a save is on its way", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  const [name, prefix] = [
+    page.getByRole("textbox", { name: "Name" }),
+    page.getByLabel("Issue prefix"),
+  ];
+  await name.fill("First name");
+  await prefix.fill("ONE");
+  const url = "**/workspaces/" + workspaceIn(workspace);
+  const { arrived, release } = await delayAnswer(page, "PATCH", url);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  // Also what was there before the save is something new now.
+  await name.fill("Forma Studio");
+  release();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(name).toHaveValue("Forma Studio");
+  await expect(prefix).toHaveValue("ONE");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("button", { name: "Forma Studio, menu" })).toBeVisible();
+});
+
+test("settings show what was saved when nothing loads after it", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  await page.getByLabel("Name").fill("By Mira");
+  await loseReloads(page, "**/workspaces/" + workspaceIn(workspace));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "By Mira, menu" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("By Mira");
 });
 
 test("outsiders and removed teammates get the same answer as a missing workspace", async ({

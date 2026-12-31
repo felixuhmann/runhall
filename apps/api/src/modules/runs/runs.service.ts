@@ -180,28 +180,27 @@ async function nextRequest(work: Work): Promise<boolean> {
   // Runhall's go first, because a harness can wait for them before it goes on to its own.
   const onMac = open.pending.filter(({ toolName }) => toolName === MAC);
   const pending = open.pending.filter(({ toolName }) => toolName !== MAC);
-  if (pending.length || open.due.length) {
+  if (
+    (pending.length > 0 || open.due.length > 0) &&
     // The model was offered these tools when it made the calls, even if it has changed since.
-    if (
-      !(await settleCalls(
-        {
-          ...work,
-          agentId,
-          version: agent.version,
-          skills: [],
-          loads: null,
-          serverSkills: [],
-          serverAccess: new Map(),
-          readsPictures: true,
-          onDevice,
-        },
-        { pending, due: open.due },
-        connected.tools,
-        work.turns.passOn,
-      ))
-    ) {
-      return false;
-    }
+    !(await settleCalls(
+      {
+        ...work,
+        agentId,
+        version: agent.version,
+        skills: [],
+        loads: null,
+        serverSkills: [],
+        serverAccess: new Map(),
+        readsPictures: true,
+        onDevice,
+      },
+      { pending, due: open.due },
+      connected.tools,
+      work.turns.passOn,
+    ))
+  ) {
+    return false;
   }
   if (onMac.length > 0 && !(await settleMacCalls({ ...work, agentId, deviceId }, onMac))) {
     return false;

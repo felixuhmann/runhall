@@ -57,7 +57,7 @@ export function searchTools(
                 : 0;
       return score ? [{ item, score }] : [];
     })
-    .sort((a, b) => b.score - a.score || a.item.alias.localeCompare(b.item.alias));
+    .toSorted((a, b) => b.score - a.score || a.item.alias.localeCompare(b.item.alias));
   const next = from + 8;
   return {
     total: hits.length,

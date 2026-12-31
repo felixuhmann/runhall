@@ -64,7 +64,7 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
         className="grid gap-2 p-2 outline-none"
         {...using}
       >
-        <Rows {...rows} place="active" label="Active" query={active} />
+        <Rows {...rows} place="active" label="Active" found={active} />
         <div className="grid gap-2" {...usingAside}>
           {aside.map(({ place, label }) =>
             active.counts?.[place] ? (
@@ -108,7 +108,7 @@ function useThreads(agentId: string | null, place: ThreadPlace) {
     threads.push(open);
   }
   // Each answer counts the threads in every place.
-  return { ...query, threads, counts: query.data?.pages.at(-1)?.counts };
+  return { query, threads, counts: query.data?.pages.at(-1)?.counts };
 }
 
 /** Undefined for a task, which stands in no list. The screen of the thread loads the messages. */
@@ -159,28 +159,23 @@ function AsideRows({
   place,
   ...rows
 }: RowsProps & { place: (typeof aside)[number]["place"]; label: string }) {
-  return <Rows {...rows} place={place} query={useThreads(rows.agentId, place)} />;
+  return <Rows {...rows} place={place} found={useThreads(rows.agentId, place)} />;
 }
 
 function Rows({
   place,
   label,
-  query: {
-    data,
-    error,
-    isPending,
+  found: {
+    query: { data, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage },
     threads,
     counts,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
   },
   agentId,
   now,
   isInUse,
   isAsideInUse,
   open,
-}: RowsProps & { place: ThreadPlace; label: string; query: ReturnType<typeof useThreads> }) {
+}: RowsProps & { place: ThreadPlace; label: string; found: ReturnType<typeof useThreads> }) {
   const { me, workspace } = useShell();
   const shown = useHeldOrder(threads, isInUse && data !== undefined, isAsideInUse);
   const height = place === "active" ? "h-19.5" : "h-9";

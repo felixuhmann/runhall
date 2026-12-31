@@ -124,11 +124,9 @@ async function planNew(
     plan: { ids: [...(lead ? [lead.userId] : []), ...(company ? [company.id] : [])] },
     run: async () => {
       const { id, home } = await createWithHome(call.records, signerOf(call), kind, data);
-      return saved({
-        text: `Created the ${kind} “${data.name}”.`,
-        project: { kind, id, name: data.name },
-        home,
-      });
+      const project = { kind, id, name: data.name };
+      const text = `Created the ${kind} “${data.name}”.`;
+      return { output: { text, project, home }, isDone: true };
     },
   };
 }

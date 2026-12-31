@@ -251,7 +251,11 @@ it("finishes every simultaneous change to one page", async () => {
         access: { kind: "selected", readerIds, roleIds: [] },
         base,
       }),
-      owner.call(endpoints.savePage, params, { title: "Pay", body: "" + round, baseRevision: 1 }),
+      owner.call(endpoints.savePage, params, {
+        title: "Pay",
+        body: String(round),
+        baseRevision: 1,
+      }),
       owner.call(endpoints.restorePage, params, null),
     );
     expect(results).not.toContain(500);

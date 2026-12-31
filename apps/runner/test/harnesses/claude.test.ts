@@ -1,8 +1,10 @@
+import childProcess from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { LOWEST_VERSION } from "../../src/harnesses/claude/index.ts";
 import { DISALLOWED } from "../../src/harnesses/claude/options.ts";
 import type { Answer } from "../anthropic.ts";
@@ -255,6 +257,21 @@ const paid = limited({
 const onlyWords = { "anthropic-ratelimit-unified-status": "allowed", "x-should-retry": "false" };
 
 describe("the end of a turn", { timeout: 40_000 }, () => {
+  it("does not wait for the first word of Claude Code when Runhall wants it to end", async () => {
+    const { turn } = await claudeDesk([]);
+    const { spawn } = childProcess;
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    });
+    const silent = vi
+      .spyOn(childProcess, "spawn")
+      .mockImplementation((_command, _args, options) => spawn("/bin/sleep", ["60"], options));
+    syncBuiltinESMExports();
+    expect(await turn({}, true).outcome).toEqual({ kind: "failed", reason: "retry" });
+    expect(silent).toHaveBeenCalled();
+  });
+
   const resetsAt = "2030-03-17T17:46:40.000Z";
   const plan = { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } };
   it.concurrent.for<[string, Answer, object, settings?: object]>([

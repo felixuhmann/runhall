@@ -186,12 +186,10 @@ export function AskAi({
           {diffLines(data.before, data.after).map(({ kind, text }, index) => (
             <div
               // Lines can repeat, and the list never changes.
-              // oxlint-disable-next-line react/no-array-index-key
               key={index}
               className={cn(
                 "flex gap-2 px-1 py-0.5 wrap-anywhere whitespace-pre-wrap",
-                kind === "added" &&
-                  "bg-emerald-500/10 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100",
+                kind === "added" && "bg-suggested/10 text-suggested-foreground",
                 kind === "removed" && "bg-destructive/10 text-destructive",
               )}
             >

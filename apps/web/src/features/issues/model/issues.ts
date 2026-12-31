@@ -175,7 +175,7 @@ export function issuesPath(workspaceId: string, shown: Partial<IssueAddress> = {
     ? "sales/follow-ups"
     : fromProject
       ? `projects/${fromProject}/issues`
-      : `sales/companies/${fromCompany}/issues`;
+      : `sales/companies/${fromCompany ?? ""}/issues`;
   return withAddress(`/w/${workspaceId}/${where}`, {
     ...shown,
     ...(fromSales ? null : { view: null }),
@@ -650,7 +650,7 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
       }
       return line.to
         ? `${who} gave it to ${line.to.name}`
-        : `${who} took it from ${line.from?.name}`;
+        : `${who} took it from ${line.from?.name ?? ""}`;
     case "due":
       if (!line.to) {
         return isShort || !line.from

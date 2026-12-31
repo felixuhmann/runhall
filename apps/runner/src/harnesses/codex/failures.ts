@@ -31,7 +31,7 @@ export function failureOf({ message, codexErrorInfo: info }: Problem): HarnessFa
   const isLost =
     status >= 500 ||
     ["serverOverloaded", "internalServerError"].includes(kind) ||
-    /ConnectionFailed$/u.test(kind) ||
+    kind.endsWith("ConnectionFailed") ||
     BROKEN.test(message) ||
     /provider auth command/iu.test(message);
   return failed(isLost ? "retry" : "failed", "Codex gave up: " + (kind || "unknown"));

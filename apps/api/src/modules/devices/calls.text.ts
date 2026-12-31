@@ -27,7 +27,7 @@ export const NOT_REPEATED =
  */
 export const macAllowed = (
   card: Named,
-  who: string | undefined,
+  who: string,
   { tool, input, isMasked, isCut }: MacCall,
   onDevice: boolean,
 ) => {

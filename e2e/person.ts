@@ -335,6 +335,12 @@ export async function delayAnswer(page: Page, method: string, url: string) {
   return { arrived, release };
 }
 
+/** Lets nothing of this address load any more, while changes still arrive. */
+export const loseReloads = (page: Page, url: string) =>
+  page.route(url, (route) =>
+    route.request().method() === "GET" ? route.abort() : route.fallback(),
+  );
+
 /** Adds a page at the top level, or below another one, and returns its address. */
 export async function addPage(page: Page, title: string, text: string, parent?: string) {
   await page

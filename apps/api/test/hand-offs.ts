@@ -79,7 +79,7 @@ export async function handOffs(owner: Person, count: number) {
       const events = log.filter((it) => it.conversationId === conversationId);
       const own = tasks
         .filter((it) => it.callerConversationId === conversationId)
-        .sort((a, b) => a.title.localeCompare(b.title));
+        .toSorted((a, b) => a.title.localeCompare(b.title));
       expect(own.map((it) => it.title)).toEqual(["One", "Two"]);
       const receipts = events.filter((it) => it.kind === "result");
       expect(receipts).toHaveLength(2);

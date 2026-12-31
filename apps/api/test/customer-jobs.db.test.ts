@@ -103,7 +103,7 @@ it.runIf(TASKS_ADDRESS)(
     const run = async ([job, expected]: Job) => {
       const target = await askNew(owner, workspaceId, job);
       const { events, run: ran } = await untilRun(owner, target, "complete", 300_000);
-      const answer = events.filter((event) => event.kind === "step").at(-1)?.text ?? "";
+      const answer = events.findLast((event) => event.kind === "step")?.text ?? "";
       return {
         usd: ran.used?.usd ?? 0,
         text: `## ${job}\n\nExpected: ${expected}\n\n${answer}`,

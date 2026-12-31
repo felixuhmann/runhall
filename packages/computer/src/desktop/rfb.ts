@@ -36,7 +36,7 @@ function measure(data: Buffer): { length: number; input: Input | null } | null {
     case 255:
       return { length: 12, input: "key" };
     default:
-      throw new Error("Unknown VNC message " + data[0]);
+      throw new Error("Unknown VNC message " + data.readUInt8(0));
   }
 }
 

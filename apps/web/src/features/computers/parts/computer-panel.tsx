@@ -12,7 +12,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { createContext, lazy, Suspense, use, useEffect, useRef, useState } from "react";
+import { createContext, lazy, Suspense, use, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
@@ -65,8 +65,9 @@ export function ComputerSpace({ children }: { children: ReactNode }) {
   const panel = usePanel(COMPUTER);
   const isMobile = useIsMobile();
   useFoldedThreads(current !== null);
+  const shared = useMemo(() => ({ open, current, watched, setWatched }), [current, watched]);
   return (
-    <ComputerContext value={{ open, current, watched, setWatched }}>
+    <ComputerContext value={shared}>
       <div ref={panel.space} className="flex h-full min-h-0 flex-1">
         <div className="min-w-0 flex-1">{children}</div>
         {current ? (

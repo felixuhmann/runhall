@@ -221,7 +221,7 @@ it("gives an agent companies, contacts and deals with the pages, and shows where
   const question = calls({ name: "search_pages", input: { query: HESITATES_ASKED } });
   const target = await ask(question);
   const { events } = await untilRun(owner, target, "complete");
-  const [step] = events.filter(({ kind }) => kind === "step");
+  const step = events.find(({ kind }) => kind === "step");
   const { results } = await owner.ask(
     endpoints.stepResults,
     { ...target, position: String(step?.position) },

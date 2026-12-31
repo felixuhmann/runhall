@@ -199,7 +199,7 @@ function State({ thread, now }: { thread: Thread; now: number }) {
   const { place, isWaiting, waitsForDevice, device, status, at } = thread;
   if (place.kind === "snoozed") {
     return (
-      <Marked className="text-blue-700 dark:text-blue-400" icon={<AlarmClock aria-hidden />}>
+      <Marked className="text-under-way" icon={<AlarmClock aria-hidden />}>
         <span className="sr-only">Snoozed for </span>
         {formatLeft(place.until, now)}
       </Marked>
@@ -207,10 +207,7 @@ function State({ thread, now }: { thread: Thread; now: number }) {
   }
   if (isWaiting) {
     return (
-      <Marked
-        className="font-medium text-amber-700 dark:text-amber-400"
-        icon={<CircleHelp aria-hidden />}
-      >
+      <Marked className="font-medium text-waiting" icon={<CircleHelp aria-hidden />}>
         Waiting
       </Marked>
     );
@@ -224,10 +221,7 @@ function State({ thread, now }: { thread: Thread; now: number }) {
   }
   if (isUnderWay(status)) {
     return (
-      <Marked
-        className="font-medium text-blue-700 dark:text-blue-400"
-        icon={<Spinner aria-hidden />}
-      >
+      <Marked className="font-medium text-under-way" icon={<Spinner aria-hidden />}>
         Working
       </Marked>
     );

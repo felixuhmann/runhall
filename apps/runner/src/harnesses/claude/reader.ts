@@ -109,7 +109,8 @@ export function read(
 ): HarnessFailure | null {
   if (message.type === "rate_limit_event") {
     return limitOf(message.rate_limit_info);
-  } else if (message.type === "system" && message.subtype === "init") {
+  }
+  if (message.type === "system" && message.subtype === "init") {
     const missing = tools.find(({ name }) => !message.tools.includes(TOOL_PREFIX + name));
     if (missing) {
       throw failed("failed", "Claude Code did not take the tool " + missing.name);

@@ -34,16 +34,11 @@ export function StatusIcon({ status }: { status: IssueStatus }) {
     case "todo":
       return <Pie share={0} className="text-muted-foreground" />;
     case "in_progress":
-      return <Pie share={0.5} className="text-amber-600 dark:text-amber-500" />;
+      return <Pie share={0.5} className="text-in-progress" />;
     case "in_review":
-      return <Pie share={0.75} className="text-blue-600 dark:text-blue-400" />;
+      return <Pie share={0.75} className="text-in-review" />;
     case "done":
-      return (
-        <CircleCheck
-          aria-hidden
-          className="size-4 shrink-0 text-emerald-600 dark:text-emerald-500"
-        />
-      );
+      return <CircleCheck aria-hidden className="size-4 shrink-0 text-done" />;
     case "canceled":
       return <CircleX aria-hidden className={quiet} />;
     case "duplicate":
@@ -57,14 +52,7 @@ export function PriorityIcon({ priority }: { priority: IssuePriority }) {
   if (priority === "urgent") {
     return (
       <svg viewBox="0 0 16 16" aria-hidden className="size-4 shrink-0">
-        <rect
-          x="1"
-          y="1"
-          width="14"
-          height="14"
-          rx="3"
-          className="fill-orange-600 dark:fill-orange-500"
-        />
+        <rect x="1" y="1" width="14" height="14" rx="3" className="fill-urgent" />
         <path d="M8 4v5M8 11.5v.5" strokeWidth="2" strokeLinecap="round" className="stroke-white" />
       </svg>
     );

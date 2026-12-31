@@ -359,7 +359,7 @@ describe.concurrent("commands and files", () => {
     const values = ["blue", "pink"];
     expect((await computer.call("PUT", path, Buffer.from("missing choice"))).status).toBe(400);
     const answers = await Promise.all(values.map(write));
-    expect(answers.map((answer) => answer.status).sort((a, b) => a - b)).toEqual([204, 409]);
+    expect(answers.map((answer) => answer.status).toSorted((a, b) => a - b)).toEqual([204, 409]);
     const winner = answers.findIndex((answer) => answer.ok);
     const conflict = { reason: "exists", message: expect.stringContaining("already exists") };
     for (const [index, value] of values.entries()) {

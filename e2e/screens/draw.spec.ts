@@ -71,6 +71,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         await page.clock.setFixedTime(at);
         for (const { path, name } of all.slice(first, first + AT_ONCE)) {
           await page.goto(path);
+          // oxlint-disable-next-line playwright/no-networkidle -- all answers come from a file, and none may be missing
           await page.waitForLoadState("networkidle");
           await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
           await page.evaluate(() => document.fonts.ready.then(() => undefined));

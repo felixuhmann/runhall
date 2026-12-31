@@ -86,6 +86,27 @@ it("tells a copy who asked, what to return and what the request can approve", ()
   expect(taskMessage({ ...input, copy: false }, names)).not.toContain("copy");
 });
 
+it("never writes undefined for someone whose name nobody knows", () => {
+  const one = { agent: "a", title: "Figures", taskId: "1" };
+  const questions = [{ requestId: "q", questions: [{ question: "Which month?", choices: [] }] }];
+  const task = { ...one, routineId: null, caller: "thread", text: "Count.", copy: false };
+  const texts = [
+    taskMessage({ ...task, by: "a", for: "p", files: [] }, new Map()),
+    resultsMessage(
+      {
+        done: [{ ...one, state: "complete", text: "Twelve.", files: [] }],
+        waiting: [
+          { ...one, reason: "request", questions },
+          { ...one, reason: "model_failed", questions: [] },
+        ],
+      },
+      new Map(),
+    ),
+  ];
+  expect(texts.join("\n")).not.toContain("undefined");
+  expect(texts[0]).toContain('from the agent "Someone", working for Someone');
+});
+
 it("keeps short answers under their agents and explains who still waits", () => {
   const files = [{ id: "0a1b2c3d-0000-4000-8000-000000000000", name: "sum.csv", size: 12 }];
   const text = resultsMessage(

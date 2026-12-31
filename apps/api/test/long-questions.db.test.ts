@@ -390,8 +390,8 @@ describe("a long run", () => {
 
     expect(run.used?.isAtLeast).toBe(false);
     expect(run.used?.usd).toBeCloseTo((29 + summaries.length) * 0.001, 9);
-    const [{ tokensIn = 0, tokensOut = 0 } = {}] = usage;
-    expect(tokensIn + tokensOut).toBe(run.used?.tokens);
+    const [used] = usage;
+    expect((used?.tokensIn ?? 0) + (used?.tokensOut ?? 0)).toBe(run.used?.tokens);
   });
 
   it("shows what each step got, as it was then, and only to its asker", async () => {

@@ -5,7 +5,7 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { purgeHourly } from "../database/purge.ts";
 import { CLIENT_ADDRESS_HEADER } from "../modules/accounts/auth.service.ts";
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
@@ -75,7 +75,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     return runtime.auth.handler(new Request(c.req.raw, { headers }));
   });
 
-  const authenticate = createMiddleware<AppEnv>(async (c, next) => {
+  const authenticate = defineMiddleware<AppEnv>(async (c, next) => {
     // Cookies also travel from other sites on the same domain. Browsers name the sender of a change.
     if (c.req.method !== "GET" && c.req.header("origin") !== options.baseUrl) {
       throw new Problem("forbidden");

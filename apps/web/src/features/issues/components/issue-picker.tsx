@@ -119,7 +119,7 @@ export function ParentPicker({
     value === issue.parent
       ? issue.relations.find(({ side }) => side === "parent")?.issue
       : all.find(({ number }) => number === value);
-  const key = parent && issueKey(workspace.issuePrefix, parent.number);
+  const key = parent ? issueKey(workspace.issuePrefix, parent.number) : "";
   return (
     <>
       <Button

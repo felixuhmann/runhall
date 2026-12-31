@@ -312,7 +312,7 @@ export function Row(props: ItemProps) {
           </span>
           {address.fromSales ? (
             <span className="flex min-w-0 gap-2 text-xs text-muted-foreground @2xl/list:hidden">
-              <span className="min-w-0 flex-1 truncate">{`${key} · ${deal}`}</span>
+              <span className="min-w-0 flex-1 truncate">{deal ? `${key} · ${deal}` : key}</span>
               {due}
             </span>
           ) : null}

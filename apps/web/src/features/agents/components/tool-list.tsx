@@ -35,7 +35,7 @@ import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
-import { agentQuery, serversQuery, useChange } from "@/lib/queries";
+import { agentQuery, sendAndShow, serversQuery, useChange } from "@/lib/queries";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
@@ -48,9 +48,12 @@ export function AgentTools({ agent }: { agent: Agent }) {
   const tools = edit?.tools ?? agent.newest.tools;
   const [draft] = useState(formDraft);
   useEffect(() => draft.set(!!edit), [draft, edit]);
-  const save = useChange(workspaceId, (input: NonNullable<typeof edit>) =>
-    call(endpoints.setAgentTools, { workspaceId, agentId: agent.id }, input),
-  );
+  const save = useChange(workspaceId, async (input: NonNullable<typeof edit>) => {
+    await sendAndShow(client, agentQuery(workspaceId, agent.id), () =>
+      call(endpoints.setAgentTools, { workspaceId, agentId: agent.id }, input),
+    );
+    setEdit(undefined);
+  });
   const isPublic = agent.access.kind === "public";
   const change = (next: ChosenTools) =>
     setEdit({ base: edit?.base ?? agent.newest.number, tools: next });
@@ -184,9 +187,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
           onClick={() => {
             if (edit) {
               save.mutate(edit, {
-                onSuccess: (saved) => {
-                  client.setQueryData(agentQuery(workspaceId, agent.id).queryKey, saved);
-                  setEdit(undefined);
+                onSuccess: () => {
                   toast.success("Tools saved.");
                 },
               });
