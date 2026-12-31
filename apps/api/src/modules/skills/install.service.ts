@@ -208,12 +208,12 @@ async function toChoice(
   item: Found["skills"][number],
   plugin: string | null,
   rows: Array<ListedRow>,
+  owners: Array<Owner>,
 ): Promise<Choice> {
   const installed: Choice["installed"] = [];
   if ("reason" in item) {
     return { path: item.path, problem: item.reason, skill: null, installed };
   }
-  const owners = new Map(rows.map((row) => [row.userId ?? row.agentId, row])).values();
   for (const owner of owners) {
     const row = installedAs(rows, item, plugin, owner);
     if (row) {
@@ -255,9 +255,10 @@ export async function previewSkills(
     const current = plugin ? await records.connections.servers() : [];
     const agentIds = [null, ...new Set(current.flatMap(({ agentId }) => agentId ?? []))];
     const rows = await records.skills.all();
+    const owners = [...new Map(rows.map((row) => [row.userId ?? row.agentId, row])).values()];
     const skills: Array<Choice> = [];
     for (const item of found.skills) {
-      skills.push(await toChoice({ records }, item, plugin, rows));
+      skills.push(await toChoice({ records }, item, plugin, rows, owners));
     }
     return {
       plugin: plugin === null ? null : await known(records, plugin, found, rows, current),
