@@ -1,12 +1,5 @@
-import { givenCustomerOf, isOpen, isSameAssignment, partOf } from "@company/shared";
-import type {
-  ChangeIssueInput,
-  CreateIssueInput,
-  Issue,
-  PageTextInput,
-  SavePageInput,
-  RelationSide,
-} from "@company/shared";
+import { givenCustomerOf, isOpen, partOf } from "@company/shared";
+import type { ChangeIssueInput, Issue, SavePageInput } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
@@ -15,121 +8,20 @@ import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { checkAgent } from "../agents/agents.service.ts";
-import { chosenCustomer } from "../customers/customers.service.ts";
 import { nextRevision } from "../pages/pages.rules.ts";
-import { workEvent } from "./activity.schemas.ts";
-import type { RelationChange, WorkEvent } from "./activity.schemas.ts";
-import { COLUMNS, placementOf } from "./issues.rules.ts";
+import type { WorkEvent } from "./activity.schemas.ts";
+import { opensAgain, plannedValues, wishedBy } from "./change.rules.ts";
+import type { Wished } from "./change.rules.ts";
 import type { IssueRow, Target } from "./issues.service.ts";
 import {
-  placesAmong,
-  clashNow,
-  customerNow,
-  originalOf,
-  liveIssue,
-  checkLabels,
   checkAssignee,
+  checkLabels,
   describeNow,
+  liveIssue,
+  placeFacts,
 } from "./issues.service.ts";
 import { relationAt } from "./relations.rules.ts";
-import { saveRelation, checkRelation } from "./relations.service.ts";
-
-/** In the order of their lines in the activity. */
-const PROPERTIES = ["agent", "status", "priority", "assignee", "due"] as const;
-
-type Wished = Partial<
-  PageTextInput &
-    Pick<
-      CreateIssueInput,
-      | "status"
-      | "priority"
-      | "assigneeId"
-      | "dueOn"
-      | "labelIds"
-      | "parent"
-      | "assignment"
-      | "dealId"
-      | "companyId"
-    > &
-    Pick<IssueRow, "agentId" | "position"> & {
-      /** “Duplicate of” also sets the status, whatever else is wished. */
-      relation: RelationChange & { side: RelationSide };
-    }
->;
-
-const relationEvent = (
-  side: "parent" | "duplicate_of",
-  number: number | null,
-  added: boolean,
-): Array<WorkEvent> =>
-  number === null ? [] : [{ kind: "relation", detail: { side, number, added } }];
-
-/**
- * What a change does to the project, the deal and the customer of an issue. Only `wished` changes the
- * customer that is set on it, and only where that counts. The event says when the customer that people
- * see is another one afterwards, also because of another project or deal. Whoever changes neither of
- * these two is not stopped by a customer that one of them got since.
- */
-async function plannedPlace(
-  records: WorkspaceRecords,
-  row: IssueRow,
-  { assignment, dealId }: Pick<IssueRow, "assignment" | "dealId">,
-  wished: string | null | undefined,
-): Promise<{
-  values: Partial<Pick<IssueRow, "assignment" | "dealId" | "companyId">>;
-  events: Array<WorkEvent>;
-}> {
-  const projects = await records.projects.choices();
-  const places = await placesAmong(records, projects, [row.dealId, dealId]);
-  const events: Array<WorkEvent> = [];
-  const isAssigned = !isSameAssignment(assignment, row.assignment);
-  const isOtherDeal = dealId !== row.dealId;
-  if (isAssigned) {
-    const [from, to] = [row.assignment, assignment].map((each) => placementOf(projects, each));
-    events.push({ kind: "project", detail: { from: from ?? null, to: to ?? null } });
-  }
-  if (isOtherDeal) {
-    const dealNamed = (id: string | null) => {
-      const deal = id === null ? null : places.deals.get(id);
-      if (deal === undefined) {
-        throw new Problem("invalid");
-      }
-      return deal && { id: deal.id, name: deal.name };
-    };
-    events.push({
-      kind: "deal",
-      detail: { from: dealNamed(row.dealId), to: dealNamed(dealId) },
-    });
-  }
-  if (isOtherDeal || assignment?.projectId !== row.assignment?.projectId) {
-    const clash = await clashNow(records, { assignment, dealId }, places);
-    if (clash) {
-      throw new Problem("two_customers", { clash });
-    }
-  }
-  const given = givenCustomerOf({ assignment, dealId }, places);
-  if (wished !== undefined && given !== null && wished !== given.companyId) {
-    throw new Problem("customer_given");
-  }
-  const companyId = wished === undefined || given !== null ? row.companyId : wished;
-  const isSet = companyId !== row.companyId;
-  if (isSet) {
-    await chosenCustomer(records, companyId);
-  }
-  const from = await customerNow(records, row, places);
-  const to = await customerNow(records, { assignment, dealId, companyId }, places);
-  if (from?.id !== to?.id) {
-    events.push({ kind: "customer", detail: { from, to } });
-  }
-  return {
-    values: {
-      ...(isAssigned && { assignment }),
-      ...(isOtherDeal && { dealId }),
-      ...(isSet && { companyId }),
-    },
-    events,
-  };
-}
+import { checkRelation, saveRelation } from "./relations.service.ts";
 
 /**
  * What it takes to give an issue these values. It writes nothing, and what is so already is no
@@ -138,84 +30,21 @@ async function plannedPlace(
  * parent or relation also needs what `closesLoop` needs, and an issue has one original at most.
  */
 export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wished: Wished) {
-  const { relation } = wished;
-  const isNewRelation =
-    relation !== undefined &&
-    (await records.relations.isRelated(relationAt(row.number, relation.side, relation.number))) !==
-      relation.added;
-  const isOriginal = relation?.side === "duplicate_of";
-  const {
-    title,
-    body,
-    status,
-    priority,
-    assigneeId,
-    agentId,
-    dueOn,
-    labelIds,
-    assignment,
-    dealId,
-    parent,
-    position,
-  } = {
-    ...row,
-    ...wished,
-    ...(isOriginal && relation.added && { status: "duplicate" as const }),
+  const { relation, labelIds, assignment, dealId, companyId } = wished;
+  const { status, assigneeId } = { ...row, ...wished };
+  const isPlaced = [assignment, dealId, companyId].some((value) => value !== undefined);
+  const facts = {
+    isRelated:
+      relation !== undefined &&
+      (await records.relations.isRelated(relationAt(row.number, relation.side, relation.number))),
+    isMember:
+      assigneeId === null ||
+      !opensAgain(row.status, status) ||
+      (await records.members.find(assigneeId)) !== null,
+    labels: labelIds ? await records.labels.all() : [],
+    place: isPlaced ? await placeFacts(records, [row, { ...row, ...wished }]) : null,
   };
-  const values = { status, priority, assigneeId, agentId, dueOn, position };
-  const events: Array<WorkEvent> = PROPERTIES.flatMap((kind) => {
-    const [from, to] = [row[COLUMNS[kind]], values[COLUMNS[kind]]];
-    return from === to ? [] : [workEvent.parse({ kind, detail: { from, to } })];
-  });
-  // Someone who left keeps closed issues. One that opens again needs somebody who is there.
-  const isBack = isOpen(status) && !isOpen(row.status);
-  if (isBack && assigneeId !== null && !(await records.members.find(assigneeId))) {
-    values.assigneeId = null;
-    events.push({ kind: "assignee_left", detail: { userId: assigneeId } });
-  }
-  if (wished.labelIds) {
-    const labels = await records.labels.all();
-    const without = (ids: Array<string>, others: Array<string>) =>
-      labels.filter(({ id }) => ids.includes(id) && !others.includes(id));
-    for (const [changed, added] of [
-      [without(row.labelIds, labelIds), false],
-      [without(labelIds, row.labelIds), true],
-    ] as const) {
-      events.push(
-        ...changed.map((label) => ({ kind: "label" as const, detail: { label, added } })),
-      );
-    }
-  }
-  const isPlaced = [wished.assignment, wished.dealId, wished.companyId].some(
-    (value) => value !== undefined,
-  );
-  const place = isPlaced
-    ? await plannedPlace(records, row, { assignment, dealId }, wished.companyId)
-    : null;
-  events.push(...(place?.events ?? []));
-  if (parent !== row.parent) {
-    events.push(
-      ...relationEvent("parent", row.parent, false),
-      ...relationEvent("parent", parent, true),
-    );
-  }
-  // An issue that is no duplicate any more loses its original. That closes no loop.
-  if (status !== row.status && !(isNewRelation && isOriginal)) {
-    events.push(...relationEvent("duplicate_of", originalOf(row), false));
-  }
-  if (isNewRelation) {
-    events.push({ kind: "relation", detail: relation });
-  }
-  const text = title === row.title && body === row.body ? null : { title, body };
-  const isMoved = events.length > 0 || position !== row.position;
-  return {
-    row,
-    values: { ...values, ...place?.values },
-    events,
-    text,
-    isMoved,
-    isChange: isMoved || text !== null,
-  };
+  return { row, ...plannedValues(row, wished, facts) };
 }
 type PlannedChange = Awaited<ReturnType<typeof plannedChange>>;
 
@@ -325,63 +154,6 @@ export const saveIssueText = (
     return describeNow(entry, number);
   });
 
-const NOT_BEGUN: ReadonlySet<IssueRow["status"]> = new Set(["backlog", "todo"]);
-
-/**
- * What a person wants, unless the property has neither the value they saw nor the new one. `isGiven` says
- * whether the issue has the customer of its project or its deal.
- */
-function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow, isGiven: boolean): Wished {
-  if (!change) {
-    return {};
-  }
-  if (change.property === "relation") {
-    const { side, other, added, status } = change;
-    const original = originalOf(row);
-    const isTaken = original !== null || (row.status !== status && row.status !== "duplicate");
-    if (side === "duplicate_of" && added && original !== other && isTaken) {
-      throw new Problem("changed_elsewhere");
-    }
-    return { relation: { side, number: other, added } };
-  }
-  if (change.property === "project") {
-    const { from, to } = change;
-    if (isSameAssignment(row.assignment, from)) {
-      return { assignment: to };
-    }
-    if (!isSameAssignment(from, to) && !isSameAssignment(row.assignment, to)) {
-      throw new Problem("changed_elsewhere");
-    }
-    return {};
-  }
-  if (change.from === change.to) {
-    return {};
-  }
-  if (change.property === "label") {
-    const { from, to } = change;
-    const { labelIds } = row;
-    const isOn = to === null || labelIds.includes(to);
-    if (from !== null && !labelIds.includes(from) && !isOn) {
-      throw new Problem("changed_elsewhere");
-    }
-    // Puts one in the place of the other and leaves all others alone.
-    return { labelIds: [...labelIds.filter((id) => id !== from), ...(isOn ? [] : [to])] };
-  }
-  if (change.property === "customer" && isGiven) {
-    // The project or the deal decides, whatever the person saw.
-    return { companyId: change.to };
-  }
-  const { property, from, to } = change;
-  const column = COLUMNS[property];
-  if (row[column] !== to && row[column] !== from) {
-    throw new Problem("changed_elsewhere");
-  }
-  // It begins at once, so an issue that nobody works on yet is in progress.
-  const begins =
-    property === "agent" && to !== null && to !== row.agentId && NOT_BEGUN.has(row.status);
-  return { [column]: to, ...(begins && { status: "in_progress" }) };
-}
-
 /** Needs the shared lock on the workspace. An agent that is chosen still has to be told. */
 export const changeProperty = (
   entry: Entry,
@@ -391,15 +163,11 @@ export const changeProperty = (
 ) =>
   changeAsSeen(entry, actor, number, async (row) => {
     const change = partOf(input);
-    const { records } = entry;
     const isGiven =
       change?.property === "customer" &&
-      givenCustomerOf(
-        row,
-        await placesAmong(records, await records.projects.choices(), [row.dealId]),
-      ) !== null;
+      givenCustomerOf(row, (await placeFacts(entry.records, [row])).places) !== null;
     return {
-      ...wishedBy(change, row, isGiven),
+      ...(change && wishedBy(change, row, isGiven)),
       // The last one to choose a place wins.
       ...(input.property === "position" && { position: input.to }),
     };

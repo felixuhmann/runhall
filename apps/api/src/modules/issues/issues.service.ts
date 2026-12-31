@@ -1,13 +1,5 @@
-import { byId, clashOf, customerOf } from "@company/shared";
-import type {
-  Clash,
-  CustomerName,
-  Issue,
-  IssueSummary,
-  Places,
-  ProjectChoice,
-  TrashedIssue,
-} from "@company/shared";
+import { byId } from "@company/shared";
+import type { Issue, IssueSummary, TrashedIssue } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
@@ -16,6 +8,8 @@ import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { daysLeft } from "../workspaces/trash.rules.ts";
+import { customerIn } from "./place.rules.ts";
+import type { Place, PlaceFacts } from "./place.rules.ts";
 
 export interface Target {
   workspaceId: string;
@@ -59,53 +53,40 @@ export const toSummary = ({
   position,
 });
 
-/** What gives an issue its customer: all projects, and of the deals only these. */
-export async function placesAmong(
-  { deals }: WorkspaceRecords,
-  projects: Array<ProjectChoice>,
-  dealIds: Array<string | null>,
-): Promise<Places> {
-  const known = [];
-  for (const id of new Set(dealIds)) {
-    known.push((id !== null && (await deals.choice(id))) || []);
-  }
-  return { projects: byId(projects), deals: byId(known.flat()) };
-}
+const idsIn = (ids: Array<string | null | undefined>) => new Set(ids.flatMap((id) => id ?? []));
 
-/** The customer that counts for an issue. Its deal has to be among the places. */
-export async function customerNow(
-  { companies }: WorkspaceRecords,
-  issue: Pick<IssueSummary, "assignment" | "dealId" | "companyId">,
-  places: Places,
-): Promise<CustomerName | null> {
-  const id = customerOf(issue, places);
-  const company = id === null ? undefined : await companies.find(id);
-  return company && !company.trashedAt ? { id: company.id, name: company.name } : null;
-}
-
-/** Why an issue cannot have both this project and this deal, or null when it can. */
-export async function clashNow(
-  { companies }: WorkspaceRecords,
-  issue: Pick<IssueSummary, "assignment" | "dealId">,
-  places: Places,
-): Promise<Clash | null> {
-  const clash = clashOf(issue, places);
-  if (!clash) {
-    return null;
+/**
+ * What is there of these places: all projects, the deals, and the companies that can count as the
+ * customer in one of them.
+ */
+export async function placeFacts(
+  records: WorkspaceRecords,
+  candidates: Array<Place>,
+): Promise<PlaceFacts> {
+  const projects = await records.projects.choices();
+  const deals = [];
+  for (const id of idsIn(candidates.map(({ dealId }) => dealId))) {
+    deals.push((await records.deals.choice(id)) ?? []);
   }
-  const named = async ({ name, companyId }: (typeof clash)["project"]) => ({
-    name,
-    customer: (await companies.find(companyId))?.name ?? "",
-  });
-  return { project: await named(clash.project), deal: await named(clash.deal) };
+  const places = { projects: byId(projects), deals: byId(deals.flat()) };
+  const companies = [];
+  for (const id of idsIn([
+    ...candidates.map(({ companyId }) => companyId),
+    ...candidates.map(
+      ({ assignment }) => places.projects.get(assignment?.projectId ?? "")?.companyId,
+    ),
+    ...[...places.deals.values()].map(({ companyId }) => companyId),
+  ])) {
+    companies.push((await records.companies.find(id)) ?? []);
+  }
+  return { projects, places, companies: byId(companies.flat()) };
 }
 
 export async function describeIssue(
   { records }: Pick<Entry, "records">,
   row: IssueRow,
 ): Promise<Issue> {
-  const projects = await records.projects.choices();
-  const places = await placesAmong(records, projects, [row.dealId]);
+  const facts = await placeFacts(records, [row]);
   return {
     ...toSummary(row),
     agent: row.agent,
@@ -117,9 +98,9 @@ export async function describeIssue(
       at: row.savedAt.toISOString(),
     },
     labels: await records.labels.all(),
-    projects,
-    deal: [...places.deals.values()][0] ?? null,
-    customer: await customerNow(records, row, places),
+    projects: facts.projects,
+    deal: [...facts.places.deals.values()][0] ?? null,
+    customer: customerIn(row, facts),
     activity: await records.workEvents.activity(row.id),
     relations: await records.relations.list(row.number),
     news: row.news,
@@ -164,9 +145,6 @@ export function readIssue(
     describeNow(entry, number),
   );
 }
-
-export const originalOf = ({ pointsTo }: IssueRow) =>
-  pointsTo.find(({ kind }) => kind === "duplicate")?.number ?? null;
 
 /** Doing either twice changes nothing the second time. */
 export async function setIssueTrashed(

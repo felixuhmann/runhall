@@ -6,8 +6,9 @@ import { PART_LENGTH, partOf } from "../../../platform/text-part.ts";
 import { reads } from "../../tools/tool.ts";
 import { issueCalled } from "../by-name.service.ts";
 import { readIssueTool } from "../issues.schemas.ts";
-import { customerNow, placesAmong } from "../issues.service.ts";
+import { placeFacts } from "../issues.service.ts";
 import { forModel } from "../issues.text.ts";
+import { customerIn } from "../place.rules.ts";
 
 type Comments = Awaited<ReturnType<WorkspaceRecords["comments"]["list"]>>;
 
@@ -66,16 +67,15 @@ export const readIssue = reads({
       const othersAt = (wanted: IssueSide) =>
         relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
       const subIssues = othersAt("child");
-      const projects = await records.projects.choices();
-      const places = await placesAmong(records, projects, [row.dealId]);
+      const facts = await placeFacts(records, [row]);
       return {
         ...forModel({
           issue: row,
           agent: row.agent?.name ?? null,
           labels: await records.labels.all(),
-          projects,
-          deal: [...places.deals.values()][0] ?? null,
-          customer: await customerNow(records, row, places),
+          projects: facts.projects,
+          deal: [...facts.places.deals.values()][0] ?? null,
+          customer: customerIn(row, facts),
         }),
         parent: othersAt("parent")[0] ?? null,
         subIssues: { ...progressOf(subIssues), issues: subIssues },

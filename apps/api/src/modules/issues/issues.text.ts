@@ -21,14 +21,12 @@ import type {
   Placement,
   ProjectChoice,
 } from "@company/shared";
-import { idsInWords, isAny } from "../tools/wording.text.ts";
+import { idsInWords, isAny, said } from "../tools/wording.text.ts";
 import type { WorkEvent } from "./activity.schemas.ts";
-import { placementOf } from "./issues.rules.ts";
 import { findIssuesTool } from "./issues.schemas.ts";
 import type { NamedFilter } from "./issues.schemas.ts";
+import { placementOf } from "./place.rules.ts";
 
-const said = (names: Array<string>, own: Record<string, string>) =>
-  names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
 /** A filter as people read it above their own list. The names of its projects, deals and customers come from what was found. */
 const filterInWords = (
   {
@@ -166,3 +164,11 @@ export const properties: Array<{
   { name: "Deal", kinds: ["deal"], say: ({ deal }) => deal?.name ?? NO_DEAL },
   { name: "Customer", kinds: ["customer"], say: ({ customer }) => customer?.name ?? NO_CUSTOMER },
 ];
+
+/** What a card says about each property that a change is about. */
+export const changedFields = (events: Array<WorkEvent>, before: Stands, after: Stands) =>
+  properties.flatMap(({ name, kinds, say }) =>
+    events.some(({ kind }) => kinds.includes(kind))
+      ? [{ name, value: `${say(before)} → ${say(after)}` }]
+      : [],
+  );

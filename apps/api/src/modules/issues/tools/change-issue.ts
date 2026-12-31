@@ -10,15 +10,22 @@ import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn, ended } from "../../tools/wording.text.ts";
 import type { WorkEvent } from "../activity.schemas.ts";
-import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by-name.service.ts";
+import { dealCalled, issueCalled } from "../by-name.service.ts";
+import { originalOf } from "../change.rules.ts";
+import type { Wished } from "../change.rules.ts";
 import { plannedChange, savePlannedChange } from "../change.service.ts";
 import { labelsCalled } from "../filter-by-name.rules.ts";
-import { placeIds, placementOf } from "../issues.rules.ts";
 import { isDay, NO_DAY, changeInput } from "../issues.schemas.ts";
-import { originalOf, placesAmong } from "../issues.service.ts";
+import { placeFacts } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
-import { titled, namesOf, properties } from "../issues.text.ts";
+import { changedFields, namesOf, titled } from "../issues.text.ts";
+import { assignmentCalled, customerCalled, idOfCustomer } from "../place-by-name.rules.ts";
+import { placeIds, placementOf } from "../place.rules.ts";
 import { closesLoop } from "../relations.service.ts";
+
+type Given = Omit<z.output<typeof changeInput>, "issue">;
+type Row = IssueRow & { key: string };
+type Plan = Awaited<ReturnType<typeof plannedChange>>;
 
 /** What a card says about the issues that a change adds or takes away, and their IDs. */
 async function relationsIn({ issues, workspaces }: WorkspaceRecords, events: Array<WorkEvent>) {
@@ -58,10 +65,22 @@ async function relationsIn({ issues, workspaces }: WorkspaceRecords, events: Arr
   };
 }
 
+/** The IDs of the projects, milestones, deals and customers that a change takes away or sets. */
+function placesNamed(events: Array<WorkEvent>) {
+  return events.flatMap((event) => {
+    if (event.kind === "project") {
+      return [...placeIds(event.detail.from), ...placeIds(event.detail.to)];
+    }
+    return event.kind === "deal" || event.kind === "customer"
+      ? [event.detail.from, event.detail.to].flatMap((it) => (it ? [it.id] : []))
+      : [];
+  });
+}
+
 /** The other issue of a new parent or relation, or why it cannot be that. */
 async function otherCalled(
   records: WorkspaceRecords,
-  row: IssueRow & { key: string },
+  row: Row,
   side: "parent" | RelationSide,
   name: string,
 ) {
@@ -81,6 +100,144 @@ async function otherCalled(
     : other;
 }
 
+/** The text after the edits, or why they do not fit. */
+function textAfter(row: Row, { title = row.title, edits = [] }: Given) {
+  const edited = applyEdits(row.body, edits);
+  if ("refusal" in edited) {
+    const why = explainRefusal(edited.refusal, "issue");
+    return edited.refusal.reason === "missing" ? `${why} Read the issue again.` : why;
+  }
+  const { data, error } = pageTextInput.safeParse({ title, body: edited.text });
+  return error ? problemsIn(error) : data;
+}
+
+/** The labels after the change. Those that the call does not name stay, also when someone has just put them on. */
+async function labelsAfter(
+  records: WorkspaceRecords,
+  row: Row,
+  { addLabels = [], removeLabels = [] }: Given,
+) {
+  const all = await records.labels.all();
+  const added = labelsCalled(all, addLabels);
+  if (typeof added === "string") {
+    return added;
+  }
+  const removed = labelsCalled(all, removeLabels);
+  if (typeof removed === "string") {
+    return removed;
+  }
+  const kept = row.labelIds.filter((id) => !removed.some((label) => label.id === id));
+  const ids = [...new Set([...kept, ...added.map(({ id }) => id)])];
+  return { all, ids, named: [...added, ...removed] };
+}
+
+/** The new parent and the other issue of a relation, or why one of them cannot be that. */
+async function relationsCalled(
+  records: WorkspaceRecords,
+  row: Row,
+  { parent: above, relation }: Given,
+): Promise<Pick<Wished, "parent" | "relation"> | string> {
+  const parent =
+    typeof above === "string" ? await otherCalled(records, row, "parent", above) : null;
+  if (typeof parent === "string") {
+    return parent;
+  }
+  const wished = above === undefined ? {} : { parent: parent?.number ?? null };
+  if (!relation) {
+    return wished;
+  }
+  const { side, issue: name, on: added } = relation;
+  const other = added
+    ? await otherCalled(records, row, side, name)
+    : await issueCalled(records, name);
+  return typeof other === "string"
+    ? other
+    : { ...wished, relation: { side, number: other.number, added } };
+}
+
+/** The place that a call names, or why the issue cannot be there. What it leaves out stays. */
+async function placeCalled(records: WorkspaceRecords, row: Row, given: Given) {
+  const projects = await records.projects.choices();
+  const assignment = assignmentCalled(projects, given, row.assignment);
+  if (typeof assignment === "string") {
+    return assignment;
+  }
+  const deal = await dealCalled(records, given.deal);
+  if (typeof deal === "string") {
+    return deal;
+  }
+  const at = { assignment, dealId: given.deal === undefined ? row.dealId : (deal?.id ?? null) };
+  const facts = await placeFacts(records, [{ ...at, companyId: idOfCustomer(given.customer) }]);
+  const customer = customerCalled(given.customer, at, facts);
+  return typeof customer === "string" ? customer : { projects, wished: { ...at, ...customer } };
+}
+
+/** Everything that a call names, or why something of it cannot be. */
+async function givenIn(call: Call, row: Row, given: Given) {
+  const { records } = call;
+  const { status, priority, assignee, due } = given;
+  const text = textAfter(row, given);
+  if (typeof text === "string") {
+    return text;
+  }
+  if (due !== undefined && !isDay(due)) {
+    return NO_DAY;
+  }
+  const member = typeof assignee === "string" ? await memberCalled(call, assignee) : null;
+  if (typeof member === "string") {
+    return member;
+  }
+  const labels = await labelsAfter(records, row, given);
+  if (typeof labels === "string") {
+    return labels;
+  }
+  const relations = await relationsCalled(records, row, given);
+  if (typeof relations === "string") {
+    return relations;
+  }
+  const place = await placeCalled(records, row, given);
+  if (typeof place === "string") {
+    return place;
+  }
+  const wished: Wished = {
+    ...text,
+    ...place.wished,
+    ...relations,
+    ...(status && { status }),
+    ...(priority && { priority }),
+    ...(assignee !== undefined && { assigneeId: member?.userId ?? null }),
+    ...(due !== undefined && { dueOn: due }),
+    labelIds: labels.ids,
+  };
+  return { text, member, labels, place, wished };
+}
+type Found = Exclude<Awaited<ReturnType<typeof givenIn>>, string>;
+
+/** The properties before and after a change, for its card. */
+function fieldsOf(row: Row, { text, member, labels, place }: Found, { events, values }: Plan) {
+  const customer = events.find((event) => event.kind === "customer")?.detail;
+  const deal = events.find((event) => event.kind === "deal")?.detail;
+  const before = {
+    ...row,
+    labels: namesOf(labels.all, row.labelIds),
+    place: placementOf(place.projects, row.assignment),
+    deal: deal?.from ?? null,
+    customer: customer?.from ?? null,
+  };
+  const after = {
+    ...values,
+    assignee: member,
+    labels: namesOf(labels.all, labels.ids),
+    place: placementOf(place.projects, place.wished.assignment),
+    deal: deal?.to ?? null,
+    customer: customer?.to ?? null,
+  };
+  return [
+    ...(text.title === row.title ? [] : [{ name: "Title", value: `${row.title} → ${text.title}` }]),
+    ...changedFields(events, before, after),
+  ];
+}
+
 /** Checks everything before it changes anything. */
 async function planChange(
   call: Call,
@@ -91,83 +248,15 @@ async function planChange(
   if (typeof row === "string") {
     return refused(row);
   }
-  const { title = row.title, edits = [], status, priority, assignee, due } = given;
-  const { addLabels = [], removeLabels = [] } = given;
-  const edited = applyEdits(row.body, edits);
-  if ("refusal" in edited) {
-    const why = explainRefusal(edited.refusal, "issue");
-    return refused(edited.refusal.reason === "missing" ? `${why} Read the issue again.` : why);
+  const found = await givenIn(call, row, given);
+  if (typeof found === "string") {
+    return refused(found);
   }
-  const { data: text, error } = pageTextInput.safeParse({ title, body: edited.text });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  if (due !== undefined && !isDay(due)) {
-    return refused(NO_DAY);
-  }
-  const member = typeof assignee === "string" ? await memberCalled(call, assignee) : null;
-  if (typeof member === "string") {
-    return refused(member);
-  }
-  const labels = await records.labels.all();
-  const added = labelsCalled(labels, addLabels);
-  const removed = labelsCalled(labels, removeLabels);
-  if (typeof added === "string") {
-    return refused(added);
-  }
-  if (typeof removed === "string") {
-    return refused(removed);
-  }
-  // Those that this call does not name stay, also when someone else has just put them on.
-  const kept = row.labelIds.filter((id) => !removed.some((label) => label.id === id));
-  const labelIds = [...new Set([...kept, ...added.map(({ id }) => id)])];
-  const { parent: above, relation } = given;
-  const parent =
-    typeof above === "string" ? await otherCalled(records, row, "parent", above) : null;
-  if (typeof parent === "string") {
-    return refused(parent);
-  }
-  const other =
-    relation &&
-    (relation.on
-      ? await otherCalled(records, row, relation.side, relation.issue)
-      : await issueCalled(records, relation.issue));
-  if (typeof other === "string") {
-    return refused(other);
-  }
-  const projects = await records.projects.choices();
-  const assignment = assignmentCalled(projects, given, row.assignment);
-  if (typeof assignment === "string") {
-    return refused(assignment);
-  }
-  const deal = await dealCalled(records, given.deal);
-  if (typeof deal === "string") {
-    return refused(deal);
-  }
-  const dealId = given.deal === undefined ? row.dealId : (deal?.id ?? null);
-  const places = await placesAmong(records, projects, [dealId]);
-  const customer = await customerCalled(records, given.customer, { assignment, dealId }, places);
-  if (typeof customer === "string") {
-    return refused(customer);
-  }
-  const plan = await plannedChange(records, row, {
-    ...text,
-    ...customer,
-    ...(status && { status }),
-    ...(priority && { priority }),
-    ...(assignee !== undefined && { assigneeId: member?.userId ?? null }),
-    ...(due !== undefined && { dueOn: due }),
-    labelIds,
-    assignment,
-    dealId,
-    ...(above !== undefined && { parent: parent?.number ?? null }),
-    ...(relation &&
-      other && { relation: { side: relation.side, number: other.number, added: relation.on } }),
-  }).catch((error_: unknown) => {
-    if (isProblem(error_) && error_.clash) {
-      return describeClash(error_.clash);
+  const plan = await plannedChange(records, row, found.wished).catch((error: unknown) => {
+    if (isProblem(error) && error.clash) {
+      return describeClash(error.clash);
     }
-    throw error_;
+    throw error;
   });
   if (typeof plan === "string") {
     return refused(plan);
@@ -176,33 +265,10 @@ async function planChange(
   if (!plan.isChange) {
     return `${key} is already so. Nothing was changed.`;
   }
+  const { text, member, labels } = found;
+  const { edits = [] } = given;
   const related = await relationsIn(records, plan.events);
-  const customers = plan.events.find((event) => event.kind === "customer")?.detail;
-  const deals = plan.events.find((event) => event.kind === "deal")?.detail;
-  const before = {
-    ...row,
-    deal: deals?.from ?? null,
-    customer: customers?.from ?? null,
-    labels: namesOf(labels, row.labelIds),
-    place: placementOf(projects, row.assignment),
-  };
-  const next = {
-    ...plan.values,
-    assignee: member,
-    labels: namesOf(labels, labelIds),
-    place: placementOf(projects, assignment),
-    deal: deals?.to ?? null,
-    customer: customers?.to ?? null,
-  };
-  const fields = [
-    ...(text.title === row.title ? [] : [{ name: "Title", value: `${row.title} → ${text.title}` }]),
-    ...properties.flatMap(({ name: field, kinds, say }) =>
-      plan.events.some(({ kind }) => kinds.includes(kind))
-        ? [{ name: field, value: `${say(before)} → ${say(next)}` }]
-        : [],
-    ),
-    ...related.fields,
-  ];
+  const fields = [...fieldsOf(row, found, plan), ...related.fields];
   const what = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
     ...(text.body === row.body ? [] : ["description"]),
@@ -216,16 +282,9 @@ async function planChange(
     plan: {
       ids: [
         ...(member ? [member.userId] : []),
-        ...[...added, ...removed].map(({ id }) => id),
+        ...labels.named.map(({ id }) => id),
         ...related.ids,
-        ...plan.events.flatMap((event) =>
-          event.kind === "project"
-            ? [...placeIds(event.detail.from), ...placeIds(event.detail.to)]
-            : [],
-        ),
-        ...[deals?.from, deals?.to, customers?.from, customers?.to].flatMap((it) =>
-          it ? [it.id] : [],
-        ),
+        ...placesNamed(plan.events),
       ],
     },
     run: async () => {

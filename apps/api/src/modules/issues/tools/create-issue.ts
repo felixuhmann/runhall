@@ -1,27 +1,21 @@
 import { randomUUID } from "node:crypto";
-import {
-  clashOf,
-  givenCustomerOf,
-  describeClash,
-  issueKey,
-  issuePriority,
-  issueStatus,
-  pageTextInput,
-  sideName,
-} from "@company/shared";
+import { issueKey, issuePriority, issueStatus, pageTextInput, sideName } from "@company/shared";
 import { z } from "zod";
+import type { WorkspaceRecords } from "../../../database/records.ts";
 import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
-import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by-name.service.ts";
+import { dealCalled, issueCalled } from "../by-name.service.ts";
 import { openIssue } from "../create.service.ts";
 import { labelsCalled } from "../filter-by-name.rules.ts";
-import { placeIds, placementOf } from "../issues.rules.ts";
 import { person, labelNames, parentKey, placeId, isDay, NO_DAY } from "../issues.schemas.ts";
-import { clashNow, customerNow, placesAmong } from "../issues.service.ts";
+import { placeFacts } from "../issues.service.ts";
+import type { IssueRow } from "../issues.service.ts";
 import { titled, properties } from "../issues.text.ts";
+import { assignmentCalled, idOfCustomer, placeOfNew } from "../place-by-name.rules.ts";
+import { placeIds, placementOf } from "../place.rules.ts";
 
 const createInput = z.object({
   title: z.string(),
@@ -38,83 +32,85 @@ const createInput = z.object({
   customer: placeId,
 });
 
-async function planNew(
-  call: Call,
-  {
-    title,
-    description = "",
-    status = "todo",
-    priority,
-    assignee = null,
-    due = null,
-    labels: labelled = [],
-    parent: above = null,
-    ...given
-  }: z.output<typeof createInput>,
-): Promise<Approvable | string> {
-  const { data: text, error } = pageTextInput.safeParse({ title, body: description });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  if (!isDay(due)) {
-    return refused(NO_DAY);
-  }
-  const member = assignee === null ? null : await memberCalled(call, assignee);
-  if (typeof member === "string") {
-    return refused(member);
-  }
-  const labels = labelsCalled(await call.records.labels.all(), labelled);
-  if (typeof labels === "string") {
-    return refused(labels);
-  }
-  const parent = above === null ? null : await issueCalled(call.records, above, true);
-  if (typeof parent === "string") {
-    return refused(parent);
-  }
-  const projects = await call.records.projects.choices();
+/** The place that a call names, together with that of the parent, or why it cannot be there. */
+async function placeCalled(
+  records: WorkspaceRecords,
+  given: Pick<z.output<typeof createInput>, "project" | "milestone" | "deal" | "customer">,
+  parent: IssueRow | null,
+) {
+  const projects = await records.projects.choices();
   const project = given.project === undefined ? parent?.assignment?.projectId : given.project;
   const assignment = assignmentCalled(projects, { ...given, project }, null);
   if (typeof assignment === "string") {
-    return refused(assignment);
+    return assignment;
   }
-  const place = placementOf(projects, assignment);
-  const named = await dealCalled(call.records, given.deal);
-  if (typeof named === "string") {
-    return refused(named);
+  const deal = await dealCalled(records, given.deal);
+  if (typeof deal === "string") {
+    return deal;
   }
-  const places = await placesAmong(call.records, projects, [
-    named?.id ?? null,
-    parent?.dealId ?? null,
-  ]);
-  // Like the project, the deal and the customer of the parent hold only where the call names none. The
-  // deal also has to fit what the call does name.
-  const inherited =
-    given.deal === undefined && parent?.dealId ? places.deals.get(parent.dealId) : undefined;
-  const isFitting =
-    inherited &&
-    !clashOf({ assignment, dealId: inherited.id }, places) &&
-    (given.customer === undefined || given.customer?.trim() === inherited.companyId);
-  const deal = isFitting ? inherited : named;
-  const at = { assignment, dealId: deal?.id ?? null };
-  const clash = await clashNow(call.records, at, places);
-  if (clash) {
-    return refused(describeClash(clash));
+  const named = { assignment, dealId: deal?.id ?? null, companyId: idOfCustomer(given.customer) };
+  const facts = await placeFacts(records, [named, ...(parent ? [parent] : [])]);
+  const found = placeOfNew(
+    { assignment, deal: given.deal === undefined ? undefined : deal, customer: given.customer },
+    parent,
+    facts,
+  );
+  return typeof found === "string" ? found : { ...found, names: placementOf(projects, assignment) };
+}
+
+/** Everything that a call names, or why something of it cannot be. */
+async function givenIn(call: Call, given: z.output<typeof createInput>) {
+  const { records } = call;
+  const { title, description = "", assignee = null, due = null, parent: above = null } = given;
+  const { data: text, error } = pageTextInput.safeParse({ title, body: description });
+  if (error) {
+    return problemsIn(error);
   }
-  const chosen = await customerCalled(call.records, given.customer, at, places);
-  if (typeof chosen === "string") {
-    return refused(chosen);
+  if (!isDay(due)) {
+    return NO_DAY;
   }
-  const own =
-    chosen.companyId === undefined && parent
-      ? (await customerNow(call.records, parent, places))?.id
-      : chosen.companyId;
-  const companyId = givenCustomerOf(at, places) === null ? (own ?? null) : null;
-  const customer = await customerNow(call.records, { ...at, companyId }, places);
+  const member = assignee === null ? null : await memberCalled(call, assignee);
+  if (typeof member === "string") {
+    return member;
+  }
+  const labels = labelsCalled(await records.labels.all(), given.labels ?? []);
+  if (typeof labels === "string") {
+    return labels;
+  }
+  const parent = above === null ? null : await issueCalled(records, above, true);
+  if (typeof parent === "string") {
+    return parent;
+  }
+  const place = await placeCalled(records, given, parent);
+  if (typeof place === "string") {
+    return place;
+  }
   const values = {
-    status,
-    priority: priority ?? parent?.priority ?? "none",
+    status: given.status ?? "todo",
+    priority: given.priority ?? parent?.priority ?? "none",
     assigneeId: member?.userId ?? null,
     dueOn: due,
+  };
+  return { text, member, labels, parent, values, ...place };
+}
+
+async function planNew(
+  call: Call,
+  given: z.output<typeof createInput>,
+): Promise<Approvable | string> {
+  const { records } = call;
+  const found = await givenIn(call, given);
+  if (typeof found === "string") {
+    return refused(found);
+  }
+  const { text, member, labels, parent, values, place, names, deal, customer } = found;
+  const shown = {
+    ...values,
+    assignee: member,
+    labels: labels.map(({ name }) => name),
+    place: names,
+    deal,
+    customer,
   };
   return {
     title: `Create the issue “${text.title}”`,
@@ -123,41 +119,29 @@ async function planNew(
       fields: [
         ...(text.body ? [{ name: "Description", value: text.body }] : []),
         ...(parent ? [{ name: sideName.parent, value: titled(parent) }] : []),
-        ...properties.map(({ name, say }) => ({
-          name,
-          value: say({
-            ...values,
-            assignee: member,
-            labels: labels.map((it) => it.name),
-            place,
-            deal,
-            customer,
-          }),
-        })),
+        ...properties.map(({ name, say }) => ({ name, value: say(shown) })),
       ],
     },
     plan: {
       ids: [
         ...(member ? [member.userId] : []),
         ...labels.map(({ id }) => id),
-        ...placeIds(place),
+        ...placeIds(names),
         ...(deal ? [deal.id] : []),
         ...(customer ? [customer.id] : []),
       ],
     },
     run: async () => {
-      const { issues, workspaces } = call.records;
-      await issues.lockCounter();
-      const number = await openIssue(call.records, signerOf(call), {
+      await records.issues.lockCounter();
+      const number = await openIssue(records, signerOf(call), {
         id: randomUUID(),
         ...text,
         ...values,
+        ...place,
         parent: parent?.number ?? null,
-        labelIds: labels.map((label) => label.id),
-        ...at,
-        companyId,
+        labelIds: labels.map(({ id }) => id),
       });
-      const key = issueKey(await workspaces.prefix(), number);
+      const key = issueKey(await records.workspaces.prefix(), number);
       return saved({
         text: `Created ${key} “${text.title}”.`,
         issue: { number, key, title: text.title },

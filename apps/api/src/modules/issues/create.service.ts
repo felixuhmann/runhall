@@ -1,4 +1,3 @@
-import { givenCustomerOf } from "@company/shared";
 import type { CreateIssueInput, Issue } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
@@ -6,17 +5,15 @@ import type { Signer } from "../../database/actors.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import { chosenCustomer } from "../customers/customers.service.ts";
 import { recordChange } from "./change.service.ts";
-import { placementOf } from "./issues.rules.ts";
 import {
-  describeIssue,
   checkAssignee,
   checkLabels,
-  placesAmong,
-  clashNow,
+  describeIssue,
   describeNow,
+  placeFacts,
 } from "./issues.service.ts";
+import { customerOfNew } from "./place.rules.ts";
 import { relationAt } from "./relations.rules.ts";
 import { saveRelation, checkOther } from "./relations.service.ts";
 
@@ -73,22 +70,7 @@ export function createIssue(
     }
     const labelIds = [...new Set(input.labelIds)];
     await checkLabels(entry.records, labelIds);
-    const projects = await entry.records.projects.choices();
-    placementOf(projects, input.assignment);
-    const places = await placesAmong(entry.records, projects, [input.dealId]);
-    if (input.dealId !== null && !places.deals.has(input.dealId)) {
-      throw new Problem("invalid");
-    }
-    const clash = await clashNow(entry.records, input, places);
-    if (clash) {
-      throw new Problem("two_customers", { clash });
-    }
-    const given = givenCustomerOf(input, places);
-    if (given !== null && input.companyId !== null && input.companyId !== given.companyId) {
-      throw new Problem("customer_given");
-    }
-    const companyId = given === null ? input.companyId : null;
-    await chosenCustomer(entry.records, companyId);
+    const companyId = customerOfNew(input, await placeFacts(entry.records, [input]));
     if (input.parent !== null) {
       await checkOther(entry.records, input.parent);
     }
