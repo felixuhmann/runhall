@@ -36,7 +36,7 @@ import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 
-export function AgentTools({ agent }: { agent: Agent }) {
+export function ToolList({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
   const workspaceId = workspace.id;
   const query = useQuery(serversQuery(workspaceId, agent.id));
@@ -154,7 +154,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
                           />
                         ) : null}
                         {account?.status === "ready" ? (
-                          <ToolList
+                          <ServerTools
                             server={server}
                             list={list}
                             tools={tools}
@@ -232,7 +232,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
   );
 }
 
-function ToolList({
+function ServerTools({
   server,
   list,
   tools,

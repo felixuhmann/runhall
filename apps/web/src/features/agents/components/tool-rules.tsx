@@ -25,7 +25,7 @@ import { formatInstant } from "@/lib/format/time";
 const ruleName: Record<ToolRule, string> = { on: "On", ask: "Ask", off: "Off" };
 
 /** Each choice is saved at once and holds from the next step, also in work that is under way. */
-export function AgentTools({ agent }: { agent: Agent }) {
+export function ToolRules({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
   return (
     <div className="grid grid-cols-1 gap-4">
