@@ -313,7 +313,11 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     expect(suggestions).toMatchObject([
       { state: "open", conversationId: thread.conversationId, content: { name: "Quiet deals" } },
     ]);
-    const { id, agent, content } = suggestions[0] ?? expect.fail("Nothing was suggested");
+    const [idea] = suggestions;
+    if (!idea) {
+      throw new Error("The agent did not suggest it");
+    }
+    const { id, agent, content } = idea;
     const { answersHere: _, ...choices } = content;
     await mira.ask(api.routines.create, { workspaceId }, { ...choices, id, agentId: agent.id });
     await expect(routineOf(mira, at, id)).resolves.toMatchObject({
