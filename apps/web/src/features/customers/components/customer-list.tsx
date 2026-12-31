@@ -1,68 +1,18 @@
-import {
-  byField,
-  companyFilter,
-  companyHasWords,
-  companyMatches,
-  contactFilter,
-  contactHasWords,
-  contactMatches,
-  customerOrder,
-  customersInOrder,
-  noCompanyFilter,
-  noContactFilter,
-  relationship,
-  relationshipName,
-} from "@company/shared";
-import type {
-  CompanyFilter,
-  CompanySummary,
-  ContactFilter,
-  CustomerKind,
-  FieldFilter,
-  SalesField,
-  SalesKind,
-  TrashedCustomer,
-} from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
+import { byField, customerOrder, customersInOrder } from "@company/shared";
+import type { CompanySummary, CustomerKind, FieldFilter, SalesField } from "@company/shared";
 import type { UseQueryResult } from "@tanstack/react-query";
-import {
-  ArrowUpDown,
-  Building2,
-  Layers,
-  ListFilter,
-  MessageSquareOff,
-  Plus,
-  Star,
-  UserX,
-  X,
-} from "lucide-react";
+import { ArrowUpDown, Layers, ListFilter, Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { Choose } from "@/components/common/choose";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { FilterChips, FilterChoices, ActiveFilters, FilterMenu } from "@/components/common/filters";
-import type { FilterField } from "@/components/common/filters";
+import { ActiveFilters, FilterMenu } from "@/components/common/filters";
 import { ListBody } from "@/components/common/list-body";
 import { Screen } from "@/components/common/screen";
 import { ShowMore } from "@/components/common/show-more";
-import { TrashList } from "@/components/common/trash";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TableCell } from "@/components/ui/table";
-import {
-  companiesQuery,
-  contactsQuery,
-  trashedCustomersQuery,
-} from "@/features/customers/api/queries";
-import { CompanyTable, ContactTable } from "@/features/customers/components/customer-table";
-import { DeleteContact } from "@/features/customers/components/delete-contact";
-import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
-import { RestoreCustomer } from "@/features/customers/components/restore-customer";
-import {
-  useCompanyAddress,
-  useContactAddress,
-} from "@/features/customers/hooks/use-customer-address";
 import {
   customerOrderName,
   customerViewName,
@@ -72,119 +22,16 @@ import {
 } from "@/features/customers/model/address";
 import type { View } from "@/features/customers/model/address";
 import { manyCustomers } from "@/features/customers/model/names";
-import { useLabelField, useOwnerField } from "@/features/customers/parts/filter-fields";
-import { RelationshipIcon, customerIcon } from "@/features/customers/parts/icons";
+import { customerIcon } from "@/features/customers/parts/icons";
 import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
 import { fieldsInTable, nameById } from "@/features/sales-fields/model/fields";
 import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
-import { companiesTable, contactsTable } from "@/features/sales-import/model/sales-export";
 import type { Table as CsvCells } from "@/features/sales-import/model/sales-export";
 import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";
 import { useShell } from "@/hooks/use-shell";
 import { useShown } from "@/hooks/use-shown";
-
-export function CompaniesScreen() {
-  const { me, workspace } = useShell();
-  const [address, setAddress] = useCompanyAddress();
-  const { fields: own } = useFields("company");
-  const fields: Array<FilterField<Exclude<keyof CompanyFilter, "fields">>> = [
-    {
-      field: "relationship",
-      name: "Relationship",
-      icon: <Star aria-hidden />,
-      choices: relationship.options.map((value) => ({
-        value,
-        name: relationshipName[value],
-        icon: <RelationshipIcon relationship={value} />,
-      })),
-      gone: "",
-    },
-    useOwnerField(),
-    useLabelField(),
-  ];
-  return (
-    <CustomerList
-      kind="company"
-      query={useQuery(companiesQuery(workspace.id))}
-      match={(company) =>
-        companyMatches(company, address, me.user.id) && companyHasWords(company, address.find, own)
-      }
-      address={address}
-      change={(next) => void setAddress(next)}
-      isFiltered={fields.some(({ field }) => address[field].length > 0)}
-      clear={() => void setAddress(noCompanyFilter)}
-      choices={
-        <FilterChoices
-          fields={fields}
-          values={address}
-          onChange={(field, values) =>
-            void setAddress({ [field]: companyFilter.shape[field].parse(values) })
-          }
-        />
-      }
-      chips={
-        <FilterChips
-          fields={fields}
-          values={address}
-          onChange={(field) => void setAddress({ [field]: [] })}
-        />
-      }
-      table={CompanyTable}
-      csvOf={companiesTable}
-    />
-  );
-}
-
-export function ContactsScreen() {
-  const { me, workspace } = useShell();
-  const [address, setAddress] = useContactAddress();
-  const { fields: own } = useFields("contact");
-  const fields: Array<FilterField<Exclude<keyof ContactFilter, "fields">>> = [
-    useOwnerField(),
-    {
-      field: "contact",
-      name: "Do not contact",
-      icon: <MessageSquareOff aria-hidden />,
-      choices: [
-        { value: "allowed", name: "No" },
-        { value: "never", name: "Yes" },
-      ],
-      gone: "",
-    },
-  ];
-  return (
-    <CustomerList
-      kind="contact"
-      query={useQuery(contactsQuery(workspace.id))}
-      match={(contact) =>
-        contactMatches(contact, address, me.user.id) && contactHasWords(contact, address.find, own)
-      }
-      address={address}
-      change={(next) => void setAddress(next)}
-      isFiltered={fields.some(({ field }) => address[field].length > 0)}
-      clear={() => void setAddress(noContactFilter)}
-      choices={
-        <FilterChoices
-          fields={fields}
-          values={address}
-          onChange={(field, values) =>
-            void setAddress({ [field]: contactFilter.shape[field].parse(values) })
-          }
-        />
-      }
-      chips={
-        <FilterChips
-          fields={fields}
-          values={address}
-          onChange={(field) => void setAddress({ [field]: [] })}
-        />
-      }
-      table={ContactTable}
-      csvOf={contactsTable}
-    />
-  );
-}
+import { NewCompanyDialog } from "./new-company-dialog.tsx";
 
 const none: Record<CustomerKind, Record<View, { title: string; body: string }>> = {
   company: {
@@ -218,7 +65,7 @@ interface Listed {
   order: string;
   fields: Array<FieldFilter>;
 }
-function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" | "fields">>({
+export function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" | "fields">>({
   kind,
   address: { view, find, order, fields: filters },
   change,
@@ -397,78 +244,5 @@ function CustomerList<Row extends Pick<CompanySummary, "owner" | "lastContact" |
         <NewContactDialog onClose={close} />
       )}
     </Screen>
-  );
-}
-
-export function SalesTrash() {
-  const { workspace } = useShell();
-  const [deleting, setDeleting] = useState<TrashedCustomer | null>(null);
-  return (
-    <Screen title="Trash" trail={[{ label: "Sales", to: salesPath(workspace.id) }]}>
-      <TrashList
-        query={useQuery(trashedCustomersQuery(workspace.id))}
-        what="Companies, contacts and deals"
-        columns={["Name"]}
-        cells={(customer) => <TrashedName customer={customer} />}
-        actions={(customer) => (
-          <span className="flex justify-end gap-2">
-            {customer.kind === "contact" ? (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Delete ${customer.name} now`}
-                onClick={() => {
-                  setDeleting(customer);
-                }}
-              >
-                <UserX aria-hidden data-icon="inline-start" />
-                Delete now
-              </Button>
-            ) : null}
-            <RestoreCustomer customer={customer} isSmall />
-          </span>
-        )}
-      />
-      {deleting ? (
-        <DeleteContact
-          contact={deleting}
-          isOpen
-          onOpenChange={() => {
-            setDeleting(null);
-          }}
-        />
-      ) : null}
-    </Screen>
-  );
-}
-
-const kindName: Record<SalesKind, string> = {
-  company: "Company",
-  contact: "Contact",
-  deal: "Deal",
-};
-
-function TrashedName({ customer }: { customer: TrashedCustomer }) {
-  const { kind, name, withCompany } = customer;
-  const Icon = customerIcon[kind];
-  return (
-    <TableCell className="w-full max-w-0">
-      <span className="flex min-w-0 items-center gap-3">
-        <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span title={name} className="truncate">
-          {name}
-        </span>
-      </span>
-      <span className="flex min-w-0 items-center gap-1 pl-7 text-xs text-muted-foreground">
-        {kindName[kind]}
-        {withCompany ? (
-          <>
-            {" · went along with "}
-            <Building2 aria-hidden className="size-3 shrink-0" />
-            <span className="truncate">{withCompany.name}</span>
-          </>
-        ) : null}
-      </span>
-    </TableCell>
   );
 }

@@ -1,5 +1,5 @@
 import { domainOfEmail, emailAddress, nameOfDomain } from "@company/shared";
-import type { CompanySummary, CreateCompanyInput } from "@company/shared";
+import type { CompanySummary, CreateCompanyInput, Company } from "@company/shared";
 import { addressFrom } from "@/features/pages/model/address";
 
 /** What an address in a list says, without the parts that all have. */
@@ -33,3 +33,12 @@ export function companyOfEmail(
   const known = companies.find((company) => company.domain === domain);
   return known ? { known } : { name: nameOfDomain(domain) };
 }
+
+export const isCompanyAsSent = (made: Company, sent: CreateCompanyInput) =>
+  made.name === sent.name &&
+  made.website === sent.website &&
+  made.about === sent.about &&
+  made.relationship === sent.relationship &&
+  (made.owner?.userId ?? null) === sent.ownerId &&
+  made.labels.length === sent.labelIds.length &&
+  made.labels.every(({ id }) => sent.labelIds.includes(id));

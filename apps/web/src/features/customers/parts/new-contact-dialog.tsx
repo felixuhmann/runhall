@@ -1,5 +1,5 @@
 import { createContactInput } from "@company/shared";
-import type { Contact, CreateContactInput, CustomerName } from "@company/shared";
+import type { CreateContactInput, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -12,6 +12,7 @@ import { useCreateContact } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
 import { companyOfEmail } from "@/features/customers/model/company";
+import { isContactAsSent } from "@/features/customers/model/contact";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { useCreate } from "@/hooks/use-create";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -38,14 +39,6 @@ export const NewContactDialog = ({ onClose, ...known }: New) => (
     <NewContactForm {...known} onClose={onClose} />
   </FormDialog>
 );
-
-const isAsSent = (made: Contact, sent: CreateContactInput) =>
-  made.name === sent.name &&
-  made.role === sent.role &&
-  made.phone === sent.phone &&
-  made.emails.join() === sent.emails.join() &&
-  (made.owner?.userId ?? null) === sent.ownerId &&
-  (made.company === null) === (sent.company.kind === "none");
 
 const fields = [
   { field: "name", label: "Name", hint: undefined },
@@ -77,7 +70,7 @@ function NewContactForm({ company, onCreated, onClose }: New) {
     fieldOf: (key) =>
       fields.find(({ field }) => field === (key === "emails" ? "email" : key))?.field,
     nameOf: ({ name }) => name,
-    isAsSent,
+    isAsSent: isContactAsSent,
     onMade: (made) => {
       if (company) {
         draft.set(false);

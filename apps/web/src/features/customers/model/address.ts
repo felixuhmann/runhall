@@ -1,5 +1,11 @@
 import { companyFilter, contactFilter } from "@company/shared";
-import type { CompanySummary, CustomerOrder, SalesKind, SalesRef } from "@company/shared";
+import type {
+  CompanySummary,
+  CustomerOrder,
+  SalesKind,
+  SalesRef,
+  CustomerKind,
+} from "@company/shared";
 import { parseAsString, parseAsStringLiteral } from "nuqs";
 import { fieldFilters } from "@/features/sales-fields/model/fields";
 import { listOf } from "@/lib/address";
@@ -57,3 +63,8 @@ export const customersIn = <Row extends Pick<CompanySummary, "owner">>(
   rows: Array<Row>,
   userId: string,
 ) => (view === "mine" ? rows.filter((row) => row.owner?.userId === userId) : rows);
+
+export const trailTo = (workspaceId: string, kind: CustomerKind) => [
+  { label: "Sales", to: salesPath(workspaceId) },
+  { label: customerViewName[kind].all, to: customersPath(workspaceId, kind) },
+];
