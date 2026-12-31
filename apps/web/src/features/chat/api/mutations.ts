@@ -121,11 +121,16 @@ export function useContinueOnCompany(
       if (codeOf(error) === "model_removed") {
         onModelRemoved();
       }
-      await Promise.all(
-        [conversationQuery(workspaceId, conversationId), modelChoicesQuery(workspaceId)].map(
-          ({ queryKey }) => client.invalidateQueries({ queryKey }),
-        ),
-      );
+      await Promise.all([
+        client.invalidateQueries({
+          queryKey: conversationQuery(workspaceId, conversationId).queryKey,
+        }),
+        // Also when nobody looks at them any more, because the next new thread offers them at once.
+        client.invalidateQueries({
+          queryKey: modelChoicesQuery(workspaceId).queryKey,
+          refetchType: "all",
+        }),
+      ]);
     },
   });
 }
