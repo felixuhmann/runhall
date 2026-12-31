@@ -1,1 +1,5 @@
-{ "extends": "../../tsconfig.json", "include": ["src", "*.ts"] }
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2024"] },
+  "include": ["src", "*.ts"]
+}

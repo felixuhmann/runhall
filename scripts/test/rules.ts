@@ -8,12 +8,13 @@ const probes = [
   "export {connect} from '@company/db'",
   "export const probe = import('@company/db')",
 ];
-const probesIn = (dir) => probes.map((code, index) => ({ file: `${dir}/${index}-${id}`, code }));
+const probesIn = (dir: string) =>
+  probes.map((code, index) => ({ file: `${dir}/${index}-${id}`, code }));
 const allowed = probesIn("apps/api/src/repositories");
 const forbidden = ["apps/api/src/controllers", "apps/api/src/services", "apps/web/src"].flatMap(
   probesIn,
 );
-const written = [];
+const written: Array<string> = [];
 try {
   for (const { file, code } of [...allowed, ...forbidden]) {
     writeFileSync(file, code, { flag: "wx" });

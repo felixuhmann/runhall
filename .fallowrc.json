@@ -1,5 +1,17 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
+  "entry": ["packages/computer/src/{server,main}.ts", "apps/api/src/infra/embedder-thread.ts"],
+  "supportEntry": [
+    "packages/computer/test/{docker-setup,measure,site}.{ts,mjs}",
+    "apps/api/test/outside-worker.ts",
+    "apps/runner/test/main.ts",
+    "scripts/**/*.{ts,mts,mjs}"
+  ],
+  "usedClassMembers": ["isSaving", "unsavedText"],
+  "ignoreExportsUsedInFile": true,
+  "ignoreExports": [{ "file": "apps/web/src/components/ui/**", "exports": ["*"] }],
+  "ignoreBinaries": ["setpriv"],
+  "rules": { "duplicate-export": "off", "test-only-export": "error" },
   "boundaries": {
     "coverage": {
       "requireAllFiles": true

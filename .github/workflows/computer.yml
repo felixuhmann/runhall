@@ -1,0 +1,30 @@
+name: Computer of an agent
+# Builds the image and starts real containers, which takes too long for every push. Start it by hand
+# for a branch that changes packages/computer: gh workflow run computer.yml --ref <branch>
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/computer.yml]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  computer:
+    name: Image, browser, takeover and recording
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/runhall
+          key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
+      - run: pnpm run stack
+      - run: pnpm run test:computer
