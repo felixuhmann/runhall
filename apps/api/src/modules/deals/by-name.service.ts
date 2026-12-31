@@ -66,27 +66,39 @@ export async function dealWith(
   return row && !row.trashedAt ? row : noCustomerCalled(given, "deal");
 }
 /**
- * Gives the ID of now for each of these companies and contacts, because one can be merged into
- * another, or says why one is not there.
+ * The IDs of now of the contacts that a call names, because one can be merged into another, or why
+ * one is not there. What the call leaves out or clears stays so.
  */
-export async function customerIds(
+export async function contactsWith(
   records: WorkspaceRecords,
-  wanted: { company?: string | undefined; contacts: Array<string> },
-): Promise<((given: string) => string) | string> {
-  const ids = new Map<string, string>();
-  if (wanted.company !== undefined) {
-    const company = await customerWith(records, "company", wanted.company);
-    if (typeof company === "string") {
-      return company;
-    }
-    ids.set(wanted.company, company.id);
-  }
-  for (const given of wanted.contacts) {
-    const contact = await customerWith(records, "contact", given);
+  given: {
+    contacts?: Array<string> | undefined;
+    sentBy?: string | null | undefined;
+    mainContact?: string | null | undefined;
+  },
+) {
+  const { contacts = [], sentBy, mainContact } = given;
+  const contactNow = async (id: string | null | undefined) =>
+    typeof id === "string" ? customerWith(records, "contact", id) : id;
+  const contactIds: Array<string> = [];
+  for (const id of contacts) {
+    const contact = await customerWith(records, "contact", id);
     if (typeof contact === "string") {
       return contact;
     }
-    ids.set(given, contact.id);
+    contactIds.push(contact.id);
   }
-  return (given) => ids.get(given) ?? given;
+  const sender = await contactNow(sentBy);
+  if (typeof sender === "string") {
+    return sender;
+  }
+  const main = await contactNow(mainContact);
+  if (typeof main === "string") {
+    return main;
+  }
+  return {
+    contactIds,
+    sentById: sender === null ? null : sender?.id,
+    mainContactId: main === null ? null : main?.id,
+  };
 }
