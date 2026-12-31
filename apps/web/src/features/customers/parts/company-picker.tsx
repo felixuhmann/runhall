@@ -140,11 +140,14 @@ export function CompanyProperty({
             }}
             onChoose={onChange}
             onCreate={(name, from) => {
-              create.mutate(newCompany({ name }), {
-                onSuccess: ({ id }) => {
-                  onChange(id, from);
+              create.mutate(
+                { id: crypto.randomUUID(), ...newCompany({ name }) },
+                {
+                  onSuccess: ({ id }) => {
+                    onChange(id, from);
+                  },
                 },
-              });
+              );
             }}
           />
           {company ? <OpenCompany company={company} /> : null}
@@ -186,14 +189,17 @@ export function CustomerPicker({
       {...(onOpen ? { onOpen } : null)}
       onChoose={onChange}
       onCreate={(name, from) => {
-        create.mutate(newCompany({ name }), {
-          onSuccess: ({ id }) => {
-            onChange(id, from);
+        create.mutate(
+          { id: crypto.randomUUID(), ...newCompany({ name }) },
+          {
+            onSuccess: ({ id }) => {
+              onChange(id, from);
+            },
+            onError: (error) => {
+              toast.error(explain(error));
+            },
           },
-          onError: (error) => {
-            toast.error(explain(error));
-          },
-        });
+        );
       }}
     />
   );

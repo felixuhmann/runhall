@@ -168,12 +168,15 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
             setContactId(undefined);
           }}
           onCreate={(name) => {
-            createCompany.mutate(newCompany({ name }), {
-              onSuccess: ({ id }) => {
-                setCompanyId(id);
-                setContactId(undefined);
+            createCompany.mutate(
+              { id: crypto.randomUUID(), ...newCompany({ name }) },
+              {
+                onSuccess: ({ id }) => {
+                  setCompanyId(id);
+                  setContactId(undefined);
+                },
               },
-            });
+            );
           }}
         />
         {stage ? <StagePicker stages={stages} value={stage.id} onChange={setStageId} /> : null}
