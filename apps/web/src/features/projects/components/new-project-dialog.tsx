@@ -1,25 +1,21 @@
 import { createProjectInput } from "@company/shared";
 import type { CreateProjectInput, Objective, Project, ProjectKind } from "@company/shared";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { PendingButton } from "@/components/common/buttons";
+import { CreateForm } from "@/components/common/create-form";
 import { ErrorText } from "@/components/common/feedback";
-import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { FormField } from "@/components/common/form-field";
-import { LeaveGuard } from "@/components/common/leave-guard";
+import { FormDialog } from "@/components/common/form-dialog";
 import { DayPicker } from "@/components/common/picker";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { TextField } from "@/components/common/text-field";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CustomerPicker, useCustomer } from "@/features/customers/parts/company-picker";
 import { useCreateProject } from "@/features/projects/api/mutations";
 import { projectPath } from "@/features/projects/model/address";
 import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
+import { useCreate } from "@/hooks/use-create";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/api/explain";
-import { codeOf } from "@/lib/api/refusal";
 
 interface New {
   kind: ProjectKind;
@@ -40,7 +36,6 @@ export function NewProjectDialog({ kind, companyId, onClose }: New) {
   );
 }
 
-/** Whether an earlier try, whose answer got lost, already made the project as it is asked for now. */
 const isAsSent = (made: Project | Objective, sent: CreateProjectInput) =>
   made.name === sent.name &&
   made.summary === sent.summary &&
@@ -53,8 +48,6 @@ const isAsSent = (made: Project | Objective, sent: CreateProjectInput) =>
 function NewProjectForm({ kind, companyId, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer makes one.
-  const [id, setId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState({ name: "", summary: "" });
   const [chosen, setChosen] = useState<Omit<CreateProjectInput, "id" | "name" | "summary">>({
     leadId: me.user.id,
@@ -64,98 +57,58 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
     companyId: companyId ?? null,
   });
   const customer = useCustomer(chosen.companyId);
-  const [problem, setProblem] = useState<{ name?: string; summary?: string; form?: string }>({});
-  const create = useCreateProject(workspace.id, kind);
+  const create = useCreate({
+    mutation: useCreateProject(workspace.id, kind),
+    schema: createProjectInput,
+    what: kind,
+    fieldOf: (key) => (key === "name" || key === "summary" ? key : undefined),
+    nameOf: ({ name }) => name,
+    isAsSent,
+    onMade: (made) => {
+      draft.set(false);
+      onClose();
+      toast.success(`${made.name} created`);
+      void navigate(projectPath(workspace.id, made));
+    },
+  });
+  const { problem } = create;
   const draft = useFormDraft(
     Boolean(text.name || text.summary),
     [text.name, text.summary].join("\n\n"),
     create.isPending,
   );
-  const submit = () => {
-    const { data, error } = createProjectInput.safeParse({
-      id,
-      ...chosen,
-      companyId: customer.isGone ? null : chosen.companyId,
-      name: text.name,
-      summary: text.summary.trim() || null,
-    });
-    if (error) {
-      const [issue] = error.issues;
-      const field = issue?.path[0];
-      setProblem({
-        [field === "name" || field === "summary" ? field : "form"]: issue?.message,
-      });
-      return;
-    }
-    setProblem({});
-    create.mutate(data, {
-      onSuccess: (made) => {
-        if (!isAsSent(made, data)) {
-          setId(crypto.randomUUID());
-          setProblem({
-            form: `An earlier try already created ${made.name}, before you changed this. Create ${kind} adds this one too.`,
-          });
-          return;
-        }
-        draft.set(false);
-        onClose();
-        toast.success(`${made.name} created`);
-        void navigate(projectPath(workspace.id, made));
-      },
-      onError: (failure) => {
-        if (codeOf(failure) === "already_created") {
-          setId(crypto.randomUUID());
-          setProblem({
-            form: `An earlier try already created this ${kind}, and it is in Trash now. Create ${kind} adds it again.`,
-          });
-        } else {
-          setProblem({ form: explain(failure) });
-        }
-      },
-    });
-  };
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!create.isPending) {
-          submit();
-        }
+    <CreateForm
+      create={create}
+      draft={draft}
+      onSubmit={() => {
+        create.send({
+          ...chosen,
+          companyId: customer.isGone ? null : chosen.companyId,
+          name: text.name,
+          summary: text.summary.trim() || null,
+        });
       }}
     >
-      <LeaveGuard draft={draft} />
-      <FormField label="Name" error={problem.name}>
-        {(control) => (
-          <Input
-            {...control}
-            value={text.name}
-            readOnly={create.isPending}
-            autoComplete="off"
-            onChange={({ target }) => {
-              setText({ ...text, name: target.value });
-            }}
-          />
-        )}
-      </FormField>
-      <FormField
+      <TextField
+        label="Name"
+        error={problem.name}
+        value={text.name}
+        readOnly={create.isPending}
+        onText={(typed) => {
+          setText({ ...text, name: typed });
+        }}
+      />
+      <TextField
         label="Summary"
         hint="Optional. One line about what it is for."
         error={problem.summary}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            value={text.summary}
-            readOnly={create.isPending}
-            autoComplete="off"
-            onChange={({ target }) => {
-              setText({ ...text, summary: target.value });
-            }}
-          />
-        )}
-      </FormField>
+        value={text.summary}
+        readOnly={create.isPending}
+        onText={(typed) => {
+          setText({ ...text, summary: typed });
+        }}
+      />
       <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
         <ProjectStatusPicker
           kind={kind}
@@ -200,13 +153,6 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
           customer.
         </ErrorText>
       ) : null}
-      {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
-      <DialogFooter>
-        <CancelButton isSaving={create.isPending} />
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
-          Create {kind}
-        </PendingButton>
-      </DialogFooter>
-    </form>
+    </CreateForm>
   );
 }

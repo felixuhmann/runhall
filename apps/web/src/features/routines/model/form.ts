@@ -43,6 +43,10 @@ export const valuesOf = (routine: Routine): RoutineValues => ({
   alsoHear: routine.alsoHear.map(({ id }) => id),
 });
 
+const placeIn = (computer: RoutineValues["computer"]) =>
+  computer && typeof computer === "object"
+    ? [sourceIdOf(computer), computer.model].join()
+    : computer;
 const sameIds = (one: Array<string>, other: Array<string>) =>
   one.toSorted().join() === other.toSorted().join();
 
@@ -58,7 +62,7 @@ export function changedIn(
     ...(instruction.trim() !== now.instruction && { instruction }),
     ...(!areSameStarts(when, now.when) && { when }),
     ...(runsLeft.trim() !== now.runsLeft && { runsLeft }),
-    ...(JSON.stringify(computer) !== JSON.stringify(now.computer) && { computer }),
+    ...(placeIn(computer) !== placeIn(now.computer) && { computer }),
     ...(!sameIds(alsoHear, now.alsoHear) && { alsoHear }),
   };
 }
@@ -69,7 +73,14 @@ export const fitting = (values: RoutineValues, isShared: boolean): RoutineValues
 
 const runsOf = (text: string) => (text.trim() === "" ? null : Number(text));
 
-/** The same as the API takes them. */
+/** Everything about a new one, as the API takes it. */
+export const choicesOf = ({ runsLeft, computer, ...values }: RoutineValues): RoutineChoices => ({
+  ...values,
+  runsLeft: runsOf(runsLeft),
+  computer: computer === "removed" ? null : computer,
+});
+
+/** The same for what someone changed. */
 export function sentOf({
   runsLeft,
   computer,

@@ -1,7 +1,7 @@
 import type { KeptView, SavedView } from "@company/shared";
 import { Bookmark, Plus } from "lucide-react";
 import { useState } from "react";
-import { PanelItem } from "@/components/common/panel-item";
+import { NavItem } from "@/components/common/panel-nav";
 import {
   SidebarGroup,
   SidebarGroupAction,
@@ -45,12 +45,12 @@ export function ViewsGroup({
       ) : null}
       <SidebarMenu aria-label="Views">
         {views.map(({ id, name }) => (
-          <PanelItem
+          <NavItem
             key={id}
             label={name}
             to={pathOf(id)}
             isActive={open === id}
-            icon={Bookmark}
+            icon={<Bookmark aria-hidden />}
             count={countOf(id)}
           />
         ))}

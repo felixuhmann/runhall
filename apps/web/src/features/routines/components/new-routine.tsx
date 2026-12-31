@@ -14,10 +14,18 @@ import { useCreateRoutine } from "@/features/routines/api/mutations";
 import { FixedField } from "@/features/routines/components/fixed-field";
 import { RoutineForm } from "@/features/routines/components/routine-form";
 import { useInChat } from "@/features/routines/hooks/use-in-chat";
-import { changedIn, fitting, newValues, sentOf } from "@/features/routines/model/form";
+import {
+  changedIn,
+  fitting,
+  choicesOf,
+  newValues,
+  refusedIn,
+  valuesOf,
+} from "@/features/routines/model/form";
 import { routinePath } from "@/features/routines/model/routines";
+import { useCreate } from "@/hooks/use-create";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/refusal";
+import { explain } from "@/lib/api/explain";
 
 const FOREVER = "Each run opens a new thread for the same people. Neither can change later.";
 
@@ -25,8 +33,6 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const openChat = useInChat();
-  // The same ID for every try, so that sending again after a lost answer adds one.
-  const [id, setId] = useState(() => crypto.randomUUID());
   const [start] = useState(() => newValues(localTimeZone));
   const [values, setValues] = useState(start);
   const [picked, setPicked] = useState<string | null>(null);
@@ -37,8 +43,27 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
   const agentId = agent?.id ?? null;
   const isPublic = agent?.access.kind === "public";
   const isShared = isPublic && isForAll;
-  const create = useCreateRoutine();
   const fits = fitting(values, isShared);
+  const mutation = useCreateRoutine();
+  const create = useCreate({
+    mutation,
+    schema: createRoutineInput,
+    what: "routine",
+    action: "Save",
+    fieldOf: () => undefined,
+    nameOf: ({ name }) => `“${name}”`,
+    isAsSent: (made) =>
+      made.agent.id === agentId &&
+      made.isShared === isShared &&
+      Object.keys(changedIn(valuesOf(made), fits)).length === 0,
+    onMade: ({ id }) => {
+      onClose();
+      void navigate(routinePath(workspace.id, id));
+      toast.success("Routine created");
+    },
+    // The form says it at the field.
+    onRefused: (error) => (refusedIn(error) ? undefined : explain(error)),
+  });
   return (
     <FormSheet
       title="New routine"
@@ -85,7 +110,11 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
             </FixedField>
           )
         }
-        save={create}
+        save={{
+          isPending: create.isPending,
+          error: mutation.error,
+          problem: create.problem.form,
+        }}
         chat={{
           label: "Create in chat",
           begin: "Create a routine.",
@@ -98,21 +127,13 @@ export function NewRoutine({ onClose }: { onClose: () => void }) {
         }}
         onChange={(change) => {
           setValues({ ...values, ...change });
-          create.reset();
+          mutation.reset();
+          create.setProblem({});
         }}
         onSave={() => {
-          create.mutate(createRoutineInput.parse({ id, agentId, isShared, ...sentOf(fits) }), {
-            onSuccess: () => {
-              onClose();
-              void navigate(routinePath(workspace.id, id));
-              toast.success("Routine created");
-            },
-            onError: (error) => {
-              if (codeOf(error) === "already_created") {
-                setId(crypto.randomUUID());
-              }
-            },
-          });
+          if (agentId !== null) {
+            create.send({ ...choicesOf(fits), agentId, isShared });
+          }
         }}
       />
     </FormSheet>

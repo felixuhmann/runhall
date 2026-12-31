@@ -109,6 +109,19 @@ describe("saving by itself", () => {
   });
 });
 
+it("has nothing unsaved in the moment in which it says so", async () => {
+  const { autosave, write } = setUp();
+  const heard: Array<[string, boolean]> = [];
+  autosave.subscribe(() => heard.push([autosave.state.kind, autosave.isUnsaved()]));
+  write("More");
+  await autosave.flush();
+  expect(heard).toEqual([
+    ["unsaved", true],
+    ["saving", true],
+    ["saved", false],
+  ]);
+});
+
 describe("a save that fails", () => {
   it("goes out again as it was before anything newer", async () => {
     const { autosave, sent, answers, write } = setUp();

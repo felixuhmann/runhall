@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -94,22 +95,15 @@ function ConnectionForm({
         <FormField label="Name" error={errors.name?.message}>
           {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
         </FormField>
-        <FormField
+        <TextField
           label="Endpoint"
           hint="Such as https://openrouter.ai/api/v1"
           error={errors.address?.message}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              {...form.register("address")}
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-            />
-          )}
-        </FormField>
-        <FormField
+          {...form.register("address")}
+          type="url"
+          inputMode="url"
+        />
+        <TextField
           label="API key"
           hint={
             stored?.hasKey
@@ -117,16 +111,9 @@ function ConnectionForm({
               : "Leave empty if the endpoint needs none."
           }
           error={errors.key?.message}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              {...form.register("key", { setValueAs: textOrNull })}
-              type="password"
-              autoComplete="off"
-            />
-          )}
-        </FormField>
+          {...form.register("key", { setValueAs: textOrNull })}
+          type="password"
+        />
       </FieldGroup>
       {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
       {failure ? (

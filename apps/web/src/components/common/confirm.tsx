@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -14,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Input } from "@/components/ui/input";
 import { explain } from "@/lib/api/explain";
 
 export interface Question {
@@ -77,18 +76,7 @@ export function Confirm({
           </div>
         ) : null}
         {typed === undefined ? null : (
-          <FormField label={`Type ${typed} to go ahead`}>
-            {(control) => (
-              <Input
-                {...control}
-                value={text}
-                autoComplete="off"
-                onChange={({ target }) => {
-                  setText(target.value);
-                }}
-              />
-            )}
-          </FormField>
+          <TextField label={`Type ${typed} to go ahead`} value={text} onText={setText} />
         )}
         {mutation.error ? <ErrorText>{explain(mutation.error)}</ErrorText> : null}
         <AlertDialogFooter>

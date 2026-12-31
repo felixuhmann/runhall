@@ -9,12 +9,11 @@ import { PendingButton } from "@/components/common/buttons";
 import { DayField } from "@/components/common/day-field";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DayPicker } from "@/components/common/picker";
+import { Segmented } from "@/components/common/segmented";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCustomer } from "@/features/customers/parts/company-picker";
 import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
@@ -24,6 +23,7 @@ import { LeadPicker } from "@/features/projects/parts/pickers";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
+import { rebase } from "@/lib/rebase";
 import { Box, CheckField, FollowUpChoices } from "./closing-fields.tsx";
 import { DealProjectPicker } from "./deal-project-picker.tsx";
 
@@ -43,9 +43,9 @@ export const WonDialog = ({ deal, onClose }: Props) => (
 );
 
 const projectKinds = [
-  { value: "new", label: "New" },
-  { value: "known", label: "Existing" },
-  { value: "none", label: "None" },
+  { value: "new", name: "New" },
+  { value: "known", name: "Existing" },
+  { value: "none", name: "None" },
 ] as const;
 type ProjectOf = (typeof projectKinds)[number]["value"];
 
@@ -114,14 +114,7 @@ function WonForm({ deal, onClose }: Props) {
       return;
     }
     const next = sawOf(now);
-    const [before, after] = [textOf(saw, today), textOf(next, today)];
-    const shown = { ...text };
-    for (const field of ["once", "monthly", "startsOn", "endsOn"] as const) {
-      if (shown[field] === before[field]) {
-        shown[field] = after[field];
-      }
-    }
-    setText(shown);
+    setText({ ...text, ...rebase(text, textOf(saw, today), textOf(next, today)) });
     const isProjectTouched =
       kind !== (saw.projectId === null ? "new" : "known") ||
       knownId !== saw.projectId ||
@@ -217,19 +210,15 @@ function WonForm({ deal, onClose }: Props) {
     });
   };
   const amount = (field: "once" | "monthly", label: string) => (
-    <FormField label={`${label} in ${workspace.currency}`} error={wrong[field]}>
-      {(control) => (
-        <Input
-          {...control}
-          inputMode="decimal"
-          autoComplete="off"
-          value={text[field]}
-          onChange={({ target }) => {
-            write({ [field]: target.value });
-          }}
-        />
-      )}
-    </FormField>
+    <TextField
+      label={`${label} in ${workspace.currency}`}
+      error={wrong[field]}
+      inputMode="decimal"
+      value={text[field]}
+      onText={(typed) => {
+        write({ [field]: typed });
+      }}
+    />
   );
   const shown = wrong.form ?? problem;
   return (
@@ -279,43 +268,28 @@ function WonForm({ deal, onClose }: Props) {
         <Box
           title="Project"
           aside={
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              spacing={0}
-              aria-label="Project"
-              value={[kind]}
-              onValueChange={([next]) => {
-                const chosen = projectKinds.find(({ value }) => value === next);
-                if (chosen) {
-                  setKind(chosen.value);
-                  setProblem(null);
-                  setWrong({});
-                }
+            <Segmented
+              label="Project"
+              options={projectKinds}
+              value={kind}
+              onChange={(next) => {
+                setKind(next);
+                setProblem(null);
+                setWrong({});
               }}
-            >
-              {projectKinds.map(({ value, label }) => (
-                <ToggleGroupItem key={value} value={value}>
-                  {label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            />
           }
         >
           {kind === "new" ? (
             <>
-              <FormField label="Name" error={wrong.name}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    autoComplete="off"
-                    value={text.name}
-                    onChange={({ target }) => {
-                      write({ name: target.value });
-                    }}
-                  />
-                )}
-              </FormField>
+              <TextField
+                label="Name"
+                error={wrong.name}
+                value={text.name}
+                onText={(typed) => {
+                  write({ name: typed });
+                }}
+              />
               <div className="flex min-w-0 flex-wrap gap-2">
                 <LeadPicker kind="project" value={leadId} onChange={setLead} />
                 <DayPicker label="Target" value={targetOn} onChange={setTargetOn} />

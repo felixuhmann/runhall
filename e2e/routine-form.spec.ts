@@ -170,6 +170,34 @@ test("two people who edit a routine at once lose nothing that they wrote", async
   await expect(mira.getByRole("button", { name: "Restore" })).toBeVisible();
 });
 
+test("words that someone changed after a lost answer are not lost", async ({
+  solo: { page, workspace },
+}) => {
+  await newAgent(page, workspace, "Cleo", "private", "teammate");
+  await page.goto(`${workspace}/agents/routines`);
+  await page.getByRole("button", { name: "New routine" }).click();
+  const form = sheet(page, "New routine");
+  await form.getByLabel("Name").fill("Brief");
+  await form.getByLabel("Instruction").fill("Look.");
+  await page.route(
+    /\/routines$/u,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
+  await form.getByLabel("Instruction").fill("Look twice.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByText("An earlier try already created “Brief”")).toBeVisible();
+  await expect(form.getByLabel("Instruction")).toHaveValue("Look twice.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Brief", level: 1 })).toBeVisible();
+  await expect(page.getByText("Look twice.")).toBeVisible();
+});
+
 test("the form works with the keyboard alone", async ({ solo: { page, workspace } }) => {
   await newAgent(page, workspace, "Cleo", "private", "teammate");
   await page.goto(`${workspace}/agents/routines`);

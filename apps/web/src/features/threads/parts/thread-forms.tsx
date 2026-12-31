@@ -8,6 +8,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { Checklist, ChecklistItem } from "@/components/common/checklist";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import { CommandGroup } from "@/components/ui/command";
 import {
@@ -139,24 +140,15 @@ function RenameForm({ thread: { title: current, question }, isPending, error, sa
         }
       }}
     >
-      <FormField
+      <TextField
         label="Name"
         hint="Everyone in the thread sees it. Empty shows the first message again."
         error={checked.error?.issues[0]?.message}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            value={text}
-            placeholder={question}
-            autoComplete="off"
-            readOnly={isPending}
-            onChange={({ target }) => {
-              setText(target.value);
-            }}
-          />
-        )}
-      </FormField>
+        value={text}
+        placeholder={question}
+        readOnly={isPending}
+        onText={setText}
+      />
       {error ? (
         <ErrorText>
           {codeOf(error) !== "changed_elsewhere"

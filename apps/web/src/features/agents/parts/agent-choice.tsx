@@ -2,13 +2,7 @@ import { can } from "@company/shared";
 import type { AgentSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FormField } from "@/components/common/form-field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { OptionSelect } from "@/components/common/option-select";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
@@ -62,25 +56,16 @@ export function AgentChoice({
       }
     >
       {(control) => (
-        <Select
-          items={items}
+        <OptionSelect
+          {...control}
+          className="w-full"
+          placeholder="Choose an agent"
+          options={items}
           value={value === null ? EVERY : (agent?.id ?? null)}
-          onValueChange={(next) => {
+          onChange={(next) => {
             onChange(next === EVERY ? null : next);
           }}
-        >
-          <SelectTrigger {...control} className="w-full">
-            <SelectValue className="min-w-0" placeholder="Choose an agent" />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            {items.map((item) => (
-              // Typing finds an agent by its name, without its face.
-              <SelectItem key={item.value} value={item.value} label={item.name}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        />
       )}
     </FormField>
   );

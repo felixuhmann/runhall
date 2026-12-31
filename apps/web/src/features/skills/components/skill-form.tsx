@@ -2,7 +2,7 @@ import type { SkillVersion } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/common/form-field";
-import { Input } from "@/components/ui/input";
+import { TextField } from "@/components/common/text-field";
 import { Textarea } from "@/components/ui/textarea";
 import { FilesField } from "@/features/skills/components/skill-files";
 import { skillProblemsOf } from "@/features/skills/model/skill";
@@ -48,25 +48,18 @@ export function SkillForm({
       }}
     >
       <fieldset disabled={isLocked} className="contents">
-        <FormField
+        <TextField
           label="Name"
           hint="Small letters, digits and hyphens. People start the skill with / and this name."
           error={problemOf("name")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              name="name"
-              value={values.name}
-              autoComplete="off"
-              autoCapitalize="none"
-              placeholder="weekly-report"
-              onChange={({ target }) => {
-                onChange({ name: target.value });
-              }}
-            />
-          )}
-        </FormField>
+          name="name"
+          value={values.name}
+          autoCapitalize="none"
+          placeholder="weekly-report"
+          onText={(typed) => {
+            onChange({ name: typed });
+          }}
+        />
         <FormField
           label="Description"
           hint="What it does and when to use it. Agents choose a skill by this text."

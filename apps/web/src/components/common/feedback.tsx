@@ -13,6 +13,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { FieldError } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -25,6 +26,11 @@ export function ErrorText({ children }: { children: ReactNode }) {
     </Alert>
   );
 }
+
+/** Why a single change was refused, in one line below it. Shows nothing without a reason. */
+export const SmallError = ({ children }: { children: ReactNode }) => (
+  <FieldError className="wrap-anywhere">{children}</FieldError>
+);
 
 /** Reports a finished action on a screen that has nowhere else to say so. */
 export function Notice({ children }: { children: string }) {

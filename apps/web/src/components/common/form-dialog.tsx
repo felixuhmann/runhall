@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { askToClose, isSavingInFront, subscribe } from "@/lib/leaving";
+import { askToClose, isSavingIn, subscribe } from "@/lib/leaving";
+import { DraftPlace, useDialogPlace } from "./draft-place.ts";
 
 /**
  * A dialog whose form holds a `LeaveGuard`. Closing it asks first about words that are not saved.
@@ -20,12 +21,13 @@ export function FormDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const isSaving = useSyncExternalStore(subscribe, isSavingInFront);
+  const place = useDialogPlace();
+  const isSaving = useSyncExternalStore(subscribe, () => isSavingIn(place.dialog));
   return (
     <Dialog
       open={isOpen}
       onOpenChange={() => {
-        askToClose(onClose);
+        askToClose(place.dialog, onClose);
       }}
     >
       <DialogContent
@@ -33,7 +35,7 @@ export function FormDialog({
         className={`max-h-svh overflow-y-auto ${className}`}
         showCloseButton={!isSaving}
       >
-        {children}
+        <DraftPlace value={place}>{children}</DraftPlace>
       </DialogContent>
     </Dialog>
   );

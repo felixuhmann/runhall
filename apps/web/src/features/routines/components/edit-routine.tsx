@@ -1,11 +1,11 @@
 import type { Routine } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { Lock, MessageSquare, Users } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormSheet } from "@/components/common/form-sheet";
+import { KeptRecord } from "@/components/common/shown";
 import { AgentFace } from "@/features/people/parts/names";
 import { useEditRoutine } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
@@ -16,7 +16,6 @@ import { changedIn, sentOf, valuesOf } from "@/features/routines/model/form";
 import type { RoutineValues } from "@/features/routines/model/form";
 import { routinePath } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/refusal";
 
 interface Props {
   routineId: string;
@@ -28,7 +27,6 @@ interface Props {
 /** Keep it outside of what shows the routine, so that what someone wrote stays when that is gone. */
 export function EditRoutine({ routineId, onClose, onChat }: Props) {
   const { workspace } = useShell();
-  const query = useQuery(routineQuery(workspace.id, routineId));
   const openChat = useInChat();
   // The message box takes the focus then, so it does not go back to where the form was opened.
   const isInChat = useRef(false);
@@ -39,24 +37,28 @@ export function EditRoutine({ routineId, onClose, onChat }: Props) {
       finalFocus={() => !isInChat.current}
       onClose={onClose}
     >
-      <Loaded query={query} isKept>
-        {(routine) => (
-          <EditForm
-            routine={routine}
-            isGone={codeOf(query.error) === "not_found"}
-            onClose={onClose}
-            onChat={(text) => {
-              isInChat.current = true;
-              onClose();
-              if (onChat) {
-                onChat(routine, text);
-              } else {
-                openChat({ agentId: routine.agent.id, isShared: routine.isShared }, text);
-              }
-            }}
-          />
+      <KeptRecord query={routineQuery(workspace.id, routineId)}>
+        {(query, gone) => (
+          <Loaded query={query}>
+            {(routine) => (
+              <EditForm
+                routine={routine}
+                isGone={gone !== null}
+                onClose={onClose}
+                onChat={(text) => {
+                  isInChat.current = true;
+                  onClose();
+                  if (onChat) {
+                    onChat(routine, text);
+                  } else {
+                    openChat({ agentId: routine.agent.id, isShared: routine.isShared }, text);
+                  }
+                }}
+              />
+            )}
+          </Loaded>
         )}
-      </Loaded>
+      </KeptRecord>
     </FormSheet>
   );
 }

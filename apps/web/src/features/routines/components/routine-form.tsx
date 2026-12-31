@@ -7,9 +7,9 @@ import { ErrorText } from "@/components/common/feedback";
 import { CancelButton } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { TextField } from "@/components/common/text-field";
 import { localTimeZone } from "@/components/common/time-zone";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MoreFields } from "@/features/routines/components/more-fields";
 import { WhenField } from "@/features/routines/components/when-field";
@@ -56,7 +56,12 @@ export function RoutineForm({
   agent: (isTried: boolean) => ReactNode;
   /** The field that says who can use it. */
   audience: ReactNode;
-  save: { isPending: boolean; error: Error | null };
+  save: {
+    isPending: boolean;
+    error: Error | null;
+    /** What else came of the last try. */
+    problem?: string | undefined;
+  };
   chat: { label: string; begin: string; open: (text: string) => void };
   onChange: (change: Partial<RoutineValues>) => void;
   onSave: () => void;
@@ -67,6 +72,8 @@ export function RoutineForm({
   const hasWritten = Object.keys(written).length > 0;
   const { isPending, error } = save;
   const refused = refusedIn(error);
+  const isKnown = refused ?? (notice && codeOf(error) === "changed_elsewhere");
+  const failure = save.problem ?? (error && !isKnown ? explain(error) : undefined);
   const own = wordsAbout(routine ? written : values);
   const then = thenOf(routine, values, localTimeZone);
   const problem = then && "problem" in then ? then.problem : null;
@@ -112,18 +119,14 @@ export function RoutineForm({
         <fieldset disabled={isPending} className="grid min-w-0 grid-cols-1 gap-6">
           {notice?.(trySave)}
           {agent(isTried)}
-          <FormField label="Name" error={isTried ? words.name : undefined}>
-            {(control) => (
-              <Input
-                {...control}
-                autoComplete="off"
-                value={values.name}
-                onChange={({ target }) => {
-                  onChange({ name: target.value });
-                }}
-              />
-            )}
-          </FormField>
+          <TextField
+            label="Name"
+            error={isTried ? words.name : undefined}
+            value={values.name}
+            onText={(name) => {
+              onChange({ name });
+            }}
+          />
           <FormField
             label="Instruction"
             hint="What its agent does each time, and what it should tell you."
@@ -160,9 +163,9 @@ export function RoutineForm({
           />
         </fieldset>
       </div>
-      {error && !refused && !(notice && codeOf(error) === "changed_elsewhere") ? (
+      {failure ? (
         <div className="px-4 pb-3">
-          <ErrorText>{explain(error)}</ErrorText>
+          <ErrorText>{failure}</ErrorText>
         </div>
       ) : null}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t p-4">

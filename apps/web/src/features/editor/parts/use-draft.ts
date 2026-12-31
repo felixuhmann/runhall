@@ -1,6 +1,7 @@
 import type { PageTextInput, SavePageInput } from "@company/shared";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Autosave } from "@/lib/autosave";
+import { tellOfDraft } from "@/lib/leaving";
 
 /** Where someone writes: in the title, or at a place in the text. */
 export type Caret = "title" | number;
@@ -23,15 +24,12 @@ export function useDraft<Saved extends Version>({
   newest,
   caret,
   send,
-  onDraft,
 }: {
   /** The newest version this window knows. */
   newest: Saved;
   /** Where someone starts. */
   caret: Caret | null;
   send: (input: SavePageInput, isLast: boolean) => Promise<Saved>;
-  /** Tells whether something here is not saved. */
-  onDraft: (isUnsaved: boolean) => void;
 }) {
   const handle = useRef<DraftHandle>(null);
   // oxlint-disable-next-line react/refs -- it reads when it saves, never while rendering
@@ -47,9 +45,7 @@ export function useDraft<Saved extends Version>({
   }, [autosave, newest, state]);
 
   const isSaved = state.kind === "saved";
-  useEffect(() => {
-    onDraft(!isSaved);
-  }, [onDraft, isSaved]);
+  useEffect(tellOfDraft, [isSaved]);
 
   useEffect(() => {
     const save = () => {

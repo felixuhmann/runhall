@@ -1,10 +1,12 @@
 import { issueKey, sideName } from "@company/shared";
 import type { Issue, IssueStatus, RelationSide } from "@company/shared";
-import { Ban, CircleEqual, Hand, Link2, Plus, X } from "lucide-react";
+import { Ban, CircleEqual, Hand, Link2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link } from "react-router";
-import { PendingButton } from "@/components/common/buttons";
+import { QuietButton } from "@/components/common/buttons";
+import { SmallError } from "@/components/common/feedback";
+import { SideSection, SideTitle } from "@/components/common/side-section";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -52,25 +54,25 @@ export function Relations({ issue }: { issue: Issue }) {
   };
   const isDuplicate = issue.pointsTo.some(({ kind }) => kind === "duplicate");
   return (
-    <section aria-label="Relations" className="mt-6 grid content-start gap-4 text-sm">
+    <SideSection label="Relations" title={null} className="gap-4">
       {SIDES.map(({ side, icon }) => {
         const name = sideName[side];
         const others = othersAt(side);
         return others.length > 0 ? (
           <div key={side} className="grid grid-cols-1 gap-1">
-            <h2 className="text-muted-foreground">{name}</h2>
+            <SideTitle>{name}</SideTitle>
             <ul aria-label={name}>
               {others.map(({ id, number, title, status }) => {
                 const key = issueKey(workspace.issuePrefix, number);
                 return (
                   <li key={id} className="flex min-h-8 items-center gap-1">
-                    <Link
+                    <TextLink
                       to={issuePath(workspace.id, number, address)}
                       title={title}
-                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                      className="flex min-w-0 flex-1 items-center gap-2"
                     >
                       <IssueLabel number={number} title={title} status={status} />
-                    </Link>
+                    </TextLink>
                     {icon ? (
                       <Button
                         variant="ghost"
@@ -100,18 +102,7 @@ export function Relations({ issue }: { issue: Issue }) {
             }
           }}
         >
-          <DropdownMenuTrigger
-            render={
-              <PendingButton
-                ref={addButton}
-                icon={Plus}
-                pending={isPending}
-                variant="ghost"
-                size="sm"
-                className="-ml-2.5"
-              />
-            }
-          >
+          <DropdownMenuTrigger render={<QuietButton ref={addButton} pending={isPending} />}>
             Add relation
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-48">
@@ -130,11 +121,7 @@ export function Relations({ issue }: { issue: Issue }) {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {refusal ? (
-          <p role="alert" className="wrap-anywhere text-destructive">
-            {refusal}
-          </p>
-        ) : null}
+        <SmallError>{refusal}</SmallError>
       </div>
       {picking ? (
         <IssuePicker
@@ -151,6 +138,6 @@ export function Relations({ issue }: { issue: Issue }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }

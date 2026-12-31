@@ -1,8 +1,8 @@
 import { dealStateName } from "@company/shared";
 import type { DealSummary } from "@company/shared";
 import { Repeat } from "lucide-react";
-import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
+import { TextLink } from "@/components/common/text-link";
 import type { useRenewal } from "@/features/deals/hooks/use-closing";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
 import { dealPath } from "@/features/deals/model/address";
@@ -19,17 +19,17 @@ export function RenewalLink({
   const stages = useDeals().data?.stages ?? [];
   const stageId = stages.find((each) => each.name === stage)?.id ?? "";
   return (
-    <Link
+    <TextLink
       to={dealPath(workspace.id, id)}
       title={name}
-      className="flex min-h-7 min-w-0 items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-h-7 min-w-0 items-center gap-2"
     >
       {state === "open" ? <StageIcon stages={stages} id={stageId} /> : <StateIcon state={state} />}
       <span className="truncate">{name}</span>
       <span className="shrink-0 text-muted-foreground">
         {state === "open" ? stage : dealStateName[state]}
       </span>
-    </Link>
+    </TextLink>
   );
 }
 

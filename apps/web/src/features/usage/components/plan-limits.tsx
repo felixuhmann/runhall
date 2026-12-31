@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { OptionSelect } from "@/components/common/option-select";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -15,13 +16,6 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { planNameOf, toolNameOf } from "@/features/chat/model/pauses";
 import { useRefreshDevice } from "@/features/devices/api/mutations";
 import { limitLeft, limitsByPlan } from "@/features/usage/model/plan-usage";
@@ -169,26 +163,13 @@ function ReadFrom({
   return (
     <div className="flex items-center gap-2">
       <Label htmlFor={id}>Read from</Label>
-      <Select
-        items={items}
+      <OptionSelect
+        id={id}
+        className="max-w-40"
+        options={items}
         value={value}
-        onValueChange={(next) => {
-          if (next) {
-            onChange(next);
-          }
-        }}
-      >
-        <SelectTrigger id={id} className="max-w-40">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        onChange={onChange}
+      />
     </div>
   );
 }

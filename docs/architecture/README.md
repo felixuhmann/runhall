@@ -53,9 +53,9 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 | Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own      |
 | The result             | A toast at the top, away from Send. An error stays next to what caused it                                                  |
 
-`Screen` in `apps/web/src/components/common/screen.tsx` draws the bar and the content column.
+`Screen` in `apps/web/src/components/common/screen.tsx` draws the bar and the content column. The same folder has the other parts that several screens share, such as `CreateForm` for a new thing, `SearchPicker` and `SearchDialog` for choosing from a list, `FilterMenu` and `ActiveFilters`, `NameCell`, `GroupHeader` and `ListCard` for lists, and `TrashList`. Look there before you build one.
 
-Each form names what is not saved in it with a `LeaveGuard`. One `LeaveBlocker` above all screens holds back links, Back and closing the window. It saves what saves itself and asks once about the rest, also about what stands behind an open dialog. Closing a dialog asks only about its own words. While a form is on its way nobody can take it back, so its dialog stays open until the answer comes. `FormDialog` does that for every dialog with such a form.
+Each form names what is not saved in it with a `LeaveGuard`. One `LeaveBlocker` above all screens holds back links, Back and closing the window. It saves what saves itself and asks once about the rest, also about what stands behind an open dialog. Closing a dialog asks only about its own words. A draft knows the records and the dialog around it, which `Shown` and `FormDialog` tell it, so nothing depends on what else is open or came later. A record that is gone stays on the screen only for words written on it. While a form is on its way nobody can take it back, so its dialog stays open until the answer comes. `FormDialog` does that for every dialog with such a form.
 
 ## Foundation
 

@@ -361,27 +361,23 @@ it.runIf(ROUTINES_ADDRESS)(
       `**The same routine:** ${only(made)?.id === only(changed)?.id ? "yes" : "no"}`,
     ];
 
-    const tries = await Promise.all(
-      REQUESTS.flatMap((request) =>
-        Array.from({ length: TIMES }, async () => {
-          const own = await room(jay);
-          const place = await own.hire();
-          if (request.hasOne) {
-            await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
-          }
-          const { target: asked, first: thread } = await own.begin(place, request.text);
-          const answer = answerOf(thread);
-          const all = await own.routinesOf(place);
-          return {
-            request,
-            thread,
-            answer,
-            all,
-            isRight: request.right(all, answer, asked.conversationId),
-          };
-        }),
-      ),
-    );
+    const ask = async (request: (typeof REQUESTS)[number]) => {
+      const own = await room(jay);
+      const place = await own.hire();
+      if (request.hasOne) {
+        await addRoutine(jay, place, { name: NAME, instruction: INSTRUCTION });
+      }
+      const { target: asked, first: thread } = await own.begin(place, request.text);
+      const answer = answerOf(thread);
+      const all = await own.routinesOf(place);
+      const isRight = request.right(all, answer, asked.conversationId);
+      return { request, thread, answer, all, isRight };
+    };
+    const tries: Array<Awaited<ReturnType<typeof ask>>> = [];
+    // All of them at once are too many for one computer.
+    for (let time = 0; time < TIMES; time += 1) {
+      tries.push(...(await Promise.all(REQUESTS.map(ask))));
+    }
     const right = tries.filter(({ isRight }) => isRight).length;
     const parts = REQUESTS.flatMap((request) => {
       const own = tries.filter((it) => it.request === request);

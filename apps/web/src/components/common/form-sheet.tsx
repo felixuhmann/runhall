@@ -7,7 +7,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { askToClose, isSavingInFront, subscribe } from "@/lib/leaving";
+import { askToClose, isSavingIn, subscribe } from "@/lib/leaving";
+import { DraftPlace, useDialogPlace } from "./draft-place.ts";
 
 /**
  * A long form at the side, which fills the screen of a phone. As in a `FormDialog`, closing it asks
@@ -25,12 +26,13 @@ export function FormSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const isSaving = useSyncExternalStore(subscribe, isSavingInFront);
+  const place = useDialogPlace();
+  const isSaving = useSyncExternalStore(subscribe, () => isSavingIn(place.dialog));
   return (
     <Sheet
       open
       onOpenChange={() => {
-        askToClose(onClose);
+        askToClose(place.dialog, onClose);
       }}
     >
       <SheetContent
@@ -42,7 +44,7 @@ export function FormSheet({
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
-        {children}
+        <DraftPlace value={place}>{children}</DraftPlace>
       </SheetContent>
     </Sheet>
   );

@@ -1,8 +1,12 @@
-import { X } from "lucide-react";
+import { cn } from "cn";
+import { X, ListFilter } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { Words } from "@/components/common/choose";
 import { FirstOptions } from "@/components/common/first-options";
+import { Hint } from "@/components/common/hint";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -16,6 +20,9 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
 interface Choice {
@@ -144,6 +151,68 @@ export const FilterChoices = <Name extends string>({ fields, values, onChange }:
       );
     })}
   </>
+);
+
+/** The button that opens the choices. */
+export function FilterMenu({
+  opener,
+  align = "start",
+  children,
+}: {
+  /** For a screen where F opens it too. */
+  opener?: { isOpen: boolean; onOpen: (isOpen: boolean) => void };
+  align?: "start" | "end";
+  children: ReactNode;
+}) {
+  const content = (
+    <DropdownMenuContent align={align} className="w-48">
+      {children}
+    </DropdownMenuContent>
+  );
+  return opener ? (
+    <DropdownMenu open={opener.isOpen} onOpenChange={opener.onOpen}>
+      <Hint label="Filter" shortcut="F">
+        <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-keyshortcuts="f" />}>
+          <ListFilter aria-hidden data-icon="inline-start" />
+          <Words>Filter</Words>
+        </DropdownMenuTrigger>
+      </Hint>
+      {content}
+    </DropdownMenu>
+  ) : (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+        <ListFilter aria-hidden data-icon="inline-start" />
+        Filter
+      </DropdownMenuTrigger>
+      {content}
+    </DropdownMenu>
+  );
+}
+
+/** The chips of what is chosen, and the way to drop all of it. */
+export const ActiveFilters = ({
+  label,
+  className,
+  onClear,
+  children,
+}: {
+  label?: string;
+  /** Only where it stands. */
+  className?: string;
+  onClear: () => void;
+  children: ReactNode;
+}) => (
+  <div
+    {...(label ? { role: "group", "aria-label": label } : null)}
+    className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}
+  >
+    {children}
+    <Button variant="ghost" size="xs" onClick={onClear}>
+      <X aria-hidden data-icon="inline-start" />
+      Clear filters
+    </Button>
+  </div>
 );
 
 /** What is chosen in each field, with a way to drop it. */

@@ -4,10 +4,10 @@ import { useId, useState } from "react";
 import { Checklist, toggled } from "@/components/common/checklist";
 import { FormField } from "@/components/common/form-field";
 import { OptionSelect } from "@/components/common/option-select";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { sourceIdOf } from "@/features/models/model/sources";
 import { PeopleGroup } from "@/features/people/parts/people-group";
 import { FixedField } from "@/features/routines/components/fixed-field";
@@ -48,24 +48,17 @@ export function MoreFields(props: Props) {
       <CollapsibleContent>
         <div className="mt-6 grid grid-cols-1 gap-6">
           <WhereField {...props} />
-          <FormField
+          <TextField
             label="Number of runs"
             hint="Without a number it goes on until someone ends it."
             error={words.runsLeft}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                inputMode="numeric"
-                autoComplete="off"
-                className="max-w-28"
-                value={values.runsLeft}
-                onChange={({ target }) => {
-                  onChange({ runsLeft: target.value });
-                }}
-              />
-            )}
-          </FormField>
+            inputMode="numeric"
+            className="max-w-28"
+            value={values.runsLeft}
+            onText={(runsLeft) => {
+              onChange({ runsLeft });
+            }}
+          />
           <HearsField {...props} />
         </div>
       </CollapsibleContent>

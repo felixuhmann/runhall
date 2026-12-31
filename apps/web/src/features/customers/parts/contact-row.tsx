@@ -1,8 +1,8 @@
 import type { ContactSummary } from "@company/shared";
 import { Mail, Star, StarOff } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { RowMenu } from "@/components/common/row-menu";
+import { TextLink } from "@/components/common/text-link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -28,13 +28,13 @@ export function ContactRow({
       <PersonAvatar name={name} />
       <div className="grid min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
-          <Link
+          <TextLink
             to={customerPath(workspace.id, { kind: "contact", id })}
             title={name}
-            className="truncate rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="truncate"
           >
             {name}
-          </Link>
+          </TextLink>
           {isMain ? <Badge variant="secondary">Main</Badge> : null}
         </span>
         {role ? (

@@ -2,25 +2,17 @@ import { NO_COMPANY, NO_CUSTOMER } from "@company/shared";
 import type { CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
-import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { SmallError } from "@/components/common/feedback";
 import { FirstOptions } from "@/components/common/first-options";
-import { pickerTrigger } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
-import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchList, SearchOption, SearchPicker } from "@/components/common/search-list";
+import { CommandGroup } from "@/components/ui/command";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { newCompany } from "@/features/customers/model/company";
+import { usePick } from "@/hooks/use-pick";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { OpenCompany } from "./open-company.tsx";
@@ -46,93 +38,75 @@ export function CompanyPicker({
 } & Pick<PickerProps<never>, "isPlain" | "onOpen">) {
   const { workspace } = useShell();
   const { data: companies } = useQuery(companiesQuery(workspace.id));
-  const [isOpen, setIsOpen] = useState(false);
-  const [seen, setSeen] = useState<string | null>(null);
-  const [text, setText] = useState("");
-  const name = text.trim();
-  const wanted = name.toLowerCase();
+  const pick = usePick(current?.id ?? null, onChoose, onOpen);
   const shown = current?.name ?? (isRequired ? `Choose a ${label.toLowerCase()}` : none);
-  const fitting = companies?.filter((it) => it.name.toLowerCase().includes(wanted)) ?? [];
-  // Before the companies are here nobody can tell, and the same name would be there twice.
-  const isNew = name !== "" && companies?.every((it) => it.name.toLowerCase() !== wanted) === true;
-  const choose = (id: string | null) => {
-    setIsOpen(false);
-    if (id !== seen) {
-      onChoose(id, seen);
-    }
-  };
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(next) => {
-        setIsOpen(next);
-        if (next) {
-          setSeen(current?.id ?? null);
-          setText("");
-          onOpen?.();
-        }
-      }}
+    <SearchPicker
+      label={label}
+      name={shown}
+      icon={<Building2 aria-hidden />}
+      isPlain={isPlain}
+      pick={pick}
     >
-      <PopoverTrigger render={<Button {...pickerTrigger(label, shown, isPlain)} />}>
-        <Building2 aria-hidden />
-        <span className="truncate">{shown}</span>
-      </PopoverTrigger>
-      <PopoverContent align="start" aria-label={label}>
-        <Command shouldFilter={false} label="Companies">
-          <CommandInput
-            value={text}
-            onValueChange={setText}
-            placeholder="Find or create a company…"
-          />
-          <CommandList>
-            <CommandEmpty>
-              {companies ? "No companies yet. Type a name to create one." : "Loading companies…"}
-            </CommandEmpty>
+      <SearchList
+        label="Companies"
+        placeholder="Find or create a company…"
+        empty={() =>
+          companies ? "No companies yet. Type a name to create one." : "Loading companies…"
+        }
+      >
+        {(typed) => {
+          const wanted = typed.toLowerCase();
+          const fitting = companies?.filter((it) => it.name.toLowerCase().includes(wanted)) ?? [];
+          // Before the companies are here nobody can tell, and the same name would be there twice.
+          const isNew =
+            typed !== "" && companies?.every((it) => it.name.toLowerCase() !== wanted) === true;
+          return (
             <CommandGroup>
-              {name === "" && !isRequired ? (
-                <CommandItem
+              {typed === "" && !isRequired ? (
+                <SearchOption
                   value="none"
-                  data-checked={seen === null}
-                  onSelect={() => {
-                    choose(null);
+                  icon={<Building2 aria-hidden />}
+                  isChosen={pick.seen === null}
+                  onChoose={() => {
+                    pick.choose(null);
                   }}
                 >
-                  <Building2 aria-hidden />
                   {none}
-                </CommandItem>
+                </SearchOption>
               ) : null}
               <FirstOptions options={fitting}>
-                {(company) => (
-                  <CommandItem
-                    key={company.id}
-                    value={company.id}
-                    data-checked={company.id === seen}
-                    onSelect={() => {
-                      choose(company.id);
+                {({ id, name }) => (
+                  <SearchOption
+                    key={id}
+                    value={id}
+                    icon={<Building2 aria-hidden />}
+                    isChosen={id === pick.seen}
+                    onChoose={() => {
+                      pick.choose(id);
                     }}
                   >
-                    <Building2 aria-hidden />
-                    <span className="truncate">{company.name}</span>
-                  </CommandItem>
+                    {name}
+                  </SearchOption>
                 )}
               </FirstOptions>
               {isNew ? (
-                <CommandItem
+                <SearchOption
                   value="create"
-                  onSelect={() => {
-                    setIsOpen(false);
-                    onCreate(name, seen);
+                  icon={<Plus aria-hidden />}
+                  onChoose={() => {
+                    pick.close();
+                    onCreate(typed, pick.seen);
                   }}
                 >
-                  <Plus aria-hidden />
-                  <span className="truncate">Create company “{name}”</span>
-                </CommandItem>
+                  Create company “{typed}”
+                </SearchOption>
               ) : null}
             </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+          );
+        }}
+      </SearchList>
+    </SearchPicker>
   );
 }
 
@@ -166,21 +140,20 @@ export function CompanyProperty({
             }}
             onChoose={onChange}
             onCreate={(name, from) => {
-              create.mutate(newCompany({ name }), {
-                onSuccess: ({ id }) => {
-                  onChange(id, from);
+              create.mutate(
+                { id: crypto.randomUUID(), ...newCompany({ name }) },
+                {
+                  onSuccess: ({ id }) => {
+                    onChange(id, from);
+                  },
                 },
-              });
+              );
             }}
           />
           {company ? <OpenCompany company={company} /> : null}
         </>
       ))}
-      {create.error ? (
-        <p role="alert" className="text-sm wrap-anywhere text-destructive">
-          {explain(create.error)}
-        </p>
-      ) : null}
+      <SmallError>{create.error ? explain(create.error) : null}</SmallError>
     </>
   );
 }
@@ -216,14 +189,17 @@ export function CustomerPicker({
       {...(onOpen ? { onOpen } : null)}
       onChoose={onChange}
       onCreate={(name, from) => {
-        create.mutate(newCompany({ name }), {
-          onSuccess: ({ id }) => {
-            onChange(id, from);
+        create.mutate(
+          { id: crypto.randomUUID(), ...newCompany({ name }) },
+          {
+            onSuccess: ({ id }) => {
+              onChange(id, from);
+            },
+            onError: (error) => {
+              toast.error(explain(error));
+            },
           },
-          onError: (error) => {
-            toast.error(explain(error));
-          },
-        });
+        );
       }}
     />
   );
