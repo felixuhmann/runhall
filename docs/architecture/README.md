@@ -708,7 +708,7 @@ An agent has `find_threads`, `read_thread`, `message_thread` and `start_thread`.
 
 ## Pages and notes of agents
 
-This is part of the seventh step of the [plan for agents](agents.md): the [three tools that write](../../apps/api/src/modules/pages/tools/write-page.ts), what is stored, the rules and the screens.
+This is part of the seventh step of the [plan for agents](agents.md): the tools [write_page](../../apps/api/src/modules/pages/tools/write-page.ts), [edit_page](../../apps/api/src/modules/pages/tools/edit-page.ts) and [remember](../../apps/api/src/modules/agents/tools/remember.ts), what is stored, the rules and the screens.
 
 **An agent is the author of what it writes.** Its page shows its name and face at the top and in the history, as those of any author. A private agent signs as itself too, although it reads and writes with the access of its person. The version names the run it was written in, and from there the thread. `Open thread` stands beside it for those who can open that thread. Nobody else learns that there is one. When the thread is deleted, the page and its author stay.
 

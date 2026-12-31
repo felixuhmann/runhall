@@ -21,11 +21,23 @@ import { saveText } from "./revisions.service.ts";
 type Records = Pick<WorkspaceRecords, "pages" | "readRoles">;
 
 /** The agent, the run it works in and whose access it has there. */
-export interface Writer {
+interface Writer {
   reader: Reader;
   agentId: string;
   runId: string;
 }
+
+export const writerOf = ({
+  agentId,
+  reader,
+  run,
+}: Pick<Writer, "agentId" | "reader"> & { run: { id: string } }): Writer => ({
+  agentId,
+  reader,
+  runId: run.id,
+});
+
+export const outcomeOf = (written: Written) => ({ output: written, isDone: written.page !== null });
 
 interface NewPage extends PageTextInput {
   parentId: string | null;
