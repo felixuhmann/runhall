@@ -1,4 +1,6 @@
-import { agentTools } from "../modules/agents/tools/delegate.ts";
+import { delegate } from "../modules/agents/tools/delegate.ts";
+import { listAgents } from "../modules/agents/tools/list-agents.ts";
+import { tasks } from "../modules/agents/tools/tasks.ts";
 import { askToTakeOver } from "../modules/computers/tools/ask-to-take-over.ts";
 import { attachFile } from "../modules/computers/tools/attach-file.ts";
 import { browserAct } from "../modules/computers/tools/browser-act.ts";
@@ -82,7 +84,9 @@ export const toolFamilies: Array<Family> = [
       log_activity: logActivity,
       read_sales_report: readSalesReport,
       create_label: createLabel,
-      ...agentTools,
+      list_agents: listAgents,
+      delegate,
+      tasks,
       ...writingTools,
       ...peopleTools,
       ...organizeTools,

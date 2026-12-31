@@ -443,6 +443,14 @@ describe("switching a skill on", () => {
     expect(off.agents).toEqual([]);
     const versions = await jay.ask(api.agents.listVersions, { workspaceId, agentId }, null);
     expect(versions.map(({ skillIds }) => skillIds.length)).toEqual([0, 1, 0]);
+    // On twice changed it only once.
+    const { events } = await stored(workspaceId);
+    const changes = events.filter(({ detail }) => JSON.stringify(detail).includes(agentId));
+    expect(changes.map(({ kind, actorId }) => ({ kind, actorId }))).toEqual([
+      { kind: "agent.created", actorId: jay.id },
+      { kind: "agent.changed", actorId: jay.id },
+      { kind: "agent.changed", actorId: jay.id },
+    ]);
   });
 
   it("stops at the most an agent can have", async () => {
