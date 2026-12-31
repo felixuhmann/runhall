@@ -4,6 +4,7 @@ import { rules } from "./runhall.ts";
 
 RuleTester.describe = describe;
 RuleTester.it = (name, run) => {
+  // oxlint-disable-next-line vitest/valid-title -- the name is the code that a test looks at
   test(name, () => {
     expect(run).not.toThrow();
   });

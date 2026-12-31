@@ -29,6 +29,8 @@ export default defineConfig({
       "eslint-plugin-playwright",
       "oxlint-plugin-react-doctor",
       "@shadcn/lint",
+      "@tanstack/eslint-plugin-query",
+      { name: "regexp", specifier: "eslint-plugin-regexp" },
       "./scripts/lint/runhall.ts",
     ],
   },

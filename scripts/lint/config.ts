@@ -1,5 +1,6 @@
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
-import type { OxlintConfig } from "vite-plus/lint";
+import type { OxlintConfig, OxlintOverride } from "vite-plus/lint";
+import { more, playwright, reactDoctor, reactDoctorAnywhere } from "./rules.ts";
 
 /** Copied from shadcn as they are, so that its command line can update them. */
 export const shadcn = [
@@ -50,9 +51,30 @@ const query = "@tanstack/react-query";
 /** A later block replaces the options of an earlier one, so each block names all of them. */
 const bans = (
   paths: Array<{ name: string; importNames?: Array<string>; message: string }>,
+  patterns: typeof everywhere = [],
 ): ["error", { paths: typeof paths; patterns: typeof everywhere }] => [
   "error",
-  { paths, patterns: everywhere },
+  { paths, patterns: [...everywhere, ...patterns] },
+];
+/** For what shows something or helps with it. */
+const server = [
+  {
+    name: "@/lib/api/call",
+    importNames: ["call"],
+    message: "Put the request in api/ of the feature.",
+  },
+  {
+    name: query,
+    importNames: ["useMutation", "useQueryClient"],
+    message: "Put the change in api/ of the feature.",
+  },
+];
+/** For hooks. */
+const shown = [
+  {
+    regex: "^@/features/[^/]+/(components|screens)/",
+    message: "A hook knows nothing of who uses it. Take what it needs as a parameter.",
+  },
 ];
 
 /** The parts of the editor with a look of their own. The other two only place shadcn components. */
@@ -75,18 +97,110 @@ const editor = [
   "toolbar",
 ].map((name) => `apps/web/src/features/editor/parts/${name}.tsx`);
 
+/** These read as text or void in a browser, so a forgotten variable would not be an error. */
+const confusing = [
+  "close",
+  "closed",
+  "event",
+  "external",
+  "find",
+  "frames",
+  "history",
+  "length",
+  "name",
+  "open",
+  "origin",
+  "parent",
+  "print",
+  "screen",
+  "scroll",
+  "self",
+  "status",
+  "stop",
+  "top",
+];
+
+const tests = ["**/*.{test,spec}.{ts,tsx,mjs}", "**/test/**", "e2e/**", "scripts/**"];
+
+/** Only for what runs at people, not for its tests. */
+const programs: Array<OxlintOverride> = [
+  {
+    files: ["apps/*/src/**", "packages/*/src/**"],
+    excludeFiles: tests,
+    rules: {
+      "runhall/check-aborted": "error",
+      "no-restricted-globals": ["error", ...confusing],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "process",
+          property: "env",
+          message:
+            "Only the files at the start of a program read it. Take the value as a parameter.",
+        },
+      ],
+      // The words "undefined" and "null" do not belong in a text.
+      "typescript/restrict-plus-operands": [
+        "error",
+        {
+          allowNumberAndString: true,
+          allowAny: true,
+          allowBoolean: false,
+          allowNullish: false,
+          allowRegExp: false,
+        },
+      ],
+      "typescript/restrict-template-expressions": [
+        "error",
+        {
+          allowNumber: true,
+          allowAny: true,
+          allowBoolean: true,
+          allowNullish: false,
+          allowRegExp: false,
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      "apps/api/src/{index,worker}.ts",
+      "apps/runner/src/system/host.ts",
+      "packages/computer/src/settings.ts",
+    ],
+    rules: { "no-restricted-properties": "off" },
+  },
+  {
+    // An error can hold private text. Only this file knows what may be printed.
+    files: ["apps/api/src/**"],
+    excludeFiles: ["apps/api/src/{index,worker}.ts", "apps/api/src/platform/failure-log.ts"],
+    rules: { "no-console": "error" },
+  },
+  { files: ["packages/shared/src/index.ts"], rules: { "oxc/no-barrel-file": "off" } },
+];
+
 export const lint: OxlintConfig = {
   ...cloudflare,
-  options: {
-    ...cloudflare.options,
-    // `tsc` does that, for each package with its own settings.
-    typeCheck: false,
-    // An error, once the last of these comments in apps/web/src are gone.
-    reportUnusedDisableDirectives: "warn",
-  },
+  // These also check the types, which reaches files that no `tsc` reads. `tsc` still decides.
+  options: { ...cloudflare.options, denyWarnings: true },
+  categories: { ...cloudflare.categories, correctness: "error" },
+  rules: { ...cloudflare.rules, ...more, ...reactDoctorAnywhere },
+  settings: { "jsx-a11y": { components: { FieldLabel: "label", Label: "label" } } },
   ignorePatterns: [...cloudflare.ignorePatterns, "**/generated/**", "**/dist/**", ...shadcn],
   overrides: [
     ...(cloudflare.overrides ?? []),
+    ...programs,
+    {
+      files: tests,
+      rules: {
+        "regexp/no-super-linear-backtracking": "off",
+        "typescript/no-base-to-string": "off",
+        "typescript/no-explicit-any": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/restrict-plus-operands": "off",
+        "typescript/restrict-template-expressions": "off",
+      },
+    },
     {
       files: ["**/*.test.ts"],
       rules: {
@@ -105,6 +219,39 @@ export const lint: OxlintConfig = {
         "playwright/no-skipped-test": "error",
         "playwright/no-force-option": "error",
         "playwright/no-conditional-in-test": "error",
+        ...playwright,
+      },
+    },
+    {
+      files: ["apps/web/src/**/*.{ts,tsx}"],
+      rules: {
+        ...reactDoctor,
+        "runhall/no-lost-callback": "error",
+        "@tanstack/query/exhaustive-deps": "error",
+        "@tanstack/query/no-unstable-deps": "error",
+        "@tanstack/query/no-rest-destructuring": "error",
+        "@tanstack/query/stable-query-client": "error",
+        "@tanstack/query/no-unfiltered-cache-subscribe": "error",
+        "@tanstack/query/prefer-query-options": "error",
+        "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+        "shadcn/no-unknown-classes": ["error", { allow: ["page-text", "issue-text"] }],
+        "shadcn/require-static-classes": "error",
+        "shadcn/no-inline-styles": [
+          "error",
+          {
+            // Where something stands and how big it is can come from a measurement. Its look cannot.
+            allow: [
+              "left",
+              "top",
+              "bottom",
+              "width",
+              "minHeight",
+              "maxHeight",
+              "maskImage",
+              "paddingInlineStart",
+            ],
+          },
+        ],
       },
     },
     {
@@ -144,19 +291,12 @@ export const lint: OxlintConfig = {
       // The interface says what it needs. Only api/ knows how the server and the cache work.
       files: ["apps/web/src/features/*/{screens,components,hooks,parts}/**/*.{ts,tsx}"],
       rules: {
-        "no-restricted-imports": bans([
-          {
-            name: "@/lib/api/call",
-            importNames: ["call"],
-            message: "Put the request in api/ of the feature.",
-          },
-          {
-            name: query,
-            importNames: ["useMutation", "useQueryClient"],
-            message: "Put the change in api/ of the feature.",
-          },
-        ]),
+        "no-restricted-imports": bans(server),
       },
+    },
+    {
+      files: ["apps/web/src/features/*/hooks/**/*.{ts,tsx}"],
+      rules: { "no-restricted-imports": bans(server, shown) },
     },
     {
       files: ["apps/web/src/features/*/api/**/*.ts"],
@@ -190,6 +330,10 @@ export const lint: OxlintConfig = {
     {
       files: unsplit.map((feature) => `apps/web/src/features/${feature}/**/*.{ts,tsx}`),
       rules: { "no-restricted-imports": bans([]) },
+    },
+    {
+      files: unsplit.map((feature) => `apps/web/src/features/${feature}/hooks/**/*.{ts,tsx}`),
+      rules: { "no-restricted-imports": bans([], shown) },
     },
     {
       files: [
