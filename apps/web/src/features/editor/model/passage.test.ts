@@ -2,7 +2,7 @@ import { getSchema } from "@tiptap/core";
 import { AllSelection, EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vite-plus/test";
 import { readMarkdown, writeMarkdown } from "./markdown.ts";
-import { diffLines, passageIn, replacePassage } from "./passage.ts";
+import { passageIn, replacePassage } from "./passage.ts";
 import { schemaExtensions } from "./schema.ts";
 
 const schema = getSchema(schemaExtensions);
@@ -109,18 +109,5 @@ describe("a passage", () => {
     ["words and a cell", "Text\n\n| A |\n| - |\n| one |", "Text", "one"],
   ])("cannot be %s", (_, page, first, last) => {
     expect(passageIn(select(page, first, last).state)).toBeNull();
-  });
-});
-
-describe("the lines that changed", () => {
-  it("keeps the ones both texts have", () => {
-    expect(diffLines("a\nb\nc\nd", "a\nx\nc\nd\ne")).toEqual([
-      { kind: "same", text: "a" },
-      { kind: "removed", text: "b" },
-      { kind: "added", text: "x" },
-      { kind: "same", text: "c" },
-      { kind: "same", text: "d" },
-      { kind: "added", text: "e" },
-    ]);
   });
 });
