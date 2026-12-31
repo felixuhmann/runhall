@@ -58,11 +58,11 @@ async function measured(kinds: typeof QUERIES) {
 
 it("puts the right page first, or at least among the first five", async () => {
   const known = await measured(QUERIES);
-  expect(known["all"]?.first).toBeGreaterThanOrEqual(85);
-  expect(known["all"]?.five).toBeGreaterThanOrEqual(95);
+  expect(known.all?.first).toBeGreaterThanOrEqual(85);
+  expect(known.all?.five).toBeGreaterThanOrEqual(95);
   const others = await measured(NEW_QUERIES);
-  expect(others["all"]?.first).toBeGreaterThanOrEqual(80);
-  expect(others["all"]?.five).toBeGreaterThanOrEqual(85);
+  expect(others.all?.first).toBeGreaterThanOrEqual(80);
+  expect(others.all?.five).toBeGreaterThanOrEqual(85);
   for (const { exact } of [known, others]) {
     expect(exact?.first).toBeGreaterThanOrEqual(90);
     expect(exact?.five).toBe(100);

@@ -434,7 +434,7 @@ export function writeMarkdown({ text, doc: read, blocks: known }: Source, doc: D
   /** Whether a block still follows the one it followed before. */
   const follows = (index: number) => {
     const [before, here] = [places[index - 1], places[index]];
-    return before !== undefined && here !== undefined && here.index === before.index + 1;
+    return before !== undefined && here?.index === before.index + 1;
   };
   const rewrite = (index: number) => {
     const wasKept = places[index] !== undefined;

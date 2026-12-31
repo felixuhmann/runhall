@@ -80,7 +80,7 @@ export const literal = (text: string) => text.replaceAll(/[$()*+.?[\\\]^{|}]/gu,
 export function snippetOf(passage: string, found: Array<string>, length: number): Snippet {
   const text = plain(passage);
   const words = found
-    .flatMap((word) => word.match(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/su)?.[0] ?? [])
+    .flatMap((word) => /[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/su.exec(word)?.[0] ?? [])
     .toSorted((a, b) => b.length - a.length)
     .map(literal);
   const hits =

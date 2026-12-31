@@ -98,7 +98,7 @@ test("the owners of a thread allow a call, one in the inbox and one in the chat,
   ]);
   const decided = approval(ana).getByText(/Allowed once by (?:Mira Klein|Ana Rivera)/u);
   await expect(decided).toBeVisible();
-  const whose = /by (?<name>\w+ \w+)/u.exec((await decided.textContent()) ?? "")?.groups?.["name"];
+  const whose = /by (?<name>\w+ \w+)/u.exec((await decided.textContent()) ?? "")?.groups?.name;
   for (const page of [mira, second, ana]) {
     await expect(rail(page, 0)).toBeVisible();
   }
