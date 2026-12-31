@@ -223,7 +223,7 @@ describe("the last look", () => {
   it("is read once for many who ask", async () => {
     const visitor = browser(startApp());
     const asked = async () =>
-      Date.parse((await visitor.ask(endpoints.health, {}, null)).clockAt ?? "");
+      Date.parse((await visitor.ask(api.health.read, {}, null)).clockAt ?? "");
     const [one, two] = [ahead(3).getTime(), ahead(4).getTime()];
     await look(new Date(one));
     const first = await asked();

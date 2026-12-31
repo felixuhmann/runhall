@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import {
   addCompany,
   addContact,
@@ -131,7 +131,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   );
   const { id: requestId } = await callApi(
     page,
-    endpoints.requestDevice,
+    api.devices.request,
     {},
     {
       name: LONG.slice(0, 60),

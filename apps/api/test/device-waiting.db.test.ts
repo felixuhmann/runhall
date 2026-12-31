@@ -450,7 +450,7 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
     await it.line.hangUp();
     const target = await it.ask("Hello");
     await untilWaits(mira, target);
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     const { run, model, device } = await read(mira, target);
     expect([run.status, run.reason, run.waitsForDevice, model, device]).toEqual([
       "paused",
@@ -469,7 +469,7 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
     const { sam, workspaceId, deviceId, target, take, give } = await outOfReach();
     await take();
     expect((await sam.call(api.conversations.read, target, null)).status).toBe(404);
-    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await sam.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     expect(await runsOf(target)).toMatchObject([
       { status: "paused", reason: "model_removed", jobId: null },
     ]);

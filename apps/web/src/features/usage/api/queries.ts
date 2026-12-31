@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PlanPeriod, SpendingInput } from "@company/shared";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
@@ -33,7 +33,8 @@ export const ownUsageQuery = (workspaceId: string, month: string | null) =>
 export const planUsageQuery = (workspaceId: string, period: PlanPeriod) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "plan-usage", period],
-    queryFn: ({ signal }) => call(endpoints.planUsage, { workspaceId }, { period }, signal),
+    queryFn: ({ signal }) =>
+      call(api.devices.readPlanUsage, { param: { workspaceId }, json: { period } }, { signal }),
     placeholderData: keepPreviousData,
     refetchInterval: ({ state }) =>
       state.data?.plans.some(({ device }) => device.isReading) ? 1000 : 30_000,

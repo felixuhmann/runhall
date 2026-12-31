@@ -379,7 +379,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     .toBe("done");
   const { id: deviceRequest } = await callApi(
     mira,
-    endpoints.requestDevice,
+    api.devices.request,
     {},
     {
       name: "MacBook of Mira",

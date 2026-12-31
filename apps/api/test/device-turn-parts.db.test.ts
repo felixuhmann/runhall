@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
-import { api, DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
+import { api, DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT } from "@company/shared";
 import type { ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, bareDevice, listen, stepOf, untilWaits } from "./devices.ts";
@@ -460,7 +460,7 @@ describe.concurrent("what ends a turn", () => {
     const { say: tell } = await line.begin();
     tell(2, stepOf("I look.", search("a")));
     await line.next("result");
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     const paused = await untilRun(mira, target, "paused");
     expect([paused.run.reason, paused.model]).toEqual(["model_removed", null]);
     expect(paused.run.used).toEqual({ usd: null, tokens: 25, isAtLeast: false });
@@ -523,7 +523,7 @@ describe.concurrent("what ends a turn", () => {
     await untilRun(sam, target, "complete");
     await mira.ask(api.agents.stopSharing, { workspaceId, agentId, userId: sam.id }, null);
     expect((await sam.call(api.conversations.read, target, null)).status).toBe(404);
-    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await sam.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     expect((await stored(workspaceId)).conversations).toMatchObject([
       { deviceId: null, harness: null, model: null, connectionId: null },
     ]);

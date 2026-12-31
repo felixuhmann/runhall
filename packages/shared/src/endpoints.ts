@@ -1,20 +1,18 @@
-import { z } from "zod";
 import { accounts } from "./accounts/endpoints.ts";
 import { agents } from "./agents/endpoints.ts";
 import { computers, desktops } from "./computers/endpoints.ts";
 import { toolServers } from "./connections/endpoints.ts";
 import { companies, contacts, customers } from "./customers/endpoints.ts";
 import { deals } from "./deals/endpoints.ts";
-import { devicesEndpoints } from "./devices/endpoints.ts";
-import { nothing } from "./endpoint.ts";
+import { devices } from "./devices/endpoints.ts";
 import type { Endpoints } from "./endpoint.ts";
 import { files } from "./files/endpoints.ts";
+import { health } from "./health.ts";
 import { inboxEndpoints } from "./inbox/endpoints.ts";
 import { issues, labels } from "./issues/endpoints.ts";
 import { learning, recordings } from "./learning/endpoints.ts";
 import { models, spending } from "./models/endpoints.ts";
 import { pages } from "./pages/endpoints.ts";
-import { instant } from "./primitives.ts";
 import { projects, objectives } from "./projects/endpoints.ts";
 import { routinesEndpoints } from "./routines/endpoints.ts";
 import { requests, runs, tasks, commands } from "./runs/endpoints.ts";
@@ -44,7 +42,9 @@ export const api = {
   customers,
   deals,
   desktops,
+  devices,
   files,
+  health,
   issues,
   labels,
   learning,
@@ -75,14 +75,6 @@ export const api = {
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
-  ...devicesEndpoints,
   ...inboxEndpoints,
   ...routinesEndpoints,
-  /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
-  health: {
-    method: "GET",
-    path: "/api/health",
-    input: nothing,
-    output: z.object({ clockAt: instant.nullable() }),
-  },
 } as const satisfies Endpoints;

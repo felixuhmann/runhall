@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
@@ -386,7 +386,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
     await it.ask(target);
     await untilAnswer(it, target, "It waits.");
     const { requestId: deviceId } = it.device;
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await it.decide(target, "allow");
     await vi.waitFor(async () => expect((await it.cards(target))[0]?.isDone).toBe(true), 20_000);
     const { conversations, usage } = await stored(workspaceId);

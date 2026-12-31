@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { meQuery } from "@/features/account/api/queries";
@@ -8,10 +8,10 @@ import { deviceRequestQuery } from "./queries.ts";
 
 /** Asks a device how much of its plans is left. */
 export const useRefreshDevice = (workspaceId: string, deviceId: string) =>
-  useChange(workspaceId, () => call(endpoints.refreshDevice, { workspaceId, deviceId }, null));
+  useChange(workspaceId, () => call(api.devices.refresh, { param: { workspaceId, deviceId } }));
 
 export const useDisconnectDevice = (workspaceId: string, deviceId: string) =>
-  useChange(workspaceId, () => call(endpoints.disconnectDevice, { workspaceId, deviceId }, null));
+  useChange(workspaceId, () => call(api.devices.disconnect, { param: { workspaceId, deviceId } }));
 
 /** Shows what is left after a refusal: another account, fewer workspaces or no request at all. */
 const reloadRequest = (client: QueryClient, requestId: string) =>
@@ -29,7 +29,7 @@ export function useAllowDevice(
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ workspaceId, code }: { workspaceId: string; code: string }) =>
-      call(endpoints.allowDevice, { workspaceId }, { requestId, code, userId }),
+      call(api.devices.allow, { param: { workspaceId }, json: { requestId, code, userId } }),
     onSuccess: (_, { workspaceId }) => {
       onAllowed(workspaceId);
     },
@@ -45,7 +45,7 @@ export function useAllowDevice(
 export function useRefuseDevice(requestId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(endpoints.refuseDevice, { requestId }, null),
+    mutationFn: () => call(api.devices.refuse, { param: { requestId } }),
     onSuccess: () => reloadRequest(client, requestId),
   });
 }

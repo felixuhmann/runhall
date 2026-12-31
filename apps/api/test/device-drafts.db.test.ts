@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { controlServer, giveComputer } from "./control-server.ts";
 import { bareDesk, heardSecondsAgo, listen, stepOf } from "./devices.ts";
@@ -190,7 +190,7 @@ it.each(Object.entries(macDesks))(
       const rows = await unrestricted((tx) => tx.planUsage.findMany({ where: { workspaceId } }));
       expect(rows.map(({ total }) => Number(total)).toSorted((a, b) => a - b)).toEqual([260, 1304]);
     }, 20_000);
-    const { rows } = await mira.ask(endpoints.planUsage, { workspaceId }, { period: "7d" });
+    const { rows } = await mira.ask(api.devices.readPlanUsage, { workspaceId }, { period: "7d" });
     expect(rows).toMatchObject([{ harness, input: 1203, cacheRead: 40, output: 321 }]);
   },
 );

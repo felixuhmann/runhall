@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ToDevice, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { addCheckpoint } from "./crash-desk.ts";
@@ -276,7 +276,7 @@ describe.concurrent("tasks that an agent on a device hands over", () => {
     await line.next("result");
     caller.say(3, stepOf("I wait."));
     const { requests } = await untilRun(mira, target, "complete");
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     const key = { workspaceId, requestId: requests[0]?.id ?? "" };
     await mira.ask(api.requests.decide, key, { decision: "allow", allowance: "once" });
     const [task] = await untilTask(mira, target, { state: "waiting", reason: "model_removed" });
@@ -374,7 +374,7 @@ describe.concurrent("tasks whose device is away", () => {
     await loses(it);
     await untilWaits(mira, threads[1]!);
     expect(await resultsIn(mira, target)).toEqual([]);
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await untilTask(mira, target, { state: "waiting", reason: "model_removed" }, 1);
     await vi.waitFor(
       async () => {

@@ -512,7 +512,7 @@ test("one's own plan shows what its work would cost, its tokens and what is left
   await fits(page);
   const workspaceId = workspaceIn(workspace);
   const usage = (period: PlanPeriod) =>
-    callApi(page, endpoints.planUsage, { workspaceId }, { period });
+    callApi(page, api.devices.readPlanUsage, { workspaceId }, { period });
   const readAt = async () => (await usage("7d")).plans[0]?.limits?.readAt;
   const before = await readAt();
   await main.getByRole("button", { name: "Refresh" }).click();

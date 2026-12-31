@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, sawOf } from "@company/shared";
+import { api, sawOf } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { bodySchemaOf, contracts } from "./contracts.ts";
 import type { AnyEndpoint } from "./contracts.ts";
@@ -28,11 +28,11 @@ import type { Person } from "./harness.ts";
 import { FRIDAY } from "./routines.ts";
 
 const OPEN = new Set([
-  "health",
+  "health.read",
   "accounts.signUpPolicy",
   "accounts.previewInvitation",
   "accounts.signUpInvited",
-  "requestDevice",
+  "devices.request",
 ]);
 const FOUNDING = "workspaces.create";
 const inWorkspace = contracts.filter(
@@ -328,8 +328,8 @@ const inputs = (
     ["spending.setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
     ["spending.read", { month: null, whose: { kind: "person", id: memberId } }],
     ["spending.readOwn", { month: null }],
-    ["planUsage", { period: "7d" }],
-    ["allowDevice", { ...asking, userId: owner.id }],
+    ["devices.readPlanUsage", { period: "7d" }],
+    ["devices.allow", { ...asking, userId: owner.id }],
     ["recordings.answerDraft", { answer: "Ours" }],
     ["changeRoutine", { change: "pause" }],
     ["startRoutine", { runId: randomUUID() }],
@@ -652,7 +652,7 @@ async function world() {
     agentId: publicAgentId,
   });
   const [allowed, asking] = [await askingComputer(), await askingComputer()];
-  await owner.ask(endpoints.allowDevice, { workspaceId }, { ...allowed, userId: owner.id });
+  await owner.ask(api.devices.allow, { workspaceId }, { ...allowed, userId: owner.id });
   const waiting = await askNew(owner, workspaceId, "Pay them");
   // As a worker leaves it while its device is away.
   const waitingRun = await unrestricted(async (tx) => {

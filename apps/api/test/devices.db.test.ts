@@ -7,7 +7,6 @@ import {
   api,
   DEVICE_CODE_TRIES,
   DEVICE_HEADER,
-  endpoints,
   RUNNER_VERSION_HEADER,
   runnerFile,
 } from "@company/shared";
@@ -60,7 +59,7 @@ const noDevice = (id: string) =>
   unrestricted(async (tx) => expect(await tx.device.count({ where: { id } })).toBe(0));
 
 /** The connection of a device without its runner. */
-function dial(headers: Record<string, string>, path: string = endpoints.deviceConnection.path) {
+function dial(headers: Record<string, string>, path: string = api.devices.connect.path) {
   const socket = new WebSocket(server.origin.replace("http", "ws") + path, { headers });
   // Ending one that never opened is an error too.
   socket.on("error", () => undefined);
@@ -102,7 +101,7 @@ describe.concurrent("connecting a computer", () => {
     for (const other of [mira, ana]) {
       expect(await listOf(other, workspaceId)).toEqual([]);
       const refused = other.call(
-        endpoints.disconnectDevice,
+        api.devices.disconnect,
         { workspaceId, deviceId: requestId },
         null,
       );
@@ -135,7 +134,7 @@ describe.concurrent("connecting a computer", () => {
     await unrestricted((tx) =>
       tx.deviceRequest.update({ where: { id: requestId }, data: { expiresAt: new Date() } }),
     );
-    expect((await sam.call(endpoints.deviceRequest, { requestId }, null)).status).toBe(404);
+    expect((await sam.call(api.devices.readRequest, { requestId }, null)).status).toBe(404);
     expect(await outcome(allow(sam, workspaceId, it))).toEqual(problem(404, "not_found"));
     await noDevice(requestId);
     await expect(it.connected).rejects.toThrow("Not connected");
@@ -147,10 +146,10 @@ describe.concurrent("connecting a computer", () => {
     const it = await computer(server.origin);
     const { requestId } = it;
     await allow(sam, workspaceId, it);
-    expect((await sam.call(endpoints.deviceRequest, { requestId }, null)).status).toBe(404);
+    expect((await sam.call(api.devices.readRequest, { requestId }, null)).status).toBe(404);
     expect(await outcome(allow(sam, workspaceId, it))).toEqual(problem(404, "not_found"));
     expect(await listOf(sam, workspaceId)).toHaveLength(1);
-    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId: requestId }, null);
+    await sam.ask(api.devices.disconnect, { workspaceId, deviceId: requestId }, null);
     expect(await outcome(allow(sam, workspaceId, it))).toEqual(problem(404, "not_found"));
     await noDevice(requestId);
   });
@@ -158,7 +157,7 @@ describe.concurrent("connecting a computer", () => {
   it("ends when its person does not allow it", async () => {
     const { sam } = await team();
     const { requestId, connected } = await computer(server.origin);
-    await sam.ask(endpoints.refuseDevice, { requestId }, null);
+    await sam.ask(api.devices.refuse, { requestId }, null);
     await expect(connected).rejects.toThrow("Not connected");
   });
 
@@ -174,7 +173,7 @@ describe.concurrent("connecting a computer", () => {
     }
     expect(await outcome(allow(sam, workspaceId, mine))).toEqual(problem(404, "not_found"));
     const { requestId } = mine;
-    expect((await sam.call(endpoints.deviceRequest, { requestId }, null)).status).toBe(404);
+    expect((await sam.call(api.devices.readRequest, { requestId }, null)).status).toBe(404);
     await noDevice(requestId);
     await expect(mine.connected).rejects.toThrow("Not connected");
     // The other computer still waits.
@@ -214,10 +213,10 @@ describe.concurrent("connecting a computer", () => {
     expect(await outcome(allow(outsider, workspaceId, it))).toEqual(foreign);
     const { requestId, code } = it;
     const input = { requestId, code, userId: sam.id };
-    expect(await outcome(mira.call(endpoints.allowDevice, { workspaceId }, input))).toEqual(
+    expect(await outcome(mira.call(api.devices.allow, { workspaceId }, input))).toEqual(
       problem(409, "wrong_account"),
     );
-    expect(await outcome(outsider.call(endpoints.allowDevice, { workspaceId }, input))).toEqual(
+    expect(await outcome(outsider.call(api.devices.allow, { workspaceId }, input))).toEqual(
       foreign,
     );
     expect((await stored(requestId))?.wrongTries).toBe(0);
@@ -264,7 +263,7 @@ describe.concurrent("a connected computer", () => {
     const [first, second] = [await device(sam, workspaceId), await device(sam, workspaceId)];
     const { requestId: deviceId } = first;
     const started = Date.now();
-    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await sam.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     expect(await first.ended).toBe(0);
     expect(Date.now() - started).toBeLessThan(5000);
     expect(existsSync(first.folder)).toBe(false);
@@ -293,7 +292,7 @@ describe.concurrent("a connected computer", () => {
     await allow(sam, workspaceId, it);
     await it.connected;
     const { requestId: deviceId, folder, start } = it;
-    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await sam.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     expect(existsSync(folder)).toBe(true);
     expect(await start()).toBe(0);
     expect(existsSync(folder)).toBe(false);
@@ -303,7 +302,7 @@ describe.concurrent("a connected computer", () => {
     const other = await listen();
     const { sam, workspaceId } = await team();
     const { requestId, ended } = await device(sam, workspaceId, other.origin);
-    await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId: requestId }, null);
+    await sam.ask(api.devices.disconnect, { workspaceId, deviceId: requestId }, null);
     expect(await ended).toBe(0);
   });
 
@@ -428,7 +427,7 @@ describe("what works without a session", () => {
     expect(unknown.statusCode).toBe(401);
     expect(unknown.headers[DEVICE_HEADER]).toBe("gone");
     const version = { [RUNNER_VERSION_HEADER]: runner.version };
-    const { path } = endpoints.deviceConnection;
+    const { path } = api.devices.connect;
     for (const socket of [
       dial({ ...version, cookie: "key=" + key }),
       dial(version, path + "?key=" + key),
@@ -442,14 +441,14 @@ describe("what works without a session", () => {
     const other = await refusal(dial(credentials(key, "an older one")));
     expect(other.statusCode).toBe(426);
     expect(other.headers[RUNNER_VERSION_HEADER]).toBe(runner.version);
-    const asked = browser().send("GET", endpoints.deviceState.path, null, credentials("x"));
+    const asked = browser().send("GET", api.devices.readState.path, null, credentials("x"));
     expect(await outcome(asked)).toEqual(problem(404, "not_found"));
   });
 
   it("gives out the program, in the command that Your devices shows", async () => {
     const owner = await person("Mira");
     const workspaceId = await found(owner);
-    const { command } = await owner.ask(endpoints.devices, { workspaceId }, null);
+    const { command } = await owner.ask(api.devices.list, { workspaceId }, null);
     const file = runnerFile(runner.version, "tgz");
     expect(command).toBe(
       `npx --yes --package=${env.BASE_URL}${file} runhall connect ${env.BASE_URL}`,
@@ -462,12 +461,12 @@ describe("what works without a session", () => {
     const limited = startApp({ rateLimit: true });
     const visitor = browser(limited);
     for (let asked = 0; asked < 10; asked += 1) {
-      await visitor.ask(endpoints.requestDevice, {}, asking());
+      await visitor.ask(api.devices.request, {}, asking());
     }
-    expect(await outcome(visitor.call(endpoints.requestDevice, {}, asking()))).toEqual(
+    expect(await outcome(visitor.call(api.devices.request, {}, asking()))).toEqual(
       problem(429, "too_many_requests"),
     );
-    expect((await browser(limited).call(endpoints.requestDevice, {}, asking())).status).toBe(200);
+    expect((await browser(limited).call(api.devices.request, {}, asking())).status).toBe(200);
   });
 
   it("keeps at most 500 open requests, and forgets the old ones", async () => {
@@ -476,11 +475,11 @@ describe("what works without a session", () => {
     await unrestricted((tx) =>
       tx.deviceRequest.createMany({ data: rows(new Date(Date.now() + 60_000)) }),
     );
-    expect(await outcome(browser().call(endpoints.requestDevice, {}, asking()))).toEqual(
+    expect(await outcome(browser().call(api.devices.request, {}, asking()))).toEqual(
       problem(429, "too_many_requests"),
     );
     await unrestricted((tx) => tx.deviceRequest.updateMany({ data: { expiresAt: new Date(0) } }));
-    expect((await browser().call(endpoints.requestDevice, {}, asking())).status).toBe(200);
+    expect((await browser().call(api.devices.request, {}, asking())).status).toBe(200);
     await unrestricted((tx) => tx.$executeRaw`SELECT purge_device_requests()`);
     expect(await unrestricted((tx) => tx.deviceRequest.count())).toBe(1);
   });

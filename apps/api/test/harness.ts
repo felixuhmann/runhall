@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
-import { api, endpoints, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
+import { api, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
 import type {
   Blocked,
   Conversation,
@@ -869,7 +869,7 @@ export const releaseDeliveries = () =>
 /** A computer that waits for someone to allow it. */
 export async function askingComputer() {
   const { id: requestId, code } = await browser().ask(
-    endpoints.requestDevice,
+    api.devices.request,
     {},
     {
       name: "MacBook",

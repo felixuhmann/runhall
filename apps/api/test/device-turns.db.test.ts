@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation, ThreadModel, TurnBegin } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { scripted } from "../../runner/test/scripted.ts";
@@ -426,7 +426,7 @@ describe.concurrent("a thread on a device", () => {
       { workspaceId, agentId },
       { ...settings, model: next, base: { version: 1, name: "Scout", face: "🔭" } },
     );
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     const before = await everything();
     expect(await comment()).toEqual(problem(409, "model_removed"));
     expect(await everything()).toEqual(before);
@@ -517,7 +517,7 @@ describe.concurrent("a thread on a device", () => {
     expect(await lastPicked()).toEqual(on("follows"));
     const deviceOf = async () => (await mira.ask(api.threads.read, target, null)).device;
     expect(await deviceOf()).toBe("Sam’s MacBook");
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     expect(await lastPicked()).toBeNull();
     expect(await deviceOf()).toBeNull();
   });

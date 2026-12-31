@@ -1135,7 +1135,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       { property: "field", fieldId, from: null, to: choiceId },
     );
     await owner.ask(
-      endpoints.allowDevice,
+      api.devices.allow,
       { workspaceId: place },
       { ...(await askingComputer()), userId: owner.id },
     );

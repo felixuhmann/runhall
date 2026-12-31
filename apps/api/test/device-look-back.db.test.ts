@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, goOnCompany, heardSecondsAgo, listen, stepOf, untilOnline } from "./devices.ts";
 import {
@@ -235,7 +235,7 @@ describe("looking back on a device that does not go on", () => {
     const target = await it.ask("Look");
     await answer(line);
     await lookBackOn(line);
-    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await mira.ask(api.devices.disconnect, { workspaceId, deviceId }, null);
     await settled(target);
     expect(await leftOf(it, target)).toEqual(untouched);
   });

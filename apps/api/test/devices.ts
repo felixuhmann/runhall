@@ -4,13 +4,7 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import {
-  api,
-  DEVICE_MESSAGE_LIMIT,
-  endpoints,
-  RUNNER_VERSION_HEADER,
-  toDevice,
-} from "@company/shared";
+import { api, DEVICE_MESSAGE_LIMIT, RUNNER_VERSION_HEADER, toDevice } from "@company/shared";
 import type {
   FromDevice,
   PickedModel,
@@ -168,10 +162,10 @@ export const allow = (
   who: Person,
   workspaceId: string,
   { requestId, code }: Pick<Computer, "requestId" | "code">,
-) => who.call(endpoints.allowDevice, { workspaceId }, { requestId, code, userId: who.id });
+) => who.call(api.devices.allow, { workspaceId }, { requestId, code, userId: who.id });
 
 export const listOf = async (who: Person, workspaceId: string) =>
-  (await who.ask(endpoints.devices, { workspaceId }, null)).devices;
+  (await who.ask(api.devices.list, { workspaceId }, null)).devices;
 
 export const untilOnline = (who: Person, workspaceId: string, requestId: string, isOnline = true) =>
   vi.waitFor(
@@ -218,7 +212,7 @@ export async function bareDevice(
     turns: Array<{ turnId: string; heard: number }> = [],
     names: Array<string> | null = [model],
   ) {
-    const socket = new WebSocket(origin.replace("http", "ws") + endpoints.deviceConnection.path, {
+    const socket = new WebSocket(origin.replace("http", "ws") + api.devices.connect.path, {
       headers: { authorization: "Bearer " + key, [RUNNER_VERSION_HEADER]: runner.version },
       maxPayload: DEVICE_MESSAGE_LIMIT,
     });

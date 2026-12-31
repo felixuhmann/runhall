@@ -1,4 +1,4 @@
-import { SKILL_MEGABYTES, FILE_SIZE_LIMIT } from "@company/shared";
+import { api, SKILL_MEGABYTES, FILE_SIZE_LIMIT } from "@company/shared";
 import type { ProblemCode } from "@company/shared";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
@@ -12,6 +12,7 @@ import { computerRoutes } from "../modules/computers/computers.routes.ts";
 import { connectionRoutes } from "../modules/connections/connections.routes.ts";
 import { customerRoutes } from "../modules/customers/customers.routes.ts";
 import { dealRoutes } from "../modules/deals/deals.routes.ts";
+import { deviceRoutes } from "../modules/devices/devices.routes.ts";
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { deviceSockets } from "../modules/devices/sockets.routes.ts";
 import { fileRoutes } from "../modules/files/files.routes.ts";
@@ -20,6 +21,7 @@ import { learningRoutes } from "../modules/learning/learning.routes.ts";
 import { modelRoutes } from "../modules/models/models.routes.ts";
 import { pageRoutes } from "../modules/pages/pages.routes.ts";
 import { projectRoutes } from "../modules/projects/projects.routes.ts";
+import { healthOf } from "../modules/routines/clock.service.ts";
 import { runRoutes } from "../modules/runs/runs.routes.ts";
 import { salesActivityRoutes } from "../modules/sales-activity/sales-activity.routes.ts";
 import { salesFieldRoutes } from "../modules/sales-fields/sales-fields.routes.ts";
@@ -34,8 +36,11 @@ import { onError } from "../platform/http/errors.ts";
 import { Problem } from "../platform/problem.ts";
 import { closeRuntime, createRuntime } from "./create-runtime.ts";
 import type { RuntimeOptions } from "./create-runtime.ts";
+import { defineOpenHandler } from "./handler.ts";
 import type { AppEnv } from "./handler.ts";
 import { registerRoutes } from "./routes.ts";
+
+const { health } = api;
 
 export interface AppOptions extends RuntimeOptions {
   /** The header a trusted proxy sets to the client's address. Leave it out without a proxy. */
@@ -85,7 +90,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     return limit(c, next);
   });
 
-  const clientAddress = (c: Context<AppEnv>) =>
+  const clientAddress = (c: Context<AppEnv, string>) =>
     clientIpHeader ? c.req.header(clientIpHeader) : getConnInfo(c).remote.address;
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
@@ -94,6 +99,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     return runtime.auth.handler(new Request(c.req.raw, { headers }));
   });
 
+  const sockets = deviceSockets(runtime);
   for (const routes of [
     accountRoutes,
     agentRoutes,
@@ -101,6 +107,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     connectionRoutes,
     customerRoutes,
     dealRoutes,
+    deviceRoutes({ clientAddress: (c) => clientAddress(c) ?? "", runner, sockets }),
     fileRoutes,
     issueRoutes,
     learningRoutes,
@@ -121,13 +128,8 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     app.route("/", routes);
   }
 
-  const sockets = deviceSockets(runtime);
-  registerRoutes(app, runtime, {
-    rateLimit: options.rateLimit,
-    clientAddress: (c) => clientAddress(c) ?? "",
-    runner,
-    sockets,
-  });
+  app.get(health.read.path, defineOpenHandler(health.read)(healthOf(runtime.database)));
+  registerRoutes(app, runtime);
   return {
     app,
     /** Lets the server close. Browsers and computers connect again on their own. */
