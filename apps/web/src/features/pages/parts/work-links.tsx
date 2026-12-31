@@ -6,10 +6,10 @@ import { useRef, useState } from "react";
 import { QuietButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { SmallError } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { SideSection } from "@/components/common/side-section";
 import { TextDialog } from "@/components/common/text-dialog";
 import { OutsideLink, TextLink } from "@/components/common/text-link";
-import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandDialog,
@@ -60,17 +60,14 @@ export function WorkLinks({
           {links.map((link) => (
             <li key={link.id} className="flex min-h-8 items-center gap-1">
               <LinkTo link={link} />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove the link ${link.title}`}
-                title="Remove"
+              <IconButton
+                label={`Remove the link ${link.title}`}
                 onClick={() => {
                   setRemoving(link);
                 }}
               >
                 <X aria-hidden />
-              </Button>
+              </IconButton>
             </li>
           ))}
         </ul>

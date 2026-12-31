@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { EditTextButton } from "@/components/common/buttons";
+import { EditTextButton } from "@/components/common/icon-button";
 import { Fact } from "@/components/common/property-row";
 import { TextDialog } from "@/components/common/text-dialog";
 import { OutsideLink } from "@/components/common/text-link";

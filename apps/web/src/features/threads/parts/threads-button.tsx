@@ -1,6 +1,7 @@
 import { MessagesSquare, PanelRight } from "lucide-react";
 import { createContext, use, useLayoutEffect } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { useIsWide } from "@/hooks/use-wide";
 
@@ -23,9 +24,9 @@ export function ThreadsButton() {
   const { isShown, toggle } = threads;
   const label = isShown ? "Hide threads" : "Show threads";
   return isWide ? (
-    <Button variant="ghost" size="icon-sm" title={label} aria-label={label} onClick={toggle}>
+    <IconButton label={label} onClick={toggle}>
       <PanelRight aria-hidden />
-    </Button>
+    </IconButton>
   ) : (
     <Button variant="outline" size="sm" onClick={toggle}>
       <MessagesSquare aria-hidden data-icon="inline-start" />

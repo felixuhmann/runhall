@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
 import { DetailLayout } from "@/components/common/detail-layout";
+import { IconButton } from "@/components/common/icon-button";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
@@ -15,7 +16,6 @@ import { Shown } from "@/components/common/shown";
 import { SideSection } from "@/components/common/side-section";
 import { InTrash } from "@/components/common/trash";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -275,19 +275,11 @@ function Actions({
           next={pathOf(place.next)}
         />
       ) : null}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Copy link"
-        title="Copy link"
-        onClick={() => void copyLink(workspace.id, number)}
-      >
+      <IconButton label="Copy link" onClick={() => void copyLink(workspace.id, number)}>
         <Link2 aria-hidden />
-      </Button>
+      </IconButton>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label="More actions" />}
-        >
+        <DropdownMenuTrigger render={<IconButton label="More actions" />}>
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">

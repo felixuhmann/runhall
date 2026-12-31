@@ -4,6 +4,7 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import { ChevronDown, Columns3, Rows3 } from "lucide-react";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
+import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -37,20 +38,21 @@ function CommandMenu({
 }) {
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={label}
-            title={label}
-            className="h-7 gap-1 px-2 text-muted-foreground"
-          />
-        }
-      >
-        {children}
-        <ChevronDown aria-hidden className="size-3 opacity-60" />
-      </DropdownMenuTrigger>
+      <Hint label={label}>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={label}
+              className="h-7 gap-1 px-2 text-muted-foreground"
+            />
+          }
+        >
+          {children}
+          <ChevronDown aria-hidden className="size-3 opacity-60" />
+        </DropdownMenuTrigger>
+      </Hint>
       <DropdownMenuContent
         className="w-52"
         finalFocus={() => {

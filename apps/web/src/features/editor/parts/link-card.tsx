@@ -2,7 +2,7 @@ import { Copy, ExternalLink, Link2Off, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/common/icon-button";
 import { elementAt } from "@/features/editor/model/dom";
 import type { Place } from "@/features/editor/model/links";
 import { linkAt } from "@/features/editor/model/links";
@@ -98,34 +98,25 @@ export function LinkCard({
       <span className="mr-1 truncate" title={target ? undefined : address}>
         {target ? <LiveName target={target} /> : address}
       </span>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Open link"
-        title="Open link"
+      <IconButton
+        label="Open link"
         onClick={() => {
           onOpen(href);
         }}
       >
         <ExternalLink aria-hidden />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Copy address"
-        title="Copy address"
+      </IconButton>
+      <IconButton
+        label="Copy address"
         onClick={() => {
           const copied = target ? location.origin + pathOf(workspace.id, target) : href;
           void navigator.clipboard.writeText(copied).then(() => toast.success("Address copied."));
         }}
       >
         <Copy aria-hidden />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Change link"
-        title="Change link"
+      </IconButton>
+      <IconButton
+        label="Change link"
         onClick={() => {
           select().run();
           setPlace(null);
@@ -133,19 +124,16 @@ export function LinkCard({
         }}
       >
         <Pencil aria-hidden />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Remove link"
-        title="Remove link"
+      </IconButton>
+      <IconButton
+        label="Remove link"
         onClick={() => {
           select().unsetLink().run();
           setPlace(null);
         }}
       >
         <Link2Off aria-hidden />
-      </Button>
+      </IconButton>
     </div>,
     document.body,
   );
