@@ -13,8 +13,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "react-router";
-import { PanelItem } from "@/components/common/panel-item";
-import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
+import { NavItem, PanelGroup } from "@/components/common/panel-nav";
+import { SidebarContent, SidebarFooter, SidebarMenu } from "@/components/ui/sidebar";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import { useCustomerView } from "@/features/customers/hooks/use-customer-address";
 import {
@@ -82,21 +82,24 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
     );
   };
   const { address } = useIssueAddress();
-  const endedItems = (["won", "lost"] as const).map((state) => (
-    <PanelItem
-      key={state}
-      label={dealListName({ view: "all", state: [state], saved: null })}
-      to={dealsPath(workspace.id, { state: [state] })}
-      icon={stateIcon[state]}
-      isActive={ended === state}
-      count={deal?.filter((each) => each.state === state).length}
-    />
-  ));
+  const endedItems = (["won", "lost"] as const).map((state) => {
+    const Icon = stateIcon[state];
+    return (
+      <NavItem
+        key={state}
+        label={dealListName({ view: "all", state: [state], saved: null })}
+        to={dealsPath(workspace.id, { state: [state] })}
+        icon={<Icon aria-hidden />}
+        isActive={ended === state}
+        count={deal?.filter((each) => each.state === state).length}
+      />
+    );
+  });
   const renewals = (
-    <PanelItem
+    <NavItem
       label="Renewals"
       to={renewalsPath(workspace.id)}
-      icon={Repeat}
+      icon={<Repeat aria-hidden />}
       isActive={pathname === renewalsPath(workspace.id)}
       count={deal && toRenew(deal, "due", today).length}
     />
@@ -105,14 +108,15 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
     <>
       <SidebarContent>
         {(["deal", ...customerKind.options] as const).map((kind) => (
-          <SidebarGroup key={kind} className="py-1">
-            <SidebarMenu>
-              {(["all", "mine"] as const).map((view) => (
-                <PanelItem
+          <PanelGroup key={kind}>
+            {(["all", "mine"] as const).map((view) => {
+              const Icon = icons[kind][view];
+              return (
+                <NavItem
                   key={view}
                   label={customerViewName[kind][view]}
                   to={customersPath(workspace.id, kind, view)}
-                  icon={icons[kind][view]}
+                  icon={<Icon aria-hidden />}
                   isActive={
                     pathname.startsWith(customersPath(workspace.id, kind)) &&
                     shown === view &&
@@ -120,34 +124,32 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
                   }
                   count={count(kind, view)}
                 />
-              ))}
-              {kind === "deal"
-                ? followUpViews.map(({ view, label, icon, issues }) => (
-                    <PanelItem
-                      key={label}
-                      label={label}
-                      to={followUpsPath(workspace.id, view)}
-                      icon={icon}
-                      isActive={address.fromSales && address.view === view}
-                      count={issues.length}
-                    />
-                  ))
-                : null}
-              {kind === "deal" ? renewals : null}
-              {kind === "deal" ? endedItems : null}
-            </SidebarMenu>
-          </SidebarGroup>
+              );
+            })}
+            {kind === "deal"
+              ? followUpViews.map(({ view, label, icon: Icon, issues }) => (
+                  <NavItem
+                    key={label}
+                    label={label}
+                    to={followUpsPath(workspace.id, view)}
+                    icon={<Icon aria-hidden />}
+                    isActive={address.fromSales && address.view === view}
+                    count={issues.length}
+                  />
+                ))
+              : null}
+            {kind === "deal" ? renewals : null}
+            {kind === "deal" ? endedItems : null}
+          </PanelGroup>
         ))}
-        <SidebarGroup className="py-1">
-          <SidebarMenu>
-            <PanelItem
-              label="Reports"
-              to={reportsPath(workspace.id)}
-              icon={ChartColumn}
-              isActive={pathname === reportsPath(workspace.id)}
-            />
-          </SidebarMenu>
-        </SidebarGroup>
+        <PanelGroup>
+          <NavItem
+            label="Reports"
+            to={reportsPath(workspace.id)}
+            icon={<ChartColumn aria-hidden />}
+            isActive={pathname === reportsPath(workspace.id)}
+          />
+        </PanelGroup>
         {inDeals || (views && views.length > 0) ? (
           <ViewsGroup
             title="Views of deals"
@@ -161,10 +163,10 @@ export function SalesPanel({ me, workspace }: { me: Me; workspace: Workspace }) 
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <PanelItem
+          <NavItem
             label="Trash"
             to={salesTrashPath(workspace.id)}
-            icon={Trash2}
+            icon={<Trash2 aria-hidden />}
             isActive={pathname === salesTrashPath(workspace.id)}
           />
         </SidebarMenu>

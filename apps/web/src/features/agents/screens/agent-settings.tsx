@@ -1,4 +1,4 @@
-import type { Agent, AgentInput, AgentRoles, AgentVersion, ReadRole } from "@company/shared";
+import type { Agent, AgentRoles, AgentVersion, ReadRole } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -14,15 +14,18 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
+import { ActionItem } from "@/components/common/action-item";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { bringIntoView, Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
+import { SaveBar } from "@/components/common/save-bar";
 import { Screen } from "@/components/common/screen";
+import { AddressTabs } from "@/components/common/screen-tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,7 +40,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useDeleteAgent,
   useRestoreAgent,
@@ -65,12 +67,13 @@ import {
 import { ComputerSettings } from "@/features/computers/components/computer-settings";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { peopleQuery } from "@/features/workspace/api/queries";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
+import { useVersionedDraft } from "@/hooks/use-versioned-draft";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
 import { formatInstant } from "@/lib/format/time";
-import { formDraft } from "@/lib/leaving";
 
 const general = { path: "", label: "General", Content: General };
 function Tools({ agent }: TabProps) {
@@ -111,11 +114,8 @@ interface TabProps {
 }
 
 /** Tells the guard and the screen around a form whether something in it is not saved. */
-function useDraft(isUnsaved: boolean, onDraft: TabProps["onDraft"], text = "") {
-  const [draft] = useState(formDraft);
-  useEffect(() => {
-    draft.set(isUnsaved, text);
-  }, [draft, isUnsaved, text]);
+function useDraft(isUnsaved: boolean, text: string, onDraft: TabProps["onDraft"]) {
+  const draft = useFormDraft(isUnsaved, text);
   useEffect(() => {
     onDraft(isUnsaved);
     return () => {
@@ -142,7 +142,6 @@ export function AgentSettings() {
         if (!open || (isGone && !hasDraft)) {
           return <UnknownScreen />;
         }
-        const base = agentSettingsPath(workspace.id, agent.id);
         return (
           <Screen
             title="Settings"
@@ -175,23 +174,13 @@ export function AgentSettings() {
                 </p>
               </div>
             </div>
-            <Tabs value={open.path}>
-              <TabsList>
-                {tabs.map(({ path, label }) => (
-                  <TabsTrigger
-                    key={path}
-                    value={path}
-                    nativeButton={false}
-                    render={<Link to={path ? `${base}/${path}` : base} replace />}
-                  >
-                    {label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <TabsContent value={open.path} className="mt-4">
-                <open.Content key={agent.id} agent={agent} isGone={isGone} onDraft={setHasDraft} />
-              </TabsContent>
-            </Tabs>
+            <AddressTabs
+              base={agentSettingsPath(workspace.id, agent.id)}
+              tabs={tabs}
+              open={open.path}
+            >
+              <open.Content key={agent.id} agent={agent} isGone={isGone} onDraft={setHasDraft} />
+            </AddressTabs>
           </Screen>
         );
       }}
@@ -201,21 +190,15 @@ export function AgentSettings() {
 
 function General({ agent, isGone, onDraft }: TabProps) {
   const { workspace } = useShell();
-  /** What someone writes, and the agent as it was when they began. */
-  const [written, setWritten] = useState<{ on: Agent; values: AgentInput } | null>(null);
-  const edit =
-    written && ![written.on, agent].some((known) => isSameInput(written.values, inputOf(known)))
-      ? written
-      : null;
-  const values = edit?.values ?? inputOf(agent);
-  const isUnsaved = edit !== null;
-  /** Someone else changed what is on screen. A restore of the same text is no conflict. */
-  const isBehind = edit !== null && !isSameInput(inputOf(agent), inputOf(edit.on));
-  const draft = useDraft(isUnsaved, onDraft, writtenIn(values));
-  const change = useSaveAgent(workspace.id, agent.id, (saved, input) => {
-    // Something written while it was being saved stays.
-    setWritten((now) => (now && !isSameInput(now.values, input) ? { ...now, on: saved } : null));
+  const { values, isUnsaved, isBehind, write, forget, settle } = useVersionedDraft({
+    now: agent,
+    valuesOf: inputOf,
+    isSame: isSameInput,
+    // A restore of the same text is no conflict.
+    isNewer: (now, seen) => !isSameInput(inputOf(now), inputOf(seen)),
   });
+  const change = useSaveAgent(workspace.id, agent.id, settle);
+  const draft = useDraft(isUnsaved, writtenIn(values), onDraft);
   const save = () => {
     change.mutate(
       { ...values, base: baseOf(agent) },
@@ -247,7 +230,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
           path={agentSettingsPath(workspace.id, agent.id)}
           onDiscard={() => {
             change.reset();
-            setWritten(null);
+            forget();
           }}
           onOverwrite={save}
         />
@@ -257,9 +240,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
         agentId={agent.id}
         values={values}
         isPublic={agent.access.kind === "public"}
-        onChange={(part) => {
-          setWritten({ on: edit?.on ?? agent, values: { ...values, ...part } });
-        }}
+        onChange={write}
         onSubmit={() => {
           // Enter must not save over what someone else wrote.
           if (!isBehind && !isGone) {
@@ -271,14 +252,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
           <ErrorText>{explain(change.error)}</ErrorText>
         ) : null}
         {isBehind || isGone ? null : (
-          <div className="flex items-center justify-end gap-3">
-            {isUnsaved ? (
-              <span className="text-sm text-muted-foreground">Unsaved changes</span>
-            ) : null}
-            <PendingButton icon={Check} type="submit" pending={change.isPending}>
-              Save changes
-            </PendingButton>
-          </div>
+          <SaveBar action="Save changes" isUnsaved={isUnsaved} isPending={change.isPending} />
         )}
       </AgentForm>
       {isGone ? null : <Learns agent={agent} />}
@@ -326,26 +300,20 @@ function Learns({ agent }: { agent: Agent }) {
 function CopyAsPublic({ agent }: { agent: Agent }) {
   const [isCopying, setIsCopying] = useState(false);
   return (
-    <Item variant="outline">
-      <ItemContent className="basis-full sm:basis-0">
-        <ItemTitle>Copy as public agent</ItemTitle>
-        <ItemDescription>
-          Makes an agent for the team with these instructions. It reads with roles of its own
-          instead of each person’s access. This one stays as it is.
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setIsCopying(true);
-          }}
-        >
-          <Copy aria-hidden data-icon="inline-start" />
-          Copy as public agent
-        </Button>
-      </ItemActions>
+    <ActionItem
+      title="Copy as public agent"
+      text="Makes an agent for the team with these instructions. It reads with roles of its own instead of each person’s access. This one stays as it is."
+    >
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setIsCopying(true);
+        }}
+      >
+        <Copy aria-hidden data-icon="inline-start" />
+        Copy as public agent
+      </Button>
       {isCopying ? (
         <CopyAgentDialog
           agent={agent}
@@ -354,7 +322,7 @@ function CopyAsPublic({ agent }: { agent: Agent }) {
           }}
         />
       ) : null}
-    </Item>
+    </ActionItem>
   );
 }
 
@@ -365,25 +333,20 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
   const remove = useDeleteAgent(workspace.id, agent.id);
   const others = agent.shares.length;
   return (
-    <Item variant="outline">
-      <ItemContent className="basis-full sm:basis-0">
-        <ItemTitle>Delete agent</ItemTitle>
-        <ItemDescription>
-          Deletes its threads, its versions and everything that only it has. Nobody can undo it.
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={() => {
-            setIsAsking(true);
-          }}
-        >
-          <Trash2 aria-hidden data-icon="inline-start" />
-          Delete agent
-        </Button>
-      </ItemActions>
+    <ActionItem
+      title="Delete agent"
+      text="Deletes its threads, its versions and everything that only it has. Nobody can undo it."
+    >
+      <Button
+        variant="destructive"
+        size="sm"
+        onClick={() => {
+          setIsAsking(true);
+        }}
+      >
+        <Trash2 aria-hidden data-icon="inline-start" />
+        Delete agent
+      </Button>
       <Confirm
         isOpen={isAsking}
         onOpenChange={setIsAsking}
@@ -404,7 +367,7 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
           void navigate(agentsPath(workspace.id), { replace: true });
         }}
       />
-    </Item>
+    </ActionItem>
   );
 }
 
@@ -437,7 +400,6 @@ function RolesForm({
   const isUnsaved = edit !== null;
   /** Someone else changed the roles on screen. */
   const isBehind = edit !== null && !isSameRoles(edit.on, saved);
-  const draft = useDraft(isUnsaved, onDraft);
   const { missing, canEdit } = useAccessWith(roles, readRoles);
   const isOutOfReach = missing.length > 0 && !canEdit;
   const opensToAll = saved.reads.length > 0 && roles.reads.length === 0;
@@ -452,10 +414,11 @@ function RolesForm({
   // Naming what is there now is how someone saves over the choice of another editor.
   const base = asking?.on ?? saved;
   const change = useSetAgentRoles(workspace.id, agent.id, { reads, edits, base }, () => {
-    draft.set(false);
     setWritten(null);
   });
+  const draft = useDraft(isUnsaved, "", onDraft);
   const onSaved = (changed: Agent) => {
+    draft.set(false);
     toast.success("Roles saved. They count from now on, also for what the agent is doing.");
     if (!changed.canEdit) {
       const next = changed.canUse ? agentPath(workspace.id, agent.id) : agentsPath(workspace.id);
@@ -540,14 +503,11 @@ function RolesForm({
         </ErrorText>
       ) : null}
       {isBehind || isGone ? null : (
-        <div className="flex items-center justify-end gap-3">
-          {isUnsaved ? (
-            <span className="text-sm text-muted-foreground">Unsaved changes</span>
-          ) : null}
-          <PendingButton icon={Check} type="submit" pending={change.isPending && !isAsking}>
-            Save roles
-          </PendingButton>
-        </div>
+        <SaveBar
+          action="Save roles"
+          isUnsaved={isUnsaved}
+          isPending={change.isPending && !isAsking}
+        />
       )}
       <Confirm
         isOpen={isAsking && !isGone}

@@ -11,22 +11,41 @@ export interface Draft {
   isSaving: () => boolean;
 }
 
+/** What a draft belongs to. That never depends on what else is on the screen, or came later. */
+interface Place {
+  /** The keys of the records around it. They stay on the screen when they are gone. */
+  records: ReadonlyArray<string>;
+  /** The dialog it stands in, which asks before it closes. */
+  dialog: string | null;
+}
+export const NOWHERE: Place = { records: [], dialog: null };
+
 /** What someone wanted to do when words were not saved. */
 interface Question {
+  /** The one to close, or null to leave everything. */
+  dialog: string | null;
   leave: () => void;
   stay: () => void;
 }
 
-/**
- * One for each `LeaveGuard` on screen, by its ID and the newest last, so that a dialog stands after
- * what opened it. A guard keeps its place when it gets its draft later.
- */
-const drafts = new Map<string, Draft | undefined>();
+/** One for each `LeaveGuard` on screen, by its ID. A guard can get its draft later. */
+const drafts = new Map<string, { draft: Draft | undefined; place: Place }>();
 let question: Question | null = null;
 const listeners = new Set<() => void>();
 
-const newest = () => [...drafts.keys()].at(-1);
-const known = () => [...drafts.values()].flatMap((draft) => draft ?? []);
+const known = (isIn: (place: Place) => boolean = () => true) =>
+  [...drafts.values()].flatMap(({ draft, place }) => (draft && isIn(place) ? draft : []));
+/**
+ * The guard that shows the question, which has to stand above every dialog. That is one in the
+ * dialog to close. For leaving it is one in the dialog that opened last, if there is any.
+ */
+function asker() {
+  const guards = [...drafts].map(([id, { place }]) => ({ id, dialog: place.dialog }));
+  const inFront = guards.findLast(({ dialog }) =>
+    question?.dialog ? dialog === question.dialog : dialog !== null,
+  );
+  return (inFront ?? (question?.dialog ? undefined : guards.at(-1)))?.id;
+}
 function ask(next: Question | null) {
   question = next;
   for (const listener of listeners) {
@@ -40,22 +59,32 @@ export function subscribe(listener: () => void) {
     listeners.delete(listener);
   };
 }
-/** The question that this guard has to show. The newest shows it, so it stands above every dialog. */
-export const questionFor = (guard: string) => (guard === newest() ? question : null);
+/** The question that this guard has to show. */
+export const questionFor = (guard: string) => (guard === asker() ? question : null);
 
-export function guardDraft(guard: string, draft: Draft | undefined) {
-  drafts.set(guard, draft);
+/** For a draft that saves by itself. It tells when it has something to save, and when no longer. */
+export const tellOfDraft = () => {
+  ask(question);
+};
+
+export function guardDraft(guard: string, draft: Draft | undefined, place: Place) {
+  drafts.set(guard, { draft, place });
   ask(question);
 }
 export function dropGuard(guard: string) {
   drafts.delete(guard);
-  ask(drafts.size > 0 ? question : null);
+  ask(asker() === undefined ? null : question);
 }
 
-/** Whether the dialog in front saves, so that it has to stay open. */
-export const isSavingInFront = () => known().at(-1)?.isSaving() ?? false;
+/** Whether this dialog saves, so that it has to stay open. */
+export const isSavingIn = (dialog: string) =>
+  known((place) => place.dialog === dialog).some((draft) => draft.isSaving());
 
 export const isUnsaved = () => known().some((draft) => draft.isUnsaved());
+
+/** Whether something is not saved that someone wrote on this record. */
+export const isUnsavedOn = (record: string) =>
+  known(({ records }) => records.includes(record)).some((draft) => draft.isUnsaved());
 
 /** What nobody has saved on the screen, as text to copy. */
 export const unsavedText = () =>
@@ -73,7 +102,7 @@ export const saveLast = () =>
  * Saves what these drafts can save by themselves. Asks before `leave` when that is not everything,
  * and stays without a question while a form is on its way.
  */
-async function saveOrAsk(these: Array<Draft>, { leave, stay }: Question) {
+async function saveOrAsk(these: Array<Draft>, { dialog, leave, stay }: Question) {
   if (these.some((draft) => draft.isSaving())) {
     stay();
     return;
@@ -89,6 +118,7 @@ async function saveOrAsk(these: Array<Draft>, { leave, stay }: Question) {
     return;
   }
   ask({
+    dialog,
     leave: () => {
       ask(null);
       leave();
@@ -102,12 +132,13 @@ async function saveOrAsk(these: Array<Draft>, { leave, stay }: Question) {
 
 /** Runs `leave`, after asking if anything on the screen is not saved. */
 export function askToLeave(leave: () => void, stay: () => void = () => undefined) {
-  void saveOrAsk(known(), { leave, stay });
+  void saveOrAsk(known(), { dialog: null, leave, stay });
 }
 
-/** Runs `close` for the dialog in front, after asking if its own words are not saved. */
-export function askToClose(close: () => void) {
-  void saveOrAsk(known().slice(-1), { leave: close, stay: () => undefined });
+/** Runs `close` for this dialog, after asking if its own words are not saved. */
+export function askToClose(dialog: string, close: () => void) {
+  const own = known((place) => place.dialog === dialog);
+  void saveOrAsk(own, { dialog, leave: close, stay: () => undefined });
 }
 
 /** The drafts are given up, so closing the window needs no second question. */

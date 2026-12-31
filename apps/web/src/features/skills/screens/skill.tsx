@@ -4,7 +4,6 @@ import {
   Archive,
   ArchiveRestore,
   Bot,
-  Check,
   ChevronRight,
   Copy,
   Download,
@@ -13,23 +12,24 @@ import {
   TriangleAlert,
   Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
+import { ActionItem } from "@/components/common/action-item";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
+import { SaveBar } from "@/components/common/save-bar";
 import { Screen } from "@/components/common/screen";
+import { AddressTabs } from "@/components/common/screen-tabs";
+import { TextField } from "@/components/common/text-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -40,7 +40,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
 import { AgentFace } from "@/features/people/parts/names";
@@ -72,11 +71,13 @@ import type { SkillValues } from "@/features/skills/model/skill";
 import { describeSource, gitHubLink, shortCommit } from "@/features/skills/model/source";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
+import { useVersionedDraft } from "@/hooks/use-versioned-draft";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
-import { askToLeave, formDraft } from "@/lib/leaving";
+import { askToLeave } from "@/lib/leaving";
 
 const tabs = [
   { path: "", label: "Skill", Content: General },
@@ -96,7 +97,6 @@ export function SkillScreen() {
         if (!open) {
           return <UnknownScreen />;
         }
-        const base = skillPath(workspace.id, skill.id);
         return (
           <Screen
             title={skill.name}
@@ -128,23 +128,9 @@ export function SkillScreen() {
               </p>
             </div>
             {skill.isArchived ? <Archived skill={skill} /> : null}
-            <Tabs value={open.path}>
-              <TabsList>
-                {tabs.map(({ path, label }) => (
-                  <TabsTrigger
-                    key={path}
-                    value={path}
-                    nativeButton={false}
-                    render={<Link to={path ? `${base}/${path}` : base} replace />}
-                  >
-                    {label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <TabsContent value={open.path} className="mt-4">
-                <open.Content key={skill.id} skill={skill} />
-              </TabsContent>
-            </Tabs>
+            <AddressTabs base={skillPath(workspace.id, skill.id)} tabs={tabs} open={open.path}>
+              <open.Content key={skill.id} skill={skill} />
+            </AddressTabs>
           </Screen>
         );
       }}
@@ -215,14 +201,16 @@ function Archived({ skill }: { skill: Skill }) {
   );
 }
 
-/** What someone writes, and the skill as it was when they began. */
-type Written = { on: Skill; values: SkillValues } | null;
-
 function General({ skill }: { skill: Skill }) {
   const isUsed = skill.forAll || skill.agents.length > 0;
   const { workspace } = useShell();
   const agents = useQuery(agentsQuery(workspace.id));
-  const [written, setWritten] = useState<Written>(null);
+  const draft = useVersionedDraft({
+    now: skill,
+    valuesOf,
+    isSame: isSameSkill,
+    isNewer: (now, seen) => now.newest.number !== seen.newest.number,
+  });
   return (
     <div className="grid grid-cols-1 gap-8">
       {skill.isArchived ? null : (
@@ -256,20 +244,13 @@ function General({ skill }: { skill: Skill }) {
       {skill.source.kind === "github" || !skill.canEdit ? (
         <ReadVersion skillId={skill.id} version={skill.newest} />
       ) : (
-        <EditSkill skill={skill} written={written} onWrite={setWritten} />
+        <EditSkill skill={skill} draft={draft} />
       )}
       {skill.isArchived ? null : (
         <div className="grid gap-3">
           <CopyItem skill={skill} />
           {skill.canEdit && (skill.isMine || skill.owner) ? <TeamItem skill={skill} /> : null}
-          {skill.canEdit ? (
-            <ArchiveItem
-              skill={skill}
-              onArchived={() => {
-                setWritten(null);
-              }}
-            />
-          ) : null}
+          {skill.canEdit ? <ArchiveItem skill={skill} onArchived={draft.forget} /> : null}
         </div>
       )}
     </div>
@@ -368,32 +349,18 @@ function ReadVersion({ skillId, version }: { skillId: string; version: Skill["ne
 /** An archived one is only to read, unless someone was writing when a teammate archived it. */
 function EditSkill({
   skill,
-  written,
-  onWrite,
+  draft: { from, values, isUnsaved, isBehind, write, forget },
 }: {
   skill: Skill;
-  written: Written;
-  onWrite: (written: Written) => void;
+  draft: ReturnType<typeof useVersionedDraft<Skill, SkillValues>>;
 }) {
   const { workspace } = useShell();
   const [reason, setReason] = useState("");
-  const edit =
-    written && ![written.on, skill].some((known) => isSameSkill(written.values, valuesOf(known)))
-      ? written
-      : null;
-  const from = edit?.on ?? skill;
-  const values = edit?.values ?? valuesOf(skill);
-  const isUnsaved = edit !== null;
-  /** Someone else saved another version since. */
-  const isBehind = edit !== null && edit.on.newest.number !== skill.newest.number;
-  const [draft] = useState(formDraft);
-  useEffect(() => {
-    draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
   const change = useSaveSkill(workspace.id, skill.id, () => {
-    onWrite(null);
+    forget();
     setReason("");
   });
+  const guard = useFormDraft(isUnsaved, "");
   const save = () => {
     change.mutate(
       { ...values, reason, base: skill.newest.number },
@@ -413,14 +380,14 @@ function EditSkill({
   }
   return (
     <>
-      <LeaveGuard draft={draft} />
+      <LeaveGuard draft={guard} />
       {isBehind ? (
         <Conflict
           what="skill"
           path={skillPath(workspace.id, skill.id)}
           onDiscard={() => {
             change.reset();
-            onWrite(null);
+            forget();
           }}
           onOverwrite={save}
         />
@@ -429,9 +396,7 @@ function EditSkill({
         values={values}
         from={{ ...from.newest, skillId: skill.id }}
         isLocked={change.isPending}
-        onChange={(part) => {
-          onWrite({ on: from, values: { ...values, ...part } });
-        }}
+        onChange={write}
         onSubmit={() => {
           // Enter must not save over what someone else wrote.
           if (!isBehind) {
@@ -442,19 +407,13 @@ function EditSkill({
           <>
             <Details details={skill.newest.details} />
             {isUnsaved ? (
-              <FormField label="What changed" hint="Optional. It stands in the list of versions.">
-                {(control) => (
-                  <Input
-                    {...control}
-                    value={reason}
-                    maxLength={200}
-                    autoComplete="off"
-                    onChange={({ target }) => {
-                      setReason(target.value);
-                    }}
-                  />
-                )}
-              </FormField>
+              <TextField
+                label="What changed"
+                hint="Optional. It stands in the list of versions."
+                value={reason}
+                maxLength={200}
+                onText={setReason}
+              />
             ) : null}
           </>
         }
@@ -463,37 +422,10 @@ function EditSkill({
           <ErrorText>{explain(change.error)}</ErrorText>
         ) : null}
         {isBehind ? null : (
-          <div className="flex items-center justify-end gap-3">
-            {isUnsaved ? (
-              <span className="text-sm text-muted-foreground">Unsaved changes</span>
-            ) : null}
-            <PendingButton icon={Check} type="submit" pending={change.isPending}>
-              Save changes
-            </PendingButton>
-          </div>
+          <SaveBar action="Save changes" isUnsaved={isUnsaved} isPending={change.isPending} />
         )}
       </SkillForm>
     </>
-  );
-}
-
-function ActionItem({
-  title,
-  text,
-  children,
-}: {
-  title: string;
-  text: string;
-  children: ReactNode;
-}) {
-  return (
-    <Item variant="outline">
-      <ItemContent className="basis-full sm:basis-0">
-        <ItemTitle>{title}</ItemTitle>
-        <p className="text-sm text-muted-foreground">{text}</p>
-      </ItemContent>
-      <ItemActions>{children}</ItemActions>
-    </Item>
   );
 }
 

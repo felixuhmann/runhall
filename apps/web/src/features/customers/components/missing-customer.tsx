@@ -1,9 +1,6 @@
 import type { SalesKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
-import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
-import { Heading } from "@/components/common/heading";
-import { Screen } from "@/components/common/screen";
+import { InTrash } from "@/components/common/trash";
 import { trashedCustomersQuery } from "@/features/customers/api/queries";
 import { RestoreCustomer } from "@/features/customers/components/restore-customer";
 import { useShell } from "@/hooks/use-shell";
@@ -15,26 +12,19 @@ const inTrash: Record<SalesKind, string> = {
   deal: "Everything about this deal is still there.",
 };
 
-/** What is in Trash can come back. The rest is out of reach. */
+/** A company, contact or deal that cannot be opened. */
 export function MissingCustomer({ kind, id }: { kind: SalesKind; id: string }) {
   const { workspace } = useShell();
-  const { data, isPending } = useQuery(trashedCustomersQuery(workspace.id));
-  const trashed = data?.find((each) => each.id === id && each.kind === kind);
   return (
-    <Screen>
-      {trashed ? (
-        <EmptyState
-          icon={Trash2}
-          title={<Heading title={`${trashed.name} is in Trash`} />}
-          body={inTrash[kind]}
-        >
-          <RestoreCustomer customer={trashed} />
-        </EmptyState>
-      ) : isPending ? (
-        <Loading />
-      ) : (
-        <Unavailable workspace={workspace} />
-      )}
-    </Screen>
+    <InTrash
+      query={useQuery(trashedCustomersQuery(workspace.id))}
+      isIt={(each) => each.id === id && each.kind === kind}
+    >
+      {(customer) => ({
+        name: customer.name,
+        body: inTrash[kind],
+        restore: <RestoreCustomer customer={customer} />,
+      })}
+    </InTrash>
   );
 }

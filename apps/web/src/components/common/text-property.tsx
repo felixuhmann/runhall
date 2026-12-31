@@ -1,9 +1,9 @@
-import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import { EditTextButton } from "@/components/common/buttons";
 import { Fact } from "@/components/common/property-row";
 import { TextDialog } from "@/components/common/text-dialog";
-import { Button } from "@/components/ui/button";
+import { OutsideLink } from "@/components/common/text-link";
 
 export function TextProperty<Value>({
   label,
@@ -17,30 +17,17 @@ export function TextProperty<Value>({
   shown: ReactNode;
 } & Pick<ComponentProps<typeof TextDialog<Value>>, "description" | "read" | "save" | "edit">) {
   const [isOpen, setIsOpen] = useState(false);
-  const name = label.toLowerCase();
   return (
     <Fact label={label}>
       <span className="flex min-h-7 min-w-0 flex-1 items-center gap-1 pl-2.5">
         {value === null ? null : shown}
-        <Button
-          variant="ghost"
-          size={value === null ? "sm" : "icon-sm"}
-          className={value === null ? "-ml-2.5" : ""}
-          aria-label={value === null ? undefined : `Edit ${name}`}
-          title={value === null ? undefined : `Edit ${name}`}
+        <EditTextButton
+          name={label.toLowerCase()}
+          isEmpty={value === null}
           onClick={() => {
             setIsOpen(true);
           }}
-        >
-          {value === null ? (
-            <>
-              <Plus aria-hidden data-icon="inline-start" />
-              Add {name}
-            </>
-          ) : (
-            <Pencil aria-hidden />
-          )}
-        </Button>
+        />
       </span>
       {isOpen ? (
         <TextDialog
@@ -59,12 +46,7 @@ export function TextProperty<Value>({
 
 /** An address in the web, by mail or by phone. */
 export const Outside = ({ href, children }: { href: string; children: string }) => (
-  <a
-    href={href}
-    title={children}
-    {...(href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : null)}
-    className="line-clamp-2 min-w-0 rounded-md wrap-anywhere outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-  >
+  <OutsideLink href={href} title={children} className="line-clamp-2 min-w-0 wrap-anywhere">
     {children}
-  </a>
+  </OutsideLink>
 );

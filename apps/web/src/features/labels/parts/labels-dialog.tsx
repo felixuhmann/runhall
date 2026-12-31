@@ -5,7 +5,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
-import { FormField } from "@/components/common/form-field";
+import { SmallError } from "@/components/common/feedback";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,7 +55,7 @@ export function LabelsDialog({ labels, onClose }: { labels: Array<Label>; onClos
             }
           }}
         >
-          <FormField
+          <TextField
             label="New label"
             error={
               create.error
@@ -63,18 +64,9 @@ export function LabelsDialog({ labels, onClose }: { labels: Array<Label>; onClos
                   ? input.error?.issues[0]?.message
                   : undefined
             }
-          >
-            {(control) => (
-              <Input
-                {...control}
-                value={name}
-                autoComplete="off"
-                onChange={({ target }) => {
-                  setName(target.value);
-                }}
-              />
-            )}
-          </FormField>
+            value={name}
+            onText={setName}
+          />
           <PendingButton
             icon={Plus}
             type="submit"
@@ -157,11 +149,7 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
           <Trash2 aria-hidden />
         </Button>
       </div>
-      {problem ? (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      ) : null}
+      <SmallError>{problem}</SmallError>
       <Confirm
         isOpen={isDeleting}
         onOpenChange={setIsDeleting}

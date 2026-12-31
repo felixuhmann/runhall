@@ -6,7 +6,8 @@ import { defineHandler } from "../../app/handler.ts";
 import { isSignedIn, openSocket } from "../../app/live.ts";
 import { Problem } from "../../platform/problem.ts";
 import { readComputer, resetComputer, wakeComputer } from "./computers.service.ts";
-import { desktopFor, relay, screenFor } from "./desktop.service.ts";
+import { relay } from "./desktop.routes.ts";
+import { desktopFor, screenFor } from "./desktop.service.ts";
 
 const { computers, desktops } = api;
 

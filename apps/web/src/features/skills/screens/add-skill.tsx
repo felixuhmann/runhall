@@ -7,12 +7,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AddressTabs } from "@/components/common/screen-tabs";
+import { TextField } from "@/components/common/text-field";
 import { useCreateSkill, usePreviewSkills } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { PickFiles } from "@/features/skills/components/skill-files";
@@ -33,11 +32,11 @@ import {
 } from "@/features/skills/model/skill";
 import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
-import { codeOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
-import { formDraft } from "@/lib/leaving";
 
 const ways = [
   { path: "", label: "From GitHub", Content: FromGitHub },
@@ -63,29 +62,18 @@ export function AddSkill({ isPlugin }: Kind) {
   const list = isPlugin
     ? { label: "Plugins", to: pluginsPath(workspace.id) }
     : { label: "Skills", to: skillsPath(workspace.id) };
-  const base = list.to + "/new";
-  const search = given ? audienceSearch(given) : "";
   return (
     <Screen title={isPlugin ? "Add plugin" : "Add skill"} trail={[list]}>
-      <Tabs value={open.path}>
-        <TabsList>
-          {tabs.map(({ path, label }) => (
-            <TabsTrigger
-              key={path}
-              value={path}
-              nativeButton={false}
-              render={<Link to={(path ? `${base}/${path}` : base) + search} replace />}
-            >
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={open.path} className="mt-4">
-          <div className="grid grid-cols-1 gap-6">
-            <open.Content isPlugin={isPlugin} />
-          </div>
-        </TabsContent>
-      </Tabs>
+      <AddressTabs
+        base={list.to + "/new"}
+        search={given ? audienceSearch(given) : ""}
+        tabs={tabs}
+        open={open.path}
+      >
+        <div className="grid grid-cols-1 gap-6">
+          <open.Content isPlugin={isPlugin} />
+        </div>
+      </AddressTabs>
     </Screen>
   );
 }
@@ -206,21 +194,14 @@ function FromGitHub({ isPlugin }: Kind) {
         }}
       >
         <fieldset disabled={look.isPending} className="grid grid-cols-1 gap-3">
-          <FormField label="Link">
-            {(control) => (
-              <Input
-                {...control}
-                type="url"
-                name="link"
-                value={link}
-                autoComplete="off"
-                placeholder="https://github.com/owner/repository"
-                onChange={({ target }) => {
-                  setLink(target.value);
-                }}
-              />
-            )}
-          </FormField>
+          <TextField
+            label="Link"
+            type="url"
+            name="link"
+            value={link}
+            placeholder="https://github.com/owner/repository"
+            onText={setLink}
+          />
           <div>
             <PendingButton
               icon={Search}
@@ -279,17 +260,12 @@ function Upload({ isPlugin }: Kind) {
 function Write() {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer adds one.
-  const [skillId, setSkillId] = useState(() => crypto.randomUUID());
+  const { id: skillId, renewIfTaken } = useRetryId();
   const [values, setValues] = useState(NO_SKILL);
   const given = useGivenAudience();
   const [audience, setAudience] = useState<AudienceChoice>(given ?? { kind: "team" });
-  const [draft] = useState(formDraft);
-  const isUnsaved = !isSameSkill(values, NO_SKILL);
-  useEffect(() => {
-    draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
   const create = useCreateSkill(workspace.id, skillId);
+  const draft = useFormDraft(!isSameSkill(values, NO_SKILL), "");
   return (
     <SkillForm
       values={values}
@@ -313,11 +289,7 @@ function Write() {
               toast.success(`${name} is ready.`);
               void navigate(skillPath(workspace.id, id));
             },
-            onError: (error) => {
-              if (codeOf(error) === "already_created") {
-                setSkillId(crypto.randomUUID());
-              }
-            },
+            onError: renewIfTaken,
           },
         );
       }}

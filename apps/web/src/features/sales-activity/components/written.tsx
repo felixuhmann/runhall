@@ -1,15 +1,17 @@
 import type { ActivityTarget, Company, CustomerName, Deal, WrittenLine } from "@company/shared";
 import { History } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { Button } from "@/components/ui/button";
 import { useSalesComments } from "@/features/comments/api/mutations";
 import type { SalesPlace } from "@/features/comments/api/mutations";
 import { CommentDrafts } from "@/features/comments/model/comments";
-import { Box, Comment } from "@/features/comments/parts/comments";
-import type { Boxes, OpenBox } from "@/features/comments/parts/comments";
-import { Follow } from "@/features/comments/parts/follow";
+import { ActivityHeading } from "@/features/comments/parts/activity-heading";
+import { Comment } from "@/features/comments/parts/comments";
+import type { Boxes } from "@/features/comments/parts/comments";
+import { DeletedBoxes } from "@/features/comments/parts/deleted-boxes";
+import { useCommentBoxes } from "@/features/comments/parts/use-comment-boxes";
 import { SeeNews } from "@/features/inbox/parts/see-news";
 import { LogBox, Logged } from "@/features/sales-activity/components/logged";
 
@@ -120,30 +122,14 @@ export function WrittenActivity<Line extends { kind: string } | WrittenLine>({
 }) {
   const place = useSalesComments(about);
   const [drafts] = useState(() => new CommentDrafts(() => undefined));
-  const [open, setOpen] = useState<Array<OpenBox>>([]);
   const [isWhole, setIsWhole] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const boxes = {
-    place,
-    drafts,
-    saveText: undefined,
-    open,
-    setOpen,
-    onDeleted: () => {
-      heading.current?.focus();
-    },
-  };
+  const { boxes, heading } = useCommentBoxes({ place, drafts, saveText: undefined });
   const known = new Set(writtenIn(lines));
   return (
     <section aria-label="Activity" className="grid content-start gap-4 border-t pt-6">
       <LeaveGuard draft={drafts.all} />
       <SeeNews target={about} news={news} seen={seen} loadedAt={loadedAt} />
-      <div className="flex min-h-7 items-center justify-between gap-2">
-        <h2 ref={heading} tabIndex={-1} className="font-semibold outline-none">
-          Activity
-        </h2>
-        <Follow place={place} following={following} news="comments" />
-      </div>
+      <ActivityHeading heading={heading} place={place} following={following} news="comments" />
       <LogBox
         place={place}
         drafts={drafts}
@@ -154,15 +140,7 @@ export function WrittenActivity<Line extends { kind: string } | WrittenLine>({
           setIsWhole(true);
         }}
       />
-      {open
-        .filter(({ comment }) => !known.has(comment.id))
-        .map((box) => (
-          // Its author can still copy what they wrote.
-          <div key={`${box.kind} ${box.comment.id}`} className="grid gap-2 text-sm">
-            <p className="text-muted-foreground">Comment deleted</p>
-            <Box {...boxes} box={box} />
-          </div>
-        ))}
+      <DeletedBoxes boxes={boxes} known={known} />
       <Lines lines={lines} isWhole={isWhole}>
         {(line) => children(line, { place, boxes, companyId })}
       </Lines>
