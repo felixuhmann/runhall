@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Segmented } from "@/components/common/segmented";
 import type { SalesPlace } from "@/features/comments/api/mutations";
 import { CommentBox } from "@/features/comments/parts/comment-box";
-import type { Boxes } from "@/features/comments/parts/comments";
+import type { Boxes } from "@/features/comments/parts/use-comment-boxes";
 import type { Details } from "@/features/sales-activity/model/logged";
 import { checkDay } from "@/features/sales-activity/model/logged";
 import type { Kind } from "@/features/sales-activity/parts/kinds";
