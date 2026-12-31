@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": ["packages/computer/src/{server,main}.ts", "apps/api/src/infra/embedder-thread.ts"],
+  "entry": ["apps/api/src/infra/embedder-thread.ts"],
   "supportEntry": [
     "packages/computer/test/{docker-setup,measure,site}.{ts,mjs}",
     "apps/api/test/outside-worker.ts",
