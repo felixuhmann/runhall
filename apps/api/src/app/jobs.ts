@@ -1,4 +1,4 @@
-import { workOnComputers } from "../modules/computers/host.service.ts";
+import { workOnComputers } from "../modules/computers/computers.jobs.ts";
 import { workOnDrafts } from "../modules/learning/drafts.jobs.ts";
 import { watchClock } from "../modules/routines/clock.service.ts";
 import { workOnRuns } from "../modules/runs/runs.jobs.ts";
