@@ -7,6 +7,7 @@ import {
   confirm,
   delayAnswer,
   heading,
+  loseReloads,
   pickModel,
   test,
   workspaceIn,
@@ -346,6 +347,26 @@ test("shows what another tab saved while the answer to an earlier save was on it
   release();
   await expect(mira.getByText("Changes saved.")).toBeVisible();
   await expect(mira.getByLabel("Instructions")).toHaveValue("Written elsewhere.");
+});
+
+test("shows what was saved when nothing loads after it", async ({
+  solo: { page: mira, workspace },
+}) => {
+  const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
+  await callApi(mira, endpoints.createAgent, target, {
+    name: "Finance",
+    face: "🧮",
+    instructions: "Prepare payroll.",
+    model: null,
+    skillIds: [],
+    access: { kind: "public", reads: [], edits: [] },
+  });
+  await mira.goto(`${workspace}/agents/${target.agentId}/settings`);
+  await mira.getByLabel("Instructions").fill("Written by Mira.");
+  await loseReloads(mira, "**/agents/" + target.agentId);
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText(/^Changes saved\./u)).toBeVisible();
+  await expect(mira.getByLabel("Instructions")).toHaveValue("Written by Mira.");
 });
 
 test("a public agent reads with its role, for everyone in it, in shared threads and alone", async ({

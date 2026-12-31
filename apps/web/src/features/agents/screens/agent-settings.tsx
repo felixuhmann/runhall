@@ -69,7 +69,7 @@ import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain, formatInstant, formatNames } from "@/lib/messages";
-import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/queries";
+import { agentQuery, agentVersionsQuery, peopleQuery, sendAndShow, useChange } from "@/lib/queries";
 
 const general = { path: "", label: "General", Content: General };
 function Tools({ agent }: TabProps) {
@@ -215,11 +215,12 @@ function General({ agent, isGone, onDraft }: TabProps) {
   const draft = useDraft(isUnsaved, onDraft, writtenIn(values));
   const change = useChange(workspace.id, async (input: SaveAgentInput) => {
     try {
-      return await call(
-        endpoints.saveAgent,
-        { workspaceId: workspace.id, agentId: agent.id },
-        input,
+      const saved = await sendAndShow(client, agentQuery(workspace.id, agent.id), () =>
+        call(endpoints.saveAgent, { workspaceId: workspace.id, agentId: agent.id }, input),
       );
+      // Something written while it was being saved stays.
+      setWritten((now) => (now && !isSameInput(now.values, input) ? { ...now, on: saved } : null));
+      return saved;
     } catch (error) {
       if (codeOf(error) === "changed_elsewhere") {
         // The next Save goes on top of the newer one, so it waits until that is here.
@@ -233,8 +234,6 @@ function General({ agent, isGone, onDraft }: TabProps) {
       { ...values, base: baseOf(agent) },
       {
         onSuccess: (saved) => {
-          // Something written while it was being saved stays.
-          setWritten((now) => (now && now.values !== values ? { ...now, on: saved } : null));
           toast.success(
             saved.newest.number === agent.newest.number
               ? "Changes saved."

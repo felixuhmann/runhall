@@ -1,6 +1,6 @@
 import { endpoints } from "@company/shared";
 import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Plug, Plus, Save, Server, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -35,11 +35,12 @@ import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
-import { serversQuery, useChange } from "@/lib/queries";
+import { agentQuery, sendAndShow, serversQuery, useChange } from "@/lib/queries";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
   const workspaceId = workspace.id;
+  const client = useQueryClient();
   const query = useQuery(serversQuery(workspaceId, agent.id));
   const [setup, setSetup] = useState<Setup>();
   const [filter, setFilter] = useState("");
@@ -47,9 +48,12 @@ export function AgentTools({ agent }: { agent: Agent }) {
   const tools = edit?.tools ?? agent.newest.tools;
   const [draft] = useState(formDraft);
   useEffect(() => draft.set(!!edit), [draft, edit]);
-  const save = useChange(workspaceId, (input: NonNullable<typeof edit>) =>
-    call(endpoints.setAgentTools, { workspaceId, agentId: agent.id }, input),
-  );
+  const save = useChange(workspaceId, async (input: NonNullable<typeof edit>) => {
+    await sendAndShow(client, agentQuery(workspaceId, agent.id), () =>
+      call(endpoints.setAgentTools, { workspaceId, agentId: agent.id }, input),
+    );
+    setEdit(undefined);
+  });
   const isPublic = agent.access.kind === "public";
   const change = (next: ChosenTools) =>
     setEdit({ base: edit?.base ?? agent.newest.number, tools: next });
@@ -184,7 +188,6 @@ export function AgentTools({ agent }: { agent: Agent }) {
             if (edit) {
               save.mutate(edit, {
                 onSuccess: () => {
-                  setEdit(undefined);
                   toast.success("Tools saved.");
                 },
               });

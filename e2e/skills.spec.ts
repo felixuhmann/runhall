@@ -10,6 +10,7 @@ import {
   delayAnswer,
   heading,
   loseAnswer,
+  loseReloads,
   pickModel,
   test,
   workspaceIn,
@@ -326,6 +327,16 @@ test("keeps what a teammate saved while the answer to an earlier save was on its
   release();
   await expect(mira.getByText("Saved as version 2.")).toBeVisible();
   await expect(mira.getByLabel("Instructions", { exact: true })).toHaveValue("By Ana");
+});
+
+test("shows what was saved when nothing loads after it", async ({ solo: { page, workspace } }) => {
+  const { target, path } = await addSkill(page, workspace, "notes", "First");
+  await page.goto(path);
+  await page.getByLabel("Instructions", { exact: true }).fill("Second");
+  await loseReloads(page, "**/skills/" + target.skillId);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved as version 2.")).toBeVisible();
+  await expect(page.getByLabel("Instructions", { exact: true })).toHaveValue("Second");
 });
 
 test("copies what was on screen", async ({ team: { mira, ana, workspace } }) => {

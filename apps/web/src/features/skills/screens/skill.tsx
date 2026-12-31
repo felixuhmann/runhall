@@ -67,6 +67,7 @@ import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain, formatInstant } from "@/lib/messages";
 import {
   agentsQuery,
+  sendAndShow,
   skillCheckQuery,
   skillQuery,
   skillVersionQuery,
@@ -404,11 +405,12 @@ function EditSkill({
   }, [draft, isUnsaved]);
   const change = useChange(workspace.id, async (input: SaveSkillInput) => {
     try {
-      return await call(
-        endpoints.saveSkill,
-        { workspaceId: workspace.id, skillId: skill.id },
-        input,
+      const saved = await sendAndShow(client, skillQuery(workspace.id, skill.id), () =>
+        call(endpoints.saveSkill, { workspaceId: workspace.id, skillId: skill.id }, input),
       );
+      onWrite(null);
+      setReason("");
+      return saved;
     } catch (error) {
       if (codeOf(error) === "changed_elsewhere") {
         // The next Save goes on top of the newer one, so it waits until that is here.
@@ -422,8 +424,6 @@ function EditSkill({
       { ...values, reason, base: skill.newest.number },
       {
         onSuccess: (saved) => {
-          onWrite(null);
-          setReason("");
           toast.success(
             saved.newest.number === skill.newest.number
               ? "Nothing had changed."

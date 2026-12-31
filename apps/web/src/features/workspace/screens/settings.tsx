@@ -36,7 +36,7 @@ import { useLeaving } from "@/features/issues/parts/leaving";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, formatInstant } from "@/lib/messages";
-import { meQuery, useChange, workspaceQuery } from "@/lib/queries";
+import { meQuery, sendAndShow, useChange, workspaceQuery } from "@/lib/queries";
 
 export function GeneralSettings() {
   const { workspace } = useShell();
@@ -52,14 +52,28 @@ function WorkspaceDetails() {
   const { workspace } = useShell();
   const client = useQueryClient();
   const isEditor = can(workspace.role, "workspace.edit");
-  const edit = useChange(workspace.id, (input: z.infer<typeof editWorkspaceInput>) =>
-    call(endpoints.editWorkspace, { workspaceId: workspace.id }, input),
-  );
   const { name, timeZone, issuePrefix, owner, lastEdit } = workspace;
   const form = useForm({
     resolver: zodResolver(editWorkspaceInput),
     values: { name, timeZone, issuePrefix },
     resetOptions: { keepDirtyValues: true },
+  });
+  const edit = useChange(workspace.id, async (input: z.infer<typeof editWorkspaceInput>) => {
+    const query = workspaceQuery(workspace.id);
+    const sent = form.getValues();
+    const saved = await sendAndShow(client, query, () =>
+      call(endpoints.editWorkspace, { workspaceId: workspace.id }, input),
+    );
+    const { name, timeZone, issuePrefix } = client.getQueryData(query.queryKey) ?? saved;
+    const newest = { name, timeZone, issuePrefix };
+    const written = form.getValues();
+    for (const field of ["name", "timeZone", "issuePrefix"] as const) {
+      // Something written while it was being saved stays.
+      if (written[field] === sent[field]) {
+        form.setValue(field, newest[field]);
+      }
+    }
+    form.reset(newest, { keepDirtyValues: false, keepValues: true });
   });
   const { errors } = form.formState;
   return (
@@ -68,11 +82,7 @@ function WorkspaceDetails() {
       onSubmit={(event) =>
         void form.handleSubmit((input) => {
           edit.mutate(input, {
-            onSuccess: (saved) => {
-              // The reload before this can have brought something newer.
-              const newest = client.getQueryData(workspaceQuery(workspace.id).queryKey) ?? saved;
-              const { name, timeZone, issuePrefix } = newest;
-              form.reset({ name, timeZone, issuePrefix }, { keepDirtyValues: false });
+            onSuccess: () => {
               toast.success("Changes saved.");
             },
           });

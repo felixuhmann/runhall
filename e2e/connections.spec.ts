@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, workspaceIn, confirm, MODELS, pickModel, test } from "./person.ts";
+import { callApi, workspaceIn, confirm, loseReloads, MODELS, pickModel, test } from "./person.ts";
 
 async function signIn(page: Page, name: string) {
   const dialog = page.getByRole("dialog");
@@ -45,8 +45,13 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await mira.goto(agentPath + "/settings/tools");
   await expect(mira.getByText("Workspace default · Team mail")).toBeVisible();
   await mira.getByRole("switch", { name: "send" }).click();
+  // The screen shows what was saved, also when nothing loads after it.
+  const agent = "**/agents/" + agentPath.split("/").at(-1);
+  await loseReloads(mira, agent);
   await mira.getByRole("button", { name: "Save tools" }).click();
   await expect(mira.getByText("Tools saved.")).toBeVisible();
+  await expect(mira.getByRole("switch", { name: "send" })).toBeChecked();
+  await mira.unroute(agent);
   await mira.reload();
   await expect(mira.getByRole("switch", { name: "send" })).toBeChecked();
   await mira.getByRole("button", { name: "Connect", exact: true }).click();

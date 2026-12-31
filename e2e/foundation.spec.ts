@@ -10,6 +10,7 @@ import {
   heading,
   invite,
   joinAsNewAccount,
+  loseReloads,
   newPerson,
   register,
   signIn,
@@ -81,6 +82,42 @@ test("settings show what another tab saved while the answer to an earlier save w
   await expect(page.getByText("Changes saved.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Renamed elsewhere");
   await expect(page.getByLabel("Issue prefix")).toHaveValue("NEW");
+});
+
+test("settings keep what someone writes while a save is on its way", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  const [name, prefix] = [
+    page.getByRole("textbox", { name: "Name" }),
+    page.getByLabel("Issue prefix"),
+  ];
+  await name.fill("First name");
+  await prefix.fill("ONE");
+  const url = "**/workspaces/" + workspaceIn(workspace);
+  const { arrived, release } = await delayAnswer(page, "PATCH", url);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await arrived;
+  // Also what was there before the save is something new now.
+  await name.fill("Forma Studio");
+  release();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(name).toHaveValue("Forma Studio");
+  await expect(prefix).toHaveValue("ONE");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("button", { name: "Forma Studio, menu" })).toBeVisible();
+});
+
+test("settings show what was saved when nothing loads after it", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
+  await page.getByLabel("Name").fill("By Mira");
+  await loseReloads(page, "**/workspaces/" + workspaceIn(workspace));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "By Mira, menu" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("By Mira");
 });
 
 test("outsiders and removed teammates get the same answer as a missing workspace", async ({

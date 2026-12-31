@@ -1,6 +1,6 @@
 import { endpoints } from "@company/shared";
 import type { Agent, Skill } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Blocks, FileDiff, GraduationCap, Undo2 } from "lucide-react";
 import { use, useState } from "react";
 import { Link } from "react-router";
@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { agentSettingsPath } from "@/features/agents/model/agents";
 import { TaskContext } from "@/features/chat/components/messages/task-group";
-import { nameFor } from "@/features/chat/model/conversations";
+import { mergeResponse, nameFor } from "@/features/chat/model/conversations";
 import type { Authors, Learned } from "@/features/chat/model/conversations";
 import { ChangedFile } from "@/features/skills/components/skill-update";
 import { skillPath } from "@/features/skills/model/skills";
@@ -28,6 +28,7 @@ import { explain } from "@/lib/messages";
 import {
   agentsQuery,
   agentVersionsQuery,
+  conversationQuery,
   skillFileQuery,
   skillsQuery,
   skillVersionQuery,
@@ -45,14 +46,22 @@ export function LearnedLine({
   authors: Authors | undefined;
 }) {
   const { workspace } = useShell();
+  const client = useQueryClient();
   const conversation = use(TaskContext)?.conversation;
   const agentId = conversation?.agent.id ?? "";
   const { data: agents = [] } = useQuery(agentsQuery(workspace.id));
   const [isLooking, setIsLooking] = useState(false);
   const target = { workspaceId: workspace.id, conversationId: conversation?.id ?? "" };
-  const undo = useChange(workspace.id, () =>
-    call(endpoints.undoLesson, { ...target, position: String(lesson.position) }, null),
-  );
+  const undo = useChange(workspace.id, async () => {
+    const undone = await call(
+      endpoints.undoLesson,
+      { ...target, position: String(lesson.position) },
+      null,
+    );
+    client.setQueryData(conversationQuery(workspace.id, undone.id).queryKey, (saved) =>
+      mergeResponse(saved, undone),
+    );
+  });
   const { name, reason, change, undoneBy } = lesson;
   const isSkill = change.of === "skill";
   const mayUndo = isSkill || agents.some(({ id, canEdit }) => id === agentId && canEdit);
