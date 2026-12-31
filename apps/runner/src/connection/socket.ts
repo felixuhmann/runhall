@@ -14,7 +14,7 @@ import type { StoredDevice } from "../device/folder.ts";
 import type { Turns } from "../turns/turns.ts";
 
 /** Why the runner stops. After anything else it connects again. */
-export type End = { kind: "gone" | "replaced" } | { kind: "outdated"; version: string };
+type End = { kind: "gone" | "replaced" } | { kind: "outdated"; version: string };
 
 /** Only words of Runhall itself count. A proxy or a sign-in page of a network can answer 401 too. */
 function endIn(status: number | undefined, headers: NodeJS.Dict<string | Array<string>>) {

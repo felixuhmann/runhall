@@ -1,12 +1,4 @@
-import {
-  day,
-  emailAddress,
-  fieldTarget,
-  importProperties,
-  oneLine,
-  pageTextInput,
-  webUrl,
-} from "@company/shared";
+import { day, emailAddress, fieldTarget, importProperties, oneLine, webUrl } from "@company/shared";
 import type { CsvTable, FieldType, SalesField, SalesKind } from "@company/shared";
 
 const plain = (text: string) =>
@@ -123,7 +115,6 @@ const inOneLine = (cell: string) => cell.replaceAll(/[\p{Cc}\p{Cs}\s]+/gu, " ").
 
 export const readLine: Read<string> = (cell) => parsed(oneLine(""))(inOneLine(cell));
 export const readPhone: Read<string> = (cell) => parsed(oneLine("").max(40))(inOneLine(cell));
-export const readText = parsed(pageTextInput.shape.body);
 export const readEmail = parsed(emailAddress);
 /** Also `kestrel.example`, without `https://`. */
 export const readUrl: Read<string> = (cell) =>

@@ -73,6 +73,12 @@ const forbidden = [
   },
 ];
 
+/** What nothing uses. The packages are entries, which fallow leaves out if nobody tells it. */
+const unused = {
+  file: "packages/shared/src/period.ts",
+  code: "export const probe = 1",
+};
+
 /** Imports that a file which is there already may not get. */
 const db = "export type { Transaction as Probe } from '@company/db'";
 const { dead_code: known } = z
@@ -94,7 +100,11 @@ const added = [
     code: "export { issueRecords as Probe } from '../modules/issues/issues.repository.ts'",
   },
   ...(listed ? [{ file: listed, code: db }] : []),
-].map((it) => ({ ...it, before: readFileSync(it.file, "utf8") }));
+];
+const changed = [...added, unused].map((it) => ({ ...it, before: readFileSync(it.file, "utf8") }));
+
+/** A folder that no feature has. */
+const stray = { file: `${web}/${a}/helpers/${id}.ts`, code: "export const probe = 1" };
 
 /** Only files with a look of their own may restyle a shadcn component. */
 const restyled = {
@@ -120,22 +130,25 @@ try {
     writeFileSync(file, code, { flag: "wx" });
     written.push(file);
   }
-  for (const { file, code, before } of added) {
+  for (const { file, code, before } of changed) {
     writeFileSync(file, `${before}\n${code};\n`);
   }
   // The other formats leave out all but the first ten.
   const { stdout, stderr } = run(
     "fallow",
-    "architecture",
+    "--only-analyses=dead-code,architecture",
     "--baseline",
     ".fallow-baseline.json",
     "--format",
     "json",
   );
-  const { findings } = z
-    .object({ findings: z.array(z.object({ location: z.object({ path: z.string() }) })) })
+  const findings = z.object({
+    findings: z.array(z.object({ rule: z.string(), location: z.object({ path: z.string() }) })),
+  });
+  const { architecture, dead_code: dead } = z
+    .object({ architecture: findings, dead_code: findings })
     .parse(JSON.parse(stdout));
-  const found = new Set(findings.map(({ location }) => location.path));
+  const found = new Set(architecture.findings.map(({ location }) => location.path));
   const missed = [...forbidden, ...added].filter(({ file }) => !found.has(file));
   const refused = allowed.filter(({ file }) => found.has(file));
   if (missed.length > 0 || refused.length > 0) {
@@ -145,12 +158,25 @@ try {
         stderr,
     );
   }
+  if (
+    !dead.findings.some(
+      ({ rule, location }) => rule === "unused-export" && location.path === unused.file,
+    )
+  ) {
+    throw new Error("An export that nobody uses passes:\n" + stdout + stderr);
+  }
+  mkdirSync(`${web}/${a}/helpers`);
+  writeFileSync(stray.file, stray.code);
+  const layered = run("node", "scripts/test/layers.ts");
+  if (layered.status === 0 || !layered.stderr.includes(stray.file)) {
+    throw new Error("A feature may have any folder:\n" + layered.stdout + layered.stderr);
+  }
   const lint = run("vp", "lint", restyled.file);
   if (lint.status === 0 || !lint.stdout.includes("no-restyle")) {
     throw new Error("A restyled button passes the linter:\n" + lint.stdout + lint.stderr);
   }
 } finally {
-  for (const { file, before } of added) {
+  for (const { file, before } of changed) {
     writeFileSync(file, before);
   }
   for (const file of written) {

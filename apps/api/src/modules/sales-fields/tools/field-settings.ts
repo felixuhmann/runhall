@@ -28,7 +28,7 @@ export const fieldSettings = [
     to: z.string().optional(),
   }),
 ] as const;
-export type GivenFieldSettings = z.output<(typeof fieldSettings)[number]>;
+type GivenFieldSettings = z.output<(typeof fieldSettings)[number]>;
 
 const idsOf = (rows: Array<{ id: string }>) => rows.map(({ id }) => id);
 /** What was found for all these names, or why one is not there. */

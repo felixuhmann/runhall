@@ -3,7 +3,7 @@ import { storable, storableText } from "../../platform/stored-json.ts";
 import { readHarnesses, readNews } from "./turns.schemas.ts";
 import type { Harnesses, SentDraft, SentPart } from "./turns.schemas.ts";
 
-export interface DeviceRequest {
+interface DeviceRequest {
   id: string;
   name: string;
   platform: "macos" | "linux";
@@ -16,7 +16,7 @@ export type DeviceOfKey = NonNullable<
   Awaited<ReturnType<ReturnType<typeof deviceLookups>["ofKey"]>>
 >;
 /** What each connection still has of its turns, and the number of the last result that went down. */
-export type HeldTurns = Array<{
+type HeldTurns = Array<{
   workspaceId: string;
   deviceId: string;
   connection: string;
@@ -24,7 +24,7 @@ export type HeldTurns = Array<{
 }>;
 
 /** `asked` is held too, and should report again. `expired` has not answered for too long. */
-export type ConnectionState = "held" | "asked" | "replaced" | "expired";
+type ConnectionState = "held" | "asked" | "replaced" | "expired";
 
 /** Only whoever connected a device sees it, and none of their agents does. */
 export function deviceRecords(tx: Transaction, workspaceId: string) {

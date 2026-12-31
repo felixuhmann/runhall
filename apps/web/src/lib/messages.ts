@@ -385,7 +385,7 @@ const payers: Record<Payer, string> = {
   api_key: "your own API key",
   cloud: "your own cloud account",
 };
-export const payerText = (harness: HarnessName, pays: Payer) =>
+const payerText = (harness: HarnessName, pays: Payer) =>
   harness === "codex" ? "Using ChatGPT plan" : `Uses ${payers[pays]}`;
 /** Why a coding tool that is ready has no models. Its computer asks again with each report. */
 const noModels = (harness: HarnessName) =>
@@ -453,9 +453,6 @@ const reset = new Intl.DateTimeFormat("en-GB", {
 });
 /** Such as “29 Dec at 14:00 CET”. The time zone stands there, because plans reset in another one. */
 const formatReset = (instant: string) => reset.format(new Date(instant)).replace(", ", " at ");
-
-const time = new Intl.DateTimeFormat("en", { timeStyle: "short" });
-export const formatTime = (instant: string) => time.format(new Date(instant));
 
 /** Such as 1:23, in minutes and seconds. */
 export function formatClock(milliseconds: number): string {

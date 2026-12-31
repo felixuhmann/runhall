@@ -14,7 +14,7 @@ const plainLines = (text: string) => text.replaceAll(/\r\n?/gu, "\n");
 export const SKILL_NAME_LENGTH = 64;
 export const SKILL_DESCRIPTION_LENGTH = 1024;
 export const SKILL_BODY_LENGTH = 190_000;
-export const SKILL_FILE_LIMIT = 500;
+const SKILL_FILE_LIMIT = 500;
 /** Megabytes of all files of a skill together, and of one upload. */
 export const SKILL_MEGABYTES = 20;
 /** How many skills one message can start. */
@@ -65,7 +65,7 @@ const uploadedFiles = z
   .max(10_000);
 
 /** Whom a skill or a plugin is for: everyone, only whoever adds it, or one agent only. */
-export const audience = z.discriminatedUnion("kind", [
+const audience = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("team") }),
   z.object({ kind: z.literal("mine") }),
   z.object({ kind: z.literal("agent"), agentId: id }),
@@ -107,13 +107,13 @@ export const switchSkillInput = z.object({ isOn: z.boolean() });
 export const skillFileInput = z.object({ path: filePath });
 
 /** Where on GitHub one or more skills are. `ref` is a branch, a tag or a commit. */
-export const gitHubPlace = z.object({
+const gitHubPlace = z.object({
   owner: z.string().regex(/^[a-z0-9-]+$/iu),
   repo: z.string().regex(/^(?!\.{1,2}$)[a-z0-9._-]+$/iu),
   ref: z.string().min(1).max(255),
   path: z.string().max(4096),
 });
-export const skillSource = z.discriminatedUnion("kind", [
+const skillSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("written") }),
   z.object({ kind: z.literal("uploaded") }),
   gitHubPlace.extend({
@@ -177,7 +177,7 @@ export const skillSummary = z.object({
   /** Its owner, and those the caller can see that learned it or have it switched on, by name. */
   agents: z.array(namedAgent),
 });
-export const skillFile = z.object({
+const skillFile = z.object({
   path: z.string(),
   size: z.int(),
   isScript: z.boolean(),

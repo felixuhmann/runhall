@@ -7,7 +7,7 @@ import type { Call } from "../../tools/tool.ts";
 
 const text = (length: number) => z.string().trim().min(1).max(length);
 
-export const membersOf = async ({ records }: Call) =>
+const membersOf = async ({ records }: Call) =>
   (await records.members()).map(({ userId, user }) => ({ userId, name: user.name }));
 
 /** The member who is meant by a name, or why nobody is. */

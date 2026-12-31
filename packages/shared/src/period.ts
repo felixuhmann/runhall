@@ -12,7 +12,7 @@ export const namedPeriod = z.enum([
   "last_year",
   "twelve_months",
 ]);
-export type NamedPeriod = z.infer<typeof namedPeriod>;
+type NamedPeriod = z.infer<typeof namedPeriod>;
 export const periodName: Record<NamedPeriod, string> = {
   month: "This month",
   last_month: "Last month",

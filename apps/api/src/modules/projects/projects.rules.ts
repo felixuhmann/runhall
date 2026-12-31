@@ -81,7 +81,7 @@ export function toProjectActivity(
 
 export type ProjectValues = Omit<CreateProjectInput, "id">;
 
-export interface CountedProject {
+interface CountedProject {
   /** In the order of their days. */
   milestones: Array<{ id: string; name: string; dueOn: string }>;
   /** Every issue of the project that is not in Trash. */

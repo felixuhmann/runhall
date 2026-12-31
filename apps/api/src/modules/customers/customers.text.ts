@@ -113,17 +113,17 @@ export const readCustomerTool = {
   ]),
 };
 /** What a tool that saves a company, a contact, a deal or its activity gives back. */
-export const changedCustomer = z.object({ text: z.string(), customer: salesRef });
+const changedCustomer = z.object({ text: z.string(), customer: salesRef });
 export type ChangedCustomer = z.infer<typeof changedCustomer>;
-export const madeLabel = z.object({ text: z.string(), label: z.object({ id: z.string() }) });
-export const importedSales = z.object({
+const madeLabel = z.object({ text: z.string(), label: z.object({ id: z.string() }) });
+const importedSales = z.object({
   did: z.enum(["imported", "undone"]),
   text: z.string(),
   importId: z.string(),
 });
 export type ImportedSales = z.infer<typeof importedSales>;
-export const savedSettings = z.object({ text: z.string() });
-export const movedItem = z.object({ text: z.string(), item: trashItem });
+const savedSettings = z.object({ text: z.string() });
+const movedItem = z.object({ text: z.string(), item: trashItem });
 export type MovedItem = z.infer<typeof movedItem>;
 
 type Filter = Omit<

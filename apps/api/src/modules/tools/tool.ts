@@ -130,7 +130,7 @@ export interface Outside {
 }
 
 /** How people see a tool in the settings of an agent. */
-export interface Setting {
+interface Setting {
   title: string;
   about: string;
 }

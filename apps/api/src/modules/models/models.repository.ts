@@ -24,7 +24,7 @@ export interface TestedModel {
 }
 
 /** Who a request was for. */
-export interface Spender {
+interface Spender {
   /** Whose words began the work, also with a public agent. */
   personId: string;
   /** Null for help with writing. */

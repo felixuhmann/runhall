@@ -567,10 +567,9 @@ export function readConversation(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  after?: number,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, ({ records }) =>
-    describe(records, conversationId, after),
+    describe(records, conversationId),
   );
 }
 

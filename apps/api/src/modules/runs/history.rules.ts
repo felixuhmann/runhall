@@ -219,7 +219,7 @@ export type Summary = ContentOf<"summary">;
 export type Cost = ContentOf<"spent">;
 export type Copied = ContentOf<"copied">;
 export type Waited = ContentOf<"waited">;
-export type Company = ContentOf<"company">;
+type Company = ContentOf<"company">;
 export interface Saved {
   position: number;
   event: RunEvent;
@@ -711,7 +711,7 @@ const requestsIn = (saved: Array<Saved>) =>
   );
 
 /** What a request used. An endpoint that reports nothing counts as none. */
-export const tokensOf = ({ tokens: { input, output } }: Pick<Step, "tokens">) =>
+const tokensOf = ({ tokens: { input, output } }: Pick<Step, "tokens">) =>
   (input ?? 0) + (output ?? 0);
 
 /** Whether there is a summary that no step has used yet. */

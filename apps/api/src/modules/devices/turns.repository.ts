@@ -9,7 +9,7 @@ import type { Begin, Part, Pause, Result } from "./turns.schemas.ts";
 /** How long a turn waits for a computer that it does not hear from, and for its first part. */
 const PATIENCE = Prisma.sql`make_interval(secs => ${PATIENCE_SECONDS}::int)`;
 
-export interface DownPart {
+interface DownPart {
   number: number;
   result: Result;
 }

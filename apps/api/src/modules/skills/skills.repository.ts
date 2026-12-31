@@ -64,9 +64,7 @@ export interface Owner {
   agentId: string | null;
 }
 /** The place of a skill in the plugin that brought it. */
-export type Part =
-  | { pluginId: string; pluginFolder: string }
-  | { pluginId: null; pluginFolder: null };
+type Part = { pluginId: string; pluginFolder: string } | { pluginId: null; pluginFolder: null };
 export const ALONE: Part = { pluginId: null, pluginFolder: null };
 /** A public agent works with team skills and its own, and a private one also with Mine ones. */
 interface Agent {
