@@ -1,10 +1,11 @@
 import { customerKind, isToChoose, movesInWords, uuid } from "@company/shared";
 import type { MergeProperty } from "@company/shared";
 import { z } from "zod";
-import { prepared, saved, signerOf, unchanged } from "../../tools/plan.ts";
+import { idsIn, prepared, saved, signerOf, unchanged } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf } from "../../tools/wording.text.ts";
+import type { CompanyRow, ContactRow } from "../activity.schemas.ts";
 import { customerWith } from "../by-name.service.ts";
 import { mergeOf } from "../merge.service.ts";
 
@@ -30,6 +31,13 @@ function keysOf(properties: Array<MergeProperty>, given: Array<string>): Array<s
   }
   return keys;
 }
+
+/** Whom a merge names: the two, and the owner, main contact or company that one passes on. */
+const namedIn = (row: CompanyRow | ContactRow) => [
+  row.id,
+  row.owner,
+  "mainContact" in row ? row.mainContact : row.company,
+];
 
 async function planMerge(
   call: Call,
@@ -85,7 +93,7 @@ async function planMerge(
         { name: "For good", value: "It cannot be undone. Old links lead to the one that stays." },
       ],
     },
-    plan: { ids: [kept.id, gone.id] },
+    plan: { ids: idsIn([stays, other].map(namedIn)) },
     run: async () => {
       await save(signerOf(call), keys);
       const name = keys.includes("name") ? gone.name : kept.name;

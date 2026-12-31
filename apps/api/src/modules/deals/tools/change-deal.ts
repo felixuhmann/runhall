@@ -6,11 +6,11 @@ import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
 import { customerWith } from "../../customers/by-name.service.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
-import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
+import { valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import { SET_FIELDS } from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, refused, signerOf, saved } from "../../tools/plan.ts";
+import { idsIn, prepared, refused, signerOf, saved } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
@@ -145,19 +145,24 @@ function changesOf(row: DealRow, given: Given, named: Named, description: string
   ];
 }
 
+/** A change that does something, and what it takes. */
+interface Step {
+  change: ChangeDealInput;
+  plan: DealPlan;
+}
 /** What each change does to the deal as those before it leave it, or why one of them cannot be. */
-async function plansOf(
+async function stepsOf(
   records: WorkspaceRecords,
   row: DealRow,
   changes: Array<ChangeDealInput>,
-): Promise<Array<DealPlan> | string> {
-  const plans: Array<DealPlan> = [];
+): Promise<Array<Step> | string> {
+  const steps: Array<Step> = [];
   let { startsOn, endsOn } = row;
   for (const change of changes) {
     try {
       const plan = await planDealChange(records, { ...row, startsOn, endsOn }, change);
       if (plan) {
-        plans.push(plan);
+        steps.push({ change, plan });
         ({ startsOn, endsOn } = { startsOn, endsOn, ...plan.values });
       }
     } catch (error) {
@@ -167,7 +172,7 @@ async function plansOf(
       return whyNot(error, change);
     }
   }
-  return plans;
+  return steps;
 }
 
 /** What a card says about the changes, except for the description. */
@@ -224,42 +229,26 @@ async function planChange(call: Call, given: Given): Promise<Approvable | string
   if (error) {
     return refused(problemsIn(error));
   }
-  const plans = await plansOf(records, row, changes);
-  if (typeof plans === "string") {
-    return refused(plans);
+  const steps = await stepsOf(records, row, changes);
+  if (typeof steps === "string") {
+    return refused(steps);
   }
+  const plans = steps.map(({ plan }) => plan);
   if (plans.length === 0) {
     return `“${row.name}” is already so. Nothing was changed.`;
   }
-  const { owner, stage, added, removed, values } = named;
-  const customers = [
-    named.company?.id,
-    named.sentById,
-    named.mainContactId,
-    ...named.contactIds,
-    ...named.removedIds,
-  ];
-  const fields = await fieldsOf(records, row, plans, owner);
+  const fields = await fieldsOf(records, row, plans, named.owner);
   const isText = plans.some(({ events }) => events.some(({ kind }) => kind === "description"));
   const said = [
     ...fields.map((field) => `${field.name.toLowerCase()} ${field.value}`),
     ...(isText ? ["description"] : []),
   ];
-  const owners = given.owner === undefined ? [] : [owner, row.owner];
   return {
     title: `Change the deal “${row.name}”`,
     content: isText
       ? { kind: "changes", fields, text: "Description", edits, skillIds: [] }
       : { kind: "fields", fields },
-    // The other IDs of the call stay the same. A customer can be another one after a merge.
-    plan: {
-      ids: [
-        ...[...(stage ? [stage] : []), ...added, ...removed].map(({ id }) => id),
-        ...owners.flatMap((it) => it?.userId ?? []),
-        ...values.flatMap(namedIds),
-        ...customers.flatMap((id) => id ?? []),
-      ],
-    },
+    plan: { ids: idsIn(steps.map(({ change }) => change)) },
     run: async () => {
       for (const plan of plans) {
         await saveDealChange(records, signerOf(call), plan);

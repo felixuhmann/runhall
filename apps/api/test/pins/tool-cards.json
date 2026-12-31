@@ -192,8 +192,8 @@
       "plan": {
         "ids": [
           "<Urgent>",
-          "<Spare>",
-          "<Launch>"
+          "<Launch>",
+          "<Spare>"
         ]
       }
     },
@@ -753,8 +753,9 @@
       },
       "plan": {
         "ids": [
+          "<Mira>",
           "<Jay>",
-          "<Mira>"
+          "<Prices>"
         ]
       }
     },
@@ -1235,6 +1236,7 @@
       },
       "plan": {
         "ids": [
+          "<Northstar>",
           "<Jay>"
         ]
       }
@@ -1379,7 +1381,9 @@
       "plan": {
         "ids": [
           "<Lumen>",
-          "<Lumen Ltd>"
+          "<Mira>",
+          "<Lumen Ltd>",
+          "<Mira>"
         ]
       }
     },

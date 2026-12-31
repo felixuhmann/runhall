@@ -11,7 +11,7 @@ import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { idsIn, prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, problemsIn } from "../../tools/wording.text.ts";
@@ -188,12 +188,7 @@ async function planChange(
     title: `Change the ${kind} “${row.name}”`,
     content: { kind: "fields", fields },
     // The call names everything else by its ID.
-    plan: {
-      ids: [
-        ...("leadId" in values ? [row.leadId, values.leadId] : []),
-        ...(customer ? [customer.from?.id, customer.to?.id] : []),
-      ].flatMap((id) => id ?? []),
-    },
+    plan: { ids: idsIn(events) },
     run: async () => {
       await saveProjectChange(recordsOf(records, kind), signerOf(call), plan);
       const what = fields.map(({ name, value }) => `${name.toLowerCase()} ${value}`).join(", ");
