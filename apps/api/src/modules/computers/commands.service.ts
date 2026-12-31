@@ -1,92 +1,38 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { commandOutput, problem as refusal, problemStatus } from "@company/computer";
-import type { ComputerProblem } from "@company/shared";
+import { commandOutput, problemStatus } from "@company/computer";
+import type { Runtime } from "../../app/runtime.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import type { Ending } from "../../platform/queue.ts";
 import { skillFolder } from "../skills/loaded-skill.text.ts";
 import { zipOf } from "../skills/versions.service.ts";
-import type { Dispatch } from "../tools/tool.ts";
-import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.client.ts";
+import type { Dispatch, Outcome } from "../tools/tool.ts";
+import {
+  isNobody,
+  isRefused,
+  oldestCommand,
+  pathOf,
+  sendTo,
+  refusalIn,
+} from "./computer.client.ts";
 import type { CommandKey } from "./computer.client.ts";
 import type { Place } from "./computers.repository.ts";
-import { destination } from "./computers.schemas.ts";
+import { destination, readCommandId, runInput } from "./computers.schemas.ts";
 import { inputPath, threadFolder } from "./folders.rules.ts";
-import { findLast, inThread, placeOf, wake } from "./host.service.ts";
-import type { AgentThread, Awake, Host } from "./host.service.ts";
-import { cutOutput, LATEST, plain, TAIL } from "./receipts.text.ts";
+import { inThread, placeIn, placeOf } from "./host.service.ts";
+import type { AgentThread, Host } from "./host.service.ts";
+import { cutOutput, LATEST, plain, TAIL } from "./output.rules.ts";
+import { reach, tries, tryAt } from "./reach.service.ts";
+import { commandResult } from "./receipts.text.ts";
 import type { CommandReport } from "./receipts.text.ts";
+import { findLast, wake } from "./wake.service.ts";
 
 /** Seconds that one request waits for a command. */
 const WAIT_SECONDS = 20;
-const TRIES = 5;
 /** Milliseconds between two looks at a command that goes on. */
 const LOOK_MS = 500;
 
-interface Request {
-  method: "GET" | "PUT" | "DELETE" | "POST";
-  path: string;
-  json?: unknown;
-  bytes?: Uint8Array<ArrayBuffer>;
-}
-
 type Report = Exclude<CommandReport, { kind: "known" }>;
-
-/** Where the computer was the last time, and then awake again each time nobody answered there. */
-async function* tries(host: Host, place: Place, signal: AbortSignal) {
-  const last = await findLast(host, place);
-  if (last) {
-    yield last;
-  }
-  for (let attempt = last ? 1 : 0; attempt < TRIES; attempt += 1) {
-    yield await wake(host, place, signal);
-  }
-}
-
-/** One try. `unclear` says that it may have arrived although no answer came back. */
-async function tryAt(
-  host: Host,
-  computer: Awake,
-  { method, path, ...body }: Request,
-  signal: AbortSignal,
-): Promise<Response | "nobody" | "unclear"> {
-  try {
-    const answer = await sendTo(host, computer, method, path, { ...body, signal });
-    if (!isNobody(answer)) {
-      return answer;
-    }
-    await answer.body?.cancel();
-    return "nobody";
-  } catch (error) {
-    signal.throwIfAborted();
-    return isRefused(error) ? "nobody" : "unclear";
-  }
-}
-
-/**
- * Sends something that may be repeated, as the contract of the computer says for each request. An
- * action on a page or the screen never goes through here.
- */
-export async function reach(
-  host: Host,
-  place: Place,
-  request: Request,
-  signal: AbortSignal,
-): Promise<{ answer: Response; computer: Awake } | { off: ComputerProblem }> {
-  for await (const computer of tries(host, place, signal)) {
-    if ("problem" in computer) {
-      return { off: computer.problem };
-    }
-    const answer = await tryAt(host, computer, request, signal);
-    if (typeof answer !== "string") {
-      return { answer, computer };
-    }
-  }
-  return { off: "failed" };
-}
-
-/** The words of a computer that refused something. */
-export async function refusalIn(answer: Response): Promise<string> {
-  const { data } = refusal.safeParse(await answer.json().catch(() => null));
-  return data?.message ?? `The computer failed with error ${answer.status}.`;
-}
 
 /** Asks about a command that was sent. Only the computer and the home folder it went to know it. */
 async function askAbout(
@@ -128,7 +74,7 @@ type Watch = (output: string) => Promise<boolean>;
  * Waits up to this many seconds for the end of a command, and returns what it wrote until then. Null
  * when the run was stopped or has another worker by now.
  */
-export async function checkCommand(
+export async function followCommand(
   host: Host,
   thread: AgentThread,
   key: CommandKey,
@@ -196,7 +142,7 @@ async function bring(
  * once for each home folder. The agent can change its copy, so one that is there already is never
  * written again. Everything a command needs on the computer beforehand belongs here.
  */
-async function bringFiles(
+async function bringInputs(
   host: Host,
   thread: AgentThread,
   signal: AbortSignal,
@@ -244,7 +190,7 @@ async function bringFiles(
  * command is sent again while it is sure to remember it, and otherwise nobody knows what it did. Null
  * when the run was stopped or has another worker by now.
  */
-export async function runCommand(
+export async function sendCommand(
   host: Host,
   thread: AgentThread,
   { id, command, seconds }: { id: string; command: string; seconds: number },
@@ -255,7 +201,7 @@ export async function runCommand(
   let target = sent && { ...destination.parse(sent.detail), at: sent.at };
   // Waking the computer can take long.
   await watch("");
-  const failed = sent ? null : await bringFiles(host, thread, signal);
+  const failed = sent ? null : await bringInputs(host, thread, signal);
   if (failed) {
     return failed;
   }
@@ -288,7 +234,7 @@ export async function runCommand(
         return { kind: "refused", message: await refusalIn(answer) };
       }
       await answer.body?.cancel();
-      return checkCommand(host, thread, key, seconds, signal, watch);
+      return followCommand(host, thread, key, seconds, signal, watch);
     }
     isUnclear ||= answer === "unclear";
   }
@@ -296,7 +242,7 @@ export async function runCommand(
 }
 
 /** Ends a command with everything it started, and returns what it wrote. */
-export async function stopCommand(
+export async function endCommand(
   host: Host,
   thread: AgentThread,
   key: CommandKey,
@@ -304,5 +250,86 @@ export async function stopCommand(
   watch: Watch,
 ): Promise<CommandReport | null> {
   const answer = await askAbout(host, thread, key, "DELETE", "", signal);
-  return "kind" in answer ? answer : checkCommand(host, thread, key, 0, signal, watch);
+  return "kind" in answer ? answer : followCommand(host, thread, key, 0, signal, watch);
+}
+
+/** Shows people a command under way. */
+export const watching = (context: Dispatch, id: string, command: string) => (output: string) =>
+  context.show({ id, command, output, isWaiting: false });
+
+/** Works on a command that this thread sent earlier. */
+export async function withCommand(
+  context: Dispatch,
+  id: string,
+  work: (
+    place: ReturnType<typeof placeIn>,
+    key: CommandKey,
+    watch: ReturnType<typeof watching>,
+  ) => Promise<CommandReport | null>,
+): Promise<Outcome | null> {
+  const { runtime, reader, job } = context;
+  const found = await enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
+    findCommand(records, job.conversationId, id),
+  );
+  if (!found) {
+    return { output: "This thread has sent no command with this ID.", isDone: false };
+  }
+  const { runId, command } = found;
+  const key = { runId, id };
+  return commandResult(
+    id,
+    command,
+    await work(placeIn(context), key, watching(context, id, command)),
+  );
+}
+
+/** Milliseconds for a computer to end the commands of a run. */
+const STOP_MS = 10_000;
+
+/**
+ * Ends every command of these runs, for good: one that arrives later does not start. A computer that
+ * fell asleep in the meantime runs nothing.
+ */
+export async function endCommands(
+  runtime: Runtime,
+  { computerId, port, runIds }: Ending,
+  signal: AbortSignal,
+): Promise<void> {
+  for (const runId of runIds) {
+    try {
+      const answer = await sendTo(runtime, { id: computerId, port }, "DELETE", "/runs/" + runId, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(STOP_MS)]),
+      });
+      await answer.body?.cancel();
+      if (!answer.ok && !isNobody(answer)) {
+        throw new Error("A computer did not end its commands");
+      }
+    } catch (error) {
+      if (!isRefused(error)) {
+        throw error;
+      }
+    }
+  }
+}
+
+/** A command that this thread sent, by the name that the model gave it, and where it went. */
+export async function findCommand(
+  { events }: WorkspaceRecords,
+  conversationId: string,
+  id: string,
+) {
+  const place = readCommandId(id);
+  const call = place && (await events.callOf(conversationId, place));
+  const sent =
+    place &&
+    call?.toolName === "run_command" &&
+    (await events.sent(conversationId, { ...place, toolCallId: call.toolCallId }));
+  return sent
+    ? {
+        runId: sent.runId,
+        at: sent.at,
+        command: runInput.parse(call.input).command,
+        target: destination.parse(sent.detail),
+      }
+    : null;
 }

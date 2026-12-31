@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { PauseReason } from "@company/shared";
 import type { z } from "zod";
-import { bringFiles, fileIdOf } from "../../computers/watched-commands.service.ts";
+import { bringFiles } from "../../files/computer-files.service.ts";
+import { fileIdOf } from "../../files/files.rules.ts";
 import { sendAsAgent } from "../../files/files.service.ts";
 import { modelColumns } from "../../models/picked-model.rules.ts";
 import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";

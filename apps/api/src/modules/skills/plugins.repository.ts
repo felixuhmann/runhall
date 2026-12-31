@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, Transaction } from "@company/db";
+import { pluginSource } from "@company/shared";
+import type { PluginSource } from "@company/shared";
 import type { Owner } from "./skills.repository.ts";
-import { storedPluginSource } from "./sources.schemas.ts";
-import type { StoredPluginSource } from "./sources.schemas.ts";
 
 const pluginFields = {
   id: true,
@@ -19,7 +19,7 @@ const pluginFields = {
 
 const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
   ...row,
-  source: storedPluginSource.parse(source),
+  source: pluginSource.parse(source),
 });
 
 /**
@@ -44,7 +44,7 @@ export function pluginRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** Adds the plugin of this name, or notes that its newest version comes from `source`. */
-    save: async ({ userId, agentId }: Owner, name: string, source: StoredPluginSource) => {
+    save: async ({ userId, agentId }: Owner, name: string, source: PluginSource) => {
       const known = await tx.plugin.findFirst({
         where: { workspaceId, userId, agentId, name },
         select: { id: true },

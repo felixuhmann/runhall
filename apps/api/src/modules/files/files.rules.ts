@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import type { ThreadFile } from "@company/shared";
+import { z } from "zod";
+
 /** ext4 allows 255 bytes. The rest is for a number that keeps two names apart. */
 const LONGEST = 200;
 
@@ -52,3 +56,27 @@ export const downloadHeader = (name: string) =>
   `attachment; filename="${name.replaceAll(/[^\w. -]/gu, "_")}"; filename*=UTF-8''${encodeURIComponent(
     name,
   ).replaceAll(/['()*]/gu, (it) => "%" + it.charCodeAt(0).toString(16).toUpperCase())}`;
+
+export const isSameFiles = (files: Array<ThreadFile>, ids: Array<string>) =>
+  files.length === ids.length && files.every(({ id }, index) => id === ids[index]);
+
+/** Repeating the call uses the same file and no second one. `parts` tell several of a call apart. */
+export function fileIdOf(
+  { job, step, call }: { job: { conversationId: string }; step: number; call: number },
+  ...parts: Array<number>
+): string {
+  const hash = createHash("sha256")
+    .update([job.conversationId, step, call, ...parts].join(" "))
+    .digest("hex");
+  return z
+    .uuid()
+    .parse(
+      [
+        hash.slice(0, 8),
+        hash.slice(8, 12),
+        "8" + hash.slice(13, 16),
+        "8" + hash.slice(17, 20),
+        hash.slice(20, 32),
+      ].join("-"),
+    );
+}

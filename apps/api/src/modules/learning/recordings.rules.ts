@@ -1,6 +1,7 @@
 import type { RecordedAction } from "@company/computer";
 import { recordedLine } from "@company/shared";
 import { z } from "zod";
+import { storableText } from "../../platform/stored-json.ts";
 
 const lines = z.array(recordedLine);
 export type Lines = z.infer<typeof lines>;
@@ -56,16 +57,13 @@ function describe(action: RecordedAction): string {
   }
 }
 
-/** PostgreSQL stores neither NUL nor halves of characters. */
-export const storable = (text: string) => text.replaceAll("\0", "").toWellFormed();
-
 /** What someone did, as they and the model read it. A page that opens twice in a row counts once. */
 export const linesOf = (actions: Array<RecordedAction>): Lines =>
   actions.flatMap((action, index) => {
     const before = actions[index - 1];
     return action.kind === "navigate" && before?.kind === "navigate" && before.url === action.url
       ? []
-      : [{ url: storable(action.url), text: storable(describe(action)) }];
+      : [{ url: storableText(action.url), text: storableText(describe(action)) }];
   });
 
 /** Pages that open by themselves show nobody a task. */
