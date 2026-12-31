@@ -9,10 +9,9 @@ import { env, modelServer, unrestricted } from "./harness.ts";
 export const noticeLostWorkersAfter = (seconds: number) =>
   unrestricted((tx) => tx.$executeRaw`UPDATE pgboss.queue SET heartbeat_seconds = ${seconds}`);
 
-export async function startWorkerProcess(preload?: string) {
-  const imports = preload ? ["--import", preload] : [];
+export async function startWorkerProcess(entry = "src/worker.ts") {
   const name = `worker ${randomUUID()}`;
-  const worker = spawn(process.execPath, ["--import", "tsx", ...imports, "src/worker.ts"], {
+  const worker = spawn(process.execPath, ["--import", "tsx", entry], {
     cwd: resolve(import.meta.dirname, ".."),
     env: {
       ...process.env,

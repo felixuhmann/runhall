@@ -16,7 +16,7 @@ import { describe } from "../threads/conversations.service.ts";
  * since keeps what they wrote.
  */
 export function undoLesson(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: { workspaceId: string; conversationId: string },
   position: number,
@@ -38,7 +38,7 @@ export function undoLesson(
         { kind: "undone", content: { lesson: position, by: actor.id, name } },
       );
     }
-    return describe(entry.records, conversationId);
+    return describe(tools, entry.records, conversationId);
   });
 }
 

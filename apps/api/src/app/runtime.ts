@@ -6,6 +6,7 @@ import type { ComputerOptions } from "../modules/computers/docker.rules.ts";
 import type { ModelFetch } from "../modules/models/endpoint.client.ts";
 import type { openPrices } from "../modules/models/prices.client.ts";
 import type { RUN_LIMITS } from "../modules/runs/limits.rules.ts";
+import type { AgentTools } from "../modules/tools/registry.ts";
 import type { Docker } from "../platform/docker.ts";
 import type { Embed } from "../platform/embedder.ts";
 import type { Mailer } from "../platform/mail.ts";
@@ -21,6 +22,7 @@ export interface Runtime {
   toolFetch: ModelFetch;
   testToolOrigins: Array<string>;
   harnesses: Array<HarnessName>;
+  tools: AgentTools;
   limits: typeof RUN_LIMITS;
   /** Downloads repositories. It reaches nothing but GitHub. */
   gitHub: typeof guardedFetch;

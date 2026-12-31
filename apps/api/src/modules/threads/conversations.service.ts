@@ -38,6 +38,7 @@ import { namedIn } from "../runs/runs.schemas.ts";
 import { stopTree } from "../runs/stop.service.ts";
 import { transition, visibleTasks } from "../runs/tasks.service.ts";
 import { resultsIn, toScreen } from "../runs/timeline.rules.ts";
+import type { AgentTools } from "../tools/registry.ts";
 import type { WorkOn } from "./threads.rules.ts";
 
 interface Target {
@@ -52,6 +53,7 @@ const IDLE_POLL_MS = 2000;
 const beginsRun = new Set(["question", "routine", "results", "decided", "company"]);
 
 export async function describe(
+  tools: AgentTools,
   records: WorkspaceRecords,
   conversationId: string,
   after = 0,
@@ -95,7 +97,7 @@ export async function describe(
     id: conversationId,
     ...thread,
     tasks: await visibleTasks(records, conversationId),
-    requests: await visibleRequests(records, conversationId),
+    requests: await visibleRequests(tools, records, conversationId),
     names: Object.fromEntries(await runs.names(named)),
     events: screen,
     earlier: earlier.toReversed(),
@@ -254,7 +256,7 @@ export async function ask(
       }
       await records.files.send(conversationId, sent);
     }
-    const conversation = await describe(records, conversationId);
+    const conversation = await describe(runtime.tools, records, conversationId);
     const [first] = conversation.events;
     if (
       (first?.kind !== "question" && first?.kind !== "note") ||
@@ -485,7 +487,7 @@ export async function say(
           { id, text, by: actor.id, for: null, to, files: sent },
         );
       }
-      return describe(records, conversationId);
+      return describe(runtime.tools, records, conversationId);
     }
     // The browser may not know that its message arrived before the pause, and wants to continue. Only
     // Continue does that once a plan or key failed, because the next request may cost its person money.
@@ -512,7 +514,7 @@ export async function say(
         model,
       );
     }
-    return describe(records, conversationId);
+    return describe(runtime.tools, records, conversationId);
   });
 }
 
@@ -568,12 +570,12 @@ export async function sendOnWork(
 }
 
 export function readConversation(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, ({ records }) =>
-    describe(records, conversationId),
+    describe(tools, records, conversationId),
   );
 }
 
@@ -594,7 +596,7 @@ export function readStepResults(
 }
 
 export function stopTask(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, conversationId, taskId }: Target & { taskId: string },
 ) {
@@ -606,7 +608,7 @@ export function stopTask(
     if (edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt) {
       await stopTree(records, edge.conversationId);
     }
-    return describe(records, conversationId);
+    return describe(tools, records, conversationId);
   });
 }
 
@@ -684,7 +686,7 @@ export async function continueTask(
         }
       });
     }
-    return describe(records, conversationId);
+    return describe(runtime.tools, records, conversationId);
   });
 }
 
@@ -715,7 +717,7 @@ export async function continueOnCompany(
       ) {
         throw new Problem("already_created");
       }
-      return describe(records, conversationId);
+      return describe(runtime.tools, records, conversationId);
     }
     if (
       run.id !== runId ||
@@ -757,19 +759,19 @@ export async function continueOnCompany(
         },
       ),
     );
-    return describe(records, conversationId);
+    return describe(runtime.tools, records, conversationId);
   });
 }
 
 export function stopRun(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
   { runId }: StopInput,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
     await stopTree(records, conversationId, runId);
-    return describe(records, conversationId);
+    return describe(tools, records, conversationId);
   });
 }
 
@@ -805,7 +807,7 @@ export async function* followConversation(
       ) {
         return null;
       }
-      const news = await describe(records, target.conversationId, position);
+      const news = await describe(runtime.tools, records, target.conversationId, position);
       // Not every event is shown, so the last one of these may not be the last.
       position = Math.max(latest.position, news.events.at(-1)?.position ?? 0);
       return news;

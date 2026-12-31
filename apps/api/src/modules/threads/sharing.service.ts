@@ -142,7 +142,7 @@ export function shareThread(
         if (begun.kind !== "copied" || begun.content.request !== request) {
           throw new Problem("already_created");
         }
-        return describe(records, id);
+        return describe(runtime.tools, records, id);
       }
       const { agent, preview } = await prepare(runtime, entry, conversationId, agentId);
       if (preview.review !== input.review) {
@@ -194,7 +194,7 @@ export function shareThread(
         copied(first, request),
         others.map((message) => copied(message, null)),
       );
-      return describe(records, id);
+      return describe(runtime.tools, records, id);
     },
   );
 }

@@ -6,9 +6,12 @@ import type { ComputerOptions } from "../modules/computers/docker.rules.ts";
 import { createModelFetch } from "../modules/models/endpoint.client.ts";
 import { openPrices } from "../modules/models/prices.client.ts";
 import { RUN_LIMITS } from "../modules/runs/limits.rules.ts";
+import { toolsIn } from "../modules/tools/registry.ts";
+import type { Family } from "../modules/tools/registry.ts";
 import type { Embed } from "../platform/embedder.ts";
 import { logFailure } from "../platform/failure-log.ts";
 import type { Mailer } from "../platform/mail.ts";
+import { toolFamilies } from "./agent-tools.ts";
 import type { Runtime } from "./runtime.ts";
 
 export interface RuntimeOptions {
@@ -21,6 +24,8 @@ export interface RuntimeOptions {
   privateModelOrigins: Array<string>;
   /** Only the test harness may trust a local MCP fixture. */
   testToolOrigins?: Array<string>;
+  /** Tests set it to give agents more tools. */
+  testTools?: Array<Family>;
   /** What this installation runs on devices of people. */
   harnesses: Array<HarnessName>;
   mailer: Mailer;
@@ -73,6 +78,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     toolFetch: createModelFetch(options.testToolOrigins ?? []),
     testToolOrigins: options.testToolOrigins ?? [],
     harnesses: options.harnesses,
+    tools: toolsIn([...toolFamilies, ...(options.testTools ?? [])]),
     limits,
     gitHub,
     prices: openPrices(gitHub),

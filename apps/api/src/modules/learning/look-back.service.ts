@@ -129,7 +129,11 @@ async function look({
         saved: await toolRules.of(thread.agent.id),
         place: await placeOf(records, reader, { conversationId, routineId: null }),
       };
-      if (LEARNS_WITH.every((tool) => ruleOf(allowed.saved, tool, allowed.place) !== "on")) {
+      if (
+        LEARNS_WITH.every(
+          (tool) => ruleOf(runtime.tools, allowed.saved, tool, allowed.place) !== "on",
+        )
+      ) {
         return null;
       }
       const saved = await runs.events(conversationId);

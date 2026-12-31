@@ -494,6 +494,7 @@
         "from": "runtime",
         "allow": ["runtime", "pure", "platform", "shared"],
         "allowTypeOnly": [
+          "tool-kernel",
           "database",
           "database-services",
           "clients",

@@ -9,6 +9,7 @@ import type { HandBack } from "../../platform/queue.ts";
 import { isConnected } from "../connections/connected-tools.rules.ts";
 import { asksEachTime } from "../learning/look-back.text.ts";
 import { settingOf } from "../tools/registry.ts";
+import type { AgentTools } from "../tools/registry.ts";
 import { resultOf, changeBy } from "../tools/results.text.ts";
 import { resume } from "./decisions.service.ts";
 import type { RunKey } from "./runs.repository.ts";
@@ -58,6 +59,7 @@ export async function routinesOf(
 
 /** As this person sees them. Someone who only sees a thread above may not use the agent. */
 export async function toCards(
+  tools: AgentTools,
   records: WorkspaceRecords,
   rows: Array<Row>,
 ): Promise<Array<RequestCard>> {
@@ -86,7 +88,7 @@ export async function toCards(
       tool:
         isConnected(row.tool) || row.tool === MAC
           ? row.title
-          : (settingOf([], row.tool)?.title ?? row.tool),
+          : (settingOf(tools, [], row.tool)?.title ?? row.tool),
       asked: row.asked && nameOf(row.asked),
       since: row.createdAt.toISOString(),
       by: decidedBy && decider ? { id: decidedBy, name: nameOf(decider) } : null,
@@ -113,8 +115,11 @@ export async function toCards(
 }
 
 /** The cards of a thread and of the tasks below it. */
-export const visibleRequests = async (records: WorkspaceRecords, conversationId: string) =>
-  toCards(records, await records.requests.shown(conversationId));
+export const visibleRequests = async (
+  tools: AgentTools,
+  records: WorkspaceRecords,
+  conversationId: string,
+) => toCards(tools, records, await records.requests.shown(conversationId));
 
 export async function existing({ requests }: WorkspaceRecords, requestId: string): Promise<Found> {
   const found = await requests.find(requestId);
@@ -124,8 +129,8 @@ export async function existing({ requests }: WorkspaceRecords, requestId: string
   return found;
 }
 
-export async function describe(records: WorkspaceRecords, requestId: string) {
-  const [card] = await toCards(records, [await existing(records, requestId)]);
+export async function describe(tools: AgentTools, records: WorkspaceRecords, requestId: string) {
+  const [card] = await toCards(tools, records, [await existing(records, requestId)]);
   if (!card) {
     throw new Problem("not_found");
   }

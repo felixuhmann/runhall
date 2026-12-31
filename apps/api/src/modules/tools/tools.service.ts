@@ -51,7 +51,7 @@ async function describe(
 }
 
 /** Only for whoever can edit the agent. Its tools stay as they are until the transaction ends. */
-async function settings({ computers }: Runtime, records: WorkspaceRecords, agentId: string) {
+async function settings({ computers, tools }: Runtime, records: WorkspaceRecords, agentId: string) {
   await records.agents.lockShared([agentId]);
   const agent = await records.agents.find(agentId);
   if (!agent) {
@@ -60,7 +60,7 @@ async function settings({ computers }: Runtime, records: WorkspaceRecords, agent
   if (!agent.canEdit) {
     throw new Problem("forbidden");
   }
-  const choices = changeableTools(computers !== null);
+  const choices = changeableTools(tools, computers !== null);
   const chosen = chosenTools.parse(agent.newest.tools);
   if (!chosen.length) {
     return choices;
@@ -97,7 +97,8 @@ export function skillServers(
     );
     const { rules } = await records.toolRules.of(agentId);
     const active = bindings.flatMap(({ choice, server, reason }) =>
-      reason === null && settingOf(rules, aliasOf(choice.serverId, choice.name))?.rule !== "off"
+      reason === null &&
+      settingOf(runtime.tools, rules, aliasOf(choice.serverId, choice.name))?.rule !== "off"
         ? [server]
         : [],
     );

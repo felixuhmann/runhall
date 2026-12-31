@@ -7,6 +7,7 @@ import type { HarnessName } from "@company/shared";
 import { asSchema } from "ai";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
+import { toolFamilies } from "../src/app/agent-tools.ts";
 import {
   confirmEmail,
   existingAccount,
@@ -28,7 +29,7 @@ import { SUMMARY_INSTRUCTIONS, summaryPrompt } from "../src/modules/runs/compact
 import { LAST_STEP } from "../src/modules/runs/history.rules.ts";
 import { instructionsFor } from "../src/modules/runs/instructions.text.ts";
 import { resultsMessage, taskMessage } from "../src/modules/runs/tasks.text.ts";
-import { changeableTools, settingOf, toolsFor } from "../src/modules/tools/registry.ts";
+import { changeableTools, settingOf, toolsFor, toolsIn } from "../src/modules/tools/registry.ts";
 import { deliver } from "../src/platform/mail.ts";
 import type { Mailer } from "../src/platform/mail.ts";
 import { registered, standIn } from "./bare-app.ts";
@@ -104,9 +105,10 @@ test("contracts", async () => {
 });
 
 test("agent tools", async () => {
+  const builtIn = toolsIn(toolFamilies);
   // Everything is offered to an agent that has a computer, skills and a model that sees pictures.
   const context: Parameters<typeof toolsFor>[0] = standIn({
-    runtime: { computers: {}, docker: {} },
+    runtime: { computers: {}, docker: {}, tools: builtIn },
     reader: {},
     job: {},
     agentId: "a",
@@ -127,14 +129,14 @@ test("agent tools", async () => {
     Object.entries(tools).map(async ([name, { description, inputSchema }]) => ({
       name,
       description,
-      setting: settingOf([], name),
+      setting: settingOf(builtIn, [], name),
       input: await asSchema(inputSchema).jsonSchema,
     })),
   );
   await expect(json(described)).toMatchFileSnapshot("pins/tools.json");
   const changeable = {
-    withComputers: changeableTools(true),
-    withoutComputers: changeableTools(false),
+    withComputers: changeableTools(builtIn, true),
+    withoutComputers: changeableTools(builtIn, false),
   };
   await expect(json(changeable)).toMatchFileSnapshot("pins/changeable-tools.json");
 });

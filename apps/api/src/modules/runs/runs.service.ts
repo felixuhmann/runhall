@@ -282,7 +282,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
 
   const tools = connected.tools.filter(
-    (tool) => settingOf(last.allowed.saved.rules, tool.alias)?.rule !== "off",
+    (tool) => settingOf(runtime.tools, last.allowed.saved.rules, tool.alias)?.rule !== "off",
   );
   const active = new Set(tools.map((tool) => tool.serverId));
   const serverSkills = connected.skills.filter((skill) => active.has(skill.serverId));
@@ -305,7 +305,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
   const { contextWindow } = ask;
-  const canReadOn = settingOf(last.allowed.saved.rules, "read_thread")?.rule !== "off";
+  const canReadOn =
+    settingOf(runtime.tools, last.allowed.saved.rules, "read_thread")?.rule !== "off";
   const inOrder = (rows: typeof kept) =>
     messagesWithin(rows, last.names, thread.shared, {
       contextWindow,

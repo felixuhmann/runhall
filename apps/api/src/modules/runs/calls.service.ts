@@ -61,7 +61,13 @@ export async function ruleFor(
   write: Write | Outside | null,
   { routineId, connected }: { routineId: string | null; connected?: Connected | undefined },
 ) {
-  const { records, reader, job, agentId } = context;
+  const {
+    runtime: { tools },
+    records,
+    reader,
+    job,
+    agentId,
+  } = context;
   if (write?.kind === "write") {
     if (write.savesAgent) {
       await records.agents.lock(agentId);
@@ -75,9 +81,9 @@ export async function ruleFor(
     conversationId,
     routineId,
   });
-  const own = ruleOf(saved, tool, place, connected && defaultRule(connected.readOnly));
+  const own = ruleOf(tools, saved, tool, place, connected && defaultRule(connected.readOnly));
   const also = write?.kind === "write" ? write.also : undefined;
-  const other = also ? ruleOf(saved, also.tool, place) : "on";
+  const other = also ? ruleOf(tools, saved, also.tool, place) : "on";
   if (own === "off" || other === "off") {
     return { rule: "off", refusal: own === "off" || !also ? SWITCHED_OFF : also.refusal } as const;
   }

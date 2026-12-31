@@ -6,6 +6,7 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { asksEachTime } from "../learning/look-back.text.ts";
 import { settingOf } from "../tools/registry.ts";
+import type { AgentTools } from "../tools/registry.ts";
 import { answersTo, carryOn } from "./decisions.service.ts";
 import type { Found, Target } from "./requests.service.ts";
 import { routinesOf, existing, describe } from "./requests.service.ts";
@@ -48,6 +49,7 @@ function outcomeOf(request: Found, input: DecideInput) {
  * ask, because then there is nothing to allow.
  */
 async function grantFor(
+  tools: AgentTools,
   { toolRules, requests }: WorkspaceRecords,
   { id: requestId, agentId, tool: name }: Found,
   { input, routineId, personId }: { input: Allowed; routineId: string | null; personId: string },
@@ -56,7 +58,7 @@ async function grantFor(
     return null;
   }
   await toolRules.lock(agentId);
-  const setting = settingOf((await toolRules.of(agentId)).rules, name);
+  const setting = settingOf(tools, (await toolRules.of(agentId)).rules, name);
   if (setting?.rule !== "ask") {
     return null;
   }
@@ -118,7 +120,7 @@ async function checkAllowance(
  * budget is needed: an allowed call runs before the next model request.
  */
 export async function decide(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, requestId }: Target,
   input: DecideInput,
@@ -140,7 +142,7 @@ export async function decide(
       }
       const allowed =
         input.decision === "allow"
-          ? await grantFor(records, request, { input, routineId, personId: actor.id })
+          ? await grantFor(tools, records, request, { input, routineId, personId: actor.id })
           : null;
       const decided = { by: actor.id, for: null, routineId: null, decision: told, handOffs: null };
       await carryOn(records, latest, request, decided);
@@ -149,7 +151,7 @@ export async function decide(
     if (grant) {
       await records.toolRules.allow(grant);
     }
-    return describe(records, requestId);
+    return describe(tools, records, requestId);
   });
 }
 
@@ -158,7 +160,7 @@ export async function decide(
  * routine may use the tool without asking. Doing it twice changes nothing.
  */
 export function allowInRoutine(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, requestId }: Target,
 ): Promise<RequestCard> {
@@ -169,20 +171,20 @@ export function allowInRoutine(
     }
     const input = { decision: "allow", allowance: "routine" } as const;
     const routineId = await checkAllowance(records, request, input);
-    const grant = await grantFor(records, request, { input, routineId, personId: actor.id });
+    const grant = await grantFor(tools, records, request, { input, routineId, personId: actor.id });
     if (!grant) {
       throw new Problem("changed_elsewhere");
     }
     if (!(await records.toolRules.stillAllowed([requestId])).has(requestId)) {
       await records.toolRules.allow(grant);
     }
-    return describe(records, requestId);
+    return describe(tools, records, requestId);
   });
 }
 
 /** Takes back what a card allowed. The next call asks again, and nothing that ran is undone. */
 export function askAgain(
-  { database }: Runtime,
+  { database, tools }: Runtime,
   actor: Actor,
   { workspaceId, requestId }: Target,
 ): Promise<RequestCard> {
@@ -190,7 +192,7 @@ export function askAgain(
     const { agentId } = await existing(records, requestId);
     await records.toolRules.lock(agentId);
     await records.toolRules.takeBack(requestId);
-    return describe(records, requestId);
+    return describe(tools, records, requestId);
   });
 }
 
