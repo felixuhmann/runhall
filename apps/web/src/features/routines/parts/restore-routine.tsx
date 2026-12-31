@@ -5,7 +5,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { useRestore } from "@/features/routines/api/routines";
 import { explain } from "@/lib/messages";
 
-/** Brings a routine back from Trash with its history. It does not run before someone resumes it. */
+/** Brings a routine back from Trash with its history. It does not run by itself then. */
 export function RestoreRoutine({
   routine: { id, name },
   isSmall = false,
@@ -24,7 +24,7 @@ export function RestoreRoutine({
       onClick={() => {
         // Not `mutate`, whose callbacks end with this button.
         toast.promise(restore.mutateAsync(), {
-          success: `${name} is back. It does not run until someone resumes it.`,
+          success: `${name} is back with its history. It does not run by itself.`,
           error: explain,
         });
       }}

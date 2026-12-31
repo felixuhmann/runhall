@@ -8,6 +8,7 @@ import {
   addRoutine,
   allow,
   askToComeBack,
+  bringForward,
   cardOf,
   comeDue,
   connectMail,
@@ -214,12 +215,10 @@ describe.concurrent("moving a routine to Trash", () => {
     expect(first).toEqual(second);
     await expect(inTrash(at.mira, at)).resolves.toEqual([id]);
 
-    await Promise.all([
-      restore(at.jay, at, id),
-      remove(at.mira, at, id),
-      restore(at.mira, at, id),
-      remove(at.jay, at, id),
-    ]).catch(() => null);
+    const undo = (who: Person) => outcome(who.call(endpoints.restoreRoutine, target, null));
+    const trash = (who: Person) => outcome(who.call(endpoints.trashRoutine, target, null));
+    const answers = await Promise.all([undo(at.jay), trash(at.mira), undo(at.mira), trash(at.jay)]);
+    expect(answers.map(([status]) => status)).toEqual([200, 200, 200, 200]);
     const row = await rowOf(id);
     expect(row).toMatchObject({ state: "paused", nextAt: null });
     await expect(inTrash(at.jay, at)).resolves.toEqual(row?.trashedAt ? [id] : []);
@@ -307,8 +306,25 @@ describe.concurrent("an agent", () => {
     await expect(inTrash(at.jay, at)).resolves.toEqual([id]);
     const [back] = await tell(at.jay, at, [control(id, "restore")]);
     expect(back).toMatchObject({ did: "restored", routine: { id } });
-    expect(back?.text).toContain("It is paused, so it does not run until someone resumes it");
+    expect(back?.text).toBe(
+      "Restored “Weekly summary” with its history. It does not run by itself.",
+    );
     await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ state: "paused" });
+  });
+
+  it("does not say that one without a run left can be resumed", async () => {
+    const at = await office();
+    const { id } = await askToComeBack(at.jay, at, { runs: 1 });
+    await bringForward(id);
+    await look();
+    await untilLast(at.jay, at, id, "done");
+    const [, back] = await tell(at.jay, at, [control(id, "delete"), control(id, "restore")]);
+    expect(back?.text).toBe("Restored “Look again” with its history. It does not run by itself.");
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ state: "finished" });
+    const target = { workspaceId: at.workspaceId, routineId: id };
+    await expect(
+      outcome(at.jay.call(endpoints.changeRoutine, target, { change: "resume" })),
+    ).resolves.toEqual(problem(409, "nothing_left"));
   });
 
   it("restores none of another agent, or one that its reader does not see", async () => {

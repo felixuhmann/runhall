@@ -30,7 +30,7 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `computer` is `Where it runs`, for an Only me routine that was asked for in a thread on one's own computer. One that comes back runs where its thread does.
 - `delete` is `Move to Trash` and asks first. Every run that works or waits ends with its tasks and its cards, except in a thread where a person wrote or answered, or to which it came back.
 - `trash` is the button `Trash` on the page of routines. It has what this person could delete, with the days left. A routine there never runs and is in no list, count, inbox or search. `Restore` brings it back with its history, `Paused`, also on the address of the routine.
-- `link` is `<routine:ID>` or a pasted address, in pages, issues, comments, messages and answers. It shows the name of now, or `A routine you cannot open`. It leads to the page, and beside a chat to the panel.
+- `link` is `<routine:ID>` in pages, issues, comments, messages and answers. A pasted address becomes one in pages, issues and comments, and stays as it is in a message. It shows the name of now, or `A routine you cannot open`. It leads to the page, and beside a chat to the panel.
 - `search` finds routines by name and instruction in the group `Routines` of the menu, and for agents with `search_pages`.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
 

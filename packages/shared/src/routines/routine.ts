@@ -241,7 +241,7 @@ export const routine = listedRoutine.extend({
 });
 export type Routine = z.infer<typeof routine>;
 
-/** One in Trash. Everyone who sees it can restore it, and it comes back paused. */
+/** One in Trash. Everyone who sees it can restore it, and it does not run by itself then. */
 export const trashedRoutine = routineRef.extend({
   agent: namedAgent,
   /** Whether everyone who can use its agent has it, or only the caller. */

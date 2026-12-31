@@ -484,11 +484,10 @@ async function prepareRestore(
     content: { kind: "fields", fields: [{ name: "Routine", value: name }] },
     run: async () => {
       await records.routines.setTrashedAt(id, null);
-      const back = await records.routines.find(id);
       const output: ChangedRoutine = {
         routine: { id, name },
         did: "restored",
-        text: `Restored “${name}” with its history. It is ${back?.state ?? "paused"}, so it does not run until someone resumes it.`,
+        text: `Restored “${name}” with its history. It does not run by itself.`,
       };
       return { output, isDone: true };
     },
@@ -559,7 +558,7 @@ export const routineTools = {
       title: "Control routines",
       about: "Pauses, resumes, starts, ends, deletes and restores its routines.",
     },
-    description: `Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete moves it to Trash for everyone who has it, so use it only when a person asks. There it never runs, and after ${TRASH_DAYS} days it is gone for good. restore brings it back from Trash with its history, and it does not run before you resume it. With an ID that is not in Trash, the answer says which of your routines are. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread or it answers in a thread that was there before. run_now takes the place of a run that waits. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.`,
+    description: `Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete moves it to Trash for everyone who has it, so use it only when a person asks. There it never runs, and after ${TRASH_DAYS} days it is gone for good. restore brings it back from Trash with its history, and it does not run by itself then. With an ID that is not in Trash, the answer says which of your routines are. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread or it answers in a thread that was there before. run_now takes the place of a run that waits. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.`,
     input: controlInput,
     // Ending a run walks down its tasks.
     exclusive: ({ action }) => !["pause", "resume", "restore"].includes(action),

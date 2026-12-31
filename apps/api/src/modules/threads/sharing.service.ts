@@ -60,12 +60,11 @@ async function prepare(
   const offered = offeredIn(await events.list(conversationId), ended, writer);
   const named = [...new Set(offered.flatMap(({ text }) => idsIn(text, baseUrl)))];
   // Everyone who can use the agent can read what it reads in a shared thread.
-  const seenRoutines = async () => (await routines.names(named)).map(({ id }) => id);
-  const open = await records.actingAs(
-    { agentId },
-    async () => new Set([...(await pages.readable(named)), ...(await seenRoutines())]),
-  );
-  const known = new Set([...(await pages.here(named)), ...(await seenRoutines())]);
+  const open = await records.actingAs({ agentId }, async () => {
+    const openRoutines = (await routines.names(named)).map(({ id }) => id);
+    return new Set([...(await pages.readable(named)), ...openRoutines]);
+  });
+  const known = new Set([...(await pages.here(named)), ...(await routines.here(named))]);
   const here = {
     baseUrl,
     workspaceId: workspace.id,

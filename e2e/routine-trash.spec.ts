@@ -139,6 +139,37 @@ for (const width of [1440, 390]) {
   });
 }
 
+test("a pasted address of a routine is a link that follows its name", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
+  await add(mira, `${workspace}/agents/${cleo}`, [{ name: "Figures" }]);
+  const id = await idOf(mira, workspace, "Figures");
+  const target = { workspaceId: workspaceIn(workspace), routineId: id };
+  const address = `${new URL(mira.url()).origin}${workspace}/agents/routines/${id}`;
+  await mira.goto(await addPage(mira, workspace, "Read this"));
+  const editor = mira.getByRole("textbox", { name: "Text", exact: true });
+  await editor.click();
+  await editor.evaluate((box, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+  }, address);
+  await expect(linkIn(mira, "Figures")).toBeVisible();
+
+  await ana.goto(`${workspace}/agents/${cleo}`);
+  const rename = [{ name: "save_routine", input: { routineId: id, name: "Turnover" } }];
+  await ana
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill(`Calls: ${JSON.stringify(rename)}`);
+  await ana.keyboard.press("Enter");
+  await expect(linkIn(mira, "Turnover")).toBeVisible();
+  await callApi(ana, endpoints.trashRoutine, target, null);
+  await expect(linkIn(mira, "A routine you cannot open")).toBeVisible();
+  await callApi(ana, endpoints.restoreRoutine, target, null);
+  await expect(linkIn(mira, "Turnover")).toBeVisible();
+});
+
 test("a link to a routine in the chat opens the panel beside it", async ({
   solo: { page, workspace },
 }) => {
@@ -159,6 +190,7 @@ test("a link to a routine in the chat opens the panel beside it", async ({
 
   await panel.getByRole("button", { name: "Move to Trash" }).click();
   await confirm(page, "Move to Trash");
+  await expect(page.getByText("Figures is in Trash.")).toBeVisible();
   await page.goto(`${thread}?routine=${id}`);
   await panel.getByRole("button", { name: "Restore Figures" }).click();
   await expect(panel.getByText("Paused by you")).toBeVisible();

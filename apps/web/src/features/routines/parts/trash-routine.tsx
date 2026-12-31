@@ -28,7 +28,7 @@ export function TrashRoutine({
         answersIn
           ? ". The thread where it answers stays, with a run that works there and all cards."
           : ", and a run that works or waits ends, unless someone wrote in it. The threads of runs that had something to say stay. The others are in its history."
-      } You can restore the routine with its history for ${TRASH_DAYS} days. It comes back paused.`}
+      } You can restore the routine with its history for ${TRASH_DAYS} days. It does not run by itself then.`}
       action="Move to Trash"
       mutation={useTrash(id)}
       onDone={() => {

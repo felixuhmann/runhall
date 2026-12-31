@@ -321,6 +321,15 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
         select: { id: true, name: true },
       }),
 
+    /** Those of them that are a routine which the acting person sees, also in Trash. */
+    here: async (ids: Array<string>) => {
+      const found = await tx.routine.findMany({
+        where: { workspaceId, id: { in: ids } },
+        select: { id: true },
+      });
+      return found.map(({ id }) => id);
+    },
+
     /** Those that this person sees, by name, or only one of them. */
     seenBy: (userId: string, id?: string) =>
       seen(userId, id ? Prisma.sql`"id" = ${id}::uuid` : Prisma.sql`true`),
