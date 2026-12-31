@@ -10,6 +10,7 @@ import { conversationPath } from "@/features/chat/model/address";
 import { canRun, nextText, stateText } from "@/features/routines/model/routines";
 import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { useShell } from "@/hooks/use-shell";
+import { formatNames } from "@/lib/format/names";
 
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -73,7 +74,7 @@ export function Instruction({ text }: { text: string }) {
 /** All that is known about it besides its instruction and its runs. */
 export function RoutineFacts({ routine }: { routine: Routine }) {
   const { me, workspace } = useShell();
-  const { agent, when, runsLeft, answersIn, isShared, owner, computer } = routine;
+  const { agent, when, runsLeft, answersIn, isShared, owners, computer } = routine;
   return (
     <>
       <Part title="When to run">
@@ -104,11 +105,13 @@ export function RoutineFacts({ routine }: { routine: Routine }) {
           {isShared ? `Everyone with access to ${agent.name}` : "Only me"}
         </Fact>
         <p className="text-xs text-muted-foreground">
-          This never changes. For other people, ask for a new routine.
+          This never changes. For other people, add a new routine.
         </p>
       </Part>
       <Part title="Hears about it">
-        <Fact icon={Bell}>{owner.id === me.user.id ? "You" : owner.name}</Fact>
+        <Fact icon={Bell}>
+          {formatNames(owners.map(({ id, name }) => (id === me.user.id ? "You" : name)))}
+        </Fact>
       </Part>
       {computer ? (
         <Part title="Where it runs">

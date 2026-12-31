@@ -13,7 +13,8 @@ import { onlyMePath } from "@/features/agents/model/address";
 import { conversationPath } from "@/features/chat/model/address";
 import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
-import { useEdit } from "@/features/routines/hooks/use-edit";
+import { EditRoutine } from "@/features/routines/components/edit-routine";
+import { useInChat } from "@/features/routines/hooks/use-in-chat";
 import { routinePath, runName, whyOf, writing } from "@/features/routines/model/routines";
 import { MissingRoutine } from "@/features/routines/parts/missing-routine";
 import {
@@ -54,14 +55,17 @@ export function RoutineSpace({
   // Also before there is room, because folding them can make it.
   useFoldedThreads(routineId !== null);
   const close = () => void navigate(at(null));
+  const [editing, setEditing] = useState<string | null>(null);
+  const changeInChat = useChangeInChat({ agent, isShared, isBeside });
   const opened = routineId ? (
     <OpenRoutine
       key={routineId}
       routineId={routineId}
       agent={agent}
-      isShared={isShared}
-      isBeside={isBeside}
       close={close}
+      onEdit={() => {
+        setEditing(routineId);
+      }}
     />
   ) : null;
   return (
@@ -78,7 +82,8 @@ export function RoutineSpace({
         </aside>
       ) : (
         <Sheet
-          open={routineId !== null}
+          // Two dialogs that stand beside each other would fight for the focus.
+          open={routineId !== null && editing === null}
           onOpenChange={(isOpen) => {
             if (!isOpen) {
               close();
@@ -92,15 +97,54 @@ export function RoutineSpace({
           </SheetContent>
         </Sheet>
       )}
+      {editing ? (
+        <EditRoutine
+          routineId={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+          onChat={changeInChat}
+        />
+      ) : null}
     </div>
   );
 }
 
-interface Opened {
+/** Asks for the change in the open thread, if its agent can see the routine there. */
+function useChangeInChat({
+  agent,
+  isShared,
+  isBeside,
+}: {
   agent: Of;
   isShared: boolean;
   isBeside: boolean;
+}) {
+  const { workspace } = useShell();
+  const navigate = useNavigate();
+  const at = useRoutineAt();
+  const askItsAgent = useInChat();
+  return (routine: Routine, text: string) => {
+    // A link can open one of another agent here.
+    if (routine.agent.id !== agent.id) {
+      askItsAgent({ agentId: routine.agent.id, isShared: routine.isShared }, text);
+      return;
+    }
+    // Its agent sees a routine for one person only where nobody else reads.
+    const isElsewhere = isShared && !routine.isShared;
+    void navigate(
+      isElsewhere
+        ? onlyMePath(workspace.id, agent.id) + (isBeside ? `&routine=${routine.id}` : "")
+        : at(isBeside ? routine.id : null),
+      { state: writing(text) },
+    );
+  };
+}
+
+interface Opened {
+  agent: Of;
   close: () => void;
+  onEdit: () => void;
 }
 
 function OpenRoutine({ routineId, ...opened }: Opened & { routineId: string }) {
@@ -164,40 +208,20 @@ function Run({ run, routine, isMine }: { run: RoutineRun; routine: Routine; isMi
   );
 }
 
-function Details({ routine, agent, isShared, isBeside, close }: Opened & { routine: Routine }) {
-  const { workspace } = useShell();
-  const navigate = useNavigate();
-  const at = useRoutineAt();
+function Details({ routine, agent, close, onEdit }: Opened & { routine: Routine }) {
   const [isTrashing, setIsTrashing] = useState(false);
-  const { id, name, instruction, runs } = routine;
+  const { id, instruction, runs } = routine;
   const start = useStart(id);
   const waiting = useWaiting(routine);
-  const askItsAgent = useEdit(routine);
-  // A link can open one of another agent here.
-  const isOfOther = routine.agent.id !== agent.id;
-  const edit = () => {
-    if (isOfOther) {
-      askItsAgent();
-      return;
-    }
-    // Its agent sees a routine for one person only where nobody else reads.
-    const isElsewhere = isShared && !routine.isShared;
-    void navigate(
-      isElsewhere
-        ? onlyMePath(workspace.id, agent.id) + (isBeside ? `&routine=${id}` : "")
-        : at(isBeside ? id : null),
-      { state: writing(`Edit your routine “${name}”: `) },
-    );
-  };
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
-        {isOfOther ? (
+        {routine.agent.id === agent.id ? null : (
           <p className="text-muted-foreground">A routine of {routine.agent.name}</p>
-        ) : null}
+        )}
         <RoutineStanding routine={routine} />
         <div className="grid gap-3 empty:hidden">
-          <RoutineNotices routine={routine} onEdit={edit} />
+          <RoutineNotices routine={routine} onEdit={onEdit} />
         </div>
         <Instruction text={instruction} />
         <RoutineFacts routine={routine} />
@@ -246,7 +270,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
         >
           Run now
         </PendingButton>
-        <Button size="sm" variant="outline" onClick={edit}>
+        <Button size="sm" variant="outline" onClick={onEdit}>
           <Pencil aria-hidden data-icon="inline-start" />
           Edit
         </Button>

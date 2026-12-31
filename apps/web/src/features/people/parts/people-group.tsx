@@ -4,16 +4,16 @@ import { ChecklistItem } from "@/components/common/checklist";
 import { CommandGroup } from "@/components/ui/command";
 import { PersonAvatar } from "./names.tsx";
 
-export function PeopleGroup({
+export function PeopleGroup<Person extends Pick<Member, "userId" | "name" | "email">>({
   members,
   chosen,
   fixed,
   onToggle,
 }: {
-  members: Array<Member>;
+  members: Array<Person>;
   chosen: Array<string>;
   /** Why someone is always chosen, or null when that is a choice. */
-  fixed?: (member: Member) => string | null;
+  fixed?: (member: Person) => string | null;
   onToggle: (userId: string) => void;
 }) {
   return (

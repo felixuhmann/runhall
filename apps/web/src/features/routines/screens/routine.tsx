@@ -14,8 +14,8 @@ import { agentsPath } from "@/features/agents/model/address";
 import { AgentFace } from "@/features/people/parts/names";
 import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
+import { EditRoutine } from "@/features/routines/components/edit-routine";
 import { RunHistory } from "@/features/routines/components/run-history";
-import { useEdit } from "@/features/routines/hooks/use-edit";
 import { routinePath, routinesPath } from "@/features/routines/model/routines";
 import { MissingRoutine } from "@/features/routines/parts/missing-routine";
 import {
@@ -41,24 +41,47 @@ export function RoutineScreen() {
   const { workspace } = useShell();
   const trail = useTrail();
   const query = useQuery(routineQuery(workspace.id, routineId));
+  const [editing, setEditing] = useState<string | null>(null);
   return (
-    <Shown
-      query={query}
-      missing={
-        <Screen title="Routine" trail={trail}>
-          <MissingRoutine id={routineId} />
-        </Screen>
-      }
-    >
-      {(routine) => <Details key={routine.id} routine={routine} />}
-    </Shown>
+    <>
+      <Shown
+        query={query}
+        missing={
+          <Screen title="Routine" trail={trail}>
+            <MissingRoutine id={routineId} />
+          </Screen>
+        }
+      >
+        {(routine) => (
+          <Details
+            key={routine.id}
+            routine={routine}
+            onEdit={() => {
+              setEditing(routine.id);
+            }}
+          />
+        )}
+      </Shown>
+      {editing ? (
+        <EditRoutine
+          routineId={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
-function Details({ routine }: { routine: Routine }) {
+interface Props {
+  routine: Routine;
+  onEdit: () => void;
+}
+
+function Details({ routine, onEdit }: Props) {
   const trail = useTrail();
   const { name, agent, instruction } = routine;
-  const edit = useEdit(routine);
   return (
     <Screen
       title={name}
@@ -66,11 +89,11 @@ function Details({ routine }: { routine: Routine }) {
       trail={trail}
       isDocument
       description={`A routine of ${agent.name}`}
-      actions={<Actions routine={routine} />}
+      actions={<Actions routine={routine} onEdit={onEdit} />}
     >
       <div className="grid gap-3">
         <RoutineStanding routine={routine} />
-        <RoutineNotices routine={routine} onEdit={edit} />
+        <RoutineNotices routine={routine} onEdit={onEdit} />
       </div>
       <div className="@container text-sm">
         <div className="flex flex-col rounded-xl border @lg:flex-row">
@@ -87,12 +110,11 @@ function Details({ routine }: { routine: Routine }) {
   );
 }
 
-function Actions({ routine }: { routine: Routine }) {
+function Actions({ routine, onEdit }: Props) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [isTrashing, setIsTrashing] = useState(false);
   const start = useStart(routine.id);
-  const edit = useEdit(routine);
   return (
     <>
       <CopyLink path={routinePath(workspace.id, routine.id)} />
@@ -107,7 +129,7 @@ function Actions({ routine }: { routine: Routine }) {
       >
         <span className="max-md:sr-only">Run now</span>
       </PendingButton>
-      <Button size="sm" variant="outline" onClick={edit}>
+      <Button size="sm" variant="outline" onClick={onEdit}>
         <Pencil aria-hidden data-icon="inline-start" />
         <span className="max-md:sr-only">Edit</span>
       </Button>

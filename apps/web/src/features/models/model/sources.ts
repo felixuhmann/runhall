@@ -24,7 +24,7 @@ export const endpointsOf = ({ endpoints }: ModelChoices): Array<ModelSource<Pick
   }));
 
 /** For a thread that only its person sees. */
-const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =>
+export const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =>
   devices.flatMap(({ id: deviceId, name, isOnline, harnesses }) =>
     harnesses.map((it) => ({
       id: sourceIdOf({ deviceId, harness: it.harness }),

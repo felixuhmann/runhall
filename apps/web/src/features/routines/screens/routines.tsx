@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Clock, Trash2 } from "lucide-react";
+import { Clock, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
+import { Button } from "@/components/ui/button";
 import { agentsPath } from "@/features/agents/model/address";
 import { routinesQuery } from "@/features/routines/api/queries";
+import { EditRoutine } from "@/features/routines/components/edit-routine";
+import { NewRoutine } from "@/features/routines/components/new-routine";
 import { RoutineRow } from "@/features/routines/components/routine-row";
 import { groupsOf, routinesPath } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
@@ -15,6 +18,19 @@ export function RoutinesScreen() {
   const { workspace } = useShell();
   const query = useQuery(routinesQuery(workspace.id));
   const [switched, setSwitched] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const add = (
+    <Button
+      size="sm"
+      onClick={() => {
+        setIsAdding(true);
+      }}
+    >
+      <Plus aria-hidden data-icon="inline-start" />
+      New routine
+    </Button>
+  );
   return (
     <Screen
       title="Routines"
@@ -22,14 +38,17 @@ export function RoutinesScreen() {
       description="Work that an agent does on its own, at the times you choose or when something happens."
       trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}
       actions={
-        <LinkButton
-          icon={Trash2}
-          size="sm"
-          variant="outline"
-          to={`${routinesPath(workspace.id)}/trash`}
-        >
-          <span className="max-sm:sr-only">Trash</span>
-        </LinkButton>
+        <>
+          <LinkButton
+            icon={Trash2}
+            size="sm"
+            variant="outline"
+            to={`${routinesPath(workspace.id)}/trash`}
+          >
+            <span className="max-sm:sr-only">Trash</span>
+          </LinkButton>
+          {add}
+        </>
       }
     >
       <Loaded query={query}>
@@ -38,11 +57,9 @@ export function RoutinesScreen() {
             <EmptyState
               icon={Clock}
               title="No routines yet"
-              body="Ask an agent for one in a chat, for example: “Every Friday at 16:00, sum up what happened in my projects.”"
+              body="Add one here, or ask an agent for one in a chat, for example: “Every Friday at 16:00, sum up what happened in my projects.”"
             >
-              <LinkButton icon={Bot} size="sm" to={agentsPath(workspace.id)}>
-                Choose an agent
-              </LinkButton>
+              {add}
             </EmptyState>
           ) : (
             groupsOf(routines).map((group) => (
@@ -62,6 +79,9 @@ export function RoutinesScreen() {
                       onSwitch={() => {
                         setSwitched(routine.id);
                       }}
+                      onEdit={() => {
+                        setEditing(routine.id);
+                      }}
                     />
                   ))}
                 </ul>
@@ -70,6 +90,21 @@ export function RoutinesScreen() {
           )
         }
       </Loaded>
+      {isAdding ? (
+        <NewRoutine
+          onClose={() => {
+            setIsAdding(false);
+          }}
+        />
+      ) : null}
+      {editing ? (
+        <EditRoutine
+          routineId={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+        />
+      ) : null}
     </Screen>
   );
 }
