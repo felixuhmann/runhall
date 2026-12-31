@@ -191,7 +191,7 @@ describe.concurrent("a routine with a number of runs", () => {
     );
     await expect(
       answered(at.jay, at, [control(id, "resume"), save({ routineId: id, name: "Again" })]),
-    ).resolves.toContain("has no run or no time left");
+    ).resolves.toContain("has no run or no start left");
     await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ name: "Again", state });
 
     await tell(at.jay, at, [save({ routineId: id, runs: 3 })]);
