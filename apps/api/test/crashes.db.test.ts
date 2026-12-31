@@ -76,8 +76,8 @@ it(
     /** Until a worker is busy, or all is done. */
     const untilWorking = () =>
       vi.waitFor(async () => {
-        const states = (await stored(workspaceId)).runs.map(({ status }) => status);
-        expect(states.includes("running") || !states.includes("queued")).toBe(true);
+        const states = new Set((await stored(workspaceId)).runs.map(({ status }) => status));
+        expect(states.has("running") || !states.has("queued")).toBe(true);
       }, 60_000);
     const untilClosed = () =>
       vi.waitFor(async () => expect(await isOpen()).toBe(false), {
