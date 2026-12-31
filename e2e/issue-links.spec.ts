@@ -33,7 +33,7 @@ async function addIssue(page: Page, workspace: string, title: string, body = "")
 async function addPage(page: Page, workspace: string, title: string, body: string) {
   const { id } = await callApi(
     page,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId: workspaceIn(workspace) },
     { title, body, parentId: null, access: { kind: "everyone" } },
   );

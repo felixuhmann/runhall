@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   allow,
@@ -152,7 +152,7 @@ it.each(["Off", "Ask again"] as const)(
     const target = await ask(calls(added(id)));
     const card = await onlyCard(target);
     const body = async () =>
-      (await owner.ask(endpoints.page, { workspaceId, pageId: id }, null)).body;
+      (await owner.ask(api.pages.read, { workspaceId, pageId: id }, null)).body;
     if (which === "Ask again") {
       await allow(jay, target, card, "always");
       await untilSaid(target, "Saved the page");
@@ -246,7 +246,7 @@ it("writes no page when the one above it gets another name while the call waits"
     await tx.pageRevision.updateMany({ where: { pageId: parentId }, data: { title: "Drafts" } });
   });
   await untilSaid(target, "but it did not run.");
-  const pages = await owner.ask(endpoints.pages, { workspaceId }, null);
+  const pages = await owner.ask(api.pages.list, { workspaceId }, null);
   expect(pages.map(({ title }) => title)).not.toContain("May");
 });
 

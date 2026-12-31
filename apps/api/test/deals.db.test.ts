@@ -290,7 +290,7 @@ describe("changes of a deal", () => {
     await expect(titles(ana)).resolves.toEqual(["Offer", "Prices"]);
     await expect(titles(sam)).resolves.toEqual(["Offer"]);
     await expect(
-      sam.ask(endpoints.page, { workspaceId, pageId: open.id }, null),
+      sam.ask(api.pages.read, { workspaceId, pageId: open.id }, null),
     ).resolves.toMatchObject({ deals: [{ id, name: "Customer portal" }] });
   });
 });

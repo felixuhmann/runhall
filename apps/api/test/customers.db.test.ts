@@ -443,7 +443,7 @@ describe("links", () => {
     await expect(titles(ana)).resolves.toEqual(["Board", "Notes", "Prices"]);
     await expect(titles(sam)).resolves.toEqual(["Board", "Notes"]);
     await expect(
-      sam.ask(endpoints.page, { workspaceId, pageId: open.id }, null),
+      sam.ask(api.pages.read, { workspaceId, pageId: open.id }, null),
     ).resolves.toMatchObject({ companies: [{ id, name: "Northstar" }] });
 
     const [first] = (await readCompany(workspaceId, id)).links;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
 import {
   addCompany,
@@ -97,7 +97,7 @@ test("a pasted address in Sales becomes a link with the name of now, on a page a
 }) => {
   const { company, contact, deal } = await seed(mira, workspace);
   const target = { workspaceId: workspaceIn(workspace) };
-  const { id } = await callApi(mira, endpoints.createPage, target, {
+  const { id } = await callApi(mira, api.pages.create, target, {
     title: "Plan",
     body: "First:",
     parentId: null,
@@ -122,7 +122,7 @@ test("a pasted address in Sales becomes a link with the name of now, on a page a
   }
   await mira.keyboard.press("ControlOrMeta+s");
   await expect(mira.getByTitle("Saved", { exact: true })).toBeVisible();
-  const { body } = await callApi(mira, endpoints.page, { ...target, pageId: id }, null);
+  const { body } = await callApi(mira, api.pages.read, { ...target, pageId: id }, null);
   expect(body).toContain(`<company:${company.id}>`);
   expect(body).toContain(`<contact:${contact.id}>`);
   expect(body).toContain(`<deal:${deal.id}>`);

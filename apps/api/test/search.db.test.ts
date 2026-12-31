@@ -45,7 +45,7 @@ const threadsFor = async (who: Person, workspaceId: string, query: string) =>
   (await searchFor(who, workspaceId, query)).threads.map(({ id }) => id);
 const save = (workspaceId: string, page: Page, change: { title?: string; body?: string }) =>
   mira.ask(
-    endpoints.savePage,
+    api.pages.save,
     { workspaceId, pageId: page.id },
     { title: page.title, body: page.body, baseRevision: page.revision, ...change },
   );
@@ -81,15 +81,15 @@ it("follows a new title, Trash, a return and the end of a page at once", async (
   await expect(pagesFor(mira, workspaceId, "holidays")).resolves.toEqual(["Holidays"]);
   await untilRead();
   const at = { workspaceId, pageId: named.id };
-  await mira.ask(endpoints.trashPage, at, null);
+  await mira.ask(api.pages.trash, at, null);
   for (const query of ["vacation", "holidays", PARAPHRASE]) {
     await expect(pagesFor(mira, workspaceId, query)).resolves.toEqual([]);
   }
-  await mira.ask(endpoints.restorePage, at, null);
+  await mira.ask(api.pages.restore, at, null);
   for (const query of ["vacation", "holidays", PARAPHRASE]) {
     await expect(pagesFor(mira, workspaceId, query)).resolves.toEqual(["Holidays"]);
   }
-  await mira.ask(endpoints.trashPage, at, null);
+  await mira.ask(api.pages.trash, at, null);
   await trashedDaysAgo(page.id, 31);
   await unrestricted((tx) => tx.$executeRaw`SELECT purge_expired_pages(), purge_words()`);
   await expect(
@@ -120,7 +120,7 @@ it("shows nothing of a page to those who may not open it, whatever they ask", as
   const role = { name: "People", unrestricted: false };
   await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, { ...role, memberIds: [jay.id] });
   await mira.ask(
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { workspaceId, pageId: page.id },
     {
       access: { kind: "selected", readerIds: [mira.id], roleIds: [roleId] },
@@ -147,7 +147,7 @@ it("puts what stands there as written first", async () => {
     await untilRead();
     expect(await pagesFor(mira, workspaceId, query)).toHaveProperty("0", right);
     for (const { id: pageId } of pages) {
-      await mira.ask(endpoints.trashPage, { workspaceId, pageId }, null);
+      await mira.ask(api.pages.trash, { workspaceId, pageId }, null);
     }
   }
 });

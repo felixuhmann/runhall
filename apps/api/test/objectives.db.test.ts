@@ -114,7 +114,7 @@ describe("an objective", () => {
     ]);
     expect((await objectives()).map((each) => each.id)).toEqual([id]);
     expect((await projects()).map((each) => each.id)).toEqual([app.id]);
-    const page = await sam.ask(endpoints.page, { workspaceId, pageId: home!.id }, null);
+    const page = await sam.ask(api.pages.read, { workspaceId, pageId: home!.id }, null);
     expect(page.projects).toEqual([{ id, name: "Ten teams", kind: "objective" }]);
     const { projects: choices } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
     expect(choices.map((each) => each.id)).toEqual([app.id]);
@@ -258,7 +258,7 @@ describe("an objective", () => {
     const { workspaceId, addObjective, objective } = await team();
     const { id, home } = await addObjective();
     await ana.ask(
-      endpoints.setPageAccess,
+      api.pages.setAccess,
       { workspaceId, pageId: home!.id },
       {
         access: { kind: "selected", readerIds: [], roleIds: [] },

@@ -375,7 +375,7 @@ describe.concurrent("sharing an Only me thread", () => {
     const refused = problem(409, "changed_elsewhere");
     const setAccess = async (readerIds: Array<string> | null) =>
       mira.ask(
-        endpoints.setPageAccess,
+        api.pages.setAccess,
         { workspaceId, pageId },
         {
           access: readerIds ? { kind: "selected", readerIds, roleIds: [] } : { kind: "everyone" },
@@ -391,7 +391,7 @@ describe.concurrent("sharing an Only me thread", () => {
     expect(closed.messages[0]).toMatchObject({ linksRemoved: 1, text: "Task with (link removed)" });
     await setAccess(null);
     expect(await outcome(sharing(source, inputFor(closed)))).toEqual(refused);
-    await mira.ask(endpoints.trashPage, { workspaceId, pageId }, null);
+    await mira.ask(api.pages.trash, { workspaceId, pageId }, null);
     expect(await outcome(sharing(source, inputFor(open)))).toEqual(refused);
 
     const before = await preview(source, research);

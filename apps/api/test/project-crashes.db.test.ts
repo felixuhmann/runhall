@@ -75,7 +75,7 @@ it(
 
     const state = async () => {
       const projects = await owner.ask(api.projects.list, { workspaceId }, null);
-      const pages = await owner.ask(endpoints.pages, { workspaceId }, null);
+      const pages = await owner.ask(api.pages.list, { workspaceId }, null);
       const app = await owner.ask(api.projects.read, { workspaceId, projectId }, null);
       const { events } = await read(owner, target);
       return {

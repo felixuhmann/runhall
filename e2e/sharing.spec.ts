@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import {
   addAgent,
   callApi,
@@ -126,7 +126,7 @@ test("a page that closes while someone looks takes its message out until they de
   solo: { page, workspace },
 }) => {
   const target = { workspaceId: workspaceIn(workspace) };
-  const { id: pageId } = await callApi(page, endpoints.createPage, target, {
+  const { id: pageId } = await callApi(page, api.pages.create, target, {
     title: "Pay bands",
     body: "",
     parentId: null,
@@ -143,7 +143,7 @@ test("a page that closes while someone looks takes its message out until they de
 
   await callApi(
     page,
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { ...target, pageId },
     { base: { kind: "everyone" }, access: { kind: "selected", readerIds: [], roleIds: [] } },
   );
@@ -163,7 +163,7 @@ test("what reads otherwise with another agent stays out until someone looks", as
   solo: { page, workspace },
 }) => {
   const target = { workspaceId: workspaceIn(workspace) };
-  const { id: pageId } = await callApi(page, endpoints.createPage, target, {
+  const { id: pageId } = await callApi(page, api.pages.create, target, {
     title: "Pay bands",
     body: "",
     parentId: null,
@@ -177,7 +177,7 @@ test("what reads otherwise with another agent stays out until someone looks", as
   await expect(rows(page).first()).toContainText("Pay bands");
   await callApi(
     page,
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { ...target, pageId },
     { base: { kind: "everyone" }, access: { kind: "selected", readerIds: [], roleIds: [] } },
   );

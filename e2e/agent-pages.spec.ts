@@ -375,13 +375,13 @@ test("restoring a version asks again when someone saved a newer one meanwhile", 
   const workspaceId = workspaceIn(workspace);
   const { id: pageId } = await callApi(
     mira,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId },
     { title: "Plan", body: "First", parentId: null, access: { kind: "everyone" } },
   );
   const target = { workspaceId, pageId };
   const save = (body: string, baseRevision: number) =>
-    callApi(mira, endpoints.savePage, target, { title: "Plan", body, baseRevision });
+    callApi(mira, api.pages.save, target, { title: "Plan", body, baseRevision });
   await save("Second", 1);
   await ana.goto(`${workspace}/brain/${pageId}/history/1`);
   await expect(button(ana, "Restore")).toBeVisible();
@@ -394,7 +394,7 @@ test("restoring a version asks again when someone saved a newer one meanwhile", 
   await save("Fourth", 3);
   await button(ana, "Restore over version 3").click();
   await expect(ana.getByRole("alert")).toContainText("Mira Klein saved version 4");
-  expect((await callApi(ana, endpoints.page, target, null)).body).toBe("Fourth");
+  expect((await callApi(ana, api.pages.read, target, null)).body).toBe("Fourth");
   await button(ana, "Restore over version 4").click();
   await expect(ana.getByText("Version 1 is back as version 5.")).toBeVisible();
   await expect(textOf(ana)).toHaveText("First");

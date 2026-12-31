@@ -226,7 +226,7 @@ describe("winning", () => {
       deals: [{ id: deal.id, name: "Customer portal", state: "won", monthly: 180_000 }],
     });
     expect(made.links.map(({ title }) => title)).toEqual(["Brief", "Offer"]);
-    const home = await ana.ask(endpoints.page, { workspaceId, pageId: made.home!.id }, null);
+    const home = await ana.ask(api.pages.read, { workspaceId, pageId: made.home!.id }, null);
     expect(home.body).toBe("They need it in spring.");
     await expect(issue(call)).resolves.toMatchObject({ status: "done", dealId: deal.id });
     await expect(issue(order)).resolves.toMatchObject({
@@ -287,7 +287,7 @@ describe("winning", () => {
     const { workspaceId, close, read, change, followUp, issue, project } = await team();
     const secret = await addPage(ana, workspaceId, { title: "Margins" });
     await ana.ask(
-      endpoints.setPageAccess,
+      api.pages.setAccess,
       { workspaceId, pageId: secret.id },
       {
         access: { kind: "selected", readerIds: [ana.id], roleIds: [] },

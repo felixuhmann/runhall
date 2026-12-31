@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ActivityTarget, CreateDealInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addPage } from "./harness.ts";
@@ -181,7 +181,7 @@ it.runIf(TASKS_ADDRESS)(
 
     await ask("Write a short page called “Portal handover” with all we know about the portal.");
     const { pages } = await owner.ask(api.search.find, address, { query: "Portal handover" });
-    const { body } = await owner.ask(endpoints.page, { workspaceId, pageId: pages[0]!.id }, null);
+    const { body } = await owner.ask(api.pages.read, { workspaceId, pageId: pages[0]!.id }, null);
     console.info(JSON.stringify(body));
     expect.soft(body).toContain(link(northstar.deal));
 

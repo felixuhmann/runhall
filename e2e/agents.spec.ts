@@ -388,7 +388,7 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   await inFinance([userId]);
   await callApi(
     mira,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId },
     {
       title: "Payroll",

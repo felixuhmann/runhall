@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { useMutation } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { Refusal } from "@/lib/api/refusal";
@@ -17,10 +17,9 @@ export const useRewriteText = (workspaceId: string, pageId: string) =>
     mutationFn: async ({ text: before, instruction, fits, signal }: Wanted) => {
       const target = { workspaceId, pageId };
       const { text } = await call(
-        endpoints.rewriteText,
-        target,
-        { text: before, instruction },
-        signal,
+        api.pages.rewrite,
+        { param: target, json: { text: before, instruction } },
+        { signal },
       );
       if (!fits(text)) {
         throw new Refusal("model_failed");

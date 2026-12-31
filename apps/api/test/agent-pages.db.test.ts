@@ -106,9 +106,9 @@ async function threadWith(
 }
 
 const readPage = (reader: Person, workspaceId: string, pageId: string) =>
-  reader.ask(endpoints.page, { workspaceId, pageId }, null);
+  reader.ask(api.pages.read, { workspaceId, pageId }, null);
 const history = (reader: Person, workspaceId: string, pageId: string) =>
-  reader.ask(endpoints.pageRevisions, { workspaceId, pageId }, null);
+  reader.ask(api.pages.listRevisions, { workspaceId, pageId }, null);
 const only = (roleIds: Array<string>, ...people: Array<Person>): PageAccessInput => ({
   kind: "selected",
   readerIds: people.map(({ id }) => id),
@@ -156,7 +156,7 @@ describe.concurrent("a page that agents wrote", () => {
       thread: null,
     });
     const second = { workspaceId, pageId, revision: "2" };
-    await expect(mira.ask(endpoints.pageRevision, second, null)).resolves.toMatchObject({
+    await expect(mira.ask(api.pages.readRevision, second, null)).resolves.toMatchObject({
       by: fox,
       thread: toHers,
       body: "Wages",
@@ -186,14 +186,14 @@ describe.concurrent("a page that agents wrote", () => {
     await expect(
       outcome(
         jay.call(
-          endpoints.setPageAccess,
+          api.pages.setAccess,
           { workspaceId, pageId },
           { access: only([], jay), base: { kind: "everyone" } },
         ),
       ),
     ).resolves.toEqual(problem(403, "forbidden"));
     await mira.ask(
-      endpoints.setPageAccess,
+      api.pages.setAccess,
       { workspaceId, pageId },
       { access: only([finance]), base: { kind: "everyone" } },
     );
@@ -256,7 +256,7 @@ describe.concurrent("an agent that writes", () => {
     const toHer = idOf(await hers.write({ readers: { roles: ["Legal"] }, parentId: pageId }));
     await expect(accessOf(owner, workspaceId, toHer)).resolves.toEqual(only([legal], mira));
     await expect(
-      outcome(kim.call(endpoints.page, { workspaceId, pageId: toHer }, null)),
+      outcome(kim.call(api.pages.read, { workspaceId, pageId: toHer }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
@@ -306,7 +306,7 @@ describe.concurrent("an agent that writes", () => {
     const edited = await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "page" WHERE "id" = ${pageId}::uuid FOR UPDATE`;
       const saving = jay.call(
-        endpoints.savePage,
+        api.pages.save,
         { workspaceId, pageId },
         { title: "Pay", body: "Zero.\nOne.\nTwo.", baseRevision: 1 },
       );
@@ -383,7 +383,7 @@ describe.concurrent("a plan that a person approved", () => {
     const plan = async () => planned(await desk.planEdit(pageId, { old: "Monday", new: "Friday" }));
     const approved = await plan();
     expect(approved.readers?.roleIds.toSorted()).toEqual([finance, legal].toSorted());
-    await jay.ask(endpoints.savePage, target, {
+    await jay.ask(api.pages.save, target, {
       title: "Dates",
       body: "Now due: Monday",
       baseRevision: 1,
@@ -393,7 +393,7 @@ describe.concurrent("a plan that a person approved", () => {
       roleIds: approved.readers.roleIds.toReversed(),
     };
     expect(isSamePlan({ readers: reversed }, await plan())).toBe(true);
-    await mira.ask(endpoints.setPageAccess, target, {
+    await mira.ask(api.pages.setAccess, target, {
       access: { kind: "everyone" },
       base: only([legal, finance], jay, mira),
     });
@@ -416,11 +416,11 @@ describe("an earlier version", () => {
     const target = { workspaceId, pageId };
     const restore = (number: number, baseRevision: number) =>
       jay.call(
-        endpoints.restoreRevision,
+        api.pages.restoreRevision,
         { ...target, revision: String(number) },
         { baseRevision },
       );
-    await jay.ask(endpoints.savePage, target, { title: "Pay", body: "Mine", baseRevision: 2 });
+    await jay.ask(api.pages.save, target, { title: "Pay", body: "Mine", baseRevision: 2 });
 
     await expect(outcome(restore(1, 2))).resolves.toEqual(problem(409, "changed_elsewhere"));
     await expect(outcome(restore(9, 3))).resolves.toEqual(problem(404, "not_found"));

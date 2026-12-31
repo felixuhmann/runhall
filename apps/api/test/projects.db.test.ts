@@ -71,7 +71,7 @@ const trash = (editor: Person, workspaceId: string, projectId: string) =>
 const restore = (editor: Person, workspaceId: string, projectId: string) =>
   editor.ask(api.projects.restore, { workspaceId, projectId }, null);
 const listPages = (reader: Person, workspaceId: string) =>
-  reader.ask(endpoints.pages, { workspaceId }, null);
+  reader.ask(api.pages.list, { workspaceId }, null);
 const said = (activity: Array<ProjectActivity>) =>
   activity.map(({ at: _, thread: _thread, by, ...line }) => ({ ...line, by: by.name }));
 const milestone = (
@@ -136,7 +136,7 @@ describe("one home", () => {
     expect(revisions.filter((revision) => revision.pageId === pageId)).toMatchObject([
       { number: 1, title: "Mobile launch", body: "", authorId: ana.id },
     ]);
-    const page = await sam.ask(endpoints.page, { workspaceId, pageId }, null);
+    const page = await sam.ask(api.pages.read, { workspaceId, pageId }, null);
     expect(page).toMatchObject({
       parentId: null,
       access: { kind: "everyone" },
@@ -154,7 +154,7 @@ describe("one home", () => {
       to: "App",
     });
     await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
-    await ana.ask(endpoints.trashPage, { workspaceId, pageId: home!.id }, null);
+    await ana.ask(api.pages.trash, { workspaceId, pageId: home!.id }, null);
     await expect(add(ana, workspaceId, input)).resolves.toMatchObject({
       name: "App",
       lead: null,
@@ -188,13 +188,9 @@ describe("one home", () => {
     const { id, home } = await add(ana, workspaceId);
     const pageId = home!.id;
     const other = await addPage(ana, workspaceId, { title: "Plans" });
-    await ana.ask(
-      endpoints.movePage,
-      { workspaceId, pageId },
-      { parentId: other.id, afterId: null },
-    );
+    await ana.ask(api.pages.move, { workspaceId, pageId }, { parentId: other.id, afterId: null });
     await sam.ask(
-      endpoints.savePage,
+      api.pages.save,
       { workspaceId, pageId },
       { title: "About the app", body: "Hello.", baseRevision: 1 },
     );
@@ -203,15 +199,15 @@ describe("one home", () => {
       home: { id: pageId, title: "About the app" },
     });
     await trash(ana, workspaceId, id);
-    await expect(ana.ask(endpoints.page, { workspaceId, pageId }, null)).resolves.toMatchObject({
+    await expect(ana.ask(api.pages.read, { workspaceId, pageId }, null)).resolves.toMatchObject({
       parentId: other.id,
       body: "Hello.",
       projects: [],
     });
     await restore(ana, workspaceId, id);
-    await ana.ask(endpoints.trashPage, { workspaceId, pageId }, null);
+    await ana.ask(api.pages.trash, { workspaceId, pageId }, null);
     await expect(read(ana, workspaceId, id)).resolves.toMatchObject({ home: null, links: [] });
-    await ana.ask(endpoints.restorePage, { workspaceId, pageId }, null);
+    await ana.ask(api.pages.restore, { workspaceId, pageId }, null);
     await expect(read(ana, workspaceId, id)).resolves.toMatchObject({ home: { id: pageId } });
   });
 });
@@ -263,7 +259,7 @@ describe("a link", () => {
       access: { kind: "selected" as const, readerIds: [], roleIds: [] },
       base: { kind: "everyone" as const },
     };
-    await ana.ask(endpoints.setPageAccess, { workspaceId, pageId: home!.id }, restrict);
+    await ana.ask(api.pages.setAccess, { workspaceId, pageId: home!.id }, restrict);
     expect((await read(sam, workspaceId, id)).home).toBeNull();
     expect((await read(ana, workspaceId, id)).home).toEqual(home);
   });
@@ -287,7 +283,7 @@ describe("a link", () => {
     const { links } = await read(ana, workspaceId, id);
     expect(links.map(({ title }) => title)).toEqual(["Notes", "Plan"]);
     await expect(
-      ana.ask(endpoints.page, { workspaceId, pageId: page.id }, null),
+      ana.ask(api.pages.read, { workspaceId, pageId: page.id }, null),
     ).resolves.toMatchObject({ projects: [{ id }] });
 
     for (const _ of ["once", "twice"]) {
@@ -302,7 +298,7 @@ describe("a link", () => {
   it("goes with its page, and the project stays", async () => {
     const workspaceId = await team();
     const { id, home } = await add(ana, workspaceId);
-    await ana.ask(endpoints.trashPage, { workspaceId, pageId: home!.id }, null);
+    await ana.ask(api.pages.trash, { workspaceId, pageId: home!.id }, null);
     await trashedDaysAgo(home!.id, 31);
     await unrestricted((tx) => tx.$queryRaw`SELECT purge_expired_pages()::text`);
     await expect(read(ana, workspaceId, id)).resolves.toMatchObject({ home: null, links: [] });

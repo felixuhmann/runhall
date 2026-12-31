@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { AgentAccess, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -134,12 +134,12 @@ describe.concurrent("the tools that write", () => {
         [{ name: "edit_page", input: { pageId, edits } }],
       ),
     );
-    const report = (await mira.ask(endpoints.pages, { workspaceId }, null)).find(
+    const report = (await mira.ask(api.pages.list, { workspaceId }, null)).find(
       ({ title }) => title === "Report",
     );
     expect(report).toMatchObject({ parentId: pageId, restricted: false });
     const id = report?.id ?? "";
-    await expect(mira.ask(endpoints.page, { workspaceId, pageId }, null)).resolves.toMatchObject({
+    await expect(mira.ask(api.pages.read, { workspaceId, pageId }, null)).resolves.toMatchObject({
       body: "1. 2.",
       revision: 2,
       lastEdit: {

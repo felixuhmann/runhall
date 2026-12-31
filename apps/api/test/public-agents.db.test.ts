@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { conversation as conversationContract, endpoints } from "@company/shared";
+import { api, conversation as conversationContract, endpoints } from "@company/shared";
 import type { AgentRoles, CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -1044,10 +1044,10 @@ describe.concurrent("the roles of a public agent", () => {
     });
     // The role opens every page to Alex too, like to the owner.
     await expect(
-      alex.ask(endpoints.page, { workspaceId, pageId: page.id }, null),
+      alex.ask(api.pages.read, { workspaceId, pageId: page.id }, null),
     ).resolves.toMatchObject({ title: "Board" });
     await expect(
-      outcome(jay.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+      outcome(jay.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     const target = await create(alex, workspaceId, model, { reads: [everything] });
     const thread = await start(alex, target, `Minutes ${workspaceId.slice(0, 4)}?`, true);
@@ -1056,7 +1056,7 @@ describe.concurrent("the roles of a public agent", () => {
 
     await saveRole(owner, workspaceId, everything, "Everything", [alex], false);
     await expect(
-      outcome(alex.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+      outcome(alex.call(api.pages.read, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     await say(alex, thread, `Minutes again ${workspaceId.slice(0, 4)}?`);
     const { events } = await untilRun(alex, thread, "complete");

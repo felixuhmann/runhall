@@ -54,7 +54,7 @@ test("an address of an issue or a page becomes a link in a comment, and an addre
   solo: { page, workspace },
 }) => {
   const { path, target } = await seed(page, workspace);
-  const { id } = await callApi(page, endpoints.createPage, target, {
+  const { id } = await callApi(page, api.pages.create, target, {
     title: "Plan",
     body: "",
     parentId: null,

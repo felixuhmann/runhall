@@ -83,21 +83,6 @@ import {
 } from "../modules/models/models.service.ts";
 import { readBudget, setPersonBudget } from "../modules/models/person-budgets.service.ts";
 import { readOwnUsage, readSpending } from "../modules/models/spending.service.ts";
-import {
-  createPage,
-  listPages,
-  listRevisions,
-  listTrash,
-  movePage,
-  readPage,
-  readRevision,
-  restorePage,
-  restoreRevision,
-  savePage,
-  setPageAccess,
-  trashPage,
-} from "../modules/pages/pages.service.ts";
-import { complete, rewrite } from "../modules/pages/writing.service.ts";
 import { healthOf } from "../modules/routines/clock.service.ts";
 import {
   listAgentRoutines,
@@ -404,37 +389,6 @@ export function registerRoutes(
     saveReadRole(runtime, actor, params, input),
   );
   signedIn(endpoints.deleteReadRole, (actor, { params }) => deleteReadRole(runtime, actor, params));
-
-  signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));
-  signedIn(endpoints.createPage, (actor, { input, params }) =>
-    createPage(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.page, (actor, { params }) => readPage(runtime, actor, params));
-  signedIn(endpoints.movePage, (actor, { input, params }) =>
-    movePage(runtime, actor, params, input),
-  );
-  signedIn(endpoints.savePage, (actor, { input, params }) =>
-    savePage(runtime, actor, params, input),
-  );
-  signedIn(endpoints.setPageAccess, (actor, { input, params }) =>
-    setPageAccess(runtime, actor, params, input),
-  );
-  signedIn(endpoints.trashPage, (actor, { params }) => trashPage(runtime, actor, params));
-  signedIn(endpoints.restorePage, (actor, { params }) => restorePage(runtime, actor, params));
-  signedIn(endpoints.trash, (actor, { params }) => listTrash(runtime, actor, params.workspaceId));
-  signedIn(endpoints.pageRevisions, (actor, { params }) => listRevisions(runtime, actor, params));
-  signedIn(endpoints.pageRevision, (actor, { params }) =>
-    readRevision(runtime, actor, params, Number(params.revision)),
-  );
-  signedIn(endpoints.restoreRevision, (actor, { input, params }) =>
-    restoreRevision(runtime, actor, params, Number(params.revision), input.baseRevision),
-  );
-  signedIn(endpoints.completeText, (actor, { input, params, signal }) =>
-    complete(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
-  );
-  signedIn(endpoints.rewriteText, (actor, { input, params, signal }) =>
-    rewrite(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
-  );
 
   signedIn(endpoints.agents, (actor, { params }) => listAgents(runtime, actor, params.workspaceId));
   signedIn(endpoints.createAgent, (actor, { input, params }) =>

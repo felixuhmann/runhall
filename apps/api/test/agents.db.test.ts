@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Agent, AgentInput, CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -431,9 +431,9 @@ describe.concurrent("losing an agent", () => {
     const { conversations, runs, log, agents } = await stored(workspaceId);
     expect([conversations, runs, log, agents]).toEqual([[], [], [], []]);
 
-    const page = await alex.ask(endpoints.page, { workspaceId, pageId }, null);
+    const page = await alex.ask(api.pages.read, { workspaceId, pageId }, null);
     expect(page.lastEdit).toMatchObject({ by: { name: "Payroll", face: "🧮" }, thread: null });
-    const history = await alex.ask(endpoints.pageRevisions, { workspaceId, pageId }, null);
+    const history = await alex.ask(api.pages.listRevisions, { workspaceId, pageId }, null);
     expect(history.map(({ by }) => by.name)).toEqual(["Payroll", "Mira"]);
     // Its ID stays taken, so nobody can write under its name.
     await expect(

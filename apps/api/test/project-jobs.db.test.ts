@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateIssueInput, CreateProjectInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addIssue, untilRead } from "./harness.ts";
@@ -113,8 +113,8 @@ it.runIf(TASKS_ADDRESS)(
     const mobile = await add("Mobile", { summary: "The app in both stores", status: "planned" });
     await add("Website");
     const target = { workspaceId, pageId: mobile.home!.id };
-    const { revision } = await owner.ask(endpoints.page, target, null);
-    await owner.ask(endpoints.savePage, target, {
+    const { revision } = await owner.ask(api.pages.read, target, null);
+    await owner.ask(api.pages.save, target, {
       title: "Mobile",
       body: "The app lets customers order from their phone.\n\nWe stopped in December, because the camera library has no licence for commercial use. We go on when its maker has sold us one.",
       baseRevision: revision,

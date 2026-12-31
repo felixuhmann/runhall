@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { agentIn } from "./agent-work.ts";
 import { askPerson, calls, cards, decide, jay, MONTH, onlyCard, owner, team } from "./cards.ts";
@@ -71,18 +71,18 @@ describe.concurrent("what an agent changed", () => {
     const gone = await write(open, "Gone");
     await (await agentIn(open)).edit(report, { old: "Costs", new: "All costs" });
     await owner.ask(
-      endpoints.setPageAccess,
+      api.pages.setAccess,
       { workspaceId, pageId: wages },
       {
         access: { kind: "selected", readerIds: [owner.id], roleIds: [] },
         base: { kind: "everyone" },
       },
     );
-    await owner.ask(endpoints.trashPage, { workspaceId, pageId: gone }, null);
+    await owner.ask(api.pages.trash, { workspaceId, pageId: gone }, null);
     // What a person changes is not the agent's, but the title is the one the page has now.
-    const page = await owner.ask(endpoints.page, { workspaceId, pageId: report }, null);
+    const page = await owner.ask(api.pages.read, { workspaceId, pageId: report }, null);
     await owner.ask(
-      endpoints.savePage,
+      api.pages.save,
       { workspaceId, pageId: report },
       { title: "May report", body: page.body, baseRevision: page.revision },
     );

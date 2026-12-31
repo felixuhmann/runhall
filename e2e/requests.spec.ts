@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type { ToolRule } from "../packages/shared/src/index.ts";
 import { callApi, loseAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -273,7 +273,7 @@ async function allowWhole(mira: Page, card: Locator, width: number) {
 const addPage = (mira: Page, workspace: string, title: string, body: string) =>
   callApi(
     mira,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId: workspaceIn(workspace) },
     { title, body, parentId: null, access: { kind: "everyone" } },
   );

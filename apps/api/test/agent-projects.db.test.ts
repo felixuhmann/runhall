@@ -183,7 +183,7 @@ describe.concurrent("tools for projects", () => {
       activity: [{ kind: "created", by: { name: "Notes" } }],
     });
     await expect(
-      jay.ask(endpoints.page, { workspaceId, pageId: project.home!.id }, null),
+      jay.ask(api.pages.read, { workspaceId, pageId: project.home!.id }, null),
     ).resolves.toMatchObject({ access: { kind: "everyone" }, lastEdit: { by: { name: "Notes" } } });
     const { events } = await read(owner, target);
     expect(events.flatMap((it) => (it.kind === "result" ? [it.change] : []))).toEqual([

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
+import { countingNumber, inWorkspace, nothing, workspacePath } from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
+import { id } from "../primitives.ts";
 import {
   completeInput,
   createPageInput,
@@ -18,96 +19,104 @@ import {
 } from "./page.ts";
 
 const pagePath = `${workspacePath}/pages/:pageId` as const;
+const ofPage = inWorkspace.extend({ pageId: id });
+const ofRevision = ofPage.extend({ revision: countingNumber });
 
-export const pagesEndpoints = {
+export const pages = {
   /** Every page the caller can read, without those in Trash. */
-  pages: {
+  list: {
     method: "GET",
     path: `${workspacePath}/pages`,
-    input: nothing,
-    output: z.array(pageListItem),
+    param: inWorkspace,
+    response: z.array(pageListItem),
   },
-  createPage: {
+  create: {
     method: "POST",
     path: `${workspacePath}/pages`,
-    input: createPageInput,
-    output: page,
+    param: inWorkspace,
+    json: createPageInput,
+    response: page,
   },
   /** The home page has the ID of its workspace. */
-  page: { method: "GET", path: pagePath, input: nothing, output: page },
+  read: { method: "GET", path: pagePath, param: ofPage, response: page },
   /**
    * Puts the page below another one or at the top level, behind the page `afterId` as the acting
    * person sees them. Who can read it stays the same. Answers `changed_elsewhere` when that page is
    * no longer there, and gives the list of pages otherwise.
    */
-  movePage: {
+  move: {
     method: "PUT",
     path: `${pagePath}/place`,
-    input: movePageInput,
-    output: z.array(pageListItem),
+    param: ofPage,
+    json: movePageInput,
+    response: z.array(pageListItem),
   },
   /**
    * Answers `changed_elsewhere` when someone saved after `baseRevision`. Saving what the page
    * already says changes nothing.
    */
-  savePage: { method: "PATCH", path: pagePath, input: savePageInput, output: page },
+  save: { method: "PATCH", path: pagePath, param: ofPage, json: savePageInput, response: page },
   /**
    * Answers `changed_elsewhere` when the access is no longer `base`. Choosing what already applies
    * changes nothing.
    */
-  setPageAccess: {
+  setAccess: {
     method: "PUT",
     path: `${pagePath}/access`,
-    input: setPageAccessInput,
-    output: page,
+    param: ofPage,
+    json: setPageAccessInput,
+    response: page,
   },
   /** Moves the page to Trash. */
-  trashPage: { method: "DELETE", path: pagePath, input: nothing, output: nothing },
-  restorePage: { method: "POST", path: `${pagePath}/restore`, input: nothing, output: page },
-  trash: {
+  trash: { method: "DELETE", path: pagePath, param: ofPage, response: nothing },
+  restore: { method: "POST", path: `${pagePath}/restore`, param: ofPage, response: page },
+  listTrash: {
     method: "GET",
     path: `${workspacePath}/trash`,
-    input: nothing,
-    output: z.array(trashedPage),
+    param: inWorkspace,
+    response: z.array(trashedPage),
   },
   /** Newest first, so the first one is current. */
-  pageRevisions: {
+  listRevisions: {
     method: "GET",
     path: `${pagePath}/revisions`,
-    input: nothing,
-    output: z.array(pageRevisionSummary),
+    param: ofPage,
+    response: z.array(pageRevisionSummary),
   },
-  pageRevision: {
+  readRevision: {
     method: "GET",
     path: `${pagePath}/revisions/:revision`,
-    input: nothing,
-    output: pageRevision,
+    param: ofRevision,
+    response: pageRevision,
   },
   /** Saves a new revision that says what this one did. Refuses like `savePage`. */
   restoreRevision: {
     method: "POST",
     path: `${pagePath}/revisions/:revision/restore`,
-    input: restoreRevisionInput,
-    output: page,
+    param: ofRevision,
+    json: restoreRevisionInput,
+    response: page,
   },
   /**
    * Suggests how the text goes on, with the default model. The text is empty when there is nothing
    * to suggest, no model or no budget left.
    */
-  completeText: {
+  complete: {
     method: "POST",
     path: `${pagePath}/complete`,
-    input: completeInput,
-    output: writtenText,
+    param: ofPage,
+    json: completeInput,
+    response: writtenText,
   },
   /**
    * Changes a passage as asked, with the default model, and saves nothing. Answers `no_model`,
    * `budget_used_up`, `weekly_budget_used_up` or `model_failed` when there is no new text.
    */
-  rewriteText: {
+  rewrite: {
     method: "POST",
     path: `${pagePath}/rewrite`,
-    input: rewriteInput,
-    output: writtenText,
+    param: ofPage,
+    json: rewriteInput,
+    response: writtenText,
   },
-} as const satisfies Endpoints;
+} as const satisfies Contracts;

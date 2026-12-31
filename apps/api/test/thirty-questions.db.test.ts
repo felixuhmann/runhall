@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   addPage,
@@ -30,7 +30,7 @@ it.runIf(QUESTIONS_ADDRESS)(
     await work();
     const workspaceId = await found(owner);
     await join(owner, workspaceId, member);
-    const start = await owner.ask(endpoints.pages, { workspaceId }, null);
+    const start = await owner.ask(api.pages.list, { workspaceId }, null);
     const titles = new Map(start.map(({ id, title }) => [id, title]));
     for (const { title, body, isRestricted } of PAGES) {
       const access = isRestricted

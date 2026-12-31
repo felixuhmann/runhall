@@ -13,7 +13,7 @@ import { inboxEndpoints } from "./inbox/endpoints.ts";
 import { issues, labels } from "./issues/endpoints.ts";
 import { learningEndpoints } from "./learning/endpoints.ts";
 import { modelsEndpoints } from "./models/endpoints.ts";
-import { pagesEndpoints } from "./pages/endpoints.ts";
+import { pages } from "./pages/endpoints.ts";
 import { instant } from "./primitives.ts";
 import { projects, objectives } from "./projects/endpoints.ts";
 import { routinesEndpoints } from "./routines/endpoints.ts";
@@ -42,6 +42,7 @@ export const api = {
   issues,
   labels,
   objectives,
+  pages,
   projects,
   salesActivity,
   salesFields,
@@ -62,7 +63,6 @@ export const endpoints = {
   ...inboxEndpoints,
   ...learningEndpoints,
   ...modelsEndpoints,
-  ...pagesEndpoints,
   ...routinesEndpoints,
   ...runsEndpoints,
   ...skillsEndpoints,

@@ -320,7 +320,7 @@ export const addPage = (
   } = {},
 ) =>
   author.ask(
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId },
     { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
@@ -595,7 +595,7 @@ export async function accessOf(
   workspaceId: string,
   pageId: string,
 ): Promise<PageAccessInput> {
-  const { access } = await owner.ask(endpoints.page, { workspaceId, pageId }, null);
+  const { access } = await owner.ask(api.pages.read, { workspaceId, pageId }, null);
   return access.kind === "selected"
     ? {
         kind: "selected",

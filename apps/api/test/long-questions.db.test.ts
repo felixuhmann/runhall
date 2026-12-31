@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -403,7 +403,7 @@ describe("a long run", () => {
     const target = await askNew(member, workspaceId, "Which launch?");
     await untilRun(member, target, "complete");
     await owner.ask(
-      endpoints.savePage,
+      api.pages.save,
       { workspaceId, pageId: page.id },
       { title: "Renamed", body: "Nothing.", baseRevision: 1 },
     );

@@ -52,8 +52,8 @@ const forRoles = (...roleIds: Array<string>) => ({
 });
 
 const canRead = async (reader: Person, workspaceId: string, pageId: string) => {
-  const { status } = await reader.call(endpoints.page, { workspaceId, pageId }, null);
-  const listed = (await reader.ask(endpoints.pages, { workspaceId }, null)).some(
+  const { status } = await reader.call(api.pages.read, { workspaceId, pageId }, null);
+  const listed = (await reader.ask(api.pages.list, { workspaceId }, null)).some(
     ({ id }) => id === pageId,
   );
   const { pages: matches } = await reader.ask(
@@ -132,7 +132,7 @@ describe.concurrent("a role", () => {
     const page = await addPage(owner, workspaceId);
     for (const roleId of [other, randomUUID()]) {
       const change = owner.call(
-        endpoints.setPageAccess,
+        api.pages.setAccess,
         { workspaceId, pageId: page.id },
         { access: forRoles(roleId), base: { kind: "everyone" } },
       );
@@ -150,7 +150,7 @@ describe.concurrent("a role", () => {
     const base = await accessOf(owner, workspaceId, page.id);
     const choose = (roleId: string) =>
       owner.call(
-        endpoints.setPageAccess,
+        api.pages.setAccess,
         { workspaceId, pageId: page.id },
         { access: forRoles(roleId), base },
       );

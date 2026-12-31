@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { ChangeProjectInput } from "../packages/shared/src/index.ts";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   addIssue,
@@ -145,7 +145,7 @@ test("a home page that someone may not open is not in their project", async ({
   await expect(homePage(ana)).toBeVisible();
   const { id: pageId } = await callApi(
     mira,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId: target.workspaceId },
     { title: secret, body: secret, parentId: null, access: closed },
   );
@@ -153,7 +153,7 @@ test("a home page that someone may not open is not in their project", async ({
   await callApi(mira, api.projects.change, target, link);
   await callApi(
     mira,
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { workspaceId: target.workspaceId, pageId: home?.id ?? "" },
     { access: closed, base: { kind: "everyone" } },
   );
@@ -171,7 +171,7 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   const { id } = await addProject(mira, workspace, { name: "Mobile" });
   const { id: pageId } = await callApi(
     mira,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId: workspaceIn(workspace) },
     { title: "Test plan", body: "", parentId: null, access: { kind: "everyone" } },
   );
