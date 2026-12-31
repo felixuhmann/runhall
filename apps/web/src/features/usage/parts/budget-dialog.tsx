@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { OptionSelect } from "@/components/common/option-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,13 +22,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { setBudget, setPersonBudget } from "@/features/usage/api/mutations";
 import { personBudgetQuery } from "@/features/usage/api/queries";
 import { useShell } from "@/hooks/use-shell";
@@ -117,24 +111,13 @@ function PersonBudgetForm({
     <>
       <FormField label="Count in">
         {(control) => (
-          <Select
-            items={units}
+          <OptionSelect
+            {...control}
+            className="w-full"
+            options={units}
             value={unit}
-            onValueChange={(value) => {
-              setUnit(value ?? unit);
-            }}
-          >
-            <SelectTrigger {...control} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              {units.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={setUnit}
+          />
         )}
       </FormField>
       {unit === "usd" && unpriced.length > 0 ? (

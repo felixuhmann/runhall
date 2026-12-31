@@ -9,15 +9,9 @@ import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { OptionSelect } from "@/components/common/option-select";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -101,24 +95,14 @@ function LostForm({ deal, onClose }: Props) {
         <div className="grid items-start gap-4 sm:grid-cols-2">
           <FormField label="Reason" error={wrong.reason}>
             {(control) => (
-              <Select
-                items={reasons}
+              <OptionSelect
+                {...control}
+                className="w-full"
+                placeholder="Choose a reason"
+                options={reasons}
                 value={reason}
-                onValueChange={(value) => {
-                  setReason(value);
-                }}
-              >
-                <SelectTrigger {...control} className="w-full">
-                  <SelectValue placeholder="Choose a reason" />
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  {reasons.map(({ value, label }) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={setReason}
+              />
             )}
           </FormField>
           <DayField label="Lost on" value={on} max={today} error={wrong.on} onChange={setOn} />

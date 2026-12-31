@@ -7,15 +7,9 @@ import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { OptionSelect } from "@/components/common/option-select";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
 import { useAllowDevice, useRefuseDevice } from "@/features/devices/api/mutations";
 import { deviceRequestQuery } from "@/features/devices/api/queries";
@@ -92,22 +86,15 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
             ) : (
               <FormField label="Workspace">
                 {(control) => (
-                  <Select
-                    items={me.workspaces.map(({ id, name: label }) => ({ value: id, label }))}
+                  <OptionSelect
+                    {...control}
+                    isLong
+                    className="w-full"
+                    placeholder="Choose a workspace"
+                    options={me.workspaces.map(({ id, name }) => ({ value: id, label: name }))}
                     value={workspaceId}
-                    onValueChange={setChosen}
-                  >
-                    <SelectTrigger {...control} className="w-full">
-                      <SelectValue placeholder="Choose a workspace" />
-                    </SelectTrigger>
-                    <SelectContent alignItemWithTrigger={false}>
-                      {me.workspaces.map((workspace) => (
-                        <SelectItem key={workspace.id} value={workspace.id}>
-                          <span className="wrap-anywhere whitespace-normal">{workspace.name}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onChange={setChosen}
+                  />
                 )}
               </FormField>
             )}
