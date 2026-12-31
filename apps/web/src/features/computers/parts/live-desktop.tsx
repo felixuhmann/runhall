@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { desktopQuery, screenAddress } from "@/features/computers/api/queries";
 import { useIsSeen } from "@/hooks/use-is-seen";
 import { useShell } from "@/hooks/use-shell";
@@ -162,20 +162,18 @@ export default function Picture({
       {!small && state === "live" ? (
         // In a low window it stays in sight below the picture.
         <div className="sticky -bottom-3 -mb-3 flex flex-wrap items-center gap-2 bg-background pb-3">
-          <ToggleGroup
-            variant="outline"
-            size="sm"
-            aria-label="Picture size"
-            value={[actual ? "actual" : "fit"]}
-            onValueChange={([next]) => {
-              if (next) {
-                setActual(next === "actual");
-              }
+          <Segmented
+            isApart
+            label="Picture size"
+            options={[
+              { value: "fit", name: "Fit" },
+              { value: "actual", name: "Actual size" },
+            ]}
+            value={actual ? "actual" : "fit"}
+            onChange={(size) => {
+              setActual(size === "actual");
             }}
-          >
-            <ToggleGroupItem value="fit">Fit</ToggleGroupItem>
-            <ToggleGroupItem value="actual">Actual size</ToggleGroupItem>
-          </ToggleGroup>
+          />
           {actual ? <p className="text-xs text-muted-foreground">Drag to move around.</p> : null}
           {control ? (
             <p className="text-xs text-muted-foreground">Only you can see this screen.</p>
