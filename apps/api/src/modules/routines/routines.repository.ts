@@ -19,11 +19,11 @@ export type RoutineRow = Saved & { computer: string | null };
 export interface RunRow {
   id: string;
   routineId: string;
-  /** Null for a time that brought no run, and until one that an event started begins. */
+  /** Null for a time that brought no run. */
   conversationId: string | null;
   dueAt: Date;
   startedBy: "time" | "hand" | "event";
-  /** As `happened` in the contract. Null for a time or a person, and until it begins. */
+  /** As `happened` in the contract. Null for a time or a person, and without a run. */
   happened: unknown;
   state: RunState;
   /** Why it failed, as `pauseReason` in the contract. */
@@ -67,7 +67,6 @@ export const described = (rows: Prisma.Sql) => Prisma.sql`
     ) AS "happened",
     CASE
       WHEN s."outcome" IS NOT NULL THEN s."outcome"->>'kind'
-      WHEN s."conversation_id" IS NULL THEN 'working'
       WHEN latest."isAway" THEN 'waits'
       WHEN latest."status" IN ('queued', 'running') THEN 'working'
       WHEN latest."status" = 'paused' THEN 'failed'
@@ -233,9 +232,8 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * The last ones of each routine, at most `limit`, without the times that were skipped or missed and
-     * without what has not begun. Also what was found missed last, however long ago. A run that waited can
-     * be missed long after its time.
+     * The last ones of each routine, at most `limit`, without the times that were skipped or missed. Also
+     * what was found missed last, however long ago. A run that waited can be missed long after its time.
      */
     recent: (routineIds: Array<string>, limit: number) =>
       tx.$queryRaw<Array<RunRow>>`${described(Prisma.sql`
@@ -244,7 +242,6 @@ export function routineRecords(tx: Transaction, workspaceId: string) {
             SELECT * FROM "routine_run" r
             WHERE r."workspace_id" = ${workspaceId}::uuid AND r."routine_id" = chosen."id"
               AND (r."outcome"->>'kind' IN ('skipped', 'missed')) IS NOT TRUE
-              AND r."conversation_id" IS NOT NULL
             ORDER BY r."due_at" DESC, r."id" LIMIT ${limit}
           )
           UNION ALL

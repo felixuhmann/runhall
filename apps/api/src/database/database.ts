@@ -57,11 +57,9 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
         Array<{ workspaceId: string; id: string }>
       >`SELECT * FROM due_routines(${at}::timestamptz)`,
 
-    /** What events started in any workspace and no worker began yet, the oldest first. */
-    waitingRoutineRuns: () =>
-      db.$queryRaw<
-        Array<{ workspaceId: string; routineId: string; id: string }>
-      >`SELECT * FROM waiting_routine_runs()`,
+    /** Where something happened that no worker has looked at yet, the one that waits longest first. */
+    workspacesWithHappenings: () =>
+      db.$queryRaw<Array<{ workspaceId: string }>>`SELECT * FROM workspaces_with_happenings()`,
 
     /** A worker that ends late takes nothing back. */
     keepClock: async (at: Date) => {

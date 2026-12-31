@@ -113,17 +113,14 @@ const missedText = (because: MissedBecause, computer: string | null) =>
     limit: `More than ${MOST_EVENT_RUNS} things that start it happened within an hour. The others started nothing`,
   })[because];
 
-type Went = Pick<
-  RoutineRun,
-  "state" | "reason" | "computer" | "missedBecause" | "startedBy" | "conversationId"
->;
+type Went = Pick<RoutineRun, "state" | "reason" | "computer" | "missedBecause">;
 
 /**
  * Why a run did not do its work, or what it waits for. Null when its state says enough, or when it
  * failed for the reason why its routine was paused, which stands above all runs.
  */
 export function whyOf(
-  { state, reason, computer, missedBecause, startedBy, conversationId }: Went,
+  { state, reason, computer, missedBecause }: Went,
   pausedBecause: RoutinePause | null = null,
 ): string | null {
   switch (state) {
@@ -141,13 +138,9 @@ export function whyOf(
       const why = reason && failureText(reason);
       return pausedBecause && why === describePause(pausedBecause).why ? null : why;
     }
-    case "stopped":
-      return startedBy === "event" && !conversationId
-        ? "Its routine was paused or ended before it began, or what happened was deleted"
-        : null;
     case "working":
-      return startedBy === "event" && !conversationId ? "Begins soon" : null;
     case "done":
+    case "stopped":
       return null;
   }
 }

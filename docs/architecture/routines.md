@@ -158,10 +158,15 @@ erDiagram
     ROUTINE_RUN {
         timestamptz due_at "unique for each routine, unless an event started it"
         text started_by "time, event, change or hand"
-        text event "what kind of thing happened"
-        uuid event_id "where it is written, unique for each routine"
+        uuid event_id "what happened, unique for each routine"
         json outcome "missed, skipped, expired or failed, else read from the thread"
     }
+    HAPPENING {
+        text source "the table that says what happened"
+        uuid id "its row there"
+        timestamptz at
+    }
+    HAPPENING |o--o{ ROUTINE_RUN : "starts, and is then removed"
     ROUTINE ||--o{ ROUTINE_READ : "news seen by"
 ```
 
@@ -235,7 +240,7 @@ flowchart LR
 
 **What turned out different in part 2.** Who a routine is for never changes. The plan let a person change it, and then old cards, reasons and runs were there for the wrong people. A run that paused reads **Failed** whatever the reason, also a used-up budget, and counts to the five. Waiting for a person or a computer does not count. The pause comes with the sixth time and not with the fifth failure, so **Try again** can still save the last run. A plan or sign-in that failed gets no other four requests: the times until it works again are skipped, or the routine pauses at once when nobody knows until when. **Run now** makes room like a new time does. Many times that passed are one row in the history. The computer of an Only me routine comes from the thread where it is asked for. Choosing it in a form, and others by name who hear of the routine, come with the form in part 3.
 
-**What turned out different in part 6.** What happened is not copied into the run as `given`. The run keeps the kind and the ID of the row that says it, and reads it when it begins, so it never hears of something that its reader cannot open. No service writes a start. A trigger does, because `work_event`, `issue_comment` and `sales_activity` say everything except a new issue, and `issue_revision` says that. The plan had no limit for many events at once. There are 20 runs an hour for each routine, and one line says when that was reached. A start whose stage, label, project or person is deleted pauses the routine. The form for events comes with the form of part 3.
+**What turned out different in part 6.** What happened is not copied into the run as `given`. The run keeps the ID of the row that says it, and reads it when it begins, so it never hears of something that its reader cannot open. No service of issues or sales notes what happened. A trigger does, because `work_event`, `issue_comment` and `sales_activity` say everything except a new issue, and `issue_revision` says that. The plan had no limit for many events at once. There are 20 runs an hour for each routine, and one line says when that was reached. A start whose stage, label, project or person is deleted pauses the routine. A trigger does that too, as a foreign key would, because the database also deletes projects by itself after 30 days in Trash. What happened waits in a table of its own until a worker has looked at it, and the rules about it are TypeScript. The form for events comes with the form of part 3.
 
 ### Risks
 

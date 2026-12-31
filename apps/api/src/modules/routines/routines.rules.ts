@@ -29,7 +29,7 @@ export type Outcome = RoutineOutcome;
 export type MissedBecause = Because;
 export type PausedBecause = RoutinePause;
 
-const HOUR_MS = 60 * 60_000;
+export const HOUR_MS = 60 * 60_000;
 /** A run still helps when its time was less long ago than this. An older time is missed. */
 export const STILL_USEFUL_MS = 12 * HOUR_MS;
 /** The clock looks every ten seconds, so nobody calls this late. */

@@ -5,8 +5,20 @@ ALTER TYPE "routine_start" ADD VALUE 'event';
 DROP INDEX "routine_run_workspace_id_routine_id_due_at_key";
 
 -- AlterTable
-ALTER TABLE "routine_run" ADD COLUMN     "event" TEXT,
-ADD COLUMN     "event_id" UUID;
+ALTER TABLE "routine_run" ADD COLUMN     "event_id" UUID;
+
+-- CreateTable
+CREATE TABLE "happening" (
+    "workspace_id" UUID NOT NULL,
+    "source" TEXT NOT NULL,
+    "id" UUID NOT NULL,
+    "at" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "happening_pkey" PRIMARY KEY ("workspace_id","source","id")
+);
+
+-- CreateIndex
+CREATE INDEX "happening_workspace_id_at_id_idx" ON "happening"("workspace_id", "at", "id");
 
 -- CreateIndex
 CREATE INDEX "routine_run_workspace_id_routine_id_due_at_idx" ON "routine_run"("workspace_id", "routine_id", "due_at");
@@ -14,140 +26,76 @@ CREATE INDEX "routine_run_workspace_id_routine_id_due_at_idx" ON "routine_run"("
 -- CreateIndex
 CREATE UNIQUE INDEX "routine_run_workspace_id_routine_id_event_id_key" ON "routine_run"("workspace_id", "routine_id", "event_id");
 
+-- AddForeignKey
+ALTER TABLE "happening" ADD CONSTRAINT "happening_workspace_id_fkey" FOREIGN KEY ("workspace_id") REFERENCES "workspace"("id") ON DELETE CASCADE ON UPDATE NO ACTION;
+
 -- Everything below is maintained by hand. Prisma does not model it.
 
 -- A time has one run. Two events of one moment are two.
 CREATE UNIQUE INDEX "routine_run_time" ON "routine_run" ("workspace_id", "routine_id", "due_at") WHERE "event_id" IS NULL;
-CREATE INDEX "routine_run_waits" ON "routine_run" ("due_at") WHERE "conversation_id" IS NULL AND "outcome" IS NULL;
 CREATE INDEX "routine_with_events" ON "routine" ("workspace_id") WHERE "state" = 'on' AND "when" @> '[{"on": "event"}]';
 
+-- As text, because the transaction that adds a value to an enum cannot use it.
 ALTER TABLE "routine_run"
-  -- As text, because the transaction that adds a value to an enum cannot use it.
-  ADD CONSTRAINT "routine_run_event" CHECK (
-    ("started_by"::text = 'event') = ("event_id" IS NOT NULL) AND ("event" IS NULL) = ("event_id" IS NULL)
-  ),
-  -- A start by an event waits here until a worker begins it.
-  DROP CONSTRAINT "routine_run_thread",
-  ADD CONSTRAINT "routine_run_thread" CHECK (num_nonnulls("conversation_id", "outcome", "event_id") > 0);
+  ADD CONSTRAINT "routine_run_event" CHECK (("started_by"::text = 'event') = ("event_id" IS NOT NULL));
 ALTER TABLE "routine"
   DROP CONSTRAINT "routine_only_on_has_next",
   ADD CONSTRAINT "routine_only_on_has_next" CHECK (
     CASE "state" WHEN 'on' THEN "next_at" IS NOT NULL OR "when" @> '[{"on": "event"}]' ELSE "next_at" IS NULL END
   );
 
-GRANT UPDATE ("conversation_id") ON "routine_run" TO company_app;
+-- PostgreSQL wants an UPDATE grant from whoever locks a row. Only the trigger below adds one.
+GRANT SELECT, DELETE, UPDATE ("at") ON "happening" TO company_app;
+ALTER TABLE "happening" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY visible ON "happening" USING (workspace_id = scope_workspace());
 
--- The only place that turns what happened into starts of routines. It saves them with the change itself,
--- so that none is lost and none comes twice. It runs at the end of the transaction, when all labels are
--- there. What a routine changes starts none, and `app.starts_no_routine` says so.
-CREATE FUNCTION start_routines() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE
-  held uuid := NEW.workspace_id;
-  added jsonb := to_jsonb(NEW);
-  issue uuid := added->>'issue_id';
-  deal uuid := added->>'deal_id';
-  contact uuid := added->>'contact_id';
-  source uuid := coalesce(added->>'id', added->>'issue_id');
-  happened text;
-  facts jsonb;
+-- Only notes what happened, in the same transaction, so that nothing is lost. The worker decides what that
+-- is and what starts, in `modules/routines/happenings.rules.ts`. What a routine changes is not noted, and
+-- `app.starts_no_routine` says so.
+CREATE FUNCTION note_happening() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF current_setting('app.starts_no_routine', true) = 'on' OR NOT EXISTS (
     SELECT 1 FROM public."routine" r
-    WHERE r.workspace_id = held AND r.state = 'on' AND r."when" @> '[{"on": "event"}]'
+    WHERE r.workspace_id IN (SELECT a.workspace_id FROM added a) AND r.state = 'on' AND r."when" @> '[{"on": "event"}]'
   ) THEN
     RETURN NULL;
   END IF;
-
-  happened := CASE
-    WHEN TG_TABLE_NAME = 'issue_revision' THEN 'issue_added'
-    WHEN TG_TABLE_NAME <> 'work_event' THEN 'comment_added'
-    WHEN issue IS NOT NULL THEN CASE added->>'kind' WHEN 'status' THEN 'issue_moved' ELSE 'issue_labeled' END
-    WHEN contact IS NOT NULL THEN 'contact_added'
-    ELSE CASE added->>'kind' WHEN 'stage' THEN 'deal_moved' WHEN 'won' THEN 'deal_won' WHEN 'lost' THEN 'deal_lost' ELSE 'deal_added' END
-  END;
-  -- An import also says so for what was there before.
-  IF added->>'kind' = 'imported' AND NOT EXISTS (
-    SELECT 1 FROM public."sales_import_record" i
-    WHERE i.workspace_id = held AND i.import_id = (added->'detail'->>'importId')::uuid AND i.is_new
-      AND (i.contact_id = contact OR i.deal_id = deal)
-  ) THEN
-    RETURN NULL;
+  IF TG_TABLE_NAME = 'issue_revision' THEN
+    INSERT INTO public."happening" (workspace_id, source, id, at)
+    SELECT a.workspace_id, TG_TABLE_NAME, a.issue_id, a.created_at FROM added a WHERE a."number" = 1;
+  ELSE
+    INSERT INTO public."happening" (workspace_id, source, id, at)
+    SELECT a.workspace_id, TG_TABLE_NAME, a.id, a.created_at FROM added a;
   END IF;
-
-  facts := CASE
-    WHEN issue IS NOT NULL THEN (
-      SELECT jsonb_build_object('about', 'issue', 'status', i.status, 'project', i.project_id, 'assignee', i.assignee_id, 'label', (
-        SELECT jsonb_agg(l.label_id) FROM public."issue_label" l WHERE l.workspace_id = held AND l.issue_id = i.id
-      )) FROM public."issue" i WHERE i.workspace_id = held AND i.id = issue
-    )
-    WHEN deal IS NOT NULL THEN (
-      SELECT jsonb_build_object('about', 'deal', 'stage', d.stage_id, 'owner', d.owner_id, 'label', (
-        SELECT jsonb_agg(l.label_id) FROM public."deal_label" l WHERE l.workspace_id = held AND l.deal_id = d.id
-      )) FROM public."deal" d WHERE d.workspace_id = held AND d.id = deal
-    )
-    WHEN contact IS NOT NULL THEN (
-      SELECT jsonb_build_object('owner', c.owner_id) FROM public."contact" c WHERE c.workspace_id = held AND c.id = contact
-    )
-    ELSE '{"about": "company"}'
-  END || CASE happened
-    WHEN 'issue_moved' THEN jsonb_build_object('status', added->'detail'->'to')
-    WHEN 'issue_labeled' THEN jsonb_build_object('label', added->'detail'->'label'->'id')
-    ELSE '{}'
-  END;
-
-  INSERT INTO public."routine_run" (workspace_id, id, routine_id, due_at, started_by, event, event_id, outcome, ended_at)
-  SELECT held, gen_random_uuid(), r.id, NEW.created_at, 'event', happened, source,
-    CASE WHEN recent.started >= 20 THEN '{"kind": "missed", "because": "limit"}'::jsonb END,
-    CASE WHEN recent.started >= 20 THEN now() END
-  FROM public."routine" r CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE s.outcome->>'because' IS DISTINCT FROM 'limit') AS started,
-      count(*) FILTER (WHERE s.outcome->>'because' = 'limit') AS told,
-      count(*) FILTER (WHERE s.conversation_id IS NULL AND s.outcome IS NULL) AS waiting
-    FROM public."routine_run" s
-    WHERE s.workspace_id = held AND s.routine_id = r.id AND s.event_id IS NOT NULL
-      AND s.created_at > now() - interval '1 hour'
-  ) recent
-  WHERE r.workspace_id = held AND r.state = 'on' AND r."when" @> '[{"on": "event"}]'
-    AND (r.runs_left IS NULL OR r.runs_left > recent.waiting)
-    -- Beyond the limit, one line an hour says so.
-    AND (recent.started < 20 OR recent.told = 0)
-    AND EXISTS (
-      SELECT 1 FROM jsonb_array_elements(r."when") one
-      WHERE (
-        one->>'event' = happened
-        -- An issue also gets the labels that it is added with.
-        OR (happened = 'issue_added' AND one->>'event' = 'issue_labeled' AND facts->'label' <> 'null')
-      ) AND NOT EXISTS (
-        SELECT 1 FROM jsonb_each(one->'only') wanted
-        WHERE (facts->wanted.key @> coalesce(wanted.value->'id', wanted.value)) IS NOT TRUE
-      )
-    )
-  ON CONFLICT DO NOTHING;
   RETURN NULL;
 END $$;
+-- Once for each statement, because an import adds thousands of rows with one.
+CREATE TRIGGER note_happening AFTER INSERT ON "work_event" REFERENCING NEW TABLE AS added
+  FOR EACH STATEMENT EXECUTE FUNCTION note_happening();
+CREATE TRIGGER note_happening AFTER INSERT ON "issue_revision" REFERENCING NEW TABLE AS added
+  FOR EACH STATEMENT EXECUTE FUNCTION note_happening();
+CREATE TRIGGER note_happening AFTER INSERT ON "issue_comment" REFERENCING NEW TABLE AS added
+  FOR EACH STATEMENT EXECUTE FUNCTION note_happening();
+CREATE TRIGGER note_happening AFTER INSERT ON "sales_activity" REFERENCING NEW TABLE AS added
+  FOR EACH STATEMENT EXECUTE FUNCTION note_happening();
 
-CREATE CONSTRAINT TRIGGER start_routines AFTER INSERT ON "work_event" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-  WHEN (
-    (NEW.issue_id IS NOT NULL AND (NEW.kind = 'status' OR (NEW.kind = 'label' AND NEW.detail @> '{"added": true}')))
-    OR (NEW.contact_id IS NOT NULL AND NEW.kind IN ('created', 'imported'))
-    OR (NEW.deal_id IS NOT NULL AND NEW.kind IN ('created', 'imported', 'stage', 'won', 'lost'))
-  ) EXECUTE FUNCTION start_routines();
-CREATE CONSTRAINT TRIGGER start_routines AFTER INSERT ON "issue_revision" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-  WHEN (NEW.number = 1) EXECUTE FUNCTION start_routines();
-CREATE CONSTRAINT TRIGGER start_routines AFTER INSERT ON "issue_comment" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-  EXECUTE FUNCTION start_routines();
-CREATE CONSTRAINT TRIGGER start_routines AFTER INSERT ON "sales_activity" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-  WHEN (NEW.kind = 'comment') EXECUTE FUNCTION start_routines();
-
--- The starts by events that no worker began yet, the oldest first.
-CREATE FUNCTION waiting_routine_runs() RETURNS TABLE ("workspaceId" uuid, "routineId" uuid, "id" uuid)
+-- The worker looks for all workspaces, and gets only where to look.
+CREATE FUNCTION workspaces_with_happenings() RETURNS TABLE ("workspaceId" uuid)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
-    SELECT s.workspace_id, s.routine_id, s.id FROM public."routine_run" s
-    WHERE s.conversation_id IS NULL AND s.outcome IS NULL ORDER BY s.due_at, s.id;
+    SELECT h.workspace_id FROM public."happening" h GROUP BY h.workspace_id ORDER BY min(h.at);
   END;
-REVOKE ALL ON FUNCTION waiting_routine_runs(), start_routines() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION waiting_routine_runs() TO company_app;
+-- What the routines of this workspace wait for, whoever they work for. To begin one, the worker takes the
+-- access of that routine.
+CREATE FUNCTION listening_routines() RETURNS TABLE ("id" uuid, "when" jsonb)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  BEGIN ATOMIC
+    SELECT r.id, r."when" FROM public."routine" r
+    WHERE r.workspace_id = public.scope_workspace() AND r.state = 'on' AND r."when" @> '[{"on": "event"}]'
+    ORDER BY r.id;
+  END;
+REVOKE ALL ON FUNCTION note_happening(), workspaces_with_happenings(), listening_routines() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION workspaces_with_happenings(), listening_routines() TO company_app;
 
 -- A start that names something which is gone can never come again, so its routine stops and says why.
 CREATE FUNCTION pause_routines_without() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$

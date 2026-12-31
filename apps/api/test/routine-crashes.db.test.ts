@@ -13,6 +13,9 @@ import {
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 const lastLook = async () => (await db.installation.findFirstOrThrow()).clockAt?.getTime() ?? 0;
+/** How much happened that no worker has looked at yet. */
+const noted = (workspaceId: string) =>
+  unrestricted((tx) => tx.happening.count({ where: { workspaceId } }));
 /** The runs, threads, jobs and answers that there are for this routine. */
 async function count(workspaceId: string, routineId: string) {
   const { log } = await stored(workspaceId);
@@ -31,13 +34,12 @@ async function count(workspaceId: string, routineId: string) {
 }
 
 /** Every worker that writes a start of a routine now waits, until `free` or whoever holds the lock ends. */
-async function stopAtStarts(how: "INSERT" | "UPDATE") {
+async function stopAtStarts() {
   await unrestricted(async (tx) => {
     await tx.$executeRaw`CREATE FUNCTION checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN PERFORM pg_advisory_xact_lock(4800); RETURN NEW; END $$`;
-    await tx.$executeRawUnsafe(
-      `CREATE TRIGGER checkpoint BEFORE ${how} ON routine_run FOR EACH ROW EXECUTE FUNCTION checkpoint()`,
-    );
+    await tx.$executeRaw`CREATE TRIGGER checkpoint BEFORE INSERT ON routine_run
+      FOR EACH ROW EXECUTE FUNCTION checkpoint()`;
   });
   return () => unrestricted((tx) => tx.$executeRaw`DROP FUNCTION checkpoint() CASCADE`);
 }
@@ -102,7 +104,7 @@ it.each(["a new thread", "the thread that asked"])(
       : await addRoutine(at.mira, at, { instruction: words });
     await setup.end("SIGTERM");
     await noticeLostWorkersAfter(3);
-    const free = await stopAtStarts("INSERT");
+    const free = await stopAtStarts();
     const dueAt = isBack ? await bringForward(id) : await makeDue(id);
     const asked = holdForGood(words);
     // The other one leaves the routine alone, or waits for the thread in which the first is about to begin.
@@ -139,19 +141,27 @@ it(
     });
     await setup.end("SIGTERM");
     await noticeLostWorkersAfter(3);
-    // Nobody works now, and what is to start is saved with the issue.
+    // Nobody works now, and what happened is saved with the issue.
     await addIssue(at.jay, at.workspaceId);
-    await expect(count(at.workspaceId, id)).resolves.toEqual({ runs: 1, threads: 0, answers: 0 });
+    await expect(noted(at.workspaceId)).resolves.toBe(1);
 
-    const free = await stopAtStarts("UPDATE");
+    const free = await stopAtStarts();
     const asked = holdForGood(words);
     const second = await killAtCommit(
       async (since) => (await lastLook()) > since,
-      () => expect(count(at.workspaceId, id)).resolves.toEqual({ runs: 1, threads: 0, answers: 0 }),
+      async () => {
+        await expect(noted(at.workspaceId)).resolves.toBe(1);
+        await expect(count(at.workspaceId, id)).resolves.toEqual({
+          runs: 0,
+          threads: 0,
+          answers: 0,
+        });
+      },
     );
     await free();
     await asked;
     await second.end("SIGKILL");
+    await expect(noted(at.workspaceId)).resolves.toBe(0);
     await expect(count(at.workspaceId, id)).resolves.toEqual({ runs: 1, threads: 1, answers: 0 });
 
     await Promise.all([startWorkerProcess(), startWorkerProcess()]);

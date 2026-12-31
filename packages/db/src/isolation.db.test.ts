@@ -755,6 +755,11 @@ beforeAll(async () => {
     await tx.threadRead.createMany({ data: { ...opened, readAt: new Date() } });
     await tx.routineRead.createMany({ data: readNews(juniper, routineId, jay) });
   });
+  // Only the trigger adds one, and only while a routine waits for events.
+  const happening = { source: "work_event", id: randomUUID(), at: new Date() };
+  await unrestricted((tx) =>
+    tx.happening.createMany({ data: { workspaceId: juniper, ...happening } }),
+  );
   const shared = await agent({ userId: jay, workspaceId: juniper });
   const nia = await person();
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
@@ -877,9 +882,11 @@ describe("a function that reads past the policies", () => {
       { name: "is_page_within", callers: ["company_app"] },
       { name: "is_turn_open", callers: null },
       { name: "keep_meanings", callers: ["company_app"] },
+      { name: "listening_routines", callers: ["company_app"] },
       { name: "may_cost_extra", callers: ["company_app"] },
       { name: "merge_companies", callers: ["company_app"] },
       { name: "merge_contacts", callers: ["company_app"] },
+      { name: "note_happening", callers: null },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "paid_refusal", callers: ["company_app"] },
       { name: "passages_with", callers: ["company_app"] },
@@ -898,7 +905,6 @@ describe("a function that reads past the policies", () => {
       { name: "routine_open", callers: ["company_app"] },
       { name: "routine_reader", callers: ["company_app"] },
       { name: "show_request", callers: null },
-      { name: "start_routines", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_holds", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
@@ -908,10 +914,10 @@ describe("a function that reads past the policies", () => {
       { name: "undo_sales_import", callers: ["company_app"] },
       { name: "unread_passages", callers: ["company_app"] },
       { name: "usable_agents", callers: ["company_app"] },
-      { name: "waiting_routine_runs", callers: ["company_app"] },
       { name: "waits_for_person", callers: ["company_app"] },
       { name: "wake_above", callers: ["company_app"] },
       { name: "words_like", callers: ["company_app"] },
+      { name: "workspaces_with_happenings", callers: ["company_app"] },
     ]);
   });
 });

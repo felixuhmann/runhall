@@ -1,15 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { routineEvent } from "@company/shared";
-import type { Happened } from "@company/shared";
-
-/** A run that an event started and that no worker began yet. */
-export interface Waiting {
-  id: string;
-  event: string;
-  eventId: string;
-  dueAt: Date;
-}
+import type { Happened, RoutineEvent } from "@company/shared";
+import type { Noted, Start } from "./happenings.rules.ts";
 
 type Read = Omit<Happened, "event" | "at"> & { at: Date };
 
@@ -39,22 +31,89 @@ export function eventRecords(tx: Transaction, workspaceId: string) {
       await tx.$executeRaw`SELECT set_config('app.starts_no_routine', 'on', true)`;
     },
 
-    /** Undefined once it began or ended. */
-    waiting: async (id: string) => {
-      const [run] = await tx.$queryRaw<Array<Waiting>>`
-        SELECT "id", "event", "event_id" AS "eventId", "due_at" AS "dueAt" FROM "routine_run"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
-          AND "conversation_id" IS NULL AND "outcome" IS NULL`;
-      return run;
-    },
+    /**
+     * What happened in the workspace and no other worker has now, the oldest first, with what the filters
+     * of routines ask for. A stage and a status are what it got by that, and an issue that was added has
+     * the labels that it was added with. The rest is as it is now. Holds them until the transaction ends.
+     */
+    happenings: (limit: number) =>
+      tx.$queryRaw<Array<Noted>>`
+        WITH h AS MATERIALIZED (
+          SELECT * FROM "happening" WHERE "workspace_id" = ${workspaceId}::uuid
+          ORDER BY "at", "id" LIMIT ${limit} FOR UPDATE SKIP LOCKED
+        )
+        SELECT h."source", h."id"::text, h."at", coalesce(e."kind", s."kind"::text) AS "kind", CASE
+            WHEN i."id" IS NOT NULL THEN 'issue'
+            WHEN d."id" IS NOT NULL THEN 'deal'
+            WHEN c."id" IS NOT NULL THEN 'contact'
+            WHEN s."company_id" IS NOT NULL THEN 'company'
+          END AS "about",
+          coalesce((e."detail"->>'added')::boolean, (
+            SELECT r."is_new" FROM "sales_import_record" r WHERE r."workspace_id" = h."workspace_id"
+              AND r."import_id" = (e."detail"->>'importId')::uuid AND r."contact_id" = e."contact_id"
+          ), (
+            SELECT r."is_new" FROM "sales_import_record" r WHERE r."workspace_id" = h."workspace_id"
+              AND r."import_id" = (e."detail"->>'importId')::uuid AND r."deal_id" = e."deal_id"
+          ), false) AS "isAdded",
+          coalesce(CASE WHEN e."kind" = 'status' THEN e."detail"->>'to' END, (
+            SELECT moved."detail"->>'from' FROM "work_event" moved
+            WHERE moved."workspace_id" = h."workspace_id" AND moved."issue_id" = i."id" AND moved."kind" = 'status'
+            ORDER BY moved."created_at" LIMIT 1
+          ), i."status"::text) AS "status",
+          coalesce((
+            SELECT was."id" FROM "work_event" moved
+            JOIN "deal_stage" was ON was."workspace_id" = moved."workspace_id" AND was."name" = moved."detail"->>'from'
+            WHERE moved."workspace_id" = h."workspace_id" AND moved."deal_id" = d."id" AND moved."kind" = 'stage'
+              AND moved."created_at" > e."created_at"
+            ORDER BY moved."created_at" LIMIT 1
+          ), d."stage_id")::text AS "stage",
+          i."project_id"::text AS "project", i."assignee_id"::text AS "assignee",
+          coalesce(d."owner_id", c."owner_id")::text AS "owner",
+          e."detail"->'label'->>'id' AS "label",
+          ARRAY(
+            SELECT l."label_id"::text FROM "issue_label" l
+            WHERE l."workspace_id" = h."workspace_id" AND l."issue_id" = i."id" AND NOT EXISTS (
+              SELECT 1 FROM "work_event" given
+              WHERE h."source" = 'issue_revision' AND given."workspace_id" = h."workspace_id"
+                AND given."issue_id" = i."id" AND given."kind" = 'label' AND given."detail"->>'added' = 'true'
+                AND given."detail"->'label'->>'id' = l."label_id"::text
+            )
+            UNION ALL
+            SELECT l."label_id"::text FROM "deal_label" l
+            WHERE l."workspace_id" = h."workspace_id" AND l."deal_id" = d."id"
+          ) AS "labels"
+        FROM h
+        LEFT JOIN "work_event" e ON h."source" = 'work_event' AND e."workspace_id" = h."workspace_id" AND e."id" = h."id"
+        LEFT JOIN "issue_comment" k ON h."source" = 'issue_comment' AND k."workspace_id" = h."workspace_id" AND k."id" = h."id"
+        LEFT JOIN "sales_activity" s ON h."source" = 'sales_activity' AND s."workspace_id" = h."workspace_id" AND s."id" = h."id"
+        LEFT JOIN "issue" i ON i."workspace_id" = h."workspace_id"
+          AND i."id" = CASE h."source" WHEN 'issue_revision' THEN h."id" ELSE coalesce(e."issue_id", k."issue_id") END
+        LEFT JOIN "deal" d ON d."workspace_id" = h."workspace_id" AND d."id" = coalesce(e."deal_id", s."deal_id")
+        LEFT JOIN "contact" c ON c."workspace_id" = h."workspace_id" AND c."id" = e."contact_id"
+        ORDER BY h."at", h."id"`,
 
-    /** Gives it the thread in which it works. */
-    begin: async (id: string, conversationId: string) => {
-      await tx.routineRun.updateMany({ where: { workspaceId, id }, data: { conversationId } });
+    /** Every routine that is on and waits for events, also one that whoever acts cannot open. */
+    listening: () =>
+      tx.$queryRaw<Array<{ id: string; when: unknown }>>`SELECT * FROM listening_routines()`,
+
+    /** What started a routine since then, or was beyond the limit. */
+    startedBy: (routineId: string, since: Date) =>
+      tx.$queryRaw<Array<Start>>`
+        SELECT "event_id"::text AS "id", "due_at" AS "at", "outcome"->>'because' IS NOT DISTINCT FROM 'limit' AS "isLimit"
+        FROM "routine_run" WHERE "workspace_id" = ${workspaceId}::uuid AND "routine_id" = ${routineId}::uuid
+          AND "event_id" IS NOT NULL AND "due_at" > ${since}`,
+
+    /** Once nothing waits for it any more. */
+    forget: async (happenings: Array<Pick<Noted, "source" | "id">>) => {
+      await tx.$executeRaw`
+        DELETE FROM "happening" h USING unnest(
+          ${happenings.map(({ source }) => source)}::text[], ${happenings.map(({ id }) => id)}::uuid[]
+        ) AS done("source", "id")
+        WHERE h."workspace_id" = ${workspaceId}::uuid AND h."source" = done."source" AND h."id" = done."id"`;
     },
 
     /** Null when it is gone, in Trash or out of sight. `from` and `to` of a status are as they are kept. */
-    happened: async ({ event, eventId }: Pick<Waiting, "event" | "eventId">) => {
+    happened: async (event: RoutineEvent, eventId: string) => {
       const [found] = await tx.$queryRaw<Array<Read>>`
         SELECT it."at", coalesce(u."name", a."name") AS "by", it."from", it."to", it."text", CASE
           WHEN i."id" IS NOT NULL THEN jsonb_build_object('kind', 'issue', 'key', w."issue_prefix" || '-' || i."number", 'title', v."title")
@@ -86,7 +145,7 @@ export function eventRecords(tx: Transaction, workspaceId: string) {
         LEFT JOIN "contact" c ON c."workspace_id" = w."id" AND c."id" = it."contact_id" AND c."trashed_at" IS NULL
         LEFT JOIN "company" o ON o."workspace_id" = w."id" AND o."id" = it."company_id" AND o."trashed_at" IS NULL
         WHERE num_nonnulls(i."id", d."id", c."id", o."id") > 0`;
-      return found ? { ...found, event: routineEvent.parse(event) } : null;
+      return found ? { ...found, event } : null;
     },
   };
 }

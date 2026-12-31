@@ -150,10 +150,11 @@ export async function beginRun(
     id,
     dueAt,
     startedBy,
+    eventId,
     happened,
     late,
     isLast,
-  }: { id: string; dueAt: Date; startedBy: RoutineStart } & Pick<
+  }: { id: string; dueAt: Date; startedBy: RoutineStart; eventId: string | null } & Pick<
     RoutineStarted,
     "happened" | "late" | "isLast"
   >,
@@ -189,9 +190,7 @@ export async function beginRun(
     const owners = await threads.owners(conversationId);
     const userId =
       owners.find((owner) => owner === routine.ownerId) ?? owners[0] ?? routine.ownerId;
-    await (happened
-      ? routines.begin(id, conversationId)
-      : routines.addRun({ id, routineId: routine.id, conversationId, dueAt, startedBy }));
+    await routines.addRun({ id, routineId: routine.id, conversationId, dueAt, startedBy, eventId });
     await runs.start(
       { userId, version: agent.number },
       { conversationId, runId: id },
@@ -231,6 +230,7 @@ export async function beginByHand(records: WorkspaceRecords, routine: RoutineRow
     id: runId,
     dueAt: new Date(),
     startedBy: "hand",
+    eventId: null,
     happened: null,
     late: null,
     isLast: false,

@@ -194,7 +194,27 @@ export async function bringForward(routineId: string, minutes = 1) {
   return at.toISOString();
 }
 
-export const look = (at = new Date()) => lookAtClock(runtime.database, at);
+export async function look(at = new Date()) {
+  while (await lookAtClock(runtime.database, at)) {
+    // It said that there is more to do at once.
+  }
+}
+
+let looking: Promise<void> | undefined;
+/** A worker has looked at all that happened here, so what has not started by now never will. */
+export const allLookedAt = ({ workspaceId }: { workspaceId: string }) =>
+  vi.waitFor(
+    async () => {
+      // A look is for all workspaces, so tests side by side share it.
+      looking ??= look().finally(() => {
+        looking = undefined;
+      });
+      await looking;
+      const left = await unrestricted((tx) => tx.happening.count({ where: { workspaceId } }));
+      expect(left).toBe(0);
+    },
+    { timeout: 40_000, interval: 100 },
+  );
 
 /** Its time comes. Any worker can be the one that takes it, so this waits until it has moved on. */
 export async function comeDue(routineId: string, time?: Date) {

@@ -14,15 +14,7 @@ const limit: PauseReason = {
 const run = (
   state: RoutineRunState,
   more: { reason?: PauseReason; computer?: string; missedBecause?: MissedBecause } = {},
-) => ({
-  state,
-  reason: null,
-  computer: null,
-  missedBecause: null,
-  startedBy: "time" as const,
-  conversationId: thread,
-  ...more,
-});
+) => ({ state, reason: null, computer: null, missedBecause: null, ...more });
 
 describe("the reason below a run", () => {
   it("tells apart why a time brought nothing", () => {
@@ -145,12 +137,7 @@ it("names a run by what started it", () => {
   expect(runName({ dueAt, startedBy: "time", happened: null })).toBe(time);
   expect(runName({ dueAt, startedBy: "hand", happened: null })).toBe(`${time}, by hand`);
   expect(runName({ dueAt, startedBy: "event", happened })).toBe(`${time}, Jay won the deal Harbor`);
-  const waiting = { ...run("working"), startedBy: "event" as const, conversationId: null };
-  expect(whyOf(waiting)).toBe("Begins soon");
-  expect(whyOf({ ...waiting, state: "stopped" })).toMatch(/before it began/u);
-  expect(whyOf({ ...waiting, state: "missed", missedBecause: "limit" })).toMatch(
-    /^More than 20 things/u,
-  );
+  expect(whyOf(run("missed", { missedBecause: "limit" }))).toMatch(/^More than 20 things/u);
 });
 
 it("knows that a time has come which waits for other work in the thread", () => {

@@ -13,6 +13,8 @@ export const routineEvent = z.enum([
   "contact_added",
 ]);
 
+export type RoutineEvent = z.infer<typeof routineEvent>;
+
 const named = { id: z.uuid(), name: z.string() };
 /**
  * What happened, with the names of then. `from` and `to` are the stage or the status, and `to` is also

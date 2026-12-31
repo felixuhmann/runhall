@@ -32,7 +32,7 @@ import { salesFieldRecords } from "../modules/sales-fields/sales-fields.reposito
 import { salesImportRecords } from "../modules/sales-import/sales-import.repository.ts";
 import { pluginRecords } from "../modules/skills/plugins.repository.ts";
 import { skillRecords } from "../modules/skills/skills.repository.ts";
-import { threadReader } from "../modules/threads/readers.repository.ts";
+import { routineReader, threadReader } from "../modules/threads/readers.repository.ts";
 import { searchRecords } from "../modules/threads/search.repository.ts";
 import { threadRecords } from "../modules/threads/threads.repository.ts";
 import { toolRuleRecords } from "../modules/tools/tools.repository.ts";
@@ -41,6 +41,7 @@ import { readRoleRecords } from "../modules/workspaces/read-roles.repository.ts"
 import type { WorkspaceEvent } from "../modules/workspaces/workspaces.schemas.ts";
 import type { Queue } from "../platform/queue.ts";
 import { actorFields } from "./actors.ts";
+import type { Reader } from "./actors.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -81,20 +82,19 @@ export function workspaceRecords(
       await enterScope(tx, previous);
     }
   };
-  const asThreadReader = async <T>(
-    conversationId: string,
-    work: () => Promise<T>,
-  ): Promise<T | null> => {
-    const reader = await threadReader(tx, conversationId);
-    if (!reader) {
-      return null;
-    }
-    return as(
+  const asReader = <T>(reader: Reader, work: () => Promise<T>) =>
+    as(
       "userId" in reader
         ? { workspaceId, userId: reader.userId, actorId: reader.signsAs ?? reader.userId }
         : { workspaceId, ...reader },
       work,
     );
+  const asThreadReader = async <T>(
+    conversationId: string,
+    work: () => Promise<T>,
+  ): Promise<T | null> => {
+    const reader = await threadReader(tx, conversationId);
+    return reader && asReader(reader, work);
   };
   const connections = connectionRecords(tx, workspaceId);
   const skills = skillRecords(tx, workspaceId);
@@ -129,6 +129,15 @@ export function workspaceRecords(
      * thread may have a different reader. Null when the thread is gone.
      */
     asThreadReader,
+
+    /** The same for a routine, because one event can start several. Null when the routine is gone. */
+    asRoutineReader: async <T>(
+      routineId: string,
+      work: (reader: Reader) => Promise<T>,
+    ): Promise<T | null> => {
+      const reader = await routineReader(tx, routineId);
+      return reader && asReader(reader, () => work(reader));
+    },
     threads: threadRecords(tx, workspaceId),
     routines: routineRecords(tx, workspaceId),
     inbox: inboxRecords(tx, workspaceId),

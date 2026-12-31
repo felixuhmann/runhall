@@ -6,7 +6,8 @@ import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import { hasPerson, heldBackNow, startWaiting } from "./events.service.ts";
+import { hasPerson, heldBackNow } from "./events.service.ts";
+import { lookAtHappenings } from "./happenings.service.ts";
 import { holdPlace, isAtWork } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
@@ -103,6 +104,7 @@ async function meet(
     id: randomUUID(),
     dueAt: last,
     startedBy: "time",
+    eventId: null,
     happened: null,
     isLast: !isOn(left, nextAt),
     late: isDelayed ? { since: first.toISOString(), at: now.toISOString() } : null,
@@ -144,32 +146,35 @@ async function startOne(
   }
 }
 
-/** Starts what is due and what waits after an event. Any number of workers can do it at once. */
-export async function lookAtClock(database: Database, at: Date) {
+/**
+ * Starts what is due and what waits for something that happened. Any number of workers can do it at once.
+ * Returns whether there is more to do at once.
+ */
+export async function lookAtClock(database: Database, at: Date): Promise<boolean> {
   await database.queue.ready();
   for (const due of await database.dueRoutines(at)) {
     await startOne(database, due, at).catch((error: unknown) => {
       logFailure("Starting a routine failed", error);
     });
   }
-  for (const waiting of await database.waitingRoutineRuns()) {
-    await startWaiting(database, waiting, at).catch((error: unknown) => {
-      logFailure("Starting a routine after an event failed", error);
-    });
-  }
+  const isMore = await lookAtHappenings(database, at);
   await database.keepClock(at);
+  return isMore;
 }
 
-/** Looks every ten seconds. Returns how to stop. */
+/** Looks every ten seconds, and at once again while there is more to do. Returns how to stop. */
 export function watchClock(database: Database): () => Promise<void> {
   const stopping = new AbortController();
   const { signal } = stopping;
   const work = async () => {
     while (!signal.aborted) {
-      await lookAtClock(database, new Date()).catch((error: unknown) => {
+      const isMore = await lookAtClock(database, new Date()).catch((error: unknown) => {
         logFailure("Looking which routines are due failed", error);
+        return false;
       });
-      await sleep(LOOK_MS, undefined, { signal }).catch(() => undefined);
+      if (!isMore) {
+        await sleep(LOOK_MS, undefined, { signal }).catch(() => undefined);
+      }
     }
   };
   const working = work();

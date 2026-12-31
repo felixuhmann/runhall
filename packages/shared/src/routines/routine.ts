@@ -159,14 +159,12 @@ export type MissedBecause = z.infer<typeof missedBecause>;
 /**
  * What no thread can say about a time. It was skipped because the last run still worked, or for the
  * reason why the plan of its person does not work yet. A run expired when the next one came before
- * anyone answered, and it failed when nobody continued it. One that an event started is stopped when its
- * routine was paused or ended, or what happened was gone again, before it began.
+ * anyone answered, and it failed when nobody continued it.
  */
 const routineOutcome = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("missed"), because: missedBecause }),
   z.object({ kind: z.literal("skipped"), reason: pauseReason.nullable() }),
   z.object({ kind: z.literal("expired") }),
-  z.object({ kind: z.literal("stopped") }),
   z.object({ kind: z.literal("failed"), reason: pauseReason }),
 ]);
 export type RoutineOutcome = z.infer<typeof routineOutcome>;
@@ -184,11 +182,11 @@ export const routineRunState = z.enum([
 export type RoutineRunState = z.infer<typeof routineRunState>;
 const routineRun = z.object({
   id,
-  /** Null for a time that brought no run, and until one that an event started begins. */
+  /** Null for a time that brought no run. */
   conversationId: id.nullable(),
   dueAt: instant,
   startedBy: routineStart,
-  /** What started it. Null for a time or a person, and until it begins. */
+  /** What started it. Null for a time or a person, and without a run. */
   happened: happened.nullable(),
   state: routineRunState,
   /** Why it failed, or why the plan of its person did not work when it was skipped. */
@@ -216,7 +214,7 @@ export const startRoutineInput = z.object({ runId: id });
 
 /** After so many failed runs in a row, Runhall pauses a routine. */
 export const MOST_FAILURES = 5;
-/** So many runs of one routine start from events within an hour. The migration has the same number. */
+/** So many runs of one routine start from events within an hour. */
 export const MOST_EVENT_RUNS = 20;
 
 /** What keeps a routine from its work. */

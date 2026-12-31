@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Transaction } from "@company/db";
 import { endpoints, todayIn } from "@company/shared";
 import type { CreateDealInput, EventStart, Routine } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -18,6 +19,7 @@ import {
 import type { Person } from "./harness.ts";
 import {
   addRoutine,
+  allLookedAt,
   allow,
   askToComeBack,
   cardOf,
@@ -155,16 +157,31 @@ async function sales() {
 }
 
 /** The starts that are saved for this routine, the oldest first. */
-const starts = (routineId: string) =>
+const saved = (routineId: string) =>
   unrestricted((tx) =>
     tx.routineRun.findMany({ where: { routineId }, orderBy: [{ dueAt: "asc" }, { id: "asc" }] }),
   );
-const events = async (routineId: string) => (await starts(routineId)).map(({ event }) => event);
+/** The same, once a worker has looked at all that happened. */
+async function starts(at: { workspaceId: string }, routineId: string) {
+  await allLookedAt(at);
+  return saved(routineId);
+}
+/** What its runs heard that happened. */
+async function events(at: { workspaceId: string }, routineId: string) {
+  await allLookedAt(at);
+  const rows = await unrestricted(
+    (tx) => tx.$queryRaw<Array<{ event: string }>>`
+      SELECT e."content"->'happened'->>'event' AS "event" FROM "routine_run" s
+      JOIN "event" e ON e."run_id" = s."id" AND e."kind" = 'routine'
+      WHERE s."routine_id" = ${routineId}::uuid ORDER BY s."due_at", s."id"`,
+  );
+  return rows.map(({ event }) => event);
+}
 /** What its last runs say that happened, the oldest first. */
 const heard = ({ runs }: Routine) => runs.map(({ happened }) => happened?.subject).toReversed();
 /** Every run that it had works no more. */
 async function settled(who: Person, at: Office, id: string, count: number) {
-  await look();
+  await allLookedAt(at);
   await untilRuns(
     who,
     at,
@@ -201,7 +218,7 @@ describe.concurrent("RUN-3.2: what a routine changes starts no routine", () => {
     );
     expect(won.state).toBe("won");
     expect(heard(after)).toEqual([{ kind: "deal", id: mine.id, name: "Portal" }]);
-    await expect(events(id)).resolves.toEqual(["deal_won"]);
+    await expect(events(at, id)).resolves.toEqual(["deal_won"]);
   });
 
   it("also not through a task, a new thread or a message that it hands on", async () => {
@@ -216,7 +233,7 @@ describe.concurrent("RUN-3.2: what a routine changes starts no routine", () => {
       ),
     });
     await addIssue(at.jay, at.workspaceId, { title: "By Jay" });
-    await look();
+    await allLookedAt(at);
     await vi.waitFor(
       async () => {
         const { issues } = await at.mira.ask(
@@ -233,7 +250,7 @@ describe.concurrent("RUN-3.2: what a routine changes starts no routine", () => {
       },
       { timeout: 40_000, interval: 100 },
     );
-    await expect(events(id)).resolves.toEqual(["issue_added"]);
+    await expect(events(at, id)).resolves.toEqual(["issue_added"]);
   });
 
   it("runs for what an agent does when a person asks it", async () => {
@@ -252,9 +269,12 @@ describe.concurrent("runs that events started", () => {
     const id = await addFor(at.jay, at, [on("deal_won"), FRIDAY], { instruction: doing(question) });
     await Promise.all(deals.map((deal) => at.win(at.jay, deal.id)));
     await unrestricted((tx) =>
-      tx.routineRun.updateMany({ where: { routineId: id }, data: { dueAt: hoursAgo(0) } }),
+      tx.happening.updateMany({
+        where: { workspaceId: at.workspaceId },
+        data: { at: hoursAgo(0) },
+      }),
     );
-    await look();
+    await allLookedAt(at);
     await untilRuns(at.jay, at, id, ["waits", "waits"]);
     // A time takes the place of none of them, and one more event does not either.
     await makeDue(id);
@@ -320,20 +340,10 @@ describe.concurrent("runs that events started", () => {
   it("begin late rather than not at all", async () => {
     const at = await sales();
     const id = await addFor(at.jay, at, [on("contact_added")]);
-    // Taken out of the hands of the workers, as if Runhall was off.
-    const since = hoursAgo(20);
+    // As if Runhall was off since then.
     await unrestricted(async (tx) => {
-      await tx.routineRun.createMany({
-        data: {
-          workspaceId: at.workspaceId,
-          id: randomUUID(),
-          routineId: id,
-          dueAt: since,
-          startedBy: "event",
-          event: "contact_added",
-          eventId: await contactEvent(at),
-        },
-      });
+      await tx.routine.updateMany({ where: { id }, data: { stateAt: hoursAgo(21) } });
+      await noteContact(tx, at, hoursAgo(20));
     });
     const { runs } = await settled(at.jay, at, id, 1);
     const thread = { workspaceId: at.workspaceId, conversationId: runs[0]?.conversationId ?? "" };
@@ -341,26 +351,19 @@ describe.concurrent("runs that events started", () => {
   });
 });
 
-/** A contact that came before the routine, so that only its start is missing. */
-async function contactEvent(at: Awaited<ReturnType<typeof sales>>) {
+/** Jay added a contact at this moment, and no worker has looked at it yet. */
+async function noteContact(
+  tx: Transaction,
+  { workspaceId, jay }: Awaited<ReturnType<typeof sales>>,
+  createdAt: Date,
+) {
   const contactId = randomUUID();
-  await unrestricted(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.starts_no_routine', 'on', true)`;
-    await tx.contact.createMany({
-      data: { workspaceId: at.workspaceId, id: contactId, name: "Ren", doNotContact: false },
-    });
-    await tx.workEvent.createMany({
-      data: {
-        workspaceId: at.workspaceId,
-        contactId,
-        actorId: at.jay.id,
-        kind: "created",
-        detail: {},
-      },
-    });
+  await tx.contact.createMany({
+    data: { workspaceId, id: contactId, name: "Ren", doNotContact: false },
   });
-  const event = await unrestricted((tx) => tx.workEvent.findFirstOrThrow({ where: { contactId } }));
-  return event.id;
+  await tx.workEvent.createMany({
+    data: { workspaceId, contactId, actorId: jay.id, kind: "created", detail: {}, createdAt },
+  });
 }
 
 describe.concurrent("what starts a routine", () => {
@@ -412,7 +415,7 @@ describe.concurrent("what starts a routine", () => {
     await addComment(at.jay, { workspaceId, number }, "Done.");
     await at.comment(at.jay, { kind: "company", id: at.companyId }, "Called them.");
     await at.addContact(at.jay, "Ren");
-    await expect(events(id)).resolves.toEqual([
+    await expect(events(at, id)).resolves.toEqual([
       "deal_added",
       "deal_moved",
       "deal_won",
@@ -424,7 +427,7 @@ describe.concurrent("what starts a routine", () => {
       "comment_added",
       "comment_added",
     ]);
-    await expect(events(people)).resolves.toEqual(["contact_added"]);
+    await expect(events(at, people)).resolves.toEqual(["contact_added"]);
   });
 
   it("fits its whole filter about deals and contacts, by the names that people use", async () => {
@@ -445,7 +448,7 @@ describe.concurrent("what starts a routine", () => {
     await at.addContact(at.jay, "Ren", at.mira.id);
     await at.addContact(at.jay, "Kim", at.jay.id);
     for (const id of ids) {
-      expect(await starts(id)).toHaveLength(1);
+      expect(await starts(at, id)).toHaveLength(1);
     }
   });
 
@@ -497,7 +500,7 @@ describe.concurrent("what starts a routine", () => {
     await at.comment(at.jay, { kind: "company", id: at.companyId }, "See this.");
 
     for (const id of [done, labeled, said]) {
-      expect(await starts(id)).toHaveLength(1);
+      expect(await starts(at, id)).toHaveLength(1);
     }
     const { when } = await routineOf(at.jay, at, labeled);
     expect(when).toEqual([
@@ -530,7 +533,7 @@ describe.concurrent("what starts a routine", () => {
     const [here, there] = [await sales(), await sales()];
     const id = await addFor(here.jay, here, [on("deal_added")]);
     await there.addDeal(there.jay);
-    await expect(starts(id)).resolves.toEqual([]);
+    await expect(starts(there, id)).resolves.toEqual([]);
   });
 });
 
@@ -559,29 +562,20 @@ describe.concurrent("whose routine hears of it", () => {
     const at = await sales();
     const id = await addFor(at.jay, at, [on("contact_added")]);
     await unrestricted(async (tx) => {
-      const eventId = await contactEvent(at);
+      await noteContact(tx, at, new Date());
       await tx.contact.updateMany({
         where: { workspaceId: at.workspaceId },
         data: { trashedAt: new Date() },
       });
-      await tx.routineRun.createMany({
-        data: {
-          workspaceId: at.workspaceId,
-          id: randomUUID(),
-          routineId: id,
-          dueAt: new Date(),
-          startedBy: "event",
-          event: "contact_added",
-          eventId,
-        },
-      });
     });
-    await look();
-    await untilRuns(at.jay, at, id, ["stopped"]);
-    expect((await routineOf(at.jay, at, id)).runs[0]).toMatchObject({
-      conversationId: null,
-      happened: null,
-    });
+    await expect(starts(at, id)).resolves.toEqual([]);
+  });
+
+  it("is only one that was on when it happened", async () => {
+    const at = await sales();
+    const id = await addFor(at.jay, at, [on("contact_added")]);
+    await unrestricted((tx) => noteContact(tx, at, hoursAgo(1)));
+    await expect(starts(at, id)).resolves.toEqual([]);
   });
 });
 
@@ -603,22 +597,22 @@ describe.concurrent("many events at once", () => {
       { workspaceId: at.workspaceId },
       { ...input, columns, id: randomUUID() },
     );
-    const saved = await starts(id);
-    expect(saved).toHaveLength(21);
-    expect(saved.filter(({ outcome: end }) => end !== null)).toMatchObject([
+    const all = await starts(at, id);
+    expect(all).toHaveLength(21);
+    expect(all.filter(({ outcome: end }) => end !== null)).toMatchObject([
       { outcome: { kind: "missed", because: "limit" } },
     ]);
     await expect(troubleOf(at.jay, at, id)).resolves.toMatchObject([
       { kind: "missed", because: "limit" },
     ]);
     await at.addContact(at.jay, "One more");
-    await expect(starts(id)).resolves.toHaveLength(21);
+    await expect(starts(at, id)).resolves.toHaveLength(21);
     // An hour later there is room again.
     await unrestricted((tx) =>
-      tx.routineRun.updateMany({ where: { routineId: id }, data: { createdAt: hoursAgo(2) } }),
+      tx.routineRun.updateMany({ where: { routineId: id }, data: { dueAt: hoursAgo(2) } }),
     );
     await at.addContact(at.jay, "Later");
-    await expect(starts(id)).resolves.toHaveLength(22);
+    await expect(starts(at, id)).resolves.toHaveLength(22);
     await changeTo(at.jay, at, id, "stop");
   });
 
@@ -675,7 +669,7 @@ describe.concurrent("a routine that waits for an event", () => {
     expect(heard(await settled(at.jay, at, id, 1))).toMatchObject([{ name: "Now" }]);
     await expect(changeTo(at.jay, at, id, "stop")).resolves.toMatchObject({ state: "finished" });
     await at.addDeal(at.jay, { name: "After" });
-    await expect(starts(id)).resolves.toHaveLength(1);
+    await expect(starts(at, id)).resolves.toHaveLength(1);
   });
 
   it("goes on without a next time when its last time has come", async () => {
@@ -775,7 +769,7 @@ describe.concurrent("a routine that waits for an event", () => {
         pausedBecause: "model_removed",
       }),
     );
-    expect((await routineOf(at.jay, at, id)).runs[0]).toMatchObject({ state: "stopped" });
+    await expect(saved(id)).resolves.toHaveLength(5);
   });
 
   it("keeps a failed run in the inbox when a later one succeeds", async () => {
@@ -820,19 +814,38 @@ describe.concurrent("a routine that waits for an event", () => {
     await held.entered;
     await at.addDeal(at.jay);
     await look();
-    await expect(starts(id)).resolves.toMatchObject([{ conversationId: null, outcome: null }]);
+    await expect(saved(id)).resolves.toEqual([]);
     held.release();
     await untilRun(at.jay, target, "complete");
     const { runs } = await settled(at.jay, at, id, 1);
     expect(runs[0]).toMatchObject({ conversationId: target.conversationId });
   });
 
-  it("goes with its starts when it is deleted", async () => {
+  it("takes turns with another one that answers in the same thread", async () => {
+    const at = await sales();
+    const again = { when: [on("deal_added")], answersIn: "this_thread", instruction: PLAIN };
+    const { target } = await askToComeBack(at.jay, at, {
+      when: [{ on: "event", event: "deal_added", only: {} }],
+      answersIn: "this_thread",
+    });
+    const calls = [save({ name: "Look too", ...again })];
+    await say(at.jay, target, `Please.\nCalls: ${JSON.stringify(calls)}`);
+    await untilRun(at.jay, target, "complete");
+    const { returns } = await threadOf(at.jay, target);
+    expect(returns).toHaveLength(2);
+    await at.addDeal(at.jay);
+    for (const { id } of returns) {
+      const { runs } = await settled(at.jay, at, id, 1);
+      expect(runs[0]).toMatchObject({ conversationId: target.conversationId });
+    }
+  });
+
+  it("leaves nothing behind when it is deleted", async () => {
     const at = await sales();
     const id = await addFor(at.jay, at, [on("deal_added")]);
     await at.addDeal(at.jay);
     await remove(at.jay, at, id);
-    await expect(starts(id)).resolves.toEqual([]);
+    await expect(starts(at, id)).resolves.toEqual([]);
   });
 
   it("cannot be added without an event", async () => {
