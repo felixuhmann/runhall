@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { COUNTED, YEAR_2026, dealCalled as deal, fortyDeals } from "../../test/forty-deals.ts";
-import { todayIn } from "../issues/filter.ts";
+import { todayIn } from "../days.ts";
 import { daysInWords, daysOf, period, periodInWords } from "../period.ts";
 import type { Period } from "../period.ts";
 import type { DealSummary } from "./deal.ts";

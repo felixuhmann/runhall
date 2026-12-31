@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dayAfter } from "../issues/filter.ts";
+import { dayAfter } from "../days.ts";
 import type { DealSummary } from "./deal.ts";
 
 export const renewalWhen = z.enum(["due", "later"]);

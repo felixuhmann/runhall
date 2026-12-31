@@ -1,27 +1,28 @@
 import { describe, expect, it } from "vite-plus/test";
+import { todayIn } from "../days.ts";
+import { byId } from "../primitives.ts";
 import type { ProjectChoice } from "../projects/project.ts";
+import { clashOf, customerOf, givenCustomerOf } from "./customer.ts";
 import {
   VIEW_FILTER,
   arrange,
   dayIn,
   dueGroup,
   flat,
-  followUpsIn,
   issueGroup,
   issueLayout,
   issueOrder,
   issueFilter,
   issueView,
-  matches,
-  matchesAll,
   namesIn,
   noFilter,
   positionBetween,
-  todayIn,
 } from "./filter.ts";
-import type { IssueArrangement, IssueFilter, Looker } from "./filter.ts";
-import { byId, clashOf, customerOf, givenCustomerOf, issuePriority, issueStatus } from "./issue.ts";
-import type { IssueSummary } from "./issue.ts";
+import type { IssueArrangement, IssueFilter } from "./filter.ts";
+import { followUpsIn, matches, matchesAll } from "./order.ts";
+import type { Looker } from "./order.ts";
+import { issuePriority, issueStatus } from "./status.ts";
+import type { IssueSummary } from "./status.ts";
 
 const [mira, zoe, bug, design, cleo, scout] = [
   "00000000-0000-4000-8000-000000000001",
