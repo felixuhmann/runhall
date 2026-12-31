@@ -1,28 +1,20 @@
 import { api } from "@company/shared";
-import type { Computer, Desktop } from "@company/shared";
+import type { Desktop } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { call } from "@/lib/api/call";
+import { sendAndShow } from "@/lib/api/send-and-show";
 import { computerQuery, desktopQuery, recordingsQuery } from "./queries.ts";
-
-const showComputer = (
-  client: QueryClient,
-  workspaceId: string,
-  agentId: string,
-  computer: Computer,
-) => {
-  client.setQueryData(computerQuery(workspaceId, agentId).queryKey, computer);
-};
 
 export function useWakeComputer(workspaceId: string, agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.computers.wake, { param: { workspaceId, agentId } }),
-    onSuccess: (computer) => {
-      showComputer(client, workspaceId, agentId, computer);
-    },
+    mutationFn: () =>
+      sendAndShow(client, computerQuery(workspaceId, agentId), () =>
+        call(api.computers.wake, { param: { workspaceId, agentId } }),
+      ),
   });
 }
 
@@ -30,10 +22,10 @@ export function useWakeComputer(workspaceId: string, agentId: string) {
 export function useResetComputer(workspaceId: string, agentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.computers.reset, { param: { workspaceId, agentId } }),
-    onSuccess: (computer) => {
-      showComputer(client, workspaceId, agentId, computer);
-    },
+    mutationFn: () =>
+      sendAndShow(client, computerQuery(workspaceId, agentId), () =>
+        call(api.computers.reset, { param: { workspaceId, agentId } }),
+      ),
   });
 }
 
