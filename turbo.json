@@ -1,5 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  // Every package extends it.
+  "globalDependencies": ["tsconfig.json"],
   "tasks": {
     "build": {
       // No other package builds. This makes a change in one of them build the web app again.
@@ -8,6 +10,10 @@
     },
     "typecheck": {
       "dependsOn": ["^typecheck"]
+    },
+    // The tests of the API run the program for computers from its source.
+    "@company/api#typecheck": {
+      "dependsOn": ["^typecheck", "@company/runner#typecheck"]
     },
     // The API gives out the program for computers, and reads it when it starts.
     "@company/api#dev": {
