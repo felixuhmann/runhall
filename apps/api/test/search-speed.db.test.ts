@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addPage,
@@ -36,7 +36,7 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads, ${COUNT} is
     );
   }
   const target = { workspaceId, conversationId: randomUUID() };
-  await owner.ask(endpoints.ask, target, await askingHelper(owner, workspaceId, "Who?"));
+  await owner.ask(api.conversations.ask, target, await askingHelper(owner, workspaceId, "Who?"));
   await untilRun(owner, target, "complete");
   await untilRead();
   await cloned(target, COUNT);
@@ -131,7 +131,7 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads, ${COUNT} is
       for (const query of queries) {
         const start = performance.now();
         const { pages: hits, threads } = await owner.ask(
-          endpoints.search,
+          api.search.find,
           { workspaceId },
           { query },
         );

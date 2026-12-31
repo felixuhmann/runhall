@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ActivityTarget, AgentAccess, Company, Deal, LogActivityInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { allow } from "./cards.ts";
@@ -36,8 +36,8 @@ type Place = ActivityTarget & { workspaceId: string; name: string };
 const inAddress = ({ workspaceId, id }: Place) => ({ workspaceId, dealId: id, companyId: id });
 const see = (who: Person, at: Place): Promise<Company | Deal> =>
   at.kind === "deal"
-    ? who.ask(endpoints.deal, inAddress(at), null)
-    : who.ask(endpoints.company, inAddress(at), null);
+    ? who.ask(api.deals.read, inAddress(at), null)
+    : who.ask(api.companies.read, inAddress(at), null);
 const write = (
   who: Person,
   { workspaceId, kind, id: about }: Place,
@@ -45,7 +45,7 @@ const write = (
   { id = randomUUID(), parentId = null }: { id?: string; parentId?: string | null } = {},
 ) =>
   who.call(
-    endpoints.logActivity,
+    api.salesActivity.log,
     { workspaceId },
     { kind: "comment", id, about: { kind, id: about }, parentId, body },
   );
@@ -84,7 +84,7 @@ async function team() {
   ) => {
     const agentId = randomUUID();
     await maker.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -97,12 +97,12 @@ async function team() {
     );
     return agentId;
   };
-  const { stages } = await mira.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await mira.ask(api.deals.list, { workspaceId }, null);
   const addCompany = async (name = "Northstar"): Promise<Place> => {
     const id = randomUUID();
     const rest = { website: null, about: null, ownerId: null, labelIds: [] };
     await mira.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       { ...rest, id, name, relationship: "prospect" },
     );
@@ -112,7 +112,7 @@ async function team() {
     const { id: companyId } = await addCompany();
     const id = randomUUID();
     await mira.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id,
@@ -156,15 +156,11 @@ async function team() {
   };
   const inbox = (who: Person) => who.ask(endpoints.inbox, { workspaceId }, null);
   const trash = (at: Place) =>
-    mira.ask(
-      at.kind === "deal" ? endpoints.trashDeal : endpoints.trashCompany,
-      inAddress(at),
-      null,
-    );
+    mira.ask(at.kind === "deal" ? api.deals.trash : api.companies.trash, inAddress(at), null);
   const restore = async (at: Place) => {
     await (at.kind === "deal"
-      ? mira.ask(endpoints.restoreDeal, inAddress(at), null)
-      : mira.ask(endpoints.restoreCompany, inAddress(at), null));
+      ? mira.ask(api.deals.restore, inAddress(at), null)
+      : mira.ask(api.companies.restore, inAddress(at), null));
   };
   /** Everything that a refusal could leave behind. */
   const everything = async () => {
@@ -213,7 +209,7 @@ describe.concurrent("an agent on a deal or a company", () => {
       body: "The figures are ready.",
       thread: { agentId: cleo },
     });
-    await expect(jay.ask(endpoints.thread, target, null)).resolves.toMatchObject({
+    await expect(jay.ask(api.threads.read, target, null)).resolves.toMatchObject({
       title: `Work on ${at.name}`,
       issueNumber: null,
       sales: { kind, id: at.id, name: at.name },
@@ -230,7 +226,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     await untilRun(jay, (await onlyThread(at)).target, "complete");
     const target = { workspaceId, conversationId: randomUUID() };
     const question = { agentId: cleo, shared: true, question: elsewhere, files: [], skills: [] };
-    await jay.ask(endpoints.ask, target, question);
+    await jay.ask(api.conversations.ask, target, question);
     await untilRun(jay, target, "complete");
     expect(sentAbout(words)).toContain(`This thread is the work on the ${kind} <${kind}:${at.id}>`);
     expect(sentAbout(elsewhere)).not.toContain("This thread is the work on");
@@ -248,8 +244,8 @@ describe.concurrent("an agent on a deal or a company", () => {
       contactIds: [],
       body: `Asks for a pilot. ${named(cleo)}, what would it cost?`,
     };
-    await jay.ask(endpoints.logActivity, { workspaceId }, call);
-    await jay.ask(endpoints.logActivity, { workspaceId }, call);
+    await jay.ask(api.salesActivity.log, { workspaceId }, call);
+    await jay.ask(api.salesActivity.log, { workspaceId }, call);
     expect((await onlyThread({ ...at, kind, id: about })).words).toEqual([
       "Call on the deal “Customer portal”:\n\nAsks for a pilot. @Cleo, what would it cost?",
     ]);
@@ -288,9 +284,9 @@ describe.concurrent("an agent on a deal or a company", () => {
     expect(JSON.stringify(seen)).not.toContain(target.conversationId);
     expect((await see(jay, at)).threads).toMatchObject([{ id: target.conversationId }]);
     const missing = problem(404, "not_found");
-    await expect(outcome(sam.call(endpoints.conversation, target, null))).resolves.toEqual(missing);
+    await expect(outcome(sam.call(api.conversations.read, target, null))).resolves.toEqual(missing);
     // Sam gets a thread of their own once Jay shares the agent.
-    await jay.ask(endpoints.shareAgent, { workspaceId, agentId: scout }, { userIds: [sam.id] });
+    await jay.ask(api.agents.share, { workspaceId, agentId: scout }, { userIds: [sam.id] });
     await writeWell(sam, at, `${named(scout)} and for me?`);
     const threads = async (who: Person) => (await see(who, at)).threads.map(({ id }) => id);
     const [ofSam] = await threads(sam);
@@ -306,12 +302,12 @@ describe.concurrent("an agent on a deal or a company", () => {
     const activityId = randomUUID();
     await writeWell(jay, at, "Ask someone.", { id: activityId });
     await jay.ask(
-      endpoints.changeActivity,
+      api.salesActivity.change,
       { workspaceId, activityId },
       { kind: "comment", body: `Ask ${named(scout)}.` },
     );
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, {
+    await jay.ask(api.conversations.ask, target, {
       agentId: cleo,
       shared: true,
       files: [],
@@ -346,13 +342,13 @@ describe.concurrent("an agent on a deal or a company", () => {
     const bare = await create(mira, "Bare", null);
     const hidden = await create(mira, "Hidden", "works", PRIVATE);
     const gone = await create(mira, "Gone", "works");
-    await mira.ask(endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
+    await mira.ask(api.agents.delete, { workspaceId, agentId: gone }, null);
     const [at, trashed] = [await add(), await add("company")];
     await trash(trashed);
     // What Jay uses here is more than their budget later.
     const spent = { workspaceId, conversationId: randomUUID() };
     const question = { agentId: cleo, shared: true, question: "Hello", files: [], skills: [] };
-    await jay.ask(endpoints.ask, spent, question);
+    await jay.ask(api.conversations.ask, spent, question);
     await untilRun(jay, spent, "complete");
     const before = await everything();
     for (const agentId of [hidden, gone, randomUUID()]) {
@@ -380,7 +376,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     await writeWell(jay, at, `${named(cleo)} look`);
     const { target } = await onlyThread(at);
     await untilRun(jay, target, "complete");
-    const linked = async () => (await jay.ask(endpoints.thread, target, null)).sales;
+    const linked = async () => (await jay.ask(api.threads.read, target, null)).sales;
     expect(await linked()).toMatchObject({ id: at.id });
     await trash(at);
     expect(await linked()).toBeNull();
@@ -476,7 +472,7 @@ describe("several people at once", () => {
     const { workspaceId, create, add, onlyThread } = await team();
     const [cleo, helper] = [await create(mira, "Cleo"), await create(mira, "Helper")];
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId: helper, tool: "log_activity" },
       { rule: "ask", base: "on" },
     );

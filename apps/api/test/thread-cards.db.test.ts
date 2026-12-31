@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ToolRule } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { allow, calls, cards, jay, onlyCard, owner, team as teamWithCards } from "./cards.ts";
@@ -25,7 +25,7 @@ async function team() {
       return target;
     },
     content: (requestId: string) =>
-      owner.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+      owner.ask(api.requests.readContent, { workspaceId, requestId }, null),
   };
 }
 
@@ -101,12 +101,12 @@ describe.concurrent("a message on a card", () => {
     } else {
       const roleId = crypto.randomUUID();
       await owner.ask(
-        endpoints.saveReadRole,
+        api.people.saveReadRole,
         { workspaceId, roleId },
         { name: "Legal", unrestricted: false, memberIds: [owner.id] },
       );
       await owner.ask(
-        endpoints.setAgentRoles,
+        api.agents.setRoles,
         { workspaceId, agentId: finance },
         { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
       );
@@ -200,7 +200,7 @@ describe.concurrent("words of an agent", () => {
       await ask(calls(write(target.conversationId, "June is ready.", false))),
       "complete",
     );
-    const { status } = await owner.call(endpoints.organize, target, {
+    const { status } = await owner.call(api.threads.organize, target, {
       action: "settle",
       base: seen.revision,
     });
@@ -336,7 +336,7 @@ it("lets an agent write into its paused task while a person continues that task"
     await tx.$queryRaw`SELECT 1 FROM "run" WHERE "conversation_id" = ${leaf}::uuid FOR UPDATE`;
     await say(owner, between, calls(write(leaf, "Look at May.", true)));
     await untilBlocked(tx);
-    const pressed = owner.call(endpoints.continueTask, { ...top, taskId: middle.taskId }, null);
+    const pressed = owner.call(api.tasks.continue, { ...top, taskId: middle.taskId }, null);
     await untilBlocked(tx, 2);
     return [pressed];
   });

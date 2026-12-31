@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeCompanyInput,
   ChangeContactInput,
@@ -51,37 +51,36 @@ const named = (name = "Northstar") => ({ kind: "new", id: randomUUID(), name }) 
 const at = (id: string) => ({ kind: "known", id }) as const;
 
 const sendCompany = (author: Person, workspaceId: string, input: CreateCompanyInput) =>
-  author.call(endpoints.createCompany, { workspaceId }, input);
+  author.call(api.companies.create, { workspaceId }, input);
 const sendContact = (author: Person, workspaceId: string, input: CreateContactInput) =>
-  author.call(endpoints.createContact, { workspaceId }, input);
+  author.call(api.contacts.create, { workspaceId }, input);
 const addCompany = (workspaceId: string, input: Partial<CreateCompanyInput> = {}) =>
-  ana.ask(endpoints.createCompany, { workspaceId }, newCompany(input));
+  ana.ask(api.companies.create, { workspaceId }, newCompany(input));
 const addContact = (workspaceId: string, input: Partial<CreateContactInput> = {}) =>
-  ana.ask(endpoints.createContact, { workspaceId }, newContact(input));
+  ana.ask(api.contacts.create, { workspaceId }, newContact(input));
 const readCompany = (workspaceId: string, companyId: string, reader = ana) =>
-  reader.ask(endpoints.company, { workspaceId, companyId }, null);
+  reader.ask(api.companies.read, { workspaceId, companyId }, null);
 const readContact = (workspaceId: string, contactId: string, reader = ana) =>
-  reader.ask(endpoints.contact, { workspaceId, contactId }, null);
+  reader.ask(api.contacts.read, { workspaceId, contactId }, null);
 const changeCompany = (
   editor: Person,
   workspaceId: string,
   companyId: string,
   input: ChangeCompanyInput,
-) => editor.call(endpoints.changeCompany, { workspaceId, companyId }, input);
+) => editor.call(api.companies.change, { workspaceId, companyId }, input);
 const changeContact = (
   editor: Person,
   workspaceId: string,
   contactId: string,
   input: ChangeContactInput,
-) => editor.call(endpoints.changeContact, { workspaceId, contactId }, input);
+) => editor.call(api.contacts.change, { workspaceId, contactId }, input);
 const trashCompany = (workspaceId: string, companyId: string) =>
-  ana.ask(endpoints.trashCompany, { workspaceId, companyId }, null);
+  ana.ask(api.companies.trash, { workspaceId, companyId }, null);
 const trashContact = (workspaceId: string, contactId: string) =>
-  ana.ask(endpoints.trashContact, { workspaceId, contactId }, null);
-const listCompanies = (workspaceId: string) => ana.ask(endpoints.companies, { workspaceId }, null);
-const listContacts = (workspaceId: string) => ana.ask(endpoints.contacts, { workspaceId }, null);
-const listTrash = (workspaceId: string) =>
-  ana.ask(endpoints.trashedCustomers, { workspaceId }, null);
+  ana.ask(api.contacts.trash, { workspaceId, contactId }, null);
+const listCompanies = (workspaceId: string) => ana.ask(api.companies.list, { workspaceId }, null);
+const listContacts = (workspaceId: string) => ana.ask(api.contacts.list, { workspaceId }, null);
+const listTrash = (workspaceId: string) => ana.ask(api.customers.listTrash, { workspaceId }, null);
 const said = (activity: Company["activity"] | Contact["activity"]) =>
   activity.map(({ at: _, thread: _thread, by, ...line }) => ({ ...line, by: by.name }));
 
@@ -263,7 +262,7 @@ describe("changes", () => {
     const { id } = await addCompany(workspaceId);
     const ren = await addContact(workspaceId, { company: at(id) });
     const label = await ana.ask(
-      endpoints.createLabel,
+      api.labels.create,
       { workspaceId },
       { id: randomUUID(), name: "Support" },
     );
@@ -444,7 +443,7 @@ describe("links", () => {
     await expect(titles(ana)).resolves.toEqual(["Board", "Notes", "Prices"]);
     await expect(titles(sam)).resolves.toEqual(["Board", "Notes"]);
     await expect(
-      sam.ask(endpoints.page, { workspaceId, pageId: open.id }, null),
+      sam.ask(api.pages.read, { workspaceId, pageId: open.id }, null),
     ).resolves.toMatchObject({ companies: [{ id, name: "Northstar" }] });
 
     const [first] = (await readCompany(workspaceId, id)).links;
@@ -480,19 +479,19 @@ describe("Trash", () => {
     );
     expect((await listContacts(workspaceId)).map((contact) => contact.id)).toEqual([other.id]);
     await expect(
-      outcome(ana.call(endpoints.company, { workspaceId, companyId: id }, null)),
+      outcome(ana.call(api.companies.read, { workspaceId, companyId: id }, null)),
     ).resolves.toEqual(missing);
 
     // Someone who is needed at once comes back alone, and shows no company until it is back.
     const contact = { workspaceId, contactId: kai.id };
-    await expect(ana.ask(endpoints.restoreContact, contact, null)).resolves.toMatchObject({
+    await expect(ana.ask(api.contacts.restore, contact, null)).resolves.toMatchObject({
       company: null,
     });
     const target = { workspaceId, companyId: id };
-    const restored = await sam.ask(endpoints.restoreCompany, target, null);
+    const restored = await sam.ask(api.companies.restore, target, null);
     expect(restored.contacts.map(({ name }) => name)).toEqual(["Kai", "Ren"]);
     expect(restored.mainContact).toEqual({ id: ren.id, name: "Ren" });
-    await sam.ask(endpoints.restoreCompany, target, null);
+    await sam.ask(api.companies.restore, target, null);
     expect((await listTrash(workspaceId)).map(({ name }) => name)).toEqual(["Lea"]);
     expect(said((await readContact(workspaceId, ren.id)).activity)).toEqual([
       { kind: "created", by: "Ana" },
@@ -532,9 +531,9 @@ describe("Delete now", () => {
     await changeContact(ana, workspaceId, ren.id, rename);
 
     const target = { workspaceId, contactId: ren.id };
-    await sam.ask(endpoints.deleteContact, target, null);
-    await sam.ask(endpoints.deleteContact, target, null);
-    await expect(outcome(ana.call(endpoints.contact, target, null))).resolves.toEqual(missing);
+    await sam.ask(api.contacts.delete, target, null);
+    await sam.ask(api.contacts.delete, target, null);
+    await expect(outcome(ana.call(api.contacts.read, target, null))).resolves.toEqual(missing);
     const company = await readCompany(workspaceId, id);
     expect(company).toMatchObject({ mainContact: null, contactCount: 0 });
     expect(said(company.activity).at(-1)).toEqual({
@@ -558,7 +557,7 @@ describe("Delete now", () => {
     const workspaceId = await team();
     const { id } = await addContact(workspaceId, { emails: ["ren@gmail.com"] });
     await trashContact(workspaceId, id);
-    await ana.ask(endpoints.deleteContact, { workspaceId, contactId: id }, null);
+    await ana.ask(api.contacts.delete, { workspaceId, contactId: id }, null);
     await expect(listTrash(workspaceId)).resolves.toEqual([]);
     await expect(addContact(workspaceId, { emails: ["ren@gmail.com"] })).resolves.toBeDefined();
   });
@@ -575,8 +574,8 @@ describe("the team", () => {
     const kept = await addCompany(workspaceId, { name: "Kept", ownerId: ana.id });
     const ren = await addContact(workspaceId, mine);
     await trashCompany(workspaceId, trashed.id);
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
-    await ana.ask(endpoints.restoreCompany, { workspaceId, companyId: trashed.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.companies.restore, { workspaceId, companyId: trashed.id }, null);
     const left = { kind: "owner_left", by: "Ana", who: { userId: sam.id, name: "Sam" } };
     for (const id of [first.id, trashed.id]) {
       const { owner, activity } = await readCompany(workspaceId, id);
@@ -592,10 +591,10 @@ describe("the team", () => {
   it("takes a deleted label off companies, which say so", async () => {
     const workspaceId = await team();
     const label = { id: randomUUID(), name: "Support" };
-    await ana.ask(endpoints.createLabel, { workspaceId }, label);
-    await expect(ana.ask(endpoints.labels, { workspaceId }, null)).resolves.toEqual([label]);
+    await ana.ask(api.labels.create, { workspaceId }, label);
+    await expect(ana.ask(api.labels.list, { workspaceId }, null)).resolves.toEqual([label]);
     const { id } = await addCompany(workspaceId, { labelIds: [label.id, label.id] });
-    await sam.ask(endpoints.deleteLabel, { workspaceId, labelId: label.id }, null);
+    await sam.ask(api.labels.delete, { workspaceId, labelId: label.id }, null);
     const { labels, activity } = await readCompany(workspaceId, id);
     expect(labels).toEqual([]);
     expect(said(activity).at(-1)).toEqual({ kind: "label", by: "Sam", label, added: false });
@@ -609,28 +608,28 @@ describe("the team", () => {
     const contactElsewhere = { workspaceId: other, contactId: ren.id };
     const stranger = await person("Stranger");
     for (const answer of [
-      sam.call(endpoints.company, elsewhere, null),
-      sam.call(endpoints.changeCompany, elsewhere, {
+      sam.call(api.companies.read, elsewhere, null),
+      sam.call(api.companies.change, elsewhere, {
         property: "about",
         from: null,
         to: "Taken",
       }),
-      sam.call(endpoints.trashCompany, elsewhere, null),
-      sam.call(endpoints.restoreCompany, elsewhere, null),
-      sam.call(endpoints.contact, contactElsewhere, null),
-      sam.call(endpoints.trashContact, contactElsewhere, null),
-      stranger.call(endpoints.companies, { workspaceId }, null),
-      stranger.call(endpoints.contacts, { workspaceId }, null),
-      stranger.call(endpoints.trashedCustomers, { workspaceId }, null),
-      stranger.call(endpoints.labels, { workspaceId }, null),
-      stranger.call(endpoints.deleteContact, { workspaceId, contactId: ren.id }, null),
+      sam.call(api.companies.trash, elsewhere, null),
+      sam.call(api.companies.restore, elsewhere, null),
+      sam.call(api.contacts.read, contactElsewhere, null),
+      sam.call(api.contacts.trash, contactElsewhere, null),
+      stranger.call(api.companies.list, { workspaceId }, null),
+      stranger.call(api.contacts.list, { workspaceId }, null),
+      stranger.call(api.customers.listTrash, { workspaceId }, null),
+      stranger.call(api.labels.list, { workspaceId }, null),
+      stranger.call(api.contacts.delete, { workspaceId, contactId: ren.id }, null),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(missing);
     }
-    await sam.ask(endpoints.deleteContact, contactElsewhere, null);
+    await sam.ask(api.contacts.delete, contactElsewhere, null);
     // The domain and the address are free there, and nobody hears that they are used elsewhere.
     const again = newContact({ emails: ren.emails, company: named("Mine") });
-    await expect(sam.ask(endpoints.createContact, { workspaceId: other }, again)).resolves.toEqual(
+    await expect(sam.ask(api.contacts.create, { workspaceId: other }, again)).resolves.toEqual(
       expect.objectContaining({ company: expect.objectContaining({ name: "Mine" }) }),
     );
     await expect(readContact(workspaceId, ren.id)).resolves.toMatchObject({ name: "Ren Ito" });

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
-import { DEVICE_REQUEST_MINUTES, endpoints, problem } from "@company/shared";
+import { api, DEVICE_REQUEST_MINUTES, problem } from "@company/shared";
 import type { z } from "zod";
 import { devicesFolder, removeFolder, saveDevice } from "../device/folder.ts";
 import { openInBrowser } from "../system/host.ts";
@@ -13,9 +13,9 @@ async function ownName({ platform, run }: Host): Promise<string> {
 }
 
 /** Undefined when nobody answered, or something that is not Runhall. */
-async function ask<Output extends z.ZodType>(
+async function ask<Answer extends z.ZodType>(
   origin: string,
-  { method, path, output }: { method: string; path: string; output: Output },
+  { method, path, response: answer }: { method: string; path: string; response: Answer },
   init: RequestInit,
 ) {
   const response = await fetch(origin + path, {
@@ -25,7 +25,7 @@ async function ask<Output extends z.ZodType>(
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   const body: unknown = await response?.json().catch(() => null);
-  return response?.ok ? output.safeParse(body).data : problem.safeParse(body).data;
+  return response?.ok ? answer.safeParse(body).data : problem.safeParse(body).data;
 }
 
 interface Connected {
@@ -56,7 +56,7 @@ export async function pair(
   },
 ): Promise<Connected> {
   const key = randomBytes(32).toString("base64url");
-  const made = await ask(origin, endpoints.requestDevice, {
+  const made = await ask(origin, api.devices.request, {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       name: (name ?? (await ownName(host))).slice(0, 60),
@@ -85,7 +85,7 @@ Enter the code on that page and press Allow. It works for ${DEVICE_REQUEST_MINUT
     }
     for (;;) {
       await sleep(pause, undefined, { signal });
-      const now = await ask(origin, endpoints.deviceState, {
+      const now = await ask(origin, api.devices.readState, {
         headers: { authorization: "Bearer " + key },
       });
       if (now && "error" in now && now.error === "not_found") {

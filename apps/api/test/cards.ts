@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Allowance, CreateAgentInput, DecideInput, ToolRule } from "@company/shared";
 import { beforeAll, expect, vi } from "vite-plus/test";
 import { found, join, person, pickModel, read, stored, untilRun, work } from "./harness.ts";
@@ -23,7 +23,7 @@ export async function team() {
   ) => {
     const agentId = randomUUID();
     await who.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       { skillIds: [], name, access, face: "📊", instructions: "Prepare the report.", model },
     );
@@ -32,7 +32,7 @@ export async function team() {
   const agentId = await create("Research");
   const ask = async (question: string, agent = agentId, who = owner, shared = true) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, {
+    await who.ask(api.conversations.ask, target, {
       files: [],
       skills: [],
       question,
@@ -42,7 +42,7 @@ export async function team() {
     return target;
   };
   const setRule = (rule: ToolRule, base: ToolRule = "on", agent = agentId, tool = "delegate") =>
-    owner.ask(endpoints.setAgentTool, { workspaceId, agentId: agent, tool }, { rule, base });
+    owner.ask(api.agentTools.set, { workspaceId, agentId: agent, tool }, { rule, base });
   return { workspaceId, agentId, ask, create, setRule };
 }
 
@@ -78,7 +78,7 @@ export const decide = (
   { workspaceId }: Target,
   { id }: Pick<Card, "id">,
   input: DecideInput,
-) => who.ask(endpoints.decide, { workspaceId, requestId: id }, input);
+) => who.ask(api.requests.decide, { workspaceId, requestId: id }, input);
 export const allow = (
   who: Person,
   target: Target,
@@ -94,7 +94,7 @@ export const allow = (
       : { decision: "allow", allowance },
   );
 export const askAgain = (who: Person, { workspaceId }: Target, { id }: Pick<Card, "id">) =>
-  who.ask(endpoints.askAgain, { workspaceId, requestId: id }, null);
+  who.ask(api.requests.askAgain, { workspaceId, requestId: id }, null);
 
 /** Waits for the answer that uses what came back. */
 export const untilSaid = (target: Target, text: string, who = owner) =>

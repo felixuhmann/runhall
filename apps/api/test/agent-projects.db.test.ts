@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Assignment, CreateProjectInput, Project } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -33,7 +33,7 @@ const changeIssue = (issue: number, input: object): Call => ({
 
 const add = (workspaceId: string, name: string, input: Partial<CreateProjectInput> = {}) =>
   owner.ask(
-    endpoints.createProject,
+    api.projects.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -51,25 +51,25 @@ const addMilestone = async (workspaceId: string, projectId: string, name: string
   const id = randomUUID();
   const to = { name, dueOn: "2027-01-08" };
   await owner.ask(
-    endpoints.changeProject,
+    api.projects.change,
     { workspaceId, projectId },
     { property: "milestone", id, from: null, to },
   );
   return id;
 };
 const projectNow = (who: Person, workspaceId: string, projectId: string): Promise<Project> =>
-  who.ask(endpoints.project, { workspaceId, projectId }, null);
-const list = (workspaceId: string) => owner.ask(endpoints.projects, { workspaceId }, null);
+  who.ask(api.projects.read, { workspaceId, projectId }, null);
+const list = (workspaceId: string) => owner.ask(api.projects.list, { workspaceId }, null);
 const issuesNow = async (workspaceId: string) =>
   new Map(
-    (await owner.ask(endpoints.issues, { workspaceId }, { since: null })).issues.map((issue) => [
+    (await owner.ask(api.issues.list, { workspaceId }, { since: null })).issues.map((issue) => [
       issue.title,
       issue,
     ]),
   );
 const move = (workspaceId: string, number: number, from: Assignment, to: Assignment) =>
   owner.ask(
-    endpoints.changeIssue,
+    api.issues.change,
     { workspaceId, number: String(number) },
     { property: "project", from, to },
   );
@@ -85,7 +85,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        owner.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        owner.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -109,7 +113,7 @@ describe.concurrent("tools for projects", () => {
     const billing = await add(workspaceId, "Billing v2", { summary: paid, status: "in_progress" });
     await add(workspaceId, "App");
     const old = await add(workspaceId, "Old billing");
-    await owner.ask(endpoints.trashProject, { workspaceId, projectId: old.id }, null);
+    await owner.ask(api.projects.trash, { workspaceId, projectId: old.id }, null);
     await addIssue(owner, workspaceId, { assignment: within(billing.id), status: "done" });
     await addIssue(owner, workspaceId, { assignment: within(billing.id) });
     await untilRead();
@@ -183,7 +187,7 @@ describe.concurrent("tools for projects", () => {
       activity: [{ kind: "created", by: { name: "Notes" } }],
     });
     await expect(
-      jay.ask(endpoints.page, { workspaceId, pageId: project.home!.id }, null),
+      jay.ask(api.pages.read, { workspaceId, pageId: project.home!.id }, null),
     ).resolves.toMatchObject({ access: { kind: "everyone" }, lastEdit: { by: { name: "Notes" } } });
     const { events } = await read(owner, target);
     expect(events.flatMap((it) => (it.kind === "result" ? [it.change] : []))).toEqual([
@@ -200,7 +204,7 @@ describe.concurrent("tools for projects", () => {
     const { workspaceId, run } = await desk();
     const { id } = await add(workspaceId, "App");
     const gone = await add(workspaceId, "Gone");
-    await owner.ask(endpoints.trashProject, { workspaceId, projectId: gone.id }, null);
+    await owner.ask(api.projects.trash, { workspaceId, projectId: gone.id }, null);
     const unknown = randomUUID();
     const said = await run(
       create({ name: " " }),
@@ -322,7 +326,7 @@ describe.concurrent("tools for projects", () => {
       access: { kind: "selected", readerIds: [], roleIds: [] },
     });
     await owner.ask(
-      endpoints.changeProject,
+      api.projects.change,
       { workspaceId, projectId: id },
       { property: "link", to: { kind: "page", pageId: secret.id } },
     );
@@ -343,7 +347,7 @@ describe.concurrent("tools for projects", () => {
       await setRule("ask", "on", agentId, tool);
     }
     const contentOf = (requestId: string) =>
-      jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+      jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
     const offered = await start(create({ name: "App", lead: "Jay" }));
     const first = await onlyCard(offered);
     expect(first.title).toBe("Create the project “App”");
@@ -379,7 +383,7 @@ describe.concurrent("tools for projects", () => {
     });
     const milestone = { name: "Beta", dueOn: "2027-01-08" };
     await jay.ask(
-      endpoints.changeProject,
+      api.projects.change,
       { workspaceId, projectId: id },
       { property: "milestone", id: beta, from: milestone, to: { ...milestone, name: "Release" } },
     );
@@ -398,7 +402,7 @@ describe.concurrent("tools for projects", () => {
     await join(owner, workspaceId, kim);
     const asked = await start(change(id, { property: "lead", to: "Kim" }));
     const card = await onlyCard(asked);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     await join(owner, workspaceId, await person("Kim"));
     await allow(owner, asked, card);
     await untilRun(owner, asked, "complete");
@@ -494,9 +498,9 @@ describe.concurrent("tools for issues, in projects", () => {
     const { id } = await add(workspaceId, "App");
     const beta = await addMilestone(workspaceId, id, "Beta");
     const { number } = await addIssue(owner, workspaceId, { assignment: within(id, beta) });
-    await owner.ask(endpoints.trashProject, { workspaceId, projectId: id }, null);
+    await owner.ask(api.projects.trash, { workspaceId, projectId: id }, null);
     await run(changeIssue(number, { priority: "urgent" }));
-    await owner.ask(endpoints.restoreProject, { workspaceId, projectId: id }, null);
+    await owner.ask(api.projects.restore, { workspaceId, projectId: id }, null);
     expect((await issuesNow(workspaceId)).get("Invoice")).toMatchObject({
       priority: "urgent",
       assignment: within(id, beta),

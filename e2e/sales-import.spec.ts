@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
   addCompany,
@@ -63,7 +63,7 @@ for (const width of [1280, 390]) {
         company: { kind: "known", id: northstar.id },
       });
     }
-    const before = await callApi(mira, endpoints.contacts, target, null);
+    const before = await callApi(mira, api.contacts.list, target, null);
 
     await mira.setViewportSize({ width, height: 820 });
     await mira.goto(`${workspace}/sales/contacts`);
@@ -89,7 +89,7 @@ for (const width of [1280, 390]) {
     await expect(mira.getByRole("alert")).toBeVisible();
     await button(mira, "Import 181 contacts").click();
     await expect(mira.getByText(/Mira Klein imported this on/u)).toBeVisible();
-    await expect(callApi(mira, endpoints.contacts, target, null)).resolves.toHaveLength(204);
+    await expect(callApi(mira, api.contacts.list, target, null)).resolves.toHaveLength(204);
     const imported = mira.url();
 
     // The same file again has nothing new, and says so before anything is written.
@@ -119,7 +119,7 @@ for (const width of [1280, 390]) {
     await confirm(ana, "Undo import");
     await expect(ana.getByText("It is undone.")).toBeVisible();
     await expect(ana.getByRole("heading", { name: "These stayed" })).toBeVisible();
-    const after = await callApi(mira, endpoints.contacts, target, null);
+    const after = await callApi(mira, api.contacts.list, target, null);
     expect(after.filter(({ name }) => name !== "Jürgen Größ 180")).toEqual(
       before.map((contact) => expect.objectContaining({ ...contact, fields: {} })),
     );
@@ -142,7 +142,7 @@ test("deals of another tool find their company and stage, and what is seen can b
   const refused = rows(mira).last();
   await expect(refused).toHaveText(/^2Left outNo stage of yours$/u);
   await expect(button(mira, "Import")).toBeDisabled();
-  const { stages } = await callApi(mira, endpoints.deals, target, null);
+  const { stages } = await callApi(mira, api.deals.list, target, null);
   const stage = stages[1]?.name ?? "";
   await goesTo(mira, "Negotiations started").click();
   await mira.getByRole("option", { name: stage, exact: true }).click();

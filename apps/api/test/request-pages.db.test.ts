@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   allow,
@@ -29,7 +29,7 @@ async function team() {
   const roleId = randomUUID();
   const saveRole = (id: string, name: string) =>
     owner.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId: id },
       { name, unrestricted: false, memberIds: [owner.id, jay.id] },
     );
@@ -38,9 +38,9 @@ async function team() {
   await setRule("ask", "on", agentId, "write_page");
   await setRule("ask", "on", agentId, "edit_page");
   const contentOf = (requestId: string) =>
-    owner.ask(endpoints.requestContent, { workspaceId, requestId }, null);
-  const pages = () => owner.ask(endpoints.pages, { workspaceId }, null);
-  const page = (pageId: string) => owner.ask(endpoints.page, { workspaceId, pageId }, null);
+    owner.ask(api.requests.readContent, { workspaceId, requestId }, null);
+  const pages = () => owner.ask(api.pages.list, { workspaceId }, null);
+  const page = (pageId: string) => owner.ask(api.pages.read, { workspaceId, pageId }, null);
   return { ...all, agentId, roleId, saveRole, contentOf, pages, page };
 }
 
@@ -97,7 +97,7 @@ it("changes the passage that the card showed, also when the rest of the page is 
     readers: "everyone",
   });
   await owner.ask(
-    endpoints.savePage,
+    api.pages.save,
     { workspaceId, pageId: saved.id },
     { title: "Plan", body: "Zero. One. Two.", baseRevision: saved.revision },
   );
@@ -112,7 +112,7 @@ it("saves nothing when the passage is gone by then, and tells the agent why", as
   const target = await ask(calls(edit(saved.id, { old: "Two", new: "2" })), agentId);
   const card = await onlyCard(target);
   await owner.ask(
-    endpoints.savePage,
+    api.pages.save,
     { workspaceId, pageId: saved.id },
     { title: "Plan", body: "One.", baseRevision: saved.revision },
   );
@@ -159,7 +159,7 @@ it("asks anew when other people can read the page by then", async () => {
   const target = await ask(call, agentId);
   const card = await onlyCard(target);
   await owner.ask(
-    endpoints.setPageAccess,
+    api.pages.setAccess,
     { workspaceId, pageId: saved.id },
     {
       access: { kind: "selected", readerIds: [], roleIds: [roleId] },

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { FieldType, FieldValue, SalesKind } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
@@ -40,7 +40,7 @@ async function addField(
   };
   await callApi(
     page,
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId: workspaceIn(workspace) },
     { change: "addField", kind, name, type, ...field },
   );
@@ -50,7 +50,7 @@ async function addField(
 const setField = (page: Page, workspace: string, dealId: string, fieldId: string, to: FieldValue) =>
   callApi(
     page,
-    endpoints.changeDeal,
+    api.deals.change,
     { workspaceId: workspaceIn(workspace), dealId },
     { property: "field", fieldId, from: null, to },
   );
@@ -100,7 +100,7 @@ test("fields and choices are managed in Settings, and deleting says what uses th
   const trashed = await addDeal(mira, workspace, { companyId, name: "Old deal" });
   await setField(ana, workspace, trashed.id, hours.id, 3);
   const inTrash = { workspaceId: workspaceIn(workspace), dealId: trashed.id };
-  await callApi(ana, endpoints.trashDeal, inTrash, null);
+  await callApi(ana, api.deals.trash, inTrash, null);
   await expect(fields).toHaveText([/Type of work.*In 0 of 2 deals/u, /Hours.*In 2 of 2 deals/u]);
   await choose(mira, "Actions for Hours", "Move up");
   await expect(fields).toHaveText([/Hours/u, /Type of work/u]);
@@ -286,7 +286,7 @@ test("companies and contacts have fields of their own beside the last contact", 
   const ren = await addContact(mira, workspace);
   await callApi(
     mira,
-    endpoints.logActivity,
+    api.salesActivity.log,
     { workspaceId: workspaceIn(workspace) },
     {
       kind: "call",

@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Recording, SaveDraftInput, Skill } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
@@ -23,12 +23,12 @@ function useDraftChange<Input>(
 
 export const useRetryDraft = (workspaceId: string, recordingId: string) =>
   useDraftChange(workspaceId, recordingId, () =>
-    call(endpoints.retryDraft, { workspaceId, recordingId }, null),
+    call(api.recordings.retryDraft, { param: { workspaceId, recordingId } }),
   );
 
 export const useAnswerDraft = (workspaceId: string, recordingId: string) =>
   useDraftChange(workspaceId, recordingId, (input: { answer: string }) =>
-    call(endpoints.answerDraft, { workspaceId, recordingId }, input),
+    call(api.recordings.answerDraft, { param: { workspaceId, recordingId }, json: input }),
   );
 
 /** Makes a skill of the draft. The draft is gone then, so `onSaved` runs before everything loads again. */
@@ -38,7 +38,9 @@ export const useSaveDraft = (
   onSaved: (skill: Skill) => Promise<void>,
 ) =>
   useChange(workspaceId, async (input: SaveDraftInput) => {
-    await onSaved(await call(endpoints.saveDraft, { workspaceId, recordingId }, input));
+    await onSaved(
+      await call(api.recordings.saveDraft, { param: { workspaceId, recordingId }, json: input }),
+    );
   });
 
 /** `onDiscarded` runs before everything loads again, because the recording is gone. */
@@ -48,6 +50,6 @@ export const useDiscardRecording = (
   onDiscarded: () => Promise<void>,
 ) =>
   useChange(workspaceId, async () => {
-    await call(endpoints.discardRecording, { workspaceId, recordingId }, null);
+    await call(api.recordings.discard, { param: { workspaceId, recordingId } });
     await onDiscarded();
   });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Agent, AgentInput, CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -57,16 +57,16 @@ const payroll = (model: PickedModel | null): CreateAgentInput => ({
 
 async function create(maker: Person, workspaceId: string, model: PickedModel | null) {
   const target = { workspaceId, agentId: randomUUID() };
-  await maker.ask(endpoints.createAgent, target, payroll(model));
+  await maker.ask(api.agents.create, target, payroll(model));
   return target;
 }
 type Target = Awaited<ReturnType<typeof create>>;
 
-const readAgent = (reader: Person, target: Target) => reader.ask(endpoints.agent, target, null);
+const readAgent = (reader: Person, target: Target) => reader.ask(api.agents.read, target, null);
 const share = (sharer: Person, target: Target, ...people: Array<Person>) =>
-  sharer.ask(endpoints.shareAgent, target, { userIds: people.map(({ id }) => id) });
+  sharer.ask(api.agents.share, target, { userIds: people.map(({ id }) => id) });
 const unshare = (sharer: Person, target: Target, { id }: Person) =>
-  sharer.call(endpoints.stopSharingAgent, { ...target, userId: id }, null);
+  sharer.call(api.agents.stopSharing, { ...target, userId: id }, null);
 
 const forSelf = ({ id }: Person) => ({ userIds: [id] });
 
@@ -78,7 +78,7 @@ async function edit(editor: Person, target: Target, change: Partial<AgentInput>)
   const { name, face, newest } = agent;
   const { instructions, model, skillIds } = newest;
   const input = { name, face, instructions, model, skillIds, ...change, base: baseOf(agent) };
-  return editor.ask(endpoints.saveAgent, target, input);
+  return editor.ask(api.agents.save, target, input);
 }
 
 /** What the model was told in every request about a question. */
@@ -91,13 +91,8 @@ const toldAbout = (question: string) =>
   });
 
 const threadsWith = async (asker: Person, { workspaceId, agentId }: Target) =>
-  (
-    await asker.ask(
-      endpoints.conversations,
-      { workspaceId },
-      { agentId, place: "active", after: null },
-    )
-  ).conversations;
+  (await asker.ask(api.threads.list, { workspaceId }, { agentId, place: "active", after: null }))
+    .conversations;
 
 const versionsOf = async (workspaceId: string) =>
   (await stored(workspaceId)).runs.map(({ agentVersion }) => agentVersion);
@@ -131,7 +126,7 @@ describe.concurrent("a shared agent", () => {
       [owner, his],
       [admin, his],
     ] as const) {
-      await expect(outcome(reader.call(endpoints.conversation, thread, null))).resolves.toEqual(
+      await expect(outcome(reader.call(api.conversations.read, thread, null))).resolves.toEqual(
         problem(404, "not_found"),
       );
     }
@@ -147,7 +142,7 @@ describe.concurrent("a shared agent", () => {
     const withOther = await askNew(mira, workspaceId, "Other?");
     const otherId = await helperOf(mira, workspaceId);
     const { conversations } = await mira.ask(
-      endpoints.conversations,
+      api.threads.list,
       { workspaceId },
       { agentId: otherId, place: "active", after: null },
     );
@@ -157,7 +152,7 @@ describe.concurrent("a shared agent", () => {
     ]);
     await expect(
       outcome(
-        mira.call(endpoints.ask, withAgent, {
+        mira.call(api.conversations.ask, withAgent, {
           files: [],
           skills: [],
           agentId: otherId,
@@ -184,23 +179,23 @@ describe.concurrent("a shared agent", () => {
       yours: { number: 1, instructions: "Prepare payroll. Version one." },
       shares: [],
     });
-    await expect(alex.ask(endpoints.agents, { workspaceId }, null)).resolves.toMatchObject([
+    await expect(alex.ask(api.agents.list, { workspaceId }, null)).resolves.toMatchObject([
       { isNewer: true, canUse: true, canEdit: false },
     ]);
 
-    const updated = await alex.ask(endpoints.updateAgent, target, { version: 2 });
+    const updated = await alex.ask(api.agents.update, target, { version: 2 });
     expect(updated.yours?.number).toBe(2);
     await say(alex, first, `After ${mark}`);
     await untilRun(alex, first, "complete");
     expect(toldAbout(`After ${mark}`).at(-1)).toContain("Version two.");
     await expect(versionsOf(workspaceId)).resolves.toEqual([1, 2]);
 
-    await expect(alex.ask(endpoints.updateAgent, target, { version: 1 })).resolves.toMatchObject({
+    await expect(alex.ask(api.agents.update, target, { version: 1 })).resolves.toMatchObject({
       yours: { number: 2 },
     });
-    await expect(
-      outcome(alex.call(endpoints.updateAgent, target, { version: 3 })),
-    ).resolves.toEqual(problem(404, "not_found"));
+    await expect(outcome(alex.call(api.agents.update, target, { version: 3 }))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
   });
 
   it("goes to new teammates on the newest version, and the others keep theirs", async () => {
@@ -225,30 +220,30 @@ describe.concurrent("a shared agent", () => {
         yours: null,
       });
       await expect(
-        outcome(visitor.call(endpoints.shareAgent, target, forSelf(visitor))),
+        outcome(visitor.call(api.agents.share, target, forSelf(visitor))),
       ).resolves.toEqual(problem(400, "invalid"));
     }
-    await expect(outcome(mira.call(endpoints.shareAgent, target, forSelf(mira)))).resolves.toEqual(
+    await expect(outcome(mira.call(api.agents.share, target, forSelf(mira)))).resolves.toEqual(
       problem(400, "invalid"),
     );
-    await expect(outcome(admin.call(endpoints.shareAgent, target, forSelf(mira)))).resolves.toEqual(
+    await expect(outcome(admin.call(api.agents.share, target, forSelf(mira)))).resolves.toEqual(
       problem(400, "invalid"),
     );
-    await expect(outcome(alex.call(endpoints.shareAgent, target, forSelf(alex)))).resolves.toEqual(
+    await expect(outcome(alex.call(api.agents.share, target, forSelf(alex)))).resolves.toEqual(
       problem(404, "not_found"),
     );
     const nobody = { userIds: [randomUUID()] };
-    await expect(outcome(mira.call(endpoints.shareAgent, target, nobody))).resolves.toEqual(
+    await expect(outcome(mira.call(api.agents.share, target, nobody))).resolves.toEqual(
       problem(400, "invalid"),
     );
     for (const visitor of [alex, owner, admin]) {
       await expect(
-        outcome(visitor.call(endpoints.updateAgent, target, { version: 1 })),
+        outcome(visitor.call(api.agents.update, target, { version: 1 })),
       ).resolves.toEqual(problem(404, "not_found"));
       const thread = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(
-          visitor.call(endpoints.ask, thread, {
+          visitor.call(api.conversations.ask, thread, {
             files: [],
             skills: [],
             agentId: target.agentId,
@@ -258,18 +253,18 @@ describe.concurrent("a shared agent", () => {
         ),
       ).resolves.toEqual(problem(404, "not_found"));
     }
-    await expect(alex.ask(endpoints.agents, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(alex.ask(api.agents.list, { workspaceId }, null)).resolves.toEqual([]);
 
     await share(mira, target, alex);
     for (const request of [
-      alex.call(endpoints.saveAgent, target, {
+      alex.call(api.agents.save, target, {
         ...payroll(model),
         name: "Taken",
         base: { version: 1, name: "Payroll", face: "🧮" },
       }),
-      alex.call(endpoints.shareAgent, target, forSelf(admin)),
-      alex.call(endpoints.restoreAgent, { ...target, number: "1" }, { base: 1 }),
-      alex.call(endpoints.deleteAgent, target, null),
+      alex.call(api.agents.share, target, forSelf(admin)),
+      alex.call(api.agents.restore, { ...target, number: "1" }, { base: 1 }),
+      alex.call(api.agents.delete, target, null),
       unshare(alex, target, alex),
     ]) {
       await expect(outcome(request)).resolves.toEqual(problem(403, "forbidden"));
@@ -336,7 +331,7 @@ describe.concurrent("losing an agent", () => {
     await expect(say(alex, his, null)).resolves.toMatchObject({ run: { status: "stopped" } });
     await expect(read(mira, hers)).resolves.toMatchObject({ run: { status: "paused" } });
 
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: mira.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: mira.id }, null);
     const { runs } = await stored(workspaceId);
     expect(runs.map(({ conversationId }) => conversationId)).toEqual([his.conversationId]);
   });
@@ -354,10 +349,15 @@ describe.concurrent("losing an agent", () => {
 
     await expect(unshare(mira, target, alex)).resolves.toMatchObject({ status: 200 });
     for (const request of [
-      alex.call(endpoints.conversation, his, null),
-      alex.call(endpoints.say, his, { files: [], skills: [], id: randomUUID(), text: "More" }),
-      alex.call(endpoints.agent, target, null),
-      alex.call(endpoints.agentVersions, target, null),
+      alex.call(api.conversations.read, his, null),
+      alex.call(api.conversations.say, his, {
+        files: [],
+        skills: [],
+        id: randomUUID(),
+        text: "More",
+      }),
+      alex.call(api.agents.read, target, null),
+      alex.call(api.agents.listVersions, target, null),
     ]) {
       await expect(outcome(request)).resolves.toEqual(problem(404, "not_found"));
     }
@@ -379,13 +379,13 @@ describe.concurrent("losing an agent", () => {
     await askNew(mira, workspaceId, "Long?", target.agentId);
     const his = await askNew(alex, workspaceId, "Long too?", target.agentId);
 
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: mira.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: mira.id }, null);
     await expect(threadsWith(alex, target)).resolves.toMatchObject([{ id: his.conversationId }]);
     await expect(readAgent(alex, target)).resolves.toMatchObject({
       creator: { name: "Mira" },
       yours: { number: 1, by: "Mira" },
     });
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: alex.id }, null);
+    await owner.ask(api.people.remove, { workspaceId, userId: alex.id }, null);
     const { conversations, runs, agents } = await stored(workspaceId);
     expect([conversations, runs]).toEqual([[], []]);
     expect(agents).toMatchObject([{ id: target.agentId, shares: [] }]);
@@ -400,7 +400,7 @@ describe.concurrent("losing an agent", () => {
       const stopping = unshare(mira, target, alex);
       await untilBlocked(tx);
       const thread = { workspaceId, conversationId: randomUUID() };
-      const asking = alex.call(endpoints.ask, thread, {
+      const asking = alex.call(api.conversations.ask, thread, {
         files: [],
         skills: [],
         agentId: target.agentId,
@@ -424,21 +424,21 @@ describe.concurrent("losing an agent", () => {
     await (await agentIn(his)).edit(pageId, { old: "Salaries", new: "By the agent" });
     await askNew(mira, workspaceId, "Long too?", target.agentId);
 
-    await mira.ask(endpoints.deleteAgent, target, null);
-    await expect(outcome(alex.call(endpoints.conversation, his, null))).resolves.toEqual(
+    await mira.ask(api.agents.delete, target, null);
+    await expect(outcome(alex.call(api.conversations.read, his, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     const { conversations, runs, log, agents } = await stored(workspaceId);
     expect([conversations, runs, log, agents]).toEqual([[], [], [], []]);
 
-    const page = await alex.ask(endpoints.page, { workspaceId, pageId }, null);
+    const page = await alex.ask(api.pages.read, { workspaceId, pageId }, null);
     expect(page.lastEdit).toMatchObject({ by: { name: "Payroll", face: "🧮" }, thread: null });
-    const history = await alex.ask(endpoints.pageRevisions, { workspaceId, pageId }, null);
+    const history = await alex.ask(api.pages.listRevisions, { workspaceId, pageId }, null);
     expect(history.map(({ by }) => by.name)).toEqual(["Payroll", "Mira"]);
     // Its ID stays taken, so nobody can write under its name.
-    await expect(
-      outcome(alex.call(endpoints.createAgent, target, payroll(model))),
-    ).resolves.toEqual(problem(409, "already_created"));
+    await expect(outcome(alex.call(api.agents.create, target, payroll(model)))).resolves.toEqual(
+      problem(409, "already_created"),
+    );
   });
 });
 
@@ -448,7 +448,7 @@ describe.concurrent("the model of an agent", () => {
     const target = await create(mira, workspaceId, model);
     const next = await pickModel(owner, workspaceId, "researcher");
     const { connectionId, model: name } = model;
-    await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+    await owner.ask(api.models.remove, { workspaceId, connectionId }, { name });
 
     await expect(readAgent(mira, target)).resolves.toMatchObject({ newest: { model: null } });
     const thread = { workspaceId, conversationId: randomUUID() };
@@ -459,13 +459,13 @@ describe.concurrent("the model of an agent", () => {
       shared: false,
       question: "Which model?",
     };
-    await expect(outcome(mira.call(endpoints.ask, thread, input))).resolves.toEqual(
+    await expect(outcome(mira.call(api.conversations.ask, thread, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );
     expect((await stored(workspaceId)).conversations).toEqual([]);
-    await expect(mira.ask(endpoints.ask, thread, { ...input, model: next })).resolves.toMatchObject(
-      { model: next },
-    );
+    await expect(
+      mira.ask(api.conversations.ask, thread, { ...input, model: next }),
+    ).resolves.toMatchObject({ model: next });
     await expect(readAgent(mira, target)).resolves.toMatchObject({ newest: { model: null } });
   });
 
@@ -487,7 +487,7 @@ describe.concurrent("the model of an agent", () => {
     const { workspaceId } = await team();
     const target = { workspaceId, agentId: randomUUID() };
     const gone = { connectionId: randomUUID(), model: "gone" };
-    await expect(outcome(mira.call(endpoints.createAgent, target, payroll(gone)))).resolves.toEqual(
+    await expect(outcome(mira.call(api.agents.create, target, payroll(gone)))).resolves.toEqual(
       problem(409, "model_removed"),
     );
     expect((await stored(workspaceId)).agents).toEqual([]);
@@ -499,7 +499,7 @@ describe.concurrent("editing an agent", () => {
     const { workspaceId, model } = await team();
     const target = { workspaceId, agentId: randomUUID() };
     const send = (input = payroll(model), maker = mira) =>
-      outcome(maker.call(endpoints.createAgent, target, input));
+      outcome(maker.call(api.agents.create, target, input));
     const [first, again] = await Promise.all([send(), send()]);
     expect(first).toEqual(again);
     expect(first[0]).toBe(200);
@@ -517,14 +517,14 @@ describe.concurrent("editing an agent", () => {
     const base = baseOf(await readAgent(mira, target));
     const input = { ...payroll(model), base };
     const [one, other] = await Promise.all([
-      mira.call(endpoints.saveAgent, target, { ...input, instructions: "By Mira" }),
-      admin.call(endpoints.saveAgent, target, { ...input, instructions: "By Kim" }),
+      mira.call(api.agents.save, target, { ...input, instructions: "By Mira" }),
+      admin.call(api.agents.save, target, { ...input, instructions: "By Kim" }),
     ]);
     expect(new Set([one.status, other.status])).toEqual(new Set([200, 409]));
     const winner = one.ok ? "By Mira" : "By Kim";
     // Sent again after the answer was lost.
-    await mira.ask(endpoints.saveAgent, target, { ...input, instructions: winner });
-    const versions = await mira.ask(endpoints.agentVersions, target, null);
+    await mira.ask(api.agents.save, target, { ...input, instructions: winner });
+    const versions = await mira.ask(api.agents.listVersions, target, null);
     expect(versions.map(({ number, instructions }) => [number, instructions])).toEqual([
       [2, winner],
       [1, "Prepare payroll. Version one."],
@@ -537,12 +537,12 @@ describe.concurrent("editing an agent", () => {
     await share(mira, target, alex);
     const before = baseOf(await readAgent(mira, target));
     await edit(mira, target, { name: "Salaries", face: "💶" });
-    await expect(alex.ask(endpoints.agents, { workspaceId }, null)).resolves.toMatchObject([
+    await expect(alex.ask(api.agents.list, { workspaceId }, null)).resolves.toMatchObject([
       { name: "Salaries", face: "💶", isNewer: false },
     ]);
     await expect(
       outcome(
-        admin.call(endpoints.saveAgent, target, {
+        admin.call(api.agents.save, target, {
           ...payroll(model),
           name: "Wages",
           base: before,
@@ -556,18 +556,18 @@ describe.concurrent("editing an agent", () => {
     const target = await create(mira, workspaceId, model);
     await edit(mira, target, { instructions: "Worse" });
     const restore = (base: number) =>
-      mira.call(endpoints.restoreAgent, { ...target, number: "1" }, { base });
+      mira.call(api.agents.restore, { ...target, number: "1" }, { base });
     await expect(outcome(restore(1))).resolves.toEqual(problem(409, "changed_elsewhere"));
     expect((await restore(2)).status).toBe(200);
     expect((await restore(2)).status).toBe(200);
-    const versions = await mira.ask(endpoints.agentVersions, target, null);
+    const versions = await mira.ask(api.agents.listVersions, target, null);
     expect(versions.map(({ number, instructions }) => [number, instructions])).toEqual([
       [3, "Prepare payroll. Version one."],
       [2, "Worse"],
       [1, "Prepare payroll. Version one."],
     ]);
     await expect(
-      outcome(mira.call(endpoints.restoreAgent, { ...target, number: "9" }, { base: 3 })),
+      outcome(mira.call(api.agents.restore, { ...target, number: "9" }, { base: 3 })),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 
@@ -576,7 +576,7 @@ describe.concurrent("editing an agent", () => {
     const send = async (face: string) => {
       const target = { workspaceId, agentId: randomUUID() };
       const input = { ...payroll(model), face };
-      return (await mira.call(endpoints.createAgent, target, input)).status;
+      return (await mira.call(api.agents.create, target, input)).status;
     };
     await expect(Promise.all(["👩🏽‍💻", "🇦🇹", "❤️"].map(send))).resolves.toEqual([200, 200, 200]);
     await expect(Promise.all(["", "a", "🧮🧮", "1"].map(send))).resolves.toEqual([

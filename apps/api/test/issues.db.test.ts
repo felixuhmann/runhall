@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ChangeIssueInput, CreateIssueInput, IssueActivity } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -49,21 +49,21 @@ const draft = (input: Partial<CreateIssueInput> = {}): CreateIssueInput => ({
   ...input,
 });
 const send = (author: Person, workspaceId: string, input: Partial<CreateIssueInput> = {}) =>
-  author.call(endpoints.createIssue, { workspaceId }, draft(input));
+  author.call(api.issues.create, { workspaceId }, draft(input));
 const add = (author: Person, workspaceId: string, input: Partial<CreateIssueInput> = {}) =>
-  author.ask(endpoints.createIssue, { workspaceId }, draft(input));
+  author.ask(api.issues.create, { workspaceId }, draft(input));
 
 const at = (workspaceId: string, number: number) => ({ workspaceId, number: String(number) });
 const read = (reader: Person, workspaceId: string, number: number) =>
-  reader.ask(endpoints.issue, at(workspaceId, number), null);
+  reader.ask(api.issues.read, at(workspaceId, number), null);
 const change = (editor: Person, workspaceId: string, number: number, input: ChangeIssueInput) =>
-  editor.call(endpoints.changeIssue, at(workspaceId, number), input);
+  editor.call(api.issues.change, at(workspaceId, number), input);
 const trash = (editor: Person, workspaceId: string, number: number) =>
-  editor.ask(endpoints.trashIssue, at(workspaceId, number), null);
+  editor.ask(api.issues.trash, at(workspaceId, number), null);
 const list = (reader: Person, workspaceId: string, since: string | null = null) =>
-  reader.ask(endpoints.issues, { workspaceId }, { since });
+  reader.ask(api.issues.list, { workspaceId }, { since });
 const remove = (actor: Person, workspaceId: string, target: Person) =>
-  actor.call(endpoints.removeMember, { workspaceId, userId: target.id }, null);
+  actor.call(api.people.remove, { workspaceId, userId: target.id }, null);
 
 const priority = (from: "none" | "high", to: "high" | "low"): ChangeIssueInput => ({
   property: "priority",
@@ -240,11 +240,11 @@ describe("another workspace", () => {
     const there = at(juniper, issue.number);
     const missing = problem(404, "not_found");
     for (const answer of [
-      ana.call(endpoints.issue, there, null),
-      ana.call(endpoints.changeIssue, there, priority("none", "high")),
-      ana.call(endpoints.saveIssueText, there, { title: "Taken", body: "", baseRevision: 1 }),
-      ana.call(endpoints.trashIssue, there, null),
-      ana.call(endpoints.restoreIssue, there, null),
+      ana.call(api.issues.read, there, null),
+      ana.call(api.issues.change, there, priority("none", "high")),
+      ana.call(api.issues.saveText, there, { title: "Taken", body: "", baseRevision: 1 }),
+      ana.call(api.issues.trash, there, null),
+      ana.call(api.issues.restore, there, null),
     ]) {
       await expect(outcome(answer)).resolves.toEqual(missing);
     }
@@ -257,7 +257,7 @@ describe("another workspace", () => {
     await expect(read(ana, forma, issue.number)).resolves.toEqual(issue);
 
     await trash(ana, forma, issue.number);
-    await expect(ana.ask(endpoints.trashedIssues, { workspaceId: juniper }, null)).resolves.toEqual(
+    await expect(ana.ask(api.issues.listTrash, { workspaceId: juniper }, null)).resolves.toEqual(
       [],
     );
     await expect(read(ana, juniper, 1)).resolves.toEqual(other);
@@ -284,7 +284,7 @@ describe("leaving", () => {
     const remover = how === "leaves" ? sam : ana;
     const response = await remove(remover, workspaceId, sam);
     expect(response.status).toBe(200);
-    await ana.ask(endpoints.restoreIssue, at(workspaceId, open[2]!), null);
+    await ana.ask(api.issues.restore, at(workspaceId, open[2]!), null);
 
     const left = {
       kind: "assignee_left",
@@ -377,7 +377,7 @@ describe("leaving", () => {
 });
 
 const save = (writer: Person, workspaceId: string, baseRevision: number, title: string) =>
-  writer.call(endpoints.saveIssueText, at(workspaceId, 1), {
+  writer.call(api.issues.saveText, at(workspaceId, 1), {
     title,
     body: "Send it.",
     baseRevision,
@@ -479,17 +479,17 @@ describe("the list", () => {
     expect(second.gone).toEqual([two.id]);
 
     expect((await list(sam, workspaceId)).issues.map(({ id }) => id)).toEqual([three.id, one.id]);
-    await expect(sam.ask(endpoints.trashedIssues, { workspaceId }, null)).resolves.toEqual([
+    await expect(sam.ask(api.issues.listTrash, { workspaceId }, null)).resolves.toEqual([
       { id: two.id, number: 2, title: "Invoice", daysLeft: 30 },
     ]);
-    await expect(outcome(sam.call(endpoints.issue, at(workspaceId, 2), null))).resolves.toEqual(
+    await expect(outcome(sam.call(api.issues.read, at(workspaceId, 2), null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     await expect(outcome(change(sam, workspaceId, 2, priority("none", "low")))).resolves.toEqual(
       problem(404, "not_found"),
     );
 
-    const back = await sam.ask(endpoints.restoreIssue, at(workspaceId, 2), null);
+    const back = await sam.ask(api.issues.restore, at(workspaceId, 2), null);
     expect(said(back.activity)).toEqual([
       { kind: "created", by: "Ana" },
       { kind: "trashed", by: "Ana" },
@@ -505,7 +505,7 @@ describe("the list", () => {
     for (const _ of ROUNDS) {
       const { number } = await add(ana, workspaceId);
       await Promise.all([trash(ana, workspaceId, number), trash(sam, workspaceId, number)]);
-      const { activity } = await ana.ask(endpoints.restoreIssue, at(workspaceId, number), null);
+      const { activity } = await ana.ask(api.issues.restore, at(workspaceId, number), null);
       expect(said(activity).map(({ kind }) => kind)).toEqual(["created", "trashed", "restored"]);
     }
   });
@@ -539,7 +539,7 @@ describe("the list", () => {
   it("refuses a cursor that the database could not read", async () => {
     const workspaceId = await team();
     for (const since of ["-1", "1.5", "now", "9".repeat(19)]) {
-      const response = await ana.call(endpoints.issues, { workspaceId }, { since });
+      const response = await ana.call(api.issues.list, { workspaceId }, { since });
       expect(response.status).toBe(400);
     }
   });
@@ -584,17 +584,15 @@ describe("the prefix", () => {
     const workspaceId = await team();
     const { number } = await add(ana, workspaceId);
     const about = { name: "Forma", timeZone: "UTC" };
-    const { issuePrefix } = await sam.ask(endpoints.workspace, { workspaceId }, null);
+    const { issuePrefix } = await sam.ask(api.workspaces.read, { workspaceId }, null);
     expect(issuePrefix).toBe("FOR");
     for (const refused of ["frm", "F", "1RM", "FORMAL", "F-M"]) {
       await expect(
-        outcome(
-          ana.call(endpoints.editWorkspace, { workspaceId }, { ...about, issuePrefix: refused }),
-        ),
+        outcome(ana.call(api.workspaces.edit, { workspaceId }, { ...about, issuePrefix: refused })),
       ).resolves.toEqual(problem(400, "invalid"));
     }
-    await ana.ask(endpoints.editWorkspace, { workspaceId }, { ...about, issuePrefix: "FRM" });
-    await expect(sam.ask(endpoints.workspace, { workspaceId }, null)).resolves.toMatchObject({
+    await ana.ask(api.workspaces.edit, { workspaceId }, { ...about, issuePrefix: "FRM" });
+    await expect(sam.ask(api.workspaces.read, { workspaceId }, null)).resolves.toMatchObject({
       issuePrefix: "FRM",
     });
     await expect(read(sam, workspaceId, number)).resolves.toMatchObject({ number: 1 });

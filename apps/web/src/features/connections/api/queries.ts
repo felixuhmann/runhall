@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
@@ -6,7 +6,8 @@ import { workspaceKey } from "@/lib/api/keys";
 export const skillServersQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skill-servers", agentId],
-    queryFn: ({ signal }) => call(endpoints.skillServers, { workspaceId, agentId }, null, signal),
+    queryFn: ({ signal }) =>
+      call(api.agentTools.listSkillServers, { param: { workspaceId, agentId } }, { signal }),
   });
 
 export const serversQuery = (workspaceId: string, agentId?: string) =>
@@ -14,12 +15,12 @@ export const serversQuery = (workspaceId: string, agentId?: string) =>
     queryKey: [...workspaceKey(workspaceId), "servers", agentId],
     queryFn: ({ signal }) =>
       agentId
-        ? call(endpoints.agentServers, { workspaceId, agentId }, null, signal)
-        : call(endpoints.mcpServers, { workspaceId }, null, signal),
+        ? call(api.toolServers.listOfAgent, { param: { workspaceId, agentId } }, { signal })
+        : call(api.toolServers.list, { param: { workspaceId } }, { signal }),
   });
 
 export const pluginsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "plugins"],
-    queryFn: ({ signal }) => call(endpoints.plugins, { workspaceId }, null, signal),
+    queryFn: ({ signal }) => call(api.plugins.list, { param: { workspaceId } }, { signal }),
   });

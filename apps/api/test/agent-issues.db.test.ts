@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { arrange, endpoints, flat, noFilter, todayIn } from "@company/shared";
+import { api, arrange, endpoints, flat, noFilter, todayIn } from "@company/shared";
 import type {
   AgentAccess,
   ChangeIssueInput,
@@ -64,7 +64,7 @@ const comment = (issue: string, input: object): Call => ({
 });
 
 const addLabel = async (workspaceId: string, name: string) =>
-  (await mira.ask(endpoints.createLabel, { workspaceId }, { id: randomUUID(), name })).id;
+  (await mira.ask(api.labels.create, { workspaceId }, { id: randomUUID(), name })).id;
 /** The numbers of the issues in a list that a tool gave. */
 const numbersIn = (list: string) =>
   [...list.matchAll(/\(issue:(\d+)\)/gu)].map(([, it]) => Number(it));
@@ -77,13 +77,13 @@ async function team(access: AgentAccess = { kind: "public", reads: [], edits: []
   await join(mira, workspaceId, jay);
   await join(mira, workspaceId, sam);
   await mira.ask(
-    endpoints.editWorkspace,
+    api.workspaces.edit,
     { workspaceId },
     { name: "Forma", timeZone: "Europe/Vienna", issuePrefix: "FOR" },
   );
   const agentId = randomUUID();
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [],
@@ -96,7 +96,7 @@ async function team(access: AgentAccess = { kind: "public", reads: [], edits: []
   );
   const start = async (shared: boolean, ...steps: Array<Array<Call>>) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await mira.ask(endpoints.ask, target, {
+    await mira.ask(api.conversations.ask, target, {
       files: [],
       skills: [],
       agentId,
@@ -116,7 +116,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        mira.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        mira.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -132,7 +136,7 @@ const lookupsIn = async (target: Target) =>
   );
 
 const issueNow = (who: Person, workspaceId: string, number: number): Promise<Issue> =>
-  who.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+  who.ask(api.issues.read, { workspaceId, number: String(number) }, null);
 const commentsOf = ({ activity }: Issue) => activity.filter((line) => line.kind === "comment");
 type Turn = () => Promise<string | object | null>;
 /** Lets all of them wait for the only issue, in this order, and then go. */
@@ -208,9 +212,9 @@ describe.concurrent("tools for issues", () => {
     for (const issue of issues) {
       await addIssue(mira, workspaceId, issue);
     }
-    await mira.ask(endpoints.trashIssue, { workspaceId, number: "6" }, null);
+    await mira.ask(api.issues.trash, { workspaceId, number: "6" }, null);
     // Kim keeps the closed issue.
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     const asked: Array<[object, Partial<IssueFilter>, IssueOrder?]> = [
       [{}, {}],
       [
@@ -230,7 +234,7 @@ describe.concurrent("tools for issues", () => {
       false,
       asked.map(([filter, , order]) => find(undefined, { ...filter, order })),
     );
-    const { issues: all } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues: all } = await mira.ask(api.issues.list, { workspaceId }, { since: null });
     const lists = asked.map(([, filter, order = "newest"]) => {
       const filters = [{ ...noFilter, ...filter }];
       const looker = { me: mira.id, today, projects: new Map(), deals: new Map() };
@@ -365,24 +369,24 @@ describe.concurrent("tools for issues", () => {
       const bug = await addLabel(workspaceId, "Bug");
       await inTurn(workspaceId, [
         () => start(true, [change("1", { addLabels: ["Bug"] })]),
-        () => jay.ask(endpoints.deleteLabel, { workspaceId, labelId: bug }, null),
+        () => jay.ask(api.labels.delete, { workspaceId, labelId: bug }, null),
       ]);
       await expect(lines()).resolves.toEqual(["Desk true Bug", "Jay Park false Bug"]);
       await expect(issueNow(mira, workspaceId, 1)).resolves.toMatchObject({ labelIds: [] });
 
       // Here the card is open while the label gets another name or goes.
       const rule = { rule: "ask", base: "on" } as const;
-      await mira.ask(endpoints.setAgentTool, { workspaceId, agentId, tool: "change_issue" }, rule);
+      await mira.ask(api.agentTools.set, { workspaceId, agentId, tool: "change_issue" }, rule);
       const late = { workspaceId, labelId: await addLabel(workspaceId, "Late") };
       const turns = [
-        ["Late", () => jay.ask(endpoints.renameLabel, late, { name: "Overdue" })],
-        ["Overdue", () => jay.ask(endpoints.deleteLabel, late, null)],
+        ["Late", () => jay.ask(api.labels.rename, late, { name: "Overdue" })],
+        ["Overdue", () => jay.ask(api.labels.delete, late, null)],
       ] as const;
       for (const [name, meanwhile] of turns) {
         const asked = await start(true, [change("1", { addLabels: [name] })]);
         const card = await onlyCard(asked, mira);
         await expect(
-          jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+          jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
         ).resolves.toMatchObject({ fields: [{ name: "Labels", value: `No label → ${name}` }] });
         await meanwhile();
         await allow(mira, asked, card);
@@ -401,20 +405,20 @@ describe.concurrent("tools for issues", () => {
       ["create_issue", create({ title: "Offer", labels: ["Late"] })],
     ] as const) {
       await mira.ask(
-        endpoints.setAgentTool,
+        api.agentTools.set,
         { workspaceId, agentId, tool },
         { rule: "ask", base: "on" },
       );
       const labelId = await addLabel(workspaceId, "Late");
       const asked = await start(true, [call]);
       const card = await onlyCard(asked, mira);
-      await jay.ask(endpoints.renameLabel, { workspaceId, labelId }, { name: `Old ${tool}` });
+      await jay.ask(api.labels.rename, { workspaceId, labelId }, { name: `Old ${tool}` });
       const other = await addLabel(workspaceId, "Late");
       await allow(mira, asked, card);
       await untilRun(mira, asked, "complete");
-      await jay.ask(endpoints.deleteLabel, { workspaceId, labelId: other }, null);
+      await jay.ask(api.labels.delete, { workspaceId, labelId: other }, null);
     }
-    const { issues } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await mira.ask(api.issues.list, { workspaceId }, { since: null });
     expect(issues).toMatchObject([{ number: 1, priority: "none", labelIds: [] }]);
   });
 
@@ -427,7 +431,7 @@ describe.concurrent("tools for issues", () => {
       dueOn: "2027-01-05",
     });
     await addIssue(mira, workspaceId);
-    await mira.ask(endpoints.trashIssue, { workspaceId, number: "2" }, null);
+    await mira.ask(api.issues.trash, { workspaceId, number: "2" }, null);
     const names = ["FOR-1", " for-1", "#1", "1"];
     const missing = ["for-2", "99"];
     const unknown = ["ENG-1", "Q3-2027", "Checkout", ""];
@@ -568,7 +572,7 @@ describe.concurrent("tools for issues", () => {
       assignee: { name: "Jay Park" },
     });
     expect(kindsOf(issue)).toEqual(["created", "assignee"]);
-    const { issues } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await mira.ask(api.issues.list, { workspaceId }, { since: null });
     expect(issues).toHaveLength(1);
   });
 
@@ -579,7 +583,7 @@ describe.concurrent("tools for issues", () => {
     const first = await addComment(jay, here, "Comment 1");
     const gone = await addComment(mira, here, "Wrong");
     await mira.ask(
-      endpoints.deleteComment,
+      api.issues.deleteComment,
       { ...here, number: String(number), commentId: gone },
       null,
     );
@@ -678,7 +682,7 @@ describe.concurrent("tools for issues", () => {
     const { number } = await addIssue(mira, workspaceId);
     const gone = await addComment(mira, { workspaceId, number }, "Wrong");
     await mira.ask(
-      endpoints.deleteComment,
+      api.issues.deleteComment,
       { workspaceId, number: String(number), commentId: gone },
       null,
     );
@@ -712,7 +716,7 @@ describe.concurrent("tools for issues", () => {
   it("find and read nothing of an issue in Trash, and save no comment that waited for an answer", async () => {
     const { workspaceId, agentId, start } = await team();
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "comment_on_issue" },
       { rule: "ask", base: "on" },
     );
@@ -722,7 +726,7 @@ describe.concurrent("tools for issues", () => {
     const card = await onlyCard(target, mira);
     expect(card.title).toBe("Comment on FOR-1 “Invoice”");
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({
       kind: "fields",
       fields: [
@@ -732,7 +736,7 @@ describe.concurrent("tools for issues", () => {
     });
     const before = await start(true, [find("zeppelin")]);
     await expect(only(before)).resolves.toBe("- [FOR-1 Invoice](issue:1) Is the zeppelin paid?");
-    await jay.ask(endpoints.trashIssue, { workspaceId, number: "1" }, null);
+    await jay.ask(api.issues.trash, { workspaceId, number: "1" }, null);
     await allow(mira, target, card);
     await untilRun(mira, target, "complete");
     expect(JSON.stringify((await stored(workspaceId)).log)).toContain(
@@ -743,7 +747,7 @@ describe.concurrent("tools for issues", () => {
       "It found no issues.",
       "There is no issue FOR-1. It may be in Trash.",
     ]);
-    await jay.ask(endpoints.restoreIssue, { workspaceId, number: "1" }, null);
+    await jay.ask(api.issues.restore, { workspaceId, number: "1" }, null);
     const [question] = commentsOf(await issueNow(mira, workspaceId, 1));
     expect(question?.replies).toEqual([]);
   });
@@ -774,10 +778,10 @@ describe.concurrent("tools for issues", () => {
     const { workspaceId, start } = await team();
     await addIssue(mira, workspaceId);
     await inTurn(workspaceId, [
-      () => jay.ask(endpoints.trashIssue, { workspaceId, number: "1" }, null),
+      () => jay.ask(api.issues.trash, { workspaceId, number: "1" }, null),
       () => start(true, [comment("1", { text: "Too late." })]),
     ]);
-    await jay.ask(endpoints.restoreIssue, { workspaceId, number: "1" }, null);
+    await jay.ask(api.issues.restore, { workspaceId, number: "1" }, null);
     expect(commentsOf(await issueNow(mira, workspaceId, 1))).toEqual([]);
   });
 
@@ -797,7 +801,7 @@ describe.concurrent("tools for issues", () => {
     for (const title of ["One", "Two"]) {
       await addIssue(mira, workspaceId, { title, assigneeId: kim.id, status: "done" });
     }
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: kim.id }, null);
     await start(true, [
       change("1", { status: "todo", assignee: "jay" }),
       change("2", { status: "todo" }),
@@ -815,10 +819,10 @@ describe.concurrent("tools for issues", () => {
   it("show a card under Ask that says all of it, and do nothing when that is no longer so", async () => {
     const { workspaceId, agentId, start } = await team();
     const contentOf = (requestId: string) =>
-      jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+      jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
     for (const tool of ["create_issue", "change_issue"]) {
       await mira.ask(
-        endpoints.setAgentTool,
+        api.agentTools.set,
         { workspaceId, agentId, tool },
         { rule: "ask", base: "on" },
       );
@@ -837,7 +841,7 @@ describe.concurrent("tools for issues", () => {
       edits: [{ old: "Send", new: "Pay" }],
     });
     const input: ChangeIssueInput = { property: "status", from: "todo", to: "in_review" };
-    await jay.ask(endpoints.changeIssue, { workspaceId, number: "1" }, input);
+    await jay.ask(api.issues.change, { workspaceId, number: "1" }, input);
     await allow(mira, asked, card);
     await untilRun(mira, asked, "complete");
     const issue = await issueNow(mira, workspaceId, 1);
@@ -879,7 +883,7 @@ describe.concurrent("tools for issues", () => {
       const other: IssuePriority = from === "high" ? "medium" : "urgent";
       const input: ChangeIssueInput = { property: "priority", from, to: other };
       const turns = [
-        () => jay.call(endpoints.changeIssue, { workspaceId, number: "1" }, input),
+        () => jay.call(api.issues.change, { workspaceId, number: "1" }, input),
         () => start(true, [change("1", { priority: to })]),
       ];
       const before = (await issueNow(mira, workspaceId, 1)).activity.length;
@@ -994,13 +998,13 @@ describe.concurrent("tools for issues", () => {
     expect(issues.map(({ priority }) => priority)).toEqual(["high", "high", "none", "none"]);
 
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "create_issue" },
       { rule: "ask", base: "on" },
     );
     const asked = await start(true, [create({ title: "Terms", parent: "1" })]);
     const { id: requestId } = await onlyCard(asked, mira);
-    const card = await mira.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    const card = await mira.ask(api.requests.readContent, { workspaceId, requestId }, null);
     expect(card).toMatchObject({
       fields: expect.arrayContaining([
         { name: "Parent", value: "FOR-1 Shop" },
@@ -1014,7 +1018,7 @@ describe.concurrent("tools for issues", () => {
     for (let count = 0; count < 4; count += 1) {
       await addIssue(mira, workspaceId);
     }
-    await mira.ask(endpoints.trashIssue, { workspaceId, number: "4" }, null);
+    await mira.ask(api.issues.trash, { workspaceId, number: "4" }, null);
     await start(true, [
       change("2", { parent: "1" }),
       relate("1", "blocks", "2"),
@@ -1061,7 +1065,7 @@ describe.concurrent("tools for issues", () => {
       relate("1", "duplicate_of", "4"),
     ]);
     for (const number of ["2", "3", "4"]) {
-      await mira.ask(endpoints.trashIssue, { workspaceId, number }, null);
+      await mira.ask(api.issues.trash, { workspaceId, number }, null);
     }
     const target = await start(true, [
       open("1"),
@@ -1100,7 +1104,7 @@ describe.concurrent("tools for issues", () => {
           const turns: Array<Turn> = [
             async () => {
               const target = { workspaceId, number: "2" };
-              statuses.push((await jay.call(endpoints.changeIssue, target, input)).status);
+              statuses.push((await jay.call(api.issues.change, target, input)).status);
               return null;
             },
             () => start(true, [call]),
@@ -1142,7 +1146,7 @@ describe.concurrent("tools for issues", () => {
     const { workspaceId, start } = await team();
     await addIssue(mira, workspaceId);
     await inTurn(workspaceId, [
-      () => jay.ask(endpoints.trashIssue, { workspaceId, number: "1" }, null),
+      () => jay.ask(api.issues.trash, { workspaceId, number: "1" }, null),
       () => start(true, [create({ title: "Offer", parent: "1" })]),
     ]);
     await expect(stored(workspaceId)).resolves.toMatchObject({
@@ -1158,7 +1162,7 @@ describe.concurrent("tools for issues", () => {
       const { workspaceId, agentId, start } = await team();
       for (const tool of ["create_issue", "change_issue"]) {
         await mira.ask(
-          endpoints.setAgentTool,
+          api.agentTools.set,
           { workspaceId, agentId, tool },
           { rule: "ask", base: "on" },
         );
@@ -1170,14 +1174,14 @@ describe.concurrent("tools for issues", () => {
       const setTitle = async (title: string) => {
         const { body, revision } = await issueNow(jay, workspaceId, 2);
         const input = { title, body, baseRevision: revision };
-        return jay.ask(endpoints.saveIssueText, terms, input);
+        return jay.ask(api.issues.saveText, terms, input);
       };
       /** Allows the call after something else has happened, and returns what the card had shown. */
       const allowAfter = async (call: Call, meanwhile: Turn) => {
         const asked = await start(true, [call]);
         const card = await onlyCard(asked, mira);
         const shown = await jay.ask(
-          endpoints.requestContent,
+          api.requests.readContent,
           { workspaceId, requestId: card.id },
           null,
         );
@@ -1192,21 +1196,21 @@ describe.concurrent("tools for issues", () => {
       });
       expect(relationsOf(await issueNow(mira, workspaceId, 1))).toEqual([]);
 
-      const trash = () => jay.ask(endpoints.trashIssue, terms, null);
+      const trash = () => jay.ask(api.issues.trash, terms, null);
       await expect(allowAfter(blocks, trash)).resolves.toMatchObject({
         fields: [{ name: "Blocks", value: "FOR-2 New terms" }],
       });
-      await jay.ask(endpoints.restoreIssue, terms, null);
+      await jay.ask(api.issues.restore, terms, null);
       await allowAfter(create({ title: "Photos", parent: "2" }), trash);
-      await jay.ask(endpoints.restoreIssue, terms, null);
+      await jay.ask(api.issues.restore, terms, null);
       expect(relationsOf(await issueNow(mira, workspaceId, 2))).toEqual([]);
 
       // The original that a new status takes away is another one by now, and has the same name.
       const shop = { workspaceId, number: "1" };
-      await jay.ask(endpoints.changeIssue, shop, originalAt(2, true, "todo"));
+      await jay.ask(api.issues.change, shop, originalAt(2, true, "todo"));
       const reopens = allowAfter(change("1", { status: "todo" }), async () => {
-        await jay.ask(endpoints.changeIssue, shop, originalAt(2, false, "duplicate"));
-        return jay.ask(endpoints.changeIssue, shop, originalAt(3, true, "duplicate"));
+        await jay.ask(api.issues.change, shop, originalAt(2, false, "duplicate"));
+        return jay.ask(api.issues.change, shop, originalAt(3, true, "duplicate"));
       });
       await expect(reopens).resolves.toMatchObject({
         fields: [
@@ -1218,8 +1222,8 @@ describe.concurrent("tools for issues", () => {
 
       // Both parents are in Trash, so the card calls them the same.
       const setParent = async (from: number | null, to: number) => {
-        await jay.ask(endpoints.changeIssue, shop, { property: "parent", from, to });
-        return jay.ask(endpoints.trashIssue, { workspaceId, number: String(to) }, null);
+        await jay.ask(api.issues.change, shop, { property: "parent", from, to });
+        return jay.ask(api.issues.trash, { workspaceId, number: String(to) }, null);
       };
       await addIssue(mira, workspaceId, { title: "Old plan" });
       await addIssue(mira, workspaceId, { title: "New plan" });
@@ -1233,7 +1237,7 @@ describe.concurrent("tools for issues", () => {
       // How the other issue stands is not on the card.
       const status: ChangeIssueInput = { property: "status", from: "todo", to: "done" };
       await allowAfter(relate("3", "related", "2"), () =>
-        jay.ask(endpoints.changeIssue, terms, status),
+        jay.ask(api.issues.change, terms, status),
       );
       expect(relationsOf(await issueNow(mira, workspaceId, 3))).toEqual([
         "duplicated_by 1",

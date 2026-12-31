@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -41,7 +41,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        owner.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        owner.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -53,7 +57,7 @@ async function desk() {
   const { workspaceId, agentId } = rest;
   const company = async (name: string) => {
     const { id } = await owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -70,7 +74,7 @@ async function desk() {
   const [northstar, halden] = [await company("Northstar"), await company("Halden Inc.")];
   const project = async (name: string, companyId: string | null) => {
     const { id } = await owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -86,10 +90,10 @@ async function desk() {
     return id;
   };
   const pilot = await project("Pilot", northstar);
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   const deal = async (name: string, companyId: string) => {
     const { id } = await owner.ask(
-      endpoints.createDeal,
+      api.deals.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -117,14 +121,14 @@ async function desk() {
     return target;
   };
   const issueNow = (number: number) =>
-    owner.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+    owner.ask(api.issues.read, { workspaceId, number: String(number) }, null);
   const projectNow = (projectId: string) =>
-    owner.ask(endpoints.project, { workspaceId, projectId }, null);
+    owner.ask(api.projects.read, { workspaceId, projectId }, null);
   const cardOf = async (target: Target) => {
     const { id } = await onlyCard(target);
     return {
       id,
-      content: await jay.ask(endpoints.requestContent, { workspaceId, requestId: id }, null),
+      content: await jay.ask(api.requests.readContent, { workspaceId, requestId: id }, null),
     };
   };
   return {
@@ -214,7 +218,7 @@ describe.concurrent("tools for the customer of work", () => {
     expect(said[6]).toBe(ofProject);
     expect(said[11]).toMatch(/: project No project → Plain, No milestone\.$/u);
     expect(said[12]).toBe("FOR-2 is already so. Nothing was changed.");
-    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     expect(new Map(issues.map(({ title, companyId }) => [title, companyId]))).toEqual(
       new Map([
         ["Parent", halden],
@@ -271,7 +275,7 @@ describe.concurrent("tools for the customer of work", () => {
     expect(namesIn(ofWebsite!)).toEqual(["Below", "Call", "Parent", "Plain"]);
     expect(namesIn(withoutDay!)).toEqual(["Below", "Parent"]);
     expect(taken).toMatch(/: deal Website → No deal, customer Halden Inc\. → No customer\.$/u);
-    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    const { issues } = await owner.ask(api.issues.list, { workspaceId }, { since: null });
     expect(
       new Map(issues.map(({ title, dealId, companyId }) => [title, [dealId, companyId]])),
     ).toEqual(
@@ -367,7 +371,7 @@ describe.concurrent("tools for the customer of work", () => {
       ],
     });
     await owner.ask(
-      endpoints.changeProject,
+      api.projects.change,
       { workspaceId, projectId: pilot },
       { property: "customer", from: northstar, to: null },
     );

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
@@ -57,7 +57,7 @@ async function agent(key: string | null = null) {
   const add = async (name: string) => {
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -123,14 +123,18 @@ describe("an agent with a computer", () => {
     const told = JSON.stringify(requestsAbout(target.conversationId).at(-1)?.body);
     expect(told.split("This is a folder.")).toHaveLength(3);
     const position = String(thread.events.find(({ kind }) => kind === "result")?.position);
-    const { results } = await mira.ask(endpoints.stepResults, { ...target, position }, null);
+    const { results } = await mira.ask(
+      api.conversations.readStepResults,
+      { ...target, position },
+      null,
+    );
     expect(results).toEqual(["2\nred"]);
     const file = seen[2];
     if (file?.kind !== "file") {
       throw new Error("There is no file");
     }
     const place = { workspaceId, fileId: file.file.id };
-    const answer = await mira.call(endpoints.downloadFile, place, null);
+    const answer = await mira.call(api.files.download, place, null);
     expect((await answer.text()).trim()).toBe("2");
   });
 
@@ -185,7 +189,11 @@ describe("an agent with a computer", () => {
 async function lastOutput(target: Target) {
   const { events } = await untilRun(mira, target, "complete");
   const position = String(events.findLast(({ kind }) => kind === "result")?.position);
-  const { results } = await mira.ask(endpoints.stepResults, { ...target, position }, null);
+  const { results } = await mira.ask(
+    api.conversations.readStepResults,
+    { ...target, position },
+    null,
+  );
   return results.join("");
 }
 
@@ -198,13 +206,13 @@ describe("the computer of an agent", () => {
     const server = { workspaceId, serverId: randomUUID() };
     const { mail } = modelServer;
     mail.reset();
-    await mira.ask(endpoints.addServer, server, {
+    await mira.ask(api.toolServers.add, server, {
       name: "Mail",
       address: modelServer.origin + "/mail",
       agentId: null,
       headers: {},
     });
-    await mira.ask(endpoints.connectAccount, server, {
+    await mira.ask(api.toolServers.connect, server, {
       owner: { kind: "me" },
       returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       revision: null,
@@ -213,13 +221,13 @@ describe("the computer of an agent", () => {
       method: { kind: "key", key: accountKey },
     });
     const place = { workspaceId, agentId };
-    const [connected] = await mira.ask(endpoints.agentServers, place, null);
+    const [connected] = await mira.ask(api.toolServers.listOfAgent, place, null);
     const tools = (connected?.accounts[0]?.tools ?? []).map((tool) => ({
       ...tool,
       serverId: server.serverId,
     }));
-    await mira.ask(endpoints.setAgentTools, place, { base: 1, tools });
-    const read = (await mira.ask(endpoints.agentTools, place, null)).find(
+    await mira.ask(api.toolServers.setToolsOfAgent, place, { base: 1, tools });
+    const read = (await mira.ask(api.agentTools.list, place, null)).find(
       ({ title }) => title === "Mail · read",
     );
     // No pattern matches itself, and the note proves that the search finds what is there.
@@ -257,7 +265,12 @@ describe("the computer of an agent", () => {
     const below = { workspaceId, conversationId: tasks[0]?.conversationId ?? "" };
     const file = await mira.upload(workspaceId, "sales.csv", Buffer.from("a,1\n"));
     const text = steps(look);
-    await mira.ask(endpoints.say, below, { id: randomUUID(), text, skills: [], files: [file.id] });
+    await mira.ask(api.conversations.say, below, {
+      id: randomUUID(),
+      text,
+      skills: [],
+      files: [file.id],
+    });
     await vi.waitFor(async () => expect(await lastOutput(below)).toBe("here\nsales.csv\n"), {
       timeout: 30_000,
       interval: 100,
@@ -271,7 +284,7 @@ describe("the computer of an agent", () => {
     const { workspaceId, ask } = await agent();
     const name = "count-lines";
     await mira.ask(
-      endpoints.createSkill,
+      api.skills.create,
       { workspaceId, skillId: randomUUID() },
       {
         name,
@@ -298,13 +311,20 @@ describe("the computer of an agent", () => {
       return Promise.all(
         results.map(async ({ position }) => {
           const place = { ...target, position: String(position) };
-          return (await mira.ask(endpoints.stepResults, place, null)).results[0]?.trim();
+          return (
+            await mira.ask(api.conversations.readStepResults, place, null)
+          ).results[0]?.trim();
         }),
       );
     };
     expect((await outputs())[0]).toBe("3 lines");
     const again = steps([load], [run(script)]);
-    await mira.ask(endpoints.say, target, { id: randomUUID(), text: again, skills: [], files: [] });
+    await mira.ask(api.conversations.say, target, {
+      id: randomUUID(),
+      text: again,
+      skills: [],
+      files: [],
+    });
     await vi.waitFor(async () => expect((await outputs())[2]).toBe("4 lines"), {
       timeout: 30_000,
       interval: 200,
@@ -339,7 +359,12 @@ describe("the computer of an agent", () => {
       { timeout: 30_000, interval: 100 },
     );
     const look = steps([run("cat inputs/*/lines.txt")]);
-    await mira.ask(endpoints.say, target, { id: randomUUID(), text: look, skills: [], files: [] });
+    await mira.ask(api.conversations.say, target, {
+      id: randomUUID(),
+      text: look,
+      skills: [],
+      files: [],
+    });
     await vi.waitFor(async () => expect((await lastOutput(target)).trim()).toBe("2"), {
       timeout: 30_000,
       interval: 100,

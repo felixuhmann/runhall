@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 import { addCheckpoint, calls, countWaiting, crashDesk, page, titlesOf } from "./crash-desk.ts";
@@ -117,7 +117,7 @@ it.each([
     if (tool === "post_ask") {
       const { requests } = await untilRun(mira, target, "complete");
       await mira.ask(
-        endpoints.decide,
+        api.requests.decide,
         { workspaceId, requestId: requests[0]?.id ?? "" },
         { decision: "allow", allowance: "once" },
       );

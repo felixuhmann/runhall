@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { PickedModel } from "../packages/shared/src/index.ts";
 import { callApi, holdAnswer, newMark, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -11,7 +11,7 @@ async function prepare(page: Page, workspace: string) {
     const agentId = crypto.randomUUID();
     await callApi(
       page,
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -113,7 +113,7 @@ test("a task paused two levels down is named and continued from its row, and the
   const finance = crypto.randomUUID();
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId: finance },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
@@ -132,7 +132,7 @@ test("a task paused two levels down is named and continued from its row, and the
   // Ana reads the thread that handed over, and no longer the one that is paused.
   await callApi(
     mira,
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: middle },
     { reads: [finance], edits: [], base: { reads: [], edits: [] } },
   );
@@ -145,7 +145,7 @@ test("a task paused two levels down is named and continued from its row, and the
   await expect(hers).toContainText("You cannot open it");
   await callApi(
     mira,
-    endpoints.setBudget,
+    api.models.setBudget,
     { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );
@@ -153,7 +153,7 @@ test("a task paused two levels down is named and continued from its row, and the
   await expect(hers).toContainText("Scripted has used its budget");
   await expect(hers).toContainText("Ask someone who can open the thread with Legal");
   await expect(hers.getByRole("button", { name: /^Pick another model/u })).toHaveCount(0);
-  await callApi(mira, endpoints.setBudget, { workspaceId, connectionId }, { budget: null });
+  await callApi(mira, api.models.setBudget, { workspaceId, connectionId }, { budget: null });
   await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
 
   const back = mira.getByRole("list", { name: "Results came back" });
@@ -182,13 +182,13 @@ test("Continue opens the model picker in the paused thread or tells a teammate w
   const roleId = crypto.randomUUID();
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
   await callApi(
     mira,
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: middle },
     { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
   );
@@ -220,7 +220,7 @@ test("a task whose provider has used its budget goes on with another model from 
   const legal = await create("Legal");
   await callApi(
     page,
-    endpoints.setBudget,
+    api.models.setBudget,
     { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );
@@ -261,10 +261,10 @@ test("a task paused for the budget of a person says so on its row and offers no 
   const steps = await pickModel(page, workspace, "steps-2", "Local");
   const { workspaceId, create } = await prepare(page, workspace);
   const [lead, legal] = [await create("Research"), await create("Legal", steps)];
-  const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
+  const { members } = await callApi(page, api.people.list, { workspaceId }, null);
   const mine = { workspaceId, userId: members[0]?.userId ?? "" };
   const allow = (amount: number) =>
-    callApi(page, endpoints.setPersonBudget, mine, { budget: { unit: "usd", amount } });
+    callApi(page, api.spending.setPersonBudget, mine, { budget: { unit: "usd", amount } });
   // Three requests use it up, and the task alone needs three.
   await allow(0.0003);
   await page.goto(`${workspace}/agents/${lead}`);
@@ -297,14 +297,14 @@ test("a refused Continue leads to the task it is about, also beside another paus
   await expect(mira.getByText("Continued.", { exact: true })).toBeVisible();
   await callApi(
     mira,
-    endpoints.setBudget,
+    api.models.setBudget,
     { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );
   const roleId = crypto.randomUUID();
   await callApi(
     mira,
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
@@ -320,7 +320,7 @@ test("a refused Continue leads to the task it is about, also beside another paus
   // Ana can open the task of Middle and the one of Legal, but not the one that needs a model.
   await callApi(
     mira,
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: finance },
     { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
   );
@@ -373,7 +373,7 @@ test("twenty rows with long names fit a phone, and a row whose agent was deleted
   await expect(row.getByRole("button", { name: "Stop Soon gone" })).toBeVisible({
     timeout: 20_000,
   });
-  await callApi(page, endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
+  await callApi(page, api.agents.delete, { workspaceId, agentId: gone }, null);
   await expect(row).toContainText("Agent deleted", { timeout: 15_000 });
   await expect(row.getByRole("button", { name: /Soon gone/u })).toBeDisabled();
   await expect(row).not.toContainText("You cannot open it");

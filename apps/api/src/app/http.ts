@@ -1,26 +1,47 @@
-import { SKILL_MEGABYTES, FILE_SIZE_LIMIT } from "@company/shared";
+import { api, SKILL_MEGABYTES, FILE_SIZE_LIMIT } from "@company/shared";
 import type { ProblemCode } from "@company/shared";
-import type { HttpBindings } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { defineMiddleware } from "hono/handler";
 import { purgeHourly } from "../database/purge.ts";
+import { accountRoutes } from "../modules/accounts/accounts.routes.ts";
 import { CLIENT_ADDRESS_HEADER } from "../modules/accounts/auth.service.ts";
+import { agentRoutes } from "../modules/agents/agents.routes.ts";
+import { computerRoutes } from "../modules/computers/computers.routes.ts";
+import { connectionRoutes } from "../modules/connections/connections.routes.ts";
+import { customerRoutes } from "../modules/customers/customers.routes.ts";
+import { dealRoutes } from "../modules/deals/deals.routes.ts";
+import { deviceRoutes } from "../modules/devices/devices.routes.ts";
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { deviceSockets } from "../modules/devices/sockets.routes.ts";
+import { fileRoutes } from "../modules/files/files.routes.ts";
+import { issueRoutes } from "../modules/issues/issues.routes.ts";
+import { learningRoutes } from "../modules/learning/learning.routes.ts";
+import { modelRoutes } from "../modules/models/models.routes.ts";
+import { pageRoutes } from "../modules/pages/pages.routes.ts";
+import { projectRoutes } from "../modules/projects/projects.routes.ts";
+import { healthOf } from "../modules/routines/clock.service.ts";
+import { runRoutes } from "../modules/runs/runs.routes.ts";
+import { salesActivityRoutes } from "../modules/sales-activity/sales-activity.routes.ts";
+import { salesFieldRoutes } from "../modules/sales-fields/sales-fields.routes.ts";
+import { salesImportRoutes } from "../modules/sales-import/sales-import.routes.ts";
+import { searchRoutes } from "../modules/search/search.routes.ts";
+import { skillRoutes } from "../modules/skills/skills.routes.ts";
+import { threadRoutes } from "../modules/threads/threads.routes.ts";
+import { toolRoutes } from "../modules/tools/tools.routes.ts";
+import { viewRoutes } from "../modules/views/views.routes.ts";
+import { workspaceRoutes } from "../modules/workspaces/workspaces.routes.ts";
 import { onError } from "../platform/http/errors.ts";
 import { Problem } from "../platform/problem.ts";
 import { closeRuntime, createRuntime } from "./create-runtime.ts";
 import type { RuntimeOptions } from "./create-runtime.ts";
+import { createEmailLimits } from "./email-limits.ts";
+import { defineOpenHandler } from "./handler.ts";
+import type { AppEnv } from "./handler.ts";
 import { registerRoutes } from "./routes.ts";
-import type { Actor } from "./runtime.ts";
 
-export interface AppEnv {
-  Bindings: HttpBindings;
-  Variables: { actor: Actor; sessionId: string };
-}
+const { health } = api;
 
 export interface AppOptions extends RuntimeOptions {
   /** The header a trusted proxy sets to the client's address. Leave it out without a proxy. */
@@ -47,6 +68,8 @@ const limitFile = limitTo(FILE_SIZE_LIMIT, "file_too_large");
 
 export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
   const runtime = createRuntime(options);
+  const streams = new AbortController();
+  const emailLimits = createEmailLimits();
   const app = new Hono<AppEnv>();
   app.onError(onError);
   app.notFound(() => {
@@ -61,12 +84,16 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     },
   });
   app.use((c, next) => {
+    c.set("runtime", runtime);
+    c.set("hasLimits", options.rateLimit);
+    c.set("emailLimits", emailLimits);
+    c.set("closing", streams.signal);
     const { path } = c.req;
     const limit = FILE_PATH.test(path) ? limitFile : SKILL_PATH.test(path) ? limitSkill : limitBody;
     return limit(c, next);
   });
 
-  const clientAddress = (c: Context<AppEnv>) =>
+  const clientAddress = (c: Context<AppEnv, string>) =>
     clientIpHeader ? c.req.header(clientIpHeader) : getConnInfo(c).remote.address;
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
@@ -75,43 +102,37 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     return runtime.auth.handler(new Request(c.req.raw, { headers }));
   });
 
-  const authenticate = defineMiddleware<AppEnv>(async (c, next) => {
-    // Cookies also travel from other sites on the same domain. Browsers name the sender of a change.
-    if (c.req.method !== "GET" && c.req.header("origin") !== options.baseUrl) {
-      throw new Problem("forbidden");
-    }
-    const { headers, response } = await runtime.auth.getSession({
-      headers: c.req.raw.headers,
-      returnHeaders: true,
-    });
-    if (!response) {
-      throw new Problem("unauthenticated");
-    }
-    c.set("actor", response.user);
-    c.set("sessionId", response.session.id);
-    for (const cookie of headers.getSetCookie()) {
-      c.header("set-cookie", cookie, { append: true });
-    }
-    await next();
-  });
-
-  const streams = new AbortController();
   const sockets = deviceSockets(runtime);
-  registerRoutes(app, runtime, {
-    authenticate,
-    isSignedIn: async (c) => {
-      const session = await runtime.auth.getSession({
-        headers: c.req.raw.headers,
-        query: { disableRefresh: true },
-      });
-      return session !== null;
-    },
-    rateLimit: options.rateLimit,
-    clientAddress: (c) => clientAddress(c) ?? "",
-    runner,
-    sockets,
-    closing: streams.signal,
-  });
+  for (const routes of [
+    accountRoutes,
+    agentRoutes,
+    computerRoutes,
+    connectionRoutes,
+    customerRoutes,
+    dealRoutes,
+    deviceRoutes({ clientAddress: (c) => clientAddress(c) ?? "", runner, sockets }),
+    fileRoutes,
+    issueRoutes,
+    learningRoutes,
+    modelRoutes,
+    pageRoutes,
+    projectRoutes,
+    runRoutes,
+    salesActivityRoutes,
+    salesFieldRoutes,
+    salesImportRoutes,
+    searchRoutes,
+    skillRoutes,
+    threadRoutes,
+    toolRoutes,
+    viewRoutes,
+    workspaceRoutes,
+  ]) {
+    app.route("/", routes);
+  }
+
+  app.get(health.read.path, defineOpenHandler(health.read)(healthOf(runtime.database)));
+  registerRoutes(app, runtime);
   return {
     app,
     /** Lets the server close. Browsers and computers connect again on their own. */

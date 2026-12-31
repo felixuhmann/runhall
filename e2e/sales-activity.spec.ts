@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { ActivityTarget } from "../packages/shared/src/index.ts";
 import {
   addCompany,
@@ -24,7 +24,7 @@ const entry = (page: Page, text: string) =>
 const fact = (page: Page) => page.getByRole("main").getByText(/^(None yet|Call, |Email, )/u);
 const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText: name });
 const news = (page: Page) => page.getByRole("list", { name: "What happened" });
-const idOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
+const idOf = async (page: Page) => (await callApi(page, api.accounts.me, {}, null)).user.id;
 
 /** Northstar with Ren Ito as the main contact of the deal Customer portal. */
 async function seed(page: Page, workspace: string) {
@@ -39,7 +39,7 @@ async function seed(page: Page, workspace: string) {
     deal: { kind: "deal", id: deal.id } as const,
     company: { kind: "company", id: company.id } as const,
     say: (who: Page, about: ActivityTarget, body: string) =>
-      callApi(who, endpoints.logActivity, target, {
+      callApi(who, api.salesActivity.log, target, {
         kind: "comment",
         id: randomUUID(),
         about,

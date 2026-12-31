@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   ChangeIssueInput,
   CreateIssueInput,
@@ -55,34 +55,34 @@ const draft = (input: Partial<CreateIssueInput> = {}): CreateIssueInput => ({
   ...input,
 });
 const send = (workspaceId: string, input: Partial<CreateIssueInput> = {}) =>
-  ana.call(endpoints.createIssue, { workspaceId }, draft(input));
+  ana.call(api.issues.create, { workspaceId }, draft(input));
 
 /** A workspace of Ana and Sam with this many issues. */
 async function team(count: number) {
   const workspaceId = await found(ana);
   await join(ana, workspaceId, sam);
   for (const _ of Array.from({ length: count })) {
-    await ana.ask(endpoints.createIssue, { workspaceId }, draft());
+    await ana.ask(api.issues.create, { workspaceId }, draft());
   }
   return workspaceId;
 }
 
 const read = (workspaceId: string, number: number) =>
-  ana.ask(endpoints.issue, at(workspaceId, number), null);
+  ana.ask(api.issues.read, at(workspaceId, number), null);
 const change = (
   workspaceId: string,
   number: number,
   input: ChangeIssueInput,
   editor: Person = ana,
-) => editor.call(endpoints.changeIssue, at(workspaceId, number), input);
+) => editor.call(api.issues.change, at(workspaceId, number), input);
 const saved = (workspaceId: string, number: number, input: ChangeIssueInput) =>
-  ana.ask(endpoints.changeIssue, at(workspaceId, number), input);
+  ana.ask(api.issues.change, at(workspaceId, number), input);
 const trash = (workspaceId: string, number: number) =>
-  ana.ask(endpoints.trashIssue, at(workspaceId, number), null);
+  ana.ask(api.issues.trash, at(workspaceId, number), null);
 const restore = (workspaceId: string, number: number) =>
-  ana.ask(endpoints.restoreIssue, at(workspaceId, number), null);
+  ana.ask(api.issues.restore, at(workspaceId, number), null);
 const list = (workspaceId: string, since: string | null = null) =>
-  ana.ask(endpoints.issues, { workspaceId }, { since });
+  ana.ask(api.issues.list, { workspaceId }, { since });
 
 const under = (to: number | null, from: number | null = null): ChangeIssueInput => ({
   property: "parent",
@@ -203,7 +203,7 @@ describe("a new sub-issue", () => {
     expect((await send(workspaceId, input)).status).toBe(200);
     await expect(outcome(send(workspaceId, { parent: 1 }))).resolves.toEqual(invalid);
     await expect(outcome(send(workspaceId, { parent: 9 }))).resolves.toEqual(invalid);
-    await expect(ana.ask(endpoints.createIssue, { workspaceId }, draft())).resolves.toMatchObject({
+    await expect(ana.ask(api.issues.create, { workspaceId }, draft())).resolves.toMatchObject({
       number: 3,
       parent: null,
     });
@@ -518,7 +518,7 @@ describe("a duplicate", () => {
     const { issues } = await sam.ask(endpoints.inbox, { workspaceId }, null);
     expect(issues.flatMap(({ items }) => items.map(({ kind }) => kind))).toContain("closed");
 
-    await ana.ask(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+    await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);
     const open = await saved(workspaceId, 1, status("duplicate", "todo"));
     expect(open).toMatchObject({ assignee: null, pointsTo: [] });
   });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { CreateCompanyInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, cards, jay, onlyCard, owner, team, untilSaid } from "./cards.ts";
@@ -28,7 +28,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        owner.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        owner.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -44,7 +48,7 @@ async function desk() {
   const start = async (rows: Array<string>, tools: Array<Call>, who: Person = owner) => {
     const { id } = await who.upload(workspaceId, FILE, [HEADER, ...rows].join("\n"));
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, {
+    await who.ask(api.conversations.ask, target, {
       agentId,
       shared: true,
       question: calls(...tools),
@@ -60,7 +64,7 @@ async function desk() {
   };
   const addCompany = (name: string, input: Partial<CreateCompanyInput> = {}) =>
     owner.ask(
-      endpoints.createCompany,
+      api.companies.create,
       { workspaceId },
       {
         id: randomUUID(),
@@ -74,24 +78,22 @@ async function desk() {
       },
     );
   const names = async () => ({
-    companies: (await owner.ask(endpoints.companies, { workspaceId }, null)).map(
-      ({ name }) => name,
-    ),
-    contacts: (await owner.ask(endpoints.contacts, { workspaceId }, null)).map(({ name }) => name),
+    companies: (await owner.ask(api.companies.list, { workspaceId }, null)).map(({ name }) => name),
+    contacts: (await owner.ask(api.contacts.list, { workspaceId }, null)).map(({ name }) => name),
   });
   const contentOf = (requestId: string) =>
-    jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    jay.ask(api.requests.readContent, { workspaceId, requestId }, null);
   return {
     workspaceId,
     setRule: (tool: string, rule: "on" | "off" = "on") => setRule(rule, "ask", agentId, tool),
     askFirst: (tool: string) => setRule("ask", "on", agentId, tool),
     addField: (name: string) =>
       owner.ask(
-        endpoints.changeSalesSettings,
+        api.salesFields.changeSettings,
         { workspaceId },
         { change: "addField", id: randomUUID(), kind: "contact", name, type: "text", choices: [] },
       ),
-    fields: () => owner.ask(endpoints.salesFields, { workspaceId }, null),
+    fields: () => owner.ask(api.salesFields.list, { workspaceId }, null),
     start,
     run,
     addCompany,
@@ -149,7 +151,7 @@ describe.concurrent("an agent that imports a file", () => {
       companies: ["Kestrel"],
       contacts: ["Ada Bo", "Ren Ito"],
     });
-    const [done] = await jay.ask(endpoints.salesImports, { workspaceId }, null);
+    const [done] = await jay.ask(api.salesImports.list, { workspaceId }, null);
     expect(done).toMatchObject({ newCount: 2, by: { name: "Research" }, isUndone: false });
     const back = await start([], [undoing(done!.id)]);
     const question = await onlyCard(back);
@@ -170,7 +172,7 @@ describe.concurrent("an agent that imports a file", () => {
     const { workspaceId, start } = await desk();
     const contactId = randomUUID();
     await owner.ask(
-      endpoints.createContact,
+      api.contacts.create,
       { workspaceId },
       {
         id: contactId,
@@ -190,7 +192,7 @@ describe.concurrent("an agent that imports a file", () => {
     await allow(jay, target, card);
     await untilSaid(target, "Imported Trade fair.csv");
     await expect(
-      owner.ask(endpoints.contact, { workspaceId, contactId }, null),
+      owner.ask(api.contacts.read, { workspaceId, contactId }, null),
     ).resolves.toMatchObject({ name: "Ren", role: "Buyer" });
   });
 
@@ -243,12 +245,12 @@ describe.concurrent("an agent that imports a file", () => {
     const [, badge] = await fields();
     await addField("Seat");
     await owner.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       { change: "renameField", id: badge!.id, from: "Badge", to: "Ticket" },
     );
     await askFirst("import_customers");
-    const [last] = await jay.ask(endpoints.salesImports, { workspaceId }, null);
+    const [last] = await jay.ask(api.salesImports.list, { workspaceId }, null);
     const target = await start([], [undoing(last!.id)]);
     const card = await onlyCard(target);
     await expect(contentOf(card.id)).resolves.toMatchObject({
@@ -290,7 +292,7 @@ describe.concurrent("an agent that imports a file", () => {
       `There is no import “${missing}”. Nobody imported anything in the last 30 days. Nothing was changed.`,
     ]);
     await expect(names()).resolves.toEqual({ companies: [], contacts: [] });
-    await expect(jay.ask(endpoints.salesImports, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(jay.ask(api.salesImports.list, { workspaceId }, null)).resolves.toEqual([]);
     const [first, again] = await run(ROWS, [importing("import"), importing("import")]);
     expect(first).toContain("Imported Trade fair.csv: 2 contacts added with 1 company");
     expect(again).toBe("Everything in Trade fair.csv is here already. Nothing was changed.");
@@ -324,7 +326,7 @@ describe.concurrent("an agent that merges two customers", () => {
     await allow(jay, target, card);
     await untilSaid(target, "Merged the company");
     await expect(names()).resolves.toMatchObject({ companies: ["Kestrel"] });
-    const now = await jay.ask(endpoints.company, { workspaceId, companyId: other.id }, null);
+    const now = await jay.ask(api.companies.read, { workspaceId, companyId: other.id }, null);
     expect(now).toMatchObject({
       id: stays.id,
       about: "Hospitals",
@@ -340,7 +342,7 @@ describe.concurrent("an agent that merges two customers", () => {
     const target = await start([], [merging(two)]);
     const card = await onlyCard(target);
     await owner.ask(
-      endpoints.changeCompany,
+      api.companies.change,
       { workspaceId, companyId: other.id },
       { property: "name", from: "Falcon", to: "Osprey" },
     );

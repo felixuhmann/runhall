@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Prisma } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -81,7 +81,7 @@ it(
     const model = await pickModel(mira, workspaceId, "follows");
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Shop",
@@ -126,12 +126,12 @@ it(
     };
 
     const take = { ...thread, recordingId: randomUUID() };
-    await mira.ask(endpoints.startRecording, take, null);
+    await mira.ask(api.recordings.start, take, null);
     if (!server.listening) {
       await once(server, "listening");
     }
     const { port } = z.object({ port: z.number() }).parse(server.address());
-    const path = endpoints.screen.path
+    const path = api.desktops.watch.path
       .replace(":workspaceId", workspaceId)
       .replace(":conversationId", thread.conversationId);
     const screen = await connectViewer(`ws://127.0.0.1:${port}${path}`, {
@@ -156,8 +156,8 @@ it(
     await sleep(300);
     const { recording } = z
       .object({ recording: z.object({ actions: z.number() }) })
-      .parse(await mira.ask(endpoints.desktop, thread, null));
-    const done = await mira.ask(endpoints.finishRecording, take, null);
+      .parse(await mira.ask(api.desktops.read, thread, null));
+    const done = await mira.ask(api.recordings.finish, take, null);
     const draft = await untilDraft(mira, take, "ready");
     screen.socket.terminate();
 

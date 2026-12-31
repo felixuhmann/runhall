@@ -6,7 +6,7 @@ import { buffer } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ANSWER_HEADER, takeover, newCommand, outputQuery, pageAction } from "@company/computer";
 import type { Driver, CommandState, ComputerStatus, RecordedAction } from "@company/computer";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { afterAll } from "vite-plus/test";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
@@ -329,7 +329,7 @@ export async function agentWithComputer(
   const model = await pickModel(owner, workspaceId, name);
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Payroll",

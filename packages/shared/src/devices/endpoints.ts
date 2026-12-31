@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
+import { inWorkspace, nothing, workspacePath } from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
 import { planUsage, planUsageInput } from "../models/plan-usage.ts";
-import { devices } from "./device.ts";
+import { id } from "../primitives.ts";
+import { devices as deviceList } from "./device.ts";
 import {
   allowDeviceInput,
   deviceRequestInput,
@@ -12,69 +13,68 @@ import {
 } from "./pairing.ts";
 
 const deviceRequestPath = "/api/device-requests/:requestId";
+const ofDevice = inWorkspace.extend({ deviceId: id });
+const ofRequest = z.object({ requestId: id });
 
-export const devicesEndpoints = {
+export const devices = {
   /** What the caller used of their own plans on their computers. No company pays for it. */
-  planUsage: {
+  readPlanUsage: {
     method: "POST",
     path: `${workspacePath}/plan-usage`,
-    input: planUsageInput,
-    output: planUsage,
+    param: inWorkspace,
+    json: planUsageInput,
+    response: planUsage,
   },
 
   /** A computer asks to be connected. Works signed out. The code is only in this answer. */
-  requestDevice: {
+  request: {
     method: "POST",
     path: "/api/device-requests",
-    input: deviceRequestInput,
-    output: deviceRequestMade,
+    json: deviceRequestInput,
+    response: deviceRequestMade,
   },
   /** For whoever opened the link. `not_found` once it was used, refused, guessed at or too old. */
-  deviceRequest: {
+  readRequest: {
     method: "GET",
     path: deviceRequestPath,
-    input: nothing,
-    output: deviceRequestPreview,
+    param: ofRequest,
+    response: deviceRequestPreview,
   },
-  refuseDevice: { method: "DELETE", path: deviceRequestPath, input: nothing, output: nothing },
+  refuse: { method: "DELETE", path: deviceRequestPath, param: ofRequest, response: nothing },
   /**
    * Makes the computer a device of the caller, once. `wrong_code` says how many tries are left, and
    * `wrong_account` that someone else is signed in than the page showed.
    */
-  allowDevice: {
+  allow: {
     method: "POST",
     path: `${workspacePath}/devices`,
-    input: allowDeviceInput,
-    output: nothing,
+    param: inWorkspace,
+    json: allowDeviceInput,
+    response: nothing,
   },
   /** Only the caller’s own. Nobody else learns that they are there. */
-  devices: { method: "GET", path: `${workspacePath}/devices`, input: nothing, output: devices },
-  /** Has it report again. Until it has, `planUsage` says that it is reading. */
-  refreshDevice: {
+  list: {
+    method: "GET",
+    path: `${workspacePath}/devices`,
+    param: inWorkspace,
+    response: deviceList,
+  },
+  /** Has it report again. Until it has, `readPlanUsage` says that it is reading. */
+  refresh: {
     method: "POST",
     path: `${workspacePath}/devices/:deviceId/refresh`,
-    input: nothing,
-    output: nothing,
+    param: ofDevice,
+    response: nothing,
   },
   /** Ends its connection, and the runner removes itself from the computer. */
-  disconnectDevice: {
+  disconnect: {
     method: "DELETE",
     path: `${workspacePath}/devices/:deviceId`,
-    input: nothing,
-    output: nothing,
+    param: ofDevice,
+    response: nothing,
   },
   /** The computer asks this and the next one with its key instead of a session. */
-  deviceState: {
-    method: "GET",
-    path: "/api/device/state",
-    input: nothing,
-    output: deviceState,
-  },
+  readState: { method: "GET", path: "/api/device/state", response: deviceState },
   /** The WebSocket of a device. Its messages are `toDevice` and `fromDevice`. */
-  deviceConnection: {
-    method: "GET",
-    path: "/api/device/connection",
-    input: nothing,
-    output: z.unknown(),
-  },
-} as const satisfies Endpoints;
+  connect: { method: "GET", path: "/api/device/connection" },
+} as const satisfies Contracts;

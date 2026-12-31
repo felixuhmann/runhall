@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Page, PageAccessInput, SavePageInput } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { NEW_PAGE_TITLE } from "@/features/pages/model/address";
@@ -17,11 +17,10 @@ export function useCreatePage(workspaceId: string) {
     const access: PageAccessInput = parentId
       ? accessInput((await client.query(pageQuery(workspaceId, parentId))).access)
       : { kind: "everyone" };
-    const created = await call(
-      endpoints.createPage,
-      { workspaceId },
-      { title: NEW_PAGE_TITLE, body: "", parentId, access },
-    );
+    const created = await call(api.pages.create, {
+      param: { workspaceId },
+      json: { title: NEW_PAGE_TITLE, body: "", parentId, access },
+    });
     const { id, title } = created;
     client.setQueryData(pageQuery(workspaceId, id).queryKey, created);
     client.setQueryData(pagesQuery(workspaceId).queryKey, (pages) =>
@@ -38,7 +37,11 @@ export function useSavePage(workspaceId: string, pageId: string) {
   const { mutateAsync } = useMutation({
     mutationFn: ({ input, isLast }: { input: SavePageInput; isLast: boolean }) =>
       sendAndShow(client, current, () =>
-        call(endpoints.savePage, { workspaceId, pageId }, input, undefined, isLast),
+        call(
+          api.pages.save,
+          { param: { workspaceId, pageId }, json: input },
+          { keepalive: isLast },
+        ),
       ),
     onSuccess: (saved) => {
       const { title } = client.getQueryData(current.queryKey) ?? saved;
@@ -66,7 +69,10 @@ export function useSaveMove(workspaceId: string) {
       const { pageId, ...place } = move;
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, (pages) => pages && withMoved(pages, workspaceId, move));
-      client.setQueryData(queryKey, await call(endpoints.movePage, { workspaceId, pageId }, place));
+      client.setQueryData(
+        queryKey,
+        await call(api.pages.move, { param: { workspaceId, pageId }, json: place }),
+      );
     },
     "move",
   );
@@ -80,11 +86,10 @@ export function useSetPageAccess(workspaceId: string, page: Page) {
     workspaceId,
     async (next: (now: PageAccessInput) => PageAccessInput) => {
       const base = accessInput((client.getQueryData(queryKey) ?? page).access);
-      const saved = await call(
-        endpoints.setPageAccess,
-        { workspaceId, pageId: page.id },
-        { access: next(base), base },
-      );
+      const saved = await call(api.pages.setAccess, {
+        param: { workspaceId, pageId: page.id },
+        json: { access: next(base), base },
+      });
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, saved);
     },
@@ -93,16 +98,15 @@ export function useSetPageAccess(workspaceId: string, page: Page) {
 }
 
 export const useTrashPage = (workspaceId: string, pageId: string) =>
-  useChange(workspaceId, () => call(endpoints.trashPage, { workspaceId, pageId }, null));
+  useChange(workspaceId, () => call(api.pages.trash, { param: { workspaceId, pageId } }));
 
 export const useRestorePage = (workspaceId: string, pageId: string) =>
-  useChange(workspaceId, () => call(endpoints.restorePage, { workspaceId, pageId }, null));
+  useChange(workspaceId, () => call(api.pages.restore, { param: { workspaceId, pageId } }));
 
 export const useRestoreRevision = (workspaceId: string, page: Page, revision: string) =>
   useChange(workspaceId, () =>
-    call(
-      endpoints.restoreRevision,
-      { workspaceId, pageId: page.id, revision },
-      { baseRevision: page.revision },
-    ),
+    call(api.pages.restoreRevision, {
+      param: { workspaceId, pageId: page.id, revision },
+      json: { baseRevision: page.revision },
+    }),
   );

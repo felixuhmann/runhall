@@ -2,7 +2,7 @@
 // everything these snapshots are made from, but may not change one of them. A change that is meant
 // updates them with `pnpm run pins:update`, and the diff shows what became different.
 import { createHash } from "node:crypto";
-import { endpoints, routineRunState } from "@company/shared";
+import { routineRunState } from "@company/shared";
 import type { HarnessName } from "@company/shared";
 import { asSchema } from "ai";
 import { expect, test, vi } from "vite-plus/test";
@@ -32,7 +32,8 @@ import { resultsMessage, taskMessage } from "../src/modules/runs/tasks.text.ts";
 import { changeableTools, settingOf, toolsFor, toolsIn } from "../src/modules/tools/registry.ts";
 import { deliver } from "../src/platform/mail.ts";
 import type { Mailer } from "../src/platform/mail.ts";
-import { registered, standIn } from "./bare-app.ts";
+import { overlapping, registered, standIn } from "./bare-app.ts";
+import { answerSchemaOf, bodySchemaOf, contracts, eventSchemaOf } from "./contracts.ts";
 
 // Loading everything takes a while on a busy computer.
 vi.setConfig({ testTimeout: 60_000 });
@@ -67,41 +68,27 @@ const hash = (schema: z.ZodType, io: "input" | "output") =>
     .digest("hex")
     .slice(0, 16);
 
-const partsOf = (line: string) => line.slice(line.indexOf(" ") + 1).split("/");
-/** Whether one address can fit both. Then the one that was registered first answers. */
-function overlap(one: string, other: string) {
-  const [first, second] = [partsOf(one), partsOf(other)];
-  return (
-    one.split(" ", 1)[0] === other.split(" ", 1)[0] &&
-    first.length === second.length &&
-    first.every((part, index) => {
-      const its = second[index] ?? "";
-      return part === its || part.startsWith(":") || its.startsWith(":");
-    })
-  );
-}
-
 test("routes", async () => {
   const all = registered();
   const layered = all.map(({ address, layers }) => `${address}: ${layers.join(", ")}`);
   const routes = all.map(({ address }) => address);
-  await expect(lines(layered)).toMatchFileSnapshot("pins/routes.txt");
-  const pairs = routes.flatMap((first, index) =>
-    routes
-      .slice(index + 1)
-      .filter((later) => overlap(first, later))
-      .map((later) => `${first}\n  before ${later}`),
-  );
+  // Sorted, so that moving a route is no change. Where the order counts, routes.test.ts looks at it.
+  await expect(lines(layered.toSorted())).toMatchFileSnapshot("pins/routes.txt");
+  const pairs = overlapping(routes).map(([first, later]) => `${first}\n  before ${later}`);
   await expect(lines(pairs.toSorted())).toMatchFileSnapshot("pins/routes-that-overlap.txt");
 });
 
 test("contracts", async () => {
   // By address and not by name, because the name of an endpoint is no part of what the server answers.
-  const contracts = Object.values(endpoints).map(
-    ({ method, path, input, output }) =>
-      `${path} ${method} in ${hash(input, "input")} out ${hash(output, "output")}`,
-  );
-  await expect(lines(contracts.toSorted())).toMatchFileSnapshot("pins/contracts.txt");
+  const hashes = contracts.map(([, endpoint]) => {
+    const body = hash(bodySchemaOf(endpoint) ?? z.null(), "input");
+    const answer = hash(
+      answerSchemaOf(endpoint) ?? eventSchemaOf(endpoint) ?? z.unknown(),
+      "output",
+    );
+    return `${endpoint.path} ${endpoint.method} in ${body} out ${answer}`;
+  });
+  await expect(lines(hashes.toSorted())).toMatchFileSnapshot("pins/contracts.txt");
 });
 
 test("agent tools", async () => {

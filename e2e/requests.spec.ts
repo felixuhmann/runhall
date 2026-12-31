@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { ToolRule } from "../packages/shared/src/index.ts";
 import { callApi, loseAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -14,7 +14,7 @@ async function research(
 ) {
   const workspaceId = workspaceIn(workspace);
   await pickModel(mira, workspace, "teammate");
-  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   const access = { kind: "public" as const, reads, edits: [] };
   const agent = {
@@ -25,10 +25,10 @@ async function research(
     model,
     access,
   };
-  await callApi(mira, endpoints.createAgent, { workspaceId, agentId }, agent);
+  await callApi(mira, api.agents.create, { workspaceId, agentId }, agent);
   if (rule !== "on") {
     const target = { workspaceId, agentId, tool };
-    await callApi(mira, endpoints.setAgentTool, target, { rule, base: "on" });
+    await callApi(mira, api.agentTools.set, target, { rule, base: "on" });
   }
   return { agentId, path: `${workspace}/agents/${agentId}` };
 }
@@ -212,7 +212,7 @@ test("an editor who comes second learns what the rule is now", async ({
   const rule = mira.getByRole("combobox", { name: "Hand work to agents" });
   await expect(rule).toContainText("On");
   const target = { workspaceId: workspaceIn(workspace), agentId, tool: "delegate" };
-  await callApi(mira, endpoints.setAgentTool, target, { rule: "ask", base: "on" });
+  await callApi(mira, api.agentTools.set, target, { rule: "ask", base: "on" });
   await rule.click();
   await mira.getByRole("option", { name: "Off" }).click();
   await expect(mira.getByRole("alert")).toContainText(
@@ -273,7 +273,7 @@ async function allowWhole(mira: Page, card: Locator, width: number) {
 const addPage = (mira: Page, workspace: string, title: string, body: string) =>
   callApi(
     mira,
-    endpoints.createPage,
+    api.pages.create,
     { workspaceId: workspaceIn(workspace) },
     { title, body, parentId: null, access: { kind: "everyone" } },
   );
@@ -320,7 +320,7 @@ test("a card shows a very long new page, its place and its readers on a phone", 
   const roles = { Finance: crypto.randomUUID(), Board: crypto.randomUUID() };
   for (const [name, roleId] of Object.entries(roles)) {
     const role = { name, unrestricted: false, memberIds: [] };
-    await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId }, role);
+    await callApi(mira, api.people.saveReadRole, { workspaceId, roleId }, role);
   }
   // An agent writes only pages that it can open itself.
   const { path } = await research(mira, workspace, "ask", "write_page", [roles.Finance]);

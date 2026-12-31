@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ANSWER_HEADER, COMMAND_MEMORY_MS } from "@company/computer";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -52,7 +52,7 @@ const make = async (
     model: null,
     skillIds: [],
   };
-  await mira.ask(endpoints.createAgent, target, { ...about, access });
+  await mira.ask(api.agents.create, target, { ...about, access });
   return target;
 };
 
@@ -103,10 +103,10 @@ const everyone = { kind: "public" as const, reads: [], edits: [] };
 const own = { kind: "private" as const };
 type Target = Awaited<ReturnType<typeof make>>;
 
-const wake = (who: Person, target: Target) => who.ask(endpoints.wakeComputer, target, null);
-const look = (who: Person, target: Target) => who.ask(endpoints.computer, target, null);
+const wake = (who: Person, target: Target) => who.ask(api.computers.wake, target, null);
+const look = (who: Person, target: Target) => who.ask(api.computers.read, target, null);
 const share = (target: Target, userId: string) =>
-  mira.ask(endpoints.shareAgent, target, { userIds: [userId] });
+  mira.ask(api.agents.share, target, { userIds: [userId] });
 const wakeJobs = async ({ agentId }: Target) => {
   const rows = await unrestricted(
     (tx) => tx.$queryRaw<Array<{ data: unknown }>>`
@@ -132,7 +132,7 @@ describe.concurrent("a computer", () => {
       password: PASSWORD,
     });
     const none = { state: "unavailable" } satisfies Computer;
-    for (const endpoint of [endpoints.computer, endpoints.wakeComputer, endpoints.resetComputer]) {
+    for (const endpoint of [api.computers.read, api.computers.wake, api.computers.reset]) {
       await expect(visitor.ask(endpoint, target, null)).resolves.toEqual(none);
     }
     expect((await stored(workspaceId)).computers).toEqual([]);
@@ -170,7 +170,7 @@ describe.concurrent("a computer", () => {
 
   it("is only for people who can use the agent", async () => {
     const target = await make(await team(), own);
-    for (const endpoint of [endpoints.computer, endpoints.wakeComputer, endpoints.resetComputer]) {
+    for (const endpoint of [api.computers.read, api.computers.wake, api.computers.reset]) {
       await expect(outcome(ana.call(endpoint, target, null))).resolves.toEqual(
         problem(404, "not_found"),
       );
@@ -184,17 +184,17 @@ describe.concurrent("a computer", () => {
     await share(target, ana.id);
     await wake(mira, target);
     await wake(ana, target);
-    await mira.ask(endpoints.stopSharingAgent, { ...target, userId: ana.id }, null);
+    await mira.ask(api.agents.stopSharing, { ...target, userId: ana.id }, null);
     await expect(left()).resolves.toEqual([mira.id]);
 
     await share(target, ana.id);
     // Nothing of the old one comes back.
     await expect(look(ana, target)).resolves.toMatchObject({ state: "asleep" });
     await wake(ana, target);
-    await mira.ask(endpoints.removeMember, { workspaceId, userId: ana.id }, null);
+    await mira.ask(api.people.remove, { workspaceId, userId: ana.id }, null);
     await expect(left()).resolves.toEqual([mira.id]);
 
-    await mira.ask(endpoints.deleteAgent, target, null);
+    await mira.ask(api.agents.delete, target, null);
     await expect(left()).resolves.toEqual([]);
   });
 
@@ -205,7 +205,7 @@ describe.concurrent("a computer", () => {
     const homeCreatedAt = new Date();
     await unrestricted((tx) => tx.computer.updateMany({ where: target, data: { homeCreatedAt } }));
     // Only a lost computer is emptied, whoever asks for it and whenever that arrives.
-    await mira.ask(endpoints.resetComputer, target, null);
+    await mira.ask(api.computers.reset, target, null);
     await expect(wakeJobs(target)).resolves.toHaveLength(1);
     expect((await stored(workspaceId)).computers).toMatchObject([{ homeCreatedAt }]);
 
@@ -213,7 +213,7 @@ describe.concurrent("a computer", () => {
     await expect(wake(mira, target)).resolves.toEqual({ state: "lost" });
     await expect(wakeJobs(target)).resolves.toHaveLength(1);
     for (const _ of [1, 2]) {
-      await expect(mira.ask(endpoints.resetComputer, target, null)).resolves.toEqual({
+      await expect(mira.ask(api.computers.reset, target, null)).resolves.toEqual({
         state: "waking",
         problem: null,
       });
@@ -231,7 +231,7 @@ describe("a worker whose Docker does not answer", () => {
     const { agentId } = target;
     await share(target, ana.id);
     await wake(ana, target);
-    await mira.ask(endpoints.stopSharingAgent, { ...target, userId: ana.id }, null);
+    await mira.ask(api.agents.stopSharing, { ...target, userId: ana.id }, null);
     await share(target, ana.id);
     const ended = () =>
       vi.waitFor(async () => {
@@ -303,7 +303,7 @@ describe("a worker whose Docker does not answer", () => {
     const workspaceId = await team();
     const target = await make(workspaceId, own);
     await wake(mira, target);
-    await mira.ask(endpoints.deleteAgent, target, null);
+    await mira.ask(api.agents.delete, target, null);
     await vi.waitFor(
       async () => {
         const rows = await unrestricted(
@@ -330,7 +330,7 @@ async function callAt(port: number) {
     skillIds: [],
     model,
   };
-  await mira.ask(endpoints.createAgent, target, { ...about, access: own });
+  await mira.ask(api.agents.create, target, { ...about, access: own });
   const { conversationId } = await askNew(mira, workspaceId, "Go", target.agentId);
   const home = new Date();
   const claim = 100;

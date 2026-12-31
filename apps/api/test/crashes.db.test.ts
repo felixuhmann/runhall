@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { handOffs } from "./hand-offs.ts";
@@ -62,7 +62,7 @@ it(
     const workers = await Promise.all(Array.from({ length: WORKERS }, startWorkerProcess));
     // Looking back after so many steps would make requests of its own.
     const agentId = await helperOf(owner, workspaceId);
-    await owner.ask(endpoints.setLearns, { workspaceId, agentId }, { learns: false });
+    await owner.ask(api.learning.setLearns, { workspaceId, agentId }, { learns: false });
     const before = modelServer.requests.length;
     const startedAt = Date.now();
     const targets = await Promise.all(
@@ -182,7 +182,7 @@ it(
     const create = async (name: string) => {
       const agentId = randomUUID();
       await owner.ask(
-        endpoints.createAgent,
+        api.agents.create,
         { workspaceId, agentId },
         {
           name,
@@ -222,7 +222,7 @@ it(
           const worker = await startWorkerProcess();
           if (index === 1) {
             await owner.ask(
-              endpoints.ask,
+              api.conversations.ask,
               { workspaceId, conversationId },
               { agentId, shared: true, question, files: [], skills: [] },
             );
@@ -314,7 +314,7 @@ it(
     const model = await pickModel(owner, workspaceId, "teammate");
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -328,7 +328,7 @@ it(
     const thread = async (question: string) => {
       const conversationId = randomUUID();
       await owner.ask(
-        endpoints.ask,
+        api.conversations.ask,
         { workspaceId, conversationId },
         { files: [], skills: [], agentId, shared: true, question },
       );

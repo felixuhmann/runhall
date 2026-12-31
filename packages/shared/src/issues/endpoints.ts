@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { nothing, workspacePath } from "../endpoint.ts";
-import type { Endpoints } from "../endpoint.ts";
+import { countingNumber, inWorkspace, nothing, workspacePath } from "../endpoint.ts";
+import type { Contracts } from "../endpoint.ts";
 import { label } from "../names.ts";
+import { id } from "../primitives.ts";
 import { createCommentInput, editCommentInput } from "./comment.ts";
 import { issueList, issuesInput } from "./filter.ts";
 import {
@@ -18,91 +19,126 @@ import { createLabelInput, renameLabelInput } from "./label.ts";
 const issuePath = `${workspacePath}/issues/:number` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
+const ofIssue = inWorkspace.extend({ number: countingNumber });
+const ofLabel = inWorkspace.extend({ labelId: id });
+const ofComment = ofIssue.extend({ commentId: id });
 
-export const issuesEndpoints = {
+export const issues = {
   /**
    * The short form of every issue, the newest first, or only of those that changed after `since`. An
    * issue can come again although nothing changed.
    */
-  issues: {
+  list: {
     method: "POST",
     path: `${workspacePath}/issues/list`,
-    input: issuesInput,
-    output: issueList,
+    param: inWorkspace,
+    json: issuesInput,
+    response: issueList,
   },
   /**
    * A repeated request gives the issue as it is now. Answers `already_created` when it is in Trash,
    * and `invalid` when the assignee is no member or a label does not exist.
    */
-  createIssue: {
+  create: {
     method: "POST",
     path: `${workspacePath}/issues`,
-    input: createIssueInput,
-    output: issue,
+    param: inWorkspace,
+    json: createIssueInput,
+    response: issue,
   },
-  trashedIssues: {
+  listTrash: {
     method: "GET",
     path: `${workspacePath}/issues/trash`,
-    input: nothing,
-    output: z.array(trashedIssue),
+    param: inWorkspace,
+    response: z.array(trashedIssue),
   },
-  issue: { method: "GET", path: issuePath, input: nothing, output: issue },
-  /** Title and text, with the answers of `savePage`. */
-  saveIssueText: {
+  read: { method: "GET", path: issuePath, param: ofIssue, response: issue },
+  /** Title and text, with the answers of `pages.save`. */
+  saveText: {
     method: "PUT",
     path: `${issuePath}/text`,
-    input: saveIssueTextInput,
-    output: issue,
+    param: ofIssue,
+    json: saveIssueTextInput,
+    response: issue,
   },
   /**
    * Answers `changed_elsewhere` when the property is no longer `from`. Choosing what already applies
    * changes nothing. Other properties do not matter. Answers `invalid` when the new assignee is no
    * member or the new label does not exist.
    */
-  changeIssue: { method: "PATCH", path: issuePath, input: changeIssueInput, output: issue },
+  change: {
+    method: "PATCH",
+    path: issuePath,
+    param: ofIssue,
+    json: changeIssueInput,
+    response: issue,
+  },
   /** Moves the issue to Trash. */
-  trashIssue: { method: "DELETE", path: issuePath, input: nothing, output: nothing },
-  restoreIssue: { method: "POST", path: `${issuePath}/restore`, input: nothing, output: issue },
+  trash: { method: "DELETE", path: issuePath, param: ofIssue, response: nothing },
+  restore: { method: "POST", path: `${issuePath}/restore`, param: ofIssue, response: issue },
   /**
    * A repeated request gives the issue as it is now, also once the comment was edited or deleted.
    * Answers `not_found` for a reply to a deleted comment, `invalid` for one to a reply or when it
    * names someone who is no member, and `already_created` when someone else used the ID.
    */
-  createComment: {
+  comment: {
     method: "POST",
     path: `${issuePath}/comments`,
-    input: createCommentInput,
-    output: issue,
+    param: ofIssue,
+    json: createCommentInput,
+    response: issue,
   },
   /** Only for its author. It is no news for anybody. */
-  editComment: { method: "PATCH", path: commentPath, input: editCommentInput, output: issue },
+  editComment: {
+    method: "PATCH",
+    path: commentPath,
+    param: ofComment,
+    json: editCommentInput,
+    response: issue,
+  },
   /** Only for its author. Its replies stay. */
-  deleteComment: { method: "DELETE", path: commentPath, input: nothing, output: issue },
-  followIssue: { method: "PUT", path: `${issuePath}/following`, input: followInput, output: issue },
+  deleteComment: { method: "DELETE", path: commentPath, param: ofComment, response: issue },
+  follow: {
+    method: "PUT",
+    path: `${issuePath}/following`,
+    param: ofIssue,
+    json: followInput,
+    response: issue,
+  },
   /** Seeing it once clears the news on every device of the caller. */
-  readIssueNews: {
+  markRead: {
     method: "POST",
     path: `${issuePath}/read`,
-    input: readIssueInput,
-    output: nothing,
+    param: ofIssue,
+    json: readIssueInput,
+    response: nothing,
   },
+} as const satisfies Contracts;
 
+export const labels = {
   /** By name. They are the same for issues and companies. */
-  labels: {
+  list: {
     method: "GET",
     path: `${workspacePath}/labels`,
-    input: nothing,
-    output: z.array(label),
+    param: inWorkspace,
+    response: z.array(label),
   },
   /** Gives the label that exists when the ID or the name is there already. */
-  createLabel: {
+  create: {
     method: "POST",
     path: `${workspacePath}/labels`,
-    input: createLabelInput,
-    output: label,
+    param: inWorkspace,
+    json: createLabelInput,
+    response: label,
   },
   /** Answers `label_exists` when another one has the name. */
-  renameLabel: { method: "PATCH", path: labelPath, input: renameLabelInput, output: label },
+  rename: {
+    method: "PATCH",
+    path: labelPath,
+    param: ofLabel,
+    json: renameLabelInput,
+    response: label,
+  },
   /** Takes it off every issue and every company. Nobody can undo that. */
-  deleteLabel: { method: "DELETE", path: labelPath, input: nothing, output: nothing },
-} as const satisfies Endpoints;
+  delete: { method: "DELETE", path: labelPath, param: ofLabel, response: nothing },
+} as const satisfies Contracts;

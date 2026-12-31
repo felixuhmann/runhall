@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   askPerson,
@@ -220,7 +220,7 @@ describe.concurrent("a question of a task", () => {
     expect(decisions).toHaveLength(8);
     await expect(eventsOf(target, "results")).resolves.toHaveLength(8);
     await owner.ask(
-      endpoints.continueTask,
+      api.tasks.continue,
       { ...target, taskId: (await read(owner, target)).tasks[0]?.id ?? "" },
       null,
     );
@@ -306,7 +306,7 @@ describe("before a question arrives", () => {
     const { target, id } = await changedBefore(
       () => ask(calls(delegate(calls(named))) + REPLY + "\nShow tools"),
       async () => {
-        await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+        await owner.ask(api.people.remove, { workspaceId, userId: jay.id }, null);
       },
     );
     expect(reportsIn(await read(owner, target))).toEqual([]);
@@ -319,7 +319,7 @@ describe("before a question arrives", () => {
     const { ask, create, workspaceId, agentId } = await team();
     const roleId = randomUUID();
     await owner.ask(
-      endpoints.saveReadRole,
+      api.people.saveReadRole,
       { workspaceId, roleId },
       { name: "Finance", unrestricted: false, memberIds: [owner.id] },
     );
@@ -327,11 +327,11 @@ describe("before a question arrives", () => {
     const none = { reads: [], edits: [] };
     const finance = await create("Finance", { kind: "public", ...roles });
     const research = { workspaceId, agentId };
-    await owner.ask(endpoints.setAgentRoles, research, { ...roles, base: none });
+    await owner.ask(api.agents.setRoles, research, { ...roles, base: none });
     const { target, id } = await changedBefore(
       () => ask(calls(delegate(calls(askPerson(MONTH)), finance)) + REPLY + "\nShow tools"),
       async () => {
-        await owner.ask(endpoints.setAgentRoles, research, { ...none, base: roles });
+        await owner.ask(api.agents.setRoles, research, { ...none, base: roles });
       },
     );
     expect(reportsIn(await read(owner, target))).toEqual([]);

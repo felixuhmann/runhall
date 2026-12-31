@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   db,
@@ -23,7 +23,7 @@ it(
     const workspaceId = await found(owner);
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -37,7 +37,7 @@ it(
     const projectId = randomUUID();
     const values = { summary: null, leadId: null, startOn: null, targetOn: null, companyId: null };
     await owner.ask(
-      endpoints.createProject,
+      api.projects.create,
       { workspaceId },
       { id: projectId, name: "App", status: "backlog", ...values },
     );
@@ -65,7 +65,7 @@ it(
       change({ property: "milestone", to: { name: "Beta", due: "2027-01-08" } }),
     ];
     const target = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, target, {
+    await owner.ask(api.conversations.ask, target, {
       skills: [],
       agentId,
       shared: true,
@@ -74,9 +74,9 @@ it(
     });
 
     const state = async () => {
-      const projects = await owner.ask(endpoints.projects, { workspaceId }, null);
-      const pages = await owner.ask(endpoints.pages, { workspaceId }, null);
-      const app = await owner.ask(endpoints.project, { workspaceId, projectId }, null);
+      const projects = await owner.ask(api.projects.list, { workspaceId }, null);
+      const pages = await owner.ask(api.pages.list, { workspaceId }, null);
+      const app = await owner.ask(api.projects.read, { workspaceId, projectId }, null);
       const { events } = await read(owner, target);
       return {
         projects: projects.map(({ name }) => name),

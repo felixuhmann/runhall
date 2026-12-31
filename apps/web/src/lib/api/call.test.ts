@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { call, fillPath } from "./call.ts";
 import { codeOf } from "./refusal.ts";
@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe("fillPath", () => {
   it("fills every parameter", () => {
-    expect(fillPath(endpoints.changeRole.path, { workspaceId, userId })).toBe(
+    expect(fillPath(api.people.changeRole.path, { workspaceId, userId })).toBe(
       `/api/workspaces/${workspaceId}/members/${userId}`,
     );
   });
@@ -44,14 +44,17 @@ describe("call", () => {
         joinedAt: "2026-12-25T10:00:00.000Z",
       }),
     );
-    const member = await call(endpoints.changeRole, { workspaceId, userId }, { role: "admin" });
+    const member = await call(api.people.changeRole, {
+      param: { workspaceId, userId },
+      json: { role: "admin" },
+    });
     expect(member.role).toBe("admin");
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: "PATCH", body: '{"role":"admin"}' });
   });
 
   it("accepts an empty answer where the contract returns nothing", async () => {
     answer(204, "");
-    expect(await call(endpoints.removeMember, { workspaceId, userId }, null)).toBeNull();
+    expect(await call(api.people.remove, { param: { workspaceId, userId } })).toBeNull();
   });
 
   it("carries the problem code", async () => {
@@ -60,7 +63,7 @@ describe("call", () => {
       [429, "too_many_emails"],
     ] as const) {
       answer(status, JSON.stringify({ error: code }));
-      const error: unknown = await call(endpoints.me, {}, null).catch((error: unknown) => error);
+      const error: unknown = await call(api.accounts.me, {}).catch((error: unknown) => error);
       expect(codeOf(error)).toBe(code);
     }
   });
@@ -71,8 +74,41 @@ describe("call", () => {
     ["a success that breaks the contract", 200, '{"user":null}'],
   ])("fails without a code on %s", async (_, status, body) => {
     answer(status, body);
-    const error: unknown = await call(endpoints.me, {}, null).catch((error: unknown) => error);
+    const error: unknown = await call(api.accounts.me, {}).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(Error);
     expect(codeOf(error)).toBeUndefined();
+  });
+
+  it("rejects when a value cannot stand in an address", async () => {
+    const fetch = answer(200, "null");
+    const param = { workspaceId, userId: "\uD800" };
+    await expect(call(api.people.remove, { param })).rejects.toThrow(URIError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not compile when it disagrees with the contract", () => {
+    const param = { workspaceId, number: "1" };
+    const label = { workspaceId, labelId: userId };
+    const wrong = [
+      // @ts-expect-error -- the path has a number too
+      () => call(api.issues.read, { param: { workspaceId } }),
+      // @ts-expect-error -- the path has no such name
+      () => call(api.issues.read, { param: { ...param, labelId: userId } }),
+      // @ts-expect-error -- it needs to know which one
+      () => call(api.issues.read, {}),
+      // @ts-expect-error -- it takes no body
+      () => call(api.issues.read, { param, json: { since: null } }),
+      // @ts-expect-error -- it takes nothing at all
+      () => call(api.accounts.me, { json: {} }),
+      // @ts-expect-error -- it needs a body
+      () => call(api.labels.rename, { param: label }),
+      // @ts-expect-error -- the body has a name
+      () => call(api.labels.rename, { param: label, json: { title: "Bug" } }),
+      // @ts-expect-error -- the answer has no title
+      async () => (await call(api.accounts.me, {})) satisfies { title: string },
+      // @ts-expect-error -- a file is no JSON, so the browser downloads it itself
+      () => call(api.files.download, { param: { workspaceId, fileId: userId } }),
+    ];
+    expect(wrong).toHaveLength(9);
   });
 });

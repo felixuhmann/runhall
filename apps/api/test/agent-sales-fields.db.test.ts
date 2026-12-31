@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { FieldType, FieldValues, SalesKind } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -31,7 +31,11 @@ async function results(target: Target) {
     events
       .filter(({ kind }) => kind === "step" || kind === "result")
       .map(({ position }) =>
-        owner.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+        owner.ask(
+          api.conversations.readStepResults,
+          { ...target, position: String(position) },
+          null,
+        ),
       ),
   );
   return all.flatMap((it) => it.results);
@@ -43,7 +47,7 @@ async function desk() {
   const { workspaceId } = rest;
   const companyId = randomUUID();
   await owner.ask(
-    endpoints.createCompany,
+    api.companies.create,
     { workspaceId },
     {
       id: companyId,
@@ -55,11 +59,11 @@ async function desk() {
       labelIds: [],
     },
   );
-  const { stages } = await owner.ask(endpoints.deals, { workspaceId }, null);
+  const { stages } = await owner.ask(api.deals.list, { workspaceId }, null);
   const addDeal = async (name: string) =>
     (
       await owner.ask(
-        endpoints.createDeal,
+        api.deals.create,
         { workspaceId },
         {
           id: randomUUID(),
@@ -85,7 +89,7 @@ async function desk() {
     kind: SalesKind = "deal",
   ) => {
     await owner.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       {
         change: "addField",
@@ -108,7 +112,7 @@ async function desk() {
   };
   /** The values of a deal, a company or a contact by the name of the field. */
   const valuesOf = async (values: FieldValues) => {
-    const fields = await owner.ask(endpoints.salesFields, { workspaceId }, null);
+    const fields = await owner.ask(api.salesFields.list, { workspaceId }, null);
     return Object.fromEntries(
       fields.flatMap(({ id, name, choices }) =>
         id in values
@@ -125,7 +129,7 @@ async function desk() {
     start,
     run: async (...tools: Array<Call>) => results(await start(tools)),
     dealNow: async (dealId: string) => {
-      const deal = await owner.ask(endpoints.deal, { workspaceId, dealId }, null);
+      const deal = await owner.ask(api.deals.read, { workspaceId, dealId }, null);
       return { ...deal, values: await valuesOf(deal.fields) };
     },
     valuesOf,
@@ -305,10 +309,10 @@ describe.concurrent("tools for fields of your own", () => {
       "- **Halden** · Prospect\n- **Northstar** · Prospect",
       expect.stringContaining("Size: 400"),
     ]);
-    const contacts = await owner.ask(endpoints.contacts, { workspaceId }, null);
+    const contacts = await owner.ask(api.contacts.list, { workspaceId }, null);
     expect(contacts).toHaveLength(1);
     await expect(valuesOf(contacts[0]!.fields)).resolves.toEqual({ "Met at": "Fair" });
-    const { deals } = await owner.ask(endpoints.deals, { workspaceId }, null);
+    const { deals } = await owner.ask(api.deals.list, { workspaceId }, null);
     await expect(valuesOf(deals[0]!.fields)).resolves.toEqual({ Hours: 40 });
   });
 });
@@ -376,17 +380,17 @@ describe.concurrent("the fields themselves", () => {
     const card = await onlyCard(asked);
     expect(card.title).toBe("Delete the field “Hours” of deals");
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: card.id }, null),
     ).resolves.toEqual({
       kind: "fields",
       fields: [{ name: "Used by", value: "2. Their values go too." }],
     });
-    await owner.ask(endpoints.trashDeal, { workspaceId, dealId: deals[0]! }, null);
+    await owner.ask(api.deals.trash, { workspaceId, dealId: deals[0]! }, null);
     const again = await onlyCard(
       await start([settings({ what: "deleteField", of: "deal", field: "hours" })]),
     );
     await expect(
-      jay.ask(endpoints.requestContent, { workspaceId, requestId: again.id }, null),
+      jay.ask(api.requests.readContent, { workspaceId, requestId: again.id }, null),
     ).resolves.toMatchObject({
       fields: [{ name: "Used by", value: "1, and 1 in Trash. Their values go too." }],
     });

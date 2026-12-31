@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { found, join, person, pickModel, unrestricted, untilRun, work } from "./harness.ts";
 import { cloned, countedNow, listOf, openCard, PLACES } from "./threads.ts";
@@ -21,7 +21,7 @@ it(`shows the first of 5,000 threads of ${AGENTS} agents in ${FAST_MS} ms, whate
   // Mira can use the agents only through a role, so the database has to look that up.
   const roleId = randomUUID();
   await kim.ask(
-    endpoints.saveReadRole,
+    api.people.saveReadRole,
     { workspaceId, roleId },
     { name: "Finance", unrestricted: false, memberIds: [mira.id] },
   );
@@ -31,9 +31,9 @@ it(`shows the first of 5,000 threads of ${AGENTS} agents in ${FAST_MS} ms, whate
       const target = { workspaceId, agentId: randomUUID(), conversationId: randomUUID() };
       const name = `Helpdesk ${number}`;
       const agent = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-      await kim.ask(endpoints.createAgent, target, agent);
+      await kim.ask(api.agents.create, target, agent);
       const words = { shared: true, question: "Who gets paid?", files: [], skills: [] };
-      await mira.ask(endpoints.ask, target, { ...words, agentId: target.agentId });
+      await mira.ask(api.conversations.ask, target, { ...words, agentId: target.agentId });
       await untilRun(mira, target, "complete");
       return target;
     }),
@@ -83,7 +83,7 @@ it(`shows the first of 5,000 threads of ${AGENTS} agents in ${FAST_MS} ms, whate
   expect(first.conversations.every(({ isWaiting }) => isWaiting)).toBe(true);
   const one = await listOf(mira, { workspaceId, agentId: threads[0]?.agentId ?? null }, "active");
   expect(one.counts).toEqual({ active: 150, snoozed: 50, settled: 50 });
-  const { threads: hits } = await mira.ask(endpoints.search, { workspaceId }, { query: "paid" });
+  const { threads: hits } = await mira.ask(api.search.find, { workspaceId }, { query: "paid" });
   expect(hits).toHaveLength(20);
 
   const times: Array<number> = [];

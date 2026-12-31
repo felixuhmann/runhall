@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ImportInput } from "@company/shared";
 import { useMutation } from "@tanstack/react-query";
 import { call, uploadFile } from "@/lib/api/call";
@@ -21,8 +21,8 @@ export const useUploadTable = (workspaceId: string, onUploaded: (fileId: string)
 
 export const useImportSales = (workspaceId: string) =>
   useChange(workspaceId, (input: ImportInput) =>
-    call(endpoints.importSales, { workspaceId }, input),
+    call(api.salesImports.start, { param: { workspaceId }, json: input }),
   );
 
 export const useUndoImport = (workspaceId: string, importId: string) =>
-  useChange(workspaceId, () => call(endpoints.undoImport, { workspaceId, importId }, null));
+  useChange(workspaceId, () => call(api.salesImports.undo, { param: { workspaceId, importId } }));

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ChangeIssueInput, CreateIssueInput, Issue } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -42,7 +42,7 @@ async function add(
   input: Partial<CreateIssueInput> = {},
 ): Promise<Place> {
   const { number } = await author.ask(
-    endpoints.createIssue,
+    api.issues.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -65,28 +65,28 @@ async function add(
 /** An issue that Jay created and nobody else has to do with. */
 const start = async () => add(jay, await team());
 
-const read = (reader: Person, at: Place) => reader.ask(endpoints.issue, at, null);
+const read = (reader: Person, at: Place) => reader.ask(api.issues.read, at, null);
 const send = (
   author: Person,
   at: Place,
   body: string,
   { id = randomUUID(), parentId = null }: { id?: string; parentId?: string | null } = {},
-) => author.call(endpoints.createComment, at, { id, parentId, body });
+) => author.call(api.issues.comment, at, { id, parentId, body });
 async function write(author: Person, at: Place, body: string, parentId: string | null = null) {
   const id = randomUUID();
-  await author.ask(endpoints.createComment, at, { id, parentId, body });
+  await author.ask(api.issues.comment, at, { id, parentId, body });
   return id;
 }
 const edit = (author: Person, at: Place, commentId: string, body: string) =>
-  author.call(endpoints.editComment, { ...at, commentId }, { body });
+  author.call(api.issues.editComment, { ...at, commentId }, { body });
 const erase = (author: Person, at: Place, commentId: string) =>
-  author.call(endpoints.deleteComment, { ...at, commentId }, null);
+  author.call(api.issues.deleteComment, { ...at, commentId }, null);
 const follow = (who: Person, at: Place, following: boolean) =>
-  who.ask(endpoints.followIssue, at, { following });
+  who.ask(api.issues.follow, at, { following });
 const see = (who: Person, at: Place, through: number) =>
-  who.ask(endpoints.readIssueNews, at, { through });
+  who.ask(api.issues.markRead, at, { through });
 const change = (editor: Person, at: Place, input: ChangeIssueInput) =>
-  editor.ask(endpoints.changeIssue, at, input);
+  editor.ask(api.issues.change, at, input);
 const assign = (editor: Person, at: Place, from: string | null, to: string | null) =>
   change(editor, at, { property: "assignee", from, to });
 const move = (editor: Person, at: Place, from: Issue["status"], to: Issue["status"]) =>
@@ -220,7 +220,7 @@ describe("a comment", () => {
   it("never lands on an issue that went to Trash before it", async () => {
     const at = await start();
     const { waiting } = await holdIssue(at, async () => {
-      const trashed = ana.call(endpoints.trashIssue, at, null);
+      const trashed = ana.call(api.issues.trash, at, null);
       await sleep(200);
       return { trashed, sent: outcome(send(sam, at, "Too late.")) };
     });
@@ -405,13 +405,13 @@ describe("news", () => {
   it("leaves with an issue in Trash and comes back with it", async () => {
     const at = await start();
     await write(ana, at, "One");
-    await ana.ask(endpoints.trashIssue, at, null);
+    await ana.ask(api.issues.trash, at, null);
     await expect(newsFor(jay, at)).resolves.toEqual([]);
     await expect(outcome(send(ana, at, "Two"))).resolves.toEqual(missing);
-    await expect(
-      outcome(sam.call(endpoints.followIssue, at, { following: true })),
-    ).resolves.toEqual(missing);
-    await ana.ask(endpoints.restoreIssue, at, null);
+    await expect(outcome(sam.call(api.issues.follow, at, { following: true }))).resolves.toEqual(
+      missing,
+    );
+    await ana.ask(api.issues.restore, at, null);
     await expect(newsFor(jay, at)).resolves.toEqual(["Ana commented: One"]);
   });
 
@@ -498,7 +498,7 @@ describe("following", () => {
     const at = await start();
     const { waiting } = await holdIssue(at, () =>
       Promise.all([
-        sam.call(endpoints.followIssue, at, { following: true }),
+        sam.call(api.issues.follow, at, { following: true }),
         send(ana, at, `You, ${named(sam)}.`),
       ]),
     );
@@ -508,7 +508,7 @@ describe("following", () => {
 });
 
 const remove = (workspaceId: string, { id }: Person) =>
-  ana.call(endpoints.removeMember, { workspaceId, userId: id }, null);
+  ana.call(api.people.remove, { workspaceId, userId: id }, null);
 
 describe("someone who leaves", () => {
   it("keeps the name on what they wrote and where they are named, and follows nothing", async () => {
@@ -561,8 +561,8 @@ it("another workspace finds no comment, no news and nobody to follow", async () 
     send(jay, there, "Hello"),
     edit(jay, there, commentId, "Taken"),
     erase(jay, there, commentId),
-    jay.call(endpoints.followIssue, there, { following: true }),
-    jay.call(endpoints.readIssueNews, there, { through: 1 }),
+    jay.call(api.issues.follow, there, { following: true }),
+    jay.call(api.issues.markRead, there, { through: 1 }),
   ]) {
     await expect(outcome(answer)).resolves.toEqual(missing);
   }

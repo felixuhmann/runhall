@@ -9,8 +9,9 @@ import { Problem } from "../../platform/problem.ts";
 import { openKey, sealKey } from "../../platform/sealed-key.ts";
 import { agentServers, view, ownerIn, accountOf, openGrant, place } from "./access.service.ts";
 import type { Grant, Server } from "./connections.repository.ts";
+import { callbackPath } from "./connections.rules.ts";
 import { headerPlace, isRefused, listCatalog } from "./mcp.client.ts";
-import { authorize, callbackPath, digest, exchange, issue, safeAddress } from "./oauth.client.ts";
+import { authorize, digest, exchange, issue, safeAddress } from "./oauth.client.ts";
 import type { Credentials } from "./oauth.client.ts";
 
 export interface Target {
