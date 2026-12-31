@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/t
 import { z } from "zod";
 import { createRuntime } from "../src/app/create-runtime.ts";
 import { runCommand } from "../src/modules/computers/commands.service.ts";
-import { wake as wakeUp } from "../src/modules/computers/host.service.ts";
+import { wake as wakeUp } from "../src/modules/computers/wake.service.ts";
 import type { Sent } from "../src/modules/tools/tool.ts";
 import type { Docker } from "../src/platform/docker.ts";
 import { dockerClient, DockerAway } from "../src/platform/docker.ts";

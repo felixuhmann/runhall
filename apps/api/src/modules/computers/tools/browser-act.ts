@@ -4,7 +4,7 @@ import { z } from "zod";
 import { asks, outside } from "../../tools/tool.ts";
 import type { Call, Dispatch } from "../../tools/tool.ts";
 import { contactComputer } from "../browser.service.ts";
-import { onComputer } from "../watched-commands.service.ts";
+import { onComputer } from "../host.service.ts";
 
 function site(url: string) {
   return URL.parse(url)?.host || url.slice(0, 120);

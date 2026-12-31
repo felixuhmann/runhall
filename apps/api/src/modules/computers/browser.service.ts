@@ -1,11 +1,11 @@
 import type { PageAction, ScreenAction } from "@company/computer";
 import { refusal } from "../tools/plan.ts";
 import type { Dispatch, Outcome } from "../tools/tool.ts";
-import { reach, refusalIn } from "./commands.service.ts";
-import { isNobody, sendTo } from "./computer.client.ts";
-import { placeOf, wake } from "./host.service.ts";
+import { isNobody, sendTo, refusalIn } from "./computer.client.ts";
+import { placeOf, placeIn } from "./host.service.ts";
+import { reach } from "./reach.service.ts";
 import { whyOffText } from "./receipts.text.ts";
-import { placeIn } from "./watched-commands.service.ts";
+import { wake } from "./wake.service.ts";
 
 /** Only reads may cross a broken connection twice. For input, wake and check the port
  * before writing sent. A broken connection from then on means the result is unknown. */

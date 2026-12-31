@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { enterAs } from "../../../database/gate.ts";
-import { attachFile } from "../../files/files.service.ts";
+import { attachFile, fileIdOf } from "../../files/computer-files.service.ts";
 import { outside } from "../../tools/tool.ts";
 import type { Dispatch, Outcome } from "../../tools/tool.ts";
-import { checkCommand, runCommand, stopCommand } from "../commands.service.ts";
+import { checkCommand, runCommand, stopCommand, findCommand } from "../commands.service.ts";
 import type { CommandKey } from "../computer.client.ts";
 import { commandId, filePath, runInput, wait, WAIT } from "../computers.schemas.ts";
+import { placeIn, onComputer } from "../host.service.ts";
 import { commandReceipt, fileReceipt, fileRefusal } from "../receipts.text.ts";
 import type { CommandReport } from "../receipts.text.ts";
-import { findCommand, placeIn, onComputer, fileIdOf } from "../watched-commands.service.ts";
 
 const watching = (context: Dispatch, id: string, command: string) => (output: string) =>
   context.show({ id, command, output, isWaiting: false });

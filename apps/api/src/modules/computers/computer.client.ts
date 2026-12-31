@@ -1,6 +1,5 @@
-import { ANSWER_HEADER, COMMAND_MEMORY_MS, status } from "@company/computer";
+import { ANSWER_HEADER, COMMAND_MEMORY_MS, status, problem as refusal } from "@company/computer";
 import type { Runtime } from "../../app/runtime.ts";
-import type { Ending } from "../../platform/queue.ts";
 import type { Address } from "./computers.schemas.ts";
 import { computerKey } from "./docker.rules.ts";
 
@@ -58,31 +57,8 @@ export const pathOf = ({ runId, id }: CommandKey) => `/runs/${runId}/commands/${
 /** A computer remembers no command that was sent before this, and ended it long ago. */
 export const oldestCommand = () => new Date(Date.now() - COMMAND_MEMORY_MS);
 
-/** Milliseconds for a computer to end the commands of a run. */
-const STOP_MS = 10_000;
-
-/**
- * Ends every command of these runs, for good: one that arrives later does not start. A computer that
- * fell asleep in the meantime runs nothing.
- */
-export async function endCommands(
-  runtime: Runtime,
-  { computerId, port, runIds }: Ending,
-  signal: AbortSignal,
-): Promise<void> {
-  for (const runId of runIds) {
-    try {
-      const answer = await sendTo(runtime, { id: computerId, port }, "DELETE", "/runs/" + runId, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(STOP_MS)]),
-      });
-      await answer.body?.cancel();
-      if (!answer.ok && !isNobody(answer)) {
-        throw new Error("A computer did not end its commands");
-      }
-    } catch (error) {
-      if (!isRefused(error)) {
-        throw error;
-      }
-    }
-  }
+/** The words of a computer that refused something. */
+export async function refusalIn(answer: Response): Promise<string> {
+  const { data } = refusal.safeParse(await answer.json().catch(() => null));
+  return data?.message ?? `The computer failed with error ${answer.status}.`;
 }

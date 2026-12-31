@@ -1,3 +1,5 @@
+import type { ThreadFile } from "@company/shared";
+
 /** ext4 allows 255 bytes. The rest is for a number that keeps two names apart. */
 const LONGEST = 200;
 
@@ -52,3 +54,6 @@ export const downloadHeader = (name: string) =>
   `attachment; filename="${name.replaceAll(/[^\w. -]/gu, "_")}"; filename*=UTF-8''${encodeURIComponent(
     name,
   ).replaceAll(/['()*]/gu, (it) => "%" + it.charCodeAt(0).toString(16).toUpperCase())}`;
+
+export const isSameFiles = (files: Array<ThreadFile>, ids: Array<string>) =>
+  files.length === ids.length && files.every(({ id }, index) => id === ids[index]);
