@@ -91,7 +91,7 @@ test("a question stays open until what someone confirmed is done", async ({
   await page.keyboard.press("Escape");
   await expect(question).toHaveAttribute("data-open", "");
   leaving.release();
-  await expect(heading(page, "This item is unavailable")).toBeVisible();
+  await expect(heading(page, "Your workspaces")).toBeVisible();
 });
 
 test("the owner deletes a workspace after typing its name", async ({ browser }) => {
