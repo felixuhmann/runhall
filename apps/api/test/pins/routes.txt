@@ -55,7 +55,7 @@ GET /api/workspaces/:workspaceId/contacts/:contactId/merge/:otherId: session, la
 GET /api/workspaces/:workspaceId/contacts/:contactId: session, layer
 GET /api/workspaces/:workspaceId/contacts: session, layer
 GET /api/workspaces/:workspaceId/conversations/:conversationId/commands/:commandId: session, layer
-GET /api/workspaces/:workspaceId/conversations/:conversationId/computer/screen: session, layer
+GET /api/workspaces/:workspaceId/conversations/:conversationId/computer/screen: session, layer, layer
 GET /api/workspaces/:workspaceId/conversations/:conversationId/computer: session, layer
 GET /api/workspaces/:workspaceId/conversations/:conversationId/people: session, layer
 GET /api/workspaces/:workspaceId/conversations/:conversationId/recordings: session, layer
@@ -170,7 +170,7 @@ POST /api/workspaces/:workspaceId/issues/:number/restore: session, layer
 POST /api/workspaces/:workspaceId/issues/list: session, layer
 POST /api/workspaces/:workspaceId/issues: session, layer
 POST /api/workspaces/:workspaceId/labels: session, layer
-POST /api/workspaces/:workspaceId/mcp-servers/:serverId/connections: session, layer
+POST /api/workspaces/:workspaceId/mcp-servers/:serverId/connections: session, layer, layer
 POST /api/workspaces/:workspaceId/members/:userId/password-reset: session, layer, layer, layer
 POST /api/workspaces/:workspaceId/models/:connectionId/models/remove: session, layer
 POST /api/workspaces/:workspaceId/models/:connectionId/models: session, layer
