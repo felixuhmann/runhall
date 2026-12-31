@@ -345,6 +345,15 @@ describe("changing a connection", () => {
     );
   });
 
+  it("counts the letters of an address as it is saved", async () => {
+    const params = { workspaceId: await found(owner), connectionId: randomUUID() };
+    const room = 500 - modelServer.address.length - 1;
+    const long = modelServer.address + "/" + "ä".repeat(Math.floor(room / 6) + 1);
+    await expect(outcome(save(owner, params, { address: long }))).resolves.toEqual(
+      problem(400, "invalid"),
+    );
+  });
+
   it("refuses input that no endpoint could use", async () => {
     const params = { workspaceId: await found(owner), connectionId: randomUUID() };
     for (const input of [

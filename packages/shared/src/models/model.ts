@@ -6,17 +6,18 @@ import { budget } from "./budget.ts";
 export const CONNECTION_LIMIT = 10;
 export const MODEL_LIMIT = 20;
 
+/** As it is saved, where one letter can take six characters. The limit counts those. */
 const modelAddress = z
   .string()
   .trim()
-  .max(500, "Use 500 characters or fewer.")
   .pipe(z.url({ protocol: /^https?$/u, error: "Enter an address that starts with https://." }))
   .transform((value) => new URL(value))
   .refine(
     ({ username, password, search, hash }) => !(username || password || search || hash),
     "Use an address without a sign-in, a question mark or a #.",
   )
-  .transform(({ origin, pathname }) => origin + pathname.replace(/\/+$/u, ""));
+  .transform(({ origin, pathname }) => origin + pathname.replace(/\/+$/u, ""))
+  .pipe(z.string().max(500, "Use 500 characters or fewer."));
 const modelName = z
   .string()
   .trim()
