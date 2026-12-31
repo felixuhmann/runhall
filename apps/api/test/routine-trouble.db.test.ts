@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, MOST_FAILURES } from "@company/shared";
+import { api, MOST_FAILURES } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -390,7 +390,7 @@ describe.concurrent("a routine that fails", () => {
     );
     await untilRuns(at.mira, at, id, failed);
     await expect(troubleOf(at.mira, at, id)).resolves.toMatchObject([{ kind: "paused" }]);
-    const { news } = await at.mira.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+    const { news } = await at.mira.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
     expect(news).toEqual([]);
 
     // Resuming begins the count again.
@@ -595,7 +595,7 @@ describe.concurrent("Allow in this routine", () => {
       await untilLast(at.mira, at, id, "waits");
     }
     await tell(at.mira, at, [page("Mine")]);
-    const { waiting } = await at.mira.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+    const { waiting } = await at.mira.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
     const names = waiting.map(({ card }) => card.routine?.name ?? "Nobody’s");
     expect(names.toSorted()).toEqual(["Nobody’s", "One", "Two"]);
   });

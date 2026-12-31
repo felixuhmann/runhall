@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { onlyCard } from "./cards.ts";
@@ -65,7 +65,7 @@ it("a thread that a skill started has the words of the person in the lists and t
   const { conversationId: id } = await ask(agentId, question, [skillId]);
   const { conversations } = await listOf(jay, { workspaceId, agentId }, "active");
   expect(conversations).toMatchObject([{ id, question }]);
-  const { news } = await jay.ask(endpoints.inbox, { workspaceId }, null);
+  const { news } = await jay.ask(api.inbox.list, { workspaceId }, null);
   expect(news.filter(({ thread }) => thread.id === id)).toMatchObject([
     { thread: { name: question }, items: [{ kind: "flagged", line: "The report is ready" }] },
   ]);
@@ -82,7 +82,7 @@ it("a skill that a person starts can have the agent settle the thread, and Ask s
   const agentId = await addAgent(jay, workspaceId, model);
   const target = await ask(agentId, `/${name} for June`, [skillId]);
   expect((await threadOf(jay, target)).place).toMatchObject({ kind: "settled", by: "Helper" });
-  const { news } = await jay.ask(endpoints.inbox, { workspaceId }, null);
+  const { news } = await jay.ask(api.inbox.list, { workspaceId }, null);
   expect(news.filter(({ thread }) => thread.id === target.conversationId)).toMatchObject([
     { items: [{ kind: "flagged", line: "The books are closed" }] },
   ]);

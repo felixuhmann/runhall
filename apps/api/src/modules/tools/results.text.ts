@@ -13,8 +13,7 @@ import { changedIssue, findIssuesTool, readIssueTool } from "../issues/issues.sc
 import { didToIssue, issueLookup, labelChange } from "../issues/issues.text.ts";
 import { searchPagesTool, pageName, written } from "../pages/pages.schemas.ts";
 import { projectChange, projectLookup, projectsInWords } from "../projects/projects.text.ts";
-import { changedRoutine } from "../routines/routines.schemas.ts";
-import { foundRoutines } from "../routines/routines.text.ts";
+import { changedRoutine, foundRoutines } from "../routines/routines.schemas.ts";
 import { DIFFERS, UNKNOWN } from "../runs/requests.text.ts";
 import { settingsChange } from "../sales-fields/sales-fields.text.ts";
 import { importChange } from "../sales-import/sales-import.text.ts";

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { api, clockTimes, endpoints, runsInWords, whensInWords } from "@company/shared";
+import { api, clockTimes, runsInWords, whensInWords } from "@company/shared";
 import type { Conversation, Routine } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
@@ -270,7 +270,7 @@ async function room(jay: Person) {
     return { target, first: await untilRun(jay, target, "complete", 300_000) };
   };
   const routinesOf = async (at: { workspaceId: string; agentId: string }) => {
-    const all = await jay.ask(endpoints.agentRoutines, at, null);
+    const all = await jay.ask(api.routines.listOfAgent, at, null);
     return Promise.all(all.map(({ id }) => routineOf(jay, at, id)));
   };
   const undo = async () => {
@@ -286,7 +286,7 @@ async function room(jay: Person) {
       }
       const answer = answerOf(await untilRun(jay, target, "complete", 300_000));
       const all = await routinesOf(at);
-      const trashed = await jay.ask(endpoints.trashedRoutines, { workspaceId }, null);
+      const trashed = await jay.ask(api.routines.listTrash, { workspaceId }, null);
       const inTrash = trashed.filter(({ agent }) => agent.id === at.agentId).length;
       lines.push({ text, isRight: right({ all, inTrash, answer, id }), answer });
     }

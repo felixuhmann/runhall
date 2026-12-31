@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { api, conversation as conversationContract, endpoints, isUnderWay } from "@company/shared";
+import { api, conversation as conversationContract, isUnderWay } from "@company/shared";
 import type { Conversation, ConversationList } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -991,7 +991,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const { revision: base } = await member.ask(api.threads.read, thread, null);
   await member.ask(api.threads.organize, thread, { action: "settle", base });
   const routineId = await addRoutine(member, helpdesk);
-  await member.ask(endpoints.startRoutine, { workspaceId, routineId }, { runId: randomUUID() });
+  await member.ask(api.routines.start, { workspaceId, routineId }, { runId: randomUUID() });
   await untilLast(member, helpdesk, routineId, "done");
   await owner.ask(
     api.skills.install,

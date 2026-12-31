@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints, todayIn } from "@company/shared";
+import { api, todayIn } from "@company/shared";
 import type {
   ActivityTarget,
   ChangeActivityInput,
@@ -144,7 +144,7 @@ const see = (who: Person, { workspaceId }: Team, about: ActivityTarget, through:
   who.ask(api.salesActivity.markRead, { workspaceId }, { about, through });
 /** What is new for someone, the oldest first in each company or deal, in few words. */
 const newsFor = async (who: Person, { workspaceId }: Team) =>
-  (await who.ask(endpoints.inbox, { workspaceId }, null)).sales.flatMap(({ about, items }) =>
+  (await who.ask(api.inbox.list, { workspaceId }, null)).sales.flatMap(({ about, items }) =>
     items
       .toReversed()
       .map((item) =>
