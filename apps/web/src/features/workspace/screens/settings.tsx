@@ -1,11 +1,10 @@
 import { can, editWorkspaceInput } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, LogOut, Trash2 } from "lucide-react";
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import type { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
@@ -59,13 +58,12 @@ function WorkspaceDetails() {
     values: { name, timeZone, issuePrefix },
     resetOptions: { keepDirtyValues: true },
   });
-  const sent = useRef<z.infer<typeof editWorkspaceInput>>(undefined);
-  const edit = useEditWorkspace(workspace.id, ({ name, timeZone, issuePrefix }) => {
+  const edit = useEditWorkspace(workspace.id, ({ name, timeZone, issuePrefix }, sent) => {
     const newest = { name, timeZone, issuePrefix };
     const written = form.getValues();
     for (const field of ["name", "timeZone", "issuePrefix"] as const) {
       // Something written while it was being saved stays.
-      if (written[field] === sent.current?.[field]) {
+      if (written[field] === sent[field]) {
         form.setValue(field, newest[field]);
       }
     }
@@ -77,12 +75,14 @@ function WorkspaceDetails() {
       noValidate
       onSubmit={(event) =>
         void form.handleSubmit((input) => {
-          sent.current = form.getValues();
-          edit.mutate(input, {
-            onSuccess: () => {
-              toast.success("Changes saved.");
+          edit.mutate(
+            { input, sent: form.getValues() },
+            {
+              onSuccess: () => {
+                toast.success("Changes saved.");
+              },
             },
-          });
+          );
         })(event)
       }
     >

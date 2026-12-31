@@ -50,15 +50,23 @@ export const useTransferOwnership = (workspaceId: string, userId: string) =>
 export const useRemoveMember = (workspaceId: string, userId: string) =>
   useChange(workspaceId, () => call(endpoints.removeMember, { workspaceId, userId }, null));
 
-/** `onSaved` gets how the workspace is now, before everything loads again. */
-export function useEditWorkspace(workspaceId: string, onSaved: (newest: Workspace) => void) {
+type Details = z.infer<typeof editWorkspaceInput>;
+
+/**
+ * `onSaved` gets how the workspace is now, before everything loads again, and what stood in the form
+ * when this change was sent. Another one can be sent before the answer to it is here.
+ */
+export function useEditWorkspace(
+  workspaceId: string,
+  onSaved: (newest: Workspace, sent: Details) => void,
+) {
   const client = useQueryClient();
-  return useChange(workspaceId, async (input: z.infer<typeof editWorkspaceInput>) => {
+  return useChange(workspaceId, async ({ input, sent }: { input: Details; sent: Details }) => {
     const query = workspaceQuery(workspaceId);
     const saved = await sendAndShow(client, query, () =>
       call(endpoints.editWorkspace, { workspaceId }, input),
     );
-    onSaved(client.getQueryData(query.queryKey) ?? saved);
+    onSaved(client.getQueryData(query.queryKey) ?? saved, sent);
   });
 }
 
