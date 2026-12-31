@@ -5,15 +5,10 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { PendingButton } from "@/components/common/buttons";
-import { useTypedMenu } from "@/components/common/typed-menu";
 import { ErrorText } from "@/components/common/feedback";
-import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
+import { useTypedMenu } from "@/components/common/typed-menu";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
-import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
-import { useMentionables } from "@/features/comments/parts/use-mentionables";
-import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
 import {
   mentionAt,
   newDraft,
@@ -24,7 +19,12 @@ import {
   wordsFor,
 } from "@/features/comments/model/comments";
 import type { CommentDraft, CommentDrafts } from "@/features/comments/model/comments";
+import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
+import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { NO_MODEL } from "@/features/issues/model/issues";
+import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
+import { useShell } from "@/hooks/use-shell";
+import { codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 
 function explainComment(error: unknown, { what }: CommentPlace) {

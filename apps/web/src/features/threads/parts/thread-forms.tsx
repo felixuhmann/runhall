@@ -5,11 +5,9 @@ import { AlarmClock, Check, UserCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
-import { ShareThreadDialog } from "@/features/threads/parts/share-dialog";
 import { Checklist, ChecklistItem } from "@/components/common/checklist";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
-import { PersonAvatar } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
 import { CommandGroup } from "@/components/ui/command";
 import {
@@ -23,11 +21,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PersonAvatar } from "@/features/people/parts/names";
+import { toLocalInput, tomorrowMorning } from "@/features/threads/model/snooze";
+import { ShareThreadDialog } from "@/features/threads/parts/share-dialog";
+import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
 import { codeOf } from "@/lib/api/call";
 import { explain, explainOrganize } from "@/lib/messages";
 import { threadPeopleQuery, threadQuery } from "@/lib/queries";
-import { toLocalInput, tomorrowMorning } from "@/features/threads/model/snooze";
-import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
 
 /** What about a thread takes more than one click. */
 export type ThreadForm = keyof typeof forms | "share";

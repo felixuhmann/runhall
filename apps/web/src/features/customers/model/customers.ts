@@ -27,11 +27,11 @@ import type {
   SalesRef,
 } from "@company/shared";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { codeOf } from "@/lib/api/call";
-import { fieldFilters, writeValue } from "@/features/sales-fields/model/fields";
 import { formatDay, listOf } from "@/features/issues/model/issues";
-import { explain, formatNames } from "@/lib/messages";
 import { addressFrom } from "@/features/pages/model/pages";
+import { fieldFilters, writeValue } from "@/features/sales-fields/model/fields";
+import { codeOf } from "@/lib/api/call";
+import { explain, formatNames } from "@/lib/messages";
 
 export const manyCustomers: Record<SalesKind, string> = {
   company: "companies",

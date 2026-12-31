@@ -4,10 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { AlarmClockOff, CircleDot, Clock, RotateCcw, Users } from "lucide-react";
 import { useRef, useState } from "react";
-import { ComesBack } from "@/features/routines/parts/comes-back";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { RowMenu } from "@/components/common/row-menu";
+import { customerPath } from "@/features/customers/model/customers";
 import { customerIcon } from "@/features/deals/parts/icons";
+import { issuePath } from "@/features/issues/model/issues";
+import { useRoutineAt } from "@/features/routines/model/routines";
+import type { RunBegan } from "@/features/routines/model/routines";
+import { ComesBack } from "@/features/routines/parts/comes-back";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
 import {
@@ -15,14 +19,10 @@ import {
   describeOwners,
   describePlace,
 } from "@/features/threads/parts/thread-menu";
+import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
-import { customerPath } from "@/features/customers/model/customers";
-import { issuePath } from "@/features/issues/model/issues";
 import { formatDay } from "@/lib/messages";
 import { threadQuery } from "@/lib/queries";
-import { useRoutineAt } from "@/features/routines/model/routines";
-import type { RunBegan } from "@/features/routines/model/routines";
-import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
 
 /**
  * The line above a thread: who owns it, whether someone put it aside, and what can be done about
@@ -74,7 +74,7 @@ export function ThreadBar({
             </span>
           ) : null}
           {state ? (
-            <span className="text-muted-foreground wrap-anywhere md:truncate" title={state}>
+            <span className="wrap-anywhere text-muted-foreground md:truncate" title={state}>
               {state}
             </span>
           ) : null}

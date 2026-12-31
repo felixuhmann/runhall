@@ -4,21 +4,21 @@ import { Handshake, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
-import { DealTable } from "@/features/deals/components/deal-table";
 import { Few, SHOWN } from "@/components/common/few";
-import { StageIcon, StateIcon } from "@/features/deals/parts/icons";
-import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { Button } from "@/components/ui/button";
+import { customerPath } from "@/features/customers/model/customers";
+import { DealTable } from "@/features/deals/components/deal-table";
+import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { useDealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
-import { useShell } from "@/hooks/use-shell";
-import { customerPath } from "@/features/customers/model/customers";
 import { ALL_STATES, dealPath, sumInWords } from "@/features/deals/model/deals";
-import { fieldsInTable } from "@/features/sales-fields/model/fields";
+import { StageIcon, StateIcon } from "@/features/deals/parts/icons";
 import { lookerAt } from "@/features/issues/model/issues";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { fieldsInTable } from "@/features/sales-fields/model/fields";
+import { useFields } from "@/features/sales-fields/parts/use-fields";
+import { useShell } from "@/hooks/use-shell";
 
 /** The deals of a company, and the address of each with a list of only these around it. */
 function useCompanyDeals({ id }: Company) {

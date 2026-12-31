@@ -6,12 +6,12 @@ import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useIsSeen } from "@/hooks/use-is-seen";
 import { useShell } from "@/hooks/use-shell";
 import { fillPath } from "@/lib/api/call";
 import { desktopQuery } from "@/lib/queries";
-import { useIsSeen } from "@/hooks/use-is-seen";
 
 /** Discard the canvas as soon as the connection ends, including when somebody takes over. */
 export default function Picture({

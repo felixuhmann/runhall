@@ -4,10 +4,14 @@ import { ArrowUpRight, Building2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
-import { AgentPicker } from "@/features/issues/components/agent-picker";
+import { OpenCompany, OpenDeal } from "@/components/common/open-link";
+import { Fact, PropertyRow } from "@/components/common/property-row";
 import type { SaveText } from "@/features/comments/parts/comment-box";
+import { CustomerPicker, DealPicker } from "@/features/customers/parts/pickers";
+import { AgentPicker } from "@/features/issues/components/agent-picker";
 import { ParentPicker } from "@/features/issues/components/issue-picker";
-import { LabelPicker } from "@/features/labels/parts/labels";
+import { useIssueEdit } from "@/features/issues/hooks/use-issue-edit";
+import { placesOf } from "@/features/issues/model/issues";
 import {
   AssigneePicker,
   DuePicker,
@@ -16,13 +20,9 @@ import {
   ProjectPicker,
   StatusPicker,
 } from "@/features/issues/parts/pickers";
-import { Fact, PropertyRow } from "@/components/common/property-row";
-import { OpenCompany, OpenDeal } from "@/components/common/open-link";
-import { CustomerPicker, DealPicker } from "@/features/customers/parts/pickers";
-import { useIssueEdit } from "@/features/issues/hooks/use-issue-edit";
-import { useShell } from "@/hooks/use-shell";
-import { placesOf } from "@/features/issues/model/issues";
+import { LabelPicker } from "@/features/labels/parts/labels";
 import { projectPath } from "@/features/projects/model/projects";
+import { useShell } from "@/hooks/use-shell";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
 export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveText }) {

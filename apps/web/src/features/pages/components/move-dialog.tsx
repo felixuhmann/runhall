@@ -10,8 +10,8 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { useMovePage } from "@/features/pages/parts/use-move-page";
 import { isWithin, lastBelow } from "@/features/pages/model/pages";
+import { useMovePage } from "@/features/pages/parts/use-move-page";
 import { pagesQuery } from "@/lib/queries";
 
 /** Moves a page without dragging it. It goes last at its new place. */

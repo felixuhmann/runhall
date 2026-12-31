@@ -1,6 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
 import { getMarkRange } from "@tiptap/core";
-import { useQuery } from "@tanstack/react-query";
 import { Copy, ExternalLink, FileText, Globe, Link2Off, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -15,13 +15,13 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { LiveName } from "@/features/editor/parts/live-name";
-import { useShell } from "@/hooks/use-shell";
 import { pathOf, targetOf } from "@/features/editor/model/live-links";
+import { attributesOf, liveLinkWithSpace } from "@/features/editor/model/schema";
+import { LiveName } from "@/features/editor/parts/live-name";
 import { addressFrom, isOutside } from "@/features/pages/model/pages";
+import { useShell } from "@/hooks/use-shell";
 import { pagesQuery } from "@/lib/queries";
 import type { TextSession } from "./commands.ts";
-import { attributesOf, liveLinkWithSpace } from "@/features/editor/model/schema";
 import { elementAt } from "./view.ts";
 
 /** Links the selection, or the whole link at the caret. Without either it adds the words itself. */

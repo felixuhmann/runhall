@@ -9,10 +9,10 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import type { ChartConfig } from "@/components/ui/chart";
-import { planNameOf } from "@/lib/messages";
 import { amountOf, formatBar, formatStart, formatUsed } from "@/features/usage/model/plan-usage";
 import type { PlanMeasure, PlanOverview } from "@/features/usage/model/plan-usage";
 import { formatAxis } from "@/features/usage/model/spending";
+import { planNameOf } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
 /** The two that stand farthest apart and off the background in each theme. */

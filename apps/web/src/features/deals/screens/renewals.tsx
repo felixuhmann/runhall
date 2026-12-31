@@ -16,11 +16,7 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FilterChips, FilterChoices } from "@/components/common/filters";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { RowMenu } from "@/components/common/row-menu";
-import { customerField, useOwnerField } from "@/features/customers/parts/filter-fields";
-import { customerIcon } from "@/features/deals/parts/icons";
-import { RenewalLink, StartRenewal } from "@/features/deals/components/renewal";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,17 +33,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useRenewal } from "@/features/deals/hooks/use-closing";
-import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { useShell, useToday } from "@/hooks/use-shell";
 import {
   customerViewName,
   describeLastContact,
   salesPath,
 } from "@/features/customers/model/customers";
+import { customerField, useOwnerField } from "@/features/customers/parts/filter-fields";
+import { RenewalLink, StartRenewal } from "@/features/deals/components/renewal";
+import { useRenewal } from "@/features/deals/hooks/use-closing";
+import { useDeals } from "@/features/deals/hooks/use-deal-list";
 import { dealPath, dealsPath, describeEnd, useDealAddress } from "@/features/deals/model/deals";
+import { customerIcon } from "@/features/deals/parts/icons";
 import { formatDay } from "@/features/issues/model/issues";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { UNDO_MS } from "@/features/threads/parts/use-organize";
+import { useShell, useToday } from "@/hooks/use-shell";
 
 type Field = "owner" | "company";
 const none = { owner: [], company: [] };

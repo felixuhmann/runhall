@@ -10,8 +10,8 @@ import { LeaveGuard } from "@/components/common/leave-guard";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useFormDraft } from "@/hooks/use-form-draft";
 import type { Answer, EditState } from "@/hooks/use-edit";
+import { useFormDraft } from "@/hooks/use-form-draft";
 
 /**
  * Asks for a text, which is one line unless `isLong`. It stays open with what someone wrote until

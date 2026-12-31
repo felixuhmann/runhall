@@ -2,12 +2,12 @@ import { can } from "@company/shared";
 import type { ToolOwner } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plug } from "lucide-react";
-import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
-import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
 import { agentsQuery, serversQuery, skillServersQuery } from "@/lib/queries";
 

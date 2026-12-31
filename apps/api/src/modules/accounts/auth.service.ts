@@ -2,14 +2,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { PASSWORD_LENGTH, personName } from "@company/shared";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { newToken } from "../../platform/token.ts";
-import { confirmEmail, existingAccount, finishSignUp, resetPassword } from "./emails.text.tsx";
 import type { Database } from "../../database/database.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import { admit, signUpsOn } from "./installation.service.ts";
 import { deliver } from "../../platform/mail.ts";
 import type { Mailer } from "../../platform/mail.ts";
 import { Problem } from "../../platform/problem.ts";
+import { newToken } from "../../platform/token.ts";
+import { confirmEmail, existingAccount, finishSignUp, resetPassword } from "./emails.text.tsx";
+import { admit, signUpsOn } from "./installation.service.ts";
 
 /** The controllers overwrite this header on every request. Rate limits trust nothing else. */
 export const CLIENT_ADDRESS_HEADER = "x-runhall-client-address";

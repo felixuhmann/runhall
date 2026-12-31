@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 const id = "probe-" + randomUUID();
 const probes = [
   "import {connect} from '@company/db'",

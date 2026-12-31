@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { guardedFetch } from "guarded-fetch";
+import { logFailure } from "../../platform/failure-log.ts";
 import { readPrices } from "./prices.rules.ts";
 import type { Prices } from "./prices.rules.ts";
-import { logFailure } from "../../platform/failure-log.ts";
 
 /** What models cost at each provider, as people keep it for LiteLLM. T3 Code reads the same list. */
 const LIST =

@@ -3,10 +3,10 @@ import type { OrganizeInput, Thread } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { formatUntil } from "@/features/threads/model/snooze";
 import { call } from "@/lib/api/call";
 import { explainOrganize } from "@/lib/messages";
 import { threadQuery, threadsKey } from "@/lib/queries";
-import { formatUntil } from "@/features/threads/model/snooze";
 
 export const nameOf = ({ title, question }: Pick<Thread, "title" | "question">) =>
   title ?? question;

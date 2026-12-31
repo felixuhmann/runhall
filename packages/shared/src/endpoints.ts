@@ -1,6 +1,13 @@
 import { z } from "zod";
-import { closeDealInput, startRenewalInput } from "./deals/closing.ts";
 import { computer, desktop, threadFile } from "./computers/computer.ts";
+import {
+  accountAction,
+  serverInput,
+  setToolsInput,
+  toolSignInInput,
+  signInResult,
+  mcpServer,
+} from "./connections/connection.ts";
 import {
   changeCompanyInput,
   changeContactInput,
@@ -12,17 +19,10 @@ import {
   createContactInput,
   trashedCustomer,
 } from "./customers/customer.ts";
-import { changeDealInput, changeSalesSettingsInput, createDealInput, deal } from "./deals/deal.ts";
-import { fieldUse, salesField } from "./sales-fields/field.ts";
-import {
-  importInput,
-  importPreview,
-  previewImportInput,
-  salesImport,
-  salesImportDetail,
-} from "./sales-import/import.ts";
 import { mergeInput, mergePreview } from "./customers/merge.ts";
-import { searchResults } from "./search/search.ts";
+import { closeDealInput, startRenewalInput } from "./deals/closing.ts";
+import { changeDealInput, changeSalesSettingsInput, createDealInput, deal } from "./deals/deal.ts";
+import { dealList } from "./deals/filter.ts";
 import {
   allowDeviceInput,
   deviceRequestInput,
@@ -33,12 +33,88 @@ import {
   planUsage,
   planUsageInput,
 } from "./devices/turn.ts";
+import { inbox } from "./inbox/inbox.ts";
+import { issueList, issuesInput } from "./issues/filter.ts";
+import {
+  changeIssueInput,
+  createCommentInput,
+  createIssueInput,
+  createLabelInput,
+  editCommentInput,
+  followInput,
+  issue,
+  label,
+  readIssueInput,
+  renameLabelInput,
+  saveIssueTextInput,
+  trashedIssue,
+} from "./issues/issue.ts";
+import { setLearnsInput } from "./learning/lesson.ts";
 import {
   answerDraftInput,
   recording,
   recordingSummary,
   saveDraftInput,
 } from "./learning/recording.ts";
+import { ownUsage, ownUsageInput, spending, spendingInput } from "./models/spending.ts";
+import {
+  changeObjectiveInput,
+  changeProjectInput,
+  createObjectiveInput,
+  createProjectInput,
+  objective,
+  objectiveSummary,
+  postUpdateInput,
+  project,
+  projectSummary,
+  trashedProject,
+  workUpdate,
+} from "./projects/project.ts";
+import {
+  changeRoutineInput,
+  routine,
+  routineSummary,
+  startRoutineInput,
+} from "./routines/routine.ts";
+import {
+  changeActivityInput,
+  followSalesInput,
+  logActivityInput,
+  loggedActivity,
+  readSalesInput,
+} from "./sales-activity/activity.ts";
+import { fieldUse, salesField } from "./sales-fields/field.ts";
+import {
+  importInput,
+  importPreview,
+  previewImportInput,
+  salesImport,
+  salesImportDetail,
+} from "./sales-import/import.ts";
+import { searchResults } from "./search/search.ts";
+import {
+  applySkillUpdateInput,
+  checkSkillInput,
+  copySkillInput,
+  createSkillInput,
+  installSkillsInput,
+  plugin,
+  previewSkillsInput,
+  removePluginInput,
+  restoreSkillInput,
+  saveSkillInput,
+  setSkillForAllInput,
+  skill,
+  skillFileInput,
+  skillFileText,
+  skillPreview,
+  skillSummary,
+  skillUpdate,
+  skillVersion,
+  skillVersionSummary,
+  skillZip,
+  switchSkillInput,
+} from "./skills/skill.ts";
 import {
   agent,
   agentChange,
@@ -119,83 +195,6 @@ import {
   workspaceSummary,
   writtenText,
 } from "./threads/conversation.ts";
-import { dealList } from "./deals/filter.ts";
-import { inbox } from "./inbox/inbox.ts";
-import {
-  changeIssueInput,
-  createCommentInput,
-  createIssueInput,
-  createLabelInput,
-  editCommentInput,
-  followInput,
-  issue,
-  label,
-  readIssueInput,
-  renameLabelInput,
-  saveIssueTextInput,
-  trashedIssue,
-} from "./issues/issue.ts";
-import { issueList, issuesInput } from "./issues/filter.ts";
-import {
-  changeObjectiveInput,
-  changeProjectInput,
-  createObjectiveInput,
-  createProjectInput,
-  objective,
-  objectiveSummary,
-  postUpdateInput,
-  project,
-  projectSummary,
-  trashedProject,
-  workUpdate,
-} from "./projects/project.ts";
-import {
-  changeActivityInput,
-  followSalesInput,
-  logActivityInput,
-  loggedActivity,
-  readSalesInput,
-} from "./sales-activity/activity.ts";
-import { setLearnsInput } from "./learning/lesson.ts";
-import {
-  applySkillUpdateInput,
-  checkSkillInput,
-  copySkillInput,
-  createSkillInput,
-  installSkillsInput,
-  plugin,
-  previewSkillsInput,
-  removePluginInput,
-  restoreSkillInput,
-  saveSkillInput,
-  setSkillForAllInput,
-  skill,
-  skillFileInput,
-  skillFileText,
-  skillPreview,
-  skillSummary,
-  skillUpdate,
-  skillVersion,
-  skillVersionSummary,
-  skillZip,
-  switchSkillInput,
-} from "./skills/skill.ts";
-import { ownUsage, ownUsageInput, spending, spendingInput } from "./models/spending.ts";
-
-import {
-  accountAction,
-  serverInput,
-  setToolsInput,
-  toolSignInInput,
-  signInResult,
-  mcpServer,
-} from "./connections/connection.ts";
-import {
-  changeRoutineInput,
-  routine,
-  routineSummary,
-  startRoutineInput,
-} from "./routines/routine.ts";
 import { createViewInput, renameViewInput, savedView, updateViewInput } from "./views/view.ts";
 
 interface Endpoint {

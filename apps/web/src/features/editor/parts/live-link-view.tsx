@@ -1,8 +1,8 @@
 import { NodeViewWrapper } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
-import { LiveName } from "@/features/editor/parts/live-name";
 import { addressOf } from "@/features/editor/model/live-links";
 import { targetIn } from "@/features/editor/model/schema";
+import { LiveName } from "@/features/editor/parts/live-name";
 
 /** A link in the text that shows what its target is called now. */
 export function LiveLinkView({ node }: NodeViewProps) {

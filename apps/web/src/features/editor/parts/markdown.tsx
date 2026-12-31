@@ -6,12 +6,12 @@ import type { Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/common/boundary";
-import { LiveName } from "@/features/editor/parts/live-name";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { remarkCallouts } from "@/lib/callouts";
 import type { Named } from "@/features/comments/model/comments";
 import { pathOf, targetOf } from "@/features/editor/model/live-links";
+import { LiveName } from "@/features/editor/parts/live-name";
 import { isOutside } from "@/features/pages/model/pages";
+import { remarkCallouts } from "@/lib/callouts";
 
 function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -110,7 +110,7 @@ function AsWritten({ text }: { text: string }) {
           The formatting of this text is too complex to show, so it appears as it was written.
         </AlertDescription>
       </Alert>
-      <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+      <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
     </>
   );
 }

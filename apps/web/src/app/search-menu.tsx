@@ -15,12 +15,6 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { StatusIcon } from "@/features/issues/parts/icons";
-import { AgentFace } from "@/features/people/parts/names";
-import { customerIcon } from "@/features/deals/parts/icons";
-import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
-import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
-import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { Badge } from "@/components/ui/badge";
 import {
   Command,
@@ -33,19 +27,25 @@ import {
 } from "@/components/ui/command";
 import { agentsPath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
 import {
   customerPath,
   customerViewName,
   customersPath,
   salesPath,
 } from "@/features/customers/model/customers";
+import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
+import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { dealPath } from "@/features/deals/model/deals";
+import { customerIcon } from "@/features/deals/parts/icons";
 import { followUpsPath, issuePath, issuesPath } from "@/features/issues/model/issues";
+import { StatusIcon } from "@/features/issues/parts/icons";
+import { pagePath } from "@/features/pages/model/pages";
+import { useNewPage } from "@/features/pages/parts/use-new-page";
+import { AgentFace } from "@/features/people/parts/names";
+import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/messages";
-import { useNewPage } from "@/features/pages/parts/use-new-page";
-import { pagePath } from "@/features/pages/model/pages";
-import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
 import { searchQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 

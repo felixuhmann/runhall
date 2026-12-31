@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { FIRST_STAGES, currency } from "@company/shared";
 import type { Me, Role, Workspace, WorkspaceSummary } from "@company/shared";
-import { roleOf } from "./workspaces.rules.ts";
-import { prefixFor } from "../issues/activity.rules.ts";
-import { HOME_PAGE } from "../pages/pages.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { nameOf } from "../../database/actors.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { prefixFor } from "../issues/activity.rules.ts";
+import { HOME_PAGE } from "../pages/pages.rules.ts";
+import { roleOf } from "./workspaces.rules.ts";
 
 export function summarize(workspace: { id: string; name: string }, role: Role): WorkspaceSummary {
   return { id: workspace.id, name: workspace.name, role };

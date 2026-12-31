@@ -1,4 +1,3 @@
-import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import type { SkillSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Blocks, Plus, Server } from "lucide-react";
@@ -17,9 +16,10 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { describeSource, matching, skillPath, skillsPath } from "@/features/skills/model/skills";
+import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { serversQuery, skillsQuery } from "@/lib/queries";
-import { describeSource, matching, skillPath, skillsPath } from "@/features/skills/model/skills";
 
 /** The team's skills, this person's own and those that belong to one agent. */
 export function Skills() {
@@ -107,7 +107,7 @@ export function Skills() {
                     Only agents using a tool from the same account can read these skills.
                   </p>
                   {problems.map(({ revision, title, skillProblem }) => (
-                    <p key={revision} className="text-sm text-muted-foreground wrap-anywhere">
+                    <p key={revision} className="text-sm wrap-anywhere text-muted-foreground">
                       {title} · {skillProblem}{" "}
                       <Link to={`/w/${workspace.id}/connections/mcp-servers`} className="underline">
                         MCP servers
@@ -195,7 +195,7 @@ function SkillItem({ skill }: { skill: SkillSummary }) {
         <ItemDescription>
           <span className="block truncate">{description}</span>
         </ItemDescription>
-        <p className="text-xs text-muted-foreground wrap-anywhere">
+        <p className="text-xs wrap-anywhere text-muted-foreground">
           {[describeSource(skill), plugin && `Plugin ${plugin.name}`, usedBy]
             .filter(Boolean)
             .join(" · ")}

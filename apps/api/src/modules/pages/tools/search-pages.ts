@@ -1,6 +1,12 @@
 import { searchInput } from "@company/shared";
 import { z } from "zod";
+import { enterAs } from "../../../database/gate.ts";
+import { isProblem } from "../../../platform/problem.ts";
+import { searchSales } from "../../customers/search.service.ts";
 import { transcript } from "../../runs/compaction.text.ts";
+import { paired } from "../../runs/history.rules.ts";
+import { wantedBy } from "../../search/passages.service.ts";
+import type { Snippet } from "../../search/search.rules.ts";
 import {
   connectedResult,
   NOT_FOUND,
@@ -9,14 +15,8 @@ import {
   readStepTool,
   searchPagesTool,
 } from "../../tools/results.text.ts";
-import { paired } from "../../runs/history.rules.ts";
-import type { Snippet } from "../../search/search.rules.ts";
-import { enterAs } from "../../../database/gate.ts";
-import { readPageWithRelations, searchPages } from "../pages.service.ts";
-import { wantedBy } from "../../search/passages.service.ts";
-import { isProblem } from "../../../platform/problem.ts";
-import { searchSales } from "../../customers/search.service.ts";
 import { reads } from "../../tools/tool.ts";
+import { readPageWithRelations, searchPages } from "../pages.service.ts";
 
 /** Of one that was found, for a model. */
 export const PASSAGE_LENGTH = 400;

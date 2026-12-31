@@ -2,11 +2,11 @@ import { NOBODY } from "@company/shared";
 import type { IssueSummary } from "@company/shared";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { IssueLabel } from "@/features/issues/components/issue-label";
-import { useShell } from "@/hooks/use-shell";
 import { issuePath } from "@/features/issues/model/issues";
 import type { IssueAddress } from "@/features/issues/model/issues";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { useShell } from "@/hooks/use-shell";
 
 /** An issue in a short list on another screen. `address` is the list that it leads back to. */
 export function IssueLine({

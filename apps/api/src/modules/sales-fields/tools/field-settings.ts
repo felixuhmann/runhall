@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { fieldType, salesKind, usesOf } from "@company/shared";
 import type { ChangeFieldSettings, FieldChoice, SalesField, SalesKind } from "@company/shared";
 import { z } from "zod";
-import { MANY, choiceCalled, fieldCalled, typeInWords } from "../by-name.rules.ts";
-import { listOf } from "../../issues/filter-by-name.rules.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
+import { listOf } from "../../issues/filter-by-name.rules.ts";
 import type { Approvable } from "../../tools/tool.ts";
+import { MANY, choiceCalled, fieldCalled, typeInWords } from "../by-name.rules.ts";
 
 const of = salesKind;
 const field = z.string();

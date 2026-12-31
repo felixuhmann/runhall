@@ -7,12 +7,12 @@ import { endpoints } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
-import { dockerClient } from "../src/platform/docker.ts";
+import { createRuntime } from "../src/app/runtime.ts";
+import { runCommand } from "../src/modules/computers/commands.service.ts";
 import { DockerAway, wake as wakeUp } from "../src/modules/computers/host.service.ts";
 import type { Docker } from "../src/modules/computers/host.service.ts";
-import { runCommand } from "../src/modules/computers/commands.service.ts";
 import type { Sent } from "../src/modules/tools/tool.ts";
-import { createRuntime } from "../src/app/runtime.ts";
+import { dockerClient } from "../src/platform/docker.ts";
 import {
   askNew,
   browser,

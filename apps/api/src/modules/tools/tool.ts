@@ -1,20 +1,20 @@
+import type { RequestContent } from "@company/shared";
 import { tool } from "ai";
 import type { Tool } from "ai";
-import type { RequestContent } from "@company/shared";
-import type { Draft } from "../runs/history.rules.ts";
 import type { z } from "zod";
-import { SWITCHED_OFF } from "../runs/requests.text.ts";
-import { isOnDevice } from "../devices/turns.schemas.ts";
+import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/database.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import type { Job } from "../../platform/queue.ts";
+import type { Address } from "../computers/computer.client.ts";
+import type { ServerSkill } from "../connections/tools/connected-tools.ts";
+import { isOnDevice } from "../devices/turns.schemas.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
 import type { Plan } from "../pages/agent-pages.service.ts";
+import type { Draft } from "../runs/history.rules.ts";
+import { SWITCHED_OFF } from "../runs/requests.text.ts";
 import type { ServerAccess, UsedSkill } from "../skills/loaded-skill.text.ts";
-import type { Job } from "../../platform/queue.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import type { ServerSkill } from "../connections/tools/connected-tools.ts";
-import type { Address } from "../computers/computer.client.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Runtime } from "../../app/runtime.ts";
 
 type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
 

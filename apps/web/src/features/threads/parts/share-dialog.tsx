@@ -8,7 +8,6 @@ import { useNavigate } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
-import { AgentFace } from "@/features/people/parts/names";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,11 +29,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
 import { conversationPath, writerIn } from "@/features/chat/model/conversations";
-import { explain, explainShare, formatInstant, formatNames, formatSize } from "@/lib/messages";
-import { agentsQuery, conversationQuery, sharePreviewQuery, threadsKey } from "@/lib/queries";
+import { AgentFace } from "@/features/people/parts/names";
 import {
   chosenIn,
   decideAll,
@@ -43,6 +39,10 @@ import {
   publishedIn,
 } from "@/features/threads/model/sharing";
 import type { Decisions } from "@/features/threads/model/sharing";
+import { useShell } from "@/hooks/use-shell";
+import { call, codeOf } from "@/lib/api/call";
+import { explain, explainShare, formatInstant, formatNames, formatSize } from "@/lib/messages";
+import { agentsQuery, conversationQuery, sharePreviewQuery, threadsKey } from "@/lib/queries";
 
 /** Copies an Only me thread into a new Shared one, once its person has looked at what goes along. */
 export function ShareThreadDialog({
@@ -367,7 +367,7 @@ function MessageRow({
       <div className="grid min-w-0 justify-items-start gap-1.5 pl-6.5">
         {text === "" ? null : (
           <p
-            className={`whitespace-pre-wrap wrap-anywhere ${isLong && !isWhole ? "line-clamp-3" : ""} ${isAlong ? "" : "text-muted-foreground"}`}
+            className={`wrap-anywhere whitespace-pre-wrap ${isLong && !isWhole ? "line-clamp-3" : ""} ${isAlong ? "" : "text-muted-foreground"}`}
           >
             {text}
           </p>

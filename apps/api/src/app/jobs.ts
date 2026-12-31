@@ -1,9 +1,9 @@
 import { workOnComputers } from "../modules/computers/host.service.ts";
 import type { Docker } from "../modules/computers/host.service.ts";
 import { workOnDrafts } from "../modules/learning/drafts.service.ts";
+import { watchClock } from "../modules/routines/clock.service.ts";
 import { workOnRuns } from "../modules/runs/runs.service.ts";
 import { readPassages } from "../modules/search/passages.service.ts";
-import { watchClock } from "../modules/routines/clock.service.ts";
 import { closeRuntime, createRuntime } from "./runtime.ts";
 import type { RuntimeOptions } from "./runtime.ts";
 

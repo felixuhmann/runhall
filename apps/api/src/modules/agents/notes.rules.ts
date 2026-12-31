@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai";
 import { z } from "zod";
-import { withoutReasoning } from "../runs/reasoning.rules.ts";
 import type { RunEvent, Saved } from "../runs/history.rules.ts";
+import { withoutReasoning } from "../runs/reasoning.rules.ts";
 
 /** The tool with which an agent changes its note about a person. */
 export const REMEMBER = "remember";

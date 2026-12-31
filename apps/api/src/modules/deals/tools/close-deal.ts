@@ -16,14 +16,18 @@ import {
 } from "@company/shared";
 import type { CloseDealInput, IssueSummary, Losing, Winning } from "@company/shared";
 import { z } from "zod";
-import type { DealRow } from "../deals.schemas.ts";
-import { listOf, noProjectCalled } from "../../issues/filter-by-name.rules.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { checkClosing, setClosed } from "../closing.service.ts";
-import { todayAt } from "../deals.service.ts";
-import { allIssues } from "../../issues/issues.service.ts";
 import { isProblem } from "../../../platform/problem.ts";
+import { listOf, noProjectCalled } from "../../issues/filter-by-name.rules.ts";
+import { allIssues } from "../../issues/issues.service.ts";
+import { issueNumberIn } from "../../issues/tools/change-issue.ts";
+import { problemsIn } from "../../pages/agent-pages.service.ts";
+import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { prepared, writes } from "../../tools/tool.ts";
+import type { Approvable, Call } from "../../tools/tool.ts";
+import { checkClosing, setClosed } from "../closing.service.ts";
+import type { DealRow } from "../deals.schemas.ts";
+import { todayAt } from "../deals.service.ts";
 import {
   NO_CENTS,
   dealWith,
@@ -33,10 +37,6 @@ import {
   saved,
   signerOf,
 } from "./change-deal.ts";
-import { issueNumberIn } from "../../issues/tools/change-issue.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
-import { prepared, writes } from "../../tools/tool.ts";
-import type { Approvable, Call } from "../../tools/tool.ts";
 
 const text = z.string().nullable();
 const amount = z.number().nullable();

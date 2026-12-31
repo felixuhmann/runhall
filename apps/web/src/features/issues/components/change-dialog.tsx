@@ -22,14 +22,6 @@ import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { FirstOptions } from "@/components/common/first-options";
-import { LabelOptions } from "@/features/labels/parts/labels";
-import {
-  assigneeOptions,
-  priorityOptions,
-  projectOptions,
-  statusOptions,
-} from "@/features/issues/parts/pickers";
-import type { Option } from "@/features/issues/parts/pickers";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -40,8 +32,16 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { useShell } from "@/hooks/use-shell";
 import { assignmentTo, whyGiven } from "@/features/issues/model/issues";
+import {
+  assigneeOptions,
+  priorityOptions,
+  projectOptions,
+  statusOptions,
+} from "@/features/issues/parts/pickers";
+import type { Option } from "@/features/issues/parts/pickers";
+import { LabelOptions } from "@/features/labels/parts/labels";
+import { useShell } from "@/hooks/use-shell";
 import { companiesQuery, dealsQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
 

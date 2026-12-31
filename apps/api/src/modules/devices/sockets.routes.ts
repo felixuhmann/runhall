@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { DEVICE_CLOSED, DEVICE_PING_SECONDS, fromDevice } from "@company/shared";
 import type { FromDevice, ToDevice } from "@company/shared";
 import { WebSocket } from "ws";
-import type { SentDraft } from "./turns.schemas.ts";
-import type { DeviceOfKey } from "./devices.repository.ts";
-import { logFailure } from "../../platform/failure-log.ts";
+import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
+import { logFailure } from "../../platform/failure-log.ts";
 import { isProblem } from "../../platform/problem.ts";
 import { withPictures } from "../runs/pictures.service.ts";
-import type { Runtime } from "../../app/runtime.ts";
+import type { DeviceOfKey } from "./devices.repository.ts";
+import type { SentDraft } from "./turns.schemas.ts";
 
 /** The runner connects again after this one. */
 const RESTART = 1012;

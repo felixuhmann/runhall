@@ -2,16 +2,16 @@ import type { AgentInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
-import { NoModels } from "@/features/chat/components/send-failed";
-import { FacePicker } from "@/features/agents/components/face-picker";
 import { FormField } from "@/components/common/form-field";
-import { SkillChecklist } from "@/features/skills/parts/skill-checklist";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useShell } from "@/hooks/use-shell";
+import { FacePicker } from "@/features/agents/components/face-picker";
 import { problemsOf } from "@/features/agents/model/agents";
+import { NoModels } from "@/features/chat/components/send-failed";
+import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
+import { SkillChecklist } from "@/features/skills/parts/skill-checklist";
+import { useShell } from "@/hooks/use-shell";
 import { modelChoicesQuery } from "@/lib/queries";
 
 /** Everything that someone writes about an agent. `children` holds the buttons. */

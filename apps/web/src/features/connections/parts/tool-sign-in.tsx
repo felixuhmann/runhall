@@ -4,13 +4,10 @@ import { ArrowUpRight, Plug, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { toast } from "sonner";
-import { LeaveGuard } from "@/components/common/leave-guard";
-import { useShell } from "@/hooks/use-shell";
-import { formDraft } from "@/lib/leaving";
 import { PendingButton } from "@/components/common/buttons";
-import { AgentChoice } from "@/features/agents/parts/agent-choice";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { LeaveGuard } from "@/components/common/leave-guard";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +18,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { AgentChoice } from "@/features/agents/parts/agent-choice";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
+import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 

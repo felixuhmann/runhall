@@ -3,11 +3,11 @@ import type { DealSummary } from "@company/shared";
 import { Plus, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { BoardColumn } from "@/components/common/board";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { Button } from "@/components/ui/button";
-import { useShell } from "@/hooks/use-shell";
 import { dealPath } from "@/features/deals/model/deals";
 import { formatDay } from "@/features/issues/model/issues";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { useShell } from "@/hooks/use-shell";
 
 const TITLE = "Open deals without a follow-up";
 

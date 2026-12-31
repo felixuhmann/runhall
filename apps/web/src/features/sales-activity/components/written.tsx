@@ -2,16 +2,16 @@ import type { ActivityTarget, Company, CustomerName, Deal, WrittenLine } from "@
 import { History } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Follow } from "@/features/comments/parts/follow";
+import { LeaveGuard } from "@/components/common/leave-guard";
+import { Button } from "@/components/ui/button";
+import { CommentDrafts } from "@/features/comments/model/comments";
 import { Box, Comment } from "@/features/comments/parts/comments";
 import type { Boxes, OpenBox } from "@/features/comments/parts/comments";
-import { LeaveGuard } from "@/components/common/leave-guard";
-import { LogBox, Logged } from "@/features/sales-activity/components/logged";
-import { SeeNews } from "@/features/inbox/parts/see-news";
-import { Button } from "@/components/ui/button";
+import { Follow } from "@/features/comments/parts/follow";
 import { useSalesComments } from "@/features/comments/parts/use-comment-place";
 import type { SalesPlace } from "@/features/comments/parts/use-comment-place";
-import { CommentDrafts } from "@/features/comments/model/comments";
+import { SeeNews } from "@/features/inbox/parts/see-news";
+import { LogBox, Logged } from "@/features/sales-activity/components/logged";
 
 /** What someone needs to answer, change and delete what is written here. */
 export interface Writing {

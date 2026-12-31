@@ -38,11 +38,11 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
+import { decodeText, encodeText, readFiles } from "@/features/skills/model/skills";
+import type { SkillFileInput } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { formatSize } from "@/lib/messages";
 import { skillFileQuery } from "@/lib/queries";
-import { decodeText, encodeText, readFiles } from "@/features/skills/model/skills";
-import type { SkillFileInput } from "@/features/skills/model/skills";
 
 type Shown = Pick<SkillFile, "path" | "size" | "isScript">;
 
@@ -138,7 +138,7 @@ export function SavedFiles({ version }: { version: Version }) {
         {(path) => (
           <SavedText version={version} path={path}>
             {(text) => (
-              <pre className="max-h-128 overflow-auto rounded-lg border bg-muted/40 p-3 text-xs whitespace-pre-wrap wrap-anywhere">
+              <pre className="max-h-128 overflow-auto rounded-lg border bg-muted/40 p-3 text-xs wrap-anywhere whitespace-pre-wrap">
                 {text}
               </pre>
             )}

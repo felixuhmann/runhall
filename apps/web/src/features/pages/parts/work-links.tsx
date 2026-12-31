@@ -17,9 +17,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { addressFrom, pagePath, pastedPage } from "@/features/pages/model/pages";
 import type { Answer, EditState } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { addressFrom, pagePath, pastedPage } from "@/features/pages/model/pages";
 import { pagesQuery, useChange } from "@/lib/queries";
 
 const [, webTarget] = linkTarget.options;
@@ -89,7 +89,7 @@ export function WorkLinks({
         </PendingButton>
       </div>
       {edit.refusal && url === null ? (
-        <p role="alert" className="text-destructive wrap-anywhere">
+        <p role="alert" className="wrap-anywhere text-destructive">
           {edit.refusal}
         </p>
       ) : null}

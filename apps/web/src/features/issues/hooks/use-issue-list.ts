@@ -11,15 +11,15 @@ import type {
 } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useShell } from "@/hooks/use-shell";
 import {
   arrangementOf,
   issuePath,
   lookerAt,
   useIssueAddress,
 } from "@/features/issues/model/issues";
-import { agentsQuery, issuesQuery, peopleQuery } from "@/lib/queries";
 import { tiesIn } from "@/features/issues/model/relations";
+import { useShell } from "@/hooks/use-shell";
+import { agentsQuery, issuesQuery, peopleQuery } from "@/lib/queries";
 
 const noMembers: Array<Member> = [];
 const noLabels: Array<Label> = [];

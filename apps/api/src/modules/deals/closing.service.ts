@@ -8,25 +8,25 @@ import type {
   StartRenewalInput,
   Winning,
 } from "@company/shared";
-import type { DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import { differs } from "../../platform/changes.ts";
+import { Problem } from "../../platform/problem.ts";
 import {
   alone,
   checkOwner,
   planCompanyChange,
   saveCompanyChange,
 } from "../customers/customers.service.ts";
-import { addDeal, describeDeal, liveDeal, todayAt } from "./deals.service.ts";
-import { differs } from "../../platform/changes.ts";
-import { enter } from "../../database/gate.ts";
 import { plannedChange, savePlannedChange } from "../issues/issues.service.ts";
 import type { IssueRow } from "../issues/issues.service.ts";
-import { Problem } from "../../platform/problem.ts";
-import { joinProject, projectFor } from "./project.service.ts";
 import { createWithHome } from "../projects/projects.service.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import type { DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
+import { addDeal, describeDeal, liveDeal, todayAt } from "./deals.service.ts";
+import { joinProject, projectFor } from "./project.service.ts";
 
 interface Target {
   workspaceId: string;

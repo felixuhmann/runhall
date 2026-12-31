@@ -1,13 +1,13 @@
 import { instantOf, shownIn, threadTitle } from "@company/shared";
 import type { OrganizeInput, Thread } from "@company/shared";
 import { z } from "zod";
+import { isProblem } from "../../../platform/problem.ts";
+import { peopleCalled } from "../../issues/filter-by-name.rules.ts";
 import { NO_THREAD } from "../../tools/results.text.ts";
 import type { Organized } from "../../tools/results.text.ts";
-import { peopleCalled } from "../../issues/filter-by-name.rules.ts";
-import { isProblem } from "../../../platform/problem.ts";
-import { checkSettles, organize, peopleOf } from "../threads.service.ts";
 import { prepared, refusal, workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { checkSettles, organize, peopleOf } from "../threads.service.ts";
 
 const input = z.object({
   threadId: z.uuid().toLowerCase().optional(),

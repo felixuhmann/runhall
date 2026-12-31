@@ -1,5 +1,5 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { can, editWorkspaceInput, endpoints } from "@company/shared";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, LogOut, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -11,7 +11,6 @@ import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
-import { useLeaving } from "@/features/issues/parts/leaving";
 import { Screen } from "@/components/common/screen";
 import { TimeZonePicker } from "@/components/common/time-zone";
 import { Button } from "@/components/ui/button";
@@ -24,6 +23,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { FieldGroup, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -32,7 +32,7 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import { Input } from "@/components/ui/input";
+import { useLeaving } from "@/features/issues/parts/leaving";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, formatInstant } from "@/lib/messages";

@@ -5,8 +5,6 @@ import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
-import { IssueLabel } from "@/features/issues/components/issue-label";
-import { IssuePicker } from "@/features/issues/components/issue-picker";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,9 +12,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { IssueLabel } from "@/features/issues/components/issue-label";
+import { IssuePicker } from "@/features/issues/components/issue-picker";
 import { useIssueEdit } from "@/features/issues/hooks/use-issue-edit";
-import { useShell } from "@/hooks/use-shell";
 import { issuePath, useIssueAddress } from "@/features/issues/model/issues";
+import { useShell } from "@/hooks/use-shell";
 
 type Side =
   | { side: RelationSide; icon: LucideIcon }
@@ -130,7 +130,7 @@ export function Relations({ issue }: { issue: Issue }) {
           </DropdownMenuContent>
         </DropdownMenu>
         {refusal ? (
-          <p role="alert" className="text-destructive wrap-anywhere">
+          <p role="alert" className="wrap-anywhere text-destructive">
             {refusal}
           </p>
         ) : null}

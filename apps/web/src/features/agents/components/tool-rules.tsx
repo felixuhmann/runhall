@@ -68,7 +68,7 @@ function Allowed({ grants, children }: { grants: Array<Grant>; children: ReactNo
   const rest = grants.length - LISTED;
   return (
     <ItemFooter className="flex-wrap">
-      <ul className="grid gap-1 text-muted-foreground wrap-anywhere">
+      <ul className="grid gap-1 wrap-anywhere text-muted-foreground">
         {grants
           .toReversed()
           .slice(0, LISTED)

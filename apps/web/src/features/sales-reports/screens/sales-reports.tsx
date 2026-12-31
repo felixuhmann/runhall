@@ -2,6 +2,11 @@ import { salesReport } from "@company/shared";
 import { ChartColumn, Handshake } from "lucide-react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
+import { Screen } from "@/components/common/screen";
+import { salesPath } from "@/features/customers/model/customers";
+import { useDeals } from "@/features/deals/hooks/use-deal-list";
+import { dealsPath } from "@/features/deals/model/deals";
+import type { DealAddress } from "@/features/deals/model/deals";
 import {
   LostByReason,
   OpenByMonth,
@@ -14,13 +19,8 @@ import {
   OwnerSelect,
   PeriodSelect,
 } from "@/features/sales-reports/components/report-choices";
-import { Screen } from "@/components/common/screen";
-import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { useShell, useToday } from "@/hooks/use-shell";
-import { salesPath } from "@/features/customers/model/customers";
-import { dealsPath } from "@/features/deals/model/deals";
-import type { DealAddress } from "@/features/deals/model/deals";
 import { useReportAddress } from "@/features/sales-reports/model/sales-report";
+import { useShell, useToday } from "@/hooks/use-shell";
 
 /** What was won and lost in a period, and what is open now. */
 export function SalesReportsScreen() {

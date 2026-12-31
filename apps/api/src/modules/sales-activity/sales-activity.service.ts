@@ -7,13 +7,13 @@ import type {
   LoggedActivity,
   ReadSalesInput,
 } from "@company/shared";
-import type { Signer } from "../../database/actors.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { checkPeople } from "../issues/comments.service.ts";
-import { alone } from "../customers/customers.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import type { Signer } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { alone } from "../customers/customers.service.ts";
+import { checkPeople } from "../issues/comments.service.ts";
 
 interface Place {
   workspaceId: string;

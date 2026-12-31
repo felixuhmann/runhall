@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { Reason } from "./history.rules.ts";
 import type { HandBack, Queue } from "../../platform/queue.ts";
+import type { Reason } from "./history.rules.ts";
 
 type Task = Prisma.TaskModel;
 

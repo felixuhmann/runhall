@@ -6,11 +6,7 @@ import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
-import { Fields } from "@/features/sales-fields/components/field-settings";
-import { StageIcon } from "@/features/deals/parts/icons";
-import { NameDialog } from "@/features/sales-fields/components/name-dialog";
 import { OrderedList } from "@/components/common/ordered-list";
-import { StagePicker } from "@/features/customers/parts/pickers";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +24,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { StagePicker } from "@/features/customers/parts/pickers";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
+import { countDeals } from "@/features/deals/model/deals";
+import { StageIcon } from "@/features/deals/parts/icons";
+import { Fields } from "@/features/sales-fields/components/field-settings";
+import { NameDialog } from "@/features/sales-fields/components/name-dialog";
 import {
   describeRefusal,
   useIsSalesEditor,
@@ -36,7 +37,6 @@ import {
 } from "@/features/sales-fields/hooks/use-sales-settings";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { countDeals } from "@/features/deals/model/deals";
 import { useChange } from "@/lib/queries";
 
 export function SalesSettings() {

@@ -1,13 +1,13 @@
 import { endpoints } from "@company/shared";
 import type { Issue, SavePageInput } from "@company/shared";
 import { useEffect } from "react";
+import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
 import { RestoreIssue } from "@/features/issues/components/restore-issue";
+import { issuePath } from "@/features/issues/model/issues";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import type { Autosave, SaveState } from "@/lib/autosave";
-import { issuePath } from "@/features/issues/model/issues";
 import { useIssueSave } from "@/lib/queries";
-import { useShell } from "@/hooks/use-shell";
-import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
 import { IssueText } from "./issue-text.tsx";
 
 export interface IssueDraft {

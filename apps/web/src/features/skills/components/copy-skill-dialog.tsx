@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
-import { AudienceField } from "@/features/skills/components/audience-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,12 +18,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { AudienceField } from "@/features/skills/components/audience-field";
+import { isChosen, skillPath } from "@/features/skills/model/skills";
+import type { AudienceChoice } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explainAdded } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { isChosen, skillPath } from "@/features/skills/model/skills";
-import type { AudienceChoice } from "@/features/skills/model/skills";
 
 /**
  * The copy is a skill of its own that people can change. It gets no updates from the first one.

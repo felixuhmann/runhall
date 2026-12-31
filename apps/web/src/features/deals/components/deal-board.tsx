@@ -4,21 +4,21 @@ import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
 import { Board, BoardColumn } from "@/components/common/board";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
-import { ShowMore } from "@/features/issues/components/issue-item";
-import { LabelChips } from "@/features/labels/parts/labels";
-import type { Dragging } from "@/hooks/use-drag";
-import type { Shown } from "@/hooks/use-shown";
-import { DealMenu } from "@/features/deals/components/deal-menu";
-import { FieldsBelow } from "@/features/sales-fields/parts/fields";
-import { StageIcon } from "@/features/deals/parts/icons";
-import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { DealMenu } from "@/features/deals/components/deal-menu";
+import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
 import type { DealGroup } from "@/features/deals/hooks/use-deal-list";
-import { useShell } from "@/hooks/use-shell";
+import { StageIcon } from "@/features/deals/parts/icons";
+import { ShowMore } from "@/features/issues/components/issue-item";
 import { formatDay } from "@/features/issues/model/issues";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { LabelChips } from "@/features/labels/parts/labels";
+import { FieldsBelow } from "@/features/sales-fields/parts/fields";
+import type { Dragging } from "@/hooks/use-drag";
+import { useShell } from "@/hooks/use-shell";
+import type { Shown } from "@/hooks/use-shown";
 
 interface Props extends DealEdits {
   stages: Array<DealStage>;
@@ -147,7 +147,7 @@ function DealCard({
               <span className="sr-only">{owner?.name ?? NO_OWNER}</span>
             </span>
             <span className="line-clamp-2 wrap-anywhere">{name}</span>
-            <span className="tabular-nums wrap-anywhere">{formatValue(deal, currency)}</span>
+            <span className="wrap-anywhere tabular-nums">{formatValue(deal, currency)}</span>
             {field ? <FieldsBelow fields={[field]} values={deal.fields} /> : null}
             {closesOn || labels.length > 0 ? (
               <span className="mt-1 flex min-w-0 flex-wrap items-center gap-2">

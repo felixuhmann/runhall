@@ -20,21 +20,21 @@ import type {
   StopInput,
   ThreadModel,
 } from "@company/shared";
-import { jobOf } from "../agents/agents.rules.ts";
-import { namedIn, resultsIn, toScreen, usedBy } from "../runs/history.rules.ts";
-import type { WorkOn } from "./threads.rules.ts";
-import { isOnDevice } from "../devices/turns.schemas.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { agentFor, checkAgent } from "../agents/agents.service.ts";
-import { filesToSend, isSameFiles } from "../files/files.service.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
-import { leaveDevice } from "../devices/calls.service.ts";
-import { closeQuestions, visibleRequests } from "../runs/requests.service.ts";
-import { findPlace, openPlace, refuse } from "../models/models.service.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { isProblem, Problem } from "../../platform/problem.ts";
+import { jobOf } from "../agents/agents.rules.ts";
+import { agentFor, checkAgent } from "../agents/agents.service.ts";
+import { leaveDevice } from "../devices/calls.service.ts";
+import { isOnDevice } from "../devices/turns.schemas.ts";
+import { filesToSend, isSameFiles } from "../files/files.service.ts";
+import { findPlace, openPlace, refuse } from "../models/models.service.ts";
+import { namedIn, resultsIn, toScreen, usedBy } from "../runs/history.rules.ts";
+import { closeQuestions, visibleRequests } from "../runs/requests.service.ts";
 import { stopTree, transition, visibleTasks } from "../runs/tasks.service.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import type { WorkOn } from "./threads.rules.ts";
 
 interface Target {
   workspaceId: string;

@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { AwaitedCommand } from "@company/shared";
+import { z } from "zod";
 import { stoppedReceipt, toldOf } from "../computers/receipts.text.ts";
 
 /** The call of a card. `call` counts the calls of its step from 1. */

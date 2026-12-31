@@ -27,6 +27,12 @@ import {
 } from "@company/shared";
 import type { Currency, Lookup } from "@company/shared";
 import { z } from "zod";
+import { isNone, said } from "../issues/filter-by-name.rules.ts";
+import {
+  activityInWords,
+  olderActivity,
+  toldActivity,
+} from "../sales-activity/sales-activity.text.ts";
 import {
   filtersInWords,
   givenFilters,
@@ -34,12 +40,6 @@ import {
   ownValues,
   valuesLine,
 } from "../sales-fields/by-name.rules.ts";
-import { isNone, said } from "../issues/filter-by-name.rules.ts";
-import {
-  activityInWords,
-  olderActivity,
-  toldActivity,
-} from "../sales-activity/sales-activity.text.ts";
 
 /** Amounts are in the currency itself, such as 1800.5, because that is how a model reads them. */
 const amount = z.number().nullable();

@@ -8,16 +8,16 @@ import type {
   RoutineNews,
   SalesNews,
 } from "@company/shared";
-import { areFailures, troubleOf } from "../routines/routines.rules.ts";
-import type { IssueNewsRow } from "../issues/comments.repository.ts";
-import type { NewsRow } from "./inbox.repository.ts";
-import type { RunRow } from "../routines/routines.repository.ts";
-import type { SalesNewsRow } from "../sales-activity/sales-activity.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import { describe, toCards } from "../runs/requests.service.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import type { IssueNewsRow } from "../issues/comments.repository.ts";
+import type { RunRow } from "../routines/routines.repository.ts";
+import { areFailures, troubleOf } from "../routines/routines.rules.ts";
+import { describe, toCards } from "../runs/requests.service.ts";
+import type { SalesNewsRow } from "../sales-activity/sales-activity.repository.ts";
+import type { NewsRow } from "./inbox.repository.ts";
 
 function toNews(rows: Array<NewsRow>): Array<InboxNews> {
   const byThread = Map.groupBy(rows, ({ thread }) => thread.id);

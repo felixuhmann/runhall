@@ -1,11 +1,8 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { ownersIn } from "../customers/activity.rules.ts";
-import { customersOf, dealEvent, toDealActivity } from "./deals.schemas.ts";
-import type { ChosenDeal, DealBehind, DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
 import { namesOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
-import { fieldsOf } from "../sales-fields/sales-fields.repository.ts";
+import { ownersIn } from "../customers/activity.rules.ts";
 import {
   customerNames,
   historyOf,
@@ -14,6 +11,9 @@ import {
   salesLinks,
   trashedOf,
 } from "../customers/sales-rows.repository.ts";
+import { fieldsOf } from "../sales-fields/sales-fields.repository.ts";
+import { customersOf, dealEvent, toDealActivity } from "./deals.schemas.ts";
+import type { ChosenDeal, DealBehind, DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
 
 type Changes = Partial<Omit<DealValues, "addedOn">>;
 const toDay = (day: string | null) => day && new Date(day);

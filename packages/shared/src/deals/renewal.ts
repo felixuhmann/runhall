@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { DealSummary } from "./deal.ts";
 import { dayAfter } from "../issues/filter.ts";
+import type { DealSummary } from "./deal.ts";
 
 export const renewalWhen = z.enum(["due", "later"]);
 export type RenewalWhen = z.infer<typeof renewalWhen>;

@@ -8,7 +8,6 @@ import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { DayField, FollowUpChoices } from "@/features/deals/components/closing-fields";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DayField, FollowUpChoices } from "@/features/deals/components/closing-fields";
 import { useCloseDeal } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { useFormDraft } from "@/hooks/use-form-draft";

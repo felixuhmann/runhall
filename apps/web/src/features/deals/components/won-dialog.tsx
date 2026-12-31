@@ -9,25 +9,25 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { DayPicker } from "@/features/issues/parts/pickers";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { LeadPicker } from "@/features/projects/parts/pickers";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { DealProjectPicker, useCustomer } from "@/features/customers/parts/pickers";
 import {
   Box,
   CheckField,
   DayField,
   FollowUpChoices,
 } from "@/features/deals/components/closing-fields";
-import { DealProjectPicker, useCustomer } from "@/features/customers/parts/pickers";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCloseDeal } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
+import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
+import { DayPicker } from "@/features/issues/parts/pickers";
+import { projectPath } from "@/features/projects/model/projects";
+import { LeadPicker } from "@/features/projects/parts/pickers";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
-import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
-import { projectPath } from "@/features/projects/model/projects";
 import { peopleQuery } from "@/lib/queries";
 
 interface Props {

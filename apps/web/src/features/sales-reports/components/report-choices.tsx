@@ -3,8 +3,6 @@ import type { DealSummary, Period, SalesReport } from "@company/shared";
 import { CalendarDays, Check, Download, Users } from "lucide-react";
 import { useState } from "react";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { DayField } from "@/features/deals/components/closing-fields";
-import { useOwnerField } from "@/features/customers/parts/filter-fields";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -15,8 +13,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useShell, useToday } from "@/hooks/use-shell";
+import { useOwnerField } from "@/features/customers/parts/filter-fields";
+import { DayField } from "@/features/deals/components/closing-fields";
 import { download, reportTable } from "@/features/sales-import/model/sales-export";
+import { useShell, useToday } from "@/hooks/use-shell";
 
 const OTHER = "other";
 const named = namedPeriod.options.map((value) => ({ value, label: periodName[value] }));
@@ -171,7 +171,7 @@ export function OwnerSelect({
       <SelectContent alignItemWithTrigger={false}>
         {owners.map(({ value, label }) => (
           <SelectItem key={value} value={value}>
-            <span className="whitespace-normal wrap-anywhere">{label}</span>
+            <span className="wrap-anywhere whitespace-normal">{label}</span>
           </SelectItem>
         ))}
       </SelectContent>

@@ -3,11 +3,11 @@ import type { DealSummary } from "@company/shared";
 import { Repeat } from "lucide-react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
-import { StageIcon, StateIcon } from "@/features/deals/parts/icons";
 import type { useRenewal } from "@/features/deals/hooks/use-closing";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { useShell } from "@/hooks/use-shell";
 import { dealPath } from "@/features/deals/model/deals";
+import { StageIcon, StateIcon } from "@/features/deals/parts/icons";
+import { useShell } from "@/hooks/use-shell";
 
 /** The deal that carries this one on, and how far it is. */
 export function RenewalLink({

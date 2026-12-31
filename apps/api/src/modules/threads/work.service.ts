@@ -1,8 +1,8 @@
-import type { WorkOn } from "./threads.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import type { Entry } from "../../database/gate.ts";
 import { sendOnWork } from "./conversations.service.ts";
 import type { HeldRun } from "./conversations.service.ts";
-import type { Entry } from "../../database/gate.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import type { WorkOn } from "./threads.rules.ts";
 import { holdThread } from "./threads.service.ts";
 
 /**

@@ -12,16 +12,6 @@ import { CopyLink } from "@/components/common/copy-link";
 import { IssueLayout } from "@/components/common/detail-layout";
 import { EmptyState, ErrorText, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
-import { ProjectActivity } from "@/features/projects/components/activity";
-import { ProjectDeals } from "@/features/projects/components/deals";
-import { ProjectLinks } from "@/features/projects/components/links";
-import { ProjectMilestones } from "@/features/projects/components/milestones";
-import { ProjectProperties } from "@/features/projects/components/properties";
-import { RestoreProject } from "@/features/projects/components/restore-project";
-import { ObjectiveProgress, ServedBy } from "@/features/projects/components/served-by";
-import { ProjectTitle } from "@/features/projects/components/title";
-import { LatestUpdate, Updates, WriteUpdate } from "@/features/projects/components/updates";
-import { MainContact } from "@/features/customers/components/company-contacts";
 import { Screen } from "@/components/common/screen";
 import { ScreenTabs } from "@/components/common/screen-tabs";
 import { Shown, useKept } from "@/components/common/shown";
@@ -32,13 +22,25 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { MainContact } from "@/features/customers/components/company-contacts";
+import { IssueView } from "@/features/issues/components/issue-view";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
+import { pagePath } from "@/features/pages/model/pages";
+import { PageBody } from "@/features/pages/screens/page";
+import { ProjectActivity } from "@/features/projects/components/activity";
+import { ProjectDeals } from "@/features/projects/components/deals";
+import { ProjectLinks } from "@/features/projects/components/links";
+import { ProjectMilestones } from "@/features/projects/components/milestones";
+import { ProjectProperties } from "@/features/projects/components/properties";
+import { RestoreProject } from "@/features/projects/components/restore-project";
+import { ObjectiveProgress, ServedBy } from "@/features/projects/components/served-by";
+import { ProjectTitle } from "@/features/projects/components/title";
+import { LatestUpdate, Updates, WriteUpdate } from "@/features/projects/components/updates";
+import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
+import type { Target } from "@/features/projects/model/projects";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
-import { pagePath } from "@/features/pages/model/pages";
-import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
-import type { Target } from "@/features/projects/model/projects";
 import {
   objectiveQuery,
   pageQuery,
@@ -46,8 +48,6 @@ import {
   trashedProjectsQuery,
   useChange,
 } from "@/lib/queries";
-import { IssueView } from "@/features/issues/components/issue-view";
-import { PageBody } from "@/features/pages/screens/page";
 
 type Tab = "overview" | "issues" | "updates";
 type It = Project | Objective;

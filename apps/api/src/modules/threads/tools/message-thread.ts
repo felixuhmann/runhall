@@ -1,6 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
+import { enterAs } from "../../../database/gate.ts";
+import { bringFiles, fileIdOf } from "../../computers/tools/run-command.ts";
+import { sendAsAgent } from "../../files/files.service.ts";
+import { modelColumns } from "../../models/picked-model.rules.ts";
+import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
+import { namedBy, writerOf } from "../../runs/history.rules.ts";
+import type { Reason } from "../../runs/history.rules.ts";
 import { HAND_OFFS } from "../../runs/limits.rules.ts";
+import { agentFor } from "../../runs/requests.text.ts";
+import { OPEN } from "../../runs/runs.repository.ts";
+import { transition } from "../../runs/tasks.service.ts";
+import { wantedBy } from "../../search/passages.service.ts";
+import { snippetOf } from "../../search/search.rules.ts";
 import {
   findThreadsTool,
   messageThreadTool,
@@ -10,19 +22,6 @@ import {
   startThreadTool,
 } from "../../tools/results.text.ts";
 import type { ChangedThread } from "../../tools/results.text.ts";
-import { agentFor } from "../../runs/requests.text.ts";
-import { namedBy, writerOf } from "../../runs/history.rules.ts";
-import type { Reason } from "../../runs/history.rules.ts";
-import { snippetOf } from "../../search/search.rules.ts";
-import { nameFrom } from "../threads.rules.ts";
-import { modelColumns } from "../../models/picked-model.rules.ts";
-import { OPEN } from "../../runs/runs.repository.ts";
-import { sendAsAgent } from "../../files/files.service.ts";
-import { enterAs } from "../../../database/gate.ts";
-import { wantedBy } from "../../search/passages.service.ts";
-import { transition } from "../../runs/tasks.service.ts";
-import { bringFiles, fileIdOf } from "../../computers/tools/run-command.ts";
-import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
 import {
   isPlanOut,
   modelChooser,
@@ -33,6 +32,7 @@ import {
   writes,
 } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
+import { nameFrom } from "../threads.rules.ts";
 
 const LIST_LENGTH = 20;
 const MESSAGES = 100;

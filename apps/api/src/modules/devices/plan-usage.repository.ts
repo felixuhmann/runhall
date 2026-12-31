@@ -1,7 +1,7 @@
 import type { Transaction } from "@company/db";
+import { storable } from "../../platform/stored-json.ts";
 import { totalOf } from "../models/prices.rules.ts";
 import type { UsedTokens, UsedModels } from "../models/prices.rules.ts";
-import { storable } from "../../platform/stored-json.ts";
 
 /** What turns used of the plans of a person. Whoever acts has to be that person. */
 export function planUsageRecords(tx: Transaction, workspaceId: string) {

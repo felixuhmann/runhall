@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { dealState } from "../deals/closing.ts";
+import { projectChoice } from "../projects/project.ts";
+import type { ProjectChoice } from "../projects/project.ts";
+import { namedAgent } from "../skills/skill.ts";
 import {
   activityLine,
   customerName,
@@ -15,10 +18,7 @@ import {
   workPerson,
   workThread,
 } from "../threads/conversation.ts";
-import { projectChoice } from "../projects/project.ts";
 import type { Clash } from "../threads/conversation.ts";
-import type { ProjectChoice } from "../projects/project.ts";
-import { namedAgent } from "../skills/skill.ts";
 
 export const issueStatus = z.enum([
   "backlog",

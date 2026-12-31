@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import type { Queue } from "../../platform/queue.ts";
 import { readStoredDraft } from "./drafts.text.ts";
 import type { Failure } from "./drafts.text.ts";
 import { readLines } from "./recordings.rules.ts";
 import type { Lines } from "./recordings.rules.ts";
-import type { Queue } from "../../platform/queue.ts";
 
 interface Recording {
   id: string;

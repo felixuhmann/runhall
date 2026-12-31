@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { serve } from "@hono/node-server";
 import { endpoints } from "@company/shared";
+import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {

@@ -6,12 +6,12 @@ import type { ReactNode } from "react";
 import { Chip, FilterChoices } from "@/components/common/filters";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { FieldIcon } from "@/features/deals/parts/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { FieldIcon } from "@/features/deals/parts/icons";
 import { NO_FIELD_VALUE, filterInWords, withFilter } from "@/features/sales-fields/model/fields";
 
 /** The filter of these fields, in parts for a toolbar: what stands in its menu, its chips and the dialog it opens. */

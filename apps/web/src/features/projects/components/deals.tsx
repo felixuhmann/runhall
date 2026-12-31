@@ -1,9 +1,9 @@
 import { formatValue } from "@company/shared";
 import type { Project } from "@company/shared";
 import { Link } from "react-router";
+import { dealPath } from "@/features/deals/model/deals";
 import { StateIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
-import { dealPath } from "@/features/deals/model/deals";
 
 /** What was sold, or may be, that this project is for. */
 export function ProjectDeals({ project: { deals } }: { project: Project }) {

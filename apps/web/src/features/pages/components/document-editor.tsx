@@ -1,10 +1,7 @@
 import type { PageTextInput } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode, Ref } from "react";
-import { PageRelations } from "@/features/pages/parts/page-relations";
 import { Screen } from "@/components/common/screen";
-import { useShell } from "@/hooks/use-shell";
-import { NEW_PAGE_TITLE } from "@/features/pages/model/pages";
 import type { Controls, Panel } from "@/features/editor/parts/commands";
 import { useTitleAndText } from "@/features/editor/parts/draft";
 import type { Caret, DraftHandle } from "@/features/editor/parts/draft";
@@ -13,6 +10,9 @@ import { RichText } from "@/features/editor/parts/rich-text";
 import { canFormat } from "@/features/editor/parts/text-editor";
 import { TitleBox } from "@/features/editor/parts/title-box";
 import { useView } from "@/features/editor/parts/view";
+import { NEW_PAGE_TITLE } from "@/features/pages/model/pages";
+import { PageRelations } from "@/features/pages/parts/page-relations";
+import { useShell } from "@/hooks/use-shell";
 import "@/editor.css";
 
 /** A page someone writes in place: its title, its text and the tools for both. */
@@ -76,7 +76,7 @@ export function DocumentEditor({
           }}
           onDone={() => text.current?.focus(1)}
         />
-        <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
+        <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
       </div>
       {notice}
       {isFormatted ? (

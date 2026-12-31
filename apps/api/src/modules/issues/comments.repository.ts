@@ -1,6 +1,6 @@
 import type { Prisma, Transaction } from "@company/db";
-import { namedIn } from "./activity.rules.ts";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
+import { namedIn } from "./activity.rules.ts";
 
 export interface IssueNewsRow {
   issue: { id: string; number: number; title: string };

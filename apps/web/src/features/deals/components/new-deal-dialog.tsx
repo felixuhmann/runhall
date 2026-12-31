@@ -9,9 +9,10 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { LabelPicker } from "@/features/labels/parts/labels";
-import { DayPicker } from "@/features/issues/parts/pickers";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AmountPicker,
   CompanyPicker,
@@ -21,13 +22,12 @@ import {
   StagePicker,
   useQuickCompany,
 } from "@/features/customers/parts/pickers";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { newDeal } from "@/features/deals/model/deals";
+import { DayPicker } from "@/features/issues/parts/pickers";
+import { LabelPicker } from "@/features/labels/parts/labels";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
-import { newDeal } from "@/features/deals/model/deals";
 import { explain } from "@/lib/messages";
 import { companiesQuery, contactsQuery, dealsQuery, labelsQuery, useChange } from "@/lib/queries";
 

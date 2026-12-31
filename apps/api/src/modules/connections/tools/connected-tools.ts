@@ -4,16 +4,16 @@ import { chosenTools } from "@company/shared";
 import { jsonSchema, tool } from "ai";
 import type { ToolSet } from "ai";
 import { z } from "zod";
-import { aliasOf, searchInput, searchTools } from "../connected-tools.rules.ts";
-import { manifest } from "../../skills/server-skills.schemas.ts";
-import type { Claim } from "../../runs/runs.repository.ts";
-import type { WorkspaceRecords } from "../../../database/records.ts";
 import { enterAs } from "../../../database/gate.ts";
+import type { WorkspaceRecords } from "../../../database/records.ts";
 import { TICK_MS } from "../../runs/instructions.text.ts";
-import { chosenWith } from "../connections.service.ts";
-import { callTool } from "../accounts.service.ts";
-import { catalog, invalidInput, schema } from "../mcp.client.ts";
+import type { Claim } from "../../runs/runs.repository.ts";
+import { manifest } from "../../skills/server-skills.schemas.ts";
 import type { Outside, Write } from "../../tools/tool.ts";
+import { callTool } from "../accounts.service.ts";
+import { aliasOf, searchInput, searchTools } from "../connected-tools.rules.ts";
+import { chosenWith } from "../connections.service.ts";
+import { catalog, invalidInput, schema } from "../mcp.client.ts";
 
 const connected = catalog.shape.tools.element.extend({
   serverId: z.uuid(),

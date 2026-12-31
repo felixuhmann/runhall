@@ -1,12 +1,12 @@
 import { endpoints } from "@company/shared";
 import type { ChangeCompanyInput, ChangeContactInput, Company, Contact } from "@company/shared";
-import { useEdit } from "@/hooks/use-edit";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import {
   describeCompanyRefusal,
   describeContactRefusal,
 } from "@/features/customers/model/customers";
+import { useEdit } from "@/hooks/use-edit";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
 import { companyQuery, contactQuery } from "@/lib/queries";
 
 export function useCompanyEdit(company: Company) {

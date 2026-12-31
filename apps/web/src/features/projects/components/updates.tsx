@@ -23,7 +23,6 @@ import { useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { Author, AuthorFace, ThreadLink } from "@/features/people/parts/author";
 import { PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
@@ -41,11 +40,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Author, AuthorFace, ThreadLink } from "@/features/people/parts/author";
+import { formatUpdateDay, projectPath } from "@/features/projects/model/projects";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf, isUnanswered } from "@/lib/api/call";
 import { explain, formatInstant } from "@/lib/messages";
-import { formatUpdateDay, projectPath } from "@/features/projects/model/projects";
 import { updatesQuery, useChange } from "@/lib/queries";
 
 const healthIcon: Record<WorkHealth, ReactNode> = {
@@ -72,7 +72,7 @@ export const LatestHealth = ({ latest }: Pick<ProjectSummary | ObjectiveSummary,
   <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
     <Health health={latest?.health} />
     {latest ? (
-      <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
+      <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
         <Author by={latest.by} /> · <UpdateDay at={latest.at} />
       </span>
     ) : null}
@@ -105,7 +105,7 @@ function UpdateCard({
             </span>
             {children}
           </div>
-          <p className="whitespace-pre-wrap wrap-anywhere">{body}</p>
+          <p className="wrap-anywhere whitespace-pre-wrap">{body}</p>
         </div>
       </CardContent>
     </Card>

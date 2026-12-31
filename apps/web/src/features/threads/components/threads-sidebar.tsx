@@ -4,10 +4,7 @@ import { MessagesSquare, PanelRight, Plus } from "lucide-react";
 import { createContext, use, useLayoutEffect, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { AgentFace } from "@/features/people/parts/names";
-import { AgentRoutines } from "@/features/routines/parts/agent-routines";
 import { PanelEdge } from "@/components/common/panel-edge";
-import { ThreadList } from "@/features/threads/components/thread-list";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,10 +21,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { agentPath, agentsPath } from "@/features/agents/model/agents";
+import { AgentFace } from "@/features/people/parts/names";
+import { AgentRoutines } from "@/features/routines/parts/agent-routines";
+import { ThreadList } from "@/features/threads/components/thread-list";
+import { THREADS, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
-import { agentPath, agentsPath } from "@/features/agents/model/agents";
-import { THREADS, usePanel } from "@/hooks/use-panel";
 import { agentsQuery } from "@/lib/queries";
 
 interface Threads {

@@ -1,15 +1,4 @@
 import { z } from "zod";
-import {
-  activityLine as line,
-  customerName,
-  emailAddress,
-  oneLine,
-  projectName,
-  relationship,
-  salesRef,
-  uuid as id,
-  workPerson,
-} from "../threads/conversation.ts";
 import { label } from "../issues/issue.ts";
 import { linkTarget, webUrl, workLink } from "../links.ts";
 import { workHealth } from "../projects/project.ts";
@@ -21,6 +10,17 @@ import {
   writtenLines,
 } from "../sales-activity/activity.ts";
 import { changeFieldInput, fieldActivity, fieldValues } from "../sales-fields/field.ts";
+import {
+  activityLine as line,
+  customerName,
+  emailAddress,
+  oneLine,
+  projectName,
+  relationship,
+  salesRef,
+  uuid as id,
+  workPerson,
+} from "../threads/conversation.ts";
 
 export const NO_OWNER = "No owner";
 export const NO_COMPANY = "No company";

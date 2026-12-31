@@ -58,6 +58,9 @@ const bans = (
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   fmt: {
+    // Blank lines between groups would change nearly every file.
+    sortImports: { newlinesBetween: false },
+    sortTailwindcss: { stylesheet: "./apps/web/src/index.css", functions: ["cn", "cva"] },
     ignorePatterns: [
       "**/dist/**",
       "**/generated/**",

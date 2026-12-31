@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { DEVICE_CODE_TRIES, DEVICE_REQUEST_MINUTES, runnerFile } from "@company/shared";
 import type { endpoints } from "@company/shared";
 import type { z } from "zod";
-import { hashCode, newCode } from "./connect-code.rules.ts";
-import { hashToken } from "../../platform/token.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { hashToken } from "../../platform/token.ts";
 import { transition } from "../runs/tasks.service.ts";
+import { hashCode, newCode } from "./connect-code.rules.ts";
 
 /** The program for computers that this installation gives out. */
 export interface RunnerFiles {

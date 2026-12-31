@@ -8,10 +8,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
-import { OnlyFor } from "@/features/agents/parts/only-for";
 import { Screen } from "@/components/common/screen";
-import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
-import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,11 +18,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { OnlyFor } from "@/features/agents/parts/only-for";
+import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
+import type { Setup } from "@/features/connections/parts/tool-sign-in";
+import { pluginsPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, formatInstant } from "@/lib/messages";
 import { agentsQuery, serversQuery, useChange } from "@/lib/queries";
-import { pluginsPath } from "@/features/skills/model/skills";
 
 export function McpServers() {
   const { workspace } = useShell();
@@ -139,7 +139,7 @@ function ServerCard({
                 onConnect={onConnect}
               />
             ) : (
-              <p className="text-sm text-muted-foreground wrap-anywhere">
+              <p className="text-sm wrap-anywhere text-muted-foreground">
                 {agent.name} uses an account of its own. Whoever can edit it connects that account.
               </p>
             )

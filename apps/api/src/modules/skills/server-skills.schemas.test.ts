@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vite-plus/test";
-import { checkedBytes, filesOf, manifest, serverBody } from "./server-skills.schemas.ts";
 import { keptText, loadedIn } from "./loaded-skill.text.ts";
+import { checkedBytes, filesOf, manifest, serverBody } from "./server-skills.schemas.ts";
 
 const uri = "skill://team/postage/SKILL.md";
 const frontmatter = { name: "postage", description: "Postal rates", license: "MIT" };

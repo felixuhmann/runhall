@@ -1,7 +1,6 @@
 import type { Audience } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { AgentChoice } from "@/features/agents/parts/agent-choice";
 import {
   Field,
   FieldContent,
@@ -10,9 +9,10 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { AgentChoice } from "@/features/agents/parts/agent-choice";
+import type { AudienceChoice } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { agentsQuery } from "@/lib/queries";
-import type { AudienceChoice } from "@/features/skills/model/skills";
 
 const audiences = [
   {

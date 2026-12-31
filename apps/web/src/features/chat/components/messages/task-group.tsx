@@ -3,12 +3,9 @@ import type { Conversation, Task } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Cpu, Play, RotateCcw, Square } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
-import { SendFailed } from "@/features/chat/components/send-failed";
 import { ErrorText } from "@/components/common/feedback";
-import { AgentFace } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
-import { useShell } from "@/hooks/use-shell";
-import { blockedIn, call, codeOf, providerOf } from "@/lib/api/call";
+import { SendFailed } from "@/features/chat/components/send-failed";
 import {
   connectedActivity,
   mergeResponse,
@@ -16,6 +13,9 @@ import {
   shortCommand,
 } from "@/features/chat/model/conversations";
 import type { Work } from "@/features/chat/model/conversations";
+import { AgentFace } from "@/features/people/parts/names";
+import { useShell } from "@/hooks/use-shell";
+import { blockedIn, call, codeOf, providerOf } from "@/lib/api/call";
 import { pauseText } from "@/lib/messages";
 import { conversationQuery } from "@/lib/queries";
 

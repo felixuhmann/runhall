@@ -5,11 +5,11 @@ import type {
   Thread,
   ThreadPeople,
 } from "@company/shared";
-import type { ThreadRow } from "./threads.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import type { ThreadRow } from "./threads.repository.ts";
 
 interface Target {
   workspaceId: string;

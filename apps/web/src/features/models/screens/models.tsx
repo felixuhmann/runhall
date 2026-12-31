@@ -4,13 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Cpu, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AddModelDialog } from "@/features/models/components/add-model-dialog";
-import { ProviderBudgetDialog } from "@/features/usage/parts/budget-dialog";
+import { UnknownScreen } from "@/app/shell/shell";
 import { Confirm } from "@/components/common/confirm";
-import { ConnectionDialog } from "@/features/models/components/connection-dialog";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
-import { ModelIcon } from "@/features/models/parts/model-icon";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -42,11 +39,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AddModelDialog } from "@/features/models/components/add-model-dialog";
+import { ConnectionDialog } from "@/features/models/components/connection-dialog";
+import { ModelIcon } from "@/features/models/parts/model-icon";
+import { ProviderBudgetDialog } from "@/features/usage/parts/budget-dialog";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, formatAmount, formatNames } from "@/lib/messages";
 import { modelsQuery, useChange } from "@/lib/queries";
-import { UnknownScreen } from "@/app/shell/shell";
 
 export function Models() {
   const { workspace } = useShell();

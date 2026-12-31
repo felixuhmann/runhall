@@ -6,16 +6,18 @@ import { Command as CommandIcon, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
-import { PageRelations } from "@/features/pages/parts/page-relations";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
-import { useShell } from "@/hooks/use-shell";
+import { Completion, useCompletion } from "@/features/editor/model/completion";
+import { liveLinkWithSpace } from "@/features/editor/model/schema";
+import { Search } from "@/features/editor/model/search";
+import { PageRelations } from "@/features/pages/parts/page-relations";
 import { useNewPage } from "@/features/pages/parts/use-new-page";
+import { useShell } from "@/hooks/use-shell";
 import { AskAi, AskAiButton } from "./ask-ai.tsx";
 import { SELECTION_MENU, SelectionMenu, TableMenu } from "./bubble.tsx";
 import { COMMANDS, allCommands } from "./commands.ts";
 import type { Panel, Session } from "./commands.ts";
-import { Completion, useCompletion } from "@/features/editor/model/completion";
 import { BlockHandle } from "./drag.tsx";
 import { FindBar } from "./find.tsx";
 import { keyText } from "./keys.tsx";
@@ -27,8 +29,6 @@ import {
   ShortcutsPanel,
   TableDialog,
 } from "./panels.tsx";
-import { liveLinkWithSpace } from "@/features/editor/model/schema";
-import { Search } from "@/features/editor/model/search";
 import { SlashMenu } from "./slash.tsx";
 import { useTextEditor } from "./text-editor.tsx";
 import type { TextHandle } from "./text-editor.tsx";

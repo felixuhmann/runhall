@@ -3,13 +3,11 @@ import { agentInput, createSkillInput, saveSkillInput, textOf } from "@company/s
 import type { Lesson } from "@company/shared";
 import type { z } from "zod";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
-import { askersOf } from "./learning.schemas.ts";
-import type { changeSettingsTool, changeSkillTool, createSkillTool } from "./learning.schemas.ts";
 import { partOf } from "../../platform/text-part.ts";
-import { changedFiles, checkWritten, SkillError } from "../skills/markdown.rules.ts";
-import { pickedModel } from "../models/picked-model.rules.ts";
-import type { Owner } from "../skills/skills.repository.ts";
 import { changeAgent, editable, isSameWork } from "../agents/agents.service.ts";
+import { pickedModel } from "../models/picked-model.rules.ts";
+import { changedFiles, checkWritten, SkillError } from "../skills/markdown.rules.ts";
+import type { Owner } from "../skills/skills.repository.ts";
 import {
   folderOf,
   held,
@@ -19,6 +17,8 @@ import {
   versionOf,
 } from "../skills/skills.service.ts";
 import type { Approvable, Call, Outcome } from "../tools/tool.ts";
+import { askersOf } from "./learning.schemas.ts";
+import type { changeSettingsTool, changeSkillTool, createSkillTool } from "./learning.schemas.ts";
 
 /** An agent in a thread, inside the transaction that also saves what comes of its call. */
 type Learner = Pick<Call, "records" | "reader" | "job" | "agentId" | "step" | "loads">;

@@ -27,17 +27,11 @@ import {
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, matchPath, useLocation, useMatch, useNavigate, useParams } from "react-router";
-import { AccountMenu } from "@/features/account/parts/account-frame";
-import { AgentFace, WorkspaceMark } from "@/features/people/parts/names";
-import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
 import { SearchMenu } from "@/app/search-menu";
 import { AreaRail, railItemClass } from "@/app/shell/area-rail";
-import { InboxPanel } from "@/features/inbox/components/inbox-panel";
-import { IssuesPanel } from "@/features/issues/components/issues-panel";
-import { ProjectsPanel } from "@/features/projects/components/projects-panel";
 import { SalesPanel } from "@/app/shell/sales-panel";
-import { PageTree } from "@/features/pages/components/page-tree";
 import { PanelEdge } from "@/components/common/panel-edge";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,7 +41,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import {
   Sidebar,
@@ -62,11 +55,18 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { AccountMenu } from "@/features/account/parts/account-frame";
+import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
 import { agentPath, agentSettingsPath, agentsPath } from "@/features/agents/model/agents";
+import { InboxPanel } from "@/features/inbox/components/inbox-panel";
 import { useNotifier } from "@/features/inbox/hooks/notifications";
+import { IssuesPanel } from "@/features/issues/components/issues-panel";
+import { PageTree } from "@/features/pages/components/page-tree";
+import { AgentFace, WorkspaceMark } from "@/features/people/parts/names";
+import { ProjectsPanel } from "@/features/projects/components/projects-panel";
+import { pluginsPath, skillsPath } from "@/features/skills/model/skills";
 import type { Panel } from "@/hooks/use-panel";
 import { agentsQuery, inboxQuery } from "@/lib/queries";
-import { pluginsPath, skillsPath } from "@/features/skills/model/skills";
 
 interface Props {
   me: Me;

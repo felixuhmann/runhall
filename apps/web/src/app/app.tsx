@@ -3,16 +3,32 @@ import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
-import { AccountFrame } from "@/features/account/parts/account-frame";
+import { UnknownScreen, WorkspaceRoute } from "@/app/shell/shell";
 import { Loaded, Unavailable } from "@/components/common/feedback";
 import { LeaveBlocker } from "@/components/common/leave-guard";
 import { localTimeZone } from "@/components/common/time-zone";
-import { call } from "@/lib/api/call";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
-import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
+import { AccountFrame } from "@/features/account/parts/account-frame";
+import { Join } from "@/features/account/screens/join";
+import { ForgotPassword, ResetPassword } from "@/features/account/screens/reset-password";
+import { SignIn, SignUp } from "@/features/account/screens/sign-in";
+import { VerifyEmail } from "@/features/account/screens/verify-email";
+import { NewWorkspace, Start, Workspaces } from "@/features/account/screens/workspaces";
 import { AgentNote } from "@/features/agents/screens/agent-note";
 import { AgentSettings } from "@/features/agents/screens/agent-settings";
 import { AgentsFrame, AllAgents } from "@/features/agents/screens/agents";
+import { McpServers } from "@/features/connections/screens/mcp-servers";
+import { Plugins } from "@/features/connections/screens/plugins";
+import { CompanyScreen, ContactScreen } from "@/features/customers/screens/customer";
+import {
+  CompaniesScreen,
+  ContactsScreen,
+  SalesTrash,
+} from "@/features/customers/screens/customers";
+import { DealScreen } from "@/features/deals/screens/deal";
+import { DealsScreen } from "@/features/deals/screens/deals";
+import { FollowUpsScreen } from "@/features/deals/screens/follow-ups";
+import { RenewalsScreen } from "@/features/deals/screens/renewals";
 import { ConnectDevice } from "@/features/devices/screens/connect-device";
 import { Devices } from "@/features/devices/screens/devices";
 import {
@@ -24,43 +40,27 @@ import {
   SalesNewsScreen,
   Welcome,
 } from "@/features/inbox/screens/inbox";
-import { InstallationSettings } from "@/features/workspace/screens/installation";
-import { IssueScreen } from "@/features/issues/screens/issue";
 import { IssuesScreen } from "@/features/issues/components/issue-view";
+import { IssueScreen } from "@/features/issues/screens/issue";
+import { Models } from "@/features/models/screens/models";
+import { Home, PageScreen } from "@/features/pages/screens/page";
+import { History, OldRevision } from "@/features/pages/screens/page-history";
+import { Trash } from "@/features/pages/screens/trash";
 import { ObjectiveScreen, ProjectScreen } from "@/features/projects/screens/project";
 import { ObjectivesScreen, ProjectsScreen } from "@/features/projects/screens/projects";
-import { CompanyScreen, ContactScreen } from "@/features/customers/screens/customer";
-import { DealScreen } from "@/features/deals/screens/deal";
-import { DealsScreen } from "@/features/deals/screens/deals";
-import { FollowUpsScreen } from "@/features/deals/screens/follow-ups";
-import { RenewalsScreen } from "@/features/deals/screens/renewals";
-import {
-  CompaniesScreen,
-  ContactsScreen,
-  SalesTrash,
-} from "@/features/customers/screens/customers";
-import { SalesReportsScreen } from "@/features/sales-reports/screens/sales-reports";
-import { ImportScreen, ImportedScreen } from "@/features/sales-import/screens/sales-import";
 import { SalesSettings } from "@/features/sales-fields/screens/sales-settings";
-import { Join } from "@/features/account/screens/join";
-import { McpServers } from "@/features/connections/screens/mcp-servers";
-import { Models } from "@/features/models/screens/models";
-import { Members } from "@/features/workspace/screens/members";
-import { Home, PageScreen } from "@/features/pages/screens/page";
-import { Plugins } from "@/features/connections/screens/plugins";
-import { DraftScreen } from "@/features/skills/screens/draft";
-import { History, OldRevision } from "@/features/pages/screens/page-history";
-import { ForgotPassword, ResetPassword } from "@/features/account/screens/reset-password";
-import { Roles } from "@/features/workspace/screens/roles";
+import { ImportScreen, ImportedScreen } from "@/features/sales-import/screens/sales-import";
+import { SalesReportsScreen } from "@/features/sales-reports/screens/sales-reports";
 import { AddSkill } from "@/features/skills/screens/add-skill";
+import { DraftScreen } from "@/features/skills/screens/draft";
 import { SkillScreen } from "@/features/skills/screens/skill";
 import { Skills } from "@/features/skills/screens/skills";
+import { InstallationSettings } from "@/features/workspace/screens/installation";
+import { Members } from "@/features/workspace/screens/members";
+import { Roles } from "@/features/workspace/screens/roles";
 import { GeneralSettings } from "@/features/workspace/screens/settings";
-import { UnknownScreen, WorkspaceRoute } from "@/app/shell/shell";
-import { SignIn, SignUp } from "@/features/account/screens/sign-in";
-import { Trash } from "@/features/pages/screens/trash";
-import { VerifyEmail } from "@/features/account/screens/verify-email";
-import { NewWorkspace, Start, Workspaces } from "@/features/account/screens/workspaces";
+import { call } from "@/lib/api/call";
+import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 
 const AgentScreen = lazy(async () => ({
   default: (await import("@/features/chat/screens/agent")).AgentScreen,

@@ -1,15 +1,15 @@
 import { NOTE_LENGTH, saveNoteInput } from "@company/shared";
 import type { PersonNote, SaveNoteInput } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { authorOf } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
 import type { Edit } from "../../platform/text-edits.ts";
-import type { Remembered } from "./notes.rules.ts";
-import { authorOf } from "../../database/actors.ts";
-import type { NoteKey } from "./notes.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
 import { agentFor } from "./agents.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import type { NoteKey } from "./notes.repository.ts";
+import type { Remembered } from "./notes.rules.ts";
 
 interface Target {
   workspaceId: string;

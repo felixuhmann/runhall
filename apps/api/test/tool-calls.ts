@@ -1,6 +1,6 @@
-import { enterAs } from "../src/database/gate.ts";
 import { closeRuntime, createRuntime } from "../src/app/runtime.ts";
 import type { RuntimeOptions } from "../src/app/runtime.ts";
+import { enterAs } from "../src/database/gate.ts";
 import { callTool, prepareCall } from "../src/modules/connections/accounts.service.ts";
 import type { AgentWork } from "../src/modules/connections/accounts.service.ts";
 

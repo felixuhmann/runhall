@@ -3,22 +3,22 @@ import type { ChangeCompanyInput, ChangeContactInput, Company, Contact } from "@
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import type { ComponentProps } from "react";
-import { LabelPicker } from "@/features/labels/parts/labels";
 import { Fact, PropertyRow } from "@/components/common/property-row";
-import { rowOf } from "@/features/sales-fields/parts/fields";
+import { Outside, TextProperty } from "@/components/common/text-property";
+import { Switch } from "@/components/ui/switch";
+import { useCompanyEdit, useContactEdit } from "@/features/customers/hooks/use-customer-edit";
+import { shortAddress, typedAddress } from "@/features/customers/model/customers";
 import { LastContactFact } from "@/features/customers/parts/last-contact";
 import {
   CompanyProperty,
   OwnerPicker,
   RelationshipPicker,
 } from "@/features/customers/parts/pickers";
-import { Outside, TextProperty } from "@/components/common/text-property";
-import { Switch } from "@/components/ui/switch";
-import { useCompanyEdit, useContactEdit } from "@/features/customers/hooks/use-customer-edit";
-import { savesText } from "@/hooks/use-edit";
+import { LabelPicker } from "@/features/labels/parts/labels";
+import { rowOf } from "@/features/sales-fields/parts/fields";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
+import { savesText } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { shortAddress, typedAddress } from "@/features/customers/model/customers";
 import { labelsQuery } from "@/lib/queries";
 
 /** Each choice applies at once. */
@@ -208,7 +208,7 @@ function DoNotContact({ contact }: { contact: Contact }) {
         />
       </div>
       {refusal ? (
-        <p role="alert" className="text-destructive wrap-anywhere">
+        <p role="alert" className="wrap-anywhere text-destructive">
           {refusal}
         </p>
       ) : null}

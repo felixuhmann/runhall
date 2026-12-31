@@ -4,10 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert, Wallet } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
-import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
+import { UnknownScreen } from "@/app/shell/shell";
 import { Loaded, Loading } from "@/components/common/feedback";
-import { PersonAvatar } from "@/features/people/parts/names";
-import { PlanUsageView } from "@/features/usage/components/plan-usage";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +22,8 @@ import {
 } from "@/components/ui/select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PersonAvatar } from "@/features/people/parts/names";
+import { PlanUsageView } from "@/features/usage/components/plan-usage";
 import {
   BudgetLeft,
   isUsedUp,
@@ -34,11 +34,11 @@ import {
   UsageSummary,
   UsageTable,
 } from "@/features/usage/components/usage-report";
+import { formatMonth, parseAsWhose, readWhose, writeWhose } from "@/features/usage/model/spending";
+import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
 import { useShell } from "@/hooks/use-shell";
 import { pauseText } from "@/lib/messages";
 import { ownUsageQuery, spendingQuery } from "@/lib/queries";
-import { formatMonth, parseAsWhose, readWhose, writeWhose } from "@/features/usage/model/spending";
-import { UnknownScreen } from "@/app/shell/shell";
 
 type Whose = SpendingInput["whose"];
 const tabs = ["company", "plans"] as const;
@@ -131,7 +131,7 @@ function WhoseSelect({
               <SelectLabel>{label}</SelectLabel>
               {items.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
-                  <span className="whitespace-normal wrap-anywhere">{item.label}</span>
+                  <span className="wrap-anywhere whitespace-normal">{item.label}</span>
                 </SelectItem>
               ))}
             </SelectGroup>
@@ -158,7 +158,7 @@ function ProviderBudgets({ spending: { budgets, report } }: { spending: Spending
       <TableBody>
         {budgets.map(({ id, name, month }) => (
           <TableRow key={id}>
-            <TableCell className="whitespace-normal wrap-anywhere">{name}</TableCell>
+            <TableCell className="wrap-anywhere whitespace-normal">{name}</TableCell>
             <TableCell>
               <BudgetLeft budget={month} />
             </TableCell>

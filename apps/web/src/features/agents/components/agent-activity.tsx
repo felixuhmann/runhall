@@ -1,13 +1,13 @@
 import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ThreadLink } from "@/features/people/parts/author";
 import { Loaded } from "@/components/common/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Item, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { pagePath } from "@/features/pages/model/pages";
+import { ThreadLink } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/messages";
-import { pagePath } from "@/features/pages/model/pages";
 import { agentChangesQuery } from "@/lib/queries";
 
 const STATES = {

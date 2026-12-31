@@ -43,11 +43,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { attributesOf } from "@/features/editor/model/schema";
 import { addressFrom } from "@/features/pages/model/pages";
 import { allCommands, fitOf } from "./commands.ts";
 import type { EditorCommand, Session, TextSession } from "./commands.ts";
 import { Keys, keyText } from "./keys.tsx";
-import { attributesOf } from "@/features/editor/model/schema";
 import { elementAt } from "./view.ts";
 
 interface PanelProps<On = TextSession> {

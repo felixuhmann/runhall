@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { SKILL_LIMITS as limits } from "../runs/limits.rules.ts";
 import {
   changedFiles,
   checkWritten,
@@ -6,7 +7,6 @@ import {
   readFolder,
   writeFolder,
 } from "./markdown.rules.ts";
-import { SKILL_LIMITS as limits } from "../runs/limits.rules.ts";
 
 const file = (path: string, text = "read me", mode = 0) => ({
   path,

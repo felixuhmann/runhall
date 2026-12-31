@@ -14,16 +14,16 @@ import type {
   TrashedProject,
   WorkUpdate,
 } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { byPerson } from "../../database/actors.ts";
+import type { Signer } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { chosenCustomer } from "../customers/customers.service.ts";
 import { daysLeft } from "../pages/pages.rules.ts";
 import { countProject, countProjects, projectEvent } from "./projects.rules.ts";
 import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
-import { byPerson } from "../../database/actors.ts";
-import type { Signer } from "../../database/actors.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { chosenCustomer } from "../customers/customers.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 
 /** Which of the two an ID is of. */
 export interface Named<Kind extends ProjectKind = ProjectKind> {

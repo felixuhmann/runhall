@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { hasWords } from "../text.ts";
 import { uuid as id } from "../threads/conversation.ts";
 import { fieldValue } from "./field.ts";
 import type { FieldValues, SalesField } from "./field.ts";
-import { hasWords } from "../text.ts";
 
 const NONE = "none";
 /** What the value of a field has to be. */

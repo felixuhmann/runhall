@@ -26,28 +26,22 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
+import { LoadedScreen } from "@/app/shell/shell";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
-import { RequestCard } from "@/features/requests/parts/request-card";
-import { ComputerSpace } from "@/features/computers/parts/computer-panel";
 import { EmptyState, ErrorText } from "@/components/common/feedback";
-import { AuthorFace } from "@/features/people/parts/author";
-import { Markdown } from "@/features/editor/parts/markdown";
-import { AgentFace } from "@/features/people/parts/names";
-import { customerIcon } from "@/features/deals/parts/icons";
 import { Screen } from "@/components/common/screen";
-import { ThreadDialog } from "@/features/threads/parts/thread-forms";
-import { SnoozeItems } from "@/features/threads/parts/thread-menu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useShell } from "@/hooks/use-shell";
 import { onlyMePath } from "@/features/agents/model/agents";
-import { call } from "@/lib/api/call";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { ComputerSpace } from "@/features/computers/parts/computer-panel";
 import { customerPath } from "@/features/customers/model/customers";
+import { customerIcon } from "@/features/deals/parts/icons";
+import { Markdown } from "@/features/editor/parts/markdown";
 import {
   describeDecision,
   describeNewsItem,
@@ -62,13 +56,19 @@ import {
   salesNewsPath,
 } from "@/features/inbox/model/inbox";
 import { issuePath } from "@/features/issues/model/issues";
+import { AuthorFace } from "@/features/people/parts/author";
+import { AgentFace } from "@/features/people/parts/names";
+import { deviceAwaited, placeOf } from "@/features/requests/model/requests";
+import { RequestCard } from "@/features/requests/parts/request-card";
+import { describeTrouble } from "@/features/routines/model/routines";
+import { ThreadDialog } from "@/features/threads/parts/thread-forms";
+import { SnoozeItems } from "@/features/threads/parts/thread-menu";
+import { useOrganize } from "@/features/threads/parts/use-organize";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
 import { explain, formatAgo } from "@/lib/messages";
 import { inboxQuery, inboxRequestQuery, markNewsSeen, threadQuery } from "@/lib/queries";
 import type { NewsTarget } from "@/lib/queries";
-import { deviceAwaited, placeOf } from "@/features/requests/model/requests";
-import { describeTrouble } from "@/features/routines/model/routines";
-import { useOrganize } from "@/features/threads/parts/use-organize";
-import { LoadedScreen } from "@/app/shell/shell";
 
 /** Leads to the first entry, so that one after another is done without a list in between. */
 export function InboxScreen() {

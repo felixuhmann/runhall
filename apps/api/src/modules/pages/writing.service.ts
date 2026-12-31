@@ -1,9 +1,9 @@
 import type { BudgetUsedUp, CompleteInput, RewriteInput, WrittenText } from "@company/shared";
-import { enter } from "../../database/gate.ts";
-import { requestModel } from "../runs/instructions.text.ts";
-import { findDefaultModel, refuse } from "../models/models.service.ts";
-import { readPage } from "./pages.service.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import { findDefaultModel, refuse } from "../models/models.service.ts";
+import { requestModel } from "../runs/instructions.text.ts";
+import { readPage } from "./pages.service.ts";
 
 const COMPLETE = `You are a prose autocomplete engine for a rich text editor.
 Given plain text before and after the cursor, output only the continuation: the words that should appear next if the author kept writing.

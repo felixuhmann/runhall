@@ -3,19 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Copy, Monitor, NotebookPen, Settings2, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
-import { AgentChanges, AgentState } from "@/features/agents/components/agent-activity";
+import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 import { LinkButton } from "@/components/common/buttons";
-import { NewThread } from "@/features/chat/components/new-thread";
-import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
-import { Thread } from "@/features/chat/components/thread";
 import { Loaded } from "@/components/common/feedback";
-import { AgentFace } from "@/features/people/parts/names";
-import { NewerVersion } from "@/features/agents/components/newer-version";
-import { RoutineSpace } from "@/features/routines/components/routine-panel";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useShell } from "@/hooks/use-shell";
+import { AgentChanges, AgentState } from "@/features/agents/components/agent-activity";
+import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
+import { NewerVersion } from "@/features/agents/components/newer-version";
 import {
   agentComputerPath,
   agentNotePath,
@@ -23,11 +19,15 @@ import {
   agentSettingsPath,
   agentsPath,
 } from "@/features/agents/model/agents";
-import { codeOf } from "@/lib/api/call";
-import { conversationPath } from "@/features/chat/model/conversations";
-import { agentQuery } from "@/lib/queries";
 import { useConversation } from "@/features/chat/api/stream";
-import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
+import { NewThread } from "@/features/chat/components/new-thread";
+import { Thread } from "@/features/chat/components/thread";
+import { conversationPath } from "@/features/chat/model/conversations";
+import { AgentFace } from "@/features/people/parts/names";
+import { RoutineSpace } from "@/features/routines/components/routine-panel";
+import { useShell } from "@/hooks/use-shell";
+import { codeOf } from "@/lib/api/call";
+import { agentQuery } from "@/lib/queries";
 
 /** Opens on a new message. */
 export function AgentScreen() {

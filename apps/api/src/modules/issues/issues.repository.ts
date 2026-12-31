@@ -1,15 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import {
-  OPEN_STATUSES,
-  actorsIn,
-  namedIn,
-  sideAt,
-  toActivity,
-  workEvent,
-} from "./activity.rules.ts";
-import type { Relation, TextLine, WorkEvent } from "./activity.rules.ts";
-import {
   actorFields,
   authorOf,
   nameOf,
@@ -18,10 +9,19 @@ import {
   threadOf,
 } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
-import { commentRecords } from "./comments.repository.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
 import type { ThreadRow } from "../threads/threads.repository.ts";
+import {
+  OPEN_STATUSES,
+  actorsIn,
+  namedIn,
+  sideAt,
+  toActivity,
+  workEvent,
+} from "./activity.rules.ts";
+import type { Relation, TextLine, WorkEvent } from "./activity.rules.ts";
+import { commentRecords } from "./comments.repository.ts";
 
 type NamedAgent = ThreadRow["agent"];
 

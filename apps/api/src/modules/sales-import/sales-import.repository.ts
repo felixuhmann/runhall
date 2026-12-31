@@ -1,9 +1,9 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { KnownRow, Subject } from "./sales-import.rules.ts";
 import { actorFields, authorOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
 import { purgeExpired } from "../customers/sales-rows.repository.ts";
+import type { KnownRow, Subject } from "./sales-import.rules.ts";
 
 type Kind = Subject["kind"];
 

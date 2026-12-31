@@ -2,9 +2,9 @@ import type { SkillVersion } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/common/form-field";
-import { FilesField } from "@/features/skills/components/skill-files";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FilesField } from "@/features/skills/components/skill-files";
 import { skillProblemsOf } from "@/features/skills/model/skills";
 import type { SkillValues } from "@/features/skills/model/skills";
 

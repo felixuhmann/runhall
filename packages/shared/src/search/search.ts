@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { issueSummary } from "../issues/issue.ts";
 import {
   customerName,
   pageMatch,
@@ -7,7 +8,6 @@ import {
   snippet,
   threadMatch,
 } from "../threads/conversation.ts";
-import { issueSummary } from "../issues/issue.ts";
 
 /** `isExact` when the query is what people call this issue. At most the first one is. */
 export const issueMatch = issueSummary.extend({ snippet, isExact: z.boolean() });

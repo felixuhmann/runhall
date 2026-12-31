@@ -8,19 +8,12 @@ import { Link, useNavigate } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { PanelEdge } from "@/components/common/panel-edge";
-import { useFoldedThreads } from "@/features/threads/components/threads-sidebar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { useShell } from "@/hooks/use-shell";
 import { onlyMePath } from "@/features/agents/model/agents";
-import { call, codeOf } from "@/lib/api/call";
 import { conversationPath } from "@/features/chat/model/conversations";
-import { explain, formatDay } from "@/lib/messages";
-import { ROUTINE, usePanel } from "@/hooks/use-panel";
-import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
 import {
   canRun,
   failureText,
@@ -31,6 +24,13 @@ import {
   whyOf,
   writing,
 } from "@/features/routines/model/routines";
+import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
+import { useFoldedThreads } from "@/features/threads/components/threads-sidebar";
+import { ROUTINE, usePanel } from "@/hooks/use-panel";
+import { useShell } from "@/hooks/use-shell";
+import { call, codeOf } from "@/lib/api/call";
+import { explain, formatDay } from "@/lib/messages";
+import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
 
 type Of = Pick<Agent, "id" | "name">;
 
@@ -214,7 +214,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           </div>
         ) : null}
         <Part title="Instruction">
-          <p className="whitespace-pre-wrap wrap-anywhere">{instruction}</p>
+          <p className="wrap-anywhere whitespace-pre-wrap">{instruction}</p>
         </Part>
         <Part title="When to run">
           <ul className="grid gap-1.5">

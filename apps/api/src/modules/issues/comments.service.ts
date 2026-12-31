@@ -6,14 +6,14 @@ import type {
   Issue,
   ReadIssueInput,
 } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import type { Signer } from "../../database/actors.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
 import { describeNow, liveIssue } from "./issues.service.ts";
 import type { IssueRow, Target } from "./issues.service.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 
 type CommentTarget = Target & { commentId: string };
 

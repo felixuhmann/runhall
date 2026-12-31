@@ -10,7 +10,6 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FirstOptions } from "@/components/common/first-options";
 import { CancelButton } from "@/components/common/form-dialog";
-import { customerIcon } from "@/features/deals/parts/icons";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -30,9 +29,10 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { customerPath, manyCustomers } from "@/features/customers/model/customers";
+import { customerIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
-import { customerPath, manyCustomers } from "@/features/customers/model/customers";
 import { explain, formatNames } from "@/lib/messages";
 import { companiesQuery, contactsQuery, mergeQuery, useChange } from "@/lib/queries";
 

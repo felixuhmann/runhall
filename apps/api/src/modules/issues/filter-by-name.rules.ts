@@ -7,8 +7,8 @@ import type {
   ProjectKind,
   SalesKind,
 } from "@company/shared";
-import type { NamedFilter } from "./issues.schemas.ts";
 import { literal } from "../search/search.rules.ts";
+import type { NamedFilter } from "./issues.schemas.ts";
 
 const NAMES = 50;
 const listed = new Intl.ListFormat("en", { type: "conjunction" });

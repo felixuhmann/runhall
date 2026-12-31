@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { uuid as id, relationship } from "../threads/conversation.ts";
-import type { CompanySummary, ContactSummary } from "./customer.ts";
 import type { SalesField } from "../sales-fields/field.ts";
 import { fieldFilter, fieldTexts, fieldsMatch } from "../sales-fields/filter.ts";
 import { hasWords } from "../text.ts";
+import { uuid as id, relationship } from "../threads/conversation.ts";
+import type { CompanySummary, ContactSummary } from "./customer.ts";
 
 const NONE = "none";
 export const ownerFilter = z.array(z.union([z.enum(["me", NONE]), id]));

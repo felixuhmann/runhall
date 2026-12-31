@@ -5,13 +5,13 @@ import { APICallError, isStepCount, streamText } from "ai";
 import type { ModelMessage, ToolSet } from "ai";
 import { isPermanentGuardedFetchError } from "guarded-fetch";
 import { z } from "zod";
-import { threadFolder } from "../files/files.rules.ts";
-import { lookupOf } from "../tools/results.text.ts";
-import type { Step } from "./history.rules.ts";
-import { skillList } from "../skills/list.text.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import { threadFolder } from "../files/files.rules.ts";
 import { reportedCost } from "../models/endpoint.client.ts";
 import type { ModelInUse } from "../models/models.service.ts";
+import { skillList } from "../skills/list.text.ts";
+import { lookupOf } from "../tools/results.text.ts";
+import type { Step } from "./history.rules.ts";
 
 const SEARCHING =
   "Search goes by words and by meaning, so ask for what you want to know. The first search usually finds the page if there is one. When a second one in other words does not find it either, no page has it. Then stop searching and say so. Read a page before you rely on it, because a search shows only a part of it. Follow links between pages when they help.";

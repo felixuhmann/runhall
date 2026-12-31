@@ -1,6 +1,6 @@
+import { textOf } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { loadedSkill, startSkill } from "./loaded-skill.text.ts";
-import { textOf } from "@company/shared";
 
 const report = { id: "1", name: "report", version: 2 };
 const file = (path: string, isScript = false) => ({ path, size: 1200, isScript });

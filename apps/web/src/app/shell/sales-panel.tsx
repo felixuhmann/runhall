@@ -13,11 +13,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "react-router";
-import { stateIcon } from "@/features/deals/parts/icons";
 import { PanelItem } from "@/components/common/panel-item";
-import { ViewsGroup } from "@/features/views/parts/views-group";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
-import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import {
   customerViewName,
   customersIn,
@@ -28,6 +25,7 @@ import {
   useCustomerView,
 } from "@/features/customers/model/customers";
 import type { View } from "@/features/customers/model/customers";
+import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import {
   dealFiltersOf,
   dealListName,
@@ -35,8 +33,10 @@ import {
   endedView,
   useDealAddress,
 } from "@/features/deals/model/deals";
-import { useToday } from "@/hooks/use-shell";
+import { stateIcon } from "@/features/deals/parts/icons";
 import { followUpsPath, useIssueAddress } from "@/features/issues/model/issues";
+import { ViewsGroup } from "@/features/views/parts/views-group";
+import { useToday } from "@/hooks/use-shell";
 import { companiesQuery, contactsQuery, dealsQuery } from "@/lib/queries";
 
 const icons: Record<SalesKind, Record<View, LucideIcon>> = {

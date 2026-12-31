@@ -1,5 +1,5 @@
-import type { WebSocketServerLike } from "@hono/node-server";
 import { DEVICE_MESSAGE_LIMIT } from "@company/shared";
+import type { WebSocketServerLike } from "@hono/node-server";
 import { WebSocketServer } from "ws";
 
 export function screenServer(): WebSocketServerLike {

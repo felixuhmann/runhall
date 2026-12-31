@@ -11,16 +11,16 @@ import {
 } from "@company/shared";
 import type { SalesField } from "@company/shared";
 import { z } from "zod";
-import { roleOf } from "../../workspaces/workspaces.rules.ts";
-import type { ImportedSales } from "../../customers/customers.text.ts";
-import { guessTargets } from "../cells.rules.ts";
-import { countOf, importInWords, previewInWords } from "../sales-import.text.ts";
-import { ended, listOf, noneCalled } from "../../issues/filter-by-name.rules.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { describeImport, planOf, savePlan, tableIn } from "../sales-import.service.ts";
+import type { ImportedSales } from "../../customers/customers.text.ts";
 import { stageCalled } from "../../deals/tools/change-deal.ts";
+import { ended, listOf, noneCalled } from "../../issues/filter-by-name.rules.ts";
 import { prepared, workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { roleOf } from "../../workspaces/workspaces.rules.ts";
+import { guessTargets } from "../cells.rules.ts";
+import { describeImport, planOf, savePlan, tableIn } from "../sales-import.service.ts";
+import { countOf, importInWords, previewInWords } from "../sales-import.text.ts";
 
 const refused = (why: string) => `${why} Nothing was changed.`;
 const ofFile = {

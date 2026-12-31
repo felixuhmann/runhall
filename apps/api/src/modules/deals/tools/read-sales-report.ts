@@ -8,11 +8,11 @@ import {
   todayIn,
 } from "@company/shared";
 import type { z } from "zod";
-import { USUAL_PERIOD, readSalesReportTool } from "../report.text.ts";
 import { enterAs } from "../../../database/gate.ts";
-import { PERIODS, ownersCalled } from "./change-deal.ts";
 import { reads } from "../../tools/tool.ts";
 import type { RunContext } from "../../tools/tool.ts";
+import { USUAL_PERIOD, readSalesReportTool } from "../report.text.ts";
+import { PERIODS, ownersCalled } from "./change-deal.ts";
 
 /** So many closed deals come with their names. */
 const FEW = 10;

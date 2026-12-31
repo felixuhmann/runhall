@@ -11,8 +11,8 @@ import {
 } from "@company/shared";
 import type { Lookup } from "@company/shared";
 import { z } from "zod";
-import { toHundredths, valueOf } from "./deals.text.ts";
 import { said } from "../issues/filter-by-name.rules.ts";
+import { toHundredths, valueOf } from "./deals.text.ts";
 
 export const USUAL_PERIOD = "twelve_months";
 const count = z.int();

@@ -10,19 +10,6 @@ import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
 import { IssueLayout } from "@/components/common/detail-layout";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
-import { ProjectTable } from "@/features/projects/components/project-table";
-import { CompanyActivity, ContactActivity } from "@/features/sales-activity/components/activity";
-import { Addresses } from "@/features/customers/components/addresses";
-import { AddContact, CompanyContacts } from "@/features/customers/components/company-contacts";
-import { CompanyDeals, FewDeals, NewCompanyDeal } from "@/features/deals/components/company-deals";
-import { CompanyWork } from "@/features/customers/screens/company/company-work";
-import { ContactTable } from "@/features/customers/components/customer-table";
-import { DeleteContact } from "@/features/customers/components/delete-contact";
-import { MergeDialog } from "@/features/customers/components/merge-dialog";
-import { MissingCustomer } from "@/features/customers/components/missing-customer";
-import { CompanyProperties, ContactProperties } from "@/features/customers/components/properties";
-import { CompanyTitle, ContactTitle } from "@/features/customers/components/title";
 import { Screen } from "@/components/common/screen";
 import { ScreenTabs } from "@/components/common/screen-tabs";
 import { Shown, useKept } from "@/components/common/shown";
@@ -33,13 +20,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { WorkLinks } from "@/features/pages/parts/work-links";
-import { WorkThreads } from "@/features/threads/parts/work-threads";
+import { Addresses } from "@/features/customers/components/addresses";
+import { AddContact, CompanyContacts } from "@/features/customers/components/company-contacts";
+import { ContactTable } from "@/features/customers/components/customer-table";
+import { DeleteContact } from "@/features/customers/components/delete-contact";
+import { MergeDialog } from "@/features/customers/components/merge-dialog";
+import { MissingCustomer } from "@/features/customers/components/missing-customer";
+import { CompanyProperties, ContactProperties } from "@/features/customers/components/properties";
+import { CompanyTitle, ContactTitle } from "@/features/customers/components/title";
 import { useCompanyEdit } from "@/features/customers/hooks/use-customer-edit";
-import { useIssueList } from "@/features/issues/hooks/use-issue-list";
-import { useFields } from "@/features/sales-fields/parts/use-fields";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import {
   countCustomers,
   customerPath,
@@ -47,9 +36,20 @@ import {
   customersPath,
   salesPath,
 } from "@/features/customers/model/customers";
-import { fieldsInTable } from "@/features/sales-fields/model/fields";
-import { companyQuery, contactQuery, projectsQuery, useChange } from "@/lib/queries";
+import { CompanyWork } from "@/features/customers/screens/company/company-work";
+import { CompanyDeals, FewDeals, NewCompanyDeal } from "@/features/deals/components/company-deals";
 import { IssueView } from "@/features/issues/components/issue-view";
+import { useIssueList } from "@/features/issues/hooks/use-issue-list";
+import { WorkLinks } from "@/features/pages/parts/work-links";
+import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
+import { ProjectTable } from "@/features/projects/components/project-table";
+import { CompanyActivity, ContactActivity } from "@/features/sales-activity/components/activity";
+import { fieldsInTable } from "@/features/sales-fields/model/fields";
+import { useFields } from "@/features/sales-fields/parts/use-fields";
+import { WorkThreads } from "@/features/threads/parts/work-threads";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
+import { companyQuery, contactQuery, projectsQuery, useChange } from "@/lib/queries";
 
 type Tab = "overview" | "deals" | "projects" | "issues" | "contacts";
 const tabs: Array<{ value: Tab; label: string }> = [

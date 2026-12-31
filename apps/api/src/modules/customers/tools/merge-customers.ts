@@ -1,12 +1,12 @@
 import { customerKind, isToChoose, movesInWords, uuid } from "@company/shared";
 import type { MergeProperty } from "@company/shared";
 import { z } from "zod";
-import type { ChangedCustomer } from "../customers.text.ts";
 import { listOf } from "../../issues/filter-by-name.rules.ts";
-import { mergeOf } from "../merge.service.ts";
-import { withId } from "./change-customer.ts";
 import { prepared, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import type { ChangedCustomer } from "../customers.text.ts";
+import { mergeOf } from "../merge.service.ts";
+import { withId } from "./change-customer.ts";
 
 const refused = (why: string) => `${why} Nothing was changed.`;
 const input = z.object({

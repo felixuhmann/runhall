@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
 import { endpoints } from "@company/shared";
 import type { ToolOwner, AccountAction } from "@company/shared";
 import {
@@ -14,11 +14,7 @@ import {
   onTestFinished,
 } from "vite-plus/test";
 import { z } from "zod";
-import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
-import { changing, doing, lessonsIn, loading, undo } from "./learning-harness.ts";
-import { addSkill, upload } from "./skill-harness.ts";
 import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
-import { openToolCaller } from "./tool-calls.ts";
 import {
   holdAnswer,
   pickModel,
@@ -37,6 +33,10 @@ import {
   unrestricted,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
+import { changing, doing, lessonsIn, loading, undo } from "./learning-harness.ts";
+import { addSkill, upload } from "./skill-harness.ts";
+import { openToolCaller } from "./tool-calls.ts";
+import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 const toModel = z.object({
   messages: z.array(z.object({ role: z.string(), content: z.unknown() })),

@@ -1,9 +1,9 @@
 import type { JoinPreview, WorkspaceSummary } from "@company/shared";
-import { roleOf } from "../workspaces/workspaces.rules.ts";
-import { isLive } from "../workspaces/invitations.rules.ts";
-import { hashToken } from "../../platform/token.ts";
-import { Problem } from "../../platform/problem.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { Problem } from "../../platform/problem.ts";
+import { hashToken } from "../../platform/token.ts";
+import { isLive } from "../workspaces/invitations.rules.ts";
+import { roleOf } from "../workspaces/workspaces.rules.ts";
 import { summarize } from "../workspaces/workspaces.service.ts";
 
 interface Link {

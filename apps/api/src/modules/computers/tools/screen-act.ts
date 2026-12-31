@@ -2,10 +2,10 @@ import { screenAction } from "@company/computer";
 import type { ScreenAction } from "@company/computer";
 import { z } from "zod";
 import { readUpTo, saveComputerFile } from "../../files/files.service.ts";
-import { contactComputer, fields } from "./browser-act.ts";
-import { fileIdOf, onComputer, placeIn } from "./run-command.ts";
 import { outside } from "../../tools/tool.ts";
 import type { Dispatch, RunContext } from "../../tools/tool.ts";
+import { contactComputer, fields } from "./browser-act.ts";
+import { fileIdOf, onComputer, placeIn } from "./run-command.ts";
 
 const offered = (context: RunContext) => onComputer(context) && context.readsPictures;
 

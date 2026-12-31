@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { ErrorText } from "@/components/common/feedback";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { useShell } from "@/hooks/use-shell";
 import { describeOwned } from "@/features/customers/model/customers";
 import { describeLeaving } from "@/features/issues/model/issues";
+import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/messages";
 import {
   companiesQuery,

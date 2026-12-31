@@ -43,9 +43,25 @@ import type {
   SalesKind,
 } from "@company/shared";
 import { z } from "zod";
-import type { CompanyRow, ContactRow } from "../activity.rules.ts";
-import { findCustomersTool, readCustomerTool } from "../customers.text.ts";
-import type { ChangedCustomer, FoundCustomer } from "../customers.text.ts";
+import type { Signer } from "../../../database/actors.ts";
+import { enterAs } from "../../../database/gate.ts";
+import type { WorkspaceRecords } from "../../../database/records.ts";
+import { isProblem } from "../../../platform/problem.ts";
+import { aboutDeals, dealForModel, inOneLine, inWords } from "../../deals/tools/change-deal.ts";
+import {
+  ended,
+  filterOfLabels,
+  filterOfPeople,
+  labelsCalled,
+  listOf,
+  noCustomerCalled,
+} from "../../issues/filter-by-name.rules.ts";
+import { allIssues } from "../../issues/issues.service.ts";
+import { problemsIn } from "../../pages/agent-pages.service.ts";
+import { projectForModel } from "../../projects/tools/change-project.ts";
+import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
+import type { ToldLine } from "../../sales-activity/sales-activity.text.ts";
 import {
   FIND_FIELDS,
   OWN_FIELDS,
@@ -61,20 +77,11 @@ import {
   valuesCalled,
 } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
+import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
 import { NOT_FOUND } from "../../tools/results.text.ts";
-import {
-  ended,
-  filterOfLabels,
-  filterOfPeople,
-  labelsCalled,
-  listOf,
-  noCustomerCalled,
-} from "../../issues/filter-by-name.rules.ts";
-import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
-import type { ToldLine } from "../../sales-activity/sales-activity.text.ts";
-import type { Signer } from "../../../database/actors.ts";
-import type { WorkspaceRecords } from "../../../database/records.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
+import { prepared, reads, writes } from "../../tools/tool.ts";
+import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
+import type { CompanyRow, ContactRow } from "../activity.rules.ts";
 import {
   activityOfCompany,
   activityOfContact,
@@ -88,15 +95,8 @@ import {
   saveContactChange,
 } from "../customers.service.ts";
 import type { CompanyPlan, ContactPlan } from "../customers.service.ts";
-import { enterAs } from "../../../database/gate.ts";
-import { allIssues } from "../../issues/issues.service.ts";
-import { isProblem } from "../../../platform/problem.ts";
-import { aboutDeals, dealForModel, inOneLine, inWords } from "../../deals/tools/change-deal.ts";
-import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
-import { projectForModel } from "../../projects/tools/change-project.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
+import { findCustomersTool, readCustomerTool } from "../customers.text.ts";
+import type { ChangedCustomer, FoundCustomer } from "../customers.text.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 const refused = (why: string) => `${why} Nothing was saved.`;

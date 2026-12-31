@@ -1,19 +1,19 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, endpoints, inviteeInput } from "@company/shared";
 import type { Me, WorkspaceSummary } from "@company/shared";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
-import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { accountPath } from "@/features/account/model/next";
+import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
 import { call, codeOf, reasonOf } from "@/lib/api/call";
 import { explain, roleAccess, roleName } from "@/lib/messages";
-import { accountPath } from "@/features/account/model/next";
 import { joinQuery, meQuery, signInHere } from "@/lib/queries";
 
 export function Join({ me }: { me: Me | null }) {

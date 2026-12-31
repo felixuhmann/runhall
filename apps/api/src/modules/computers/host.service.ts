@@ -2,6 +2,17 @@ import { networkInterfaces } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { containerOptions, defaultLimits } from "@company/computer/container";
 import type { WakeProblem } from "@company/shared";
+import type { Runtime } from "../../app/runtime.ts";
+import type { Reader } from "../../database/database.ts";
+import { enter, enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { logFailure } from "../../platform/failure-log.ts";
+import { isProblem, Problem } from "../../platform/problem.ts";
+import type { Listener } from "../../platform/queue.ts";
+import { agentFor } from "../agents/agents.service.ts";
+import { endCommands, sendTo, statusOf } from "./computer.client.ts";
+import type { Address } from "./computer.client.ts";
+import type { Place, Wake } from "./computers.repository.ts";
 import {
   computerKey,
   dockerName,
@@ -11,17 +22,6 @@ import {
   subnetOf,
 } from "./receipts.text.ts";
 import type { ComputerOptions } from "./receipts.text.ts";
-import type { Place, Wake } from "./computers.repository.ts";
-import type { Reader } from "../../database/database.ts";
-import type { Listener } from "../../platform/queue.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { agentFor } from "../agents/agents.service.ts";
-import { endCommands, sendTo, statusOf } from "./computer.client.ts";
-import type { Address } from "./computer.client.ts";
-import { logFailure } from "../../platform/failure-log.ts";
-import { enter, enterAs } from "../../database/gate.ts";
-import { isProblem, Problem } from "../../platform/problem.ts";
-import type { Runtime } from "../../app/runtime.ts";
 
 export interface Container {
   isRunning: boolean;

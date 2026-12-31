@@ -3,7 +3,6 @@ import type { DeviceModel, ModelChoices, PickedModel, ThreadModel } from "@compa
 import { ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { ModelIcon } from "@/features/models/parts/model-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,8 +12,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { harnessNameOf, offerText } from "@/lib/messages";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ModelIcon } from "@/features/models/parts/model-icon";
+import { harnessNameOf, offerText } from "@/lib/messages";
 
 /** An endpoint or a coding tool on a device, and what it offers. */
 export interface ModelSource<Picked extends ThreadModel = ThreadModel> {

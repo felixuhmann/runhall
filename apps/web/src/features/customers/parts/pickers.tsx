@@ -28,10 +28,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { toast } from "sonner";
 import { FirstOptions } from "@/components/common/first-options";
 import { FormField } from "@/components/common/form-field";
-import { Picker, assigneeOptions, pickerTrigger } from "@/features/issues/parts/pickers";
-import type { PickerProps } from "@/features/issues/parts/pickers";
 import { OpenCompany } from "@/components/common/open-link";
-import { RelationshipIcon, SourceIcon, StageIcon } from "@/features/deals/parts/icons";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -43,10 +40,13 @@ import {
 } from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { newCompany } from "@/features/customers/model/customers";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
+import { RelationshipIcon, SourceIcon, StageIcon } from "@/features/deals/parts/icons";
+import { Picker, assigneeOptions, pickerTrigger } from "@/features/issues/parts/pickers";
+import type { PickerProps } from "@/features/issues/parts/pickers";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 import {
   companiesQuery,
@@ -240,7 +240,7 @@ export function CompanyProperty({
         </>
       ))}
       {create.error ? (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+        <p role="alert" className="text-sm wrap-anywhere text-destructive">
           {explain(create.error)}
         </p>
       ) : null}

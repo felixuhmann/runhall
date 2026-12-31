@@ -1,15 +1,15 @@
 import { textOf } from "@company/shared";
 import type { z } from "zod";
-import { findSkillsTool, loadSkillTool, loadedSkill, skillNotes } from "../loaded-skill.text.ts";
-import { checkedBytes, filesOf, serverBody } from "../server-skills.schemas.ts";
-import { isScript, requiredServers } from "../markdown.rules.ts";
+import { enterAs } from "../../../database/gate.ts";
+import type { WorkspaceRecords } from "../../../database/records.ts";
+import { partOf } from "../../../platform/text-part.ts";
 import { readResource } from "../../connections/accounts.service.ts";
 import type { ServerSkill } from "../../connections/tools/connected-tools.ts";
-import { partOf } from "../../../platform/text-part.ts";
-import type { WorkspaceRecords } from "../../../database/records.ts";
-import { enterAs } from "../../../database/gate.ts";
 import { reads } from "../../tools/tool.ts";
 import type { RunContext } from "../../tools/tool.ts";
+import { findSkillsTool, loadSkillTool, loadedSkill, skillNotes } from "../loaded-skill.text.ts";
+import { isScript, requiredServers } from "../markdown.rules.ts";
+import { checkedBytes, filesOf, serverBody } from "../server-skills.schemas.ts";
 
 async function loadServerSkill(
   context: RunContext,

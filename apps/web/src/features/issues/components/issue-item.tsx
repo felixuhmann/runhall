@@ -18,16 +18,6 @@ import {
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { changes } from "@/features/issues/components/change-dialog";
-import type { Changed } from "@/features/issues/components/change-dialog";
-import { copyLink } from "@/features/issues/components/copy-link";
-import { DueDay } from "@/features/issues/parts/due-day";
-import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
-import { LabelChips, LabelCount } from "@/features/labels/parts/labels";
-import { IssueMarks } from "@/features/issues/components/marks";
-import { AgentFace } from "@/features/people/parts/names";
-import type { Dragging } from "@/hooks/use-drag";
-import type { Shown } from "@/hooks/use-shown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,10 +30,20 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useShell } from "@/hooks/use-shell";
+import { changes } from "@/features/issues/components/change-dialog";
+import type { Changed } from "@/features/issues/components/change-dialog";
+import { copyLink } from "@/features/issues/components/copy-link";
+import { IssueMarks } from "@/features/issues/components/marks";
 import { issuePath } from "@/features/issues/model/issues";
 import type { IssueAddress } from "@/features/issues/model/issues";
 import type { Ties } from "@/features/issues/model/relations";
+import { DueDay } from "@/features/issues/parts/due-day";
+import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
+import { LabelChips, LabelCount } from "@/features/labels/parts/labels";
+import { AgentFace } from "@/features/people/parts/names";
+import type { Dragging } from "@/hooks/use-drag";
+import { useShell } from "@/hooks/use-shell";
+import type { Shown } from "@/hooks/use-shown";
 
 export interface Items {
   address: IssueAddress;
@@ -286,7 +286,7 @@ export function Row(props: ItemProps) {
       className={cn(
         look,
         address.fromSales && "@max-2xl/list:h-14",
-        "flex h-11 items-center gap-3 pr-2 pl-4 text-sm @max-2xl/list:gap-2 ring-inset hover:bg-muted/40 has-[[data-issue]:focus-visible]:ring-3 has-[[data-issue]:focus-visible]:ring-ring/50",
+        "flex h-11 items-center gap-3 pr-2 pl-4 text-sm ring-inset hover:bg-muted/40 has-[[data-issue]:focus-visible]:ring-3 has-[[data-issue]:focus-visible]:ring-ring/50 @max-2xl/list:gap-2",
         isSelected && "bg-muted/60",
       )}
     >

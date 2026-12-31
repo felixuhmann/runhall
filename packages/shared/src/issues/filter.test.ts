@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { ProjectChoice } from "../projects/project.ts";
 import {
   VIEW_FILTER,
   arrange,
@@ -21,7 +22,6 @@ import {
 import type { IssueArrangement, IssueFilter, Looker } from "./filter.ts";
 import { byId, clashOf, customerOf, givenCustomerOf, issuePriority, issueStatus } from "./issue.ts";
 import type { IssueSummary } from "./issue.ts";
-import type { ProjectChoice } from "../projects/project.ts";
 
 const [mira, zoe, bug, design, cleo, scout] = [
   "00000000-0000-4000-8000-000000000001",

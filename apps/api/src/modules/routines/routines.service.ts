@@ -8,19 +8,19 @@ import type {
   RoutineStart,
   RoutineSummary,
 } from "@company/shared";
-import { LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
-import type { LastRun, RoutineStarted } from "./routines.rules.ts";
-import { replyOf } from "../runs/history.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { chosenWith } from "../connections/connections.service.ts";
 import { deviceModelOf } from "../devices/turns.schemas.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
-import type { RoutineRow } from "./routines.repository.ts";
+import { replyOf } from "../runs/history.rules.ts";
 import { OPEN } from "../runs/runs.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { chosenWith } from "../connections/connections.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 import { stopTree } from "../runs/tasks.service.ts";
+import type { RoutineRow } from "./routines.repository.ts";
+import { LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
+import type { LastRun, RoutineStarted } from "./routines.rules.ts";
 
 interface Target {
   workspaceId: string;

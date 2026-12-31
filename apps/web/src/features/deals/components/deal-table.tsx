@@ -8,18 +8,6 @@ import type {
 } from "@company/shared";
 import { cn } from "cn";
 import { Link } from "react-router";
-import { LabelChips } from "@/features/labels/parts/labels";
-import { DayPicker } from "@/features/issues/parts/pickers";
-import { DealMenu } from "@/features/deals/components/deal-menu";
-import {
-  FieldCell,
-  FieldCells,
-  FieldHeads,
-  FieldsBelow,
-} from "@/features/sales-fields/parts/fields";
-import { StateIcon } from "@/features/deals/parts/icons";
-import { NextFollowUp } from "@/features/deals/components/next-follow-up";
-import { AmountPicker, OwnerPicker, StagePicker } from "@/features/customers/parts/pickers";
 import {
   Table,
   TableBody,
@@ -28,9 +16,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { AmountPicker, OwnerPicker, StagePicker } from "@/features/customers/parts/pickers";
+import { DealMenu } from "@/features/deals/components/deal-menu";
+import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
-import { useShell } from "@/hooks/use-shell";
+import { StateIcon } from "@/features/deals/parts/icons";
 import { formatDay } from "@/features/issues/model/issues";
+import { DayPicker } from "@/features/issues/parts/pickers";
+import { LabelChips } from "@/features/labels/parts/labels";
+import {
+  FieldCell,
+  FieldCells,
+  FieldHeads,
+  FieldsBelow,
+} from "@/features/sales-fields/parts/fields";
+import { useShell } from "@/hooks/use-shell";
 
 interface Props extends DealEdits {
   stages: Array<DealStage>;

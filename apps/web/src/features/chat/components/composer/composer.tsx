@@ -5,18 +5,18 @@ import { ArrowUp, Paperclip, Square, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ChosenFiles } from "@/features/chat/components/files";
+import { Button } from "@/components/ui/button";
 import { SlashButton, useSkillMenu } from "@/features/chat/components/composer/skill-menu";
 import type { Offer } from "@/features/chat/components/composer/skill-menu";
-import { SkillNeeds } from "@/features/skills/parts/skill-needs";
-import { Button } from "@/components/ui/button";
-import { useShell } from "@/hooks/use-shell";
+import { ChosenFiles } from "@/features/chat/components/files";
+import type { Uploads } from "@/features/chat/hooks/use-uploads";
 import { addressedTo, isFor, offeredFor } from "@/features/chat/model/mentions";
-import { explain } from "@/lib/messages";
-import { computerQuery, mentionsQuery } from "@/lib/queries";
 import { writtenIn } from "@/features/routines/model/routines";
 import { startedIn } from "@/features/skills/model/skills";
-import type { Uploads } from "@/features/chat/hooks/use-uploads";
+import { SkillNeeds } from "@/features/skills/parts/skill-needs";
+import { useShell } from "@/hooks/use-shell";
+import { explain } from "@/lib/messages";
+import { computerQuery, mentionsQuery } from "@/lib/queries";
 
 /**
  * Enter sends and Shift + Enter starts a line. During the work, Stop stands next to Send. `model`

@@ -29,21 +29,21 @@ import type {
   RelationSide,
   TrashedIssue,
 } from "@company/shared";
-import { relationAt, sideAt, workEvent } from "./activity.rules.ts";
-import type { Relation, RelationChange, WorkEvent } from "./activity.rules.ts";
-import { daysLeft, nextRevision } from "../pages/pages.rules.ts";
-import { snippetOf } from "../search/search.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
-import type { Among } from "./issues.repository.ts";
-import type { Wanted } from "../../database/ranking.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { checkAgent } from "../agents/agents.service.ts";
-import { chosenCustomer } from "../customers/customers.service.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import type { Wanted } from "../../database/ranking.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { checkAgent } from "../agents/agents.service.ts";
+import { chosenCustomer } from "../customers/customers.service.ts";
+import { daysLeft, nextRevision } from "../pages/pages.rules.ts";
+import { snippetOf } from "../search/search.rules.ts";
+import { relationAt, sideAt, workEvent } from "./activity.rules.ts";
+import type { Relation, RelationChange, WorkEvent } from "./activity.rules.ts";
+import type { Among } from "./issues.repository.ts";
 
 export interface Target {
   workspaceId: string;

@@ -1,9 +1,9 @@
 import type { IssueSummary } from "@company/shared";
 import { Trash2, X } from "lucide-react";
-import { changes } from "@/features/issues/components/change-dialog";
 import { Hint } from "@/components/common/hint";
-import type { Items } from "@/features/issues/components/issue-item";
 import { Button } from "@/components/ui/button";
+import { changes } from "@/features/issues/components/change-dialog";
+import type { Items } from "@/features/issues/components/issue-item";
 
 export function SelectionBar({
   issues,

@@ -2,10 +2,10 @@ import { createDealInput } from "@company/shared";
 import type { Deal } from "@company/shared";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { Markdown } from "@/features/editor/parts/markdown";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Button } from "@/components/ui/button";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
+import { Markdown } from "@/features/editor/parts/markdown";
 import { savesText } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 

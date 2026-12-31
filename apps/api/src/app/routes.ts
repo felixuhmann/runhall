@@ -1,6 +1,3 @@
-import { upgradeWebSocket } from "@hono/node-server";
-import { WebSocket } from "ws";
-import { desktopFor, relay, screenFor } from "../modules/computers/desktop.service.ts";
 import {
   DEVICE_HEADER,
   DEVICE_REQUEST_MINUTES,
@@ -11,10 +8,18 @@ import {
   uuid,
 } from "@company/shared";
 import type { PathParam } from "@company/shared";
+import { upgradeWebSocket } from "@hono/node-server";
 import type { Context, Hono, MiddlewareHandler } from "hono";
-import { streamSSE } from "hono/streaming";
 import { rateLimiter } from "hono-rate-limiter";
+import { streamSSE } from "hono/streaming";
+import { WebSocket } from "ws";
 import { z } from "zod";
+import { editInstallation, signUpsOn } from "../modules/accounts/installation.service.ts";
+import {
+  acceptInvitation,
+  previewInvitation,
+  signUpInvited,
+} from "../modules/accounts/joining.service.ts";
 import {
   createAgent,
   deleteAgent,
@@ -31,18 +36,15 @@ import {
   stopSharingAgent,
   updateAgent,
 } from "../modules/agents/agents.service.ts";
+import { readNote, saveNote } from "../modules/agents/notes.service.ts";
 import {
-  ask,
-  followConversation,
-  listMentions,
-  readConversation,
-  readStepResults,
-  say,
-  stopRun,
-  continueOnCompany,
-  continueTask,
-  stopTask,
-} from "../modules/threads/conversations.service.ts";
+  readComputer,
+  resetComputer,
+  wakeComputer,
+} from "../modules/computers/computers.service.ts";
+import { desktopFor, relay, screenFor } from "../modules/computers/desktop.service.ts";
+import { readCommand, stopCommand } from "../modules/computers/watched-commands.service.ts";
+import { changeAccount } from "../modules/connections/accounts.service.ts";
 import {
   listServers,
   addServer,
@@ -50,48 +52,7 @@ import {
   beginSignIn,
   finishSignIn,
 } from "../modules/connections/connections.service.ts";
-import { changeAccount } from "../modules/connections/accounts.service.ts";
 import { callbackPath } from "../modules/connections/oauth.client.ts";
-import { readCommand, stopCommand } from "../modules/computers/watched-commands.service.ts";
-import {
-  readComputer,
-  resetComputer,
-  wakeComputer,
-} from "../modules/computers/computers.service.ts";
-import type { deviceSockets } from "../modules/devices/sockets.routes.ts";
-import {
-  allowDevice,
-  deviceOf,
-  disconnectDevice,
-  listDevices,
-  readDeviceRequest,
-  readDeviceState,
-  refreshDevice,
-  refuseDevice,
-  requestDevice,
-} from "../modules/devices/devices.service.ts";
-import type { RunnerFiles } from "../modules/devices/devices.service.ts";
-import { logFailure } from "../platform/failure-log.ts";
-import {
-  deleteComment,
-  editComment,
-  followIssue,
-  readIssueNews,
-} from "../modules/issues/comments.service.ts";
-import { markRead, readInbox, readRequest } from "../modules/inbox/inbox.service.ts";
-import { downloadFile, uploadFile } from "../modules/files/files.service.ts";
-import { editInstallation, signUpsOn } from "../modules/accounts/installation.service.ts";
-import { undoLesson } from "../modules/learning/undo.service.ts";
-import { changeIssue, createComment } from "../modules/issues/work.service.ts";
-import {
-  createIssue,
-  listIssues,
-  listTrashedIssues,
-  readIssue,
-  restoreIssue,
-  saveIssueText,
-  trashIssue,
-} from "../modules/issues/issues.service.ts";
 import {
   changeCompany,
   changeContact,
@@ -107,6 +68,7 @@ import {
   restoreContact,
   trashCustomer,
 } from "../modules/customers/customers.service.ts";
+import { mergeCompanies, mergeContacts, previewMerge } from "../modules/customers/merge.service.ts";
 import { closeDeal, renewDeal } from "../modules/deals/closing.service.ts";
 import {
   changeDeal,
@@ -116,16 +78,55 @@ import {
   restoreDeal,
 } from "../modules/deals/deals.service.ts";
 import {
+  allowDevice,
+  deviceOf,
+  disconnectDevice,
+  listDevices,
+  readDeviceRequest,
+  readDeviceState,
+  refreshDevice,
+  refuseDevice,
+  requestDevice,
+} from "../modules/devices/devices.service.ts";
+import type { RunnerFiles } from "../modules/devices/devices.service.ts";
+import { readPlanUsage } from "../modules/devices/plan-usage.service.ts";
+import type { deviceSockets } from "../modules/devices/sockets.routes.ts";
+import { downloadFile, uploadFile } from "../modules/files/files.service.ts";
+import { markRead, readInbox, readRequest } from "../modules/inbox/inbox.service.ts";
+import {
+  deleteComment,
+  editComment,
+  followIssue,
+  readIssueNews,
+} from "../modules/issues/comments.service.ts";
+import {
+  createIssue,
+  listIssues,
+  listTrashedIssues,
+  readIssue,
+  restoreIssue,
+  saveIssueText,
+  trashIssue,
+} from "../modules/issues/issues.service.ts";
+import {
   createLabel,
   deleteLabel,
   listLabels,
   renameLabel,
 } from "../modules/issues/labels.service.ts";
+import { changeIssue, createComment } from "../modules/issues/work.service.ts";
 import {
-  acceptInvitation,
-  previewInvitation,
-  signUpInvited,
-} from "../modules/accounts/joining.service.ts";
+  answerDraft,
+  cancelRecording,
+  discardRecording,
+  finishRecording,
+  listRecordings,
+  readRecording,
+  retryDraft,
+  saveDraft,
+  startRecording,
+} from "../modules/learning/recordings.service.ts";
+import { undoLesson } from "../modules/learning/undo.service.ts";
 import {
   addModel,
   listChoices,
@@ -137,6 +138,7 @@ import {
   saveConnection,
   setBudget,
 } from "../modules/models/models.service.ts";
+import { readOwnUsage, readSpending } from "../modules/models/spending.service.ts";
 import {
   createPage,
   listPages,
@@ -151,24 +153,7 @@ import {
   setPageAccess,
   trashPage,
 } from "../modules/pages/pages.service.ts";
-import {
-  listThreadPeople,
-  listThreads,
-  organizeThread,
-  readThread,
-} from "../modules/threads/threads.service.ts";
-import {
-  changeRole,
-  invite,
-  listPeople,
-  readBudget,
-  removeMember,
-  resendInvitation,
-  revokeInvitation,
-  sendPasswordReset,
-  setPersonBudget,
-  transferOwnership,
-} from "../modules/workspaces/people.service.ts";
+import { complete, rewrite } from "../modules/pages/writing.service.ts";
 import {
   changeProject,
   createProject,
@@ -181,28 +166,21 @@ import {
   restoreProject,
   trashProject,
 } from "../modules/projects/projects.service.ts";
+import { healthOf } from "../modules/routines/clock.service.ts";
 import {
-  answerDraft,
-  cancelRecording,
-  discardRecording,
-  finishRecording,
-  listRecordings,
-  readRecording,
-  retryDraft,
-  saveDraft,
-  startRecording,
-} from "../modules/learning/recordings.service.ts";
-import { readNote, saveNote } from "../modules/agents/notes.service.ts";
-import { isProblem, Problem } from "../platform/problem.ts";
-import { deleteReadRole, saveReadRole } from "../modules/workspaces/read-roles.service.ts";
+  changeRoutine,
+  deleteRoutine,
+  markRoutineRead,
+  listRoutines,
+  readRoutine,
+  startRoutine,
+} from "../modules/routines/routines.service.ts";
 import {
   allowInRoutine,
   askAgain,
   decide,
   readRequestContent,
 } from "../modules/runs/requests.service.ts";
-import type { Actor, Runtime } from "./runtime.ts";
-import { previewShare, shareThread } from "../modules/threads/sharing.service.ts";
 import {
   changeActivity,
   deleteActivity,
@@ -211,6 +189,7 @@ import {
 } from "../modules/sales-activity/sales-activity.service.ts";
 import { logActivity } from "../modules/sales-activity/work.service.ts";
 import { countFieldUses, listFields } from "../modules/sales-fields/sales-fields.service.ts";
+import { changeSalesSettings } from "../modules/sales-fields/settings.service.ts";
 import {
   importSales,
   listImports,
@@ -218,13 +197,8 @@ import {
   readImport,
   undoImport,
 } from "../modules/sales-import/sales-import.service.ts";
-import { mergeCompanies, mergeContacts, previewMerge } from "../modules/customers/merge.service.ts";
-import { changeSalesSettings } from "../modules/sales-fields/settings.service.ts";
 import { search } from "../modules/search/search.service.ts";
-import { readOwnUsage, readSpending } from "../modules/models/spending.service.ts";
-import { listTools, setTool, skillServers } from "../modules/tools/tools.service.ts";
 import { listPlugins, removePlugin } from "../modules/skills/plugins.service.ts";
-import { readPlanUsage } from "../modules/devices/plan-usage.service.ts";
 import {
   applySkillUpdate,
   archiveSkill,
@@ -247,16 +221,40 @@ import {
   unarchiveSkill,
   zipSkill,
 } from "../modules/skills/skills.service.ts";
-import { healthOf } from "../modules/routines/clock.service.ts";
 import {
-  changeRoutine,
-  deleteRoutine,
-  markRoutineRead,
-  listRoutines,
-  readRoutine,
-  startRoutine,
-} from "../modules/routines/routines.service.ts";
+  ask,
+  followConversation,
+  listMentions,
+  readConversation,
+  readStepResults,
+  say,
+  stopRun,
+  continueOnCompany,
+  continueTask,
+  stopTask,
+} from "../modules/threads/conversations.service.ts";
+import { previewShare, shareThread } from "../modules/threads/sharing.service.ts";
+import {
+  listThreadPeople,
+  listThreads,
+  organizeThread,
+  readThread,
+} from "../modules/threads/threads.service.ts";
+import { listTools, setTool, skillServers } from "../modules/tools/tools.service.ts";
 import { createView, deleteView, renameView, updateView } from "../modules/views/views.service.ts";
+import {
+  changeRole,
+  invite,
+  listPeople,
+  readBudget,
+  removeMember,
+  resendInvitation,
+  revokeInvitation,
+  sendPasswordReset,
+  setPersonBudget,
+  transferOwnership,
+} from "../modules/workspaces/people.service.ts";
+import { deleteReadRole, saveReadRole } from "../modules/workspaces/read-roles.service.ts";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -264,8 +262,10 @@ import {
   me,
   readWorkspace,
 } from "../modules/workspaces/workspaces.service.ts";
-import { complete, rewrite } from "../modules/pages/writing.service.ts";
+import { logFailure } from "../platform/failure-log.ts";
+import { isProblem, Problem } from "../platform/problem.ts";
 import type { AppEnv } from "./http.ts";
+import type { Actor, Runtime } from "./runtime.ts";
 
 interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
   method: string;

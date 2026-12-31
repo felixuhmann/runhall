@@ -1,8 +1,8 @@
 import type { Transaction } from "@company/db";
 import { fromPrisma, PgBoss } from "pg-boss";
 import type { ConstructorOptions, Job as Delivered } from "pg-boss";
-import { TASKS_AT_ONCE } from "../modules/runs/limits.rules.ts";
 import type { Wake } from "../modules/computers/computers.repository.ts";
+import { TASKS_AT_ONCE } from "../modules/runs/limits.rules.ts";
 
 const QUEUE = "ask";
 const THREADS = "threads";

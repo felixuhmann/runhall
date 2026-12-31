@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { issueStatus } from "../issues/issue.ts";
+import { routineNews } from "../routines/routine.ts";
+import { activityTarget } from "../sales-activity/activity.ts";
 import {
   author,
   inboxNews,
@@ -7,9 +10,6 @@ import {
   salesRef,
   uuid as id,
 } from "../threads/conversation.ts";
-import { issueStatus } from "../issues/issue.ts";
-import { routineNews } from "../routines/routine.ts";
-import { activityTarget } from "../sales-activity/activity.ts";
 
 /** `position` is its number among the news of the issue, company or deal. */
 const numbered = z.object({ by: author, at: instant, position: z.int() });

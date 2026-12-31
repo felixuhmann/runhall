@@ -1,3 +1,4 @@
+import { isQuickToRender, limitDepth } from "@company/shared";
 import type { Mark, Node as DocNode, Schema } from "@tiptap/pm/model";
 import type {
   BlockContent,
@@ -13,9 +14,8 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
-import { calloutOf } from "@/lib/callouts";
 import { addressOf, targetOf } from "@/features/editor/model/live-links";
-import { isQuickToRender, limitDepth } from "@company/shared";
+import { calloutOf } from "@/lib/callouts";
 import { attributesOf, canLink, liveNode, targetIn } from "./schema.ts";
 import type { Attributes } from "./schema.ts";
 

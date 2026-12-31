@@ -3,12 +3,12 @@ import type { IssueSummary } from "@company/shared";
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/common/form-field";
-import { StatusIcon } from "@/features/issues/parts/icons";
-import { Picker } from "@/features/issues/parts/pickers";
-import type { Option } from "@/features/issues/parts/pickers";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { StatusIcon } from "@/features/issues/parts/icons";
+import { Picker } from "@/features/issues/parts/pickers";
+import type { Option } from "@/features/issues/parts/pickers";
 import { useShell } from "@/hooks/use-shell";
 
 export function DayField({

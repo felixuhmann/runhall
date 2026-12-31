@@ -5,10 +5,6 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
-import { projectStatusOptions } from "@/features/projects/parts/project-status";
-import { ProjectTable } from "@/features/projects/components/project-table";
-import { RestoreProject } from "@/features/projects/components/restore-project";
 import { Screen } from "@/components/common/screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +22,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useShell } from "@/hooks/use-shell";
+import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
+import { ProjectTable } from "@/features/projects/components/project-table";
+import { RestoreProject } from "@/features/projects/components/restore-project";
 import {
   projectViewName,
   projectsIn,
@@ -34,6 +32,8 @@ import {
   useProjectAddress,
 } from "@/features/projects/model/projects";
 import type { ProjectView } from "@/features/projects/model/projects";
+import { projectStatusOptions } from "@/features/projects/parts/project-status";
+import { useShell } from "@/hooks/use-shell";
 import { objectivesQuery, projectsQuery, trashedProjectsQuery } from "@/lib/queries";
 
 export function ProjectsScreen() {

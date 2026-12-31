@@ -1,12 +1,12 @@
 import { ownUsage, spending } from "@company/shared";
 import type { OwnUsage, Spending, SpendingInput } from "@company/shared";
-import { byUse, lastMonths, totalOf, totalsBy } from "./spending.rules.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
-import { budgetOf } from "./models.service.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { budgetOf } from "./models.service.ts";
+import { byUse, lastMonths, totalOf, totalsBy } from "./spending.rules.ts";
 
 type MonthRow = Awaited<ReturnType<WorkspaceRecords["usage"]["byMonth"]>>[number];
 

@@ -1,5 +1,5 @@
-import type { Database } from "./database.ts";
 import { logFailure } from "../platform/failure-log.ts";
+import type { Database } from "./database.ts";
 
 const HOUR = 60 * 60 * 1000;
 

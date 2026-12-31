@@ -8,17 +8,17 @@ import type {
   PersonBudget,
   Workspace,
 } from "@company/shared";
-import { roleOf } from "./workspaces.rules.ts";
-import { INVITATION_DAYS, invitationExpiry, isLive } from "./invitations.rules.ts";
-import { hashToken, newToken } from "../../platform/token.ts";
-import { invitationEmail } from "../accounts/emails.text.tsx";
-import type { WorkspaceRecords } from "../../database/records.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { deliver, plain } from "../../platform/mail.ts";
-import { oldestCommand } from "../computers/computer.client.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { hashToken, newToken } from "../../platform/token.ts";
+import { invitationEmail } from "../accounts/emails.text.tsx";
+import { oldestCommand } from "../computers/computer.client.ts";
+import { INVITATION_DAYS, invitationExpiry, isLive } from "./invitations.rules.ts";
+import { roleOf } from "./workspaces.rules.ts";
 import { describe } from "./workspaces.service.ts";
 
 type MemberRow = Awaited<ReturnType<WorkspaceRecords["members"]>>[number];

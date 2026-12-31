@@ -9,15 +9,15 @@ import type {
   SaveDraftInput,
   Skill,
 } from "@company/shared";
-import { isShown, linesOf, storable } from "./recordings.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
 import type { Address } from "../computers/computer.client.ts";
 import { isNobody, sendTo } from "../computers/computer.client.ts";
 import { desktopFor, screenFor } from "../computers/desktop.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 import { addWrittenSkill } from "../skills/skills.service.ts";
+import { isShown, linesOf, storable } from "./recordings.rules.ts";
 
 interface Target {
   workspaceId: string;

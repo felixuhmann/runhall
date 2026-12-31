@@ -7,16 +7,6 @@ import type { HarnessName } from "@company/shared";
 import { asSchema } from "ai";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { SUMMARY_INSTRUCTIONS, summaryPrompt } from "../src/modules/runs/compaction.text.ts";
-import {
-  DRAFT_INSTRUCTIONS,
-  draftInput,
-  draftPrompt,
-} from "../src/modules/learning/drafts.text.ts";
-import { LOOK_BACK_PROMPT } from "../src/modules/learning/learning.schemas.ts";
-import { routineMessage } from "../src/modules/routines/routines.rules.ts";
-import { LAST_STEP } from "../src/modules/runs/history.rules.ts";
-import { resultsMessage, taskMessage } from "../src/modules/runs/tasks.text.ts";
 import {
   confirmEmail,
   existingAccount,
@@ -24,13 +14,23 @@ import {
   invitationEmail,
   resetPassword,
 } from "../src/modules/accounts/emails.text.tsx";
-import { deliver } from "../src/platform/mail.ts";
-import type { Mailer } from "../src/platform/mail.ts";
-import { instructionsFor } from "../src/modules/runs/instructions.text.ts";
+import {
+  DRAFT_INSTRUCTIONS,
+  draftInput,
+  draftPrompt,
+} from "../src/modules/learning/drafts.text.ts";
+import { LOOK_BACK_PROMPT } from "../src/modules/learning/learning.schemas.ts";
 import type { findDefaultModel } from "../src/modules/models/models.service.ts";
 import type { readPage } from "../src/modules/pages/pages.service.ts";
-import { changeableTools, settingOf, toolsFor } from "../src/modules/tools/registry.ts";
 import { complete, rewrite } from "../src/modules/pages/writing.service.ts";
+import { routineMessage } from "../src/modules/routines/routines.rules.ts";
+import { SUMMARY_INSTRUCTIONS, summaryPrompt } from "../src/modules/runs/compaction.text.ts";
+import { LAST_STEP } from "../src/modules/runs/history.rules.ts";
+import { instructionsFor } from "../src/modules/runs/instructions.text.ts";
+import { resultsMessage, taskMessage } from "../src/modules/runs/tasks.text.ts";
+import { changeableTools, settingOf, toolsFor } from "../src/modules/tools/registry.ts";
+import { deliver } from "../src/platform/mail.ts";
+import type { Mailer } from "../src/platform/mail.ts";
 import { registered, standIn } from "./bare-app.ts";
 
 // Loading everything takes a while on a busy computer.

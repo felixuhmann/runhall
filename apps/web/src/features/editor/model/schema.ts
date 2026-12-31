@@ -7,11 +7,11 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { StarterKit } from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
-import { CALLOUT_KINDS, calloutAttributes } from "@/lib/callouts";
-import type { CalloutKind } from "@/lib/callouts";
 import { addressOf, targetOf } from "@/features/editor/model/live-links";
 import type { LiveTarget } from "@/features/editor/model/live-links";
 import { isOutside } from "@/features/pages/model/pages";
+import { CALLOUT_KINDS, calloutAttributes } from "@/lib/callouts";
+import type { CalloutKind } from "@/lib/callouts";
 
 const known = createLowlight(common);
 const lowlight = {

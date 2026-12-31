@@ -8,17 +8,17 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { DayPicker } from "@/features/issues/parts/pickers";
-import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { CustomerPicker, useCustomer } from "@/features/customers/parts/pickers";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { CustomerPicker, useCustomer } from "@/features/customers/parts/pickers";
+import { DayPicker } from "@/features/issues/parts/pickers";
+import { projectPath } from "@/features/projects/model/projects";
+import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
-import { projectPath } from "@/features/projects/model/projects";
 import { useChange } from "@/lib/queries";
 
 interface New {

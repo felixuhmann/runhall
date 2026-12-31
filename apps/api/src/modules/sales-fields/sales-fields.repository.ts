@@ -1,5 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import type { Signer } from "../../database/actors.ts";
+import { purgeExpired } from "../customers/sales-rows.repository.ts";
 import type {
   ChoiceRow,
   FieldKind,
@@ -7,8 +9,6 @@ import type {
   StoredValue,
   UseRow,
 } from "./sales-fields.schemas.ts";
-import type { Signer } from "../../database/actors.ts";
-import { purgeExpired } from "../customers/sales-rows.repository.ts";
 
 /** The value `v` as JSON, with this for a choice. */
 const valueWith = (choice: Prisma.Sql) => Prisma.sql`CASE

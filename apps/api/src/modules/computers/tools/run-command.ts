@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { enterAs } from "../../../database/gate.ts";
+import { attachFile, keepFile } from "../../files/files.service.ts";
+import { outside } from "../../tools/tool.ts";
+import type { Bringing, Dispatch, Outcome, RunContext } from "../../tools/tool.ts";
+import { checkCommand, runCommand, stopCommand } from "../commands.service.ts";
+import type { CommandKey } from "../computer.client.ts";
+import { hostOf } from "../host.service.ts";
+import type { AgentThread, Host } from "../host.service.ts";
 import {
   commandId,
   commandReceipt,
@@ -11,15 +19,7 @@ import {
   WAIT,
 } from "../receipts.text.ts";
 import type { CommandReport } from "../receipts.text.ts";
-import type { CommandKey } from "../computer.client.ts";
 import { findCommand } from "../watched-commands.service.ts";
-import { hostOf } from "../host.service.ts";
-import type { AgentThread, Host } from "../host.service.ts";
-import { checkCommand, runCommand, stopCommand } from "../commands.service.ts";
-import { attachFile, keepFile } from "../../files/files.service.ts";
-import { enterAs } from "../../../database/gate.ts";
-import { outside } from "../../tools/tool.ts";
-import type { Bringing, Dispatch, Outcome, RunContext } from "../../tools/tool.ts";
 
 export const onComputer = ({ runtime }: RunContext) => hostOf(runtime) !== null;
 

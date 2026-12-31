@@ -1,9 +1,9 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { MAC_TOOL, macAsk } from "../devices/call-card.rules.ts";
-import { UNKNOWN } from "./requests.text.ts";
 import { actorFields } from "../../database/actors.ts";
 import { storable } from "../../platform/stored-json.ts";
+import { MAC_TOOL, macAsk } from "../devices/call-card.rules.ts";
+import { UNKNOWN } from "./requests.text.ts";
 
 const shown = {
   id: true,

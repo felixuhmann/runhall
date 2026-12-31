@@ -1,14 +1,9 @@
 import type { ChangeDealInput, Deal } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-import { LabelPicker } from "@/features/labels/parts/labels";
-import { DayPicker } from "@/features/issues/parts/pickers";
-import { Fact, PropertyRow } from "@/components/common/property-row";
-import { Renewals } from "@/features/deals/components/closing";
-import { rowOf } from "@/features/sales-fields/parts/fields";
-import { StageIcon } from "@/features/deals/parts/icons";
-import { LastContactFact } from "@/features/customers/parts/last-contact";
 import { OpenProject } from "@/components/common/open-link";
+import { Fact, PropertyRow } from "@/components/common/property-row";
+import { LastContactFact } from "@/features/customers/parts/last-contact";
 import {
   AmountPicker,
   CompanyProperty,
@@ -18,7 +13,12 @@ import {
   SourcePicker,
   StagePicker,
 } from "@/features/customers/parts/pickers";
+import { Renewals } from "@/features/deals/components/closing";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
+import { StageIcon } from "@/features/deals/parts/icons";
+import { DayPicker } from "@/features/issues/parts/pickers";
+import { LabelPicker } from "@/features/labels/parts/labels";
+import { rowOf } from "@/features/sales-fields/parts/fields";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { dealsQuery, labelsQuery } from "@/lib/queries";

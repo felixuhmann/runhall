@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { MAC, macCall } from "@company/shared";
+import type { Runtime } from "../../app/runtime.ts";
+import type { Reader } from "../../database/database.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import type { Job } from "../../platform/queue.ts";
+import type { Claim, RunKey } from "../runs/runs.repository.ts";
 import {
   FILE_CHANGED,
   looksSame,
@@ -14,13 +20,7 @@ import {
   NOT_REPEATED,
 } from "./call-card.rules.ts";
 import type { MacAsk, MacResult } from "./call-card.rules.ts";
-import type { Reader } from "../../database/database.ts";
-import type { Job } from "../../platform/queue.ts";
-import type { Claim, RunKey } from "../runs/runs.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
 import type { deviceTurns, Word } from "./turns.service.ts";
-import { enterAs } from "../../database/gate.ts";
-import type { Runtime } from "../../app/runtime.ts";
 
 type Pending = Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>[number];
 type MacCard = Awaited<ReturnType<WorkspaceRecords["requests"]["onMac"]>>[number];

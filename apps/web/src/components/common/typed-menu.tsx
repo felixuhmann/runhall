@@ -181,7 +181,7 @@ function Options<Item extends { id: string }>({
           id={optionId(item)}
           role="option"
           aria-selected={item === current}
-          className="grid cursor-pointer gap-0.5 rounded-xl px-3 py-2 text-sm leading-snug aria-selected:bg-muted hover:bg-muted/60"
+          className="grid cursor-pointer gap-0.5 rounded-xl px-3 py-2 text-sm leading-snug hover:bg-muted/60 aria-selected:bg-muted"
           onMouseDown={(event) => {
             event.preventDefault();
           }}

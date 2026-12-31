@@ -33,18 +33,14 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { use, useState } from "react";
-import { useShell } from "@/hooks/use-shell";
-import { SentFiles } from "@/features/chat/components/files";
-import { Whole } from "@/features/requests/parts/request-content";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import { Link } from "react-router";
 import { ErrorText } from "@/components/common/feedback";
-import { Markdown } from "@/features/editor/parts/markdown";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
-import { call } from "@/lib/api/call";
 import { agentNotePath } from "@/features/agents/model/agents";
+import { SentFiles } from "@/features/chat/components/files";
+import { TaskContext } from "@/features/chat/components/messages/task-group";
 import {
   aKind,
   changeName,
@@ -58,12 +54,16 @@ import {
 } from "@/features/chat/model/conversations";
 import type { Work } from "@/features/chat/model/conversations";
 import { customerPath, importPath, manyCustomers } from "@/features/customers/model/customers";
+import { Markdown } from "@/features/editor/parts/markdown";
 import { issuePath } from "@/features/issues/model/issues";
-import { explain } from "@/lib/messages";
 import { pagePath } from "@/features/pages/model/pages";
 import { projectPath } from "@/features/projects/model/projects";
-import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
+import { Whole } from "@/features/requests/parts/request-content";
 import { skillPath } from "@/features/skills/model/skills";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/messages";
+import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
 
 type CommandResult = Extract<Work, { kind: "result" }> & {
   change: Extract<Change, { kind: "command" }>;
@@ -237,7 +237,7 @@ function CommandLine({ entry }: { entry: CommandWork }) {
         <div className="grid gap-3">
           <pre
             aria-label="Command"
-            className="font-mono text-xs whitespace-pre-wrap text-foreground wrap-anywhere"
+            className="font-mono text-xs wrap-anywhere whitespace-pre-wrap text-foreground"
           >
             {command}
           </pre>
@@ -257,7 +257,7 @@ function CommandLine({ entry }: { entry: CommandWork }) {
 /** The end of a long output is in sight, also while more of it arrives. */
 const Output = ({ text, isRunning = false }: { text: string; isRunning?: boolean }) => (
   <div className="flex max-h-60 flex-col-reverse overflow-y-auto">
-    <pre aria-label="Output" className="font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+    <pre aria-label="Output" className="font-mono text-xs wrap-anywhere whitespace-pre-wrap">
       {text || (isRunning ? "No output yet" : "No output")}
     </pre>
   </div>

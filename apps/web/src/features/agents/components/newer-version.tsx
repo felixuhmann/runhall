@@ -16,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useShell } from "@/hooks/use-shell";
 import { isSameModel, isSameSkills } from "@/features/agents/model/agents";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, formatInstant } from "@/lib/messages";
 import { skillsQuery, useChange } from "@/lib/queries";
@@ -153,7 +153,7 @@ function Difference({
           ].map(({ title, text }) => (
             <div key={title} className="grid content-start gap-1 rounded-lg border p-3">
               <h4 className="text-muted-foreground">{title}</h4>
-              <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+              <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
             </div>
           ))}
         </div>

@@ -1,18 +1,18 @@
 import type { HarnessName } from "@company/shared";
 import { guardedFetch } from "guarded-fetch";
-import type { ComputerOptions } from "../modules/computers/receipts.text.ts";
-import { RUN_LIMITS } from "../modules/runs/limits.rules.ts";
 import { openDatabase } from "../database/database.ts";
 import type { Database } from "../database/database.ts";
 import { createAuth } from "../modules/accounts/auth.service.ts";
 import type { Auth } from "../modules/accounts/auth.service.ts";
-import { logFailure } from "../platform/failure-log.ts";
 import type { Docker } from "../modules/computers/host.service.ts";
-import type { Mailer } from "../platform/mail.ts";
+import type { ComputerOptions } from "../modules/computers/receipts.text.ts";
 import { createModelFetch } from "../modules/models/endpoint.client.ts";
 import type { ModelFetch } from "../modules/models/endpoint.client.ts";
-import type { Embed } from "../modules/search/passages.service.ts";
 import { openPrices } from "../modules/models/prices.client.ts";
+import { RUN_LIMITS } from "../modules/runs/limits.rules.ts";
+import type { Embed } from "../modules/search/passages.service.ts";
+import { logFailure } from "../platform/failure-log.ts";
+import type { Mailer } from "../platform/mail.ts";
 
 export interface RuntimeOptions {
   /** The public origin, without a trailing slash. */

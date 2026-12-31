@@ -1,15 +1,15 @@
-import type { FilePart, TextPart } from "ai";
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, threadFile } from "@company/shared";
 import type { ToDevice, TurnPicture } from "@company/shared";
+import type { FilePart, TextPart } from "ai";
 import { z } from "zod";
+import type { Runtime } from "../../app/runtime.ts";
+import type { Reader } from "../../database/database.ts";
+import { enterAs } from "../../database/gate.ts";
+import { screenTools } from "../computers/tools/screen-act.ts";
+import type { DeviceOfKey } from "../devices/devices.repository.ts";
+import type { SavedNews, SavedPicture } from "../devices/turns.schemas.ts";
 import type { Placed } from "./compaction.text.ts";
 import type { Saved } from "./history.rules.ts";
-import type { SavedNews, SavedPicture } from "../devices/turns.schemas.ts";
-import type { Reader } from "../../database/database.ts";
-import type { DeviceOfKey } from "../devices/devices.repository.ts";
-import { enterAs } from "../../database/gate.ts";
-import type { Runtime } from "../../app/runtime.ts";
-import { screenTools } from "../computers/tools/screen-act.ts";
 
 const photo = z.object({ picture: threadFile });
 /** A picture and the call that took it. */

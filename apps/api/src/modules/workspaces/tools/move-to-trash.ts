@@ -1,14 +1,14 @@
 import { TRASH_DAYS, issueKey, salesKind, uuid } from "@company/shared";
 import type { TrashItem } from "@company/shared";
 import { z } from "zod";
-import type { MovedItem } from "../../customers/customers.text.ts";
-import { ended, listOf } from "../../issues/filter-by-name.rules.ts";
 import type { Signer } from "../../../database/actors.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { setCustomerTrashed, trashedCustomers } from "../../customers/customers.service.ts";
+import type { MovedItem } from "../../customers/customers.text.ts";
+import { ended, listOf } from "../../issues/filter-by-name.rules.ts";
 import { setIssueTrashed } from "../../issues/issues.service.ts";
-import { recordsOf, setProjectTrashed } from "../../projects/projects.service.ts";
 import { issueNumberIn } from "../../issues/tools/change-issue.ts";
+import { recordsOf, setProjectTrashed } from "../../projects/projects.service.ts";
 import { prepared, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 

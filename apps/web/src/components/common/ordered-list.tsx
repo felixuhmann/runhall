@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useDrag } from "@/hooks/use-drag";
 import { RowMenu } from "@/components/common/row-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useIsSalesEditor } from "@/features/sales-fields/hooks/use-sales-settings";
+import { useDrag } from "@/hooks/use-drag";
 
 interface Named {
   id: string;

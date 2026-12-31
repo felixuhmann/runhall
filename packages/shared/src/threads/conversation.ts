@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { chosenTools } from "../connections/connection.ts";
-import { memberRole, role } from "../workspaces/access.ts";
-import { lesson, undoneLesson } from "../learning/lesson.ts";
-import { agentSkillIds, namedAgent, startedSkillIds } from "../skills/skill.ts";
 import { computerProblem, sentFileIds, threadFile } from "../computers/computer.ts";
+import { chosenTools } from "../connections/connection.ts";
 import { deviceModel, devicePlatform, planPause, readyHarness } from "../devices/turn.ts";
 import type { PlanPause } from "../devices/turn.ts";
+import { lesson, undoneLesson } from "../learning/lesson.ts";
 import { budgetUsedUp } from "../learning/recording.ts";
 import type { DraftProblem } from "../learning/recording.ts";
+import { agentSkillIds, namedAgent, startedSkillIds } from "../skills/skill.ts";
+import { memberRole, role } from "../workspaces/access.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;

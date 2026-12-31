@@ -2,22 +2,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Bot, MessagesSquare, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { ShellOutlet } from "@/app/shell/shell";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
 import { Screen } from "@/components/common/screen";
+import { Button } from "@/components/ui/button";
+import { useSidebar } from "@/components/ui/sidebar";
+import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
+import { agentPath } from "@/features/agents/model/agents";
 import { ThreadList } from "@/features/threads/components/thread-list";
 import {
   NewMessage,
   ThreadsSpace,
   useAreThreadsShown,
 } from "@/features/threads/components/threads-sidebar";
-import { Button } from "@/components/ui/button";
-import { useSidebar } from "@/components/ui/sidebar";
 import { useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
-import { agentPath } from "@/features/agents/model/agents";
 import { agentsQuery } from "@/lib/queries";
-import { ShellOutlet } from "@/app/shell/shell";
 
 /** Around every screen in Agents, so that the threads stay while the middle changes. */
 export function AgentsFrame() {

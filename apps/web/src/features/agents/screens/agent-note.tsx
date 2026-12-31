@@ -5,7 +5,7 @@ import { Check, Eraser, Save, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
-import { Author } from "@/features/people/parts/author";
+import { LoadedScreen } from "@/app/shell/shell";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
@@ -15,13 +15,13 @@ import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { useShell } from "@/hooks/use-shell";
 import { agentPath, agentsPath } from "@/features/agents/model/agents";
+import { Author } from "@/features/people/parts/author";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain, formatInstant } from "@/lib/messages";
 import { agentQuery, noteQuery, useChange } from "@/lib/queries";
-import { LoadedScreen } from "@/app/shell/shell";
 
 /** What an agent knows about whoever opens this. */
 export function AgentNote() {
@@ -47,7 +47,7 @@ export function AgentNote() {
             { label: agent.name, to: agentPath(workspace.id, agent.id) },
           ]}
         >
-          <p className="text-sm text-muted-foreground wrap-anywhere">
+          <p className="text-sm wrap-anywhere text-muted-foreground">
             {agent.name} gets this note each time you begin something with it. Only you can open it,
             not even those who can change the agent.
             {agent.access.kind === "public"
@@ -205,7 +205,7 @@ function NoteForm({
         <ErrorText>{explain(change.error)}</ErrorText>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <p className="mr-auto text-sm text-muted-foreground wrap-anywhere">
+        <p className="mr-auto text-sm wrap-anywhere text-muted-foreground">
           {isUnsaved ? (
             "Unsaved changes"
           ) : note.lastEdit ? (
@@ -269,7 +269,7 @@ function NewerNote({
           {note.text ? "The note now says:" : "The note is empty now."}
         </p>
         {note.text ? (
-          <p className="max-h-60 w-full overflow-y-auto rounded-md border p-3 whitespace-pre-wrap text-foreground wrap-anywhere">
+          <p className="max-h-60 w-full overflow-y-auto rounded-md border p-3 wrap-anywhere whitespace-pre-wrap text-foreground">
             {note.text}
           </p>
         ) : null}

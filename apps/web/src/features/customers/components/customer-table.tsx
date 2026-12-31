@@ -4,15 +4,6 @@ import { MessageSquareOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
-import { LabelChips } from "@/features/labels/parts/labels";
-import {
-  FieldCells,
-  FieldHeads,
-  FieldText,
-  FieldsBelow,
-} from "@/features/sales-fields/parts/fields";
-import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
 import { Outside } from "@/components/common/text-property";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -23,8 +14,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useShell, useToday } from "@/hooks/use-shell";
 import { customerPath, describeLastContact } from "@/features/customers/model/customers";
+import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { LabelChips } from "@/features/labels/parts/labels";
+import {
+  FieldCells,
+  FieldHeads,
+  FieldText,
+  FieldsBelow,
+} from "@/features/sales-fields/parts/fields";
+import { useShell, useToday } from "@/hooks/use-shell";
 
 export const DoNotContactBadge = () => (
   <Badge variant="destructive">

@@ -4,9 +4,9 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, it, vi } from "vite-plus/test";
 import { computer, device } from "../../test/computer.ts";
-import { logIn, programIn, readDevice, saveDevice } from "./folder.ts";
-import { install, uninstall } from "./autostart.ts";
 import type { Host } from "../system/host.ts";
+import { install, uninstall } from "./autostart.ts";
+import { logIn, programIn, readDevice, saveDevice } from "./folder.ts";
 
 const escaped = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

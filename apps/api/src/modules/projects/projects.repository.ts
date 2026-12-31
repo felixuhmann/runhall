@@ -1,5 +1,9 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
+import type { Signer } from "../../database/actors.ts";
+import { closeToBest, ranked, rankedBy } from "../../database/ranking.ts";
+import type { Wanted } from "../../database/ranking.ts";
 import {
   OPEN_PROJECT_STATUSES,
   leadsIn,
@@ -7,10 +11,6 @@ import {
   toProjectActivity,
 } from "./projects.rules.ts";
 import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
-import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
-import type { Signer } from "../../database/actors.ts";
-import { closeToBest, ranked, rankedBy } from "../../database/ranking.ts";
-import type { Wanted } from "../../database/ranking.ts";
 
 type Kind = Prisma.ProjectCreateManyInput["kind"];
 interface Named {

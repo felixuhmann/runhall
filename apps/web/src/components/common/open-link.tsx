@@ -1,10 +1,10 @@
 import type { CustomerName, ProjectName } from "@company/shared";
 import { ArrowUpRight } from "lucide-react";
 import { LinkButton } from "@/components/common/buttons";
-import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/features/customers/model/customers";
 import { dealPath } from "@/features/deals/model/deals";
 import { projectPath } from "@/features/projects/model/projects";
+import { useShell } from "@/hooks/use-shell";
 
 const Open = ({ name, to }: { name: string; to: string }) => (
   <LinkButton icon={ArrowUpRight} variant="ghost" size="icon-sm" title={`Open ${name}`} to={to}>

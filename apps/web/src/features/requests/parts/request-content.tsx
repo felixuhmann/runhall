@@ -3,12 +3,12 @@ import { ChevronDown, FileText, Laptop, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Markdown } from "@/features/editor/parts/markdown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { reachOf } from "@/features/chat/model/conversations";
-import { ownComputer } from "@/lib/messages";
+import { Markdown } from "@/features/editor/parts/markdown";
 import { pagePath } from "@/features/pages/model/pages";
+import { ownComputer } from "@/lib/messages";
 
 /** From here on, a text gets a height of its own, and a button that shows it whole. */
 const LONG_TEXT = 1500;
@@ -36,7 +36,7 @@ export function CallContent({
               {content.page.title}
             </Link>
           </p>
-          <p className="text-xs text-muted-foreground wrap-anywhere">
+          <p className="text-xs wrap-anywhere text-muted-foreground">
             {reachOf(content.readers, workspace.name)}
           </p>
           <Edits label="Changes" edits={content.edits} />
@@ -53,7 +53,7 @@ export function CallContent({
           <dl aria-label="Arguments" className="grid gap-3 border-t pt-3">
             {content.fields.map(({ name, value, isText }) => (
               <div key={name} className="grid gap-1">
-                <dt className="text-xs text-muted-foreground wrap-anywhere">
+                <dt className="text-xs wrap-anywhere text-muted-foreground">
                   {name} · {isText ? "Text" : "JSON"}
                 </dt>
                 <dd>
@@ -72,7 +72,7 @@ export function CallContent({
           <Fields fields={content.fields} />
           {content.edits.length > 0 ? (
             <div className="grid gap-1">
-              <p className="text-xs text-muted-foreground wrap-anywhere">{content.text}</p>
+              <p className="text-xs wrap-anywhere text-muted-foreground">{content.text}</p>
               <Edits label={content.text} edits={content.edits} />
             </div>
           ) : null}
@@ -117,7 +117,7 @@ export function CallContent({
       return (
         <div className="rounded-lg border bg-muted/40 px-3 py-2">
           <Whole label="Command" text={content.command}>
-            <pre className="font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+            <pre className="font-mono text-xs wrap-anywhere whitespace-pre-wrap">
               {content.command}
             </pre>
           </Whole>
@@ -133,7 +133,7 @@ function Fields({ fields }: Pick<Changes, "fields">) {
     <dl className="grid gap-3">
       {fields.map(({ name, value }, index) => (
         <div key={index} className="grid gap-1">
-          <dt className="text-xs text-muted-foreground wrap-anywhere">{name}</dt>
+          <dt className="text-xs wrap-anywhere text-muted-foreground">{name}</dt>
           <dd>
             <Whole label={name} text={value} />
           </dd>
@@ -175,7 +175,7 @@ function Passage({ label, sign, text }: { label: string; sign: "+" | "−"; text
         {label}
       </p>
       <Whole label={label} text={text}>
-        <Text className="whitespace-pre-wrap no-underline wrap-anywhere">{text}</Text>
+        <Text className="wrap-anywhere whitespace-pre-wrap no-underline">{text}</Text>
       </Whole>
     </div>
   );
@@ -227,7 +227,7 @@ function NewPage({
 export function Whole({
   label,
   text,
-  children = <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>,
+  children = <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>,
 }: {
   label: string;
   text: string;

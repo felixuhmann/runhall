@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { chosenTools } from "@company/shared";
 import type { AccountAction, ChosenTools, ToolOwner } from "@company/shared";
-import type { Resource } from "../skills/server-skills.schemas.ts";
-import { sealKey } from "../../platform/sealed-key.ts";
-import type { Grant } from "./connections.repository.ts";
+import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/database.ts";
+import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem, isProblem } from "../../platform/problem.ts";
+import { sealKey } from "../../platform/sealed-key.ts";
+import type { Resource } from "../skills/server-skills.schemas.ts";
+import type { Grant } from "./connections.repository.ts";
 import {
   accountOf,
   checked,
@@ -16,9 +19,6 @@ import {
   resolveConnection,
 } from "./connections.service.ts";
 import type { Target, WithAccounts } from "./connections.service.ts";
-import { enter, enterAs } from "../../database/gate.ts";
-import { Problem, isProblem } from "../../platform/problem.ts";
-import type { Runtime } from "../../app/runtime.ts";
 import {
   catalog,
   isRefused,

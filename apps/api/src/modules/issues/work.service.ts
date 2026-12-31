@@ -1,13 +1,13 @@
 import { issueKey, mentionedIn, withNames } from "@company/shared";
 import type { ChangeIssueInput, CreateCommentInput, Issue } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
-import { reachAgents } from "../threads/work.service.ts";
-import { addComment } from "./comments.service.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import { reachAgents } from "../threads/work.service.ts";
+import { addComment } from "./comments.service.ts";
 import { changeProperty, describeNow, liveIssue } from "./issues.service.ts";
 import type { Target } from "./issues.service.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 
 /**
  * Comes right after the workspace. Whoever gives work on an issue to an agent takes turns on its

@@ -1,5 +1,10 @@
+import type { ReaderNames } from "@company/shared";
 import { z } from "zod";
 import { CLEARED } from "../../agents/notes.rules.ts";
+import { editNote } from "../../agents/notes.service.ts";
+import type { Written } from "../../tools/results.text.ts";
+import { works, writes } from "../../tools/tool.ts";
+import type { Call, Outcome } from "../../tools/tool.ts";
 import {
   editPage,
   plannedEdit,
@@ -9,12 +14,7 @@ import {
   writePage,
 } from "../agent-pages.service.ts";
 import type { Plan, Writer } from "../agent-pages.service.ts";
-import type { Written } from "../../tools/results.text.ts";
-import type { ReaderNames } from "@company/shared";
 import { readerNamesOf } from "../pages.service.ts";
-import { editNote } from "../../agents/notes.service.ts";
-import { works, writes } from "../../tools/tool.ts";
-import type { Call, Outcome } from "../../tools/tool.ts";
 
 const edits = z.array(z.object({ old: z.string(), new: z.string() })).min(1);
 

@@ -3,11 +3,11 @@ import type { ChangeFieldInput, FieldValue, FieldValues, SalesField } from "@com
 import { cn } from "cn";
 import { Circle, CircleDashed } from "lucide-react";
 import type { ReactNode } from "react";
+import { TableCell, TableHead } from "@/components/ui/table";
+import { TypedPicker } from "@/features/customers/parts/pickers";
+import { FieldIcon } from "@/features/deals/parts/icons";
 import { DayPicker, Picker } from "@/features/issues/parts/pickers";
 import type { PickerProps } from "@/features/issues/parts/pickers";
-import { FieldIcon } from "@/features/deals/parts/icons";
-import { TypedPicker } from "@/features/customers/parts/pickers";
-import { TableCell, TableHead } from "@/components/ui/table";
 import { NO_FIELD_VALUE, valueOf, writeValue } from "@/features/sales-fields/model/fields";
 
 type Props = PickerProps<FieldValue | null> & { field: SalesField };

@@ -7,16 +7,16 @@ import type { FocusEvent, SyntheticEvent } from "react";
 import { useParams } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
+import { conversationPath, threadAmongAllPath } from "@/features/chat/model/conversations";
 import { ThreadRow } from "@/features/threads/components/thread-row";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Skeleton } from "@/components/ui/skeleton";
+import { inOrder } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
-import { conversationPath, threadAmongAllPath } from "@/features/chat/model/conversations";
 import { explain } from "@/lib/messages";
 import { conversationQuery, conversationsQuery, threadQuery } from "@/lib/queries";
-import { inOrder } from "@/features/threads/parts/use-organize";
 
 const aside = [
   { place: "snoozed", label: "Snoozed" },

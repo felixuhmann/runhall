@@ -1,13 +1,13 @@
 import type { Deal } from "@company/shared";
 import { CircleUserRound, Plus, UserMinus } from "lucide-react";
 import { useState } from "react";
-import { ContactMenu, ContactRow } from "@/features/customers/parts/contact-row";
-import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
-import { ContactOptions } from "@/features/customers/parts/pickers";
 import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandSeparator } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ContactMenu, ContactRow } from "@/features/customers/parts/contact-row";
+import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
+import { ContactOptions } from "@/features/customers/parts/pickers";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 
 /** Whoever takes part in a deal at the customer, or anywhere else. */
@@ -46,7 +46,7 @@ export function DealContacts({ deal }: { deal: Deal }) {
         </ul>
       ) : null}
       {refusal ? (
-        <p role="alert" className="text-destructive wrap-anywhere">
+        <p role="alert" className="wrap-anywhere text-destructive">
           {refusal}
         </p>
       ) : null}

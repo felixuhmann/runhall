@@ -6,7 +6,6 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Heading } from "@/components/common/heading";
-import { Logo, PersonAvatar } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -18,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Logo, PersonAvatar } from "@/features/people/parts/names";
 import { callAuth } from "@/lib/api/call";
 import { askToLeave, stopAsking } from "@/lib/leaving";
 import { explain } from "@/lib/messages";

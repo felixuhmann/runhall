@@ -4,8 +4,8 @@ import { Copy, Mail, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { RowMenu } from "@/components/common/row-menu";
-import { Outside } from "@/components/common/text-property";
 import { TextDialog } from "@/components/common/text-dialog";
+import { Outside } from "@/components/common/text-property";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useContactEdit } from "@/features/customers/hooks/use-customer-edit";
@@ -83,7 +83,7 @@ export function Addresses({ contact }: { contact: Contact }) {
         </div>
       ) : null}
       {edit.refusal && !open ? (
-        <p role="alert" className="text-destructive wrap-anywhere">
+        <p role="alert" className="wrap-anywhere text-destructive">
           {edit.refusal}
         </p>
       ) : null}

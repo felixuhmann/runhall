@@ -5,7 +5,6 @@ import { Copy, Laptop, SquarePen, Unplug } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
-import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { Confirm } from "@/components/common/confirm";
 import { Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
@@ -28,9 +27,10 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { onlyMePath } from "@/features/agents/model/agents";
+import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { onlyMePath } from "@/features/agents/model/agents";
 import { formatInstant, harnessText, platformName } from "@/lib/messages";
 import { agentsQuery, devicesQuery, useChange } from "@/lib/queries";
 
@@ -162,7 +162,7 @@ function ChatGptSignIn({ state, command }: { state: DeviceHarness["state"]; comm
           To sign out or change the account, run this there:
         </p>
       ) : null}
-      <code className="block text-sm select-all wrap-anywhere">{command}</code>
+      <code className="block text-sm wrap-anywhere select-all">{command}</code>
       <div className="flex flex-wrap gap-2">
         <CopyCommand command={command} />
         {state === "ready" ? <ManageUsage /> : null}
@@ -206,7 +206,7 @@ function AddDevice({ command }: { command: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <code className="block text-sm select-all wrap-anywhere">{command}</code>
+        <code className="block text-sm wrap-anywhere select-all">{command}</code>
       </CardContent>
       <CardFooter>
         <CopyCommand command={command} />

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { pageTextInput } from "@company/shared";
 import type { PageTextInput } from "@company/shared";
+import type { Reader } from "../../database/database.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
 import type { Edit } from "../../platform/text-edits.ts";
 import { NOT_FOUND } from "../tools/results.text.ts";
 import type { Written } from "../tools/results.text.ts";
-import type { Reader } from "../../database/database.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
 import { areSameReaders, readerNamesOf, readersOf, saveText } from "./pages.service.ts";
 import type { PageRow, Selected } from "./pages.service.ts";
 

@@ -16,7 +16,21 @@ import type {
   SkillVersion,
   SkillVersionSummary,
 } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { nameOf } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
+import type { Entry } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { switchSkill } from "../agents/agents.service.ts";
+import {
+  checkManages,
+  installedServer,
+  installServer,
+} from "../connections/connections.service.ts";
+import { addressOf, safeAddress } from "../connections/oauth.client.ts";
 import { SOURCE_CHECK_MS } from "../runs/limits.rules.ts";
+import type { UsedSkill } from "./loaded-skill.text.ts";
 import {
   changedFiles,
   folderHash,
@@ -28,25 +42,11 @@ import {
   writeFolder,
 } from "./markdown.rules.ts";
 import type { Skill as Folder, SkillEntry, SkillFolder } from "./markdown.rules.ts";
-import type { UsedSkill } from "./loaded-skill.text.ts";
-import { readZip, writeZip } from "./zip.rules.ts";
-import { nameOf } from "../../database/actors.ts";
 import { ALONE } from "./skills.repository.ts";
 import type { NewVersion, Owner } from "./skills.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import {
-  checkManages,
-  installedServer,
-  installServer,
-} from "../connections/connections.service.ts";
-import { addressOf, safeAddress } from "../connections/oauth.client.ts";
-import { switchSkill } from "../agents/agents.service.ts";
-import { enter } from "../../database/gate.ts";
-import type { Entry } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 import type { GitHubSource } from "./sources.rules.ts";
 import { listSkills, parseGitHubSource, readGitHub } from "./sources.rules.ts";
+import { readZip, writeZip } from "./zip.rules.ts";
 
 interface Target {
   workspaceId: string;

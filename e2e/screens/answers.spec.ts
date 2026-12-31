@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { endpoints, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
 import { z } from "zod";
+import { endpoints, FILE_NAME_HEADER } from "../../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../../scripts/fresh-database.mts";
 import {
   addCompany,

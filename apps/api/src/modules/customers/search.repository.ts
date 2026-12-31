@@ -1,10 +1,10 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { namedIn } from "../issues/activity.rules.ts";
-import type { FoundSales } from "../search/search.rules.ts";
 import { namesOf } from "../../database/actors.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
+import { namedIn } from "../issues/activity.rules.ts";
+import type { FoundSales } from "../search/search.rules.ts";
 
 /** One that was found, with the passage that fits best and the words of it that were looked for. */
 type Row = Omit<FoundSales, "snippet"> & { text: string; found: Array<string> };

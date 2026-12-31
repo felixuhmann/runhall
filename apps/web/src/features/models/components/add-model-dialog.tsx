@@ -5,7 +5,6 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorText } from "@/components/common/feedback";
-import { ModelIcon } from "@/features/models/parts/model-icon";
 import {
   Command,
   CommandEmpty,
@@ -21,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { ModelIcon } from "@/features/models/parts/model-icon";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, explainModel } from "@/lib/messages";

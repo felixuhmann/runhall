@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Heading } from "@/components/common/heading";
-import { ThreadsButton } from "@/features/threads/components/threads-sidebar";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -13,6 +12,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { ThreadsButton } from "@/features/threads/components/threads-sidebar";
 
 /**
  * Every screen in a workspace. The bar says where it is on the left and holds what can be done here
@@ -94,7 +94,7 @@ export function Screen({
                   <Heading title={title} workspace={workspace} isWrapping />
                 </div>
                 {description ? (
-                  <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
+                  <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
                 ) : null}
               </div>
             ) : null}

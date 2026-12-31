@@ -5,19 +5,19 @@ import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
-import { CommentBox } from "@/features/comments/parts/comment-box";
-import type { SaveText } from "@/features/comments/parts/comment-box";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { Markdown } from "@/features/editor/parts/markdown";
-import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
 import { RowMenu } from "@/components/common/row-menu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
-import { useMentionables } from "@/features/comments/parts/use-mentionables";
-import { useShell } from "@/hooks/use-shell";
 import { toTyped, withAddresses } from "@/features/comments/model/comments";
 import type { CommentDrafts } from "@/features/comments/model/comments";
+import { CommentBox } from "@/features/comments/parts/comment-box";
+import type { SaveText } from "@/features/comments/parts/comment-box";
+import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
+import { useMentionables } from "@/features/comments/parts/use-mentionables";
+import { Markdown } from "@/features/editor/parts/markdown";
+import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
+import { useShell } from "@/hooks/use-shell";
 import { explain, formatAgo, formatInstant } from "@/lib/messages";
 
 /** A box that someone opened below a comment or in its place. */

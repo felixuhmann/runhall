@@ -1,10 +1,10 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
+import { storable } from "../../platform/stored-json.ts";
+import type { Claim, RunKey } from "../runs/runs.repository.ts";
 import { PATIENCE_SECONDS, readPart, readPause } from "./turns.schemas.ts";
 import type { Begin, Part, Pause, Result } from "./turns.schemas.ts";
-import type { Claim, RunKey } from "../runs/runs.repository.ts";
-import { storable } from "../../platform/stored-json.ts";
 
 /** How long a turn waits for a computer that it does not hear from, and for its first part. */
 const PATIENCE = Prisma.sql`make_interval(secs => ${PATIENCE_SECONDS}::int)`;

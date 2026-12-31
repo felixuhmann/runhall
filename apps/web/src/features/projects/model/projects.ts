@@ -13,8 +13,8 @@ import type {
 } from "@company/shared";
 import { createSerializer, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { inferParserType } from "nuqs";
-import { codeOf } from "@/lib/api/call";
 import { CUSTOMER_GONE, describeCustomer, formatDay, listOf } from "@/features/issues/model/issues";
+import { codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 
 export const projectViews = ["all", "mine", "at-risk", "trash"] as const;

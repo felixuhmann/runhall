@@ -18,12 +18,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { shortCommit } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { lineDiff, nearChanges } from "@/lib/line-diff";
 import { explain } from "@/lib/messages";
 import { skillUpdateQuery, useChange } from "@/lib/queries";
-import { shortCommit } from "@/features/skills/model/skills";
 
 /** A newer version waits at the source. Nothing changes until someone has seen it and applies it. */
 export function SkillUpdate({ skill, commit }: { skill: SkillSummary; commit: string }) {
@@ -170,7 +170,7 @@ export function ChangedFile({
             ) : (
               <pre
                 key={index}
-                className={`px-3 font-mono whitespace-pre-wrap wrap-anywhere ${lineClass[line.kind]}`}
+                className={`px-3 font-mono wrap-anywhere whitespace-pre-wrap ${lineClass[line.kind]}`}
               >
                 {marks[line.kind]} {line.text}
               </pre>

@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { lastCome, MOST_FAILURES, whens } from "@company/shared";
 import type { MissedBecause, RoutineOutcome } from "@company/shared";
-import { failuresIn, heldBack, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
 import type { Database, Reader } from "../../database/database.ts";
-import type { RoutineRow } from "./routines.repository.ts";
+import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import { enterAs } from "../../database/gate.ts";
+import type { RoutineRow } from "./routines.repository.ts";
+import { failuresIn, heldBack, isLate, STILL_USEFUL_MS } from "./routines.rules.ts";
 import { beginRun, holdPlace, isAtWork, makeRoom, nextOf } from "./routines.service.ts";
 import type { Place } from "./routines.service.ts";
 

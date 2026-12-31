@@ -1,7 +1,7 @@
 import { startWorker } from "./app/jobs.ts";
+import { runtimeOptions } from "./app/options.ts";
 import { dockerClient } from "./platform/docker.ts";
 import { readEnv } from "./platform/env.ts";
-import { runtimeOptions } from "./app/options.ts";
 
 const env = readEnv(process.env);
 const docker = env.DOCKER_SOCKET ? dockerClient(env.DOCKER_SOCKET) : null;

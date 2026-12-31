@@ -3,12 +3,31 @@ import type { Conversation, Task, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ComputerPanel, ComputerSpace } from "@/features/computers/parts/computer-panel";
-import { Audience } from "@/features/chat/components/composer/audience";
-import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
+import { ErrorText, Loaded } from "@/components/common/feedback";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useConversation, useSay } from "@/features/chat/api/stream";
 import { Chat } from "@/features/chat/components/chat";
+import { Audience } from "@/features/chat/components/composer/audience";
 import { CompanyButton, ContinueOnCompany } from "@/features/chat/components/continue-on-company";
 import type { Interrupted } from "@/features/chat/components/continue-on-company";
+import { TaskContext } from "@/features/chat/components/messages/task-group";
+import { SendFailed } from "@/features/chat/components/send-failed";
+import {
+  activityOf,
+  interruptionOf,
+  mayCostAgain,
+  mergeResponse,
+  messagesOf,
+  turnsOf,
+} from "@/features/chat/model/conversations";
+import { ComputerPanel, ComputerSpace } from "@/features/computers/parts/computer-panel";
 import {
   ModelName,
   ModelPicker,
@@ -20,28 +39,10 @@ import {
   withoutNewCosts,
 } from "@/features/models/parts/model-picker";
 import { WaitingRequests } from "@/features/requests/parts/waiting-requests";
-import { SendFailed } from "@/features/chat/components/send-failed";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import { ThreadBar } from "@/features/threads/parts/thread-bar";
-import { ErrorText, Loaded } from "@/components/common/feedback";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
-import {
-  activityOf,
-  interruptionOf,
-  mayCostAgain,
-  mergeResponse,
-  messagesOf,
-  turnsOf,
-} from "@/features/chat/model/conversations";
 import { explain, pauseText } from "@/lib/messages";
 import {
   agentQuery,
@@ -53,7 +54,6 @@ import {
   skillsQuery,
   threadsKey,
 } from "@/lib/queries";
-import { useConversation, useSay } from "@/features/chat/api/stream";
 
 export function Thread({
   conversation,

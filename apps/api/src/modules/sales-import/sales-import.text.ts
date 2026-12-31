@@ -1,7 +1,7 @@
 import { IMPORT_DAYS, fieldTypeName, importProperties, leftOutText } from "@company/shared";
 import type { ImportPreview, SalesField, SalesKind } from "@company/shared";
-import { MANY, typeInWords } from "../sales-fields/by-name.rules.ts";
 import { listOf } from "../issues/filter-by-name.rules.ts";
+import { MANY, typeInWords } from "../sales-fields/by-name.rules.ts";
 
 const inFull = (count: number) => count.toLocaleString("en");
 export const countOf = (count: number, kind: SalesKind) =>

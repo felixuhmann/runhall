@@ -1,8 +1,8 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
-import { removeFolder, removeKey } from "./folder.ts";
 import type { Host } from "../system/host.ts";
+import { removeFolder, removeKey } from "./folder.ts";
 import { plist } from "./launchd.ts";
 import { unit } from "./systemd.ts";
 

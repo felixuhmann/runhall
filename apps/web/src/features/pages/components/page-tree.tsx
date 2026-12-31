@@ -18,11 +18,11 @@ import {
   SidebarMenuSkeleton,
   SidebarMenuSub,
 } from "@/components/ui/sidebar";
-import { explain } from "@/lib/messages";
-import { useMovePage } from "@/features/pages/parts/use-move-page";
-import { useNewPage } from "@/features/pages/parts/use-new-page";
 import { isWithin, moveTo, pagePath, pageTree } from "@/features/pages/model/pages";
 import type { PageNode, Side } from "@/features/pages/model/pages";
+import { useMovePage } from "@/features/pages/parts/use-move-page";
+import { useNewPage } from "@/features/pages/parts/use-new-page";
+import { explain } from "@/lib/messages";
 import { pagesQuery } from "@/lib/queries";
 
 /** A page on its way, and the row it is over. */

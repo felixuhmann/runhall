@@ -20,13 +20,6 @@ import {
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { aDeal, dealLine } from "../deals/deals.text.ts";
-import {
-  filtersInWords,
-  givenFilters,
-  ownFields,
-  ownValues,
-  valuesLine,
-} from "../sales-fields/by-name.rules.ts";
 import { said } from "../issues/filter-by-name.rules.ts";
 import { aProject } from "../projects/projects.text.ts";
 import {
@@ -34,6 +27,13 @@ import {
   olderActivity,
   toldActivity,
 } from "../sales-activity/sales-activity.text.ts";
+import {
+  filtersInWords,
+  givenFilters,
+  ownFields,
+  ownValues,
+  valuesLine,
+} from "../sales-fields/by-name.rules.ts";
 
 const aCompany = customerName.extend({
   kind: z.literal("company"),

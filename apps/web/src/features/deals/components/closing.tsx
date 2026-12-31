@@ -5,15 +5,15 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { Fact } from "@/components/common/property-row";
-import { StateIcon } from "@/features/deals/parts/icons";
+import { Button } from "@/components/ui/button";
 import { LostDialog } from "@/features/deals/components/lost-dialog";
 import { RenewalLink, StartRenewal } from "@/features/deals/components/renewal";
 import { WonDialog } from "@/features/deals/components/won-dialog";
-import { Button } from "@/components/ui/button";
 import { useRenewal, useReopen } from "@/features/deals/hooks/use-closing";
-import { useShell } from "@/hooks/use-shell";
 import { dealPath } from "@/features/deals/model/deals";
+import { StateIcon } from "@/features/deals/parts/icons";
 import { formatDay } from "@/features/issues/model/issues";
+import { useShell } from "@/hooks/use-shell";
 
 /** What ends a deal, and what opens it again. */
 export function CloseButtons({ deal }: { deal: Deal }) {

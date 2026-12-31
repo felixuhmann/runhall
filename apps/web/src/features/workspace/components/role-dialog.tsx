@@ -1,6 +1,6 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { endpoints, saveReadRoleInput } from "@company/shared";
 import type { Member, ReadRole, SaveReadRoleInput } from "@company/shared";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";

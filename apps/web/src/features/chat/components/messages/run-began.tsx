@@ -2,8 +2,8 @@ import { MessagePrimitive } from "@assistant-ui/react";
 import { ChevronRight, Clock } from "lucide-react";
 import type { Ref } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { formatDay } from "@/lib/messages";
 import type { RunBegan as Began } from "@/features/routines/model/routines";
+import { formatDay } from "@/lib/messages";
 
 /** Stands where a question would. It keeps the instruction, also after the routine changed. */
 export function RunBegan({
@@ -25,7 +25,7 @@ export function RunBegan({
             className="size-3.5 shrink-0 transition-transform group-data-panel-open/line:rotate-90"
           />
         </CollapsibleTrigger>
-        <CollapsibleContent className="mt-2 rounded-lg border bg-muted/40 px-4 py-3 whitespace-pre-wrap wrap-anywhere">
+        <CollapsibleContent className="mt-2 rounded-lg border bg-muted/40 px-4 py-3 wrap-anywhere whitespace-pre-wrap">
           {text}
         </CollapsibleContent>
       </Collapsible>

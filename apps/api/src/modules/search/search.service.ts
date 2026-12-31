@@ -1,13 +1,13 @@
 import { SEARCH_LIMIT } from "@company/shared";
 import type { SalesKind, SearchResults } from "@company/shared";
-import { namedBy, writerOf } from "../runs/history.rules.ts";
-import { snippetOf } from "./search.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
+import { searchSales } from "../customers/search.service.ts";
 import { searchIssues } from "../issues/issues.service.ts";
 import { searchPages } from "../pages/pages.service.ts";
+import { namedBy, writerOf } from "../runs/history.rules.ts";
 import { wantedBy } from "./passages.service.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
-import { searchSales } from "../customers/search.service.ts";
+import { snippetOf } from "./search.rules.ts";
 
 /** The menu shows one line of it. */
 const SNIPPET_LENGTH = 240;

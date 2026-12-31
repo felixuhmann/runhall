@@ -1,12 +1,12 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
+import { actorFields } from "../../database/actors.ts";
 import { loadedSkill, startSkill } from "./loaded-skill.text.ts";
 import type { FileFacts, StartedSkill, UsedSkill } from "./loaded-skill.text.ts";
 import { isScript, requiredServers } from "./markdown.rules.ts";
 import { storedSource } from "./sources.schemas.ts";
 import type { StoredSource } from "./sources.schemas.ts";
-import { actorFields } from "../../database/actors.ts";
 
 const summaryFields = {
   number: true,

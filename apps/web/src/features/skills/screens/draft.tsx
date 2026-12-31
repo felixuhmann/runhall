@@ -8,21 +8,23 @@ import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
-import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
-import { AudienceField } from "@/features/skills/components/audience-field";
 import { KeptText } from "@/components/common/kept-text";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { Screen } from "@/components/common/screen";
-import { SkillForm } from "@/features/skills/components/skill-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { useShell } from "@/hooks/use-shell";
 import { agentPath, agentsPath } from "@/features/agents/model/agents";
-import { call, codeOf } from "@/lib/api/call";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { AudienceField } from "@/features/skills/components/audience-field";
+import { SkillForm } from "@/features/skills/components/skill-form";
+import { encodeText, isChosen, isSameSkill, skillPath } from "@/features/skills/model/skills";
+import type { AudienceChoice, SkillValues } from "@/features/skills/model/skills";
+import { ManageUsage } from "@/features/usage/parts/chat-gpt";
+import { useShell } from "@/hooks/use-shell";
+import { call, codeOf } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explainDraft, explain, formatInstant, isAboutUsage } from "@/lib/messages";
 import {
@@ -32,8 +34,6 @@ import {
   recordingQuery,
   useChange,
 } from "@/lib/queries";
-import { encodeText, isChosen, isSameSkill, skillPath } from "@/features/skills/model/skills";
-import type { AudienceChoice, SkillValues } from "@/features/skills/model/skills";
 
 const KEPT_MS = 24 * 60 * 60 * 1000;
 

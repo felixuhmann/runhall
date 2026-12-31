@@ -13,9 +13,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { draftPath } from "@/features/agents/model/agents";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { draftPath } from "@/features/agents/model/agents";
 import { explain, formatClock, formatInstant } from "@/lib/messages";
 import { desktopQuery, recordingsQuery } from "@/lib/queries";
 

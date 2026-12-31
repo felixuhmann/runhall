@@ -1,9 +1,9 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { namedIn } from "../issues/activity.rules.ts";
-import type { About, WrittenRow } from "./sales-activity.rules.ts";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
 import { purgeExpired } from "../customers/sales-rows.repository.ts";
+import { namedIn } from "../issues/activity.rules.ts";
+import type { About, WrittenRow } from "./sales-activity.rules.ts";
 
 type Target = Pick<About, "kind" | "id">;
 export interface SalesNewsRow {

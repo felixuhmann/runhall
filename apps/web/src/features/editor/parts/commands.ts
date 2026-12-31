@@ -41,9 +41,9 @@ import {
   Undo2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { rangeIn } from "@/features/editor/model/passage";
 import { CALLOUTS } from "@/lib/callouts";
 import type { CalloutKind } from "@/lib/callouts";
-import { rangeIn } from "@/features/editor/model/passage";
 import type { View } from "./view.ts";
 
 export type Panel =

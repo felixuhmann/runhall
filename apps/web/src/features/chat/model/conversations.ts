@@ -14,9 +14,9 @@ import type {
 } from "@company/shared";
 import { agentPath, agentsPath } from "@/features/agents/model/agents";
 import { manyCustomers } from "@/features/customers/model/customers";
-import { commandProblems, formatNames, ownComputer, pauseText } from "@/lib/messages";
 import { mergeRequests } from "@/features/requests/model/requests";
 import type { RunBegan } from "@/features/routines/model/routines";
+import { commandProblems, formatNames, ownComputer, pauseText } from "@/lib/messages";
 
 export const conversationPath = (workspaceId: string, agentId: string, conversationId: string) =>
   `${agentPath(workspaceId, agentId)}/threads/${conversationId}`;

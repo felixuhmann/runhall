@@ -1,10 +1,10 @@
 import { endpoints } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
 import { withMoved } from "@/features/pages/model/pages";
 import type { PageMove } from "@/features/pages/model/pages";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/messages";
 import { pagesQuery, useChange } from "@/lib/queries";
 
 /** Moves a page in the list at once, and back if the server refuses. */

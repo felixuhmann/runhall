@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { lostReason } from "../deals/closing.ts";
+import { comment, label } from "../issues/issue.ts";
+import { fieldActivity } from "../sales-fields/field.ts";
 import {
   aboutSales,
   activityLine as line,
@@ -11,8 +13,6 @@ import {
   workPerson,
   workThread,
 } from "../threads/conversation.ts";
-import { comment, label } from "../issues/issue.ts";
-import { fieldActivity } from "../sales-fields/field.ts";
 
 export const activityTarget = aboutSales.pick({ kind: true, id: true });
 export type ActivityTarget = z.infer<typeof activityTarget>;

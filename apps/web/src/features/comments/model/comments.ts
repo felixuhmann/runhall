@@ -1,10 +1,10 @@
 import { replaceMentions } from "@company/shared";
 import type { AgentSummary, Issue, IssueComment, Member } from "@company/shared";
+import { addressOf, pastedTarget, pathOf, targetOf } from "@/features/editor/model/live-links";
 import { issuePath } from "@/features/issues/model/issues";
+import type { Here } from "@/features/pages/model/pages";
 import { formDraft } from "@/lib/leaving";
 import type { FormDraft } from "@/lib/leaving";
-import { addressOf, pastedTarget, pathOf, targetOf } from "@/features/editor/model/live-links";
-import type { Here } from "@/features/pages/model/pages";
 
 export type Named = IssueComment["mentions"][number];
 /** A teammate or an agent. `note` tells two with one name apart. */

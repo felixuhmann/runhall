@@ -10,13 +10,13 @@ import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { CompanyPicker, OwnerPicker } from "@/features/customers/parts/pickers";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { companyOfEmail, customerPath } from "@/features/customers/model/customers";
+import { CompanyPicker, OwnerPicker } from "@/features/customers/parts/pickers";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf, knownIn } from "@/lib/api/call";
-import { companyOfEmail, customerPath } from "@/features/customers/model/customers";
 import { explain } from "@/lib/messages";
 import { companiesQuery, useChange } from "@/lib/queries";
 

@@ -3,9 +3,9 @@ import { answerIn } from "@company/shared";
 import type { Run, ShareInput, SharePreview } from "@company/shared";
 import { estimateTokens } from "../runs/compaction.text.ts";
 import type { Placed } from "../runs/compaction.text.ts";
-import { COPY } from "../runs/limits.rules.ts";
 import { attachedIn, NOTE, replyOf, toMessages, toScreen } from "../runs/history.rules.ts";
 import type { Copied, RunEvent, Saved } from "../runs/history.rules.ts";
+import { COPY } from "../runs/limits.rules.ts";
 
 type Row = Saved & { runId: string; forId: string; at: Date };
 /** A message of a private thread before its links were checked. */

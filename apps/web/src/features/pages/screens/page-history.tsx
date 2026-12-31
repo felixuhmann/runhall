@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { Author, Edit, ThreadLink } from "@/features/people/parts/author";
+import { LoadedScreen } from "@/app/shell/shell";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
@@ -22,13 +22,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { pagePath } from "@/features/pages/model/pages";
+import { PageBody, usePage, useTrail } from "@/features/pages/screens/page";
+import { Author, Edit, ThreadLink } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain, formatInstant } from "@/lib/messages";
-import { pagePath } from "@/features/pages/model/pages";
 import { revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
-import { PageBody, usePage, useTrail } from "@/features/pages/screens/page";
-import { LoadedScreen } from "@/app/shell/shell";
 
 export function History() {
   const { workspace } = useShell();

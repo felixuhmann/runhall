@@ -3,8 +3,8 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
-import { mailServer } from "./mcp-server.ts";
 import { z } from "zod";
+import { mailServer } from "./mcp-server.ts";
 
 export const MODEL_KEY = "sk-scripted-0123456789abcdef";
 

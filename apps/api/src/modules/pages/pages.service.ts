@@ -15,18 +15,18 @@ import type {
   SetPageAccessInput,
   TrashedPage,
 } from "@company/shared";
-import { canManageAccess } from "../workspaces/workspaces.rules.ts";
-import { daysLeft, nextRevision } from "./pages.rules.ts";
-import { snippetOf } from "../search/search.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { authorOf, byPerson } from "../../database/actors.ts";
-import type { Reader as ThreadReader } from "../../database/database.ts";
 import type { Signer } from "../../database/actors.ts";
-import type { Wanted } from "../../database/ranking.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
+import type { Reader as ThreadReader } from "../../database/database.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import type { Wanted } from "../../database/ranking.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { snippetOf } from "../search/search.rules.ts";
+import { canManageAccess } from "../workspaces/workspaces.rules.ts";
+import { daysLeft, nextRevision } from "./pages.rules.ts";
 
 interface Target {
   workspaceId: string;

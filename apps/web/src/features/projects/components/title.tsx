@@ -1,8 +1,8 @@
 import { createProjectInput } from "@company/shared";
 import type { Objective, Project } from "@company/shared";
 import { Title } from "@/components/common/title";
-import { savesText } from "@/hooks/use-edit";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
+import { savesText } from "@/hooks/use-edit";
 
 const { name: nameInput, summary: summaryInput } = createProjectInput.shape;
 

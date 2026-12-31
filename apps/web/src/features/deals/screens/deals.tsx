@@ -4,24 +4,16 @@ import { useState } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Hint } from "@/components/common/hint";
-import { ShowMore } from "@/features/issues/components/issue-item";
-import { useDrag } from "@/hooks/use-drag";
-import { useShown } from "@/hooks/use-shown";
-import { DealBoard } from "@/features/deals/components/deal-board";
-import { DealTable } from "@/features/deals/components/deal-table";
-import { stateIcon } from "@/features/deals/parts/icons";
-import { DealToolbar } from "@/features/deals/components/deal-toolbar";
-import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";
-import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
-import { SaveViewDialog, ViewActions } from "@/features/views/parts/view-actions";
+import { customerViewName, salesPath } from "@/features/customers/model/customers";
+import { DealBoard } from "@/features/deals/components/deal-board";
+import { DealTable } from "@/features/deals/components/deal-table";
+import { DealToolbar } from "@/features/deals/components/deal-toolbar";
+import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { useDealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { dealsIn, useDealList } from "@/features/deals/hooks/use-deal-list";
 import type { DealGroup } from "@/features/deals/hooks/use-deal-list";
-import { useFocused } from "@/hooks/use-focused";
-import { useShell } from "@/hooks/use-shell";
-import { customerViewName, salesPath } from "@/features/customers/model/customers";
 import {
   dealListName,
   dealPath,
@@ -31,9 +23,17 @@ import {
   hasDealFilter,
   withoutDealFilters,
 } from "@/features/deals/model/deals";
+import { stateIcon } from "@/features/deals/parts/icons";
+import { ShowMore } from "@/features/issues/components/issue-item";
 import { fieldsInTable } from "@/features/sales-fields/model/fields";
-import { useKeys } from "@/hooks/use-keys";
 import { dealsTable } from "@/features/sales-import/model/sales-export";
+import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";
+import { SaveViewDialog, ViewActions } from "@/features/views/parts/view-actions";
+import { useDrag } from "@/hooks/use-drag";
+import { useFocused } from "@/hooks/use-focused";
+import { useKeys } from "@/hooks/use-keys";
+import { useShell } from "@/hooks/use-shell";
+import { useShown } from "@/hooks/use-shown";
 
 /** A pipeline has few stages, so every column draws its first cards at once. */
 const noneFar: ReadonlySet<string> = new Set();

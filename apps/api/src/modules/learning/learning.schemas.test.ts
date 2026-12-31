@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { askersOf } from "./learning.schemas.ts";
 import type { RunEvent } from "../runs/history.rules.ts";
+import { askersOf } from "./learning.schemas.ts";
 
 const [MIRA, JAY] = [
   "00000000-0000-4000-8000-000000000001",

@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
+import { serverHeaders, toolSummary } from "@company/shared";
 import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
-import { serverHeaders, toolSummary } from "@company/shared";
 import { z } from "zod";
+import type { Runtime } from "../../app/runtime.ts";
+import { Problem, isProblem } from "../../platform/problem.ts";
+import { openKey } from "../../platform/sealed-key.ts";
+import { UNKNOWN } from "../runs/requests.text.ts";
 import { filesOf, manifest } from "../skills/server-skills.schemas.ts";
 import type { Manifest, Resource } from "../skills/server-skills.schemas.ts";
-import { UNKNOWN } from "../runs/requests.text.ts";
-import { openKey } from "../../platform/sealed-key.ts";
 import type { Server } from "./connections.repository.ts";
-import { Problem, isProblem } from "../../platform/problem.ts";
-import type { Runtime } from "../../app/runtime.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 export const schema = z

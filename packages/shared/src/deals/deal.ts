@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { amount, closing } from "./closing.ts";
+import { contactSummary } from "../customers/customer.ts";
+import { label } from "../issues/issue.ts";
+import { linkTarget, workLink } from "../links.ts";
+import { dealLine, dealSource, followed, lastContact } from "../sales-activity/activity.ts";
+import { changeFieldInput, changeFieldSettings, fieldValues } from "../sales-fields/field.ts";
 import {
   currency,
   customerName,
@@ -10,11 +14,7 @@ import {
   workPerson,
 } from "../threads/conversation.ts";
 import type { Currency } from "../threads/conversation.ts";
-import { contactSummary } from "../customers/customer.ts";
-import { label } from "../issues/issue.ts";
-import { linkTarget, workLink } from "../links.ts";
-import { dealLine, dealSource, followed, lastContact } from "../sales-activity/activity.ts";
-import { changeFieldInput, changeFieldSettings, fieldValues } from "../sales-fields/field.ts";
+import { amount, closing } from "./closing.ts";
 
 /** Those of a new workspace, from left to right. */
 export const FIRST_STAGES = ["Lead", "Qualified", "Proposal", "Negotiation"];

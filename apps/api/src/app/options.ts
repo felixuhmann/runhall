@@ -1,8 +1,8 @@
 import { computerOptions } from "../modules/computers/host.service.ts";
-import type { RuntimeOptions } from "./runtime.ts";
 import { openEmbedder } from "../platform/embedder.ts";
 import type { readEnv } from "../platform/env.ts";
 import { smtpMailer } from "../platform/smtp.ts";
+import type { RuntimeOptions } from "./runtime.ts";
 
 type Env = ReturnType<typeof readEnv>;
 

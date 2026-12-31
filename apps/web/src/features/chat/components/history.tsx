@@ -1,10 +1,10 @@
 import { MessagePrimitive } from "@assistant-ui/react";
 import type { Ref } from "react";
 import { SentFiles } from "@/features/chat/components/files";
-import { Markdown } from "@/features/editor/parts/markdown";
-import { useShell } from "@/hooks/use-shell";
 import { writerIn } from "@/features/chat/model/conversations";
 import type { Copied } from "@/features/chat/model/conversations";
+import { Markdown } from "@/features/editor/parts/markdown";
+import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/messages";
 
 /** What someone shared from a private thread. Nobody wrote it here, so it looks like no message. */
@@ -31,7 +31,7 @@ export function History({
         <ol className="flex flex-col gap-5">
           {history.map(({ position, text, by, for: person, isAnswer, at, files }) => (
             <li key={position} className="flex min-w-0 flex-col gap-1.5">
-              <p className="text-xs text-muted-foreground wrap-anywhere">
+              <p className="text-xs wrap-anywhere text-muted-foreground">
                 <span className="font-medium text-foreground">
                   {writerIn(names, { by, for: person })}
                 </span>
@@ -41,7 +41,7 @@ export function History({
               {text === "" ? null : isAnswer ? (
                 <Markdown workspaceId={workspace.id} text={text} />
               ) : (
-                <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+                <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
               )}
               <SentFiles files={files} isMine={false} />
             </li>

@@ -4,16 +4,16 @@ import { Suspense, useEffect } from "react";
 import type { ComponentProps } from "react";
 import { Outlet, useLocation, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { AccountFrame } from "@/features/account/parts/account-frame";
+import { AppSidebar } from "@/app/shell/app-sidebar";
 import { Boundary } from "@/components/common/boundary";
 import { Broken, Loaded, Unavailable } from "@/components/common/feedback";
 import { KeptText } from "@/components/common/kept-text";
 import { Screen } from "@/components/common/screen";
-import { AppSidebar } from "@/app/shell/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AccountFrame } from "@/features/account/parts/account-frame";
+import { CHAT_PX, SIDEBAR, THREADS, usePanel } from "@/hooks/use-panel";
 import { ShellContext, useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
-import { CHAT_PX, SIDEBAR, THREADS, usePanel } from "@/hooks/use-panel";
 import { dropWorkspaces, workspaceQuery } from "@/lib/queries";
 
 /** Remounts for each workspace, so no state or data of the last one carries over. */

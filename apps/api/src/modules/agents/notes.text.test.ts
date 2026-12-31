@@ -1,8 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import type { Placed } from "../runs/compaction.text.ts";
-import { withNote } from "./notes.text.ts";
 import { toMessages } from "../runs/history.rules.ts";
 import type { RunEvent } from "../runs/history.rules.ts";
+import { withNote } from "./notes.text.ts";
 
 const words = (content: string, position: number): Placed => ({ role: "user", content, position });
 

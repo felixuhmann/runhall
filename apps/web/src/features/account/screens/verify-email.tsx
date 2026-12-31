@@ -2,12 +2,12 @@ import type { Me } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { LogIn, Send } from "lucide-react";
 import { useSearchParams } from "react-router";
-import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded, Notice } from "@/components/common/feedback";
+import { accountPath, useAccountSearch } from "@/features/account/model/next";
+import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
 import { callAuth, reasonOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
-import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { verifyQuery } from "@/lib/queries";
 
 /** Sends another confirmation link. The answer is the same for an address without an account. */

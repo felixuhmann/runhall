@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { isOpenProject, projectChoice } from "../projects/project.ts";
+import type { ProjectChoice } from "../projects/project.ts";
+import { namedAgent } from "../skills/skill.ts";
+import type { NamedAgent } from "../skills/skill.ts";
 import { customerName, savedViewOf, uuid as id } from "../threads/conversation.ts";
 import {
   customerOf,
@@ -10,10 +14,6 @@ import {
   label as issueLabel,
 } from "./issue.ts";
 import type { IssueStatus, IssueSummary, Places } from "./issue.ts";
-import { isOpenProject, projectChoice } from "../projects/project.ts";
-import type { ProjectChoice } from "../projects/project.ts";
-import { namedAgent } from "../skills/skill.ts";
-import type { NamedAgent } from "../skills/skill.ts";
 
 const NONE = "none";
 

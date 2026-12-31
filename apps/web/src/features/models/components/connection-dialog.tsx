@@ -1,6 +1,6 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { endpoints, saveConnectionInput } from "@company/shared";
 import type { ModelConnection } from "@company/shared";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Plus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";

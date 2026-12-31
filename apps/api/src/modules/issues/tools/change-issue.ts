@@ -45,10 +45,20 @@ import type {
   RelationSide,
 } from "@company/shared";
 import { z } from "zod";
+import type { Signer } from "../../../database/actors.ts";
+import { enterAs } from "../../../database/gate.ts";
+import type { WorkspaceRecords } from "../../../database/records.ts";
+import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
+import { PART_LENGTH, partOf } from "../../../platform/text-part.ts";
+import { problemsIn } from "../../pages/agent-pages.service.ts";
+import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
+import { memberCalled, textNaming } from "../../runs/tools/ask-person.ts";
+import { wantedBy } from "../../search/passages.service.ts";
+import { prepared, reads, writes } from "../../tools/tool.ts";
+import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
 import type { WorkEvent } from "../activity.rules.ts";
-import { findIssuesTool, readIssueTool } from "../issues.schemas.ts";
-import type { ChangedIssue } from "../issues.schemas.ts";
+import { addComment } from "../comments.service.ts";
 import {
   ended,
   filterCalled,
@@ -58,12 +68,8 @@ import {
   noProjectCalled,
   projectCalled,
 } from "../filter-by-name.rules.ts";
-import { PART_LENGTH, partOf } from "../../../platform/text-part.ts";
-import type { Signer } from "../../../database/actors.ts";
-import type { WorkspaceRecords } from "../../../database/records.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { addComment } from "../comments.service.ts";
-import { enterAs } from "../../../database/gate.ts";
+import { findIssuesTool, readIssueTool } from "../issues.schemas.ts";
+import type { ChangedIssue } from "../issues.schemas.ts";
 import {
   allIssues,
   clashNow,
@@ -78,12 +84,6 @@ import {
   searchIssues,
 } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
-import { wantedBy } from "../../search/passages.service.ts";
-import { isProblem } from "../../../platform/problem.ts";
-import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
-import { memberCalled, textNaming } from "../../runs/tools/ask-person.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 

@@ -13,7 +13,6 @@ import { Box, Calendar, CalendarCheck, Milestone, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/common/form-field";
-import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,8 +24,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { assignmentTo, formatDay } from "@/features/issues/model/issues";
-import { peopleQuery } from "@/lib/queries";
+import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
 import { useShell } from "@/hooks/use-shell";
+import { peopleQuery } from "@/lib/queries";
 
 export interface PickerProps<Value> {
   value: Value;

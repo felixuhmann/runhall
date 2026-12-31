@@ -1,5 +1,5 @@
-import { isIP } from "node:net";
 import { createHash, randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 import {
   isSafeIpAddress,
   assertUrlIsSafeToFetch,
@@ -7,8 +7,8 @@ import {
   isGuardedFetchError,
 } from "guarded-fetch";
 import { z } from "zod";
-import { Problem } from "../../platform/problem.ts";
 import type { Runtime } from "../../app/runtime.ts";
+import { Problem } from "../../platform/problem.ts";
 
 const down = () => new Problem("server_unavailable");
 const missing = () => new Problem("sign_in_failed");

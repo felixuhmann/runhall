@@ -6,20 +6,20 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { AssigneePicker, DuePicker } from "@/features/issues/parts/pickers";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { AgentFace } from "@/features/people/parts/names";
-import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { NextFollowUp } from "@/features/deals/components/next-follow-up";
+import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
+import { followUpsAddress, issuePath } from "@/features/issues/model/issues";
+import { AssigneePicker, DuePicker } from "@/features/issues/parts/pickers";
 import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
 import { useEdits } from "@/features/issues/parts/use-edits";
-import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
+import { AgentFace } from "@/features/people/parts/names";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
-import { followUpsAddress, issuePath } from "@/features/issues/model/issues";
 
 /** What to do next on a deal: its issues. */
 export function FollowUps({ deal: { id, state } }: { deal: Deal }) {

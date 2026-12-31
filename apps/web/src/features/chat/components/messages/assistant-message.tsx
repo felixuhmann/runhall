@@ -9,17 +9,12 @@ import { isUnderWay } from "@company/shared";
 import { Check, CirclePause, Copy, Laptop, Play, RotateCcw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { ManageUsage } from "@/features/usage/parts/chat-gpt";
-import { SentFiles } from "@/features/chat/components/files";
-import { LearnedLine } from "@/features/chat/components/messages/learned";
-import { Requests } from "@/features/requests/parts/request-card";
-import { TaskGroup } from "@/features/chat/components/messages/task-group";
-import { WorkDone } from "@/features/chat/components/messages/work/work-done";
-import { RoutineLines } from "@/features/routines/parts/routine-lines";
-import { Markdown } from "@/features/editor/parts/markdown";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { useShell } from "@/hooks/use-shell";
+import { SentFiles } from "@/features/chat/components/files";
+import { LearnedLine } from "@/features/chat/components/messages/learned";
+import { TaskGroup } from "@/features/chat/components/messages/task-group";
+import { WorkDone } from "@/features/chat/components/messages/work/work-done";
 import {
   attachedIn,
   interruptionOf,
@@ -27,6 +22,11 @@ import {
   nameFor,
 } from "@/features/chat/model/conversations";
 import type { Authors, ChatMessage, Turn } from "@/features/chat/model/conversations";
+import { Markdown } from "@/features/editor/parts/markdown";
+import { Requests } from "@/features/requests/parts/request-card";
+import { RoutineLines } from "@/features/routines/parts/routine-lines";
+import { ManageUsage } from "@/features/usage/parts/chat-gpt";
+import { useShell } from "@/hooks/use-shell";
 import { describeUsed, isAboutUsage, pauseText } from "@/lib/messages";
 
 /** `message` is absent for the moment between sending and the first news about the answer. */

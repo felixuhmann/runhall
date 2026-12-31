@@ -3,9 +3,6 @@ import type { NamedAgent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Bot, X } from "lucide-react";
 import { useState } from "react";
-import { pickerTrigger } from "@/features/issues/parts/pickers";
-import type { PickerProps } from "@/features/issues/parts/pickers";
-import { AgentFace } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -17,6 +14,9 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { pickerTrigger } from "@/features/issues/parts/pickers";
+import type { PickerProps } from "@/features/issues/parts/pickers";
+import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/messages";
 import { agentsQuery } from "@/lib/queries";

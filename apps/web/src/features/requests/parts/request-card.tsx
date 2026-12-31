@@ -13,14 +13,8 @@ import {
 } from "lucide-react";
 import { use, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ComputerPanel } from "@/features/computers/parts/computer-panel";
 import { PendingButton } from "@/components/common/buttons";
-import { CallContent, Whole } from "@/features/requests/parts/request-content";
-import { noAnswers, Questions } from "@/features/requests/parts/questions";
-import type { AnswerDraft } from "@/features/requests/parts/questions";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import { ErrorText } from "@/components/common/feedback";
-import { AgentFace } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -32,17 +26,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
+import { TaskContext } from "@/features/chat/components/messages/task-group";
 import type { Work } from "@/features/chat/model/conversations";
-import { explain, formatInstant } from "@/lib/messages";
-import {
-  conversationQuery,
-  inboxQuery,
-  inboxRequestQuery,
-  requestContentQuery,
-  threadsKey,
-} from "@/lib/queries";
+import { ComputerPanel } from "@/features/computers/parts/computer-panel";
+import { AgentFace } from "@/features/people/parts/names";
 import {
   deviceAwaited,
   isCounted,
@@ -51,6 +38,19 @@ import {
   progressOf,
   stepIn,
 } from "@/features/requests/model/requests";
+import { noAnswers, Questions } from "@/features/requests/parts/questions";
+import type { AnswerDraft } from "@/features/requests/parts/questions";
+import { CallContent, Whole } from "@/features/requests/parts/request-content";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
+import { explain, formatInstant } from "@/lib/messages";
+import {
+  conversationQuery,
+  inboxQuery,
+  inboxRequestQuery,
+  requestContentQuery,
+  threadsKey,
+} from "@/lib/queries";
 
 /** The cards that these steps, or the tasks they handed over, put in front of people. */
 export function Requests({ work }: { work: Array<Work> }) {
@@ -609,7 +609,7 @@ function Unsent({
             : `${by} ${isQuestion ? "answered" : "decided"} first. This was not sent:`}
       </p>
       {text ? (
-        <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">{text}</p>
+        <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">{text}</p>
       ) : null}
       <Button variant="outline" size="sm" onClick={onDismiss}>
         <Check aria-hidden data-icon="inline-start" />

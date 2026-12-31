@@ -22,8 +22,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Figure } from "@/features/usage/components/usage-report";
-import { useShell, useToday } from "@/hooks/use-shell";
 import { countRecords } from "@/features/customers/model/customers";
 import type { DealAddress } from "@/features/deals/model/deals";
 import {
@@ -31,6 +29,8 @@ import {
   formatMonthTick,
   formatMoneyTick,
 } from "@/features/sales-reports/model/sales-report";
+import { Figure } from "@/features/usage/components/usage-report";
+import { useShell, useToday } from "@/hooks/use-shell";
 
 const countDeals = (count: number) => countRecords("deal", count);
 interface Part {

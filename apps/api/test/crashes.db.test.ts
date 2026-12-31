@@ -1,8 +1,9 @@
-import { endpoints } from "@company/shared";
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { endpoints } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { handOffs } from "./hand-offs.ts";
 import {
   askNew,
   db,
@@ -20,7 +21,6 @@ import {
   untilRead,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
-import { handOffs } from "./hand-offs.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 const isFull = Boolean(process.env.FULL_CRASH_TEST);

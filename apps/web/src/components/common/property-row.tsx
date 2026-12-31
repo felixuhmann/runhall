@@ -37,7 +37,7 @@ export function PropertyRow<Value, Input>({
         })}
       </div>
       {refusal ? (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+        <p role="alert" className="text-sm wrap-anywhere text-destructive">
           {refusal}
         </p>
       ) : null}

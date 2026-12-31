@@ -7,8 +7,6 @@ import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
-import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,13 +27,15 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
+import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
+import type { Setup } from "@/features/connections/parts/tool-sign-in";
+import { Account, RemoveServer } from "@/features/connections/screens/mcp-servers";
+import { audienceSearch, pluginsPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { agentQuery, serversQuery, useChange } from "@/lib/queries";
-import { audienceSearch, pluginsPath } from "@/features/skills/model/skills";
-import { Account, RemoveServer } from "@/features/connections/screens/mcp-servers";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();

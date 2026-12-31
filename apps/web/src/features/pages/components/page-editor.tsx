@@ -3,14 +3,14 @@ import type { Page, SavePageInput } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
+import { SaveStatus } from "@/features/editor/parts/save-status";
+import { NEW_PAGE_TITLE, pagePath } from "@/features/pages/model/pages";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
-import { NEW_PAGE_TITLE, pagePath } from "@/features/pages/model/pages";
 import { pageQuery, pagesQuery, revisionsQuery, sendAndShow } from "@/lib/queries";
 import { DocumentEditor } from "./document-editor.tsx";
-import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
 import { EditorItems } from "./editor-menu.tsx";
-import { SaveStatus } from "@/features/editor/parts/save-status";
 
 /** Nobody has written in it yet, so whoever opens it names it first. */
 const isNew = ({ title, body, revision }: Page) =>

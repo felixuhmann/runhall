@@ -2,8 +2,19 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { requestContent } from "@company/shared";
 import { z } from "zod";
-import { connectedResult } from "../tools/results.text.ts";
+import type { Reader } from "../../database/database.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { defaultRule, isConnected } from "../connections/connected-tools.rules.ts";
+import { connectedCall, snapshot, unwrap } from "../connections/tools/connected-tools.ts";
+import type { Connected } from "../connections/tools/connected-tools.ts";
+import { asksEachTime } from "../learning/learning.schemas.ts";
+import { isSamePlan } from "../pages/agent-pages.service.ts";
+import { prepareWrite, ruleOf } from "../tools/registry.ts";
+import { connectedResult } from "../tools/results.text.ts";
+import { routineOf, unavailable } from "../tools/tool.ts";
+import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "../tools/tool.ts";
+import type { Place } from "../tools/tools.rules.ts";
 import {
   asked,
   decidedMeanwhile,
@@ -12,18 +23,7 @@ import {
   UNKNOWN,
   waiting,
 } from "./requests.text.ts";
-import { asksEachTime } from "../learning/learning.schemas.ts";
-import type { Place } from "../tools/tools.rules.ts";
-import type { Reader } from "../../database/database.ts";
 import type { Claim } from "./runs.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { isSamePlan } from "../pages/agent-pages.service.ts";
-import { enterAs } from "../../database/gate.ts";
-import { connectedCall, snapshot, unwrap } from "../connections/tools/connected-tools.ts";
-import type { Connected } from "../connections/tools/connected-tools.ts";
-import { prepareWrite, ruleOf } from "../tools/registry.ts";
-import { routineOf, unavailable } from "../tools/tool.ts";
-import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "../tools/tool.ts";
 
 type Settling = RunContext &
   Pick<Dispatch, "mouse"> & {

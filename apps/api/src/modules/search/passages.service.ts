@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { termsOf } from "./search.rules.ts";
+import type { Runtime } from "../../app/runtime.ts";
 import type { Database } from "../../database/database.ts";
 import type { Wanted } from "../../database/ranking.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import type { Runtime } from "../../app/runtime.ts";
+import { termsOf } from "./search.rules.ts";
 
 /** Turns a text into a vector of length 1. Texts that say the same have similar ones. */
 export type Embed = (text: string) => Promise<{ meaning: Array<number>; isReadable: boolean }>;

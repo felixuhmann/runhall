@@ -6,14 +6,10 @@ import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { Edit } from "@/features/people/parts/author";
+import { LoadedScreen } from "@/app/shell/shell";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
-import { Markdown } from "@/features/editor/parts/markdown";
-import { MoveDialog } from "@/features/pages/components/move-dialog";
-import { PageRelations } from "@/features/pages/parts/page-relations";
 import { Screen } from "@/components/common/screen";
-import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,12 +19,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Markdown } from "@/features/editor/parts/markdown";
+import { MoveDialog } from "@/features/pages/components/move-dialog";
+import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
+import { pagePath, pagesAbove } from "@/features/pages/model/pages";
+import { PageRelations } from "@/features/pages/parts/page-relations";
+import { Edit } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { describeReaders } from "@/lib/messages";
-import { pagePath, pagesAbove } from "@/features/pages/model/pages";
 import { pageQuery, pagesQuery, useChange } from "@/lib/queries";
-import { LoadedScreen } from "@/app/shell/shell";
 
 export function Home() {
   const { workspace } = useShell();

@@ -16,13 +16,9 @@ import { parseAsBoolean, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
 import { Confirm } from "@/components/common/confirm";
 import type { Question } from "@/components/common/confirm";
 import { Loaded } from "@/components/common/feedback";
-import { InviteDialog } from "@/features/workspace/components/invite-dialog";
-import { useLeaving } from "@/features/issues/parts/leaving";
-import { PersonAvatar } from "@/features/people/parts/names";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { Badge } from "@/components/ui/badge";
@@ -44,10 +40,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useLeaving } from "@/features/issues/parts/leaving";
+import { PersonAvatar } from "@/features/people/parts/names";
+import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
+import { InviteDialog } from "@/features/workspace/components/invite-dialog";
+import { filterPeople, peopleFilters } from "@/features/workspace/model/people";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, explainInvite, roleName } from "@/lib/messages";
-import { filterPeople, peopleFilters } from "@/features/workspace/model/people";
 import { peopleQuery, useChange } from "@/lib/queries";
 
 const show = parseAsStringLiteral(peopleFilters.map(({ value }) => value)).withDefault("all");

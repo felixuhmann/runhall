@@ -1,6 +1,6 @@
 import type { Prisma, Transaction } from "@company/db";
-import type { Grant, SavedRule } from "./tools.rules.ts";
 import { actorFields, nameOf } from "../../database/actors.ts";
+import type { Grant, SavedRule } from "./tools.rules.ts";
 
 /** The rules that editors set for the tools of an agent, and what people allowed beyond one call. */
 export function toolRuleRecords(tx: Transaction, workspaceId: string) {

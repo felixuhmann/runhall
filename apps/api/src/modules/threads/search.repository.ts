@@ -1,11 +1,11 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { ThreadCursor, ThreadStatus } from "../tools/results.text.ts";
-import { NAME_LENGTH } from "./threads.rules.ts";
-import type { Place } from "./threads.rules.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
+import type { ThreadCursor, ThreadStatus } from "../tools/results.text.ts";
 import { threadsWhere } from "./threads.repository.ts";
+import { NAME_LENGTH } from "./threads.rules.ts";
+import type { Place } from "./threads.rules.ts";
 
 interface NamedAgent {
   id: string;

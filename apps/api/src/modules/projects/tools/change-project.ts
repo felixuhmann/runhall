@@ -22,23 +22,25 @@ import type {
   ProjectKind,
 } from "@company/shared";
 import { z } from "zod";
-import { NOT_FOUND } from "../../tools/results.text.ts";
+import type { Signer } from "../../../database/actors.ts";
+import { enterAs } from "../../../database/gate.ts";
+import type { WorkspaceRecords } from "../../../database/records.ts";
+import { isProblem } from "../../../platform/problem.ts";
 import {
   ended,
   filterOfCustomers,
   noCustomerCalled,
   noProjectCalled,
 } from "../../issues/filter-by-name.rules.ts";
+import { problemsIn } from "../../pages/agent-pages.service.ts";
+import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { wantedBy } from "../../search/passages.service.ts";
+import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
+import { NOT_FOUND } from "../../tools/results.text.ts";
+import { prepared, reads, writes } from "../../tools/tool.ts";
+import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
 import { countProject, countProjects } from "../projects.rules.ts";
 import type { ProjectEvent, ProjectRow, ProjectValues } from "../projects.rules.ts";
-import { findProjectsTool, readProjectTool } from "../projects.text.ts";
-import type { ChangedProject, FoundProject } from "../projects.text.ts";
-import type { Signer } from "../../../database/actors.ts";
-import type { WorkspaceRecords } from "../../../database/records.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { enterAs } from "../../../database/gate.ts";
-import { wantedBy } from "../../search/passages.service.ts";
-import { isProblem } from "../../../platform/problem.ts";
 import {
   addUpdate,
   createWithHome,
@@ -47,10 +49,8 @@ import {
   saveProjectChange,
 } from "../projects.service.ts";
 import type { ProjectPlan } from "../projects.service.ts";
-import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
+import { findProjectsTool, readProjectTool } from "../projects.text.ts";
+import type { ChangedProject, FoundProject } from "../projects.text.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 const refused = (why: string) => `${why} Nothing was saved.`;

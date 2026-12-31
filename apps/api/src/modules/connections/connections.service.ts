@@ -10,15 +10,15 @@ import type {
   McpServer,
 } from "@company/shared";
 import { z } from "zod";
-import type { ServerAccess } from "../skills/loaded-skill.text.ts";
-import { requiredServers } from "../skills/markdown.rules.ts";
-import { openKey, sealKey } from "../../platform/sealed-key.ts";
-import type { Grant, Server } from "./connections.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
+import type { Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Runtime } from "../../app/runtime.ts";
+import { openKey, sealKey } from "../../platform/sealed-key.ts";
+import type { ServerAccess } from "../skills/loaded-skill.text.ts";
+import { requiredServers } from "../skills/markdown.rules.ts";
+import type { Grant, Server } from "./connections.repository.ts";
 import { catalog, headerPlace, isRefused, listCatalog } from "./mcp.client.ts";
 import {
   authorize,

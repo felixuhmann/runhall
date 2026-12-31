@@ -3,15 +3,15 @@ import type { Objective, Project } from "@company/shared";
 import { Goal } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Link } from "react-router";
-import { DayPicker } from "@/features/issues/parts/pickers";
-import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
-import { Fact, PropertyRow } from "@/components/common/property-row";
 import { OpenCompany } from "@/components/common/open-link";
+import { Fact, PropertyRow } from "@/components/common/property-row";
 import { CustomerPicker } from "@/features/customers/parts/pickers";
+import { DayPicker } from "@/features/issues/parts/pickers";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import type { ProjectChange } from "@/features/projects/hooks/use-project-edit";
-import { useShell } from "@/hooks/use-shell";
 import { projectPath } from "@/features/projects/model/projects";
+import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
+import { useShell } from "@/hooks/use-shell";
 
 /** Each choice applies at once. */
 export function ProjectProperties({ project }: { project: Project | Objective }) {

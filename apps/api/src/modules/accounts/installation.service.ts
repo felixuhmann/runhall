@@ -1,7 +1,7 @@
 import type { SignUps } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import type { Database } from "../../database/database.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 
 export async function signUpsOn(database: Database): Promise<SignUps> {
   const installation = await database.installation();

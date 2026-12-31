@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { NAME_LENGTH } from "./threads.rules.ts";
 import type { About } from "../sales-activity/sales-activity.rules.ts";
+import { NAME_LENGTH } from "./threads.rules.ts";
 import type { Place, Work, WorkOn } from "./threads.rules.ts";
 
 /** How the first event `e` of a thread begins, or the name of its first file when it has no words. */

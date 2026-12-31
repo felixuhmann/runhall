@@ -1,8 +1,8 @@
 import { History } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { ThreadLink } from "@/features/people/parts/author";
 import { Button } from "@/components/ui/button";
+import { ThreadLink } from "@/features/people/parts/author";
 import { formatAgo, formatInstant } from "@/lib/messages";
 
 const FEW = 5;

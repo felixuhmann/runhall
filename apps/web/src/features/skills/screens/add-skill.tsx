@@ -12,22 +12,18 @@ import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
-import { AudienceField } from "@/features/skills/components/audience-field";
+import { UnknownScreen } from "@/app/shell/shell";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loading } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { Screen } from "@/components/common/screen";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AudienceField } from "@/features/skills/components/audience-field";
 import { PickFiles } from "@/features/skills/components/skill-files";
 import { SkillForm } from "@/features/skills/components/skill-form";
 import { SkillPreview } from "@/features/skills/components/skill-preview";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { formDraft } from "@/lib/leaving";
-import { explain, explainAdded, formatNames } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
 import {
   audienceSearch,
   encodeText,
@@ -40,7 +36,11 @@ import {
   skillsPath,
 } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
-import { UnknownScreen } from "@/app/shell/shell";
+import { useShell } from "@/hooks/use-shell";
+import { call, codeOf } from "@/lib/api/call";
+import { formDraft } from "@/lib/leaving";
+import { explain, explainAdded, formatNames } from "@/lib/messages";
+import { useChange } from "@/lib/queries";
 
 const ways = [
   { path: "", label: "From GitHub", Content: FromGitHub },

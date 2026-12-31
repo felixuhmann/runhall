@@ -1,19 +1,19 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, requestResetInput, resetPasswordInput } from "@company/shared";
 import type { Me } from "@company/shared";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Notice } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { accountPath, useAccountSearch } from "@/features/account/model/next";
+import { AccountCard, StillSignedIn } from "@/features/account/parts/account-frame";
 import { callAuth, reasonOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
-import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { meQuery } from "@/lib/queries";
 
 export function ForgotPassword() {

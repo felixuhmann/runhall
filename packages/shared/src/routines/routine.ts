@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { instantOf } from "../local-time.ts";
+import { namedAgent } from "../skills/skill.ts";
 import {
   instant,
   pauseReason,
@@ -8,8 +10,6 @@ import {
   timeZone,
   uuid,
 } from "../threads/conversation.ts";
-import { instantOf } from "../local-time.ts";
-import { namedAgent } from "../skills/skill.ts";
 
 export const weekday = z.enum([
   "monday",

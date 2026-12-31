@@ -1,9 +1,9 @@
 import type { ProjectName } from "@company/shared";
-import type { DealRow } from "./deals.schemas.ts";
 import type { Signer } from "../../database/actors.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { planProjectChange, saveProjectChange } from "../projects/projects.service.ts";
+import type { DealRow } from "./deals.schemas.ts";
 
 /** A project that a deal can have. One of another customer is refused. Needs the workspace alone. */
 export async function projectFor(

@@ -17,14 +17,6 @@ import {
 import { useId, useLayoutEffect, useRef } from "react";
 import type { FocusEvent, ReactNode } from "react";
 import { Link, useMatch } from "react-router";
-import { ModelIcon } from "@/features/models/parts/model-icon";
-import type { ThreadForm } from "@/features/threads/parts/thread-forms";
-import {
-  SnoozeItems,
-  ThreadMenuItems,
-  describeOwners,
-  describePlace,
-} from "@/features/threads/parts/thread-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,9 +24,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
-import { formatAge, formatAgo } from "@/lib/messages";
+import { ModelIcon } from "@/features/models/parts/model-icon";
 import { formatLeft } from "@/features/threads/model/snooze";
+import type { ThreadForm } from "@/features/threads/parts/thread-forms";
+import {
+  SnoozeItems,
+  ThreadMenuItems,
+  describeOwners,
+  describePlace,
+} from "@/features/threads/parts/thread-menu";
 import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
+import { formatAge, formatAgo } from "@/lib/messages";
 
 /**
  * One thread in a list. An active one has three lines: its agent and its state, its name, and who
@@ -108,7 +108,7 @@ export function ThreadRow({
           <>
             <span
               id={`${id}-top`}
-              className="flex h-5 items-center gap-1.5 text-xs row-used:pr-28 pointer-coarse:pr-16"
+              className="flex h-5 items-center gap-1.5 text-xs pointer-coarse:pr-16 row-used:pr-28"
             >
               {face}
               <span className="min-w-0 flex-1 truncate">{agent.name}</span>
@@ -151,7 +151,7 @@ export function ThreadRow({
             </span>
             <span
               id={`${id}-top`}
-              className="flex h-6 items-center text-xs row-used:w-12 pointer-coarse:pr-16"
+              className="flex h-6 items-center text-xs pointer-coarse:pr-16 row-used:w-12"
             >
               <span className="sr-only">{agent.name}</span>
               {state}
@@ -290,7 +290,7 @@ function Actions({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute right-1 flex items-stretch opacity-0 row-used:pointer-events-auto row-used:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+        "pointer-events-none absolute right-1 flex items-stretch opacity-0 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 row-used:pointer-events-auto row-used:opacity-100",
         place.kind === "active" ? "top-2 h-5 pointer-coarse:top-0 pointer-coarse:h-9" : "inset-y-0",
       )}
     >

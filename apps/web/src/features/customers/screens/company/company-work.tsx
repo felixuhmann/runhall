@@ -5,20 +5,20 @@ import { Box } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Loaded } from "@/components/common/feedback";
-import { DueDay } from "@/features/issues/parts/due-day";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { Few, SHOWN } from "@/components/common/few";
+import { customerPath } from "@/features/customers/model/customers";
 import { IssueLine } from "@/features/issues/components/issue-line";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
+import { useIssueList } from "@/features/issues/hooks/use-issue-list";
+import { formatDay, issuesPath, openStatuses, startIn } from "@/features/issues/model/issues";
+import { DueDay } from "@/features/issues/parts/due-day";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { AgentFace } from "@/features/people/parts/names";
 import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
-import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { Health } from "@/features/projects/components/updates";
-import { Few, SHOWN } from "@/components/common/few";
-import { useIssueList } from "@/features/issues/hooks/use-issue-list";
-import { useShell } from "@/hooks/use-shell";
-import { customerPath } from "@/features/customers/model/customers";
-import { formatDay, issuesPath, openStatuses, startIn } from "@/features/issues/model/issues";
 import { projectPath } from "@/features/projects/model/projects";
+import { ProjectProgress } from "@/features/projects/parts/project-progress";
+import { useShell } from "@/hooks/use-shell";
 import { projectsQuery } from "@/lib/queries";
 
 function ProjectLine({

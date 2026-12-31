@@ -1,10 +1,10 @@
 import type { Computer } from "@company/shared";
-import type { Place } from "./computers.repository.ts";
-import { agentFor } from "../agents/agents.service.ts";
-import { statusOf } from "./computer.client.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { agentFor } from "../agents/agents.service.ts";
+import { statusOf } from "./computer.client.ts";
+import type { Place } from "./computers.repository.ts";
 
 interface Target {
   workspaceId: string;

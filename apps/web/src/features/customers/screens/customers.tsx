@@ -44,18 +44,6 @@ import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FilterChips, FilterChoices } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
-import { ShowMore } from "@/features/issues/components/issue-item";
-import { Choose } from "@/features/issues/components/toolbar";
-import { useShown } from "@/hooks/use-shown";
-import { CompanyTable, ContactTable } from "@/features/customers/components/customer-table";
-import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";
-import { DeleteContact } from "@/features/customers/components/delete-contact";
-import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
-import { useLabelField, useOwnerField } from "@/features/customers/parts/filter-fields";
-import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
-import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
-import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
-import { RestoreCustomer } from "@/features/customers/components/restore-customer";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -72,8 +60,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useFields } from "@/features/sales-fields/parts/use-fields";
-import { useShell } from "@/hooks/use-shell";
+import { CompanyTable, ContactTable } from "@/features/customers/components/customer-table";
+import { DeleteContact } from "@/features/customers/components/delete-contact";
+import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
+import { RestoreCustomer } from "@/features/customers/components/restore-customer";
 import {
   customerOrderName,
   customerViewName,
@@ -85,10 +75,20 @@ import {
   useContactAddress,
 } from "@/features/customers/model/customers";
 import type { View } from "@/features/customers/model/customers";
+import { useLabelField, useOwnerField } from "@/features/customers/parts/filter-fields";
+import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
+import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
+import { ShowMore } from "@/features/issues/components/issue-item";
+import { Choose } from "@/features/issues/components/toolbar";
 import { fieldsInTable, nameById } from "@/features/sales-fields/model/fields";
-import { companiesQuery, contactsQuery, trashedCustomersQuery } from "@/lib/queries";
+import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
+import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { companiesTable, contactsTable } from "@/features/sales-import/model/sales-export";
 import type { Table as CsvCells } from "@/features/sales-import/model/sales-export";
+import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";
+import { useShell } from "@/hooks/use-shell";
+import { useShown } from "@/hooks/use-shown";
+import { companiesQuery, contactsQuery, trashedCustomersQuery } from "@/lib/queries";
 
 export function CompaniesScreen() {
   const { me, workspace } = useShell();

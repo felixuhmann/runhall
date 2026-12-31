@@ -7,13 +7,13 @@ import type {
   DealSummary,
 } from "@company/shared";
 import { runsWell, todayIn } from "@company/shared";
-import { dealEvent } from "./deals.schemas.ts";
-import type { DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
-import { inOrder, toWritten } from "../sales-activity/sales-activity.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { differs } from "../../platform/changes.ts";
+import { Problem } from "../../platform/problem.ts";
 import {
   alone,
   checkOwner,
@@ -24,12 +24,12 @@ import {
   toContactSummary,
   together,
 } from "../customers/customers.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import { joinProject, projectFor } from "./project.service.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { inOrder, toWritten } from "../sales-activity/sales-activity.rules.ts";
 import { planField } from "../sales-fields/sales-fields.service.ts";
 import type { FieldPlan } from "../sales-fields/sales-fields.service.ts";
+import { dealEvent } from "./deals.schemas.ts";
+import type { DealEvent, DealRow, DealValues } from "./deals.schemas.ts";
+import { joinProject, projectFor } from "./project.service.ts";
 
 interface Target {
   workspaceId: string;

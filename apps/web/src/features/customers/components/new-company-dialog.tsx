@@ -9,15 +9,15 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { LabelPicker } from "@/features/labels/parts/labels";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { OwnerPicker, RelationshipPicker } from "@/features/customers/parts/pickers";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { customerPath, newCompany, typedAddress } from "@/features/customers/model/customers";
+import { OwnerPicker, RelationshipPicker } from "@/features/customers/parts/pickers";
+import { LabelPicker } from "@/features/labels/parts/labels";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf, knownIn } from "@/lib/api/call";
-import { customerPath, newCompany, typedAddress } from "@/features/customers/model/customers";
 import { explain } from "@/lib/messages";
 import { labelsQuery, useChange } from "@/lib/queries";
 

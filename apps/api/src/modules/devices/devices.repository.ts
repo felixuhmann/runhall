@@ -1,7 +1,7 @@
 import type { Database, Transaction } from "@company/db";
+import { storable, storableText } from "../../platform/stored-json.ts";
 import { readHarnesses, readNews } from "./turns.schemas.ts";
 import type { Harnesses, SentDraft, SentPart } from "./turns.schemas.ts";
-import { storable, storableText } from "../../platform/stored-json.ts";
 
 export interface DeviceRequest {
   id: string;

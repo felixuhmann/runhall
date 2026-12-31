@@ -20,13 +20,13 @@ import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
+import { diffLines, passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
 import { useShell } from "@/hooks/use-shell";
 import { Refusal, call } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 import { COMMANDS } from "./commands.ts";
 import type { TextSession } from "./commands.ts";
 import { keyText } from "./keys.tsx";
-import { diffLines, passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
 import { BarSeparator } from "./toolbar.tsx";
 
 const TRANSLATE = "Translate to the following language: ";
@@ -189,7 +189,7 @@ export function AskAi({
               // oxlint-disable-next-line react/no-array-index-key
               key={index}
               className={cn(
-                "flex gap-2 px-1 py-0.5 whitespace-pre-wrap wrap-anywhere",
+                "flex gap-2 px-1 py-0.5 wrap-anywhere whitespace-pre-wrap",
                 kind === "added" &&
                   "bg-emerald-500/10 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100",
                 kind === "removed" && "bg-destructive/10 text-destructive",

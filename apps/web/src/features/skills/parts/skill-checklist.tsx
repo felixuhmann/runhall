@@ -1,15 +1,15 @@
-import { SkillNeeds } from "@/features/skills/parts/skill-needs";
-import { useQuery } from "@tanstack/react-query";
 import type { SkillSummary } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { Blocks, Package, Plus } from "lucide-react";
 import { Link } from "react-router";
 import { LinkButton } from "@/components/common/buttons";
 import { Checklist, ChecklistItem, toggled } from "@/components/common/checklist";
 import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
+import { audienceSearch, pluginsPath, skillsPath } from "@/features/skills/model/skills";
+import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { skillsQuery } from "@/lib/queries";
-import { audienceSearch, pluginsPath, skillsPath } from "@/features/skills/model/skills";
 
 /** The skills that an agent knows from the start. */
 export function SkillChecklist({

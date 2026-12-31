@@ -1,7 +1,7 @@
 import { endpoints, milestoneInput } from "@company/shared";
 import type { Milestone, MilestoneInput, Project } from "@company/shared";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
@@ -9,20 +9,20 @@ import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { ProjectProgress } from "@/features/projects/parts/project-progress";
-import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { RowMenu } from "@/components/common/row-menu";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { useFormDraft } from "@/hooks/use-form-draft";
+import { formatDay } from "@/features/issues/model/issues";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import type { ProjectEdit } from "@/features/projects/hooks/use-project-edit";
+import { countOf, milestoneStatus } from "@/features/projects/model/projects";
+import { ProjectProgress } from "@/features/projects/parts/project-progress";
+import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { formatDay } from "@/features/issues/model/issues";
-import { countOf, milestoneStatus } from "@/features/projects/model/projects";
 import { projectQuery, useChange } from "@/lib/queries";
 
 /** `start` is what someone saw when they opened the dialog, or null for a new one. */

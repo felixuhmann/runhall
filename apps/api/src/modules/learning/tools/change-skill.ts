@@ -1,8 +1,8 @@
+import { writes } from "../../tools/tool.ts";
+import type { Call, Outcome } from "../../tools/tool.ts";
 import { changeSettingsTool, changeSkillTool, createSkillTool } from "../learning.schemas.ts";
 import { plannedSettings, plannedSkill, plannedSkillChange } from "../learning.service.ts";
 import type { Planned } from "../learning.service.ts";
-import { writes } from "../../tools/tool.ts";
-import type { Call, Outcome } from "../../tools/tool.ts";
 
 /** A card and a call without one do the same, because both come from one plan. */
 const does = <Input>(plan: (call: Call, input: Input) => Promise<Planned>) => ({

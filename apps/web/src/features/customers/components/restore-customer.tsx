@@ -3,9 +3,9 @@ import type { SalesRef } from "@company/shared";
 import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { manyCustomers } from "@/features/customers/model/customers";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { manyCustomers } from "@/features/customers/model/customers";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 

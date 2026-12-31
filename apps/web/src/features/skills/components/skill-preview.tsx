@@ -11,12 +11,8 @@ import { Download, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AudienceField } from "@/features/skills/components/audience-field";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
-import { OfferedFiles } from "@/features/skills/components/skill-files";
-import { SkillNeeds } from "@/features/skills/parts/skill-needs";
-import { SkillUpdate } from "@/features/skills/components/skill-update";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Card,
@@ -27,10 +23,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explainAdded, formatNames } from "@/lib/messages";
-import { agentsQuery, skillsQuery, useChange } from "@/lib/queries";
+import { AudienceField } from "@/features/skills/components/audience-field";
+import { OfferedFiles } from "@/features/skills/components/skill-files";
+import { SkillUpdate } from "@/features/skills/components/skill-update";
 import {
   gitHubLink,
   isChosen,
@@ -40,6 +35,11 @@ import {
   skillPath,
 } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
+import { SkillNeeds } from "@/features/skills/parts/skill-needs";
+import { useShell } from "@/hooks/use-shell";
+import { call, codeOf } from "@/lib/api/call";
+import { explainAdded, formatNames } from "@/lib/messages";
+import { agentsQuery, skillsQuery, useChange } from "@/lib/queries";
 
 const status = {
   new: "New",
@@ -277,7 +277,7 @@ export function SkillPreview({
                           offered.some((server) => server.name === name && !server.previous),
                         )
                         .map((name) => (
-                          <p key={name} className="text-sm text-muted-foreground wrap-anywhere">
+                          <p key={name} className="text-sm wrap-anywhere text-muted-foreground">
                             Needs {name}. Connect an account after installing the server.
                           </p>
                         ))}
@@ -415,7 +415,7 @@ function InstalledPlugin({
         </Alert>
       ) : null}
       {here ? (
-        <p className="text-sm text-muted-foreground wrap-anywhere">
+        <p className="text-sm wrap-anywhere text-muted-foreground">
           You have this plugin already, from{" "}
           {here.source.kind === "github" ? placeOf(here.source) : "an upload"}. Switch on what to
           add or update.
@@ -489,7 +489,7 @@ export const Instructions = ({ text }: { text: string }) => (
     // The keyboard can scroll it too.
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     tabIndex={0}
-    className="max-h-96 overflow-auto rounded-lg border bg-muted/40 p-3 font-sans text-sm whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    className="max-h-96 overflow-auto rounded-lg border bg-muted/40 p-3 font-sans text-sm wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
   >
     {text}
   </pre>

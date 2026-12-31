@@ -1,7 +1,6 @@
 import { Combobox as Grid } from "@base-ui/react";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { AgentFace } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
@@ -11,6 +10,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import { faceName, findFaces } from "@/features/agents/model/faces";
+import { AgentFace } from "@/features/people/parts/names";
 
 const COLUMNS = 8;
 

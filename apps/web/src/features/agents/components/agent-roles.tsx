@@ -13,8 +13,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useShell } from "@/hooks/use-shell";
 import { accessWith, describeReads } from "@/features/agents/model/agents";
+import { useShell } from "@/hooks/use-shell";
 import { formatNames } from "@/lib/messages";
 
 /** How this person stands to an agent with these roles. */
@@ -68,7 +68,7 @@ export function AgentRolesFields({
               return (
                 <TableRow key={role.id}>
                   <TableCell>
-                    <div className="max-w-40 whitespace-normal wrap-anywhere">{role.name}</div>
+                    <div className="max-w-40 wrap-anywhere whitespace-normal">{role.name}</div>
                     {notes.length > 0 ? (
                       <div className="text-xs whitespace-normal text-muted-foreground">
                         {notes.join(" · ")}

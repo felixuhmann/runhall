@@ -5,7 +5,6 @@ import { Check, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
@@ -18,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
 import { call, codeOf } from "@/lib/api/call";
 import { explain, platformName } from "@/lib/messages";
 import { deviceRequestQuery, meQuery } from "@/lib/queries";
@@ -117,7 +117,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
                     <SelectContent alignItemWithTrigger={false}>
                       {me.workspaces.map((workspace) => (
                         <SelectItem key={workspace.id} value={workspace.id}>
-                          <span className="whitespace-normal wrap-anywhere">{workspace.name}</span>
+                          <span className="wrap-anywhere whitespace-normal">{workspace.name}</span>
                         </SelectItem>
                       ))}
                     </SelectContent>

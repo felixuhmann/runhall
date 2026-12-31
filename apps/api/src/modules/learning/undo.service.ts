@@ -1,12 +1,12 @@
 import type { Conversation, Lesson } from "@company/shared";
-import { pickedModel } from "../models/picked-model.rules.ts";
-import { changeAgent, editable } from "../agents/agents.service.ts";
-import { describe } from "../threads/conversations.service.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { changeAgent, editable } from "../agents/agents.service.ts";
+import { pickedModel } from "../models/picked-model.rules.ts";
 import { archive, held, isOwned, restore } from "../skills/skills.service.ts";
+import { describe } from "../threads/conversations.service.ts";
 
 /**
  * Takes back one lesson, as the person and through the services of the website. The thread is held,

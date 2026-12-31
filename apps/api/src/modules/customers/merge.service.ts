@@ -9,10 +9,12 @@ import type {
   MergeProperty,
   SalesField,
 } from "@company/shared";
-import { companyProperties, contactProperties, takenKeys } from "./merge.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
 import {
   adoptDomain,
   alone,
@@ -23,9 +25,7 @@ import {
   liveContact,
   together,
 } from "./customers.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { companyProperties, contactProperties, takenKeys } from "./merge.rules.ts";
 
 interface Two {
   /** The one that stays. */

@@ -2,10 +2,10 @@ import type { Company, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { ContactMenu, ContactRow } from "@/features/customers/parts/contact-row";
-import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
 import { Button } from "@/components/ui/button";
 import { useCompanyEdit } from "@/features/customers/hooks/use-customer-edit";
+import { ContactMenu, ContactRow } from "@/features/customers/parts/contact-row";
+import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
 import { useShell } from "@/hooks/use-shell";
 import { companyQuery } from "@/lib/queries";
 
@@ -31,7 +31,7 @@ export function CompanyContacts({ company }: { company: Company }) {
         </ul>
       ) : null}
       {refusal ? (
-        <p role="alert" className="text-destructive wrap-anywhere">
+        <p role="alert" className="wrap-anywhere text-destructive">
           {refusal}
         </p>
       ) : null}

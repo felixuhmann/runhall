@@ -3,10 +3,10 @@ import type { ThreadFile } from "@company/shared";
 import { CircleAlert, Download, File, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import type { Upload, Uploads } from "@/features/chat/hooks/use-uploads";
 import { useShell } from "@/hooks/use-shell";
 import { fillPath } from "@/lib/api/call";
 import { formatSize } from "@/lib/messages";
-import type { Upload, Uploads } from "@/features/chat/hooks/use-uploads";
 
 const chip =
   "flex max-w-full min-w-0 items-center gap-2 rounded-xl border bg-background px-2.5 py-1.5 text-sm leading-snug";

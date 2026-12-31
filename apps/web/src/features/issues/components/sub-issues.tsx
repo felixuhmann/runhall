@@ -4,12 +4,12 @@ import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { ErrorText } from "@/components/common/feedback";
+import { Button } from "@/components/ui/button";
 import { IssueLine } from "@/features/issues/components/issue-line";
 import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
 import { RestoreIssue } from "@/features/issues/components/restore-issue";
-import { Button } from "@/components/ui/button";
-import { useShell } from "@/hooks/use-shell";
 import { assignmentTo, issuePath, useIssueAddress } from "@/features/issues/model/issues";
+import { useShell } from "@/hooks/use-shell";
 
 const ADD = "Add sub-issue";
 

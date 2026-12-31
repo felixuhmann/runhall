@@ -1,8 +1,6 @@
 import type { Usage, UsageReport, UsedBudget } from "@company/shared";
 import { useId } from "react";
 import type { ReactNode } from "react";
-import { ModelIcon } from "@/features/models/parts/model-icon";
-import { AgentFace } from "@/features/people/parts/names";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -20,8 +18,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ModelIcon } from "@/features/models/parts/model-icon";
+import { AgentFace } from "@/features/people/parts/names";
 import { UsageChart } from "@/features/usage/components/usage-chart";
-import { formatAmount } from "@/lib/messages";
 import {
   costOf,
   formatMonth,
@@ -29,6 +28,7 @@ import {
   formatTokens,
   withoutPrice,
 } from "@/features/usage/model/spending";
+import { formatAmount } from "@/lib/messages";
 
 export function MonthSelect({
   months,
@@ -205,7 +205,7 @@ export function UsageTable({
         {rows.map(({ key, name, usage, more: cell }) => (
           <TableRow key={key}>
             <TableCell>
-              <span className="flex w-max max-w-40 items-center gap-2 whitespace-normal wrap-anywhere sm:max-w-56">
+              <span className="flex w-max max-w-40 items-center gap-2 wrap-anywhere whitespace-normal sm:max-w-56">
                 {name}
               </span>
             </TableCell>

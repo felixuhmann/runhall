@@ -2,6 +2,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { ThreadModel } from "@company/shared";
 import { tool } from "ai";
 import type { ModelMessage, Tool } from "ai";
+import type { Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { logFailure } from "../../platform/failure-log.ts";
+import { isProblem } from "../../platform/problem.ts";
+import type { DraftJob, Listener } from "../../platform/queue.ts";
+import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
+import { findPlace } from "../models/models.service.ts";
+import { openCalls } from "../runs/history.rules.ts";
+import { requestModel, TICK_MS } from "../runs/instructions.text.ts";
+import { LONGEST_WAIT_MS } from "../runs/limits.rules.ts";
 import {
   DRAFT_INSTRUCTIONS,
   DRAFT_TOOL,
@@ -10,17 +21,6 @@ import {
   readDraft,
 } from "./drafts.text.ts";
 import type { Failure } from "./drafts.text.ts";
-import { LONGEST_WAIT_MS } from "../runs/limits.rules.ts";
-import { openCalls } from "../runs/history.rules.ts";
-import type { DraftJob, Listener } from "../../platform/queue.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
-import { logFailure } from "../../platform/failure-log.ts";
-import { enter } from "../../database/gate.ts";
-import { requestModel, TICK_MS } from "../runs/instructions.text.ts";
-import { findPlace } from "../models/models.service.ts";
-import { isProblem } from "../../platform/problem.ts";
-import type { Runtime } from "../../app/runtime.ts";
 
 const CONCURRENCY = 5;
 

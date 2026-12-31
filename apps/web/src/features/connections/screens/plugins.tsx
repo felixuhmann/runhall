@@ -9,9 +9,7 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { OnlyFor } from "@/features/agents/parts/only-for";
 import { Screen } from "@/components/common/screen";
-import { Part } from "@/features/skills/components/skill-preview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,10 +20,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { formatNames } from "@/lib/messages";
-import { agentsQuery, pluginsQuery, useChange } from "@/lib/queries";
+import { OnlyFor } from "@/features/agents/parts/only-for";
+import { Part } from "@/features/skills/components/skill-preview";
 import {
   audienceSearch,
   gitHubLink,
@@ -33,6 +29,10 @@ import {
   pluginsPath,
   skillPath,
 } from "@/features/skills/model/skills";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
+import { formatNames } from "@/lib/messages";
+import { agentsQuery, pluginsQuery, useChange } from "@/lib/queries";
 
 export function Plugins() {
   const { workspace } = useShell();
@@ -141,7 +141,7 @@ function PluginCard({ plugin }: { plugin: Plugin }) {
             />
           ) : null}
           {agents.length > 0 && !owner ? (
-            <p className="text-sm text-muted-foreground wrap-anywhere">Used by {names(agents)}</p>
+            <p className="text-sm wrap-anywhere text-muted-foreground">Used by {names(agents)}</p>
           ) : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {!canUpdate ? null : source.kind === "github" ? (
@@ -183,7 +183,7 @@ const PartList = ({
     <ul className="grid grid-cols-1 gap-1 text-sm">
       {parts.map(({ id, name, to, note }) => (
         <li key={id} className="flex flex-wrap items-center gap-2">
-          <Link className="min-w-0 underline underline-offset-3 wrap-anywhere" to={to}>
+          <Link className="min-w-0 wrap-anywhere underline underline-offset-3" to={to}>
             {name}
           </Link>
           {note}

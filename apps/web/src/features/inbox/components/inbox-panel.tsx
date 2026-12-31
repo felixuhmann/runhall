@@ -14,8 +14,6 @@ import { Bell, BellOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useMatch } from "react-router";
 import { ErrorText } from "@/components/common/feedback";
-import { AuthorFace } from "@/features/people/parts/author";
-import { AgentFace } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
 import {
   SidebarContent,
@@ -27,6 +25,7 @@ import {
   SidebarMenuItem,
   SidebarMenuSkeleton,
 } from "@/components/ui/sidebar";
+import { turnOff, turnOn, useNotifyState } from "@/features/inbox/hooks/notifications";
 import {
   describeNewsItem,
   describeItem,
@@ -37,10 +36,11 @@ import {
   routineNewsPath,
   salesNewsPath,
 } from "@/features/inbox/model/inbox";
-import { explain, formatAgo } from "@/lib/messages";
-import { turnOff, turnOn, useNotifyState } from "@/features/inbox/hooks/notifications";
-import { inboxQuery } from "@/lib/queries";
+import { AuthorFace } from "@/features/people/parts/author";
+import { AgentFace } from "@/features/people/parts/names";
 import { describeTrouble } from "@/features/routines/model/routines";
+import { explain, formatAgo } from "@/lib/messages";
+import { inboxQuery } from "@/lib/queries";
 
 const hasMore = ({ news, routines, issues, sales }: Inbox) =>
   [news, routines, issues, sales].some(({ length }) => length === NEWS_LIMIT);

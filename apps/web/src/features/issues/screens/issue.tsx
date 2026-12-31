@@ -5,28 +5,15 @@ import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
+import { LoadedScreen } from "@/app/shell/shell";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
-import type { IssueDraft } from "@/features/issues/components/issue-editor";
 import { IssueLayout } from "@/components/common/detail-layout";
-import { SaveStatus } from "@/features/editor/parts/save-status";
 import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
-import { Activity } from "@/features/issues/components/activity";
-import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
-import type { Changed } from "@/features/issues/components/change-dialog";
-import { copyLink } from "@/features/issues/components/copy-link";
-import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
-import { Properties } from "@/features/issues/components/properties";
-import { Relations } from "@/features/issues/components/relations";
-import { RestoreIssue } from "@/features/issues/components/restore-issue";
-import { SubIssues } from "@/features/issues/components/sub-issues";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { Markdown } from "@/features/editor/parts/markdown";
 import { Neighbours } from "@/components/common/neighbours";
-import { ContactRow } from "@/features/customers/parts/contact-row";
 import { Screen } from "@/components/common/screen";
-import { SeeNews } from "@/features/inbox/parts/see-news";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,13 +23,24 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useEdits } from "@/features/issues/parts/use-edits";
-import { WorkThreads } from "@/features/threads/parts/work-threads";
+import { CommentDrafts } from "@/features/comments/model/comments";
+import { customersPath, salesPath } from "@/features/customers/model/customers";
+import { ContactRow } from "@/features/customers/parts/contact-row";
+import { Markdown } from "@/features/editor/parts/markdown";
+import { SaveStatus } from "@/features/editor/parts/save-status";
+import { SeeNews } from "@/features/inbox/parts/see-news";
+import { Activity } from "@/features/issues/components/activity";
+import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
+import type { Changed } from "@/features/issues/components/change-dialog";
+import { copyLink } from "@/features/issues/components/copy-link";
+import type { IssueDraft } from "@/features/issues/components/issue-editor";
+import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
+import { Properties } from "@/features/issues/components/properties";
+import { Relations } from "@/features/issues/components/relations";
+import { RestoreIssue } from "@/features/issues/components/restore-issue";
+import { SubIssues } from "@/features/issues/components/sub-issues";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import type { ShownIssues } from "@/features/issues/hooks/use-issue-list";
-import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import { CommentDrafts } from "@/features/comments/model/comments";
 import {
   issuePath,
   issuesPath,
@@ -53,9 +51,12 @@ import {
   viewOf,
 } from "@/features/issues/model/issues";
 import type { IssueAddress } from "@/features/issues/model/issues";
-import { customersPath, salesPath } from "@/features/customers/model/customers";
-import { useKeys } from "@/hooks/use-keys";
+import { useEdits } from "@/features/issues/parts/use-edits";
 import { projectsPath } from "@/features/projects/model/projects";
+import { WorkThreads } from "@/features/threads/parts/work-threads";
+import { useKeys } from "@/hooks/use-keys";
+import { useShell } from "@/hooks/use-shell";
+import { codeOf } from "@/lib/api/call";
 import {
   companyQuery,
   dealQuery,
@@ -63,7 +64,6 @@ import {
   trashedIssuesQuery,
   useTrashIssue,
 } from "@/lib/queries";
-import { LoadedScreen } from "@/app/shell/shell";
 
 const IssueEditor = lazy(() => import("@/features/issues/components/issue-editor"));
 

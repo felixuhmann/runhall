@@ -5,9 +5,7 @@ import { Blocks, FileDiff, GraduationCap, Undo2 } from "lucide-react";
 import { use, useState } from "react";
 import { Link } from "react-router";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { ChangedFile } from "@/features/skills/components/skill-update";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,11 +16,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useShell } from "@/hooks/use-shell";
 import { agentSettingsPath } from "@/features/agents/model/agents";
-import { call, codeOf } from "@/lib/api/call";
+import { TaskContext } from "@/features/chat/components/messages/task-group";
 import { mergeResponse, nameFor } from "@/features/chat/model/conversations";
 import type { Authors, Learned } from "@/features/chat/model/conversations";
+import { ChangedFile } from "@/features/skills/components/skill-update";
+import { skillPath } from "@/features/skills/model/skills";
+import { useShell } from "@/hooks/use-shell";
+import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";
 import {
   agentsQuery,
@@ -33,7 +34,6 @@ import {
   skillVersionQuery,
   useChange,
 } from "@/lib/queries";
-import { skillPath } from "@/features/skills/model/skills";
 
 type Change<Of> = Extract<Learned["change"], { of: Of }>;
 
@@ -161,7 +161,7 @@ function NewSkill({ change: { skillId, to } }: { change: Change<"skill"> }) {
           <ChangedFile file={textOf("Description", null, description)} />
           <ChangedFile file={textOf("Instructions", null, body)} />
           {files.length > 0 ? (
-            <p className="text-sm text-muted-foreground wrap-anywhere">
+            <p className="text-sm wrap-anywhere text-muted-foreground">
               It came with {files.map(({ path }) => path).join(", ")}. Open the skill to read more.
             </p>
           ) : null}
@@ -183,7 +183,7 @@ function ChangedSkill({
   return (
     <div className="grid grid-cols-1 gap-4">
       {isNew ? (
-        <p className="text-sm text-muted-foreground wrap-anywhere">
+        <p className="text-sm wrap-anywhere text-muted-foreground">
           This is a copy of the team skill {name}, which stays as it was. The agent uses the copy
           from now on.
         </p>

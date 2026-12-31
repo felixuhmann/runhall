@@ -2,7 +2,6 @@ import { isUnderWay } from "@company/shared";
 import type { WorkThread } from "@company/shared";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { AgentFace } from "@/features/people/parts/names";
 import {
   Item,
   ItemActions,
@@ -11,8 +10,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { useShell } from "@/hooks/use-shell";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { AgentFace } from "@/features/people/parts/names";
+import { useShell } from "@/hooks/use-shell";
 import { formatAgo, formatInstant } from "@/lib/messages";
 
 const stateOf = ({ isWaiting, waitsForDevice, status }: WorkThread) =>

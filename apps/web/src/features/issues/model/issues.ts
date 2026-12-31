@@ -61,11 +61,11 @@ import {
 import type { inferParserType } from "nuqs";
 import { useMemo } from "react";
 import { useMatch, useParams } from "react-router";
-import { codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
 import { addressIn } from "@/features/pages/model/pages";
 import type { Here } from "@/features/pages/model/pages";
 import { linked, parseAsId, useViews, viewAddress, viewsOf } from "@/features/views/model/views";
+import { codeOf } from "@/lib/api/call";
+import { explain } from "@/lib/messages";
 
 export const viewName: Record<IssueView | "trash", string> = {
   mine: "My issues",

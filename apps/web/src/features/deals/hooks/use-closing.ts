@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useDealEdits } from "@/features/deals/hooks/use-deal-edit";
+import { dealPath, describeClosingRefusal } from "@/features/deals/model/deals";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
-import { dealPath, describeClosingRefusal } from "@/features/deals/model/deals";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 

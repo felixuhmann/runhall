@@ -52,7 +52,7 @@ export function Title<Line>({
       </div>
       <div className="flex items-start gap-2">
         {line === null ? null : (
-          <p className="min-w-0 pt-0.5 text-muted-foreground wrap-anywhere">{line}</p>
+          <p className="min-w-0 pt-0.5 wrap-anywhere text-muted-foreground">{line}</p>
         )}
         {/* One button for both, so that the focus finds it again after the first line. */}
         <Button

@@ -16,9 +16,6 @@ import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { copyPath } from "@/components/common/copy-link";
 import { RowMenu } from "@/components/common/row-menu";
-import { LostDialog } from "@/features/deals/components/lost-dialog";
-import { stageOptions } from "@/features/customers/parts/pickers";
-import { WonDialog } from "@/features/deals/components/won-dialog";
 import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
@@ -28,11 +25,14 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
+import { stageOptions } from "@/features/customers/parts/pickers";
+import { LostDialog } from "@/features/deals/components/lost-dialog";
+import { WonDialog } from "@/features/deals/components/won-dialog";
 import { useReopen } from "@/features/deals/hooks/use-closing";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
+import { dealPath } from "@/features/deals/model/deals";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { dealPath } from "@/features/deals/model/deals";
 import { useChange } from "@/lib/queries";
 
 /** What can be done with a deal in a list. */

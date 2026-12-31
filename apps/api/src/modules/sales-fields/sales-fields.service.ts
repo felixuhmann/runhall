@@ -8,12 +8,12 @@ import type {
   SalesField,
   SalesKind,
 } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import type { Signer } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { differs, isMoved } from "../../platform/changes.ts";
-import { enter } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 
 export const listFields = (
   { database }: Runtime,

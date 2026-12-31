@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { projectDeal } from "../deals/closing.ts";
+import { linkTarget, workLink } from "../links.ts";
 import {
   activityLine as line,
   customerName,
@@ -12,7 +13,6 @@ import {
   workPerson,
 } from "../threads/conversation.ts";
 import type { ProjectKind } from "../threads/conversation.ts";
-import { linkTarget, workLink } from "../links.ts";
 
 /** What the person is called who leads a project or owns an objective, and nobody. */
 export const leadName: Record<ProjectKind, string> = { project: "Lead", objective: "Owner" };

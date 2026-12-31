@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
-import { RestoreCustomer } from "@/features/customers/components/restore-customer";
 import { Screen } from "@/components/common/screen";
+import { RestoreCustomer } from "@/features/customers/components/restore-customer";
 import { useShell } from "@/hooks/use-shell";
 import { trashedCustomersQuery } from "@/lib/queries";
 

@@ -1,19 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { decideInput, waitReason } from "@company/shared";
 import { z } from "zod";
-import { jobOf } from "../agents.rules.ts";
+import { enterAs } from "../../../database/gate.ts";
 import { handedOver } from "../../computers/receipts.text.ts";
-import { HAND_OFFS } from "../../runs/limits.rules.ts";
-import { partOf } from "../../tools/results.text.ts";
-import { isForPerson } from "../../runs/requests.text.ts";
+import { bringFiles, fileIdOf } from "../../computers/tools/run-command.ts";
+import { sendAsAgent } from "../../files/files.service.ts";
 import { modelColumns } from "../../models/picked-model.rules.ts";
 import { answersTo, carryOn } from "../../runs/decisions.service.ts";
-import { sendAsAgent } from "../../files/files.service.ts";
-import { enterAs } from "../../../database/gate.ts";
+import { HAND_OFFS } from "../../runs/limits.rules.ts";
+import { isForPerson } from "../../runs/requests.text.ts";
 import { questionsOf, resultOfTask, stopTree } from "../../runs/tasks.service.ts";
-import { bringFiles, fileIdOf } from "../../computers/tools/run-command.ts";
+import { partOf } from "../../tools/results.text.ts";
 import { isPlanOut, modelChooser, reads, workOf, works, writes } from "../../tools/tool.ts";
 import type { Call, Outcome } from "../../tools/tool.ts";
+import { jobOf } from "../agents.rules.ts";
 
 const listAgents = reads({
   setting: null,

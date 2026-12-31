@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { companyHasWords } from "../customers/filter.ts";
 import type { CompanySummary } from "../customers/customer.ts";
+import { companyHasWords } from "../customers/filter.ts";
 import { valueIn } from "./field.ts";
 import type { FieldType, FieldValues, SalesField } from "./field.ts";
 import { byField, fieldsMatch } from "./filter.ts";

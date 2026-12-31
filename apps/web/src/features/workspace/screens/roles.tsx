@@ -6,7 +6,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { RoleDialog } from "@/features/workspace/components/role-dialog";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +20,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { RoleDialog } from "@/features/workspace/components/role-dialog";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { formatNames } from "@/lib/messages";

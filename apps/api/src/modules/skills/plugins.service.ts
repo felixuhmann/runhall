@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import { chosenTools } from "@company/shared";
 import type { Plugin, RemovePluginInput } from "@company/shared";
-import { ALONE } from "./skills.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { checkManages } from "../connections/connections.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { checkManages } from "../connections/connections.service.ts";
+import { ALONE } from "./skills.repository.ts";
 import { archive, held, named } from "./skills.service.ts";
 
 type PluginRow = Awaited<ReturnType<WorkspaceRecords["plugins"]["all"]>>[number];

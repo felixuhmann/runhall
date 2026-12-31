@@ -1,10 +1,31 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { MAC, modelKey } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
-import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "./compaction.text.ts";
-import { CONTEXT_SHARE, LONGEST_WAIT_MS, LOOK_BACKS_AT_ONCE } from "./limits.rules.ts";
-import { withNote } from "../agents/notes.text.ts";
+import type { Runtime } from "../../app/runtime.ts";
+import type { Reader } from "../../database/database.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { logFailure } from "../../platform/failure-log.ts";
+import { isProblem } from "../../platform/problem.ts";
+import type { Delivery, Listener } from "../../platform/queue.ts";
 import { newestShown, withoutNote } from "../agents/notes.rules.ts";
+import { withNote } from "../agents/notes.text.ts";
+import { sendTo } from "../computers/computer.client.ts";
+import type { Address } from "../computers/computer.client.ts";
+import { checkHandBack } from "../computers/desktop.service.ts";
+import { serverAccess } from "../connections/connections.service.ts";
+import { toolsAtStart } from "../connections/tools/connected-tools.ts";
+import { dropAllowed, settleMacCalls } from "../devices/calls.service.ts";
+import { isOnDevice } from "../devices/turns.schemas.ts";
+import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
+import type { Session } from "../devices/turns.service.ts";
+import { lookBack } from "../learning/look-back.service.ts";
+import { findPlace } from "../models/models.service.ts";
+import { skillNotes } from "../skills/loaded-skill.text.ts";
+import { messagesWithin } from "../threads/sharing.rules.ts";
+import { settingOf, toolsFor } from "../tools/registry.ts";
+import { placeOf, settleCalls } from "./calls.service.ts";
+import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "./compaction.text.ts";
 import {
   namedIn,
   contextSize,
@@ -18,33 +39,12 @@ import {
   withoutOldReasoning,
 } from "./history.rules.ts";
 import type { Draft, Reason } from "./history.rules.ts";
-import { isOnDevice } from "../devices/turns.schemas.ts";
-import { messagesWithin } from "../threads/sharing.rules.ts";
-import type { Reader } from "../../database/database.ts";
-import type { Delivery, Listener } from "../../platform/queue.ts";
-import type { Claim } from "./runs.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { sendTo } from "../computers/computer.client.ts";
-import type { Address } from "../computers/computer.client.ts";
-import { checkHandBack } from "../computers/desktop.service.ts";
-import { newPictures, pictureFor } from "./pictures.service.ts";
-import { placeOf, settleCalls } from "./calls.service.ts";
-import { dropAllowed, settleMacCalls } from "../devices/calls.service.ts";
-import { deliver, transition } from "./tasks.service.ts";
-import { skillNotes } from "../skills/loaded-skill.text.ts";
-import { serverAccess } from "../connections/connections.service.ts";
-import { toolsAtStart } from "../connections/tools/connected-tools.ts";
-import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
-import type { Session } from "../devices/turns.service.ts";
-import { settingOf, toolsFor } from "../tools/registry.ts";
-import { logFailure } from "../../platform/failure-log.ts";
-import { enterAs } from "../../database/gate.ts";
-import { lookBack } from "../learning/look-back.service.ts";
 import { instructionsFor, requestModel, TICK_MS } from "./instructions.text.ts";
 import type { Spent } from "./instructions.text.ts";
-import { findPlace } from "../models/models.service.ts";
-import { isProblem } from "../../platform/problem.ts";
-import type { Runtime } from "../../app/runtime.ts";
+import { CONTEXT_SHARE, LONGEST_WAIT_MS, LOOK_BACKS_AT_ONCE } from "./limits.rules.ts";
+import { newPictures, pictureFor } from "./pictures.service.ts";
+import type { Claim } from "./runs.repository.ts";
+import { deliver, transition } from "./tasks.service.ts";
 
 /** How many runs one worker process takes on. They mostly wait for models. */
 const CONCURRENCY = 20;

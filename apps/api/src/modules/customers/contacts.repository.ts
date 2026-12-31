@@ -1,10 +1,10 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { contactEvent, customersIn, ownersIn, toContactActivity } from "./activity.rules.ts";
-import type { ContactEvent, ContactRow, ContactValues } from "./activity.rules.ts";
 import { namesOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
 import { fieldsOf } from "../sales-fields/sales-fields.repository.ts";
+import { contactEvent, customersIn, ownersIn, toContactActivity } from "./activity.rules.ts";
+import type { ContactEvent, ContactRow, ContactValues } from "./activity.rules.ts";
 import {
   customerNames,
   historyOf,

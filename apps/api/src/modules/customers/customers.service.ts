@@ -19,6 +19,23 @@ import type {
   TrashedCustomer,
   WorkLink,
 } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { byPerson } from "../../database/actors.ts";
+import type { Signer } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { differs } from "../../platform/changes.ts";
+import { Problem } from "../../platform/problem.ts";
+import type { DealEvent } from "../deals/deals.schemas.ts";
+import { daysLeft } from "../pages/pages.rules.ts";
+import {
+  fromElsewhere,
+  inOrder,
+  toLogged,
+  toWritten,
+} from "../sales-activity/sales-activity.rules.ts";
+import { planField } from "../sales-fields/sales-fields.service.ts";
+import type { FieldPlan } from "../sales-fields/sales-fields.service.ts";
 import { companyEvent, contactEvent } from "./activity.rules.ts";
 import type {
   CompanyEvent,
@@ -28,23 +45,6 @@ import type {
   ContactRow,
   ContactValues,
 } from "./activity.rules.ts";
-import type { DealEvent } from "../deals/deals.schemas.ts";
-import { daysLeft } from "../pages/pages.rules.ts";
-import {
-  fromElsewhere,
-  inOrder,
-  toLogged,
-  toWritten,
-} from "../sales-activity/sales-activity.rules.ts";
-import { byPerson } from "../../database/actors.ts";
-import type { Signer } from "../../database/actors.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { differs } from "../../platform/changes.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
-import { planField } from "../sales-fields/sales-fields.service.ts";
-import type { FieldPlan } from "../sales-fields/sales-fields.service.ts";
 
 interface Target {
   workspaceId: string;

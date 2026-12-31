@@ -13,14 +13,16 @@ import {
 } from "@company/shared";
 import type { Routine, RoutineSettings, When } from "@company/shared";
 import { z } from "zod";
-import type { ChangedRoutine } from "../../tools/results.text.ts";
-import { isOnDevice } from "../../devices/turns.schemas.ts";
-import { pickedModel } from "../../models/picked-model.rules.ts";
-import type { RoutineRow } from "../routines.repository.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { chosenWith } from "../../connections/connections.service.ts";
 import { enterAs } from "../../../database/gate.ts";
 import { isProblem } from "../../../platform/problem.ts";
+import { chosenWith } from "../../connections/connections.service.ts";
+import { isOnDevice } from "../../devices/turns.schemas.ts";
+import { pickedModel } from "../../models/picked-model.rules.ts";
+import { problemsIn } from "../../pages/agent-pages.service.ts";
+import type { ChangedRoutine } from "../../tools/results.text.ts";
+import { prepared, reads, refusal, routineOf, workOf, writes } from "../../tools/tool.ts";
+import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
+import type { RoutineRow } from "../routines.repository.ts";
 import {
   beginByHand,
   describeRoutine,
@@ -29,8 +31,6 @@ import {
   runsOf,
   stopRuns,
 } from "../routines.service.ts";
-import { prepared, reads, refusal, routineOf, workOf, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
 
 const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
 const OTHER_PEOPLE =

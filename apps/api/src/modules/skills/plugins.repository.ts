@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, Transaction } from "@company/db";
+import type { Owner } from "./skills.repository.ts";
 import { storedPluginSource } from "./sources.schemas.ts";
 import type { StoredPluginSource } from "./sources.schemas.ts";
-import type { Owner } from "./skills.repository.ts";
 
 const pluginFields = {
   id: true,

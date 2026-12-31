@@ -43,8 +43,6 @@ import type { ReactNode } from "react";
 import { Chip, FilterChips, FilterChoices } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
 import { Hint } from "@/components/common/hint";
-import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
-import { AgentFace } from "@/features/people/parts/names";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -64,6 +62,8 @@ import {
   withoutFilters,
 } from "@/features/issues/model/issues";
 import type { IssueAddress } from "@/features/issues/model/issues";
+import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
+import { AgentFace } from "@/features/people/parts/names";
 
 const { status, priority, due } = issueFilter.shape;
 

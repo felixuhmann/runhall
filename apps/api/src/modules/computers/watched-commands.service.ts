@@ -1,11 +1,11 @@
 import { commandOutput, problemStatus } from "@company/computer";
 import type { CommandNow } from "@company/shared";
-import { destination, outcomeOf, plain, readCommandId, runInput, TAIL } from "./receipts.text.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.client.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.client.ts";
+import { destination, outcomeOf, plain, readCommandId, runInput, TAIL } from "./receipts.text.ts";
 
 /** A command that this thread sent, by the name that the model gave it, and where it went. */
 export async function findCommand({ runs }: WorkspaceRecords, conversationId: string, id: string) {

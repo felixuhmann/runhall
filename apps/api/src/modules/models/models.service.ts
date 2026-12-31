@@ -15,15 +15,15 @@ import type {
   ThreadModel,
 } from "@company/shared";
 import type { LanguageModel } from "ai";
-import { openKey, sealKey } from "../../platform/sealed-key.ts";
-import type { KeyPlace } from "../../platform/sealed-key.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/database.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
-import { languageModel, readEndpoint, testEndpoint } from "./endpoint.client.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { openKey, sealKey } from "../../platform/sealed-key.ts";
+import type { KeyPlace } from "../../platform/sealed-key.ts";
+import { languageModel, readEndpoint, testEndpoint } from "./endpoint.client.ts";
 
 interface Target {
   workspaceId: string;

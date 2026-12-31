@@ -8,17 +8,7 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
-import type { Changed } from "@/features/issues/components/change-dialog";
 import { Hint } from "@/components/common/hint";
-import { IssueBoard, IssueList, LIST } from "@/features/issues/components/issue-groups";
-import type { Items } from "@/features/issues/components/issue-item";
-import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
-import { RestoreIssue } from "@/features/issues/components/restore-issue";
-import { SelectionBar } from "@/features/issues/components/selection-bar";
-import { Toolbar } from "@/features/issues/components/toolbar";
-import { useDrag } from "@/hooks/use-drag";
-import { useShown } from "@/hooks/use-shown";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,12 +19,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { SaveViewDialog, ViewActions } from "@/features/views/parts/view-actions";
-import { useEdits } from "@/features/issues/parts/use-edits";
-import { useFocused } from "@/hooks/use-focused";
+import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
+import type { Changed } from "@/features/issues/components/change-dialog";
+import { IssueBoard, IssueList, LIST } from "@/features/issues/components/issue-groups";
+import type { Items } from "@/features/issues/components/issue-item";
+import { NewIssueDialog } from "@/features/issues/components/new-issue-dialog";
+import { RestoreIssue } from "@/features/issues/components/restore-issue";
+import { SelectionBar } from "@/features/issues/components/selection-bar";
+import { Toolbar } from "@/features/issues/components/toolbar";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import type { ShownIssues } from "@/features/issues/hooks/use-issue-list";
-import { useShell } from "@/hooks/use-shell";
 import {
   hasFilter,
   isWithin,
@@ -47,7 +41,13 @@ import {
   withoutFilters,
 } from "@/features/issues/model/issues";
 import type { Within } from "@/features/issues/model/issues";
+import { useEdits } from "@/features/issues/parts/use-edits";
+import { SaveViewDialog, ViewActions } from "@/features/views/parts/view-actions";
+import { useDrag } from "@/hooks/use-drag";
+import { useFocused } from "@/hooks/use-focused";
 import { useKeys } from "@/hooks/use-keys";
+import { useShell } from "@/hooks/use-shell";
+import { useShown } from "@/hooks/use-shown";
 import { trashedIssuesQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
 

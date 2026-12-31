@@ -1,8 +1,8 @@
 import type { Lookup } from "@company/shared";
 import type { ModelMessage } from "ai";
 import { z } from "zod";
-import { KEPT_SKILLS, NAMED_FILES } from "../runs/limits.rules.ts";
 import { partOf } from "../../platform/text-part.ts";
+import { KEPT_SKILLS, NAMED_FILES } from "../runs/limits.rules.ts";
 
 /** The version of a skill that a run has. */
 const usedSkill = z.object({ id: z.string(), name: z.string(), version: z.int() });

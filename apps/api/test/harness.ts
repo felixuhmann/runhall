@@ -20,15 +20,15 @@ import type { z } from "zod";
 import { createApp } from "../src/app/http.ts";
 import type { AppOptions } from "../src/app/http.ts";
 import { startWorker } from "../src/app/jobs.ts";
-import { readEnv } from "../src/platform/env.ts";
+import { runtimeOptions } from "../src/app/options.ts";
 import { computerOptions } from "../src/modules/computers/host.service.ts";
 import type { Docker } from "../src/modules/computers/host.service.ts";
-import { runtimeOptions } from "../src/app/options.ts";
+import { readEnv } from "../src/platform/env.ts";
+import { hashToken } from "../src/platform/token.ts";
 import { checkAnswer } from "./extra-fields.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
 import type { HeldAnswer } from "./model-server.ts";
-import { hashToken } from "../src/platform/token.ts";
 import { runner } from "./runner.ts";
 
 // Vitest replaces BASE_URL with its own value.

@@ -14,23 +14,22 @@ import {
 } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
-import { foundSkills, skillLookup } from "../skills/loaded-skill.text.ts";
+import { partOf } from "../../platform/text-part.ts";
+import { changeIn, handedOver, receiptIn } from "../computers/receipts.text.ts";
+import { isConnected } from "../connections/connected-tools.rules.ts";
+import { customerChange, customerLookup, customersInWords } from "../customers/customers.text.ts";
+import { dealLookup, dealsInWords } from "../deals/deals.text.ts";
+import { reportInWords, reportLookup } from "../deals/report.text.ts";
+import { macResult } from "../devices/call-card.rules.ts";
 import {
   changedIssue,
   findIssuesTool,
   issueLookup,
   readIssueTool,
 } from "../issues/issues.schemas.ts";
-import { customerChange, customerLookup, customersInWords } from "../customers/customers.text.ts";
-import { dealLookup, dealsInWords } from "../deals/deals.text.ts";
 import { projectChange, projectLookup, projectsInWords } from "../projects/projects.text.ts";
-import { reportInWords, reportLookup } from "../deals/report.text.ts";
-import { changeIn, handedOver, receiptIn } from "../computers/receipts.text.ts";
-import { isConnected } from "../connections/connected-tools.rules.ts";
-import { macResult } from "../devices/call-card.rules.ts";
 import { DIFFERS, UNKNOWN } from "../runs/requests.text.ts";
-
-import { partOf } from "../../platform/text-part.ts";
+import { foundSkills, skillLookup } from "../skills/loaded-skill.text.ts";
 export { partOf };
 export { PART_LENGTH } from "../../platform/text-part.ts";
 

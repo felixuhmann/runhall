@@ -1,17 +1,17 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { commandOutput, problem as refusal, problemStatus } from "@company/computer";
 import type { ComputerProblem } from "@company/shared";
-import { cutOutput, destination, LATEST, plain, TAIL } from "./receipts.text.ts";
-import type { CommandReport } from "./receipts.text.ts";
 import { inputPath, threadFolder } from "../files/files.rules.ts";
 import { skillFolder } from "../skills/loaded-skill.text.ts";
-import type { Place } from "./computers.repository.ts";
-import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.client.ts";
-import type { CommandKey } from "./computer.client.ts";
-import { findLast, inThread, placeOf, wake } from "./host.service.ts";
-import type { AgentThread, Awake, Host } from "./host.service.ts";
 import { zipOf } from "../skills/skills.service.ts";
 import type { Dispatch } from "../tools/tool.ts";
+import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer.client.ts";
+import type { CommandKey } from "./computer.client.ts";
+import type { Place } from "./computers.repository.ts";
+import { findLast, inThread, placeOf, wake } from "./host.service.ts";
+import type { AgentThread, Awake, Host } from "./host.service.ts";
+import { cutOutput, destination, LATEST, plain, TAIL } from "./receipts.text.ts";
+import type { CommandReport } from "./receipts.text.ts";
 
 /** Seconds that one request waits for a command. */
 const WAIT_SECONDS = 20;

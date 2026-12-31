@@ -3,10 +3,7 @@ import type { Agent, AgentInput, AgentRoles, CreateAgentInput, PickedModel } fro
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { AgentForm } from "@/features/agents/components/agent-form";
-import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
 import { PendingButton } from "@/components/common/buttons";
-import { startingModel } from "@/features/models/parts/model-picker";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { LeaveGuard } from "@/components/common/leave-guard";
@@ -19,10 +16,13 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { useShell } from "@/hooks/use-shell";
+import { AgentForm } from "@/features/agents/components/agent-form";
+import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
 import { isSameSkills, writtenIn } from "@/features/agents/model/agents";
-import { call, codeOf } from "@/lib/api/call";
 import { someFace } from "@/features/agents/model/faces";
+import { startingModel } from "@/features/models/parts/model-picker";
+import { useShell } from "@/hooks/use-shell";
+import { call, codeOf } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { modelChoicesQuery, peopleQuery, skillsQuery, useChange } from "@/lib/queries";

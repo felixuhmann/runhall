@@ -6,9 +6,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { FieldIcon } from "@/features/deals/parts/icons";
-import { NameDialog } from "@/features/sales-fields/components/name-dialog";
-import { NewFieldDialog } from "@/features/sales-fields/components/new-field-dialog";
 import { OrderedList } from "@/components/common/ordered-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,20 +19,23 @@ import {
 } from "@/components/ui/card";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useFields } from "@/features/sales-fields/parts/use-fields";
-import {
-  describeRefusal,
-  useIsSalesEditor,
-  useSettingsChange,
-} from "@/features/sales-fields/hooks/use-sales-settings";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import {
   countRecords,
   customerViewName,
   describeUses,
   manyCustomers,
 } from "@/features/customers/model/customers";
+import { FieldIcon } from "@/features/deals/parts/icons";
+import { NameDialog } from "@/features/sales-fields/components/name-dialog";
+import { NewFieldDialog } from "@/features/sales-fields/components/new-field-dialog";
+import {
+  describeRefusal,
+  useIsSalesEditor,
+  useSettingsChange,
+} from "@/features/sales-fields/hooks/use-sales-settings";
+import { useFields } from "@/features/sales-fields/parts/use-fields";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
 import {
   companiesQuery,
   contactsQuery,

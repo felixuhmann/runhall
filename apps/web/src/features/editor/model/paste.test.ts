@@ -1,5 +1,5 @@
-import { rowsOf } from "./paste.ts";
 import { describe, expect, it } from "vite-plus/test";
+import { rowsOf } from "./paste.ts";
 
 describe("pasted rows", () => {
   it.each([

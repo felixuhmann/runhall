@@ -1,9 +1,9 @@
 import { can } from "@company/shared";
 import type { Action, Role } from "@company/shared";
 import { roleOf } from "../modules/workspaces/workspaces.rules.ts";
+import { Problem } from "../platform/problem.ts";
 import type { Database, Reader } from "./database.ts";
 import type { WorkspaceRecords } from "./records.ts";
-import { Problem } from "../platform/problem.ts";
 
 type WorkspaceRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["workspace"]>>>;
 

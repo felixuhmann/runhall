@@ -1,10 +1,10 @@
 import { loggedKindName, mentionedIn, withNames } from "@company/shared";
 import type { LogActivityInput, LoggedActivity } from "@company/shared";
-import { byPerson } from "../../database/actors.ts";
-import { reachAgents } from "../threads/work.service.ts";
-import { alone } from "../customers/customers.service.ts";
-import { enter } from "../../database/gate.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { byPerson } from "../../database/actors.ts";
+import { enter } from "../../database/gate.ts";
+import { alone } from "../customers/customers.service.ts";
+import { reachAgents } from "../threads/work.service.ts";
 import { addActivity, liveTarget } from "./sales-activity.service.ts";
 
 /** Each agent that something new names gets its words once. */

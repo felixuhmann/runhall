@@ -32,21 +32,21 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ChangeLine } from "@/features/comments/parts/activity";
-import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
-import { Health } from "@/features/projects/components/updates";
-import { RelationshipIcon } from "@/features/deals/parts/icons";
-import { Logged } from "@/features/sales-activity/components/logged";
-import { Lines, Written, WrittenActivity } from "@/features/sales-activity/components/written";
-import type { Writing } from "@/features/sales-activity/components/written";
-import { useShell } from "@/hooks/use-shell";
 import {
   customerPath,
   describeCompanyActivity,
   describeContactActivity,
 } from "@/features/customers/model/customers";
 import { describeDealActivity } from "@/features/deals/model/deals";
-import { formatAgo, formatInstant } from "@/lib/messages";
+import { RelationshipIcon } from "@/features/deals/parts/icons";
+import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
+import { Health } from "@/features/projects/components/updates";
 import { projectPath } from "@/features/projects/model/projects";
+import { Logged } from "@/features/sales-activity/components/logged";
+import { Lines, Written, WrittenActivity } from "@/features/sales-activity/components/written";
+import type { Writing } from "@/features/sales-activity/components/written";
+import { useShell } from "@/hooks/use-shell";
+import { formatAgo, formatInstant } from "@/lib/messages";
 import { companyQuery, dealQuery } from "@/lib/queries";
 
 const common = {
@@ -201,7 +201,7 @@ function UpdateLine({
           </Link>
         </p>
         <Health health={health} />
-        <p className="whitespace-pre-wrap text-foreground wrap-anywhere">{body}</p>
+        <p className="wrap-anywhere whitespace-pre-wrap text-foreground">{body}</p>
       </div>
     </article>
   );

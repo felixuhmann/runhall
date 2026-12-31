@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { pauseReason } from "@company/shared";
 import type { Conversation, ShareInput, SharePreview, ThreadFile } from "@company/shared";
-import { idsIn, withoutClosedLinks } from "./closed-links.rules.ts";
-import type { Copied } from "../runs/history.rules.ts";
-import { offeredIn, requestOf, reviewOf } from "./sharing.rules.ts";
-import { pickedModel } from "../models/picked-model.rules.ts";
-import { describe } from "./conversations.service.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { pickedModel } from "../models/picked-model.rules.ts";
+import type { Copied } from "../runs/history.rules.ts";
+import { idsIn, withoutClosedLinks } from "./closed-links.rules.ts";
+import { describe } from "./conversations.service.ts";
+import { offeredIn, requestOf, reviewOf } from "./sharing.rules.ts";
 import { holdThread } from "./threads.service.ts";
 
 interface Target {

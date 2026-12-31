@@ -30,11 +30,29 @@ import type {
   SalesField,
 } from "@company/shared";
 import { z } from "zod";
-import type { ChangedCustomer } from "../../customers/customers.text.ts";
-import { customersOf, toDealChange } from "../deals.schemas.ts";
-import type { DealChange, DealRow } from "../deals.schemas.ts";
-import { findDealsTool, readDealTool, toHundredths } from "../deals.text.ts";
+import type { Signer } from "../../../database/actors.ts";
+import type { Reader } from "../../../database/database.ts";
+import { enterAs } from "../../../database/gate.ts";
+import type { Entry } from "../../../database/gate.ts";
+import type { WorkspaceRecords } from "../../../database/records.ts";
+import { isProblem } from "../../../platform/problem.ts";
+import type { Problem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
+import { partOf } from "../../../platform/text-part.ts";
+import type { ChangedCustomer } from "../../customers/customers.text.ts";
+import {
+  filterOfLabels,
+  filterOfPeople,
+  labelsCalled,
+  listOf,
+  noCustomerCalled,
+  noProjectCalled,
+  noneCalled,
+} from "../../issues/filter-by-name.rules.ts";
+import { allIssues } from "../../issues/issues.service.ts";
+import { problemsIn } from "../../pages/agent-pages.service.ts";
+import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
 import {
   FIND_FIELDS,
   OWN_FIELDS,
@@ -50,34 +68,16 @@ import {
   valuesCalled,
 } from "../../sales-fields/by-name.rules.ts";
 import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import { NOT_FOUND } from "../../tools/results.text.ts";
-import {
-  filterOfLabels,
-  filterOfPeople,
-  labelsCalled,
-  listOf,
-  noCustomerCalled,
-  noProjectCalled,
-  noneCalled,
-} from "../../issues/filter-by-name.rules.ts";
-import { partOf } from "../../../platform/text-part.ts";
-import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
-import type { Signer } from "../../../database/actors.ts";
-import type { Reader } from "../../../database/database.ts";
-import type { WorkspaceRecords } from "../../../database/records.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { addRenewal, renewalInput } from "../closing.service.ts";
-import { activityOfDeal, addDeal, planDealChange, saveDealChange } from "../deals.service.ts";
-import type { DealPlan } from "../deals.service.ts";
-import { enterAs } from "../../../database/gate.ts";
-import type { Entry } from "../../../database/gate.ts";
-import { allIssues } from "../../issues/issues.service.ts";
-import { isProblem } from "../../../platform/problem.ts";
-import type { Problem } from "../../../platform/problem.ts";
 import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { NOT_FOUND } from "../../tools/results.text.ts";
 import { prepared, reads, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
+import { addRenewal, renewalInput } from "../closing.service.ts";
+import { customersOf, toDealChange } from "../deals.schemas.ts";
+import type { DealChange, DealRow } from "../deals.schemas.ts";
+import { activityOfDeal, addDeal, planDealChange, saveDealChange } from "../deals.service.ts";
+import type { DealPlan } from "../deals.service.ts";
+import { findDealsTool, readDealTool, toHundredths } from "../deals.text.ts";
 
 export const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 export const refused = (why: string) => `${why} Nothing was saved.`;

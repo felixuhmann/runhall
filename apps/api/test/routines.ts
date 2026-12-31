@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { endpoints, nextTime } from "@company/shared";
 import type { RoutineChange, RoutineRunState, When } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
-import { lookAtClock } from "../src/modules/routines/clock.service.ts";
 import { createRuntime } from "../src/app/runtime.ts";
+import { lookAtClock } from "../src/modules/routines/clock.service.ts";
 import {
   found,
   join,

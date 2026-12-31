@@ -7,15 +7,6 @@ import { useNavigate, useParams } from "react-router";
 import { CopyLink } from "@/components/common/copy-link";
 import { IssueLayout } from "@/components/common/detail-layout";
 import { Neighbours } from "@/components/common/neighbours";
-import { DealActivity } from "@/features/sales-activity/components/activity";
-import { CloseButtons, Ending } from "@/features/deals/components/closing";
-import { DealContacts } from "@/features/deals/components/deal-contacts";
-import { TrashDeal } from "@/features/deals/components/deal-menu";
-import { DealProperties } from "@/features/deals/components/deal-properties";
-import { DealText } from "@/features/deals/components/deal-text";
-import { FollowUps } from "@/features/deals/components/follow-ups";
-import { MissingCustomer } from "@/features/customers/components/missing-customer";
-import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { Screen } from "@/components/common/screen";
 import { Shown, useKept } from "@/components/common/shown";
 import { Button } from "@/components/ui/button";
@@ -26,16 +17,25 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { WorkLinks } from "@/features/pages/parts/work-links";
-import { WorkThreads } from "@/features/threads/parts/work-threads";
+import { MissingCustomer } from "@/features/customers/components/missing-customer";
+import { salesPath } from "@/features/customers/model/customers";
+import { CloseButtons, Ending } from "@/features/deals/components/closing";
+import { DealContacts } from "@/features/deals/components/deal-contacts";
+import { TrashDeal } from "@/features/deals/components/deal-menu";
+import { DealProperties } from "@/features/deals/components/deal-properties";
+import { DealText } from "@/features/deals/components/deal-text";
+import { FollowUps } from "@/features/deals/components/follow-ups";
+import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 import { useDealList } from "@/features/deals/hooks/use-deal-list";
-import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { salesPath } from "@/features/customers/model/customers";
 import { dealListName, dealPath, dealStartIn, dealsPath } from "@/features/deals/model/deals";
 import { placeAmong } from "@/features/issues/model/issues";
+import { WorkLinks } from "@/features/pages/parts/work-links";
+import { DealActivity } from "@/features/sales-activity/components/activity";
+import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
 import { dealQuery } from "@/lib/queries";
 
 export function DealScreen() {

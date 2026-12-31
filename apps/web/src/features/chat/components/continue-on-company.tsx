@@ -4,8 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Server } from "lucide-react";
 import { useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
-import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
-import { NoModels } from "@/features/chat/components/send-failed";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,9 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { NoModels } from "@/features/chat/components/send-failed";
+import { mergeResponse } from "@/features/chat/model/conversations";
+import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
-import { mergeResponse } from "@/features/chat/model/conversations";
 import { explain } from "@/lib/messages";
 import { conversationQuery, modelChoicesQuery } from "@/lib/queries";
 
@@ -92,7 +92,7 @@ export function ContinueOnCompany({
           <div className="grid gap-1 text-sm">
             <p className="font-medium">It goes on with</p>
             <div className="rounded-lg bg-muted px-3 py-2">
-              <p className="line-clamp-4 whitespace-pre-wrap wrap-anywhere">{request}</p>
+              <p className="line-clamp-4 wrap-anywhere whitespace-pre-wrap">{request}</p>
             </div>
           </div>
         ) : null}
@@ -101,7 +101,7 @@ export function ContinueOnCompany({
             <p className="font-medium">
               {closing.length === 1 ? "This request closes" : "These requests close"}
             </p>
-            <ul className="grid list-disc gap-1 pl-4 text-muted-foreground wrap-anywhere">
+            <ul className="grid list-disc gap-1 pl-4 wrap-anywhere text-muted-foreground">
               {closing.map((card) => (
                 <li key={card.id}>{card.title}</li>
               ))}

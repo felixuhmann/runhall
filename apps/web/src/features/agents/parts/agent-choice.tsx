@@ -2,7 +2,6 @@ import { can } from "@company/shared";
 import type { AgentSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FormField } from "@/components/common/form-field";
-import { AgentFace } from "@/features/people/parts/names";
 import {
   Select,
   SelectContent,
@@ -10,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 import { agentsQuery } from "@/lib/queries";
 

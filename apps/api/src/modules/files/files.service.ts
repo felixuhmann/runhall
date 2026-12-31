@@ -1,14 +1,14 @@
 import { FILE_SIZE_LIMIT } from "@company/shared";
 import type { ThreadFile } from "@company/shared";
-import { whyOffText } from "../computers/receipts.text.ts";
-import { downloadHeader, freeName, pathIn, safeName } from "./files.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { reach, refusalIn } from "../computers/commands.service.ts";
 import { inThread, placeOf } from "../computers/host.service.ts";
 import type { AgentThread, Host } from "../computers/host.service.ts";
-import { reach, refusalIn } from "../computers/commands.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { whyOffText } from "../computers/receipts.text.ts";
+import { downloadHeader, freeName, pathIn, safeName } from "./files.rules.ts";
 
 interface Target {
   workspaceId: string;

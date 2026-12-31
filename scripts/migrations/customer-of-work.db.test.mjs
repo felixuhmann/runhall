@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { issueViewSettings } from "../../packages/shared/src/index.ts";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
+import { issueViewSettings } from "../../packages/shared/src/index.ts";
 import { databaseUrl, dropDatabase, runSql } from "../fresh-database.mts";
 
 const MIGRATION = "20261231210000_customer_of_work";

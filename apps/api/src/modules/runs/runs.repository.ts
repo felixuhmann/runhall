@@ -1,27 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { SentFile } from "../files/files.rules.ts";
-import { MAC_TOOL } from "../devices/call-card.rules.ts";
-import { openCalls, personIn, readEvent, routineIn, wordsIn } from "./history.rules.ts";
 import { actorFields, nameOf } from "../../database/actors.ts";
-import type { About } from "../sales-activity/sales-activity.rules.ts";
-import type { WorkOn } from "../threads/threads.rules.ts";
-import { isLeftOut, withoutNote } from "../agents/notes.rules.ts";
-import type { Cost, Draft, Reason, RunEvent, Step, Summary, Waited } from "./history.rules.ts";
+import type { LookBack, Queue } from "../../platform/queue.ts";
+import { storable, storableText } from "../../platform/stored-json.ts";
 import { noteRecords } from "../agents/notes.repository.ts";
 import type { NoteKey } from "../agents/notes.repository.ts";
+import { isLeftOut, withoutNote } from "../agents/notes.rules.ts";
+import { MAC_TOOL } from "../devices/call-card.rules.ts";
+import type { SentFile } from "../files/files.rules.ts";
 import { modelColumns, threadModel, unlessModelRemoved } from "../models/picked-model.rules.ts";
 import type { ThreadModel } from "../models/picked-model.rules.ts";
-import type { LookBack, Queue } from "../../platform/queue.ts";
+import type { About } from "../sales-activity/sales-activity.rules.ts";
 import type { skillRecords } from "../skills/skills.repository.ts";
-import { storable, storableText } from "../../platform/stored-json.ts";
 import {
   salesOf,
   threadRecords,
   WAITS_FOR_DEVICE,
   workColumn,
 } from "../threads/threads.repository.ts";
+import type { WorkOn } from "../threads/threads.rules.ts";
+import { openCalls, personIn, readEvent, routineIn, wordsIn } from "./history.rules.ts";
+import type { Cost, Draft, Reason, RunEvent, Step, Summary, Waited } from "./history.rules.ts";
 
 export interface RunKey {
   conversationId: string;

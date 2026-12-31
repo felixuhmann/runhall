@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { ModelFailure } from "@company/shared";
 import { APICallError, isStepCount, streamText, tool } from "ai";

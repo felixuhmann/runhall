@@ -21,18 +21,19 @@ import type {
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
-import { estimateTokens, summaryMessage } from "./compaction.text.ts";
-import type { Placed } from "./compaction.text.ts";
+import { isAboutNote, isLeftOut, remembered } from "../agents/notes.rules.ts";
 import { stoppedReceipt, toldOf } from "../computers/receipts.text.ts";
+import { macAllowed } from "../devices/call-card.rules.ts";
 import { filesText } from "../files/files.rules.ts";
 import type { SentFile } from "../files/files.rules.ts";
-import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.rules.ts";
-import { assignment, reports, resultsMessage, taskMessage } from "./tasks.text.ts";
-import { changeBy, forModel, lookupOf, resultOf } from "../tools/results.text.ts";
-import { macAllowed } from "../devices/call-card.rules.ts";
 import { routineMessage, routineStarted } from "../routines/routines.rules.ts";
+import { keptText, loadedIn, startedSkill, startedText } from "../skills/loaded-skill.text.ts";
+import type { StartedSkill } from "../skills/loaded-skill.text.ts";
+import { changeBy, forModel, lookupOf, resultOf } from "../tools/results.text.ts";
+import { estimateTokens, summaryMessage } from "./compaction.text.ts";
+import type { Placed } from "./compaction.text.ts";
+import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.rules.ts";
 import { withoutReasoning } from "./reasoning.rules.ts";
-import { isAboutNote, isLeftOut, remembered } from "../agents/notes.rules.ts";
 import {
   agentFor,
   answersMessage,
@@ -49,8 +50,7 @@ import {
   stoppedCommandMessage,
   UNKNOWN,
 } from "./requests.text.ts";
-import { keptText, loadedIn, startedSkill, startedText } from "../skills/loaded-skill.text.ts";
-import type { StartedSkill } from "../skills/loaded-skill.text.ts";
+import { assignment, reports, resultsMessage, taskMessage } from "./tasks.text.ts";
 
 const text = z.object({ text: z.string() });
 /** What came with the words, under the names it has in the thread. */

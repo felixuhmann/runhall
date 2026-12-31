@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { MissedBecause, Outcome, RunState } from "./routines.rules.ts";
 import { WAITS_FOR_DEVICE } from "../threads/threads.repository.ts";
+import type { MissedBecause, Outcome, RunState } from "./routines.rules.ts";
 
 type Row = Prisma.RoutineModel;
 type Saved = Omit<Row, "workspaceId" | "createdAt">;

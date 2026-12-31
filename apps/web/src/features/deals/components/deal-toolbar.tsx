@@ -30,15 +30,6 @@ import type { ReactNode } from "react";
 import { Chip, FilterChips, FilterChoices } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
 import { Hint } from "@/components/common/hint";
-import { Choose, Words } from "@/features/issues/components/toolbar";
-import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
-import {
-  customerField,
-  useLabelField,
-  useOwnerField,
-} from "@/features/customers/parts/filter-fields";
-import { SourceIcon, StageIcon, StateIcon } from "@/features/deals/parts/icons";
-import { NO_SOURCE, sourceOptions, stageOptions } from "@/features/customers/parts/pickers";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -46,9 +37,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { ShownDeals } from "@/features/deals/hooks/use-deal-list";
-import { useShell } from "@/hooks/use-shell";
 import { customerViewName } from "@/features/customers/model/customers";
+import {
+  customerField,
+  useLabelField,
+  useOwnerField,
+} from "@/features/customers/parts/filter-fields";
+import { NO_SOURCE, sourceOptions, stageOptions } from "@/features/customers/parts/pickers";
+import type { ShownDeals } from "@/features/deals/hooks/use-deal-list";
 import {
   dealOrderName,
   hasDealFilter,
@@ -56,7 +52,11 @@ import {
   sumInWords,
   withoutDealFilters,
 } from "@/features/deals/model/deals";
+import { SourceIcon, StageIcon, StateIcon } from "@/features/deals/parts/icons";
+import { Choose, Words } from "@/features/issues/components/toolbar";
 import { nameById } from "@/features/sales-fields/model/fields";
+import { useFieldFilters } from "@/features/sales-fields/parts/field-filters";
+import { useShell } from "@/hooks/use-shell";
 
 const layouts: Record<DealLayout, { name: string; icon: LucideIcon }> = {
   table: { name: "Table", icon: List },

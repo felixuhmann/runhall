@@ -1,11 +1,11 @@
 import type { ChangeSalesSettingsInput, DealStage } from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { byPerson } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
-import { differs, isMoved } from "../../platform/changes.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import { differs, isMoved } from "../../platform/changes.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
 import { planFieldSettings } from "./sales-fields.service.ts";
 
 const checkName = (stages: Array<DealStage>, id: string, name: string) => {

@@ -10,7 +10,19 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
-import { LabelPicker } from "@/features/labels/parts/labels";
+import { LeaveGuard } from "@/components/common/leave-guard";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  CustomerPicker,
+  DealPicker,
+  useCustomer,
+  useDeal,
+} from "@/features/customers/parts/pickers";
+import type { IssueStart } from "@/features/issues/model/issues";
 import {
   AssigneePicker,
   DuePicker,
@@ -19,23 +31,11 @@ import {
   ProjectPicker,
   StatusPicker,
 } from "@/features/issues/parts/pickers";
-import { LeaveGuard } from "@/components/common/leave-guard";
-import {
-  CustomerPicker,
-  DealPicker,
-  useCustomer,
-  useDeal,
-} from "@/features/customers/parts/pickers";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import type { IssueStart } from "@/features/issues/model/issues";
+import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
+import { LabelPicker } from "@/features/labels/parts/labels";
+import { useShell } from "@/hooks/use-shell";
 import { formDraft } from "@/lib/leaving";
 import { peopleQuery } from "@/lib/queries";
-import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
-import { useShell } from "@/hooks/use-shell";
 
 interface Props {
   start: IssueStart;

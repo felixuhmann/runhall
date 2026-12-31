@@ -6,8 +6,6 @@ import { useRef, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { ProjectProgress } from "@/features/projects/parts/project-progress";
-import { ProjectTable } from "@/features/projects/components/project-table";
 import { RowMenu } from "@/components/common/row-menu";
 import {
   Command,
@@ -18,10 +16,12 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { ProjectTable } from "@/features/projects/components/project-table";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
+import { countProjects } from "@/features/projects/model/projects";
+import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { countProjects } from "@/features/projects/model/projects";
 import { projectsQuery, useChange } from "@/lib/queries";
 
 /** How many of its projects are completed. That does not complete the objective. */
@@ -64,7 +64,7 @@ export function ServedBy({ objective }: { objective: Objective }) {
         </PendingButton>
       </div>
       {edit.refusal ? (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+        <p role="alert" className="text-sm wrap-anywhere text-destructive">
           {edit.refusal}
         </p>
       ) : null}

@@ -1,8 +1,8 @@
 import { issueKey, progressOf } from "@company/shared";
 import { Ban, GitBranch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { useShell } from "@/hooks/use-shell";
 import type { Ties } from "@/features/issues/model/relations";
+import { useShell } from "@/hooks/use-shell";
 
 /** How far the sub-issues of an issue are, and whether it waits for another one. */
 export function IssueMarks({ ties: { children, blockers } }: { ties: Ties }) {

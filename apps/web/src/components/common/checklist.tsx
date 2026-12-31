@@ -1,7 +1,6 @@
 import type { Member, ReadRole } from "@company/shared";
 import { Tag } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { PersonAvatar } from "@/features/people/parts/names";
 import {
   Command,
   CommandEmpty,
@@ -10,6 +9,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { PersonAvatar } from "@/features/people/parts/names";
 
 /** Finds an item by any part of its keywords, never by its value, which is an ID. */
 const matches = (_: string, search: string, keywords: Array<string> = []) =>

@@ -5,8 +5,8 @@ import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toggle } from "@/components/ui/toggle";
-import type { Session } from "./commands.ts";
 import { foundIn } from "@/features/editor/model/search";
+import type { Session } from "./commands.ts";
 
 /** Finds and replaces words in this page. */
 export function FindBar({

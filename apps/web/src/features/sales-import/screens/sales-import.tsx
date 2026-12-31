@@ -25,8 +25,6 @@ import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { CustomerLink } from "@/features/customers/components/customer-table";
-import { customerIcon } from "@/features/deals/parts/icons";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
 import { Button } from "@/components/ui/button";
@@ -56,9 +54,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useFields } from "@/features/sales-fields/parts/use-fields";
-import { useShell } from "@/hooks/use-shell";
-import { call, isUnanswered, uploadFile } from "@/lib/api/call";
+import { CustomerLink } from "@/features/customers/components/customer-table";
 import {
   countRecords,
   customerViewName,
@@ -68,14 +64,8 @@ import {
   newImportPath,
   salesPath,
 } from "@/features/customers/model/customers";
-import { explain, formatInstant, formatNames } from "@/lib/messages";
-import {
-  dealsQuery,
-  importPreviewQuery,
-  importQuery,
-  importsQuery,
-  useChange,
-} from "@/lib/queries";
+import { customerIcon } from "@/features/deals/parts/icons";
+import { useFields } from "@/features/sales-fields/parts/use-fields";
 import {
   LEFT_OUT,
   countsOf,
@@ -84,6 +74,16 @@ import {
   newFieldsInWords,
 } from "@/features/sales-import/model/sales-import";
 import type { Goal } from "@/features/sales-import/model/sales-import";
+import { useShell } from "@/hooks/use-shell";
+import { call, isUnanswered, uploadFile } from "@/lib/api/call";
+import { explain, formatInstant, formatNames } from "@/lib/messages";
+import {
+  dealsQuery,
+  importPreviewQuery,
+  importQuery,
+  importsQuery,
+  useChange,
+} from "@/lib/queries";
 
 const inFull = (count: number) => count.toLocaleString("en");
 const limits = `Up to ${inFull(IMPORT_ROW_LIMIT)} rows, ${IMPORT_COLUMN_LIMIT} columns and ${IMPORT_SIZE_LIMIT / 1_000_000} MB.`;
@@ -402,7 +402,7 @@ function CheckFile({
 const Title = ({ file, children }: { file: string; children: ReactNode }) => (
   <div className="grid min-w-0 gap-1">
     <h2 className="text-3xl font-semibold tracking-tight wrap-anywhere">{file}</h2>
-    <p className="text-sm text-muted-foreground wrap-anywhere">{children}</p>
+    <p className="text-sm wrap-anywhere text-muted-foreground">{children}</p>
   </div>
 );
 
@@ -489,7 +489,7 @@ function Columns({
                   }}
                 />
                 {unused ? (
-                  <p className="pt-1 text-xs text-muted-foreground wrap-anywhere">
+                  <p className="pt-1 text-xs wrap-anywhere text-muted-foreground">
                     {unused.count === 1 ? "1 value" : `${inFull(unused.count)} values`} cannot be
                     used, such as “{unused.example}”.
                   </p>
@@ -657,7 +657,7 @@ const LeftOut = ({ preview: { leftOut }, kind }: { preview: ImportPreview; kind:
     <section aria-label="Left out" className="grid gap-1 text-sm">
       <h3 className="font-medium">Left out</h3>
       {leftOut.map(({ reason, count, rows }) => (
-        <p key={reason} className="text-muted-foreground wrap-anywhere">
+        <p key={reason} className="wrap-anywhere text-muted-foreground">
           {leftOutText(reason, kind)}: row {rows.join(", ")}
           {count > rows.length ? ` and ${inFull(count - rows.length)} more` : ""}
         </p>
@@ -722,7 +722,7 @@ function Imported({ imported }: { imported: SalesImportDetail }) {
           <h3 id={`${id}-fields`} className="text-sm font-medium">
             New fields
           </h3>
-          <p className="text-sm text-muted-foreground wrap-anywhere">{newFields.join(" ")}</p>
+          <p className="text-sm wrap-anywhere text-muted-foreground">{newFields.join(" ")}</p>
         </section>
       ) : null}
       {changed.length > 0 ? (

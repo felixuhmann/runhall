@@ -6,13 +6,13 @@ import { useImperativeHandle, useRef } from "react";
 import type { Ref } from "react";
 import { useNavigate } from "react-router";
 import { addressOf, pathOf, targetOf } from "@/features/editor/model/live-links";
-import { isOutside } from "@/features/pages/model/pages";
-import { useShell } from "@/hooks/use-shell";
 import { readMarkdown, writeMarkdown } from "@/features/editor/model/markdown";
-import { LiveLinkView } from "./live-link-view.tsx";
 import { Paste } from "@/features/editor/model/paste";
 import { isLiveLink, schemaExtensions, targetIn } from "@/features/editor/model/schema";
 import { Tables } from "@/features/editor/model/tables";
+import { isOutside } from "@/features/pages/model/pages";
+import { useShell } from "@/hooks/use-shell";
+import { LiveLinkView } from "./live-link-view.tsx";
 import { elementAt } from "./view.ts";
 
 const shared = [

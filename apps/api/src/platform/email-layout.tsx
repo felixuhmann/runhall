@@ -1,3 +1,4 @@
+import type { CSSProperties, ReactNode } from "react";
 import {
   Body,
   Button,
@@ -11,7 +12,6 @@ import {
   Section,
   Text,
 } from "react-email";
-import type { CSSProperties, ReactNode } from "react";
 
 // Mail apps ignore stylesheets and custom properties, so these repeat the web app's tokens.
 const color = {

@@ -1,13 +1,13 @@
 import { chosenTools } from "@company/shared";
 import type { AgentTool, ToolRule } from "@company/shared";
-import { aliasOf, defaultRule } from "../connections/connected-tools.rules.ts";
-import type { Grant } from "./tools.rules.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { chosenWith, serverAccess } from "../connections/connections.service.ts";
-import { enter } from "../../database/gate.ts";
-import { Problem } from "../../platform/problem.ts";
 import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { aliasOf, defaultRule } from "../connections/connected-tools.rules.ts";
+import { chosenWith, serverAccess } from "../connections/connections.service.ts";
 import { changeableTools, settingOf } from "./registry.ts";
+import type { Grant } from "./tools.rules.ts";
 
 interface Target {
   workspaceId: string;

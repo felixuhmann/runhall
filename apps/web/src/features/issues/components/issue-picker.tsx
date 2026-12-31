@@ -5,9 +5,6 @@ import { ArrowUpRight, CircleSlash, GitBranch, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { IssueLabel } from "@/features/issues/components/issue-label";
-import { pickerTrigger } from "@/features/issues/parts/pickers";
-import type { PickerProps } from "@/features/issues/parts/pickers";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -17,10 +14,13 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { useShell } from "@/hooks/use-shell";
+import { IssueLabel } from "@/features/issues/components/issue-label";
 import { issuePath, matchingIssues, useIssueAddress } from "@/features/issues/model/issues";
-import { issuesQuery } from "@/lib/queries";
 import { withinIssue } from "@/features/issues/model/relations";
+import { pickerTrigger } from "@/features/issues/parts/pickers";
+import type { PickerProps } from "@/features/issues/parts/pickers";
+import { useShell } from "@/hooks/use-shell";
+import { issuesQuery } from "@/lib/queries";
 
 const MOST = 50;
 

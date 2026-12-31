@@ -92,7 +92,7 @@ export function Questions({
         }
       }}
     >
-      <p id={name} className="font-medium whitespace-pre-wrap wrap-anywhere">
+      <p id={name} className="font-medium wrap-anywhere whitespace-pre-wrap">
         {questions.length > 1 ? (
           <span className="block text-xs font-normal text-muted-foreground">
             Question {at + 1} of {questions.length}
@@ -109,7 +109,7 @@ export function Questions({
                 aria-pressed={
                   questions.length > 1 ? !answer.isOwn && answer.text === choice : undefined
                 }
-                className="h-auto w-full justify-start gap-3 py-2 text-left whitespace-normal wrap-anywhere aria-pressed:border-foreground/40 aria-pressed:bg-muted"
+                className="h-auto w-full justify-start gap-3 py-2 text-left wrap-anywhere whitespace-normal aria-pressed:border-foreground/40 aria-pressed:bg-muted"
                 disabled={isSending}
                 focusableWhenDisabled
                 onClick={() => {
@@ -135,7 +135,7 @@ export function Questions({
         aria-label={choices.length > 0 ? "Your own answer" : "Your answer"}
         placeholder={choices.length > 0 ? "Or write your own answer" : "Write your answer"}
         rows={1}
-        className="min-h-9 max-h-60 resize-none"
+        className="max-h-60 min-h-9 resize-none"
         value={answer.isOwn ? answer.text : ""}
         readOnly={isSending}
         onChange={({ target }) => {

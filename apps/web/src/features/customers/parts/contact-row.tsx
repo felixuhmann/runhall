@@ -2,14 +2,14 @@ import type { ContactSummary } from "@company/shared";
 import { Mail, Star, StarOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { PersonAvatar } from "@/features/people/parts/names";
 import { RowMenu } from "@/components/common/row-menu";
-import { DoNotContactBadge } from "@/features/customers/components/customer-table";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useShell } from "@/hooks/use-shell";
+import { DoNotContactBadge } from "@/features/customers/components/customer-table";
 import { customerPath } from "@/features/customers/model/customers";
+import { PersonAvatar } from "@/features/people/parts/names";
+import { useShell } from "@/hooks/use-shell";
 
 /** Someone with their role, and how to write to them. */
 export function ContactRow({

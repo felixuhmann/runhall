@@ -9,18 +9,18 @@ import type {
 } from "@ai-sdk/provider";
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, MAC, modelKey } from "@company/shared";
 import type { DeviceModel, TurnPart } from "@company/shared";
+import type { Runtime } from "../../app/runtime.ts";
+import type { Reader } from "../../database/database.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import type { DeviceInUse } from "../models/models.service.ts";
 import { answersIn } from "../runs/history.rules.ts";
 import type { ContentOf } from "../runs/history.rules.ts";
-import { savedBegin, savedResult } from "./turns.schemas.ts";
-import type { Reader } from "../../database/database.ts";
-import type { TurnOf } from "./turns.repository.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { enterAs } from "../../database/gate.ts";
 import { REPLY_LIMIT } from "../runs/instructions.text.ts";
-import type { DeviceInUse } from "../models/models.service.ts";
 import { howToShow, picturesOf } from "../runs/pictures.service.ts";
 import type { Seen } from "../runs/pictures.service.ts";
-import type { Runtime } from "../../app/runtime.ts";
+import type { TurnOf } from "./turns.repository.ts";
+import { savedBegin, savedResult } from "./turns.schemas.ts";
 
 /** How often a worker looks for the next part. It waits longer while nothing comes. */
 const SOONEST_MS = 100;

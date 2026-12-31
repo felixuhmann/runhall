@@ -3,11 +3,6 @@ import type { ObjectiveSummary, ProjectKind, ProjectSummary } from "@company/sha
 import { Box, Goal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
-import { ProjectProgress } from "@/features/projects/parts/project-progress";
-import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
-import { LatestHealth } from "@/features/projects/components/updates";
-import { CustomerLink } from "@/features/customers/components/customer-table";
 import {
   Table,
   TableBody,
@@ -16,9 +11,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useShell } from "@/hooks/use-shell";
+import { CustomerLink } from "@/features/customers/components/customer-table";
 import { formatDay } from "@/features/issues/model/issues";
+import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { LatestHealth } from "@/features/projects/components/updates";
 import { countOf, countProjects, percentOf, projectPath } from "@/features/projects/model/projects";
+import { ProjectProgress } from "@/features/projects/parts/project-progress";
+import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
+import { useShell } from "@/hooks/use-shell";
 
 type Row = ProjectSummary | ObjectiveSummary;
 

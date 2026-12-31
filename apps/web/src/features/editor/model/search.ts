@@ -2,8 +2,8 @@ import { Extension } from "@tiptap/core";
 import type { Node as DocNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorState } from "@tiptap/pm/state";
-import { z } from "zod";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { z } from "zod";
 
 const query = z.object({ words: z.string(), isExact: z.boolean() });
 type Query = z.output<typeof query>;

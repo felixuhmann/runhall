@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { MacCall, ThreadModel } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { macAllowed, macCard, macTitle, macWaiting } from "./call-card.rules.ts";
 import { withoutNote } from "../agents/notes.rules.ts";
 import { sessionOf } from "../runs/history.rules.ts";
 import type { Saved } from "../runs/history.rules.ts";
+import { macAllowed, macCard, macTitle, macWaiting } from "./call-card.rules.ts";
 
 const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}): MacCall => ({
   tool,

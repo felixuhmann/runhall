@@ -20,26 +20,26 @@ import {
 import { use, useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Link } from "react-router";
-import { AssistantMessage } from "@/features/chat/components/messages/assistant-message";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
+import { ErrorText } from "@/components/common/feedback";
+import { Button } from "@/components/ui/button";
 import { Composer } from "@/features/chat/components/composer/composer";
 import { SentFiles } from "@/features/chat/components/files";
 import { History } from "@/features/chat/components/history";
-import { ErrorText } from "@/components/common/feedback";
-import { LiveName } from "@/features/editor/parts/live-name";
+import { AssistantMessage } from "@/features/chat/components/messages/assistant-message";
 import { RunBegan } from "@/features/chat/components/messages/run-began";
-import { Button } from "@/components/ui/button";
-import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
+import { TaskContext } from "@/features/chat/components/messages/task-group";
+import { useUploads } from "@/features/chat/hooks/use-uploads";
 import { latestAnswer } from "@/features/chat/model/conversations";
 import type { Authors, ChatMessage, Started } from "@/features/chat/model/conversations";
-import { pathOf, targetOf } from "@/features/editor/model/live-links";
-import { explain, formatNames } from "@/lib/messages";
 import { isFor } from "@/features/chat/model/mentions";
-import { useStartable } from "@/lib/queries";
+import { pathOf, targetOf } from "@/features/editor/model/live-links";
+import { LiveName } from "@/features/editor/parts/live-name";
 import { showCard } from "@/features/requests/model/requests";
 import { namesIn, skillPath, startedIn } from "@/features/skills/model/skills";
-import { useUploads } from "@/features/chat/hooks/use-uploads";
+import { useShell } from "@/hooks/use-shell";
+import { codeOf } from "@/lib/api/call";
+import { explain, formatNames } from "@/lib/messages";
+import { useStartable } from "@/lib/queries";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
 const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({
@@ -335,11 +335,11 @@ function UserMessage({
       className={`flex scroll-mt-6 flex-col gap-1 ${isMine ? "items-end" : "items-start"}`}
     >
       {name || isNote ? (
-        <p className="px-2 text-xs text-muted-foreground wrap-anywhere">{isNote ? note : name}</p>
+        <p className="px-2 text-xs wrap-anywhere text-muted-foreground">{isNote ? note : name}</p>
       ) : null}
       {text === "" ? null : (
         <div
-          className={`max-w-[85%] rounded-[22px] px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%] ${isNote ? "border border-dashed" : "bg-muted"}`}
+          className={`max-w-[85%] rounded-[22px] px-[18px] py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap sm:max-w-[70%] ${isNote ? "border border-dashed" : "bg-muted"}`}
         >
           <Written text={text} />
         </div>

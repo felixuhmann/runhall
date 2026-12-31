@@ -22,7 +22,6 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
-import { Words } from "@/features/issues/components/toolbar";
 import { TextDialog } from "@/components/common/text-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,10 +30,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { dealsPath } from "@/features/deals/model/deals";
+import { Words } from "@/features/issues/components/toolbar";
+import { issuesPath } from "@/features/issues/model/issues";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
-import { dealsPath } from "@/features/deals/model/deals";
-import { issuesPath } from "@/features/issues/model/issues";
 import { explain } from "@/lib/messages";
 import { useListChange } from "@/lib/queries";
 

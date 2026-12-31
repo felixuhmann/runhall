@@ -24,19 +24,13 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { AgentForm } from "@/features/agents/components/agent-form";
-import { ComputerSettings } from "@/features/computers/components/computer-settings";
-import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
-import { AgentTools as ToolRules } from "@/features/agents/components/tool-rules";
+import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { bringIntoView, Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
-import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
 import { Screen } from "@/components/common/screen";
-import { ShareDialog } from "@/features/agents/components/share-agent-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,7 +46,12 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useShell } from "@/hooks/use-shell";
+import { AgentForm } from "@/features/agents/components/agent-form";
+import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
+import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
+import { ShareDialog } from "@/features/agents/components/share-agent-dialog";
+import { AgentTools } from "@/features/agents/components/tool-list";
+import { AgentTools as ToolRules } from "@/features/agents/components/tool-rules";
 import {
   agentPath,
   agentSettingsPath,
@@ -64,12 +63,13 @@ import {
   isSameWork,
   writtenIn,
 } from "@/features/agents/model/agents";
+import { ComputerSettings } from "@/features/computers/components/computer-settings";
+import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { formDraft } from "@/lib/leaving";
 import { explain, formatInstant, formatNames } from "@/lib/messages";
 import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/queries";
-import { AgentTools } from "@/features/agents/components/tool-list";
-import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 
 const general = { path: "", label: "General", Content: General };
 function Tools({ agent }: TabProps) {
@@ -834,7 +834,7 @@ function VersionItem({
         )}
       </ItemActions>
       <CollapsibleContent className="basis-full">
-        <p className="border-t pt-3 text-sm whitespace-pre-wrap wrap-anywhere">{instructions}</p>
+        <p className="border-t pt-3 text-sm wrap-anywhere whitespace-pre-wrap">{instructions}</p>
         {tools.length ? (
           <p className="text-sm wrap-anywhere">
             Tools: {tools.map((tool) => tool.name).join(", ")}

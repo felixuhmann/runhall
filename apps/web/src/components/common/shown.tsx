@@ -1,10 +1,10 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import { LoadedScreen } from "@/app/shell/shell";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/call";
 import { isUnsaved, subscribe } from "@/lib/leaving";
-import { LoadedScreen } from "@/app/shell/shell";
 
 /**
  * A dialog with words that are saved nowhere stays when what it is about is gone, so that its writer

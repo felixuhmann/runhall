@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { DealSummary } from "./deal.ts";
-import { dealsInOrder, noDealFilter } from "./filter.ts";
-import type { DealFilter } from "./filter.ts";
 import { COUNTED, YEAR_2026, dealCalled as deal, fortyDeals } from "../../test/forty-deals.ts";
 import { todayIn } from "../issues/filter.ts";
 import { daysInWords, daysOf, period, periodInWords } from "../period.ts";
 import type { Period } from "../period.ts";
+import type { DealSummary } from "./deal.ts";
+import { dealsInOrder, noDealFilter } from "./filter.ts";
+import type { DealFilter } from "./filter.ts";
 import { salesReport } from "./report.ts";
 
 const today = "2027-01-05";

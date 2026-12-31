@@ -4,15 +4,14 @@ import { ChartColumn, Laptop, TriangleAlert } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { ModelIcon } from "@/features/models/parts/model-icon";
-import { PlanLimitCards } from "@/features/usage/components/plan-limits";
-import { PlanChart, PlanDot } from "@/features/usage/components/plan-chart";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ModelIcon } from "@/features/models/parts/model-icon";
+import { PlanChart, PlanDot } from "@/features/usage/components/plan-chart";
+import { PlanLimitCards } from "@/features/usage/components/plan-limits";
 import { Figure, TableSection } from "@/features/usage/components/usage-report";
-import { planNameOf } from "@/lib/messages";
 import {
   amountOf,
   formatShare,
@@ -24,8 +23,9 @@ import {
   periods,
 } from "@/features/usage/model/plan-usage";
 import type { PlanMeasure, PlanOverview, Used } from "@/features/usage/model/plan-usage";
-import { planUsageQuery } from "@/lib/queries";
 import { formatAxis, formatSum } from "@/features/usage/model/spending";
+import { planNameOf } from "@/lib/messages";
+import { planUsageQuery } from "@/lib/queries";
 
 const views = ["cost", "tokens", "limits"] as const;
 type View = (typeof views)[number];
@@ -269,7 +269,7 @@ function ModelTable({
         {sorted.map(({ harness, model, used }) => (
           <TableRow key={`${harness}/${model}`}>
             <TableCell>
-              <span className="flex w-max max-w-40 items-center gap-2 whitespace-normal wrap-anywhere sm:max-w-56">
+              <span className="flex w-max max-w-40 items-center gap-2 wrap-anywhere whitespace-normal sm:max-w-56">
                 <ModelIcon name={model} />
                 {model}
               </span>

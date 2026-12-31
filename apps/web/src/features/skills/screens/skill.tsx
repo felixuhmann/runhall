@@ -1,4 +1,3 @@
-import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { endpoints } from "@company/shared";
 import type { AgentSummary, SaveSkillInput, Skill, SkillVersionSummary } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,20 +18,14 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
+import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { Conflict } from "@/components/common/conflict";
-import { CopySkillDialog } from "@/features/skills/components/copy-skill-dialog";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { AgentFace } from "@/features/people/parts/names";
-import { OnlyFor } from "@/features/agents/parts/only-for";
 import { Screen } from "@/components/common/screen";
-import { SavedFiles } from "@/features/skills/components/skill-files";
-import { SkillForm } from "@/features/skills/components/skill-form";
-import { Details, Instructions, Part } from "@/features/skills/components/skill-preview";
-import { SkillUpdate } from "@/features/skills/components/skill-update";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +42,25 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { OnlyFor } from "@/features/agents/parts/only-for";
+import { AgentFace } from "@/features/people/parts/names";
+import { CopySkillDialog } from "@/features/skills/components/copy-skill-dialog";
+import { SavedFiles } from "@/features/skills/components/skill-files";
+import { SkillForm } from "@/features/skills/components/skill-form";
+import { Details, Instructions, Part } from "@/features/skills/components/skill-preview";
+import { SkillUpdate } from "@/features/skills/components/skill-update";
+import {
+  describeSource,
+  gitHubLink,
+  isSameSkill,
+  pluginsPath,
+  shortCommit,
+  skillPath,
+  skillsPath,
+  valuesOf,
+} from "@/features/skills/model/skills";
+import type { SkillValues } from "@/features/skills/model/skills";
+import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { askToLeave, formDraft } from "@/lib/leaving";
@@ -61,18 +73,6 @@ import {
   skillVersionsQuery,
   useChange,
 } from "@/lib/queries";
-import {
-  describeSource,
-  gitHubLink,
-  isSameSkill,
-  pluginsPath,
-  shortCommit,
-  skillPath,
-  skillsPath,
-  valuesOf,
-} from "@/features/skills/model/skills";
-import type { SkillValues } from "@/features/skills/model/skills";
-import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 
 const tabs = [
   { path: "", label: "Skill", Content: General },
@@ -107,11 +107,11 @@ export function SkillScreen() {
                 {skill.isArchived ? <Badge variant="secondary">Archived</Badge> : null}
               </h2>
               {skill.owner ? (
-                <p className="text-sm text-muted-foreground wrap-anywhere">
+                <p className="text-sm wrap-anywhere text-muted-foreground">
                   <OwnerLink owner={skill.owner} />
                 </p>
               ) : null}
-              <p className="text-sm text-muted-foreground wrap-anywhere">
+              <p className="text-sm wrap-anywhere text-muted-foreground">
                 {describeSource(skill)} ·{" "}
                 {skill.plugin ? (
                   <>
@@ -254,7 +254,7 @@ function General({ skill }: { skill: Skill }) {
       )}
       {skill.source.kind === "github" ? <Source skill={skill} source={skill.source} /> : null}
       {skill.canEdit || !skill.owner ? null : (
-        <p className="text-sm text-muted-foreground wrap-anywhere">
+        <p className="text-sm wrap-anywhere text-muted-foreground">
           Whoever can edit {skill.owner.name} changes this skill.
         </p>
       )}
@@ -311,7 +311,7 @@ function Source({
       <Item variant="outline">
         <ItemContent className="min-w-0 basis-full sm:basis-0">
           <ItemTitle>Source</ItemTitle>
-          <p className="text-sm text-muted-foreground wrap-anywhere">
+          <p className="text-sm wrap-anywhere text-muted-foreground">
             <a
               href={gitHubLink(source, source.commit)}
               target="_blank"
@@ -361,7 +361,7 @@ function ReadVersion({ skillId, version }: { skillId: string; version: Skill["ne
   return (
     <div className="grid grid-cols-1 gap-6">
       <Part title="Description">
-        <p className="text-sm whitespace-pre-wrap wrap-anywhere">{description}</p>
+        <p className="text-sm wrap-anywhere whitespace-pre-wrap">{description}</p>
       </Part>
       <Part title="Instructions">
         <Instructions text={body} />
@@ -800,7 +800,7 @@ function VersionItem({
           Version {number}
           {isCurrent ? <Badge variant="secondary">Current</Badge> : null}
         </ItemTitle>
-        <p className="text-sm text-muted-foreground wrap-anywhere">
+        <p className="text-sm wrap-anywhere text-muted-foreground">
           {[`${by}, ${formatInstant(at)}`, ...notes].join(" · ")}
         </p>
       </ItemContent>

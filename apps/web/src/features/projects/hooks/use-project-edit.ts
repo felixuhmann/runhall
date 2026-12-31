@@ -1,9 +1,9 @@
 import { changeObjectiveInput, changeProjectInput, endpoints } from "@company/shared";
 import type { ChangeObjectiveInput, ChangeProjectInput, Objective, Project } from "@company/shared";
+import { describeProjectRefusal } from "@/features/projects/model/projects";
 import { useEdit } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { describeProjectRefusal } from "@/features/projects/model/projects";
 import { objectiveQuery, projectQuery } from "@/lib/queries";
 
 export type ProjectChange = ChangeProjectInput | ChangeObjectiveInput;

@@ -12,17 +12,17 @@ import type {
   SaveAgentInput,
   SetAgentRolesInput,
 } from "@company/shared";
-import { jobOf } from "./agents.rules.ts";
+import type { Actor, Runtime } from "../../app/runtime.ts";
 import { nameOf } from "../../database/actors.ts";
-import type { Told } from "./agents.repository.ts";
-import { pickedModel } from "../models/picked-model.rules.ts";
-import { stopTree } from "../runs/tasks.service.ts";
-import type { WorkspaceRecords } from "../../database/records.ts";
-import { agentServers } from "../connections/connections.service.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import type { Actor, Runtime } from "../../app/runtime.ts";
+import { agentServers } from "../connections/connections.service.ts";
+import { pickedModel } from "../models/picked-model.rules.ts";
+import { stopTree } from "../runs/tasks.service.ts";
+import type { Told } from "./agents.repository.ts";
+import { jobOf } from "./agents.rules.ts";
 
 interface Target {
   workspaceId: string;
