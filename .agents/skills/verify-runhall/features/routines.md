@@ -14,7 +14,7 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes, in an open window without a reload, also in an Only me thread. While other work goes on there or is paused, the line says `once nothing else goes on here`. A run of its own that failed or waits for a computer makes room, unless a person continued it.
 - `cancel` ends it. The panel says `Finished`, and its switch turns it on again while the time is still ahead.
 - `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
-- `event` is a start such as `When a deal is won` or `When an issue gets the label Bug`, with a flash instead of a clock. It has no next time, and the switch says that it runs when something happens. It counts for what a person did, and not for what a run of a routine changed.
+- `event` is a start such as `When a deal is won` or `When an issue gets the label Bug`, with a flash instead of a clock. It has no next time, so the switch says only `Active`. It counts for what a person did, and not for what a run of a routine changed.
 - `happened` is what began such a run, above its thread as `Started when Jay won the deal …`, and in `Last runs`. Several of them stand side by side.
 - `limit` is `Missed` once an hour after 20 starts by events within an hour, in the history and in the inbox.
 - `start-gone` is a routine whose label, stage, project or person was deleted. It is `Paused`, and the panel names what is gone.

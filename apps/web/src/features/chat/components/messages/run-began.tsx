@@ -1,6 +1,6 @@
 import { MessagePrimitive } from "@assistant-ui/react";
 import { happenedInWords } from "@company/shared";
-import { ChevronRight, Clock } from "lucide-react";
+import { ChevronRight, Clock, Zap } from "lucide-react";
 import type { Ref } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { RunBegan as Began } from "@/features/routines/model/routines";
@@ -14,11 +14,12 @@ export function RunBegan({
   began: Began;
   ref: Ref<HTMLDivElement> | undefined;
 }) {
+  const Icon = happened ? Zap : Clock;
   return (
     <MessagePrimitive.Root ref={ref} className="scroll-mt-6 text-sm text-muted-foreground">
       <Collapsible>
         <CollapsibleTrigger className="group/line flex items-center gap-2 rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-          <Clock aria-hidden className="size-4 shrink-0" />
+          <Icon aria-hidden className="size-4 shrink-0" />
           <span className="min-w-0 wrap-anywhere">
             {isBack ? "Came back" : "Started"}{" "}
             {startedBy === "hand"
