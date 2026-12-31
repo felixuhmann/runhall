@@ -72,6 +72,26 @@ export function timeAfter(whens: Array<When>, last: Date, now: Date): Date | nul
   return nextTime(whens, new Date(Math.max(now.getTime(), least)));
 }
 
+/**
+ * The last time that has come by `now`, from `first` on, which has come. Null when that was as long ago
+ * as `within` says, in milliseconds.
+ */
+export function lastCome(
+  whens: Array<When>,
+  first: Date,
+  { now, within }: { now: Date; within: number },
+): Date | null {
+  const since = now.getTime() - within;
+  const isRecent = first.getTime() > since;
+  let last = isRecent ? first : null;
+  let next = isRecent ? timeAfter(whens, first, first) : nextTime(whens, new Date(since));
+  while (next && next <= now) {
+    last = next;
+    next = timeAfter(whens, next, next);
+  }
+  return last;
+}
+
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
 const ENDINGS: Record<string, string> = { one: "st", two: "nd", few: "rd" };

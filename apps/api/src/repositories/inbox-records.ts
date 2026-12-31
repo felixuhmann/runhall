@@ -67,7 +67,10 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
         UNION ALL
         -- Work that waits is news again when a snooze ends.
         SELECT w."thread", 'paused', w."agent", NULL, w."reason", greatest(w."since", w."snoozed_until")
-        FROM waits w WHERE w."request" IS NULL
+        -- The trouble of a routine is one line for all its runs, see troubleOf.
+        FROM waits w WHERE w."request" IS NULL AND NOT EXISTS (
+          SELECT 1 FROM "routine_run" s WHERE s."workspace_id" = ${workspaceId}::uuid AND s."id" = w."routine_run"
+        )
       ), seen AS MATERIALIZED (
         -- One value for all threads. Looked up in the table for each, this read all of it every time
         -- when the database had counted no rows.

@@ -256,7 +256,11 @@ async function nextRequest(work: Work): Promise<boolean> {
       note: await runs.noteOf(runId),
       allowed: {
         saved: await toolRules.of(agentId),
-        place: await placeOf(records, reader, claim.conversationId),
+        // For what is switched off. Whether a call asks is looked up when it is made.
+        place: await placeOf(records, reader, {
+          conversationId: claim.conversationId,
+          routineId: null,
+        }),
       },
       // Where several people write, the model has to know who said what.
       names: await runs.names(namedIn(saved)),
@@ -580,7 +584,9 @@ async function unlessGone(work: Promise<void>, failure: string) {
   } catch (error) {
     if (!isProblem(error) || error.code !== "not_found") {
       logFailure(failure, error);
-      throw new Error("Failed", { cause: error });
+      // pg-boss stores what it catches with every cause, and those can quote a thread.
+      // oxlint-disable-next-line preserve-caught-error
+      throw new Error("Failed");
     }
   }
 }

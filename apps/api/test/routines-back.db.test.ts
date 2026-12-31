@@ -28,10 +28,10 @@ import {
   doing,
   FRIDAY,
   look,
-  makeDue,
   office,
   onceIn,
   PLAIN,
+  question,
   routineOf,
   runNow,
   save,
@@ -49,10 +49,6 @@ beforeAll(async () => {
 });
 
 const flag = { name: "flag_result", input: { line: "The invoice is paid" } };
-const question = {
-  name: "ask_person",
-  input: { questions: [{ question: "Which month?", choices: [] }] },
-};
 const more = save({ name: "More", instruction: PLAIN, when: [FRIDAY] });
 const kindsIn = async (who: Person, target: Target) =>
   (await read(who, target)).events.map(({ kind }) => kind);
@@ -157,8 +153,10 @@ describe.concurrent("an agent that comes back once", () => {
     first.say(3, stepOf("I will."));
     await untilRun(at.jay, target, "complete");
     const [change] = await told(at.jay, target);
-    expect(change?.text).toContain("It runs on this computer, and waits while that is away.");
+    expect(change?.text).toContain("Its runs use the computer of this person and their plan.");
     const id = change?.routine?.id ?? "";
+    // It is where its thread is, so nothing of its own says so.
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ computer: null });
 
     await bringForward(id);
     await look();
@@ -200,24 +198,37 @@ describe.concurrent("a routine with a number of runs", () => {
     await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ state: "on", runsLeft: 3 });
   });
 
-  it("does not count a time that is skipped, and knows each start in one thread by itself", async () => {
+  it("does not count a time that is skipped", async () => {
+    const at = await office();
+    const words = `Slowly ${randomUUID()}.`;
+    const { id } = await askToComeBack(at.jay, at, { ...twice, instruction: words });
+    const held = holdAnswer(words);
+    await comeDue(id);
+    await held.entered;
+    await comeDue(id);
+    await untilRuns(at.jay, at, id, ["skipped", "working"]);
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ state: "on", runsLeft: 1 });
+    held.release();
+  });
+
+  it("begins beside an open card of its last run, and knows each start by itself", async () => {
     const at = await office();
     const input = { ...twice, instruction: doing(question) };
     const { id, target } = await askToComeBack(at.jay, at, input);
     await comeDue(id);
-    await untilLast(at.jay, at, id, "waits");
+    await untilRuns(at.jay, at, id, ["waits"]);
+    const requestId = (await read(at.jay, target)).requests[0]?.id ?? "";
+    const other = { questions: [{ question: "Which year?", choices: [] }] };
+    const instruction = doing({ ...question, input: other });
+    await tell(at.jay, at, [save({ routineId: id, instruction })]);
     await comeDue(id);
-    expect(await runsOf(id)).toBe(1);
-    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ runsLeft: 1 });
-
-    const [card] = (await read(at.jay, target)).requests;
-    const requestId = card?.id ?? "";
+    await untilRuns(at.jay, at, id, ["waits", "waits"]);
     const { workspaceId } = at;
     const answer = { decision: "answer" as const, answers: ["May"] };
     await at.jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
-    await untilLast(at.jay, at, id, "done");
-    await comeDue(id);
     await untilRuns(at.jay, at, id, ["waits", "done"]);
+    const { requests } = await read(at.jay, target);
+    expect(requests.map(({ state }) => state)).toEqual(["answered", "open"]);
   });
 
   it("knows the start whose card is answered after a newer one", async () => {
@@ -308,7 +319,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
     await stop(at.jay, target);
     await look();
     // It finds the same trouble, and says so as every work does.
-    await untilLast(at.jay, at, id, "paused");
+    await untilLast(at.jay, at, id, "failed");
     expect(await runsOf(id)).toBe(1);
   });
 
@@ -489,7 +500,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
     expect(last?.forId).toBe(at.jay.id);
   });
 
-  it("gets no owner from a change of what is there already", async () => {
+  it("gets no other owner from a change of the routine", async () => {
     const at = await office();
     const { id, target } = await askToComeBack(at.mira, at, {}, { shared: true });
     await organize(at.mira, target, { action: "assign", userId: at.jay.id });
@@ -498,26 +509,6 @@ describe.concurrent("the thread to which a routine comes back", () => {
     expect((await told(at.jay, target)).at(-1)).toMatchObject({ did: "changed" });
     const { owners } = await threadOf(at.jay, target);
     expect(owners.map(({ userId }) => userId)).toEqual([at.jay.id]);
-  });
-
-  it("belongs to whoever brings a routine of someone else there, as that does", async () => {
-    const at = await office();
-    const id = await addRoutine(at.mira, at, { instruction: doing(flag), who: "everyone" });
-    const target = await ask(at.mira, at, [], { words: "Hello. Continue.", shared: true });
-    await untilRun(at.mira, target, "complete");
-    const here = { routineId: id, answersIn: "this_thread", when: [onceIn(45)] };
-    await say(at.jay, target, doing(save(here)));
-    await untilRun(at.jay, target, "complete");
-    await bringForward(id);
-    await look();
-    await untilLast(at.jay, at, id, "done");
-    for (const who of [at.jay, at.mira]) {
-      const inbox = await who.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
-      expect(JSON.stringify(inbox)).toContain("The invoice is paid");
-    }
-    const { runs } = await stored(at.workspaceId);
-    const last = runs.findLast((run) => run.conversationId === target.conversationId);
-    expect(last?.forId).toBe(at.jay.id);
   });
 });
 
@@ -579,11 +570,7 @@ describe.concurrent("an agent cannot", () => {
     await expect(answered(at.jay, at, [save({ ...once, who: "everyone" })])).resolves.toContain(
       "It answers in one thread, so it has to be for whoever reads that.",
     );
-    const shared = await addRoutine(at.jay, at, { who: "everyone" });
-    await expect(
-      answered(at.jay, at, [save({ routineId: shared, answersIn: "this_thread" })]),
-    ).resolves.toContain("It answers in one thread");
-    await expect(routineOf(at.jay, at, shared)).resolves.toMatchObject({ answersIn: null });
+    await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
 
     const calls = [save({ ...once, answersIn: "this_thread" }), save(once)];
     const task = { title: "Add", task: `Task now.\nCalls: ${JSON.stringify(calls)}` };
@@ -591,13 +578,38 @@ describe.concurrent("an agent cannot", () => {
     await vi.waitFor(
       async () => {
         const all = await routinesOf(at.jay, at);
-        expect(all.map(({ name, answersIn }) => [name, answersIn])).toEqual([
-          ["Look again", null],
-          ["Weekly summary", null],
-        ]);
+        expect(all.map(({ name, answersIn }) => [name, answersIn])).toEqual([["Look again", null]]);
       },
       { timeout: 40_000, interval: 100 },
     );
+  });
+
+  it("change where a routine answers, or say where the thread of one runs", async () => {
+    const at = await office();
+    const { id, target } = await askToComeBack(at.jay, at);
+    const fresh = await addRoutine(at.jay, at);
+    const answers = await tell(at.jay, at, [
+      save({ routineId: id, answersIn: "new_threads" }),
+      save({ routineId: id, answersIn: "this_thread" }),
+      save({ routineId: fresh, answersIn: "this_thread" }),
+      save({ routineId: id, where: "this_computer" }),
+    ]);
+    for (const { routine, text } of answers.slice(0, 3)) {
+      expect(routine).toBeNull();
+      expect(text).toContain(
+        "Where a routine answers is chosen when it is added and never changes.",
+      );
+    }
+    expect(answers[3]).toMatchObject({ routine: null });
+    expect(answers[3]?.text).toContain("runs where that thread does");
+    const { conversationId } = target;
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({ answersIn: conversationId });
+    await expect(routineOf(at.jay, at, fresh)).resolves.toMatchObject({ answersIn: null });
+
+    // To say what is so already changes nothing.
+    await say(at.jay, target, doing(save({ routineId: id, answersIn: "this_thread" })));
+    await untilRun(at.jay, target, "complete");
+    expect((await told(at.jay, target)).at(-1)).toMatchObject({ did: "changed" });
   });
 
   it("come back at a time that has passed", async () => {
@@ -607,14 +619,4 @@ describe.concurrent("an agent cannot", () => {
     ).resolves.toMatch(/^It is .+ now\. Give a time after that/u);
     await expect(routinesOf(at.jay, at)).resolves.toEqual([]);
   });
-});
-
-it("moves on from a time only once it has a run, also when the thread changes meanwhile", async () => {
-  const at = await office();
-  const { id } = await askToComeBack(at.jay, at, { when: [FRIDAY], answersIn: "this_thread" });
-  await tell(at.jay, at, [save({ routineId: id, answersIn: "new_threads" })]);
-  await makeDue(id);
-  await look();
-  const run = await untilLast(at.jay, at, id, "done");
-  await expect(threadOf(at.jay, run)).resolves.toMatchObject({ routine: { id }, returns: [] });
 });

@@ -7,6 +7,7 @@ import { createRuntime } from "../src/services/runtime.ts";
 import {
   found,
   join,
+  modelServer,
   options,
   person,
   pickModel,
@@ -43,8 +44,29 @@ export const onceIn = (minutes: number): When => ({
   at: inVienna(new Date(Date.now() + minutes * 60_000)),
   timeZone: "Europe/Vienna",
 });
+const DATES = Array.from({ length: 31 }, (_, index) => index + 1);
+/** Every day at this time, such as 08:30. */
+export const daily = (time: string): Extract<When, { on: "time" }> => ({
+  ...FRIDAY,
+  days: { month: DATES },
+  times: { at: [time] },
+  timeZone: "UTC",
+});
 /** An instruction whose run makes these calls. */
 export const doing = (...calls: Array<ToolCall>) => `Do it.\nCalls: ${JSON.stringify(calls)}`;
+
+export const HOUR_MS = 60 * 60_000;
+export const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR_MS);
+/** The minutes of a time that comes every day, without its seconds. */
+export const clockOf = (at: Date) => at.toISOString().slice(11, 16);
+export const question = {
+  name: "ask_person",
+  input: { questions: [{ question: "Which month?", choices: [] }] },
+};
+export const page = (title: string) => ({
+  name: "write_page",
+  input: { title, body: "Quarterly summary.", readers: "everyone" },
+});
 
 /** Mira owns the workspace and Jay is in it. Both can use the public agent. */
 export async function office() {
@@ -162,9 +184,9 @@ export async function makeDue(routineId: string, at = new Date(Date.now() - 60_0
   return at.toISOString();
 }
 
-/** The clock goes forward for one that runs once: its time was a minute ago. */
-export async function bringForward(routineId: string) {
-  const when = onceIn(-1);
+/** The clock goes forward, and the only time of this one was so many minutes ago. */
+export async function bringForward(routineId: string, minutes = 1) {
+  const when = onceIn(-minutes);
   const at = nextTime([when], new Date(0)) ?? new Date(0);
   await unrestricted((tx) =>
     tx.routine.updateMany({ where: { id: routineId }, data: { when: [when], nextAt: at } }),
@@ -188,6 +210,7 @@ export async function comeDue(routineId: string, time?: Date) {
   return at;
 }
 
+/** Its newest run, once it is in this state. Only for one that has a thread. */
 export const untilLast = (
   who: Person,
   at: { workspaceId: string },
@@ -199,10 +222,10 @@ export const untilLast = (
       const { runs } = await routineOf(who, at, id);
       expect(runs[0]?.state).toBe(state);
       const [run] = runs;
-      if (!run) {
-        throw new Error("No run");
+      if (!run?.conversationId) {
+        throw new Error("No run with a thread");
       }
-      return { ...run, workspaceId: at.workspaceId };
+      return { ...run, conversationId: run.conversationId, workspaceId: at.workspaceId };
     },
     { timeout: 40_000, interval: 100 },
   );
@@ -222,4 +245,96 @@ export const untilRuns = (
       expect((await routineOf(who, at, id)).runs.map(({ state }) => state)).toEqual(states);
     },
     { timeout: 40_000, interval: 100 },
+  );
+
+/**
+ * Connects the mail server of the tests to this agent, with an account for the whole company. `sent`
+ * lists what arrived there from this account.
+ */
+export async function connectMail(who: Person, { workspaceId, agentId }: Place) {
+  const serverId = randomUUID();
+  const key = `company-${serverId}`;
+  const server = { workspaceId, serverId };
+  await who.ask(endpoints.addServer, server, {
+    name: "Mail",
+    address: `${modelServer.origin}/mail`,
+    agentId: null,
+    headers: {},
+  });
+  await who.ask(endpoints.connectAccount, server, {
+    owner: { kind: "workspace" },
+    returnTo: `/w/${workspaceId}/connections/mcp-servers`,
+    revision: null,
+    label: "Company mail",
+    requestId: randomUUID(),
+    method: { kind: "key", key },
+  });
+  const place = { workspaceId, agentId };
+  const [saved] = await who.ask(endpoints.agentServers, place, null);
+  const tools = (saved?.accounts[0]?.tools ?? []).map((tool) => ({ ...tool, serverId }));
+  const { newest } = await who.ask(endpoints.agent, place, null);
+  await who.ask(endpoints.setAgentTools, place, { base: newest.number, tools });
+  return {
+    server,
+    sent: () => modelServer.mail.calls.filter(({ account }) => account === key).length,
+  };
+}
+
+/** Adds one whose runs send an email. The thread that adds it would send one too, so it says so later. */
+export async function addMailRoutine(
+  who: Person,
+  at: Place,
+  input: Parameters<typeof addRoutine>[2] = {},
+) {
+  const id = await addRoutine(who, at, input);
+  await unrestricted((tx) =>
+    tx.routine.updateMany({ where: { id }, data: { instruction: "Use mail send." } }),
+  );
+  return id;
+}
+
+export const troubleOf = async (
+  who: Person,
+  { workspaceId }: Pick<Office, "workspaceId">,
+  id: string,
+) => {
+  const { routines } = await who.ask(endpoints.inbox, { workspaceId }, null);
+  return routines.find(({ routine }) => routine.id === id)?.items ?? [];
+};
+/** What waits for this person in the inbox. */
+export const waitingFor = async (who: Person, { workspaceId }: Pick<Office, "workspaceId">) =>
+  (await who.ask(endpoints.inbox, { workspaceId }, null)).waiting.map(({ card }) => card.id);
+export const see = (who: Person, { workspaceId }: Pick<Office, "workspaceId">, routineId: string) =>
+  who.ask(
+    endpoints.readRoutineNews,
+    { workspaceId, routineId },
+    { through: new Date().toISOString() },
+  );
+export const remove = (
+  who: Person,
+  { workspaceId }: Pick<Office, "workspaceId">,
+  routineId: string,
+) => who.ask(endpoints.deleteRoutine, { workspaceId, routineId }, null);
+export async function cardOf(who: Person, target: Target) {
+  const [card] = (await read(who, target)).requests;
+  if (!card) {
+    throw new Error("No card");
+  }
+  return card;
+}
+export const allow = (
+  who: Person,
+  { workspaceId }: Pick<Office, "workspaceId">,
+  requestId: string,
+  allowance: "once" | "always" | "routine" = "once",
+) => who.ask(endpoints.decide, { workspaceId, requestId }, { decision: "allow", allowance });
+export const askFirst = (at: Office, tool: string) =>
+  at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, { rule: "ask", base: "on" });
+
+/** Takes the model of the agent away, so that each run fails before it asks one. */
+export const loseModel = (at: Office) =>
+  at.mira.ask(
+    endpoints.removeModel,
+    { workspaceId: at.workspaceId, connectionId: at.model.connectionId },
+    { name: at.model.model },
   );

@@ -13,25 +13,22 @@ import {
 import type { Routine, RoutineSettings, When } from "@company/shared";
 import { z } from "zod";
 import type { ChangedRoutine } from "../../domain/lookup.ts";
+import { isOnDevice } from "../../domain/turn.ts";
 import { pickedModel } from "../../repositories/picked-model.ts";
 import type { RoutineRow } from "../../repositories/routine-records.ts";
 import { problemsIn } from "../agent-pages.ts";
 import { chosenWith } from "../connections.ts";
 import { enterAs } from "../gate.ts";
 import { isProblem } from "../problem.ts";
-import {
-  beginByHand,
-  describeRoutine,
-  holdPlace,
-  moveOn,
-  nextOf,
-  runsOf,
-  stopRuns,
-} from "../routines.ts";
+import { beginByHand, describeRoutine, moveOn, nextOf, runsOf, stopRuns } from "../routines.ts";
 import { prepared, reads, refusal, routineOf, workOf, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
 
 const NO_ROUTINE = "You have no routine with this ID. Look with find_routines.";
+const OTHER_PEOPLE =
+  "Who a routine is for is chosen when it is added and never changes. Nothing was saved. Add a new one for whom the person wants, and delete this one if they want that.";
+const OTHER_PLACE =
+  "Where a routine answers is chosen when it is added and never changes. Nothing was saved. Add a new one that answers where the person wants, and delete this one if they want that.";
 
 const settings = routineSettings.shape;
 const saveInput = z.object({
@@ -53,6 +50,7 @@ const saveInput = z.object({
   runs: settings.runsLeft.unwrap().min(1).nullable().optional(),
   answersIn: z.enum(["this_thread", "new_threads"]).optional(),
   who: z.enum(["only_me", "everyone"]).optional(),
+  where: z.enum(["this_computer", "workspace"]).optional(),
 });
 const controlInput = z.object({
   routineId: z.uuid().toLowerCase(),
@@ -77,6 +75,7 @@ function found(row: RoutineRow, [last]: Routine["runs"]) {
     runsLeft: row.runsLeft,
     answersInThread: row.answersIn,
     who: row.privateTo === null ? "everyone" : "only_me",
+    where: row.harness === null ? "workspace" : "computer of its person",
     lastRun: last ? { at: last.dueAt, state: last.state } : null,
   };
 }
@@ -84,7 +83,7 @@ function found(row: RoutineRow, [last]: Routine["runs"]) {
 const findRoutines = reads({
   setting: { title: "Find routines", about: "Lists its routines and how they stand." },
   description:
-    "Lists your routines: the work that you do by yourself at certain times, again and again or once. Each has its times, when it runs next, who sees it, and how its last run stands. runsLeft is null when it goes on until someone ends it. answersInThread is null when each run opens a new thread. state is on, paused or finished. Look here before you add one, and when a person asks what you do regularly or when you come back.",
+    "Lists your routines: the work that you do by yourself at certain times, again and again or once. Each has its times, when it runs next, who sees it, and how its last run stands. runsLeft is null when it goes on until someone ends it. answersInThread is null when each run opens a new thread. state is on, paused or finished. A run that waits needs a person or a computer. A time is missed when Runhall or the computer was off, or the thread was busy, until it was too late, and skipped when the last run still worked. A run expired when nobody answered its cards before the next one. Look here before you add one, and when a person asks what you do regularly or when you come back.",
   input: z.object({}),
   run: ({ runtime, reader, job, agentId }) =>
     enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => ({
@@ -123,7 +122,10 @@ const readRoutine = reads({
 });
 
 /** What the agent should tell the person, because a run would not say it before it fails. */
-async function warningsFor(call: Call, answersIn: string | null): Promise<Array<string>> {
+async function warningsFor(
+  call: Call,
+  { answersIn, isOnComputer }: { answersIn: string | null; isOnComputer: boolean },
+): Promise<Array<string>> {
   const { records, job, onDevice } = call;
   const agent = await records.runs.agentOf(job.runId);
   const [usable] = await records.agents.usable(call.agentId);
@@ -135,44 +137,47 @@ async function warningsFor(call: Call, answersIn: string | null): Promise<Array<
     ...(signedOut.length > 0
       ? [`Not signed in, so its runs cannot use them: ${signedOut.join(", ")}.`]
       : []),
-    ...(answersIn
-      ? onDevice
-        ? ["It runs on this computer, and waits while that is away."]
-        : []
-      : usable && !pickedModel(usable)
-        ? ["This agent has no model in the workspace, so each run waits until someone chooses one."]
-        : onDevice
+    ...(isOnComputer
+      ? [
+          "Its runs use the computer of this person and their plan. While it is off, a run waits for it, and a run that still waits when the next time comes is missed.",
+        ]
+      : usable && !answersIn && !pickedModel(usable)
+        ? ["This agent has no model in the workspace, so each run fails until someone chooses one."]
+        : onDevice && !answersIn
           ? ["Its runs use the model of this agent in the workspace, and not this computer."]
           : []),
   ];
 }
 
-type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> &
-  RoutineSettings & {
-    /** Whether it answers in this thread from now on. */
-    isNewHere: boolean;
-  };
+type Saved = Pick<RoutineRow, "id" | "privateTo" | "ownerId"> & Omit<RoutineSettings, "isShared">;
 type Given = z.output<typeof saveInput>;
 
-/** The thread it answers in. One with a single run comes back to where someone asked for it. */
+/**
+ * The thread it answers in, or why it cannot be that. One with a single run comes back to where someone
+ * asked for it.
+ */
 function placeFor(
   { job }: Call,
   old: RoutineRow | undefined,
   { answersIn, when: starts, runs }: Given,
   isTask: boolean,
-): string | null {
-  if (!answersIn && old) {
-    return old.answersIn;
+): { answersIn: string | null } | string {
+  const asked = answersIn && (answersIn === "this_thread" ? job.conversationId : null);
+  if (old) {
+    return asked === undefined || asked === old.answersIn ? old : OTHER_PLACE;
+  }
+  if (asked && isTask) {
+    return "This is a task, and nobody would see an answer here later. Let it answer in new_threads. Nothing was saved.";
   }
   const isOnce = runs === 1 || (starts?.length === 1 && starts[0]?.on === "once");
-  return answersIn === "this_thread" || (!answersIn && isOnce && !isTask)
-    ? job.conversationId
-    : null;
+  return {
+    answersIn: asked === undefined && isOnce && !isTask ? job.conversationId : (asked ?? null),
+  };
 }
 
 /** What the routine will be, or why it cannot be that. */
 function toSave(
-  { agentId, reader, job }: Call,
+  { agentId, reader }: Call,
   old: RoutineRow | undefined,
   { who, when: starts, name, instruction, runs }: Given,
   {
@@ -183,16 +188,17 @@ function toSave(
 ): Saved | string {
   const isPrivateAgent = "userId" in reader;
   const person = isPrivateAgent ? reader.userId : reader.privateTo;
-  const wasShared = old ? old.privateTo === null : person === null;
-  const isShared = who ? who === "everyone" : wasShared;
-  const isNewHere = answersIn === job.conversationId && old?.answersIn !== answersIn;
+  const isShared = old ? old.privateTo === null : who ? who === "everyone" : person === null;
+  if (who && isShared !== (who === "everyone")) {
+    return OTHER_PEOPLE;
+  }
   if (isShared && isPrivateAgent) {
     return "You are a private agent, so only the person you work for can have your routines. Nothing was saved.";
   }
   if (!isShared && person === null) {
     return "Others read this thread, so the routine cannot be for one person only. They can ask you in an Only me thread. Nothing was saved.";
   }
-  if (answersIn && isShared !== (answersIn === job.conversationId ? person === null : wasShared)) {
+  if (!old && answersIn && isShared !== (person === null)) {
     return "It answers in one thread, so it has to be for whoever reads that. Change who, or let it answer in new_threads. Nothing was saved.";
   }
   const { data, error } = routineSettings.safeParse({
@@ -208,13 +214,12 @@ function toSave(
       ? "A new routine needs a name, an instruction and when. Nothing was saved."
       : `${problemsIn(error)} Nothing was saved.`;
   }
+  const { isShared: _, ...rest } = data;
   return {
-    ...data,
+    ...rest,
     id: old?.id ?? randomUUID(),
     privateTo: isShared ? null : person,
-    // One for everyone stays with whoever has it, unless someone else brings it to this thread.
-    ownerId: old && isShared && !isNewHere ? old.ownerId : personId,
-    isNewHere,
+    ownerId: old?.ownerId ?? personId,
   };
 }
 
@@ -225,6 +230,48 @@ const placeInWords = ({ answersIn }: Saved, job: Call["job"]) =>
     : answersIn === job.conversationId
       ? "This thread"
       : "The same thread as before";
+
+type Computer = Pick<RoutineRow, "deviceId" | "harness" | "model">;
+const NO_COMPUTER: Computer = { deviceId: null, harness: null, model: null };
+
+/**
+ * The computer that the new threads of its runs use, or why they cannot use one. One that a person asks
+ * for where it works on their computer stays there, because the workspace pays for nothing they did not
+ * choose.
+ */
+async function computerFor(
+  { records, job }: Call,
+  old: RoutineRow | undefined,
+  { privateTo }: Saved,
+  where: Given["where"],
+): Promise<Computer | string> {
+  if (where === "workspace") {
+    return NO_COMPUTER;
+  }
+  if (privateTo === null) {
+    return where
+      ? "A routine for everyone cannot run on the computer of one person. Nothing was saved."
+      : NO_COMPUTER;
+  }
+  if (old && !where) {
+    return old;
+  }
+  const model = (await records.runs.thread(job.conversationId))?.model;
+  if (isOnDevice(model)) {
+    return model;
+  }
+  return where
+    ? "This thread does not run on a computer of this person. They can ask you in a thread that does. Nothing was saved."
+    : NO_COMPUTER;
+}
+
+/** Whether it answers in a thread that is on a computer, or why it cannot run where someone wants. */
+async function threadIsOnComputer({ records }: Call, answersIn: string, where: Given["where"]) {
+  const isOnComputer = isOnDevice((await records.runs.thread(answersIn))?.model);
+  return where && isOnComputer !== (where === "this_computer")
+    ? "A routine that answers in a thread runs where that thread does. Leave where out. Nothing was saved."
+    : isOnComputer;
+}
 
 async function prepareSave(call: Call, given: Given): Promise<Approvable | string> {
   const { records, agentId } = call;
@@ -238,17 +285,28 @@ async function prepareSave(call: Call, given: Given): Promise<Approvable | strin
     return NO_ROUTINE;
   }
   const isTask = (await records.tasks.of(call.job.conversationId)) !== null;
-  if (isTask && given.answersIn === "this_thread") {
-    return "This is a task, and nobody would see an answer here later. Let it answer in new_threads. Nothing was saved.";
+  const place = placeFor(call, old, given, isTask);
+  if (typeof place === "string") {
+    return place;
   }
+  const { answersIn } = place;
   const agent = await records.runs.agentOf(call.job.runId);
   const { personId } = work;
   const { timeZone } = await records.runs.clockOf(personId);
-  const answersIn = placeFor(call, old, given, isTask);
   const saved = toSave(call, old, given, { personId, timeZone, answersIn });
   if (typeof saved === "string") {
     return saved;
   }
+  const inThread = answersIn && (await threadIsOnComputer(call, answersIn, given.where));
+  if (typeof inThread === "string") {
+    return inThread;
+  }
+  const computer = answersIn ? NO_COMPUTER : await computerFor(call, old, saved, given.where);
+  if (typeof computer === "string") {
+    return computer;
+  }
+  const { deviceId, harness, model } = computer;
+  const isOnComputer = inThread ?? harness !== null;
   const { id, privateTo, ownerId, name, instruction, when: starts, runsLeft } = saved;
   // New times for one whose work was over are new work. A paused one stays paused.
   const isAgain = old?.state === "finished" && (given.when ?? given.runs) !== undefined;
@@ -272,33 +330,39 @@ async function prepareSave(call: Call, given: Given): Promise<Approvable | strin
         ...(runsLeft === null ? [] : [{ name: "How often", value: runsInWords(runsLeft) }]),
         { name: "Answers in", value: placeInWords(saved, call.job) },
         { name: "Who can use it", value: who },
+        ...(isOnComputer
+          ? [{ name: "Where it runs", value: "On the computer of its person" }]
+          : []),
       ],
     },
     run: async (): Promise<Outcome> => {
       const data = {
-        privateTo,
-        ownerId,
         name,
         instruction,
         when: starts,
         runsLeft,
-        answersIn,
         state,
         nextAt: state === "on" ? nextAt : null,
+        deviceId,
+        harness,
+        model,
       };
       if (old) {
-        await routines.change(id, data);
+        await routines.change(id, { ...data, ...(isAgain && { stateAt: now }) });
       } else {
         await routines.create({
           ...data,
           id,
           agentId,
           agentKind: "userId" in call.reader ? "private" : "public",
+          privateTo,
+          ownerId,
+          answersIn,
         });
-      }
-      if (privateTo === null && saved.isNewHere) {
-        // So that whoever asked hears of what comes back, also in the thread of someone else.
-        await records.threads.addOwner(call.job.conversationId, ownerId);
+        if (privateTo === null && answersIn) {
+          // So that whoever asked hears of what comes back, also in the thread of someone else.
+          await records.threads.addOwner(answersIn, ownerId);
+        }
       }
       const text = [
         `${old ? "Changed" : "Created"} the routine “${name}”.`,
@@ -309,7 +373,7 @@ async function prepareSave(call: Call, given: Given): Promise<Approvable | strin
           ? `Next: ${nextInWords(data) ?? ""}.`
           : `It is ${state}, so it does not run until someone resumes it.`,
         `Who sees it and its runs: ${who}.`,
-        ...(await warningsFor(call, answersIn)),
+        ...(await warningsFor(call, { answersIn, isOnComputer })),
       ].join(" ");
       const output: ChangedRoutine = {
         routine: { id, name },
@@ -334,7 +398,6 @@ async function control(
   { records, job }: Call,
   routine: RoutineRow,
   action: z.output<typeof controlInput>["action"],
-  isBusy: boolean,
 ): Promise<Pick<ChangedRoutine, "did" | "text"> | string> {
   const { name } = routine;
   if (action === "run_now") {
@@ -342,7 +405,7 @@ async function control(
       return `“${name}” answers in this thread, where you work now. Do its work here instead. Nothing was started.`;
     }
     try {
-      await beginByHand(records, routine, { runId: randomUUID(), isBusy });
+      await beginByHand(records, routine, randomUUID());
     } catch (error) {
       if (isProblem(error) && error.code === "already_running") {
         return `The last run of “${name}”${routine.answersIn ? ", or other work in the thread where it answers," : ""} is not over yet. Nothing was started.`;
@@ -355,7 +418,7 @@ async function control(
     };
   }
   if (action === "delete" || action === "stop") {
-    await stopRuns(records, routine.id, job.conversationId);
+    await stopRuns(records, routine, job.conversationId);
   }
   if (action === "delete") {
     await records.routines.remove(routine.id);
@@ -388,9 +451,6 @@ async function prepareControl(
   if (own && (own !== routineId || action !== "stop")) {
     return "This is a run of a routine. Here you can only end that routine, with action stop. Nothing changed.";
   }
-  // Alone in the workspace, it can take a second thread after its own.
-  const { isBusy } =
-    action === "run_now" ? await holdPlace(call.records, routineId) : { isBusy: false };
   const routine = await call.records.routines.lock(routineId);
   if (routine?.agentId !== call.agentId) {
     return NO_ROUTINE;
@@ -406,7 +466,7 @@ async function prepareControl(
       ],
     },
     run: async () => {
-      const done = await control(call, routine, action, isBusy);
+      const done = await control(call, routine, action);
       if (typeof done === "string") {
         return refusal(done);
       }
@@ -431,7 +491,9 @@ export const routineTools = {
       `when has one to eight starts. One that comes only once is {"on":"once","at":"2027-01-07T09:00"}, the day and time as clocks show them. Work out in an hour or on Thursday from the time now. One that repeats has on: "time", days and times. days is {"week":["monday"]} or {"month":[1,"last"]}, where last is the last day of the month. times is {"at":["16:00"]} with 24 hours, or {"every":60,"from":"08:00","to":"18:00"} in minutes, at least ${LEAST_MINUTES}. A start less than ${LEAST_MINUTES} minutes after another is left out. Each can have a timeZone. Without it, it is that of the person. Choose the rarest time that still helps, and waking hours. When the person names no time, choose one that fits and say which.`,
       "runs is how many times it runs by time, and then it is finished. Leave it out, or give null, to go on until someone ends it. Prefer once or a few runs to one without an end. To look again and again until something is done, add one routine that repeats with runs, and say in the instruction to end it with control_routine once that is done. A run cannot plan another one.",
       "answersIn is this_thread, where you come back to this conversation with everything in it, or new_threads, a new one for each run. Leave it out and one with a single run comes back here, and one with several opens new threads. Choose this_thread for one that repeats only when it is about this conversation and has few runs, because a long thread makes every run dearer.",
-      "who is everyone, for all who can use you, or only_me. Leave it out to keep it as this thread is.",
+      "who is everyone, for all who can use you, or only_me. Leave it out for a new one that is for the same people as this thread.",
+      "who and answersIn never change afterwards. When a person wants a routine for others or in another place, read it with read_routine and add a new one. Delete the old one only if the person wants that.",
+      "where matters only for only_me and new_threads. this_computer runs it on the computer of the person that this thread uses, and workspace on your own model there. Leave it out: a new routine runs where this thread does, and one that exists stays where it is. One that answers in a thread runs where that does.",
       "The person who asked needs no other approval. The answer says when it runs first and which accounts are not signed in. Tell the person both.",
     ].join("\n"),
     input: saveInput,
@@ -443,10 +505,10 @@ export const routineTools = {
       about: "Pauses, resumes, starts, ends and deletes its routines.",
     },
     description:
-      "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that is working, except where a person wrote in its thread. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.",
+      "Controls one of your routines. pause keeps it for later, and resume lets it run at its next time. run_now starts it at once where it answers and leaves its times as they are. stop ends it because its work is over, also from inside its own run. delete removes it for everyone who has it, and nobody can undo that, so use it only when a person asks. stop and delete also end a run that works or waits, and its cards expire, except where a person wrote in its thread or it answers in a thread that was there before. run_now takes the place of a run that waits. When a person no longer wants you to come back, use stop. To change what it does or when, use save_routine.",
     input: controlInput,
-    // Ending a run walks down its tasks, and one that starts can begin in another thread.
-    exclusive: ({ action }) => action === "stop" || action === "delete" || action === "run_now",
+    // Ending a run walks down its tasks.
+    exclusive: ({ action }) => action !== "pause" && action !== "resume",
     agentIds: ({ action }) => (action === "run_now" ? [null] : []),
     ...prepared(prepareControl),
   }),

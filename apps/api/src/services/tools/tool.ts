@@ -13,6 +13,7 @@ import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { ServerSkill } from "./connected.ts";
 import type { Address } from "../computer-client.ts";
+import { Problem } from "../problem.ts";
 import type { Runtime } from "../runtime.ts";
 
 type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
@@ -280,8 +281,13 @@ export const modelChooser = async ({ records, job }: Call) => {
 };
 
 /** Whose work a call does, which everything that it hands on does too. */
-export const workOf = ({ records, job, step }: Call) =>
-  records.runs.workOfStep(job.conversationId, step);
+export const workOf = async ({ records, job: { conversationId }, step }: Call) => {
+  const [work] = await records.runs.worksOf([{ conversationId, step }]);
+  if (!work) {
+    throw new Problem("not_found");
+  }
+  return work;
+};
 /** The routine that a call works for. Null for a person. */
 export const routineOf = async (call: Call) => (await workOf(call)).routineId;
 

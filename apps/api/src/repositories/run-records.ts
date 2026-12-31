@@ -89,6 +89,12 @@ export const isWaiting = ({ status }: { status: RunStatus }, jobId: string | nul
 /** What goes on, or could be continued. */
 export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 
+/** A row of `workIn`, which has seen the newest work of its run. */
+const workFrom = ({ forId, ...work }: { forId: string; kind: string; content: unknown }) => {
+  const event = readEvent(work);
+  return { routineId: routineIn(event), personId: personIn(event) ?? forId };
+};
+
 /**
  * The conversations that whoever acts can see, inside one transaction: a person's own and the
  * shared ones of public agents they can use, or those a public agent works in. Row-level security
@@ -159,7 +165,7 @@ export function runRecords(
    * it, or the one that gave the work of the run it goes on from. What others ask in the same thread
    * begins runs of their own.
    */
-  const workIn = (runId: string) => Prisma.sql`
+  const workIn = (runId: Prisma.Sql) => Prisma.sql`
     FROM "run" own JOIN "event" work
       ON work."workspace_id" = own."workspace_id" AND work."conversation_id" = own."conversation_id"
       AND (work."position" = own."work_position" OR (work."run_id" = own."id" AND (
@@ -167,7 +173,7 @@ export function runRecords(
         OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
         OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
       )))
-    WHERE own."workspace_id" = ${workspaceId}::uuid AND own."id" = ${runId}::uuid`;
+    WHERE own."workspace_id" = ${workspaceId}::uuid AND own."id" = ${runId}`;
 
   /**
    * The time orders the runs. It is not that of the transaction, which may have waited long for the
@@ -205,7 +211,7 @@ export function runRecords(
       ? Prisma.sql`(SELECT "routine_run_id" FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${goesOnFrom}::uuid)`
       : Prisma.sql`${first.kind === "routine" ? runId : null}::uuid`;
     const workPosition = goesOnFrom
-      ? Prisma.sql`(SELECT max(work."position") ${workIn(goesOnFrom)})`
+      ? Prisma.sql`(SELECT max(work."position") ${workIn(Prisma.sql`${goesOnFrom}::uuid`)})`
       : Prisma.sql`NULL::int`;
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
@@ -260,13 +266,15 @@ export function runRecords(
         requestId: string;
         handOffs: number;
         forId: string;
+        /** The start of a routine that it belongs to. */
+        routineRunId: string | null;
         agentVersion: number;
         waitsForDevice: boolean;
         awaited: Draft["command"];
       }>
     >`
       SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId",
-        "agent_version" AS "agentVersion", ${WAITS_FOR_DEVICE} AS "waitsForDevice", "draft"->'command' AS "awaited" FROM "run" r
+        "routine_run_id" AS "routineRunId", "agent_version" AS "agentVersion", ${WAITS_FOR_DEVICE} AS "waitsForDevice", "draft"->'command' AS "awaited" FROM "run" r
       WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
       ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
       FOR UPDATE`;
@@ -297,23 +305,6 @@ export function runRecords(
       const result = readEvent(it);
       return result.kind === "result" ? [result.content] : [];
     });
-  };
-
-  /**
-   * Whose work a run does once it has seen its thread up to this position, by the newest work that it
-   * was given: the routine that caused it, or null when a person gave it in a message or an answer, and
-   * the person who gave it or for whom an agent or a routine did. That can be another person than the
-   * one whose words began the run.
-   */
-  const workOf = async (runId: string, seen: number) => {
-    const [{ forId, ...work }] = await tx.$queryRaw<
-      [{ forId: string; kind: string; content: unknown }]
-    >`
-      SELECT own."for_id" AS "forId", work."kind"::text, work."content" ${workIn(runId)}
-        AND work."position" <= ${seen}::int
-      ORDER BY work."position" DESC LIMIT 1`;
-    const event = readEvent(work);
-    return { routineId: routineIn(event), personId: personIn(event) ?? forId };
   };
 
   const hasAfter = async (kinds: Array<string>, { conversationId }: RunKey, position: number) =>
@@ -1009,18 +1000,42 @@ export function runRecords(
       return found.hasNew;
     },
 
-    workOf,
+    /**
+     * Whose work a run does once it has seen its thread up to this position, or all of it, by the newest
+     * work that it was given: the routine that caused it, or null when a person gave it in a message or
+     * an answer, and the person who gave it or for whom an agent or a routine did. That can be another
+     * person than the one whose words began the run.
+     */
+    workOf: async (runId: string, seen: number | null = null) => {
+      const [work] = await tx.$queryRaw<[{ forId: string; kind: string; content: unknown }]>`
+        SELECT own."for_id" AS "forId", work."kind"::text, work."content"
+        ${workIn(Prisma.sql`${runId}::uuid`)} AND (${seen}::int IS NULL OR work."position" <= ${seen}::int)
+        ORDER BY work."position" DESC LIMIT 1`;
+      return workFrom(work);
+    },
 
     /**
-     * The same for a step that is saved. Its run can have ended, when someone allows a call that it made
-     * and another run makes it.
+     * The same for steps that are saved, all in one query. The run of a step can have ended, when someone
+     * allows a call that it made and another run makes it. Undefined for a step in a thread that whoever
+     * acts cannot open.
      */
-    workOfStep: async (conversationId: string, position: number) => {
-      const [step] = await tx.$queryRaw<[{ runId: string; seen: number }]>`
-        SELECT "run_id" AS "runId", ("content"->>'seen')::int AS "seen" FROM "event"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
-          AND "position" = ${position}::int`;
-      return workOf(step.runId, step.seen);
+    worksOf: async (steps: Array<{ conversationId: string; step: number }>) => {
+      const rows = await tx.$queryRaw<
+        Array<{ index: number; forId: string; kind: string; content: unknown }>
+      >`
+        SELECT asked."index"::int, newest.*
+        FROM unnest(
+          ${steps.map(({ conversationId }) => conversationId)}::uuid[], ${steps.map(({ step }) => step)}::int[]
+        ) WITH ORDINALITY asked("thread", "step", "index")
+        JOIN "event" step ON step."workspace_id" = ${workspaceId}::uuid
+          AND step."conversation_id" = asked."thread" AND step."position" = asked."step"
+        CROSS JOIN LATERAL (
+          SELECT own."for_id" AS "forId", work."kind"::text, work."content" ${workIn(Prisma.sql`step."run_id"`)}
+            AND work."position" <= (step."content"->>'seen')::int
+          ORDER BY work."position" DESC LIMIT 1
+        ) newest`;
+      const works = new Map(rows.map(({ index, ...work }) => [index, workFrom(work)]));
+      return steps.map((_, index) => works.get(index + 1));
     },
 
     /** The name of a person and their time zone, or that of the workspace while they have none. */

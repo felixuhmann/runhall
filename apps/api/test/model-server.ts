@@ -163,10 +163,9 @@ function teammate({ messages, tools }: ChatRequest): Reply {
     ) {
       return callTool("load_skill", { name: "mail-merge" });
     }
-    if (
-      (last?.role === "user" && !text.startsWith("Note from Runhall")) ||
-      text.includes("Find mail_199")
-    ) {
+    const isAsked =
+      !text.startsWith("Note from Runhall") || text.includes("This is a run of your routine");
+    if ((last?.role === "user" && isAsked) || text.includes("Find mail_199")) {
       if (tools.some((it) => it.function.name === "mcp_search")) {
         return callTool("mcp_search", { query: mail });
       }

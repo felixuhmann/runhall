@@ -1,38 +1,109 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isOver } from "../domain/routine.ts";
+import { lastCome, MOST_FAILURES, whens } from "@company/shared";
+import type { MissedBecause, RoutineOutcome } from "@company/shared";
+import { failuresIn, heldBack, isLate, STILL_USEFUL_MS } from "../domain/routine.ts";
 import type { Database, Reader } from "../repositories/database.ts";
+import type { RoutineRow } from "../repositories/routine-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
-import { beginRun, holdPlace, nextOf } from "./routines.ts";
+import { beginRun, holdPlace, makeRoom, nextOf } from "./routines.ts";
+import type { Place } from "./routines.ts";
 
 const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;
 
-/** Whether its time brings a run. Otherwise the time passes. */
-async function begins(
-  { routines, threads }: WorkspaceRecords,
-  routineId: string,
-  reader: Reader,
-): Promise<boolean> {
-  // Two runs of a routine never stand side by side.
-  const [last] = await routines.runs(routineId, 1);
-  if ((last && !isOver(last.state)) || (await routines.workingIn(routineId)).length > 0) {
-    return false;
-  }
-  // Nobody works for a person who can no longer use the agent.
-  return (
-    !("agentId" in reader) ||
-    !reader.privateTo ||
-    (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo)
-  );
-}
+/** Nobody works for a person who can no longer use the agent. */
+const isForSomeone = async ({ threads }: WorkspaceRecords, reader: Reader) =>
+  !("agentId" in reader) ||
+  !reader.privateTo ||
+  (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo);
+
+/** One without another time is over, whatever became of the last one. */
+const moveTo = (
+  { routines }: WorkspaceRecords,
+  { id, runsLeft }: Pick<RoutineRow, "id" | "runsLeft">,
+  nextAt: Date | null,
+) => routines.change(id, { runsLeft, nextAt, ...(!nextAt && { state: "finished" }) });
 
 /**
- * Its run, the job of that run and its next time commit together. While other work goes on in the
- * thread where it answers, the time stays due, and the next look comes back to it.
+ * What becomes of a time that came. Two runs of a routine never stand side by side: while the last one
+ * works, the time is skipped, and one that waits makes room. That needs the workspace alone, because it
+ * walks down the tasks of that run. Without `isAlone`, it then does nothing yet and returns false.
+ * While other work goes on in the thread where the routine answers, the time stays due, and the next
+ * look comes back to it.
  */
+async function meet(
+  records: WorkspaceRecords,
+  routine: RoutineRow & { nextAt: Date },
+  { now, isAlone, place }: { now: Date; isAlone: boolean; place: Place },
+): Promise<boolean> {
+  const { routines } = records;
+  const { id: routineId, nextAt: first } = routine;
+  const last = lastCome(whens.parse(routine.when), first, { now, within: STILL_USEFUL_MS });
+  const next = await nextOf(records, routine, now);
+  /** Its people hear only of a time that was missed, so the last one never ends as anything else. */
+  const pass = async (outcome: RoutineOutcome, because: MissedBecause) => {
+    await routines.addRun({
+      id: randomUUID(),
+      routineId,
+      dueAt: last ?? first,
+      startedBy: "time",
+      outcome: next ? outcome : { kind: "missed", because },
+      endedAt: now,
+    });
+    await moveTo(records, routine, next);
+    return true;
+  };
+
+  const open = await routines.open(routineId);
+  if (open.some(({ isWorking }) => isWorking)) {
+    return pass({ kind: "skipped", reason: null }, "working");
+  }
+  const failures = failuresIn(
+    await routines.recent([routineId], 2 * MOST_FAILURES),
+    routine.stateAt,
+  );
+  const held = heldBack(failures, now);
+  if (held?.isOver && next) {
+    await routines.change(routineId, {
+      state: "paused",
+      stateAt: now,
+      pausedBecause: held.by,
+      nextAt: null,
+    });
+    return true;
+  }
+  if (held) {
+    return pass({ kind: "skipped", reason: held.by }, "failed");
+  }
+  if (!last) {
+    const because = place.isBusy ? "busy" : "off";
+    return pass({ kind: "missed", because }, because);
+  }
+  if (place.isBusy) {
+    return true;
+  }
+  if (open.length > 0 && !isAlone) {
+    return false;
+  }
+  await makeRoom(records, routine, { open, place });
+  const left = { ...routine, runsLeft: routine.runsLeft && routine.runsLeft - 1 };
+  const nextAt = await nextOf(records, left, now, last);
+  const isDelayed = last > first || isLate(last, now);
+  await beginRun(records, routine, {
+    id: randomUUID(),
+    dueAt: last,
+    startedBy: "time",
+    isLast: nextAt === null,
+    late: isDelayed ? { since: first.toISOString(), at: now.toISOString() } : null,
+  });
+  await moveTo(records, left, nextAt);
+  return true;
+}
+
+/** Its run, the job of that run and its next time commit together. */
 async function startOne(
   database: Database,
   { workspaceId, id }: { workspaceId: string; id: string },
@@ -42,27 +113,30 @@ async function startOne(
   if (!reader) {
     return;
   }
-  await enterAs(database, workspaceId, reader, async ({ records }) => {
-    const { routines } = records;
-    const { answersIn, isBusy } = await holdPlace(records, id);
-    const routine = await routines.lockDue(id, at);
-    if (!routine || routine.answersIn !== answersIn) {
-      return;
-    }
-    const { nextAt: dueAt } = routine;
-    const isBegun = await begins(records, id, reader);
-    if (isBegun && isBusy) {
-      return;
-    }
-    const runsLeft = isBegun && routine.runsLeft ? routine.runsLeft - 1 : routine.runsLeft;
-    const left = { ...routine, runsLeft };
-    const nextAt = await nextOf(records, left, at, isBegun ? dueAt : undefined);
-    if (isBegun) {
-      const isLast = nextAt === null;
-      await beginRun(records, routine, { id: randomUUID(), dueAt, startedBy: "time", isLast });
-    }
-    await routines.change(id, { runsLeft, nextAt, state: nextAt ? "on" : "finished" });
-  });
+  const start = (lock: true | "shared") =>
+    enterAs(
+      database,
+      workspaceId,
+      reader,
+      async ({ records }) => {
+        const { routines } = records;
+        const found = await routines.find(id);
+        const place = found && (await holdPlace(records, found));
+        const routine = place && (await routines.lockDue(id, at));
+        if (!routine) {
+          return true;
+        }
+        if (await isForSomeone(records, reader)) {
+          return meet(records, routine, { now: at, isAlone: lock === true, place });
+        }
+        await moveTo(records, routine, await nextOf(records, routine, at));
+        return true;
+      },
+      lock,
+    );
+  if (!(await start("shared"))) {
+    await start(true);
+  }
 }
 
 /** Starts what is due at this moment. Any number of workers can do it at once. */

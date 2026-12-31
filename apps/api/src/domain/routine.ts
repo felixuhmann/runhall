@@ -1,10 +1,33 @@
-import { routineRef, routineRunState, routineStart, shownIn } from "@company/shared";
-import type { RoutineChange, RoutineRunState, RoutineState, When } from "@company/shared";
+import {
+  isPlanPause,
+  MOST_FAILURES,
+  pauseReason,
+  routineRef,
+  routineRunState,
+  routineStart,
+  shownIn,
+} from "@company/shared";
+import type {
+  MissedBecause as Because,
+  PauseReason,
+  RoutineChange,
+  RoutineOutcome,
+  RoutineRunState,
+  RoutineState,
+  RoutineTrouble,
+} from "@company/shared";
 import { z } from "zod";
 
-/** Everything that starts one. */
-export type Starts = Array<When>;
 export type RunState = RoutineRunState;
+export type Outcome = RoutineOutcome;
+export type MissedBecause = Because;
+
+const HOUR_MS = 60 * 60_000;
+/** A run still helps when its time was less long ago than this. An older time is missed. */
+export const STILL_USEFUL_MS = 12 * HOUR_MS;
+/** The clock looks every ten seconds, so nobody calls this late. */
+const ON_TIME_MS = 2 * 60_000;
+export const isLate = (due: Date, now: Date) => now.getTime() - due.getTime() > ON_TIME_MS;
 
 const ENDS = { pause: "paused", resume: "on", stop: "finished" } as const satisfies Record<
   RoutineChange,
@@ -15,8 +38,123 @@ const ENDS = { pause: "paused", resume: "on", stop: "finished" } as const satisf
 export const stateAfter = (state: RoutineState, change: RoutineChange): RoutineState =>
   state === "finished" && change === "pause" ? state : ENDS[change];
 
-/** Whether the next run can begin without two of them side by side. */
-export const isOver = (state: RoutineRunState) => state === "done" || state === "stopped";
+interface Went {
+  state: RunState;
+  reason: unknown;
+  missedBecause: MissedBecause | null;
+  conversationId: string | null;
+  dueAt: Date;
+  computer: string | null;
+  at: Date;
+}
+/** These say nothing about whether its work succeeds. */
+const SILENT = new Set<RunState>(["working", "missed", "skipped"]);
+
+/** The last runs that failed one after the other since then. Both the runs and these have the newest first. */
+export function failuresIn<Run extends Went>(runs: ReadonlyArray<Run>, since: Date) {
+  const told = runs.filter(({ state }) => !SILENT.has(state));
+  const end = told.findIndex(({ state, at }) => state !== "failed" || at < since);
+  return (end === -1 ? told : told.slice(0, end)).map((run) => ({
+    ...run,
+    reason: pauseReason.parse(run.reason),
+  }));
+}
+
+/** Whether all of these runs failed, so that the first failure can be further back than they go. */
+export const areFailures = (runs: ReadonlyArray<Pick<Went, "state">>) =>
+  runs.every(({ state }) => state === "failed" || SILENT.has(state));
+
+/**
+ * Whether another run has no chance or could cost its person money, and until when. A plan or key that
+ * failed gets no other request before its person says so, except when it is known when it works again.
+ */
+export function heldBack(
+  failures: ReadonlyArray<{ reason: PauseReason }>,
+  now: Date,
+): { by: PauseReason; isOver: boolean } | null {
+  const reason = failures[0]?.reason;
+  if (!reason) {
+    return null;
+  }
+  if (isPlanPause(reason)) {
+    return reason.resetsAt === null
+      ? { by: reason, isOver: true }
+      : new Date(reason.resetsAt) > now
+        ? { by: reason, isOver: false }
+        : null;
+  }
+  return failures.length >= MOST_FAILURES ? { by: reason, isOver: true } : null;
+}
+
+/** What the end of a run that did not finish is called. Null when its thread says it. */
+export function outcomeOf({
+  state,
+  reason,
+  isAway,
+}: Pick<Went, "state" | "reason"> & { isAway: boolean }): RoutineOutcome | null {
+  if (state === "failed") {
+    return { kind: "failed", reason: pauseReason.parse(reason) };
+  }
+  if (state !== "waits") {
+    return null;
+  }
+  return isAway ? { kind: "missed", because: "away" } : { kind: "expired" };
+}
+
+/** Tools that the agent of a routine could not use in its last run. `at` is since when. */
+export const unavailableTools = z.object({ reasons: z.array(z.string()), at: z.iso.datetime() });
+
+/**
+ * What keeps a routine from its work, the newest first, without what someone has seen by `readAt`. The
+ * same trouble in the next run is not news again.
+ */
+export function troubleOf(
+  {
+    state,
+    stateAt,
+    pausedBecause,
+    unavailable,
+    readAt,
+  }: {
+    state: RoutineState;
+    stateAt: Date;
+    pausedBecause: unknown;
+    unavailable: unknown;
+    readAt: Date | null;
+  },
+  runs: ReadonlyArray<Went>,
+): Array<RoutineTrouble> {
+  const failures = failuresIn(runs, stateAt);
+  const [newest] = failures;
+  const missed = runs.find((run) => run.state === "missed");
+  const found: Array<RoutineTrouble> = [];
+  if (pausedBecause !== null) {
+    const reason = pauseReason.parse(pausedBecause);
+    found.push({ kind: "paused", reason, at: stateAt.toISOString() });
+  }
+  if (newest?.conversationId) {
+    const { conversationId, reason } = newest;
+    const at = (failures.at(-1) ?? newest).at.toISOString();
+    found.push({ kind: "failed", conversationId, reason, at });
+  }
+  if (missed?.missedBecause) {
+    const { dueAt, at, conversationId, computer, missedBecause: because } = missed;
+    found.push({
+      kind: "missed",
+      because,
+      dueAt: dueAt.toISOString(),
+      conversationId,
+      computer,
+      at: at.toISOString(),
+    });
+  }
+  if (unavailable !== null && state === "on") {
+    found.push({ kind: "unavailable", ...unavailableTools.parse(unavailable) });
+  }
+  return found
+    .filter(({ at }) => readAt === null || new Date(at) > readAt)
+    .toSorted((one, other) => other.at.localeCompare(one.at, "en"));
+}
 
 /** Of what the last run answered. More than that is in its thread. */
 export const LAST_LENGTH = 4000;
@@ -44,6 +182,13 @@ export const routineStarted = z.object({
   isBack: z.boolean(),
   /** Whether its time does not come again. */
   isLast: z.boolean(),
+  /**
+   * For one that began late, because Runhall was off or other work went on in its thread: when, and the
+   * first time that passed meanwhile.
+   */
+  late: z.object({ since: z.iso.datetime(), at: z.iso.datetime() }).nullable(),
+  /** Tools that its agent cannot use now, which its people have heard already. */
+  unavailable: z.array(z.string()),
   /** Null when there is none, and when the agent is back in the thread that has it. */
   last: lastRun.nullable(),
 });
@@ -52,7 +197,11 @@ export type RoutineStarted = z.infer<typeof routineStarted>;
 const ENDED = {
   working: "It still works.",
   waits: "It waits for a person.",
-  paused: "It is paused until a person continues it.",
+  failed: "It failed before it was done, and nobody continued it.",
+  expired:
+    "Nobody answered its cards before this run. They have expired, and nothing that they showed was done. Ask again only for what is still needed.",
+  missed: "The computer that it needed was away until this run.",
+  skipped: "",
   stopped: "A person stopped it.",
   done: "",
 } satisfies Record<RoutineRunState, string>;
@@ -74,11 +223,27 @@ export function routineMessage({
   startedBy,
   isBack,
   isLast,
+  late,
+  unavailable,
   last,
 }: RoutineStarted): string {
   return [
     `${isBack ? "You are back in this thread. " : ""}This is a run of your routine “${routine.name}” (routine ID ${routine.id}) for ${shownIn(at, timeZone)}, ${timeZone}. ${startedBy === "hand" ? "A person started it by hand." : "It started by itself."} Nobody is watching this thread, and nobody reads your answer unless you say so.`,
+    ...(late
+      ? [
+          `It begins late, on ${shownIn(late.at, timeZone)}, because Runhall was off${isBack ? " or other work went on here" : ""}.${
+            late.since === at
+              ? ""
+              : ` It stands for all times that passed since ${shownIn(late.since, timeZone)}.`
+          } Do what still makes sense now.`,
+        ]
+      : []),
     `Do now what the instruction says:\n${text}`,
+    ...(unavailable.length > 0
+      ? [
+          `Your people have already heard that you cannot use these tools now, so do not tell them again. Do the rest of the work.\n${unavailable.join("\n")}`,
+        ]
+      : []),
     isBack
       ? "What stands above is from before, so look again at what can have changed."
       : last
