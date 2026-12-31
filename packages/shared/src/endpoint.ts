@@ -3,7 +3,7 @@ import { id } from "./primitives.ts";
 
 /**
  * What goes in and out at one address. The names in `param` are those of the path. One without `json`
- * takes no body, and one without `response` answers with something else than JSON.
+ * takes no JSON, though an upload sends the bytes of its file. One without `response` answers with something else than JSON.
  */
 export interface Contract {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
