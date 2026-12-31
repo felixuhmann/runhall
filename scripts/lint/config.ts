@@ -262,7 +262,7 @@ export const lint: OxlintConfig = {
         "apps/web/src/components/common/{detail-layout,panel-nav,typed-menu}.tsx",
         "apps/web/src/features/inbox/components/inbox-panel.tsx",
         "apps/web/src/features/models/parts/model-picker.tsx",
-        "apps/web/src/features/pages/components/page-tree.tsx",
+        "apps/web/src/features/pages/components/page-item.tsx",
         "apps/web/src/features/threads/parts/share-dialog.tsx",
         ...editor,
       ],

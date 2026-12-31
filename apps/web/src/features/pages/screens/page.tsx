@@ -1,25 +1,19 @@
 import type { Page } from "@company/shared";
-import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
-import { IconButton } from "@/components/common/icon-button";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useTrashPage } from "@/features/pages/api/mutations";
 import { pageQuery } from "@/features/pages/api/queries";
 import { MoveDialog } from "@/features/pages/components/move-dialog";
+import { PageMenu } from "@/features/pages/components/page-menu";
+import type { Open } from "@/features/pages/components/page-menu";
 import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
 import { useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/address";
@@ -45,9 +39,6 @@ export function PageScreen() {
     </Shown>
   );
 }
-
-/** What someone has opened around the text. */
-type Open = "menu" | "visibility" | "move" | "trash" | null;
 
 /** Whoever can read a page can write in it. It shows as text until the editor has loaded. */
 function PageView({ page }: { page: Page }) {
@@ -134,73 +125,5 @@ function PageView({ page }: { page: Page }) {
         }}
       />
     </>
-  );
-}
-
-function PageMenu({
-  page,
-  open,
-  onOpen,
-  children,
-}: {
-  page: Page;
-  open: Open;
-  onOpen: (open: Open) => void;
-  children: ReactNode;
-}) {
-  const { workspace } = useShell();
-  return (
-    <DropdownMenu
-      open={open === "menu"}
-      onOpenChange={(isOpen) => {
-        onOpen(isOpen ? "menu" : null);
-      }}
-    >
-      <DropdownMenuTrigger render={<IconButton label="More actions" />}>
-        <MoreHorizontal aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
-        {children}
-        {page.canManageAccess ? (
-          <DropdownMenuItem
-            closeOnClick={false}
-            onClick={() => {
-              onOpen("visibility");
-            }}
-          >
-            <Eye />
-            Visibility
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem render={<Link to={`${pagePath(workspace.id, page.id)}/history`} />}>
-          <History />
-          History
-        </DropdownMenuItem>
-        {page.id === workspace.id ? null : (
-          <>
-            <DropdownMenuItem
-              closeOnClick={false}
-              onClick={() => {
-                onOpen("move");
-              }}
-            >
-              <FolderInput />
-              Move to…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              closeOnClick={false}
-              onClick={() => {
-                onOpen("trash");
-              }}
-            >
-              <Trash2 />
-              Move to Trash
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
