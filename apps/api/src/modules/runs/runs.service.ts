@@ -27,17 +27,11 @@ import { settingOf, toolsFor } from "../tools/registry.ts";
 import { placeOf, settleCalls } from "./calls.service.ts";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "./compaction.text.ts";
 import { contextSize, hasNewSummary } from "./context.rules.ts";
-import {
-  hasMacCalls,
-  isWaitingForPerson,
-  LAST_STEP,
-  reasonToPause,
-  sessionOf,
-  stepsSinceContinue,
-  withoutOldReasoning,
-} from "./history.rules.ts";
+import { hasMacCalls, sessionOf, withoutOldReasoning } from "./history.rules.ts";
+import { LAST_STEP } from "./history.text.ts";
 import { instructionsFor } from "./instructions.text.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "./limits.rules.ts";
+import { isWaitingForPerson, reasonToPause, stepsSinceContinue } from "./pause.rules.ts";
 import { newPictures, pictureFor } from "./pictures.service.ts";
 import type { Claim } from "./runs.repository.ts";
 import { namedIn } from "./runs.schemas.ts";

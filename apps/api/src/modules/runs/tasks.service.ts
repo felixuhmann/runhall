@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { run as runContract } from "@company/shared";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { isWaiting } from "./runs.rules.ts";
-import { stateOf } from "./tasks.text.ts";
+import { stateOf } from "./tasks.rules.ts";
 import { replyOf } from "./timeline.rules.ts";
 
 export type Task = Awaited<ReturnType<WorkspaceRecords["tasks"]["from"]>>[number];

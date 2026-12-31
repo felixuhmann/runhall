@@ -1,3 +1,4 @@
+import { LEARNS_WITH } from "../learning/look-back.text.ts";
 import { areSameReaders } from "../pages/pages.rules.ts";
 import type { Selected } from "../pages/pages.rules.ts";
 
@@ -12,3 +13,9 @@ export interface Plan {
  */
 export const isSamePlan = (approved: Plan, now: Plan) =>
   areSameReaders(approved.readers, now.readers);
+
+/**
+ * What these save can be read by everyone who can use a public agent. So in an Only me thread of one
+ * they ask each time, whatever its settings say.
+ */
+export const asksEachTime: ReadonlySet<string> = new Set([...LEARNS_WITH, "change_own_settings"]);

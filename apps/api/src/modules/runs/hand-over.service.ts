@@ -1,22 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
-import { handedOver } from "../computers/computers.schemas.ts";
 import { isOnDevice } from "../devices/devices.rules.ts";
 import { fileIdOf } from "../files/files.rules.ts";
 import { sendAsAgent } from "../files/files.service.ts";
 import { modelColumns, pickedModel } from "../models/picked-model.rules.ts";
 import { workOf } from "../tools/tool.ts";
 import type { Call, Outcome } from "../tools/tool.ts";
+import type { Assignments } from "./hand-over.schemas.ts";
 import { HAND_OFFS } from "./limits.rules.ts";
-
-const assignment = z.object({
-  agentId: z.uuid().optional(),
-  title: z.string().trim().min(1).max(200),
-  task: z.string().trim().min(1),
-  files: handedOver,
-});
-export const assignments = z.object({ tasks: z.array(assignment).min(1).max(10) });
-type Assignments = z.infer<typeof assignments>;
 
 /** Uses the agents as they are given and looks nothing up again. */
 export async function handOver(

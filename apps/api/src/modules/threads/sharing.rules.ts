@@ -3,7 +3,7 @@ import { answerIn } from "@company/shared";
 import type { Run, ShareInput, SharePreview } from "@company/shared";
 import { estimateTokens } from "../runs/context.rules.ts";
 import type { Placed } from "../runs/context.rules.ts";
-import { NOTE, toMessages } from "../runs/history.rules.ts";
+import { NOTE, toMessages } from "../runs/history.text.ts";
 import type { Copied, RunEvent, Saved } from "../runs/runs.schemas.ts";
 import { attachedIn, replyOf, toScreen } from "../runs/timeline.rules.ts";
 

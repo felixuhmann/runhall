@@ -6,7 +6,7 @@ import { fileIdOf } from "../../files/files.rules.ts";
 import { sendAsAgent } from "../../files/files.service.ts";
 import { modelColumns } from "../../models/picked-model.rules.ts";
 import { isPlanOut, modelChooser } from "../../runs/hand-over.service.ts";
-import { namedBy, writerOf } from "../../runs/history.rules.ts";
+import { namedBy, writerOf } from "../../runs/history.text.ts";
 import { HAND_OFFS } from "../../runs/limits.rules.ts";
 import { agentFor, nameIn } from "../../runs/requests.text.ts";
 import { OPEN } from "../../runs/runs.rules.ts";

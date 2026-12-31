@@ -10,13 +10,12 @@ import { connectedCall, unwrap } from "../connections/connected-tools.service.ts
 import { connectedResult } from "../connections/connected-tools.text.ts";
 import { snapshot } from "../connections/connections.schemas.ts";
 import type { Connected } from "../connections/connections.schemas.ts";
-import { asksEachTime } from "../learning/look-back.text.ts";
 import { prepareWrite, ruleOf } from "../tools/registry.ts";
 import { routineOf, unavailable } from "../tools/tool.ts";
 import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "../tools/tool.ts";
 import { defaultRule } from "../tools/tools.rules.ts";
 import type { Place } from "../tools/tools.rules.ts";
-import { isSamePlan } from "./approvals.rules.ts";
+import { asksEachTime, isSamePlan } from "./approvals.rules.ts";
 import {
   asked,
   decidedMeanwhile,
