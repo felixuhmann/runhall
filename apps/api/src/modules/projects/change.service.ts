@@ -7,15 +7,8 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { chosenCustomer } from "../customers/customers.service.ts";
-import { COLUMNS, isNew, isPart, mergedMilestone } from "./change.rules.ts";
-import type {
-  AnyChange,
-  Change,
-  PartInput,
-  ProjectPart,
-  ProjectPlan,
-  ValueInput,
-} from "./change.rules.ts";
+import { COLUMNS, isNew, mergedMilestone } from "./change.rules.ts";
+import type { AnyChange, Change, ProjectPart, ProjectPlan, ValueInput } from "./change.rules.ts";
 import { projectEvent } from "./projects.schemas.ts";
 import type { ProjectEvent, ProjectRow } from "./projects.schemas.ts";
 import { checkLead, alone, live, recordsOf, describeNow } from "./projects.service.ts";
@@ -53,26 +46,6 @@ async function isAsAsked(
     throw new Problem("invalid");
   }
   return row.projects.some(({ id }) => id === projectId) === isServed;
-}
-
-/** The part of a change that is no value of the row, or null when it is so already. */
-async function plannedPart(
-  records: WorkspaceRecords,
-  row: ProjectRow,
-  input: PartInput,
-): Promise<ProjectPart | null> {
-  switch (input.property) {
-    case "milestone":
-      return mergedMilestone(row, input);
-    case "link":
-      return (await isLinked(records, row, input)) ? null : input;
-    case "unlink": {
-      const { links } = await records.projects.links(row.id);
-      return links.some(({ id }) => id === input.id) ? input : null;
-    }
-    case "project":
-      return (await isAsAsked(records, row, input)) ? null : input;
-  }
 }
 
 /** The new value of a property with its line in the activity, or null when it is so already. */
@@ -118,12 +91,23 @@ export async function planProjectChange(
   row: ProjectRow,
   input: AnyChange,
 ): Promise<ProjectPlan | null> {
-  if (isPart(input)) {
-    const part = await plannedPart(records, row, input);
-    return part && { row, values: {}, events: [], part };
+  const withPart = (part: ProjectPart | null) => part && { row, values: {}, events: [], part };
+  switch (input.property) {
+    case "milestone":
+      return withPart(mergedMilestone(row, input));
+    case "link":
+      return withPart((await isLinked(records, row, input)) ? null : input);
+    case "unlink": {
+      const { links } = await records.projects.links(row.id);
+      return withPart(links.some(({ id }) => id === input.id) ? input : null);
+    }
+    case "project":
+      return withPart((await isAsAsked(records, row, input)) ? null : input);
+    default: {
+      const value = await plannedValue(records, row, input);
+      return value && { row, ...value, part: null };
+    }
   }
-  const value = await plannedValue(records, row, input);
-  return value && { row, ...value, part: null };
 }
 
 export async function saveProjectChange(

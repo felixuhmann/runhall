@@ -23,9 +23,8 @@ type MilestoneChange = { property: "milestone"; id: string } & (
   | { from: MilestoneInput; to: null }
 );
 
+export type ValueInput = Exclude<AnyChange, Change<"milestone" | "link" | "unlink" | "project">>;
 /** What belongs to a project or an objective beside the values of its row. */
-export type PartInput = Change<"milestone" | "link" | "unlink" | "project">;
-export type ValueInput = Exclude<AnyChange, PartInput>;
 export type ProjectPart = MilestoneChange | Change<"link" | "unlink" | "project">;
 
 /** What a change takes. */
@@ -66,12 +65,6 @@ export function mergedMilestone(
   }
   return isSame(now, merged) ? null : { property: "milestone", id, from: now, to: merged };
 }
-
-export const isPart = (input: AnyChange): input is PartInput =>
-  input.property === "milestone" ||
-  input.property === "link" ||
-  input.property === "unlink" ||
-  input.property === "project";
 
 /** Whether a value is still to be saved. It is refused when it is neither what the caller saw nor the new one. */
 export function isNew<Value>(now: Value, from: Value, to: Value): boolean {
