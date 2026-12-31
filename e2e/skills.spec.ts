@@ -194,6 +194,7 @@ test("installs from GitHub what it showed, and updates only when someone applies
   await expect(page.getByLabel("Instructions").getByText("First")).toBeVisible();
   await page.getByRole("button", { name: "See what changes" }).click();
   await changes.getByRole("button", { name: "Apply update" }).click();
+  await expect(page.getByText("Version 2 is in use from the next message on.")).toBeVisible();
   await expect(page.getByLabel("Instructions").getByText("Second")).toBeVisible();
   await expect(page.getByRole("button", { name: "See what changes" })).toHaveCount(0);
 });
