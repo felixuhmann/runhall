@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { api } from "@company/shared";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   bareDevice,
   heardSecondsAgo,
@@ -99,7 +99,14 @@ describe.concurrent("a run that a person continued while their computer is away"
     });
     const back = await at.device.dial();
     (await back.begin()).say(2, stepOf("Nothing is late."));
-    await untilRuns(at.mira, at, at.id, ["done"]);
+    // The time is still due, so the next run can begin as soon as this one is done.
+    await vi.waitFor(
+      async () => {
+        const { runs } = await routineOf(at.mira, at, at.id);
+        expect(runs.find(({ id }) => id === old.id)?.state).toBe("done");
+      },
+      { timeout: 40_000, interval: 100 },
+    );
   });
 
   it("is other work also once it works again, so the last time of the routine is not lost", async () => {
