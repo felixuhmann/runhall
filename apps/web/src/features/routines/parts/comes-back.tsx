@@ -4,7 +4,7 @@ import { Clock, X } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
-import { isDue, useRoutineAt } from "@/features/routines/model/routines";
+import { isDue, useRoutineLink } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain, formatDayWithin } from "@/lib/messages";
@@ -20,7 +20,7 @@ export function ComesBack({
 }) {
   const { id, name, nextAt } = routine;
   const { workspace } = useShell();
-  const at = useRoutineAt();
+  const routineLink = useRoutineLink();
   const cancel = useRoutineChange(workspace.id, () =>
     call(endpoints.changeRoutine, { workspaceId: workspace.id, routineId: id }, { change: "stop" }),
   );
@@ -35,7 +35,7 @@ export function ComesBack({
           <time dateTime={nextAt}>{formatDayWithin(nextAt)}</time>
         )}
         {" · "}
-        <Link to={at(id)} className="underline underline-offset-4">
+        <Link to={routineLink(workspace.id, id)} className="underline underline-offset-4">
           {name}
         </Link>
       </p>

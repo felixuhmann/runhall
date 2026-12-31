@@ -9,6 +9,7 @@ import {
   ChartColumn,
   Check,
   CircleDot,
+  Clock,
   Cpu,
   Handshake,
   Inbox,
@@ -31,6 +32,7 @@ import { SearchMenu } from "@/app/search-menu";
 import { AreaRail, railItemClass } from "@/app/shell/area-rail";
 import { SalesPanel } from "@/app/shell/sales-panel";
 import { PanelEdge } from "@/components/common/panel-edge";
+import { PanelItem } from "@/components/common/panel-item";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -64,6 +66,8 @@ import { IssuesPanel } from "@/features/issues/components/issues-panel";
 import { PageTree } from "@/features/pages/components/page-tree";
 import { AgentFace, WorkspaceMark } from "@/features/people/parts/names";
 import { ProjectsPanel } from "@/features/projects/components/projects-panel";
+import { routinesQuery } from "@/features/routines/api/routines";
+import { needAttention, routinesPath } from "@/features/routines/model/routines";
 import { pluginsPath, skillsPath } from "@/features/skills/model/skills";
 import type { Panel } from "@/hooks/use-panel";
 import { agentsQuery, inboxQuery } from "@/lib/queries";
@@ -208,7 +212,11 @@ function NewAgent({ workspace, onClick }: { workspace: Workspace; onClick: () =>
 /** Every agent, whatever is open. Those that this person can only change lead to their settings. */
 function AgentsPanel({ workspace }: { workspace: Workspace }) {
   const { agentId } = useParams();
+  const { pathname } = useLocation();
   const { data: agents = [] } = useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 });
+  const { data: routines = [] } = useQuery(routinesQuery(workspace.id));
+  const troubled = needAttention(routines).length;
+  const isInRoutines = matchPath(`${routinesPath(workspace.id)}/*`, pathname) !== null;
   const usable = agents.filter(({ canUse }) => canUse);
   const others = agents.filter(({ canUse }) => !canUse);
   return (
@@ -217,9 +225,16 @@ function AgentsPanel({ workspace }: { workspace: Workspace }) {
         <SidebarMenu>
           <NavItem
             to={agentsPath(workspace.id)}
-            isActive={agentId === undefined}
+            isActive={agentId === undefined && !isInRoutines}
             icon={<Bot aria-hidden />}
             label="All agents"
+          />
+          <PanelItem
+            to={routinesPath(workspace.id)}
+            isActive={isInRoutines}
+            icon={Clock}
+            label="Routines"
+            count={troubled > 0 ? troubled : undefined}
           />
         </SidebarMenu>
       </SidebarGroup>
