@@ -1,6 +1,6 @@
 # The structure of the code
 
-**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. All files are in their new folders. What still breaks a layer stands in `.fallowrc.json` and `vite.config.ts` with the work that ends it.
+**Approved by the founder on 31 December 2026. The work is under way, and the [table below](code-structure.md#order-of-the-work) marks what is done.** What a person or an agent can do stays the same. Only the place and the shape of the code change. All files are in their new folders. [What still breaks a layer](code-structure.md#what-still-breaks-a-layer) is listed with the step that ends it.
 
 The idea is the same everywhere: **a folder for each business area, and inside it one file for each layer, with the layer in the name of the file.** Whoever changes issues opens one folder and sees all of it.
 
@@ -133,6 +133,23 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 ## How the rules are kept
 
 `.fallowrc.json` gets a zone for each role, and `scripts/test/rules.ts` proves that a wrong import fails. Every file needs a zone, so a file like `issues/helpers.ts` fails too. The zones of a part change in the commit that moves it.
+
+### What still breaks a layer
+
+`.fallow-baseline.json` lists the 123 imports that broke a layer when the files had moved, as pairs of files. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. GitHub also refuses a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+
+A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
+
+| Files                                                                                                                                                                                                        | Imports | Ends when                                                                                  | Step |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------ | ---- |
+| `app/runtime.ts`, `modules/tools/{registry,tool}.ts`, `platform/{docker,embedder,mail,queue}.ts`, and the `tools/` of customers, deals, issues, projects, sales activity, pages, agents, routines and skills | 55      | The list of tools is in `app`, and `platform` and the runtime lose what belongs to an area | 7    |
+| `threads/readers.repository.ts`, `routines/routines.service.ts`                                                                                                                                              | 2       | The type `Reader` leaves `database`, and `OPEN` leaves the repository of runs              | 7    |
+| `connections/{mcp,oauth}.client.ts`, `connections/tools/connected-tools.ts`, `models/endpoint.client.ts`                                                                                                     | 6       | Clients get what they need as arguments                                                    | 7    |
+| `computers/computer.client.ts`, `computers/tools/{browser-act,run-command}.ts`, `devices/sockets.routes.ts`                                                                                                  | 6       | Tools and sockets go through a service                                                     | 7    |
+| `skills/{plugins,skills}.service.ts`                                                                                                                                                                         | 2       | `ALONE` leaves the repository                                                              | 7    |
+| `runs/{calls,pictures,runs,tasks}.service.ts`, `runs/instructions.text.ts`, `threads/tools/message-thread.ts`                                                                                                | 12      | Runs and threads are split                                                                 | 7    |
+| Web app, all but the next line                                                                                                                                                                               | 36      | General pieces leave the features, and shared pieces lose what belongs to a feature        | 8    |
+| `lib/queries.ts` of the web app                                                                                                                                                                              | 4       | Each query is in `api` of its feature                                                      | 8    |
 
 ## What the tools check
 

@@ -55,6 +55,26 @@ const bans = (
   { paths, patterns: everywhere },
 ];
 
+/** The parts of the editor with a look of their own. The other two only place shadcn components. */
+const editor = [
+  "ask-ai",
+  "bubble",
+  "draft",
+  "drag",
+  "find",
+  "keys",
+  "links",
+  "live-link-view",
+  "panels",
+  "plain-text",
+  "rich-text",
+  "save-status",
+  "slash",
+  "text-editor",
+  "title-box",
+  "toolbar",
+].map((name) => `apps/web/src/features/editor/parts/${name}.tsx`);
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   fmt: {
@@ -68,6 +88,8 @@ export default defineConfig({
       "docs/CATALOG.md",
       "docs/PRODUCT.md",
       "design/Runhall.html",
+      // Written by fallow.
+      ".fallow-baseline.json",
       // Compared word for word with what the code gives.
       "apps/api/test/pins/**",
       ...shadcn,
@@ -122,19 +144,21 @@ export default defineConfig({
         },
       },
       {
-        // The frame, the chat and the editor have a look of their own.
+        // The frame, the chat and the editor have a look of their own. A folder stands here only when all
+        // of it does, so that no other file loses the rules.
         files: [
           "apps/web/src/app/shell/**/*.tsx",
-          "apps/web/src/features/{chat,editor,requests,threads}/**/*.tsx",
-          // Building blocks give the shadcn components their look for the whole app.
-          "apps/web/src/components/common/**/*.tsx",
-          // These two belong to the chat and the sidebar.
-          "apps/web/src/features/models/parts/model-picker.tsx",
-          "apps/web/src/features/pages/components/page-tree.tsx",
-          // Until step blocks: the panels of the sidebar.
+          "apps/web/src/features/chat/components/**/*.tsx",
+          "apps/web/src/features/requests/parts/**/*.tsx",
+          "apps/web/src/features/threads/components/**/*.tsx",
+          "apps/web/src/components/common/{detail-layout,panel-edge,panel-item,typed-menu}.tsx",
           "apps/web/src/features/inbox/components/inbox-panel.tsx",
           "apps/web/src/features/issues/components/issues-panel.tsx",
+          "apps/web/src/features/models/parts/model-picker.tsx",
+          "apps/web/src/features/pages/components/page-tree.tsx",
           "apps/web/src/features/projects/components/projects-panel.tsx",
+          "apps/web/src/features/threads/parts/{share-dialog,thread-bar}.tsx",
+          ...editor,
         ],
         rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },
       },

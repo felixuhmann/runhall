@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { z } from "zod";
 const id = "probe-" + randomUUID();
 const probes = [
   "import {connect} from '@company/db'",
@@ -71,27 +72,87 @@ const forbidden = [
     code: "export { claude } from '../claude/index.ts'",
   },
 ];
+
+/** Imports that a file which is there already may not get. */
+const db = "export type { Transaction as Probe } from '@company/db'";
+const { dead_code: known } = z
+  .object({ dead_code: z.object({ boundary_violations: z.array(z.string()).default([]) }) })
+  .parse(JSON.parse(readFileSync(".fallow-baseline.json", "utf8")));
+// One that breaks a layer in a known way may not break it in another.
+const [, listed] = known.boundary_violations[0]?.split(":") ?? [];
+const added = [
+  {
+    file: "apps/api/src/index.ts",
+    code: "export { allIssues as Probe } from './modules/issues/issues.service.ts'",
+  },
+  {
+    file: "apps/api/src/worker.ts",
+    code: "export { issueRecords as Probe } from './modules/issues/issues.repository.ts'",
+  },
+  {
+    file: "apps/api/src/app/routes.ts",
+    code: "export { issueRecords as Probe } from '../modules/issues/issues.repository.ts'",
+  },
+  ...(listed ? [{ file: listed, code: db }] : []),
+].map((it) => ({ ...it, before: readFileSync(it.file, "utf8") }));
+
+/** Only files with a look of their own may restyle a shadcn component. */
+const restyled = {
+  file: `${web}/components/common/${id}.tsx`,
+  code: `import { Button } from "@/components/ui/button";
+
+export function Probe() {
+  return <Button className="bg-red-500">Probe</Button>;
+}
+`,
+};
+
 const written: Array<string> = [];
+const run = (command: string, ...args: Array<string>) =>
+  spawnSync(command, args, { encoding: "utf8", maxBuffer: 1e8 });
 try {
   for (const feature of [a, b]) {
     for (const layer of layers) {
       mkdirSync(`${web}/${feature}/${layer}`, { recursive: true });
     }
   }
-  for (const { file, code } of [...targets, ...allowed, ...forbidden]) {
+  for (const { file, code } of [...targets, ...allowed, ...forbidden, restyled]) {
     writeFileSync(file, code, { flag: "wx" });
     written.push(file);
   }
+  for (const { file, code, before } of added) {
+    writeFileSync(file, `${before}\n${code};\n`);
+  }
   // The other formats leave out all but the first ten.
-  const { stdout, stderr } = spawnSync("fallow", ["architecture", "--format", "json"], {
-    encoding: "utf8",
-  });
-  const missed = forbidden.filter(({ file }) => !stdout.includes(file));
-  const refused = allowed.filter(({ file }) => stdout.includes(file));
+  const { stdout, stderr } = run(
+    "fallow",
+    "architecture",
+    "--baseline",
+    ".fallow-baseline.json",
+    "--format",
+    "json",
+  );
+  const { findings } = z
+    .object({ findings: z.array(z.object({ location: z.object({ path: z.string() }) })) })
+    .parse(JSON.parse(stdout));
+  const found = new Set(findings.map(({ location }) => location.path));
+  const missed = [...forbidden, ...added].filter(({ file }) => !found.has(file));
+  const refused = allowed.filter(({ file }) => found.has(file));
   if (missed.length > 0 || refused.length > 0) {
-    throw new Error(JSON.stringify({ missed, refused }, null, 2) + stdout + stderr);
+    throw new Error(
+      JSON.stringify({ missed: missed.map(({ file }) => file), refused }, null, 2) +
+        stdout +
+        stderr,
+    );
+  }
+  const lint = run("vp", "lint", restyled.file);
+  if (lint.status === 0 || !lint.stdout.includes("no-restyle")) {
+    throw new Error("A restyled button passes the linter:\n" + lint.stdout + lint.stderr);
   }
 } finally {
+  for (const { file, before } of added) {
+    writeFileSync(file, before);
+  }
   for (const file of written) {
     unlinkSync(file);
   }

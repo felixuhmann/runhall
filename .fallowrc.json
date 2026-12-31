@@ -198,6 +198,10 @@
         "patterns": ["apps/api/src/database/{actors,ranking}.ts"]
       },
       {
+        "name": "database-services",
+        "patterns": ["apps/api/src/database/{gate,purge}.ts"]
+      },
+      {
         "name": "database",
         "patterns": ["apps/api/src/database/*.ts"]
       },
@@ -207,7 +211,11 @@
       },
       {
         "name": "app",
-        "patterns": ["apps/api/src/app/*.ts", "apps/api/src/index.ts", "apps/api/src/worker.ts"]
+        "patterns": ["apps/api/src/app/*.ts"]
+      },
+      {
+        "name": "entries",
+        "patterns": ["apps/api/src/index.ts", "apps/api/src/worker.ts"]
       },
       {
         "name": "platform",
@@ -395,11 +403,8 @@
           "clients",
           "runtime-services",
           "company-services",
-          "runtime-repositories",
-          "company-repositories",
           "tool-kernel",
-          "actors",
-          "database",
+          "database-services",
           "runtime",
           "app",
           "platform",
@@ -408,23 +413,24 @@
         ]
       },
       {
+        "from": "entries",
+        "allow": ["entries", "app", "platform"]
+      },
+      {
         "from": "app",
         "allow": [
+          "app",
+          "runtime",
           "routes",
           "jobs",
           "runtime-tools",
           "company-tools",
-          "pure",
-          "clients",
+          "tool-kernel",
           "runtime-services",
           "company-services",
-          "runtime-repositories",
-          "company-repositories",
-          "tool-kernel",
-          "actors",
-          "database",
-          "runtime",
-          "app",
+          "clients",
+          "database-services",
+          "pure",
           "platform",
           "shared",
           "computer"
@@ -433,7 +439,13 @@
       {
         "from": "runtime",
         "allow": ["runtime", "pure", "platform", "shared"],
-        "allowTypeOnly": ["database", "clients", "runtime-services", "company-services"]
+        "allowTypeOnly": [
+          "database",
+          "database-services",
+          "clients",
+          "runtime-services",
+          "company-services"
+        ]
       },
       {
         "from": "routes",
@@ -443,7 +455,7 @@
       {
         "from": "jobs",
         "allow": ["runtime-services", "company-services", "pure", "platform", "shared"],
-        "allowTypeOnly": ["runtime", "database"]
+        "allowTypeOnly": ["runtime", "database", "database-services"]
       },
       {
         "from": "runtime-tools",
@@ -459,6 +471,7 @@
         "allowTypeOnly": [
           "runtime",
           "database",
+          "database-services",
           "actors",
           "runtime-repositories",
           "company-repositories"
@@ -478,6 +491,7 @@
         "allowTypeOnly": [
           "runtime",
           "database",
+          "database-services",
           "actors",
           "runtime-repositories",
           "company-repositories"
@@ -485,10 +499,19 @@
       },
       {
         "from": "tool-kernel",
-        "allow": ["tool-kernel", "runtime-services", "database", "pure", "platform", "shared"],
+        "allow": [
+          "tool-kernel",
+          "runtime-services",
+          "database",
+          "database-services",
+          "pure",
+          "platform",
+          "shared"
+        ],
         "allowTypeOnly": [
           "runtime",
           "database",
+          "database-services",
           "actors",
           "runtime-repositories",
           "company-repositories"
@@ -501,6 +524,7 @@
           "company-services",
           "clients",
           "database",
+          "database-services",
           "actors",
           "computer",
           "pure",
@@ -510,6 +534,7 @@
         "allowTypeOnly": [
           "runtime",
           "database",
+          "database-services",
           "actors",
           "runtime-repositories",
           "company-repositories"
@@ -522,6 +547,7 @@
           "tool-kernel",
           "clients",
           "database",
+          "database-services",
           "actors",
           "computer",
           "pure",
@@ -531,6 +557,7 @@
         "allowTypeOnly": [
           "runtime",
           "database",
+          "database-services",
           "actors",
           "runtime-repositories",
           "company-repositories"
@@ -539,6 +566,10 @@
       {
         "from": "clients",
         "allow": ["clients", "computer", "pure", "platform", "shared"]
+      },
+      {
+        "from": "database-services",
+        "allow": ["database-services", "database", "actors", "pure", "platform", "shared"]
       },
       {
         "from": "database",
@@ -604,11 +635,8 @@
           "clients",
           "runtime-services",
           "company-services",
-          "runtime-repositories",
-          "company-repositories",
           "tool-kernel",
-          "actors",
-          "database",
+          "database-services",
           "runtime",
           "app",
           "platform"
@@ -619,110 +647,5 @@
         "allow": ["verification", "scripted-models", "shared"]
       }
     ]
-  },
-  "overrides": [
-    // Files that still break the layers of the web app. Each batch of the split removes its own entries.
-    {
-      // Until step shared-ui.
-      "files": [
-        "apps/web/src/components/common/checklist.tsx",
-        "apps/web/src/components/common/open-link.tsx",
-        "apps/web/src/components/common/ordered-list.tsx",
-        "apps/web/src/components/common/property-row.tsx",
-        "apps/web/src/components/common/screen.tsx",
-        "apps/web/src/components/common/shown.tsx",
-        "apps/web/src/features/agents/components/agent-form.tsx",
-        "apps/web/src/features/agents/components/tool-list.tsx",
-        "apps/web/src/features/agents/screens/agent-note.tsx",
-        "apps/web/src/features/agents/screens/agent-settings.tsx",
-        "apps/web/src/features/agents/screens/agents.tsx",
-        "apps/web/src/features/chat/components/messages/learned.tsx",
-        "apps/web/src/features/chat/screens/agent.tsx",
-        "apps/web/src/features/computers/parts/computer-panel.tsx",
-        "apps/web/src/features/customers/parts/contact-row.tsx",
-        "apps/web/src/features/deals/components/deal-board.tsx",
-        "apps/web/src/features/deals/components/deal-toolbar.tsx",
-        "apps/web/src/features/inbox/screens/inbox.tsx",
-        "apps/web/src/features/issues/screens/issue.tsx",
-        "apps/web/src/features/models/screens/models.tsx",
-        "apps/web/src/features/pages/screens/page-history.tsx",
-        "apps/web/src/features/pages/screens/page.tsx",
-        "apps/web/src/features/projects/components/project-table.tsx",
-        "apps/web/src/features/requests/parts/request-card.tsx",
-        "apps/web/src/features/routines/components/routine-panel.tsx",
-        "apps/web/src/features/sales-activity/components/activity.tsx",
-        "apps/web/src/features/sales-reports/components/report-cards.tsx",
-        "apps/web/src/features/sales-reports/components/report-choices.tsx",
-        "apps/web/src/features/skills/screens/add-skill.tsx",
-        "apps/web/src/features/skills/screens/skill.tsx",
-        "apps/web/src/features/usage/screens/spending.tsx",
-        "apps/web/src/features/views/parts/view-actions.tsx",
-        "apps/web/src/features/workspace/screens/installation.tsx"
-      ],
-      "rules": { "boundary-violation": "off" }
-    },
-    {
-      // Until step data.
-      "files": ["apps/web/src/lib/queries.ts"],
-      "rules": { "boundary-violation": "off" }
-    },
-    // Batch 1A: the list of tools goes to app/, and platform/ and the runtime lose what an area owns.
-    {
-      "files": [
-        "apps/api/src/app/runtime.ts",
-        "apps/api/src/modules/customers/tools/change-customer.ts",
-        "apps/api/src/modules/deals/tools/{change-deal,close-deal,read-sales-report}.ts",
-        "apps/api/src/modules/issues/tools/change-issue.ts",
-        "apps/api/src/modules/projects/tools/change-project.ts",
-        "apps/api/src/modules/sales-activity/tools/log-activity.ts",
-        "apps/api/src/modules/pages/tools/search-pages.ts",
-        "apps/api/src/modules/agents/tools/delegate.ts",
-        "apps/api/src/modules/routines/tools/save-routine.ts",
-        "apps/api/src/modules/skills/tools/load-skill.ts",
-        "apps/api/src/modules/tools/{registry,tool}.ts",
-        "apps/api/src/platform/{docker,embedder,mail,queue}.ts"
-      ],
-      "rules": { "boundary-violation": "off" }
-    },
-    // Batch 2B, repositories: the type Reader leaves database/, and OPEN leaves the repository of runs.
-    {
-      "files": [
-        "apps/api/src/modules/threads/readers.repository.ts",
-        "apps/api/src/modules/routines/routines.service.ts"
-      ],
-      "rules": { "boundary-violation": "off" }
-    },
-    // Batch 3F, connections and models: clients get what they need as arguments.
-    {
-      "files": [
-        "apps/api/src/modules/connections/{mcp,oauth}.client.ts",
-        "apps/api/src/modules/connections/tools/connected-tools.ts",
-        "apps/api/src/modules/models/endpoint.client.ts"
-      ],
-      "rules": { "boundary-violation": "off" }
-    },
-    // Batch 3G, computers and devices: tools and sockets go through a service.
-    {
-      "files": [
-        "apps/api/src/modules/computers/computer.client.ts",
-        "apps/api/src/modules/computers/tools/{browser-act,run-command}.ts",
-        "apps/api/src/modules/devices/sockets.routes.ts"
-      ],
-      "rules": { "boundary-violation": "off" }
-    },
-    // Batch 3E, skills and learning: ALONE leaves the repository.
-    {
-      "files": ["apps/api/src/modules/skills/{plugins,skills}.service.ts"],
-      "rules": { "boundary-violation": "off" }
-    },
-    // Batch 4, runs and threads.
-    {
-      "files": [
-        "apps/api/src/modules/runs/{calls,deliver,pictures,runs,stop,tasks}.service.ts",
-        "apps/api/src/modules/runs/instructions.text.ts",
-        "apps/api/src/modules/threads/tools/message-thread.ts"
-      ],
-      "rules": { "boundary-violation": "off" }
-    }
-  ]
+  }
 }
