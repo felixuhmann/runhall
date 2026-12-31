@@ -3,8 +3,6 @@ import type { MacCall, RequestContent } from "@company/shared";
 import { z } from "zod";
 import type { MacAsk, MacResult } from "./calls.schemas.ts";
 
-/** The same for the database. */
-
 /** A person allows only what they see, so characters that show nothing get a name. */
 const shown = (text: string) =>
   text.replaceAll(/[^\P{C}\t\n]/gu, (it) => `\\u{${(it.codePointAt(0) ?? 0).toString(16)}}`);
@@ -107,31 +105,34 @@ const names = new Map([
   ["query", "Search"],
 ]);
 
+type PatchedFile = z.infer<typeof patched>["changes"][number];
+
+function pathName(change: PatchedFile["change"], isOnly: boolean): string {
+  if (change === "delete") {
+    return "Removed file";
+  }
+  return change === "add" && !isOnly ? "New file" : "File";
+}
+
+function editsOf({ change, diff }: PatchedFile) {
+  if (change === "update") {
+    return editsIn(diff);
+  }
+  return change === "delete" && diff ? [{ old: diff, new: "" }] : [];
+}
+
 /** A patch in the words of the other calls, with one part for each file. */
 function patchOf(input: MacCall["input"]) {
   const { changes } = patched.parse(input);
   return {
     hasPath: changes.some((it) => it.file_path.startsWith("/")),
-    parts: changes.map(({ change, file_path: file, moved_to: next, diff }) => ({
+    parts: changes.map((its) => ({
       fields: [
-        {
-          name:
-            change === "delete"
-              ? "Removed file"
-              : change === "add" && changes.length > 1
-                ? "New file"
-                : "File",
-          value: file,
-        },
-        ...(next === undefined ? [] : [{ name: "Moved to", value: next }]),
-        ...(change === "add" ? [{ name: "Text", value: diff }] : []),
+        { name: pathName(its.change, changes.length === 1), value: its.file_path },
+        ...(its.moved_to === undefined ? [] : [{ name: "Moved to", value: its.moved_to }]),
+        ...(its.change === "add" ? [{ name: "Text", value: its.diff }] : []),
       ],
-      edits:
-        change === "update"
-          ? editsIn(diff)
-          : change === "delete" && diff
-            ? [{ old: diff, new: "" }]
-            : [],
+      edits: editsOf(its),
     })),
   };
 }
