@@ -694,7 +694,8 @@ describe("a worker with Docker", () => {
     const away = { ...host, docker: dockerClient("/nonexistent/docker.sock") };
     await expect(removeLeftovers(away)).rejects.toThrow("Docker does not answer");
     expect(left()).toEqual([true, true, true]);
-    await removeLeftovers(host);
+    // Two workers can be at it at once.
+    await Promise.all([removeLeftovers(host), removeLeftovers(host)]);
     expect(left()).toEqual([true, false, true]);
 
     await mira.ask(api.agents.delete, target, null);
