@@ -361,8 +361,8 @@ describe("the last time that came while no worker looked", () => {
 });
 
 it("puts a start that comes once into words also before it has its day and time", () => {
-  const at = (when: string) => whensInWords([once(when)]);
-  expect(["T", "T09:00", "2027-01-07T"].map(at)).toEqual([
+  const starts = ["T", "T09:00", "2027-01-07T"].map((at) => once(at));
+  expect(starts.map((start) => whensInWords([start]))).toEqual([
     "Once",
     "Once, at 09:00",
     "Once, on Thu 7 Jan",

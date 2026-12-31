@@ -1,5 +1,5 @@
 import { shownIn, whens, whensInZones, zonesOf } from "@company/shared";
-import type { Routine, When } from "@company/shared";
+import type { Routine } from "@company/shared";
 import type { RoutineRow } from "./routines.repository.ts";
 
 export const timesOf = (row: Pick<RoutineRow, "when">) => whens.parse(row.when);

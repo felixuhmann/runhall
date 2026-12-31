@@ -4,7 +4,7 @@ import type { RoutineValues } from "./form.ts";
 type Some = Partial<RoutineValues>;
 
 /** What someone writes over a routine that others can change meanwhile. */
-export interface RoutineDraft {
+interface RoutineDraft {
   /** The version that they began with. */
   revision: number;
   /** What stood in each field before they changed it. */

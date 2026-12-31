@@ -12,7 +12,7 @@ const write = (
   let draft = noDraft(revision);
   for (const step of steps) {
     if (step.now) {
-      now = { ...now, ...step.now };
+      now = Object.assign({}, now, step.now);
       revision += 1;
     }
     if (step.change) {
