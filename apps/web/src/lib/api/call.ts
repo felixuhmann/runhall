@@ -4,13 +4,6 @@ import { z } from "zod";
 import type { Named } from "./refusal.ts";
 import { Refusal } from "./refusal.ts";
 
-interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
-  method: string;
-  path: Path;
-  input: Input;
-  output: Output;
-}
-
 const contractBody = problem;
 const authBody = z.object({ code: z.string() }).transform(({ code }) => ({ error: code }));
 
@@ -81,32 +74,15 @@ export function call<C extends Answering>(
   request: Request<C>,
   options?: Options,
 ): Promise<z.output<C["response"]>>;
-/** For areas whose endpoints are not in `api` yet. It goes with the last of them, and so does the overload. */
-export function call<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
-  endpoint: Endpoint<Path, Input, Output>,
-  params: Record<PathParam<Path>, string>,
-  input: z.input<Input>,
-  signal?: AbortSignal,
-  keepalive?: boolean,
-): Promise<z.output<Output>>;
 // It is async so that a value that fits no address rejects like every other failure.
 export async function call(
-  { method, path, ...schemas }: Answering | Endpoint<string, z.ZodType, z.ZodType>,
-  request: { param?: Record<string, string>; json?: unknown },
-  second?: unknown,
-  signal?: AbortSignal,
-  keepalive?: boolean,
+  { method, path, response }: Answering,
+  { param = {}, json = null }: { param?: Record<string, string>; json?: unknown },
+  { signal, keepalive = false }: Options = {},
 ) {
-  if ("output" in schemas) {
-    const params = z.record(z.string(), z.string()).parse(request);
-    const options = { signal: signal ?? null, keepalive: keepalive ?? false };
-    return send(method, fillPath<string>(path, params), second, schemas.output, options);
-  }
-  const { param = {}, json = null } = request;
-  const options: Options = second ?? {};
-  return send(method, fillPath<string>(path, param), json, schemas.response, {
-    signal: options.signal ?? null,
-    keepalive: options.keepalive ?? false,
+  return send(method, fillPath<string>(path, param), json, response, {
+    signal: signal ?? null,
+    keepalive,
   });
 }
 

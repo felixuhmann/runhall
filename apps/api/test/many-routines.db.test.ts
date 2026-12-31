@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { unrestricted, untilRead, work } from "./harness.ts";
 import { addRoutine, office, runNow, untilLast } from "./routines.ts";
@@ -59,18 +59,18 @@ it(`lists ${ROUTINES} routines with ${RUNS + SKIPPED} runs each in ${FAST_MS} ms
 
   const troubled = Math.floor((ROUTINES - 1) / 10);
   const list = async () => {
-    const routines = await at.jay.ask(endpoints.routines, { workspaceId }, null);
+    const routines = await at.jay.ask(api.routines.list, { workspaceId }, null);
     expect(routines).toHaveLength(ROUTINES);
     expect(routines.filter(({ trouble }) => trouble.length > 0)).toHaveLength(troubled);
     expect(routines.filter(({ last }) => last?.state === "done")).toHaveLength(ROUTINES - troubled);
   };
   const inbox = async () => {
-    const { routines } = await at.mira.ask(endpoints.inbox, { workspaceId }, null);
+    const { routines } = await at.mira.ask(api.inbox.list, { workspaceId }, null);
     expect(routines).toHaveLength(troubled);
   };
   const history = async () => {
     const target = { workspaceId, routineId: id };
-    const { runs } = await at.jay.ask(endpoints.routineHistory, target, { before: null });
+    const { runs } = await at.jay.ask(api.routines.readHistory, target, { before: null });
     expect(runs).toHaveLength(25);
   };
   for (const [name, load, limit] of [

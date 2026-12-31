@@ -5,16 +5,15 @@ import { toolServers } from "./connections/endpoints.ts";
 import { companies, contacts, customers } from "./customers/endpoints.ts";
 import { deals } from "./deals/endpoints.ts";
 import { devices } from "./devices/endpoints.ts";
-import type { Endpoints } from "./endpoint.ts";
 import { files } from "./files/endpoints.ts";
 import { health } from "./health.ts";
-import { inboxEndpoints } from "./inbox/endpoints.ts";
+import { inbox } from "./inbox/endpoints.ts";
 import { issues, labels } from "./issues/endpoints.ts";
 import { learning, recordings } from "./learning/endpoints.ts";
 import { models, spending } from "./models/endpoints.ts";
 import { pages } from "./pages/endpoints.ts";
 import { projects, objectives } from "./projects/endpoints.ts";
-import { routinesEndpoints } from "./routines/endpoints.ts";
+import { routines } from "./routines/endpoints.ts";
 import { requests, runs, tasks, commands } from "./runs/endpoints.ts";
 import { salesActivity } from "./sales-activity/endpoints.ts";
 import { salesFields } from "./sales-fields/endpoints.ts";
@@ -29,7 +28,10 @@ import { workspaces, people } from "./workspaces/endpoints.ts";
 export { countingNumber } from "./endpoint.ts";
 export type { Contract, PathParam } from "./endpoint.ts";
 
-/** What the server registers and the browser calls, by what it is about. */
+/**
+ * The browser API, by what it is about. The server registers these and the client calls them, so neither
+ * spells a path or a payload twice. Every workspace request names its workspace in the path.
+ */
 export const api = {
   accounts,
   agentTools,
@@ -45,6 +47,7 @@ export const api = {
   devices,
   files,
   health,
+  inbox,
   issues,
   labels,
   learning,
@@ -56,6 +59,7 @@ export const api = {
   projects,
   recordings,
   requests,
+  routines,
   runs,
   salesActivity,
   salesFields,
@@ -69,12 +73,3 @@ export const api = {
   views,
   workspaces,
 } as const;
-
-/**
- * The browser API. The server registers these and the client calls them, so neither spells a path or
- * a payload twice. Every workspace request names its workspace in the path.
- */
-export const endpoints = {
-  ...inboxEndpoints,
-  ...routinesEndpoints,
-} as const satisfies Endpoints;

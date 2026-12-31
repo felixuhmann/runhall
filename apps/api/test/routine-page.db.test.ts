@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { HistoryPlace } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { holdAnswer, outcome, problem, say, unrestricted, untilRun, work } from "./harness.ts";
@@ -37,7 +37,7 @@ type Place = Pick<Office, "workspaceId">;
 
 const flag = { name: "flag_result", input: { line: "The figures are ready" } };
 const all = (who: Person, { workspaceId }: Place) =>
-  who.ask(endpoints.routines, { workspaceId }, null);
+  who.ask(api.routines.list, { workspaceId }, null);
 const listed = async (who: Person, at: Place, id: string) =>
   (await all(who, at)).find((routine) => routine.id === id);
 const historyOf = (
@@ -45,7 +45,7 @@ const historyOf = (
   { workspaceId }: Place,
   routineId: string,
   before: HistoryPlace | null = null,
-) => who.ask(endpoints.routineHistory, { workspaceId, routineId }, { before });
+) => who.ask(api.routines.readHistory, { workspaceId, routineId }, { before });
 
 /** Times that came and went, one for each outcome, the first one so many hours ago. */
 const add = (at: Place, routineId: string, hours: number, outcomes: Array<object>) =>
@@ -220,7 +220,7 @@ describe.concurrent("the history of a routine", () => {
     const at = await office();
     const id = await addRoutine(at.jay, at);
     const target = { workspaceId: at.workspaceId, routineId: id };
-    const asked = at.mira.call(endpoints.routineHistory, target, { before: null });
+    const asked = at.mira.call(api.routines.readHistory, target, { before: null });
     await expect(outcome(asked)).resolves.toEqual(problem(404, "not_found"));
     await expect(all(at.mira, at)).resolves.toEqual([]);
   });
@@ -289,7 +289,7 @@ describe.concurrent("what a run asks", () => {
       starts.push({ id, routineId });
     }
     await vi.waitFor(async () => {
-      const { waiting } = await at.mira.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+      const { waiting } = await at.mira.ask(api.inbox.list, { workspaceId: at.workspaceId }, null);
       const byTitle = new Map(waiting.map(({ card, routineRun }) => [card.title, routineRun]));
       expect([...texts, "Which year?", "Which day?"].map((text) => byTitle.get(text))).toEqual([
         ...starts,

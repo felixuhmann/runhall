@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type {
   ChangeIssueInput,
   CreateIssueInput,
@@ -515,7 +515,7 @@ describe("a duplicate", () => {
     const workspaceId = await team(2);
     await saved(workspaceId, 1, { property: "assignee", from: null, to: sam.id });
     await saved(workspaceId, 1, add("duplicate_of", 2));
-    const { issues } = await sam.ask(endpoints.inbox, { workspaceId }, null);
+    const { issues } = await sam.ask(api.inbox.list, { workspaceId }, null);
     expect(issues.flatMap(({ items }) => items.map(({ kind }) => kind))).toContain("closed");
 
     await ana.ask(api.people.remove, { workspaceId, userId: sam.id }, null);

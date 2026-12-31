@@ -10,9 +10,10 @@ import type {
 } from "@playwright/test";
 import type { z } from "zod";
 import { answerIn } from "../apps/api/test/contracts.ts";
-import type { AnswerOf, AnyEndpoint, BodyOf } from "../apps/api/test/contracts.ts";
+import type { AnswerOf, BodyOf } from "../apps/api/test/contracts.ts";
 import { api } from "../packages/shared/src/index.ts";
 import type {
+  Contract,
   CreateCompanyInput,
   CreateContactInput,
   CreateDealInput,
@@ -228,7 +229,7 @@ export async function joinAsNewAccount({ page, name, password }: Person, link: s
 }
 
 /** Calls the API with the session of a window, for what a test needs and does not prove. */
-export async function callApi<E extends AnyEndpoint>(
+export async function callApi<E extends Contract>(
   { request }: { request: APIRequestContext },
   endpoint: E,
   params: Record<string, string>,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   addIssue,
@@ -42,7 +42,7 @@ beforeAll(async () => {
 });
 
 const restore = (who: Person, { workspaceId }: Office, routineId: string) =>
-  who.ask(endpoints.restoreRoutine, { workspaceId, routineId }, null);
+  who.ask(api.routines.restore, { workspaceId, routineId }, null);
 const rowOf = (id: string) => unrestricted((tx) => tx.routine.findFirstOrThrow({ where: { id } }));
 const addLabel = (at: Office, name: string) =>
   at.mira.ask(api.labels.create, { workspaceId: at.workspaceId }, { id: randomUUID(), name });
@@ -174,7 +174,7 @@ describe.concurrent("a routine in Trash that waits for events", () => {
     await restore(at.jay, at, id);
     const history = (before: { dueAt: string; id: string } | null) =>
       at.jay.ask(
-        endpoints.routineHistory,
+        api.routines.readHistory,
         { workspaceId: at.workspaceId, routineId: id },
         { before },
       );
@@ -213,7 +213,7 @@ describe.concurrent("something that a start names is deleted", () => {
       await expect(troubleOf(at.jay, at, id)).resolves.toMatchObject([{ kind: "paused", reason }]);
       const target = { workspaceId: at.workspaceId, routineId: id };
       await expect(
-        outcome(at.jay.call(endpoints.changeRoutine, target, { change: "resume" })),
+        outcome(at.jay.call(api.routines.change, target, { change: "resume" })),
       ).resolves.toEqual(problem(409, "nothing_left"));
     },
   );
