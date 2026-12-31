@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { ThreadModel } from "@company/shared";
+import type { DraftProblem, ThreadModel } from "@company/shared";
 import { tool } from "ai";
 import type { ModelMessage, Tool } from "ai";
 import type { Runtime } from "../../app/runtime.ts";
@@ -13,7 +13,6 @@ import { openCalls } from "../runs/history.rules.ts";
 import { LONGEST_WAIT_MS } from "../runs/limits.rules.ts";
 import { draftInput } from "./drafts.schemas.ts";
 import { DRAFT_INSTRUCTIONS, DRAFT_TOOL, draftPrompt, readDraft } from "./drafts.text.ts";
-import type { Failure } from "./drafts.text.ts";
 
 /** What comes back is checked again, because the SDK passes on a call that does not fit. */
 const saves: Tool = tool({
@@ -51,7 +50,7 @@ export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortS
       await turns.end(records);
     }
   };
-  const fail = (problem: Failure) =>
+  const fail = (problem: DraftProblem) =>
     inWorkspace((records) =>
       save(records, records.recordings.saveProblem(recordingId, attempt, problem)),
     );

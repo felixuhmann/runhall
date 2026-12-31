@@ -13,11 +13,12 @@ import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
+import { storableText } from "../../platform/stored-json.ts";
 import { isNobody, sendTo } from "../computers/computer.client.ts";
 import type { Address } from "../computers/computers.schemas.ts";
 import { desktopFor, screenFor } from "../computers/desktop.service.ts";
 import { addWrittenSkill } from "../skills/change.service.ts";
-import { isShown, linesOf, storable } from "./recordings.rules.ts";
+import { isShown, linesOf } from "./recordings.rules.ts";
 
 interface Target {
   workspaceId: string;
@@ -150,7 +151,7 @@ export async function finishRecording(
         conversationId,
         userId: actor.id,
         actions: linesOf(actions),
-        page: page && storable(page),
+        page: page && storableText(page),
       });
       return recordings.find(recordingId);
     },
@@ -223,7 +224,9 @@ export const answerDraft = (
   target: Saved,
   { answer }: AnswerDraftInput,
 ) =>
-  change(runtime, actor, target, ({ recordings }, own) => recordings.answer(own, storable(answer)));
+  change(runtime, actor, target, ({ recordings }, own) =>
+    recordings.answer(own, storableText(answer)),
+  );
 
 /** After the plan began to cost extra, this is the yes of the person for the whole thread and its tasks. */
 export const retryDraft = (runtime: Runtime, actor: Actor, target: Saved) =>
