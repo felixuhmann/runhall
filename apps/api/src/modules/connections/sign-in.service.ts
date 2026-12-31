@@ -79,6 +79,44 @@ async function publish(
   });
 }
 
+/** The page to come back to is one of this workspace, written so that no part of it means another. */
+function checkReturn(runtime: Runtime, workspaceId: string, returnTo: string) {
+  const path = URL.parse(returnTo, runtime.baseUrl);
+  if (
+    !returnTo.startsWith("/w/" + workspaceId + "/") ||
+    !path ||
+    path.pathname + path.search !== returnTo ||
+    /%2f|%5c/iu.test(path.pathname)
+  ) {
+    throw new Problem("invalid");
+  }
+}
+
+/** Connects with a key or without anything. Gives what the server says when people have to sign in. */
+async function connectDirectly(
+  runtime: Runtime,
+  userId: string,
+  target: Target,
+  { method, ...details }: SignInInput,
+  server: Server,
+  signal: AbortSignal,
+): Promise<{ challenge: string } | null> {
+  const token = method.kind === "key" ? method.key : null;
+  const grant = { token, refresh: null, expires: null, registration: null };
+  try {
+    await publish(runtime, userId, target, details, server, grant, [], signal);
+    return null;
+  } catch (error) {
+    if (!isRefused(error)) {
+      throw error;
+    }
+    if (method.kind === "key") {
+      throw new Problem("sign_in_failed");
+    }
+    return { challenge: error.challenge };
+  }
+}
+
 export async function beginSignIn(
   runtime: Runtime,
   userId: string,
@@ -87,56 +125,22 @@ export async function beginSignIn(
   input: SignInInput,
   signal: AbortSignal,
 ): Promise<SignInResult> {
-  const { returnTo } = input;
-  const path = URL.parse(returnTo, runtime.baseUrl);
-  if (
-    !returnTo.startsWith("/w/" + target.workspaceId + "/") ||
-    !path ||
-    path.pathname + path.search !== returnTo ||
-    /%2f|%5c/iu.test(path.pathname)
-  ) {
-    throw new Problem("invalid");
-  }
-  const { server, row, repeated } = await checkRequest(runtime, userId, target, input);
-  if (repeated) {
-    return { kind: "connected" };
-  }
   const { workspaceId, serverId } = target;
-  const { method, ...details } = input;
-  let challenge: string;
-  try {
-    await publish(
-      runtime,
-      userId,
-      target,
-      details,
-      server,
-      {
-        token: method.kind === "key" ? method.key : null,
-        refresh: null,
-        expires: null,
-        registration: null,
-      },
-      [],
-      signal,
-    );
+  checkReturn(runtime, workspaceId, input.returnTo);
+  const { server, row, repeated } = await checkRequest(runtime, userId, target, input);
+  const refused =
+    !repeated && (await connectDirectly(runtime, userId, target, input, server, signal));
+  if (!refused) {
     return { kind: "connected" };
-  } catch (error) {
-    if (!isRefused(error)) {
-      throw error;
-    }
-    if (method.kind === "key") {
-      throw new Problem("sign_in_failed");
-    }
-    challenge = error.challenge;
   }
+  const { method, ...details } = input;
   const signIn = await authorize(
     runtime,
     server.address,
     workspaceId,
-    method.clientId,
+    method.kind === "key" ? null : method.clientId,
     row?.scopes ?? [],
-    challenge,
+    refused.challenge,
   ).catch(() => {
     throw new Problem("sign_in_failed");
   });
@@ -166,6 +170,58 @@ export async function beginSignIn(
   return { kind: "authorize", url: signIn.url };
 }
 
+/** What this session began, which can be read once. Null when it is too old or was never begun. */
+async function takeAttempt(
+  { database, encryptionSecret }: Runtime,
+  userId: string,
+  workspaceId: string,
+  id: string,
+) {
+  const saved = await enter(database, { workspaceId, userId, lock: true }, ({ records }) =>
+    records.connections.consume(id),
+  );
+  const data = saved && openKey(encryptionSecret, attemptPlace(workspaceId, id), saved.sealed);
+  return data ? { serverId: saved.serverId, details: signInAttempt.parse(JSON.parse(data)) } : null;
+}
+type Attempt = NonNullable<Awaited<ReturnType<typeof takeAttempt>>>;
+
+/** The code in the answer of the provider. Null when the answer is not the one to this attempt. */
+function codeIn(query: URLSearchParams, { details }: Attempt, baseUrl: string) {
+  const { registration, redirect, requireIssuer } = details.exchange;
+  const isOurs =
+    [...query.keys()].every((key) => query.getAll(key).length === 1) &&
+    !query.has("error") &&
+    redirect === baseUrl + callbackPath &&
+    (query.has("iss") ? query.get("iss") === registration.issuer : !requireIssuer);
+  return isOurs ? query.get("code") : null;
+}
+
+/** Spends the code and saves the account. False when the server has another address by now. */
+async function connectWith(
+  runtime: Runtime,
+  userId: string,
+  target: Target,
+  { details }: Attempt,
+  code: string,
+  signal: AbortSignal,
+) {
+  const { registration, verifier, redirect, scopes } = details.exchange;
+  const { server } = await checkRequest(runtime, userId, target, details);
+  if (server.address !== registration.resource) {
+    return false;
+  }
+  const grant = {
+    grant_type: "authorization_code",
+    code,
+    code_verifier: verifier,
+    redirect_uri: redirect,
+  };
+  const { credentials, scopes: granted } = await issue(runtime, registration, grant, scopes);
+  await publish(runtime, userId, target, details, server, credentials, granted, signal);
+  return true;
+}
+
+/** Gives the page to go to, which says whether it worked. */
 export async function finishSignIn(
   runtime: Runtime,
   userId: string,
@@ -179,60 +235,19 @@ export async function finishSignIn(
     return "/workspaces";
   }
   let path = new URL("/w/" + workspaceId + "/connections/mcp-servers", runtime.baseUrl);
-  const back = (status: "connected" | "failed") => {
-    path.searchParams.set("sign-in", status);
-    return path.pathname + path.search;
-  };
+  let isConnected = false;
   try {
     const id = digest(sessionId + ":" + state);
-    const saved = await enter(
-      runtime.database,
-      { workspaceId, userId, lock: true },
-      ({ records }) => records.connections.consume(id),
-    );
-    if (!saved) {
-      return back("failed");
+    const attempt = await takeAttempt(runtime, userId, workspaceId, id);
+    if (attempt) {
+      path = new URL(attempt.details.returnTo, runtime.baseUrl);
+      const code = codeIn(query, attempt, runtime.baseUrl);
+      const target = { workspaceId, serverId: attempt.serverId };
+      isConnected = !!code && (await connectWith(runtime, userId, target, attempt, code, signal));
     }
-    const data = openKey(runtime.encryptionSecret, attemptPlace(workspaceId, id), saved.sealed);
-    if (!data) {
-      return back("failed");
-    }
-    const details = signInAttempt.parse(JSON.parse(data));
-    path = new URL(details.returnTo, runtime.baseUrl);
-    const { registration, verifier, redirect, requireIssuer, scopes } = details.exchange;
-    const code = query.get("code");
-    if (
-      [...query.keys()].some((key) => query.getAll(key).length !== 1) ||
-      !code ||
-      query.has("error") ||
-      redirect !== runtime.baseUrl + callbackPath ||
-      ((requireIssuer || query.has("iss")) && query.get("iss") !== registration.issuer)
-    ) {
-      return back("failed");
-    }
-    const target = { workspaceId, serverId: saved.serverId };
-    const { server } = await checkRequest(runtime, userId, target, details);
-    if (server.address !== registration.resource) {
-      return back("failed");
-    }
-    const result = await issue(
-      runtime,
-      registration,
-      { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirect },
-      scopes,
-    );
-    await publish(
-      runtime,
-      userId,
-      target,
-      details,
-      server,
-      result.credentials,
-      result.scopes,
-      signal,
-    );
-    return back("connected");
   } catch {
-    return back("failed");
+    // The page only says that it failed. Nothing of the attempt is left.
   }
+  path.searchParams.set("sign-in", isConnected ? "connected" : "failed");
+  return path.pathname + path.search;
 }
