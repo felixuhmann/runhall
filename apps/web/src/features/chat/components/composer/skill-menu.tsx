@@ -2,8 +2,8 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import type { SkillSummary } from "@company/shared";
 import { SquareSlash } from "lucide-react";
 import type { RefObject, SyntheticEvent } from "react";
+import { IconButton } from "@/components/common/icon-button";
 import { useTypedMenu } from "@/components/common/typed-menu";
-import { Button } from "@/components/ui/button";
 import { matching, namesIn, typedAt } from "@/features/skills/model/typing";
 
 /** What typing `/` offers. */
@@ -67,12 +67,9 @@ export function useSkillMenu(
 
 export function SlashButton({ onClick }: { onClick: () => void }) {
   return (
-    <Button
+    <IconButton
       type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label="Start a skill"
-      title="Start a skill"
+      label="Start a skill"
       className="rounded-full text-muted-foreground"
       onMouseDown={(event) => {
         // The text field keeps its caret.
@@ -81,6 +78,6 @@ export function SlashButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
     >
       <SquareSlash aria-hidden />
-    </Button>
+    </IconButton>
   );
 }

@@ -171,6 +171,44 @@ const checkAborted = defineRule({
   },
 });
 
+/**
+ * A button with only an icon says nothing by itself. `IconButton` and `IconLink` name it for a screen
+ * reader and in the tooltip. `title` would be a second kind of tooltip, which no keyboard opens.
+ */
+const namedIcon = defineRule({
+  meta: {
+    type: "problem",
+    messages: {
+      icon: "Use IconButton or IconLink, which tell its name in a tooltip.",
+      title: "Show it with Hint, the tooltip of the app. Nobody reads a title with the keyboard.",
+    },
+  },
+  create: (context) => ({
+    JSXOpeningElement(node) {
+      const given = new Map(
+        node.attributes.flatMap((it) =>
+          it.type === "JSXAttribute" && it.name.type === "JSXIdentifier"
+            ? [[it.name.name, it] as const]
+            : [],
+        ),
+      );
+      const name = context.sourceCode.getText(node.name);
+      const size = given.get("size");
+      if (
+        size?.value &&
+        /["'`]icon/u.test(context.sourceCode.getText(size.value)) &&
+        name !== "IconButton"
+      ) {
+        context.report({ node: size, messageId: "icon" });
+      }
+      const title = given.get("title");
+      if (title && given.has("aria-label") && /button|toggle|trigger|action/iu.test(name)) {
+        context.report({ node: title, messageId: "title" });
+      }
+    },
+  }),
+});
+
 /** Several processes run with clocks that differ, and a transaction may wait long for its lock. */
 const noAppClock = defineRule({
   meta: {
@@ -206,6 +244,7 @@ export const rules = {
   "explained-disable": explainedDisable,
   "no-lost-callback": noLostCallback,
   "check-aborted": checkAborted,
+  "named-icon": namedIcon,
   // Off until the repositories take their times from the database.
   "no-app-clock": noAppClock,
 };

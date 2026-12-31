@@ -1,9 +1,8 @@
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { EditTextButton } from "@/components/common/buttons";
+import { IconButton, EditTextButton } from "@/components/common/icon-button";
 import { TextDialog } from "@/components/common/text-dialog";
-import { Button } from "@/components/ui/button";
 import type { EditState } from "@/hooks/use-edit";
 
 type Dialog<Value> = Pick<
@@ -26,18 +25,15 @@ export function EditableName({
     <>
       <div className="flex items-start gap-2">
         <p className="min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere">{name}</p>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <IconButton
           className="mt-1"
-          aria-label="Edit name"
-          title="Edit name"
+          label="Edit name"
           onClick={() => {
             setIsOpen(true);
           }}
         >
           <Pencil aria-hidden />
-        </Button>
+        </IconButton>
       </div>
       {isOpen ? (
         <TextDialog

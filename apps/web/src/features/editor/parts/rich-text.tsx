@@ -6,6 +6,7 @@ import { Command as CommandIcon, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
+import { Hint } from "@/components/common/hint";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { Completion } from "@/features/editor/model/completion";
@@ -161,18 +162,19 @@ export function RichText({
             <div ref={toolbar} className="grid grid-cols-1 empty:hidden">
               {view.isToolbarOpen ? (
                 <Toolbar session={session}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="size-7 shrink-0 p-0 text-muted-foreground"
-                    aria-label="Editor commands"
-                    title={`Editor commands (${keyText("Mod-Shift-p")})`}
-                    onClick={() => {
-                      open("commands");
-                    }}
-                  >
-                    <CommandIcon aria-hidden />
-                  </Button>
+                  <Hint label="Editor commands" shortcut={keyText("Mod-Shift-p")}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="size-7 shrink-0 p-0 text-muted-foreground"
+                      aria-label="Editor commands"
+                      onClick={() => {
+                        open("commands");
+                      }}
+                    >
+                      <CommandIcon aria-hidden />
+                    </Button>
+                  </Hint>
                 </Toolbar>
               ) : null}
               {panel === "find" ? <FindBar {...shared} /> : null}

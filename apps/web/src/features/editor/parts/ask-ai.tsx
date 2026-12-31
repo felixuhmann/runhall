@@ -15,6 +15,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
+import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
@@ -224,15 +225,9 @@ export function AskAi({
       onKeyDown={onKeyDown}
     >
       <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Back to formatting"
-          title="Back to formatting"
-          onClick={close}
-        >
+        <IconButton label="Back to formatting" onClick={close}>
           <ArrowLeft aria-hidden />
-        </Button>
+        </IconButton>
         <Heading>Ask AI</Heading>
       </div>
       <div className="flex flex-wrap gap-1">

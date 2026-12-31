@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -62,36 +62,6 @@ export const QuietButton = ({
     size="sm"
     className="-ml-2.5"
   />
-);
-
-/** Adds a text, or edits the one that is there. It is one button, so that the focus finds it again. */
-export const EditTextButton = ({
-  name,
-  isEmpty,
-  onClick,
-}: {
-  /** What the text is, such as summary. */
-  name: string;
-  isEmpty: boolean;
-  onClick: () => void;
-}) => (
-  <Button
-    variant="ghost"
-    size={isEmpty ? "sm" : "icon-sm"}
-    className={isEmpty ? "-ml-2.5" : ""}
-    aria-label={isEmpty ? undefined : `Edit ${name}`}
-    title={isEmpty ? undefined : `Edit ${name}`}
-    onClick={onClick}
-  >
-    {isEmpty ? (
-      <>
-        <Plus aria-hidden data-icon="inline-start" />
-        Add {name}
-      </>
-    ) : (
-      <Pencil aria-hidden />
-    )}
-  </Button>
 );
 
 /** A link that looks like a button. */

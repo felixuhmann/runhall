@@ -3,7 +3,7 @@ import type { Assignment, ChangeIssueInput, Issue } from "@company/shared";
 import { ArrowUpRight, Building2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { toast } from "sonner";
-import { LinkButton } from "@/components/common/buttons";
+import { IconLink } from "@/components/common/icon-button";
 import { Fact, PropertyRow } from "@/components/common/property-row";
 import type { SaveText } from "@/features/comments/parts/comment-box";
 import { CustomerPicker } from "@/features/customers/parts/company-picker";
@@ -116,15 +116,11 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
           <>
             <ProjectPicker {...props} projects={issue.projects} />
             {project ? (
-              <LinkButton
+              <IconLink
                 icon={ArrowUpRight}
-                variant="ghost"
-                size="icon-sm"
-                title={`Open ${project.name}`}
+                label={`Open ${project.name}`}
                 to={projectPath(workspace.id, { kind: "project", id: project.id })}
-              >
-                <span className="sr-only">Open {project.name}</span>
-              </LinkButton>
+              />
             ) : null}
           </>
         )}

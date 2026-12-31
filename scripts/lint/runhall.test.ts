@@ -47,6 +47,20 @@ tester.run("no-lost-callback", rules["no-lost-callback"], {
   ],
 });
 
+tester.run("named-icon", rules["named-icon"], {
+  valid: [
+    '<IconButton size="icon-lg" label="Send" />;',
+    '<Button size="sm" aria-label={`Restore ${name}`}>Restore</Button>;',
+    '<Hint label="Bold"><Toggle size="sm" aria-label="Bold" /></Hint>;',
+    "<span title={name}>{name}</span>;",
+  ],
+  invalid: [
+    { code: '<Button size="icon-sm" aria-label="Close" />;', errors: errors("icon") },
+    { code: '<LinkButton size={isSmall ? "sm" : "icon"} to={to} />;', errors: errors("icon") },
+    { code: '<button aria-label="Close" title="Close" />;', errors: errors("title") },
+  ],
+});
+
 tester.run("check-aborted", rules["check-aborted"], {
   valid: [
     "function f(signal) { signal.addEventListener('abort', stop); if (signal.aborted) { stop(); } }",

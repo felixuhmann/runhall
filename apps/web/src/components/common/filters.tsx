@@ -249,14 +249,16 @@ export function Chip({
   return (
     <Badge variant="secondary" className="max-w-full">
       <span className="truncate">{words}</span>
-      <button
-        type="button"
-        aria-label={removes}
-        className="-mr-1 rounded-full p-0.5 outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onRemove}
-      >
-        <X aria-hidden className="size-3" />
-      </button>
+      <Hint label={removes}>
+        <button
+          type="button"
+          aria-label={removes}
+          className="-mr-1 rounded-full p-0.5 outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={onRemove}
+        >
+          <X aria-hidden className="size-3" />
+        </button>
+      </Hint>
     </Badge>
   );
 }

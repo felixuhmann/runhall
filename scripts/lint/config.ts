@@ -244,6 +244,14 @@ export const lint: OxlintConfig = {
       },
     },
     {
+      files: ["apps/web/src/**/*.tsx"],
+      excludeFiles: [
+        "apps/web/src/components/ui/**",
+        "apps/web/src/components/common/icon-button.tsx",
+      ],
+      rules: { "runhall/named-icon": "error" },
+    },
+    {
       // The frame, the chat and the editor have a look of their own. A folder stands here only when all
       // of it does, so that no other file loses the rules.
       files: [

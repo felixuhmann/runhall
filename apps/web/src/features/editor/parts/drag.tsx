@@ -3,7 +3,9 @@ import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { cn } from "cn";
 import { GripVertical, Plus } from "lucide-react";
 import { useCallback, useRef } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Hint } from "@/components/common/hint";
+import { IconButton } from "@/components/common/icon-button";
+import { buttonVariants } from "@/components/ui/button";
 
 /** Beside the block under the pointer, where the window has room. The keyboard moves blocks too. */
 export function BlockHandle({ editor }: { editor: Editor }) {
@@ -17,12 +19,10 @@ export function BlockHandle({ editor }: { editor: Editor }) {
   return (
     <DragHandle editor={editor} className="hidden pr-1 xl:block" onNodeChange={onNodeChange}>
       <div className="flex">
-        <Button
-          variant="ghost"
+        <IconButton
           size="icon-xs"
           tabIndex={-1}
-          aria-label="Add a block below"
-          title="Add a block below"
+          label="Add a block below"
           className="text-muted-foreground"
           onClick={() => {
             editor
@@ -34,17 +34,18 @@ export function BlockHandle({ editor }: { editor: Editor }) {
           }}
         >
           <Plus aria-hidden />
-        </Button>
+        </IconButton>
         {/* No button, because Firefox drags nothing that starts on one. */}
-        <div
-          title="Drag to move"
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "icon-xs" }),
-            "cursor-grab text-muted-foreground active:cursor-grabbing",
-          )}
-        >
-          <GripVertical aria-hidden />
-        </div>
+        <Hint label="Drag to move">
+          <div
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "icon-xs" }),
+              "cursor-grab text-muted-foreground active:cursor-grabbing",
+            )}
+          >
+            <GripVertical aria-hidden />
+          </div>
+        </Hint>
       </div>
     </DragHandle>
   );

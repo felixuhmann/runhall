@@ -1,8 +1,8 @@
 import { ArrowRight, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { LinkButton } from "@/components/common/buttons";
+import { IconButton } from "@/components/common/icon-button";
 import { ListCard } from "@/components/common/list-card";
-import { Button } from "@/components/ui/button";
 
 export const SHOWN = 5;
 
@@ -31,16 +31,9 @@ export function Few({
       head={
         <>
           <span className="text-muted-foreground tabular-nums">{count}</span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto"
-            aria-label={add}
-            title={add}
-            onClick={onAdd}
-          >
+          <IconButton className="ml-auto" label={add} onClick={onAdd}>
             <Plus aria-hidden />
-          </Button>
+          </IconButton>
         </>
       }
     >
