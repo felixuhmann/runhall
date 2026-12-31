@@ -1,11 +1,7 @@
 import { expect, it } from "vite-plus/test";
-import {
-  ended,
-  filterCalled,
-  labelsCalled,
-  namingIn,
-  peopleCalled,
-} from "./filter-by-name.rules.ts";
+import { ended } from "../tools/wording.text.ts";
+import { namingIn, peopleCalled } from "../workspaces/people-by-name.rules.ts";
+import { filterCalled, labelsCalled } from "./filter-by-name.rules.ts";
 
 it("finds people by their name or their first name, and nobody by an empty one", () => {
   const people = ["Sam", "Sam Fox", "Jay Park", "Jay Fox", "Ana  Rivera"].map((name) => ({ name }));

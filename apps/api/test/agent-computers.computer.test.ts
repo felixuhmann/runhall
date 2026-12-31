@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { createRuntime } from "../src/app/runtime.ts";
+import { createRuntime } from "../src/app/create-runtime.ts";
 import { computerOptions, removeLeftovers } from "../src/modules/computers/host.service.ts";
 import { dockerClient } from "../src/platform/docker.ts";
 import { run, steps } from "./control-server.ts";

@@ -1,38 +1,32 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { enterAs } from "../../../database/gate.ts";
-import { bringFiles, fileIdOf } from "../../computers/tools/run-command.ts";
+import { bringFiles, fileIdOf } from "../../computers/watched-commands.service.ts";
 import { sendAsAgent } from "../../files/files.service.ts";
 import { modelColumns } from "../../models/picked-model.rules.ts";
 import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
+import { isPlanOut, modelChooser } from "../../runs/hand-over.service.ts";
 import { namedBy, writerOf } from "../../runs/history.rules.ts";
 import type { Reason } from "../../runs/history.rules.ts";
 import { HAND_OFFS } from "../../runs/limits.rules.ts";
 import { agentFor } from "../../runs/requests.text.ts";
-import { OPEN } from "../../runs/runs.repository.ts";
+import { OPEN } from "../../runs/runs.rules.ts";
 import { transition } from "../../runs/tasks.service.ts";
 import { wantedBy } from "../../search/passages.service.ts";
-import { snippetOf } from "../../search/search.rules.ts";
+import { snippetOf } from "../../search/snippet.rules.ts";
+import { prepared, refusal } from "../../tools/plan.ts";
+import { PART_LENGTH } from "../../tools/results.text.ts";
+import { reads, workOf, writes } from "../../tools/tool.ts";
+import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
+import { nameFrom } from "../threads.rules.ts";
 import {
   findThreadsTool,
   messageThreadTool,
-  NO_THREAD,
-  PART_LENGTH,
   readThreadTool,
   startThreadTool,
-} from "../../tools/results.text.ts";
-import type { ChangedThread } from "../../tools/results.text.ts";
-import {
-  isPlanOut,
-  modelChooser,
-  prepared,
-  reads,
-  refusal,
-  workOf,
-  writes,
-} from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
-import { nameFrom } from "../threads.rules.ts";
+} from "../threads.schemas.ts";
+import type { ChangedThread } from "../threads.schemas.ts";
+import { NO_THREAD } from "../threads.text.ts";
 
 const LIST_LENGTH = 20;
 const MESSAGES = 100;

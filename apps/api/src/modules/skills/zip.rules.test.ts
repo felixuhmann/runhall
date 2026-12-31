@@ -1,7 +1,7 @@
 import { zipSync } from "fflate";
 import { describe, expect, it } from "vite-plus/test";
-import { SKILL_LIMITS as limits } from "../runs/limits.rules.ts";
-import { readFolder } from "./markdown.rules.ts";
+import { readFolder } from "./folder.rules.ts";
+import { SKILL_LIMITS as limits } from "./limits.rules.ts";
 import { readZip, writeZip } from "./zip.rules.ts";
 
 const markdown = Buffer.from("---\nname: test\ndescription: Check it\n---\nGo");

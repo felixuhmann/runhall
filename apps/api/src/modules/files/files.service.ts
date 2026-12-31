@@ -5,10 +5,11 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { reach, refusalIn } from "../computers/commands.service.ts";
+import { pathIn } from "../computers/folders.rules.ts";
 import { inThread, placeOf } from "../computers/host.service.ts";
 import type { AgentThread, Host } from "../computers/host.service.ts";
 import { whyOffText } from "../computers/receipts.text.ts";
-import { downloadHeader, freeName, pathIn, safeName } from "./files.rules.ts";
+import { downloadHeader, freeName, safeName } from "./files.rules.ts";
 
 interface Target {
   workspaceId: string;

@@ -1,130 +1,25 @@
 import {
   NO_LABEL,
   NO_OWNER,
-  customerKind,
   customerName,
-  customerOrder,
-  issueName,
-  issuePriority,
-  issueStatus,
-  lastContact,
   priorityName,
   projectStatusName,
-  relationship,
   relationshipName,
-  salesRef,
-  searchInput,
   statusName,
-  trashItem,
 } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
-import { z } from "zod";
-import { aDeal, dealLine } from "../deals/deals.text.ts";
-import { said } from "../issues/filter-by-name.rules.ts";
-import { aProject } from "../projects/projects.text.ts";
-import {
-  activityInWords,
-  olderActivity,
-  toldActivity,
-} from "../sales-activity/sales-activity.text.ts";
-import {
-  filtersInWords,
-  givenFilters,
-  ownFields,
-  ownValues,
-  valuesLine,
-} from "../sales-fields/by-name.rules.ts";
-
-const aCompany = customerName.extend({
-  kind: z.literal("company"),
-  website: z.string().nullable(),
-  domain: z.string().nullable(),
-  about: z.string().nullable(),
-  relationship,
-  owner: z.string().nullable(),
-  labels: z.array(z.string()),
-  mainContact: customerName.nullable(),
-  /** How many work there. */
-  contactCount: z.int(),
-  dealCount: z.int(),
-  lastContact: lastContact.nullable(),
-  fields: ownValues,
-});
-const aContact = customerName.extend({
-  kind: z.literal("contact"),
-  role: z.string().nullable(),
-  company: customerName.nullable(),
-  /** The first one is the one to write to. */
-  emails: z.array(z.string()),
-  phone: z.string().nullable(),
-  link: z.string().nullable(),
-  owner: z.string().nullable(),
-  doNotContact: z.boolean(),
-  lastContact: lastContact.nullable(),
-  fields: ownValues,
-});
-const anIssue = issueName.extend({
-  status: issueStatus,
-  priority: issuePriority,
-  assignee: z.string().nullable(),
-});
-
-export const findCustomersTool = {
-  input: z.object({
-    kind: customerKind,
-    words: searchInput.shape.query.optional(),
-    owner: z.array(z.string()).optional(),
-    relationship: z.array(relationship).optional(),
-    label: z.array(z.string()).optional(),
-    doNotContact: z.boolean().optional(),
-    order: customerOrder.optional(),
-    fields: givenFilters.optional(),
-    orderField: z.string().optional(),
-  }),
-  output: z.object({
-    /** How many fit, also those that are not here. */
-    total: z.int(),
-    /** What the team wants to know about every one of this kind. */
-    ownFields,
-    customers: z.array(z.discriminatedUnion("kind", [aCompany, aContact])),
-  }),
-};
-export type FoundCustomer = z.infer<typeof findCustomersTool.output>["customers"][number];
-export const readCustomerTool = {
-  input: z.object({ kind: customerKind, id: z.string(), olderActivity }),
-  output: z.discriminatedUnion("kind", [
-    aCompany.extend({
-      ownFields,
-      contacts: z.array(aContact),
-      projects: z.array(aProject.omit({ customer: true })),
-      /** Of its projects too. `total` counts also those that are not here. */
-      openIssues: z.object({ total: z.int(), issues: z.array(anIssue) }),
-      deals: z.array(aDeal),
-      links: z.array(
-        z.union([
-          /** `id` is of the link. */
-          z.object({ id: z.string(), title: z.string(), pageId: z.string() }),
-          z.object({ id: z.string(), title: z.string(), url: z.string() }),
-        ]),
-      ),
-      ...toldActivity,
-    }),
-    aContact.extend({ ownFields, isMain: z.boolean(), ...toldActivity }),
-  ]),
-};
-/** What a tool that saves a company, a contact, a deal or its activity gives back. */
-const changedCustomer = z.object({ text: z.string(), customer: salesRef });
-export type ChangedCustomer = z.infer<typeof changedCustomer>;
-const madeLabel = z.object({ text: z.string(), label: z.object({ id: z.string() }) });
-const importedSales = z.object({
-  did: z.enum(["imported", "undone"]),
-  text: z.string(),
-  importId: z.string(),
-});
-export type ImportedSales = z.infer<typeof importedSales>;
-const savedSettings = z.object({ text: z.string() });
-const movedItem = z.object({ text: z.string(), item: trashItem });
-export type MovedItem = z.infer<typeof movedItem>;
+import type { z } from "zod";
+import { dealLine } from "../deals/deals.text.ts";
+import { madeLabel } from "../issues/issues.schemas.ts";
+import { activityInWords } from "../sales-activity/sales-activity.text.ts";
+import { savedSettings } from "../sales-fields/sales-fields.schemas.ts";
+import { filtersInWords, valuesLine } from "../sales-fields/sales-fields.text.ts";
+import { importedSales } from "../sales-import/sales-import.schemas.ts";
+import { said } from "../tools/wording.text.ts";
+import { movedItem } from "../workspaces/trash.schemas.ts";
+import { didWithTrash } from "../workspaces/trash.text.ts";
+import { findCustomersTool, readCustomerTool, changedCustomer } from "./customers.schemas.ts";
+import type { FoundCustomer } from "./customers.schemas.ts";
 
 type Filter = Omit<
   z.infer<typeof findCustomersTool.input>,
@@ -180,7 +75,6 @@ const didToCustomer = {
   log_activity: "logged",
   merge_customers: "merged",
 } as const;
-const didWithTrash = { move_to_trash: "trashed", restore: "restored" } as const;
 
 const savesCustomer = (tool: string): tool is keyof typeof didToCustomer => tool in didToCustomer;
 

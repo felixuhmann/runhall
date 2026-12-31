@@ -2,19 +2,20 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { requestContent } from "@company/shared";
 import { z } from "zod";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
-import { defaultRule, isConnected } from "../connections/connected-tools.rules.ts";
-import { connectedCall, snapshot, unwrap } from "../connections/tools/connected-tools.ts";
-import type { Connected } from "../connections/tools/connected-tools.ts";
-import { asksEachTime } from "../learning/learning.schemas.ts";
-import { isSamePlan } from "../pages/agent-pages.service.ts";
+import { isConnected } from "../connections/connected-tools.rules.ts";
+import { connectedCall, snapshot, unwrap } from "../connections/connected-tools.service.ts";
+import type { Connected } from "../connections/connected-tools.service.ts";
+import { connectedResult } from "../connections/connected-tools.text.ts";
+import { asksEachTime } from "../learning/look-back.text.ts";
 import { prepareWrite, ruleOf } from "../tools/registry.ts";
-import { connectedResult } from "../tools/results.text.ts";
 import { routineOf, unavailable } from "../tools/tool.ts";
 import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "../tools/tool.ts";
+import { defaultRule } from "../tools/tools.rules.ts";
 import type { Place } from "../tools/tools.rules.ts";
+import { isSamePlan } from "./approvals.rules.ts";
 import {
   asked,
   decidedMeanwhile,

@@ -3,9 +3,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { containerOptions, defaultLimits } from "@company/computer/container";
 import type { WakeProblem } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import type { Docker } from "../../platform/docker.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { isProblem, Problem } from "../../platform/problem.ts";
 import type { Listener } from "../../platform/queue.ts";
@@ -20,46 +21,9 @@ import {
   labelsOf,
   publicAddresses,
   subnetOf,
-} from "./receipts.text.ts";
-import type { ComputerOptions } from "./receipts.text.ts";
+} from "./docker.rules.ts";
+import type { ComputerOptions } from "./docker.rules.ts";
 
-interface Container {
-  isRunning: boolean;
-  fingerprint: string;
-  /** The published port. Null while it does not run. */
-  port: number | null;
-}
-
-/** What Runhall asks of Docker. Only a worker has it. Every call throws `DockerAway` without an answer. */
-export interface Docker {
-  /** The same Docker, which gives up when the signal aborts. */
-  until: (signal: AbortSignal) => Docker;
-  /** The ID behind the name of an image. Null when there is none. */
-  imageId: (name: string) => Promise<string | null>;
-  /** Null when there is none, and empty for one that Docker made by itself. */
-  volumeLabels: (name: string) => Promise<Record<string, string> | null>;
-  /** Changes nothing when it exists. */
-  createVolume: (name: string, labels: Record<string, string>) => Promise<void>;
-  /** Returns false when another network has these addresses. Changes nothing when it exists. */
-  createNetwork: (name: string, labels: Record<string, string>, subnet: string) => Promise<boolean>;
-  findContainer: (name: string) => Promise<Container | null>;
-  /** Changes nothing when it exists, because another worker was faster. */
-  createContainer: (name: string, fingerprint: string, options: object) => Promise<void>;
-  /** Changes nothing when it runs. */
-  start: (name: string) => Promise<void>;
-  /** Only one that is stopped. */
-  removeStopped: (name: string) => Promise<void>;
-  /** The values of a label on the containers with these labels that run. */
-  running: (labels: Record<string, string>, wanted: string) => Promise<Array<string>>;
-  /** The values of a label on everything with these labels, whether it runs or not. */
-  labelled: (labels: Record<string, string>, wanted: string) => Promise<Array<string>>;
-  /** Removes the container, also while it runs, its volume and its network. */
-  removeAll: (name: string) => Promise<void>;
-}
-
-export class DockerAway extends Error {
-  override readonly name = "DockerAway";
-}
 const isAway = (error: unknown) => error instanceof Error && error.name === "DockerAway";
 
 /** With the limits that the image is made for. */

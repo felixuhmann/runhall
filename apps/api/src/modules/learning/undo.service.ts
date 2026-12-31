@@ -3,9 +3,11 @@ import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
-import { changeAgent, editable } from "../agents/agents.service.ts";
+import { editable } from "../agents/agents.service.ts";
+import { changeAgent } from "../agents/change.service.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
-import { archive, held, isOwned, restore } from "../skills/skills.service.ts";
+import { archive, held, isOwned } from "../skills/skills.service.ts";
+import { restore } from "../skills/versions.service.ts";
 import { describe } from "../threads/conversations.service.ts";
 
 /**

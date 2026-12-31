@@ -4,9 +4,10 @@ import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import { aliasOf, defaultRule } from "../connections/connected-tools.rules.ts";
-import { chosenWith, serverAccess } from "../connections/connections.service.ts";
+import { chosenWith, serverAccess } from "../connections/access.service.ts";
+import { aliasOf } from "../connections/connected-tools.rules.ts";
 import { changeableTools, settingOf } from "./registry.ts";
+import { defaultRule } from "./tools.rules.ts";
 import type { Grant } from "./tools.rules.ts";
 
 interface Target {

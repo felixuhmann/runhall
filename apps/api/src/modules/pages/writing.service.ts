@@ -1,8 +1,8 @@
 import type { BudgetUsedUp, CompleteInput, RewriteInput, WrittenText } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
-import { findDefaultModel, refuse } from "../models/models.service.ts";
-import { requestModel } from "../runs/instructions.text.ts";
+import { findDefaultModel, refuse } from "../models/open-model.service.ts";
+import { requestModel } from "../models/request.client.ts";
 import { readPage } from "./pages.service.ts";
 
 const COMPLETE = `You are a prose autocomplete engine for a rich text editor.

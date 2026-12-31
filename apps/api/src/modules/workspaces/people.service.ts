@@ -1,16 +1,7 @@
-import { can, personBudget, SEAT_LIMIT } from "@company/shared";
-import type {
-  Budget,
-  Invitation,
-  Member,
-  MemberRole,
-  People,
-  PersonBudget,
-  Workspace,
-} from "@company/shared";
+import { can, SEAT_LIMIT } from "@company/shared";
+import type { Invitation, Member, MemberRole, People, Workspace } from "@company/shared";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
-import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { deliver, plain } from "../../platform/mail.ts";
 import { Problem } from "../../platform/problem.ts";
@@ -98,60 +89,6 @@ export function changeRole(
         await withdrawInvitations(records, actor, member.userId);
       }
       return toMember(workspace, changed);
-    },
-  );
-}
-
-async function budgetOf({ records, workspace }: Entry, userId: string): Promise<PersonBudget> {
-  const { models } = records;
-  const connections = await records.actingAs(workspace.ownerId, () => models.connections());
-  return personBudget.parse({
-    budget: await models.budgetOf(userId),
-    used: await models.usedBy(userId),
-    unpriced: connections.flatMap((connection) =>
-      connection.models
-        .filter(({ reportsCost }) => !reportsCost)
-        .map(({ name }) => ({ provider: connection.name, model: name })),
-    ),
-  });
-}
-
-export function readBudget(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, userId }: { workspaceId: string; userId: string },
-): Promise<PersonBudget> {
-  return enter(database, { userId: actor.id, workspaceId }, async (entry) => {
-    if (userId !== actor.id && !can(entry.role, "people.manage")) {
-      throw new Problem("forbidden");
-    }
-    if (!(await entry.records.member(userId))) {
-      throw new Problem("not_found");
-    }
-    return budgetOf(entry, userId);
-  });
-}
-
-export function setPersonBudget(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, userId }: { workspaceId: string; userId: string },
-  budget: Budget | null,
-): Promise<PersonBudget> {
-  return enter(
-    database,
-    { userId: actor.id, workspaceId, action: "people.manage", lock: true },
-    async (entry) => {
-      const { records } = entry;
-      if (!(await records.member(userId))) {
-        throw new Problem("not_found");
-      }
-      await records.models.setBudgetOf(userId, budget);
-      await records.record(actor.id, {
-        kind: "member.budget_changed",
-        detail: { userId, isOn: budget !== null },
-      });
-      return budgetOf(entry, userId);
     },
   );
 }
@@ -348,4 +285,12 @@ export function revokeInvitation(
       return null;
     },
   );
+}
+
+/** Needs either workspace lock, so that nobody named here can go in between. */
+export async function checkPeople(records: WorkspaceRecords, named: Array<string>) {
+  const members = new Set((await records.members()).map(({ userId }) => userId));
+  if (!named.every((id) => members.has(id))) {
+    throw new Problem("invalid");
+  }
 }

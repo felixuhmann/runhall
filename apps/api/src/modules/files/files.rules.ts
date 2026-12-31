@@ -56,35 +56,3 @@ export const downloadHeader = (name: string) =>
   `attachment; filename="${name.replaceAll(/[^\w. -]/gu, "_")}"; filename*=UTF-8''${encodeURIComponent(
     name,
   ).replaceAll(/['()*]/gu, (it) => "%" + it.charCodeAt(0).toString(16).toUpperCase())}`;
-
-const sizes = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
-const sizeText = (bytes: number) =>
-  bytes < 1000
-    ? `${bytes} bytes`
-    : bytes < 1_000_000
-      ? `${sizes.format(bytes / 1000)} KB`
-      : `${sizes.format(bytes / 1_000_000)} MB`;
-
-/** Stands below the words that the files came with, for the model. */
-export const filesText = (files: Array<ThreadFile>) =>
-  files.length === 0
-    ? ""
-    : `\n\n[Sent with files: ${files.map((file) => `${inputPath(file)} (${sizeText(file.size)})`).join(", ")}]`;
-
-/** Where the commands of a thread run, in the home folder of the computer. */
-export const threadFolder = (conversationId: string) => "threads/" + conversationId;
-
-/** What a command of the thread means by this path. The computer starts in the home folder. */
-export function pathIn(conversationId: string, path: string): string {
-  if (/^~(?:\/|$)/u.test(path)) {
-    return "." + path.slice(1);
-  }
-  return path.startsWith("/") ? path : `${threadFolder(conversationId)}/${path}`;
-}
-
-/**
- * Where a file that came with a message is, below the folder of its thread. A folder for each one
- * keeps it apart from everything that the agent made.
- */
-export const inputPath = ({ id, name }: Pick<ThreadFile, "id" | "name">) =>
-  `inputs/${id.slice(0, 8)}/${name}`;

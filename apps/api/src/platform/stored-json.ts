@@ -18,3 +18,6 @@ export const storable = (content: object) =>
       }),
     ),
   );
+
+export const change = <Value extends z.ZodType>(value: Value) =>
+  z.object({ from: value, to: value });

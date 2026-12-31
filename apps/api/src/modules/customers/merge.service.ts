@@ -15,16 +15,9 @@ import type { Signer } from "../../database/actors.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
-import {
-  adoptDomain,
-  alone,
-  describeCompany,
-  describeContact,
-  leaveCompany,
-  liveCompany,
-  liveContact,
-  together,
-} from "./customers.service.ts";
+import { adoptDomain, describeCompany, liveCompany } from "./companies.service.ts";
+import { describeContact, leaveCompany, liveContact } from "./contacts.service.ts";
+import { alone, together } from "./customers.service.ts";
 import { companyProperties, contactProperties, takenKeys } from "./merge.rules.ts";
 
 interface Two {

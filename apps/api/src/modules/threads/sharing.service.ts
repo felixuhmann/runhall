@@ -6,7 +6,7 @@ import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
 import { pickedModel } from "../models/picked-model.rules.ts";
-import type { Copied } from "../runs/history.rules.ts";
+import type { Copied } from "../runs/runs.schemas.ts";
 import { idsIn, withoutClosedLinks } from "./closed-links.rules.ts";
 import { describe } from "./conversations.service.ts";
 import { offeredIn, requestOf, reviewOf } from "./sharing.rules.ts";

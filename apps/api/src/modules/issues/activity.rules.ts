@@ -10,17 +10,11 @@ import {
   placement,
   uuid,
 } from "@company/shared";
-import type { IssueActivity, IssueComment, IssueSide } from "@company/shared";
+import type { IssueActivity, IssueSide } from "@company/shared";
 import { z } from "zod";
-
-/** What stands before the numbers of a new workspace: the first letters of its name. */
-export function prefixFor(name: string): string {
-  const letters = name
-    .replaceAll(/[^A-Za-z]/gu, "")
-    .slice(0, 3)
-    .toUpperCase();
-  return letters.length < 2 ? "ISS" : letters;
-}
+import { change } from "../../platform/stored-json.ts";
+import type { Signed, TextLine, CommentLine } from "./comments.rules.ts";
+import { ofText, ofComments } from "./comments.rules.ts";
 
 export const OPEN_STATUSES = issueStatus.options.filter(isOpen);
 
@@ -60,8 +54,6 @@ export function relationAt(number: number, side: IssueSide, other: number): Rela
 export const sideAt = (number: number, { source, kind }: Relation): IssueSide =>
   SIDES[kind][source === number ? 0 : 1];
 
-export const change = <Value extends z.ZodType>(value: Value) =>
-  z.object({ from: value, to: value });
 /** What is kept of a change. Titles and texts have versions, and the first one says who began. */
 export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("status"), detail: change(issueStatus) }),
@@ -92,36 +84,6 @@ export function actorsIn({ kind, detail }: WorkEvent): Array<string> {
     return [detail.from, detail.to].filter((id) => id !== null);
   }
   return kind === "assignee_left" ? [detail.userId] : [];
-}
-
-type Signed = Pick<IssueActivity, "by" | "at" | "thread">;
-/** One version, and how it differs from the one before. The first has none. */
-export type TextLine = Signed & {
-  number: number;
-  title: string;
-  before: string | null;
-  isNewText: boolean;
-};
-
-function ofText({
-  by,
-  at,
-  thread,
-  number,
-  title,
-  before,
-  isNewText,
-}: TextLine): Array<IssueActivity> {
-  const signed = { by, at, thread };
-  if (number === 1) {
-    return [{ kind: "created", ...signed }];
-  }
-  return [
-    ...(before !== null && before !== title
-      ? [{ kind: "title" as const, ...signed, from: before, to: title }]
-      : []),
-    ...(isNewText ? [{ kind: "text" as const, ...signed }] : []),
-  ];
 }
 
 function ofEvent(
@@ -162,28 +124,6 @@ function ofEvent(
 
 /** Whom a comment names. Nobody once it is deleted. */
 export const namedIn = ({ body }: { body: string | null }) => mentionedIn(body ?? "");
-
-export type CommentLine = IssueComment & { parentId: string | null };
-
-/** Deleted ones are left out, except above replies that are still there. */
-export function ofComments(
-  comments: Array<CommentLine>,
-): Array<Extract<IssueActivity, { kind: "comment" }>> {
-  const repliesTo = Map.groupBy(
-    comments.filter(({ parentId, body }) => parentId !== null && body !== null),
-    ({ parentId }) => parentId,
-  );
-  return comments.flatMap(({ parentId, ...comment }) => {
-    const replies = repliesTo.get(comment.id) ?? [];
-    return parentId === null && (comment.body !== null || replies.length > 0)
-      ? {
-          kind: "comment" as const,
-          ...comment,
-          replies: replies.map(({ parentId: _, ...reply }) => reply),
-        }
-      : [];
-  });
-}
 
 /** All come in their order. At the same moment the text comes first, and a comment last. */
 export const toActivity = (

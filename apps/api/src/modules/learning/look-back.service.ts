@@ -2,26 +2,22 @@ import { modelKey } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import type { ModelMessage, ToolSet } from "ai";
 import type { Runtime } from "../../app/runtime.ts";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { LookBack } from "../../platform/queue.ts";
 import { ASIDE, deviceTurns } from "../devices/turns.service.ts";
-import { findPlace } from "../models/models.service.ts";
+import { findPlace } from "../models/open-model.service.ts";
+import { requestModel } from "../models/request.client.ts";
 import { placeOf, ruleFor } from "../runs/calls.service.ts";
-import {
-  hasMacCalls,
-  namedIn,
-  openCalls,
-  paired,
-  withoutOldReasoning,
-} from "../runs/history.rules.ts";
-import { instructionsFor, requestModel } from "../runs/instructions.text.ts";
-import { LOOK_BACK_REQUESTS } from "../runs/limits.rules.ts";
-import type { UsedSkill } from "../skills/loaded-skill.text.ts";
+import { hasMacCalls, openCalls, paired, withoutOldReasoning } from "../runs/history.rules.ts";
+import { instructionsFor } from "../runs/instructions.text.ts";
+import { namedIn } from "../runs/runs.schemas.ts";
+import type { UsedSkill } from "../skills/skills.schemas.ts";
 import { messagesWithin } from "../threads/sharing.rules.ts";
 import { prepareWrite, ruleOf, toolsFor } from "../tools/registry.ts";
-import { LEARNS_WITH, LOOK_BACK_PROMPT, LOOK_BACK_TOOLS } from "./learning.schemas.ts";
+import { LOOK_BACK_REQUESTS } from "./look-back.rules.ts";
+import { LEARNS_WITH, LOOK_BACK_PROMPT, LOOK_BACK_TOOLS } from "./look-back.text.ts";
 
 const REFUSED = "You are only looking back. Nothing was done.";
 

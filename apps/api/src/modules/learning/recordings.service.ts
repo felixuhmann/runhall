@@ -16,7 +16,7 @@ import { Problem } from "../../platform/problem.ts";
 import type { Address } from "../computers/computer.client.ts";
 import { isNobody, sendTo } from "../computers/computer.client.ts";
 import { desktopFor, screenFor } from "../computers/desktop.service.ts";
-import { addWrittenSkill } from "../skills/skills.service.ts";
+import { addWrittenSkill } from "../skills/change.service.ts";
 import { isShown, linesOf, storable } from "./recordings.rules.ts";
 
 interface Target {

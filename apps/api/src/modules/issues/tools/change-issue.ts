@@ -12,7 +12,6 @@ import {
   clashOf,
   customerOf,
   givenCustomerOf,
-  day,
   describeClash,
   inOrder,
   issueKey,
@@ -21,18 +20,14 @@ import {
   pageTextInput,
   priorityName,
   progressOf,
-  readIssueKey,
-  relationSide,
   SEARCH_LIMIT,
   searchInput,
   sideName,
   statusName,
   todayIn,
-  uuid,
   withNames,
 } from "@company/shared";
 import type {
-  Assignment,
   CustomerName,
   IssuePriority,
   IssueSide,
@@ -40,7 +35,6 @@ import type {
   IssueSummary,
   Label,
   Placement,
-  Places,
   ProjectChoice,
   RelationSide,
 } from "@company/shared";
@@ -51,39 +45,42 @@ import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
 import { PART_LENGTH, partOf } from "../../../platform/text-part.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
 import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
-import { memberCalled, textNaming } from "../../runs/tools/ask-person.ts";
 import { wantedBy } from "../../search/passages.service.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
+import { memberCalled, textNaming } from "../../tools/people.ts";
+import { prepared } from "../../tools/plan.ts";
+import { reads, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
+import { problemsIn, ended, listOf } from "../../tools/wording.text.ts";
 import type { WorkEvent } from "../activity.rules.ts";
+import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by-name.service.ts";
+import { plannedChange, savePlannedChange } from "../change.service.ts";
 import { addComment } from "../comments.service.ts";
+import { openIssue } from "../create.service.ts";
+import { filterCalled, labelsCalled } from "../filter-by-name.rules.ts";
+import { placeIds } from "../issues.rules.ts";
 import {
-  ended,
-  filterCalled,
-  labelsCalled,
-  listOf,
-  noCustomerCalled,
-  noProjectCalled,
-  projectCalled,
-} from "../filter-by-name.rules.ts";
-import { findIssuesTool, readIssueTool } from "../issues.schemas.ts";
+  findIssuesTool,
+  readIssueTool,
+  person,
+  labelNames,
+  parentKey,
+  placeId,
+  isDay,
+  NO_DAY,
+  changeInput,
+} from "../issues.schemas.ts";
 import type { ChangedIssue } from "../issues.schemas.ts";
 import {
-  allIssues,
   clashNow,
   closesLoop,
   customerNow,
-  openIssue,
   originalOf,
   placementOf,
   placesAmong,
-  plannedChange,
-  savePlannedChange,
-  searchIssues,
 } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
+import { allIssues, searchIssues } from "../list.service.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 
@@ -130,92 +127,6 @@ const forModel = ({
 
 const titled = ({ key, title }: { key: string; title: string }) => `${key} ${title}`;
 
-/** The number in a key. Only an issue can be meant here, so a number is enough. */
-export const issueNumberIn = (key: string, prefix: string) =>
-  readIssueKey(/^\d+$/u.test(key.trim()) ? `#${key.trim()}` : key, prefix);
-
-/** The issue with this key, or why there is none. */
-async function issueCalled({ issues }: WorkspaceRecords, name: string, lock = false) {
-  const prefix = await issues.prefix();
-  const number = issueNumberIn(name, prefix);
-  if (number === null) {
-    return `“${name}” is not a key. Name the issue like ${issueKey(prefix, 12)}, or look with find_issues.`;
-  }
-  if (lock) {
-    await issues.lock(number);
-  }
-  const row = await issues.find({ number });
-  return row && !row.trashedAt
-    ? { ...row, key: issueKey(prefix, number) }
-    : `There is no issue ${issueKey(prefix, number)}. It may be in Trash.`;
-}
-
-/** The project and the milestone that a call names by their IDs, or why one is not there. */
-function assignmentCalled(
-  projects: Array<ProjectChoice>,
-  { project: given, milestone }: Pick<z.output<typeof changeInput>, "project" | "milestone">,
-  now: Assignment,
-): Assignment | string {
-  const id = given === undefined ? now?.projectId : given;
-  if (id === undefined || id === null) {
-    return milestone ? "Only an issue in a project can have a milestone." : null;
-  }
-  const project = projectCalled(projects, id);
-  if (!project) {
-    return noProjectCalled(id);
-  }
-  if (milestone === undefined || milestone === null) {
-    const isKept = milestone === undefined && project.id === now?.projectId;
-    return { projectId: project.id, milestoneId: isKept ? now.milestoneId : null };
-  }
-  const found = projectCalled(project.milestones, milestone);
-  return found
-    ? { projectId: project.id, milestoneId: found.id }
-    : `“${project.name}” has no milestone with the ID “${milestone}”. Read the project again.`;
-}
-const placeIds = (place: Placement) =>
-  place ? [place.project.id, ...(place.milestone ? [place.milestone.id] : [])] : [];
-
-/** The customer that a call names by its ID, or why it cannot be that of an issue in this place. */
-async function customerCalled(
-  { companies }: WorkspaceRecords,
-  named: string | null | undefined,
-  place: Pick<IssueSummary, "assignment" | "dealId">,
-  places: Places,
-): Promise<{ companyId?: string | null } | string> {
-  if (named === undefined) {
-    return {};
-  }
-  const { data: id } = uuid.safeParse(named?.trim());
-  const company = id && (await companies.find(id));
-  if (named !== null && (!company || company.trashedAt)) {
-    return noCustomerCalled(named, "company");
-  }
-  const companyId = company ? company.id : null;
-  const given = givenCustomerOf(place, places);
-  if (given === null || given.companyId === companyId) {
-    return { companyId };
-  }
-  const { by, name } = given;
-  return `The ${by} “${name}” belongs to ${(await companies.find(given.companyId))?.name}, and so do all its issues. Change its customer with change_${by}, or take the issue out of the ${by}.`;
-}
-
-/** The deal that a call names by its ID, or why it is not there. */
-async function dealCalled({ deals }: WorkspaceRecords, named: string | null | undefined) {
-  if (named === null || named === undefined) {
-    return null;
-  }
-  const { data: id } = uuid.safeParse(named.trim());
-  return (id && (await deals.choice(id))) || noCustomerCalled(named, "deal");
-}
-
-const isDay = (due: string | null) => day.nullable().safeParse(due).success;
-const NO_DAY = "due must be a day such as 2027-01-05.";
-
-const person = z.string().nullable().optional();
-const labelNames = z.array(z.string()).optional();
-const parentKey = z.string().nullable().optional();
-const placeId = z.string().nullable().optional();
 const createInput = z.object({
   title: z.string(),
   description: z.string().optional(),
@@ -229,23 +140,6 @@ const createInput = z.object({
   milestone: placeId,
   deal: placeId,
   customer: placeId,
-});
-const changeInput = z.object({
-  issue: z.string(),
-  title: z.string().optional(),
-  edits: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
-  status: issueStatus.optional(),
-  priority: issuePriority.optional(),
-  assignee: person,
-  due: z.string().nullable().optional(),
-  addLabels: labelNames,
-  removeLabels: labelNames,
-  parent: parentKey,
-  project: placeId,
-  milestone: placeId,
-  deal: placeId,
-  customer: placeId,
-  relation: z.object({ side: relationSide, issue: z.string(), on: z.boolean() }).optional(),
 });
 
 interface Stands {

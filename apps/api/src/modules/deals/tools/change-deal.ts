@@ -9,193 +9,70 @@ import {
   dealSource,
   dealSourceName,
   dealsInOrder,
-  describeDealClash,
-  followUpsIn,
-  formatMoney,
-  formatValue,
-  issueKey,
-  lostReasonName,
   renewalOf,
   sumOfDeals,
   todayIn,
-  uuid,
 } from "@company/shared";
-import type {
-  ChangeDealInput,
-  Currency,
-  DealStage,
-  DealLooker,
-  DealSummary,
-  IssueSummary,
-  SalesField,
-} from "@company/shared";
+import type { ChangeDealInput, DealStage } from "@company/shared";
 import { z } from "zod";
-import type { Signer } from "../../../database/actors.ts";
-import type { Reader } from "../../../database/database.ts";
 import { enterAs } from "../../../database/gate.ts";
-import type { Entry } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import type { Problem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
 import { partOf } from "../../../platform/text-part.ts";
-import type { ChangedCustomer } from "../../customers/customers.text.ts";
-import {
-  filterOfLabels,
-  filterOfPeople,
-  labelsCalled,
-  listOf,
-  noCustomerCalled,
-  noProjectCalled,
-  noneCalled,
-} from "../../issues/filter-by-name.rules.ts";
-import { allIssues } from "../../issues/issues.service.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { noCustomerCalled } from "../../customers/by-name.rules.ts";
+import { filterOfLabels, labelsCalled } from "../../issues/filter-by-name.rules.ts";
+import { allIssues } from "../../issues/list.service.ts";
 import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
+import {
+  fieldCalled,
+  filtersCalled,
+  namedIds,
+  valuesCalled,
+} from "../../sales-fields/by-name.rules.ts";
+import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
+import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
 import {
   FIND_FIELDS,
   OWN_FIELDS,
   SET_FIELDS,
   describeFields,
-  describeValues,
-  fieldCalled,
-  fieldInWords,
-  filtersCalled,
-  givenValues,
-  namedIds,
   valueInWords,
-  valuesCalled,
-} from "../../sales-fields/by-name.rules.ts";
-import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
-import { NOT_FOUND } from "../../tools/results.text.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
+} from "../../sales-fields/sales-fields.text.ts";
+import { linkFields } from "../../tools/links.ts";
+import { memberCalled } from "../../tools/people.ts";
+import { prepared, refused, signerOf, saved } from "../../tools/plan.ts";
+import { reads, writes } from "../../tools/tool.ts";
+import type { Approvable, Call, RunContext } from "../../tools/tool.ts";
+import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
+import {
+  ownersCalled,
+  stagesCalled,
+  dealWith,
+  stageCalled,
+  customerMissing,
+} from "../by-name.service.ts";
 import { addRenewal, renewalInput } from "../closing.service.ts";
-import { customersOf, toDealChange } from "../deals.schemas.ts";
-import type { DealChange, DealRow } from "../deals.schemas.ts";
-import { activityOfDeal, addDeal, planDealChange, saveDealChange } from "../deals.service.ts";
+import { customersOf, toDealChange, findDealsTool, readDealTool } from "../deals.schemas.ts";
+import type { DealRow } from "../deals.schemas.ts";
+import {
+  activityOfDeal,
+  addDeal,
+  planDealChange,
+  saveDealChange,
+  aboutDeals,
+} from "../deals.service.ts";
 import type { DealPlan } from "../deals.service.ts";
-import { findDealsTool, readDealTool, toHundredths } from "../deals.text.ts";
-
-export const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-export const refused = (why: string) => `${why} Nothing was saved.`;
-export const saved = (output: ChangedCustomer): Outcome => ({ output, isDone: true });
-interface Field {
-  name: string;
-  value: string;
-}
-
-export const PERIODS =
-  "month, last_month, quarter, last_quarter, year, last_year, twelve_months, which ends with this month, or two days such as 2026-03-01..2026-03-31";
-const inCurrency = (hundredths: number | null) => (hundredths === null ? null : hundredths / 100);
-/** What a deal alone does not say. */
-interface AboutDeals {
-  currency: Currency;
-  /** The fields of deals. */
-  own: Array<SalesField>;
-  followUps: DealLooker["followUps"];
-  /** Of the keys of issues. */
-  prefix: string;
-}
-export async function aboutDeals(
-  { records, workspace }: Pick<Entry, "records" | "workspace">,
-  issues: Array<IssueSummary>,
-): Promise<AboutDeals> {
-  return {
-    currency: currencies.parse(workspace.currency),
-    own: (await records.fields.all()).filter(({ kind }) => kind === "deal"),
-    followUps: followUpsIn(issues),
-    prefix: workspace.issuePrefix,
-  };
-}
-export const dealForModel = (
-  deal: DealSummary,
-  { currency, own, followUps, prefix }: AboutDeals,
-) => ({
-  kind: "deal" as const,
-  id: deal.id,
-  name: deal.name,
-  customer: deal.company,
-  stage: deal.stage.name,
-  owner: deal.owner?.name ?? null,
-  once: inCurrency(deal.once),
-  monthly: inCurrency(deal.monthly),
-  currency,
-  closesOn: deal.closesOn,
-  state: deal.state,
-  closedOn: deal.closedOn,
-  lostReason: deal.lostReason,
-  lostNote: deal.lostNote,
-  startsOn: deal.startsOn,
-  endsOn: deal.endsOn,
-  project: deal.project,
-  renews: deal.renews,
-  renewal: deal.renewal,
-  willRenew: deal.willRenew,
-  addedOn: deal.addedOn,
-  source: deal.source,
-  sentBy: deal.sentBy,
-  mainContact: deal.mainContact,
-  labels: deal.labels.map(({ name }) => name),
-  lastContact: deal.lastContact,
-  fields: describeValues(deal.fields, own),
-  followUps: (followUps.get(deal.id) ?? []).map(({ number, title, status, assignee, dueOn }) => ({
-    key: issueKey(prefix, number),
-    title,
-    status,
-    assignee: assignee?.name ?? null,
-    due: dueOn,
-  })),
-});
-
-/** The stage with this name, or why it is not there. */
-export const stageCalled = (stages: Array<DealStage>, name: string): DealStage | string =>
-  stages.find((it) => it.name.toLowerCase() === name.trim().toLowerCase()) ??
-  noneCalled(
-    name,
-    ["stage", "stages"],
-    stages.map((it) => it.name),
-  );
-export function stagesCalled(
-  stages: Array<DealStage>,
-  names: Array<string>,
-): Array<DealStage> | string {
-  const found: Array<DealStage> = [];
-  for (const name of names) {
-    const stage = stageCalled(stages, name);
-    if (typeof stage === "string") {
-      return stage;
-    }
-    found.push(stage);
-  }
-  return found;
-}
-
-/**
- * Who `me` is for a reader, and the owners with these names, or why one is not there. Whoever has
- * left still owns what they won or lost.
- */
-export async function ownersCalled(
-  { records }: Pick<Entry, "records">,
-  reader: Reader,
-  deals: Array<DealSummary>,
-  names: Array<string>,
-) {
-  const me = "userId" in reader ? reader.userId : reader.privateTo;
-  const members = (await records.members()).map(({ userId, user }) => ({
-    userId,
-    name: user.name,
-  }));
-  const people = new Map(members.map((it) => [it.userId, it]));
-  for (const { owner } of deals) {
-    if (owner && !people.has(owner.userId)) {
-      people.set(owner.userId, owner);
-    }
-  }
-  return { me, owner: filterOfPeople(names, [...people.values()], me) };
-}
+import {
+  toHundredths,
+  dealForModel,
+  inCurrency,
+  money,
+  whyNot,
+  inWords,
+  PERIODS,
+  inOneLine,
+} from "../deals.text.ts";
 
 /** The same filter, order and sum as on the screen. It comes before the limit. */
 function findDeals(
@@ -274,143 +151,6 @@ function findDeals(
   });
 }
 
-/** The deal with this ID, or why there is none. */
-export async function dealWith(
-  { deals }: WorkspaceRecords,
-  given: string,
-): Promise<DealRow | string> {
-  const { data: id } = uuid.safeParse(given.trim());
-  const row = id && (await deals.find(id));
-  return row && !row.trashedAt ? row : noCustomerCalled(given, "deal");
-}
-/** Why one of these is no company or contact that a deal can name. */
-export async function customerMissing(
-  { companies, contacts }: WorkspaceRecords,
-  wanted: { company?: string | undefined; contacts: Array<string> },
-): Promise<string | null> {
-  const missing = async (kind: "company" | "contact", given: string) => {
-    const { data: id } = uuid.safeParse(given.trim());
-    const row = id && (await (kind === "company" ? companies : contacts).find(id));
-    return row && !row.trashedAt ? null : noCustomerCalled(given, kind);
-  };
-  const why = wanted.company === undefined ? null : await missing("company", wanted.company);
-  if (why) {
-    return why;
-  }
-  for (const id of wanted.contacts) {
-    const none = await missing("contact", id);
-    if (none) {
-      return none;
-    }
-  }
-  return null;
-}
-
-const NONE = "None";
-const money = (amount: number | null, currency: Currency) =>
-  amount === null ? null : formatMoney(amount, currency);
-const line = (name: string, from: string | null, to: string | null): Field => ({
-  name,
-  value: `${from ?? NONE} → ${to ?? NONE}`,
-});
-/** What happened to a deal, as a card and its activity say it. */
-export function inWords(change: DealChange, currency: Currency): Field {
-  const NAMES = {
-    name: "Name",
-    stage: "Stage",
-    closesOn: "Closes",
-    startsOn: "Starts",
-    endsOn: "Ends",
-    company: "Customer",
-    sentBy: "Sent by",
-    mainContact: "Main contact",
-    once: "Once",
-    monthly: "Monthly",
-  };
-  const gone = "Someone deleted";
-  switch (change.kind) {
-    case "name":
-    case "stage":
-    case "closesOn":
-    case "startsOn":
-    case "endsOn":
-      return line(NAMES[change.kind], change.from, change.to);
-    case "project":
-      return line("Project", change.from?.name ?? null, change.to?.name ?? null);
-    case "won":
-      return {
-        name: "Won",
-        value: [
-          `on ${change.on}`,
-          formatValue(change, currency),
-          ...(change.project ? [`with the project “${change.project.name}”`] : []),
-        ].join(", "),
-      };
-    case "lost":
-      return {
-        name: "Lost",
-        value: [
-          `on ${change.on}`,
-          lostReasonName[change.reason],
-          ...(change.note ? [change.note] : []),
-        ].join(", "),
-      };
-    case "reopened":
-      return { name: "Deal", value: "reopened" };
-    case "renewal":
-      return { name: "Renewal", value: `started as “${change.deal.name}”` };
-    case "willRenew":
-      return { name: "Renewal", value: change.to ? "expected again" : "not expected any more" };
-    case "company":
-    case "sentBy":
-    case "mainContact":
-      return line(
-        NAMES[change.kind],
-        change.from && (change.from.name ?? gone),
-        change.to && (change.to.name ?? gone),
-      );
-    case "owner":
-      return line("Owner", change.from?.name ?? null, change.to?.name ?? null);
-    case "once":
-    case "monthly":
-      return line(NAMES[change.kind], money(change.from, currency), money(change.to, currency));
-    case "source":
-      return line(
-        "Source",
-        change.from && dealSourceName[change.from],
-        change.to && dealSourceName[change.to],
-      );
-    case "contact":
-      return {
-        name: change.added ? "Adds the contact" : "Removes the contact",
-        value: change.contact.name ?? gone,
-      };
-    case "label":
-      return {
-        name: change.added ? "Adds the label" : "Removes the label",
-        value: change.label.name,
-      };
-    case "field": {
-      const said = (value: typeof change.from) => (value === null ? null : fieldInWords(value));
-      return line(change.field.name, said(change.from), said(change.to));
-    }
-    case "owner_left":
-      return { name: "Owner", value: `${change.who.name} left the workspace` };
-    case "description":
-      return { name: "Description", value: "changed" };
-    case "created":
-      return { name: "Deal", value: "created" };
-    case "imported":
-      return { name: "Deal", value: `imported from ${change.file}` };
-    case "trashed":
-      return { name: "Deal", value: "moved to Trash" };
-    case "restored":
-      return { name: "Deal", value: "restored" };
-  }
-}
-
-export const inOneLine = ({ name, value }: Field) => `${name} ${value}`;
-
 const text = z.string().nullable();
 const amount = z.number().nullable();
 const names = z.array(z.string());
@@ -455,7 +195,6 @@ const changeInput = z.object({
   edits: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
 });
 
-const ENDS_FIRST = "It cannot end before it starts.";
 export const NO_CENTS = "Amounts have at most two decimals.";
 export const isAmount = (value: number | null | undefined) =>
   !value || Math.abs(value * 100 - toHundredths(value)) < 1e-4;
@@ -648,26 +387,6 @@ function changesOf(
     })),
     ...set("description", row.description, given.edits && named.description),
   ];
-}
-
-function whyNot({ code, clash }: Problem, input: ChangeDealInput): string {
-  if (code === "deal_closed") {
-    return "It is won or lost, so it has no other stage. close_deal reopens it.";
-  }
-  if (clash) {
-    return describeDealClash(clash);
-  }
-  switch (input.property) {
-    case "project":
-      return noProjectCalled(input.to ?? "");
-    case "startsOn":
-    case "endsOn":
-      return ENDS_FIRST;
-    case "link":
-      return input.to.kind === "web" ? LINKED_ALREADY : NOT_FOUND;
-    default:
-      return NOT_FOUND;
-  }
 }
 
 async function planChange(

@@ -9,12 +9,10 @@
  * here and cuts tool results by the size of the context window.
  */
 import { createSummaryMessage, extractSummary, mapToolResults, splitMessages } from "ai";
-import type { ModelMessage, ToolResultPart } from "ai";
+import type { ToolResultPart } from "ai";
+import type { Placed } from "./context.rules.ts";
+import { estimateTokens, CHARS_PER_TOKEN } from "./context.rules.ts";
 
-/** A message for the model and the position of the event it comes from. */
-export type Placed = ModelMessage & { position: number; isReport?: boolean };
-
-export const CHARS_PER_TOKEN = 4;
 const KEEP_RECENT_TOKENS = 20_000;
 /** Of all steps, when that is less. */
 const KEEP_RECENT_SHARE = 0.25;
@@ -73,12 +71,6 @@ const FOCUS =
 
 export const summaryMessage = (text: string) =>
   createSummaryMessage(SUMMARY_START + text + SUMMARY_END);
-
-export const estimateTokens = (messages: ReadonlyArray<ModelMessage>) =>
-  Math.ceil(
-    messages.reduce((sum, { content }) => sum + JSON.stringify(content).length, 0) /
-      CHARS_PER_TOKEN,
-  );
 
 function plain(output: ToolResultPart["output"]): string {
   return output.type === "text" || output.type === "error-text"

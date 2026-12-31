@@ -26,7 +26,6 @@ import {
   nameOfDomain,
   relationship,
   relationshipName,
-  uuid,
 } from "@company/shared";
 import type {
   CompanyActivity,
@@ -35,7 +34,6 @@ import type {
   ContactActivity,
   ContactSummary,
   Currency,
-  CustomerKind,
   FieldChange,
   RequestContent,
   IssueSummary,
@@ -47,56 +45,57 @@ import type { Signer } from "../../../database/actors.ts";
 import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { aboutDeals, dealForModel, inOneLine, inWords } from "../../deals/tools/change-deal.ts";
-import {
-  ended,
-  filterOfLabels,
-  filterOfPeople,
-  labelsCalled,
-  listOf,
-  noCustomerCalled,
-} from "../../issues/filter-by-name.rules.ts";
-import { allIssues } from "../../issues/issues.service.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { projectForModel } from "../../projects/tools/change-project.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { aboutDeals } from "../../deals/deals.service.ts";
+import { dealForModel, inOneLine, inWords } from "../../deals/deals.text.ts";
+import { filterOfLabels, labelsCalled } from "../../issues/filter-by-name.rules.ts";
+import { allIssues } from "../../issues/list.service.ts";
+import { projectForModel } from "../../projects/projects.text.ts";
+import type { ToldLine } from "../../sales-activity/sales-activity.schemas.ts";
 import { newestOf, toldOf } from "../../sales-activity/sales-activity.text.ts";
-import type { ToldLine } from "../../sales-activity/sales-activity.text.ts";
+import {
+  fieldCalled,
+  filtersCalled,
+  namedIds,
+  valuesCalled,
+} from "../../sales-fields/by-name.rules.ts";
+import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
+import { givenValues } from "../../sales-fields/sales-fields.schemas.ts";
 import {
   FIND_FIELDS,
   OWN_FIELDS,
   SET_FIELDS,
   describeFields,
   describeValues,
-  fieldCalled,
   fieldInWords,
-  filtersCalled,
-  givenValues,
-  namedIds,
   valueInWords,
-  valuesCalled,
-} from "../../sales-fields/by-name.rules.ts";
-import type { NamedValue } from "../../sales-fields/by-name.rules.ts";
-import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
-import { NOT_FOUND } from "../../tools/results.text.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
+} from "../../sales-fields/sales-fields.text.ts";
+import { linkFields } from "../../tools/links.ts";
+import { memberCalled } from "../../tools/people.ts";
+import { prepared, withId } from "../../tools/plan.ts";
+import { reads, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "../../tools/tool.ts";
-import type { CompanyRow, ContactRow } from "../activity.rules.ts";
+import { ended, listOf, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
+import { filterOfPeople } from "../../workspaces/people-by-name.rules.ts";
+import type { CompanyRow, ContactRow } from "../activity.schemas.ts";
+import { noCustomerCalled } from "../by-name.rules.ts";
 import {
   activityOfCompany,
-  activityOfContact,
   addCompany,
-  addContact,
   checkCompany,
-  checkContact,
   planCompanyChange,
-  planContactChange,
   saveCompanyChange,
+} from "../companies.service.ts";
+import type { CompanyPlan } from "../companies.service.ts";
+import {
+  activityOfContact,
+  addContact,
+  checkContact,
+  planContactChange,
   saveContactChange,
-} from "../customers.service.ts";
-import type { CompanyPlan, ContactPlan } from "../customers.service.ts";
-import { findCustomersTool, readCustomerTool } from "../customers.text.ts";
-import type { ChangedCustomer, FoundCustomer } from "../customers.text.ts";
+} from "../contacts.service.ts";
+import type { ContactPlan } from "../contacts.service.ts";
+import { findCustomersTool, readCustomerTool } from "../customers.schemas.ts";
+import type { ChangedCustomer, FoundCustomer } from "../customers.schemas.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 const refused = (why: string) => `${why} Nothing was saved.`;
@@ -167,17 +166,6 @@ const contactForModel = (
   lastContact,
   fields: describeValues(fields, own),
 });
-
-/** The company or the contact with this ID, also of one that was merged into it, or why there is none. */
-export async function withId<Row extends { trashedAt: Date | null }>(
-  records: { now: (id: string) => Promise<Row | undefined> },
-  kind: CustomerKind,
-  given: string,
-): Promise<Row | string> {
-  const { data: id } = uuid.safeParse(given.trim());
-  const row = id && (await records.now(id));
-  return row && !row.trashedAt ? row : noCustomerCalled(given, kind);
-}
 
 /** Why something cannot be saved. Whoever has a domain or an address is named, to go on with. */
 function whyNot(error: unknown, otherwise: string): string {

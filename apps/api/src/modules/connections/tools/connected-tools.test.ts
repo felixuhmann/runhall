@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { connectedTools } from "./connected-tools.ts";
-import type { Connected } from "./connected-tools.ts";
+import { connectedTools } from "../connected-tools.service.ts";
+import type { Connected } from "../connected-tools.service.ts";
 
 it.each([39_999, 40_000, 40_001])(
   "offers a catalog of %i characters directly up to the limit",

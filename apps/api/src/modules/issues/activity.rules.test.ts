@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { prefixFor, toActivity } from "./activity.rules.ts";
+import { toActivity } from "./activity.rules.ts";
+import { prefixFor } from "./issues.rules.ts";
 
 it.each([
   ["Forma", "FOR"],

@@ -4,8 +4,8 @@ import { z } from "zod";
 import { readUpTo, saveComputerFile } from "../../files/files.service.ts";
 import { outside } from "../../tools/tool.ts";
 import type { Dispatch, RunContext } from "../../tools/tool.ts";
+import { fileIdOf, onComputer, placeIn } from "../watched-commands.service.ts";
 import { contactComputer, fields } from "./browser-act.ts";
-import { fileIdOf, onComputer, placeIn } from "./run-command.ts";
 
 const offered = (context: RunContext) => onComputer(context) && context.readsPictures;
 

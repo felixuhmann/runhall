@@ -6,6 +6,16 @@ import {
   lostReason,
   projectName,
   uuid,
+  PAGE_BODY_LENGTH,
+  closing,
+  currency,
+  dealFilter,
+  dealOrder,
+  dealState,
+  issueStatus,
+  lastContact,
+  renewalWhen,
+  searchInput,
 } from "@company/shared";
 import type {
   CreateDealInput,
@@ -15,9 +25,12 @@ import type {
   ProjectDeal,
 } from "@company/shared";
 import { z } from "zod";
-import { namesIn, plain, toPlain } from "../customers/activity.rules.ts";
+import { change } from "../../platform/stored-json.ts";
+import { namesIn, toPlain } from "../customers/activity.rules.ts";
 import type { Names, Signed, Unsigned } from "../customers/activity.rules.ts";
-import { change } from "../issues/activity.rules.ts";
+import { plain } from "../customers/activity.schemas.ts";
+import { olderActivity, toldActivity } from "../sales-activity/sales-activity.schemas.ts";
+import { givenFilters, ownFields, ownValues } from "../sales-fields/sales-fields.schemas.ts";
 
 const amount = change(z.int().nullable());
 const customer = change(uuid.nullable());
@@ -149,3 +162,106 @@ export interface DealRow extends DealSummary {
   description: string;
   trashedAt: Date | null;
 }
+
+/** Amounts are in the currency itself, such as 1800.5, because that is how a model reads them. */
+const amountForModel = z.number().nullable();
+export const aDeal = customerName.extend({
+  kind: z.literal("deal"),
+  customer: customerName,
+  stage: z.string(),
+  owner: z.string().nullable(),
+  once: amountForModel,
+  monthly: amountForModel,
+  currency,
+  closesOn: z.string().nullable(),
+  state: dealState,
+  /** The day on which it was won or lost. */
+  closedOn: z.string().nullable(),
+  lostReason: lostReason.nullable(),
+  lostNote: z.string().nullable(),
+  startsOn: z.string().nullable(),
+  endsOn: z.string().nullable(),
+  project: customerName.nullable(),
+  /** The deal that it carries on, and the one that carries it on. */
+  renews: customerName.nullable(),
+  renewal: closing.renewal,
+  willRenew: z.boolean(),
+  addedOn: z.string(),
+  source: dealSource.nullable(),
+  sentBy: customerName.nullable(),
+  mainContact: customerName.nullable(),
+  labels: z.array(z.string()),
+  lastContact: lastContact.nullable(),
+  fields: ownValues,
+  /** The open ones, first the one that is due first. */
+  followUps: z.array(
+    z.object({
+      key: z.string(),
+      title: z.string(),
+      status: issueStatus,
+      assignee: z.string().nullable(),
+      due: z.string().nullable(),
+    }),
+  ),
+});
+export type FoundDeal = z.infer<typeof aDeal>;
+
+export const findDealsTool = {
+  /** The filter that people have, with names in place of most IDs. */
+  input: z.object({
+    words: searchInput.shape.query.optional(),
+    state: dealFilter.shape.state.optional(),
+    renewal: z.array(renewalWhen).optional(),
+    owner: z.array(z.string()).optional(),
+    stage: z.array(z.string()).optional(),
+    customer: z.array(z.string()).optional(),
+    source: dealFilter.shape.source.optional(),
+    label: z.array(z.string()).optional(),
+    closes: dealFilter.shape.closes.optional(),
+    closed: dealFilter.shape.closed.optional(),
+    lostReason: dealFilter.shape.lostReason.optional(),
+    followUp: dealFilter.shape.followUp.optional(),
+    fields: givenFilters.optional(),
+    order: dealOrder.optional(),
+    orderField: z.string().optional(),
+  }),
+  output: z.object({
+    /** How many fit, also those that are not here. */
+    total: z.int(),
+    /** Of all that fit. */
+    sum: z.object({ once: z.number(), monthly: z.number(), currency }),
+    /** All there are, from left to right. */
+    stages: z.array(z.string()),
+    /** What the team wants to know about every deal. */
+    ownFields,
+    deals: z.array(aDeal),
+  }),
+};
+export const readDealTool = {
+  input: z.object({
+    id: z.string(),
+    from: z.int().min(0).max(PAGE_BODY_LENGTH).optional(),
+    olderActivity,
+  }),
+  output: aDeal.extend({
+    ownFields,
+    text: z.string(),
+    more: z.string().optional(),
+    contacts: z.array(
+      customerName.extend({
+        role: z.string().nullable(),
+        company: customerName.nullable(),
+        emails: z.array(z.string()),
+        doNotContact: z.boolean(),
+      }),
+    ),
+    links: z.array(
+      z.union([
+        /** `id` is of the link. */
+        z.object({ id: z.string(), title: z.string(), pageId: z.string() }),
+        z.object({ id: z.string(), title: z.string(), url: z.string() }),
+      ]),
+    ),
+    ...toldActivity,
+  }),
+};

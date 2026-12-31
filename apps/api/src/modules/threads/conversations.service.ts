@@ -28,12 +28,16 @@ import { isProblem, Problem } from "../../platform/problem.ts";
 import { jobOf } from "../agents/agents.rules.ts";
 import { agentFor, checkAgent } from "../agents/agents.service.ts";
 import { leaveDevice } from "../devices/calls.service.ts";
-import { isOnDevice } from "../devices/turns.schemas.ts";
+import { isOnDevice } from "../devices/devices.rules.ts";
 import { filesToSend, isSameFiles } from "../files/files.service.ts";
-import { findPlace, openPlace, refuse } from "../models/models.service.ts";
-import { namedIn, resultsIn, toScreen, usedBy } from "../runs/history.rules.ts";
-import { closeQuestions, visibleRequests } from "../runs/requests.service.ts";
-import { stopTree, transition, visibleTasks } from "../runs/tasks.service.ts";
+import { findPlace, openPlace, refuse } from "../models/open-model.service.ts";
+import { usedBy } from "../runs/context.rules.ts";
+import { closeQuestions } from "../runs/decide.service.ts";
+import { visibleRequests } from "../runs/requests.service.ts";
+import { namedIn } from "../runs/runs.schemas.ts";
+import { stopTree } from "../runs/stop.service.ts";
+import { transition, visibleTasks } from "../runs/tasks.service.ts";
+import { resultsIn, toScreen } from "../runs/timeline.rules.ts";
 import type { WorkOn } from "./threads.rules.ts";
 
 interface Target {

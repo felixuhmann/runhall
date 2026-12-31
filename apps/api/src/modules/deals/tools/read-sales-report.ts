@@ -11,8 +11,9 @@ import type { z } from "zod";
 import { enterAs } from "../../../database/gate.ts";
 import { reads } from "../../tools/tool.ts";
 import type { RunContext } from "../../tools/tool.ts";
+import { ownersCalled } from "../by-name.service.ts";
+import { PERIODS } from "../deals.text.ts";
 import { USUAL_PERIOD, readSalesReportTool } from "../report.text.ts";
-import { PERIODS, ownersCalled } from "./change-deal.ts";
 
 /** So many closed deals come with their names. */
 const FEW = 10;

@@ -1,9 +1,11 @@
 import { crc32, inflateRawSync } from "node:zlib";
 import { zipSync } from "fflate";
 import type { Zippable } from "fflate";
-import { SKILL_LIMITS as limits } from "../runs/limits.rules.ts";
-import { checkPaths, SkillError, skillPath, writeFolder } from "./markdown.rules.ts";
-import type { Skill, SkillEntry } from "./markdown.rules.ts";
+import { checkPaths, SkillError, skillPath } from "./files.rules.ts";
+import type { SkillEntry } from "./files.rules.ts";
+import { writeFolder } from "./folder.rules.ts";
+import { SKILL_LIMITS as limits } from "./limits.rules.ts";
+import type { Skill } from "./markdown.rules.ts";
 
 const invalid = () => new SkillError("The zip is incomplete or damaged.");
 

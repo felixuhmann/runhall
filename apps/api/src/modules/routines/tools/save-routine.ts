@@ -15,14 +15,15 @@ import type { Routine, RoutineSettings, When } from "@company/shared";
 import { z } from "zod";
 import { enterAs } from "../../../database/gate.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { chosenWith } from "../../connections/connections.service.ts";
-import { isOnDevice } from "../../devices/turns.schemas.ts";
+import { chosenWith } from "../../connections/access.service.ts";
+import { isOnDevice } from "../../devices/devices.rules.ts";
 import { pickedModel } from "../../models/picked-model.rules.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import type { ChangedRoutine } from "../../tools/results.text.ts";
-import { prepared, reads, refusal, routineOf, workOf, writes } from "../../tools/tool.ts";
+import { prepared, refusal } from "../../tools/plan.ts";
+import { reads, routineOf, workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
+import { problemsIn } from "../../tools/wording.text.ts";
 import type { RoutineRow } from "../routines.repository.ts";
+import type { ChangedRoutine } from "../routines.schemas.ts";
 import {
   beginByHand,
   describeRoutine,

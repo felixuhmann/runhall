@@ -12,6 +12,7 @@ import type { SentFile } from "../files/files.rules.ts";
 import { modelColumns, threadModel, unlessModelRemoved } from "../models/picked-model.rules.ts";
 import type { ThreadModel } from "../models/picked-model.rules.ts";
 import type { About } from "../sales-activity/sales-activity.rules.ts";
+import { wordsIn } from "../search/search.rules.ts";
 import type { skillRecords } from "../skills/skills.repository.ts";
 import {
   salesOf,
@@ -20,8 +21,11 @@ import {
   workColumn,
 } from "../threads/threads.repository.ts";
 import type { WorkOn } from "../threads/threads.rules.ts";
-import { openCalls, personIn, readEvent, routineIn, wordsIn } from "./history.rules.ts";
-import type { Cost, Draft, Reason, RunEvent, Step, Summary, Waited } from "./history.rules.ts";
+import { openCalls, personIn, routineIn } from "./history.rules.ts";
+import type { Reason } from "./history.rules.ts";
+import { OPEN } from "./runs.rules.ts";
+import { readEvent } from "./runs.schemas.ts";
+import type { Cost, Draft, RunEvent, Step, Summary, Waited } from "./runs.schemas.ts";
 
 export interface RunKey {
   conversationId: string;
@@ -83,16 +87,13 @@ const readable = (
   };
 };
 
-type RunStatus = Prisma.RunModel["status"];
+export type RunStatus = Prisma.RunModel["status"];
 
 /** What people add to a thread, which wakes it for everyone. An agent can write the same. */
 const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued", "company"]);
 
 export const isWaiting = ({ status }: { status: RunStatus }, jobId: string | null) =>
   status === "queued" && jobId === null;
-
-/** What goes on, or could be continued. */
-export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 
 /** A row of `workIn`, which has seen the newest work of its run. */
 const workFrom = ({ forId, ...work }: { forId: string; kind: string; content: unknown }) => {

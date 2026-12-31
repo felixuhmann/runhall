@@ -2,7 +2,6 @@ import type { Transaction } from "@company/db";
 import { fromPrisma, PgBoss } from "pg-boss";
 import type { ConstructorOptions, Job as Delivered } from "pg-boss";
 import type { Wake } from "../modules/computers/computers.repository.ts";
-import { TASKS_AT_ONCE } from "../modules/runs/limits.rules.ts";
 
 const QUEUE = "ask";
 const THREADS = "threads";
@@ -233,3 +232,6 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     },
   };
 }
+
+/** Tasks of one request across all workers. */
+export const TASKS_AT_ONCE = 5;

@@ -1,13 +1,12 @@
 import {
   DEVICE_GONE_SECONDS,
   deviceHarnesses,
-  harnessName,
   planPause,
   turnBegin,
   turnPart,
   turnResult,
 } from "@company/shared";
-import type { DeviceModel, FromDevice, ThreadModel } from "@company/shared";
+import type { FromDevice } from "@company/shared";
 import { z } from "zod";
 
 /** How long a turn waits for a computer that nobody hears from. The runner gives up after the same. */
@@ -37,14 +36,6 @@ export const readHarnesses = (stored: unknown) => deviceHarnesses.parse(stored);
 export const readPart = (stored: unknown) => turnPart.nullable().parse(stored);
 export const readPause = (stored: unknown) => planPause.nullable().parse(stored);
 export const readNews = (stored: unknown) => savedNews.parse(stored);
-export const deviceModelOf = (stored: {
-  deviceId: string;
-  harness: string | null;
-  model: string;
-}): DeviceModel => ({ ...stored, harness: harnessName.parse(stored.harness) });
-
-export const isOnDevice = (model: ThreadModel | null | undefined): model is DeviceModel =>
-  !!model && "deviceId" in model;
 
 export type Harnesses = ReturnType<typeof readHarnesses>;
 export type Begin = z.infer<typeof savedBegin>;

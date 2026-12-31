@@ -3,146 +3,40 @@ import {
   NO_LABEL,
   NO_OWNER,
   NO_VALUE,
-  PAGE_BODY_LENGTH,
   closesInWords,
-  closing,
-  currency,
   customerName,
-  dealFilter,
-  dealOrder,
-  dealSource,
   dealSourceName,
-  dealState,
   dealStateName,
   followUpName,
   formatValue,
-  issueStatus,
-  lastContact,
-  lostReason,
   lostReasonName,
   periodInWords,
-  renewalWhen,
   renewalWhenName,
-  searchInput,
+  describeDealClash,
+  formatMoney,
+  issueKey,
 } from "@company/shared";
-import type { Currency, Lookup } from "@company/shared";
-import { z } from "zod";
-import { isNone, said } from "../issues/filter-by-name.rules.ts";
-import {
-  activityInWords,
-  olderActivity,
-  toldActivity,
-} from "../sales-activity/sales-activity.text.ts";
+import type {
+  Currency,
+  Lookup,
+  ChangeDealInput,
+  DealLooker,
+  DealSummary,
+  SalesField,
+} from "@company/shared";
+import type { z } from "zod";
+import type { Problem } from "../../platform/problem.ts";
+import { noProjectCalled } from "../projects/projects.text.ts";
+import { activityInWords } from "../sales-activity/sales-activity.text.ts";
 import {
   filtersInWords,
-  givenFilters,
-  ownFields,
-  ownValues,
   valuesLine,
-} from "../sales-fields/by-name.rules.ts";
-
-/** Amounts are in the currency itself, such as 1800.5, because that is how a model reads them. */
-const amount = z.number().nullable();
-export const aDeal = customerName.extend({
-  kind: z.literal("deal"),
-  customer: customerName,
-  stage: z.string(),
-  owner: z.string().nullable(),
-  once: amount,
-  monthly: amount,
-  currency,
-  closesOn: z.string().nullable(),
-  state: dealState,
-  /** The day on which it was won or lost. */
-  closedOn: z.string().nullable(),
-  lostReason: lostReason.nullable(),
-  lostNote: z.string().nullable(),
-  startsOn: z.string().nullable(),
-  endsOn: z.string().nullable(),
-  project: customerName.nullable(),
-  /** The deal that it carries on, and the one that carries it on. */
-  renews: customerName.nullable(),
-  renewal: closing.renewal,
-  willRenew: z.boolean(),
-  addedOn: z.string(),
-  source: dealSource.nullable(),
-  sentBy: customerName.nullable(),
-  mainContact: customerName.nullable(),
-  labels: z.array(z.string()),
-  lastContact: lastContact.nullable(),
-  fields: ownValues,
-  /** The open ones, first the one that is due first. */
-  followUps: z.array(
-    z.object({
-      key: z.string(),
-      title: z.string(),
-      status: issueStatus,
-      assignee: z.string().nullable(),
-      due: z.string().nullable(),
-    }),
-  ),
-});
-type FoundDeal = z.infer<typeof aDeal>;
-
-export const findDealsTool = {
-  /** The filter that people have, with names in place of most IDs. */
-  input: z.object({
-    words: searchInput.shape.query.optional(),
-    state: dealFilter.shape.state.optional(),
-    renewal: z.array(renewalWhen).optional(),
-    owner: z.array(z.string()).optional(),
-    stage: z.array(z.string()).optional(),
-    customer: z.array(z.string()).optional(),
-    source: dealFilter.shape.source.optional(),
-    label: z.array(z.string()).optional(),
-    closes: dealFilter.shape.closes.optional(),
-    closed: dealFilter.shape.closed.optional(),
-    lostReason: dealFilter.shape.lostReason.optional(),
-    followUp: dealFilter.shape.followUp.optional(),
-    fields: givenFilters.optional(),
-    order: dealOrder.optional(),
-    orderField: z.string().optional(),
-  }),
-  output: z.object({
-    /** How many fit, also those that are not here. */
-    total: z.int(),
-    /** Of all that fit. */
-    sum: z.object({ once: z.number(), monthly: z.number(), currency }),
-    /** All there are, from left to right. */
-    stages: z.array(z.string()),
-    /** What the team wants to know about every deal. */
-    ownFields,
-    deals: z.array(aDeal),
-  }),
-};
-export const readDealTool = {
-  input: z.object({
-    id: z.string(),
-    from: z.int().min(0).max(PAGE_BODY_LENGTH).optional(),
-    olderActivity,
-  }),
-  output: aDeal.extend({
-    ownFields,
-    text: z.string(),
-    more: z.string().optional(),
-    contacts: z.array(
-      customerName.extend({
-        role: z.string().nullable(),
-        company: customerName.nullable(),
-        emails: z.array(z.string()),
-        doNotContact: z.boolean(),
-      }),
-    ),
-    links: z.array(
-      z.union([
-        /** `id` is of the link. */
-        z.object({ id: z.string(), title: z.string(), pageId: z.string() }),
-        z.object({ id: z.string(), title: z.string(), url: z.string() }),
-      ]),
-    ),
-    ...toldActivity,
-  }),
-};
+  describeValues,
+  fieldInWords,
+} from "../sales-fields/sales-fields.text.ts";
+import { isNone, said, LINKED_ALREADY, NOT_FOUND } from "../tools/wording.text.ts";
+import type { DealChange, FoundDeal } from "./deals.schemas.ts";
+import { findDealsTool, readDealTool } from "./deals.schemas.ts";
 
 const filterInWords = (
   {
@@ -263,4 +157,189 @@ export function dealsInWords(
   ]
     .filter((part) => part !== "")
     .join("\n\n");
+}
+
+interface Field {
+  name: string;
+  value: string;
+}
+
+export const PERIODS =
+  "month, last_month, quarter, last_quarter, year, last_year, twelve_months, which ends with this month, or two days such as 2026-03-01..2026-03-31";
+export const inCurrency = (hundredths: number | null) =>
+  hundredths === null ? null : hundredths / 100;
+/** What a deal alone does not say. */
+export interface AboutDeals {
+  currency: Currency;
+  /** The fields of deals. */
+  own: Array<SalesField>;
+  followUps: DealLooker["followUps"];
+  /** Of the keys of issues. */
+  prefix: string;
+}
+export const dealForModel = (
+  deal: DealSummary,
+  { currency, own, followUps, prefix }: AboutDeals,
+) => ({
+  kind: "deal" as const,
+  id: deal.id,
+  name: deal.name,
+  customer: deal.company,
+  stage: deal.stage.name,
+  owner: deal.owner?.name ?? null,
+  once: inCurrency(deal.once),
+  monthly: inCurrency(deal.monthly),
+  currency,
+  closesOn: deal.closesOn,
+  state: deal.state,
+  closedOn: deal.closedOn,
+  lostReason: deal.lostReason,
+  lostNote: deal.lostNote,
+  startsOn: deal.startsOn,
+  endsOn: deal.endsOn,
+  project: deal.project,
+  renews: deal.renews,
+  renewal: deal.renewal,
+  willRenew: deal.willRenew,
+  addedOn: deal.addedOn,
+  source: deal.source,
+  sentBy: deal.sentBy,
+  mainContact: deal.mainContact,
+  labels: deal.labels.map(({ name }) => name),
+  lastContact: deal.lastContact,
+  fields: describeValues(deal.fields, own),
+  followUps: (followUps.get(deal.id) ?? []).map(({ number, title, status, assignee, dueOn }) => ({
+    key: issueKey(prefix, number),
+    title,
+    status,
+    assignee: assignee?.name ?? null,
+    due: dueOn,
+  })),
+});
+
+const NONE = "None";
+export const money = (amount: number | null, currency: Currency) =>
+  amount === null ? null : formatMoney(amount, currency);
+const line = (name: string, from: string | null, to: string | null): Field => ({
+  name,
+  value: `${from ?? NONE} → ${to ?? NONE}`,
+});
+/** What happened to a deal, as a card and its activity say it. */
+export function inWords(change: DealChange, currency: Currency): Field {
+  const NAMES = {
+    name: "Name",
+    stage: "Stage",
+    closesOn: "Closes",
+    startsOn: "Starts",
+    endsOn: "Ends",
+    company: "Customer",
+    sentBy: "Sent by",
+    mainContact: "Main contact",
+    once: "Once",
+    monthly: "Monthly",
+  };
+  const gone = "Someone deleted";
+  switch (change.kind) {
+    case "name":
+    case "stage":
+    case "closesOn":
+    case "startsOn":
+    case "endsOn":
+      return line(NAMES[change.kind], change.from, change.to);
+    case "project":
+      return line("Project", change.from?.name ?? null, change.to?.name ?? null);
+    case "won":
+      return {
+        name: "Won",
+        value: [
+          `on ${change.on}`,
+          formatValue(change, currency),
+          ...(change.project ? [`with the project “${change.project.name}”`] : []),
+        ].join(", "),
+      };
+    case "lost":
+      return {
+        name: "Lost",
+        value: [
+          `on ${change.on}`,
+          lostReasonName[change.reason],
+          ...(change.note ? [change.note] : []),
+        ].join(", "),
+      };
+    case "reopened":
+      return { name: "Deal", value: "reopened" };
+    case "renewal":
+      return { name: "Renewal", value: `started as “${change.deal.name}”` };
+    case "willRenew":
+      return { name: "Renewal", value: change.to ? "expected again" : "not expected any more" };
+    case "company":
+    case "sentBy":
+    case "mainContact":
+      return line(
+        NAMES[change.kind],
+        change.from && (change.from.name ?? gone),
+        change.to && (change.to.name ?? gone),
+      );
+    case "owner":
+      return line("Owner", change.from?.name ?? null, change.to?.name ?? null);
+    case "once":
+    case "monthly":
+      return line(NAMES[change.kind], money(change.from, currency), money(change.to, currency));
+    case "source":
+      return line(
+        "Source",
+        change.from && dealSourceName[change.from],
+        change.to && dealSourceName[change.to],
+      );
+    case "contact":
+      return {
+        name: change.added ? "Adds the contact" : "Removes the contact",
+        value: change.contact.name ?? gone,
+      };
+    case "label":
+      return {
+        name: change.added ? "Adds the label" : "Removes the label",
+        value: change.label.name,
+      };
+    case "field": {
+      const said = (value: typeof change.from) => (value === null ? null : fieldInWords(value));
+      return line(change.field.name, said(change.from), said(change.to));
+    }
+    case "owner_left":
+      return { name: "Owner", value: `${change.who.name} left the workspace` };
+    case "description":
+      return { name: "Description", value: "changed" };
+    case "created":
+      return { name: "Deal", value: "created" };
+    case "imported":
+      return { name: "Deal", value: `imported from ${change.file}` };
+    case "trashed":
+      return { name: "Deal", value: "moved to Trash" };
+    case "restored":
+      return { name: "Deal", value: "restored" };
+  }
+}
+
+export const inOneLine = ({ name, value }: Field) => `${name} ${value}`;
+
+const ENDS_FIRST = "It cannot end before it starts.";
+
+export function whyNot({ code, clash }: Problem, input: ChangeDealInput): string {
+  if (code === "deal_closed") {
+    return "It is won or lost, so it has no other stage. close_deal reopens it.";
+  }
+  if (clash) {
+    return describeDealClash(clash);
+  }
+  switch (input.property) {
+    case "project":
+      return noProjectCalled(input.to ?? "");
+    case "startsOn":
+    case "endsOn":
+      return ENDS_FIRST;
+    case "link":
+      return input.to.kind === "web" ? LINKED_ALREADY : NOT_FOUND;
+    default:
+      return NOT_FOUND;
+  }
 }

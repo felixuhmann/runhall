@@ -18,25 +18,19 @@ import type { CloseDealInput, IssueSummary, Losing, Winning } from "@company/sha
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { listOf, noProjectCalled } from "../../issues/filter-by-name.rules.ts";
-import { allIssues } from "../../issues/issues.service.ts";
-import { issueNumberIn } from "../../issues/tools/change-issue.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
-import { prepared, writes } from "../../tools/tool.ts";
+import { issueNumberIn } from "../../issues/by-name.service.ts";
+import { allIssues } from "../../issues/list.service.ts";
+import { noProjectCalled } from "../../projects/projects.text.ts";
+import { memberCalled } from "../../tools/people.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { listOf, problemsIn } from "../../tools/wording.text.ts";
+import { dealWith } from "../by-name.service.ts";
 import { checkClosing, setClosed } from "../closing.service.ts";
 import type { DealRow } from "../deals.schemas.ts";
 import { todayAt } from "../deals.service.ts";
-import {
-  NO_CENTS,
-  dealWith,
-  hundredths,
-  isAmount,
-  refused,
-  saved,
-  signerOf,
-} from "./change-deal.ts";
+import { NO_CENTS, hundredths, isAmount } from "./change-deal.ts";
 
 const text = z.string().nullable();
 const amount = z.number().nullable();

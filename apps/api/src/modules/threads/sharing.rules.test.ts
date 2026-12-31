@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { CHARS_PER_TOKEN } from "../runs/compaction.text.ts";
-import type { RunEvent, Step } from "../runs/history.rules.ts";
-import { COPY } from "../runs/limits.rules.ts";
-import { messagesWithin, offeredIn, requestOf, reviewOf } from "./sharing.rules.ts";
+import { CHARS_PER_TOKEN } from "../runs/context.rules.ts";
+import type { RunEvent, Step } from "../runs/runs.schemas.ts";
+import { messagesWithin, offeredIn, requestOf, reviewOf, COPY } from "./sharing.rules.ts";
 
 const JAY = "00000000-0000-4000-8000-000000000001";
 const MIRA = "00000000-0000-4000-8000-000000000002";

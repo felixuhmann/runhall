@@ -20,8 +20,9 @@ import {
   toActivity,
   workEvent,
 } from "./activity.rules.ts";
-import type { Relation, TextLine, WorkEvent } from "./activity.rules.ts";
+import type { Relation, WorkEvent } from "./activity.rules.ts";
 import { commentRecords } from "./comments.repository.ts";
+import type { TextLine } from "./comments.rules.ts";
 
 type NamedAgent = ThreadRow["agent"];
 

@@ -12,13 +12,14 @@ import {
 import type { SalesField } from "@company/shared";
 import { z } from "zod";
 import { isProblem } from "../../../platform/problem.ts";
-import type { ImportedSales } from "../../customers/customers.text.ts";
-import { stageCalled } from "../../deals/tools/change-deal.ts";
-import { ended, listOf, noneCalled } from "../../issues/filter-by-name.rules.ts";
-import { prepared, workOf, writes } from "../../tools/tool.ts";
+import { stageCalled } from "../../deals/by-name.service.ts";
+import { prepared } from "../../tools/plan.ts";
+import { workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { ended, listOf, noneCalled } from "../../tools/wording.text.ts";
 import { roleOf } from "../../workspaces/workspaces.rules.ts";
 import { guessTargets } from "../cells.rules.ts";
+import type { ImportedSales } from "../sales-import.schemas.ts";
 import { describeImport, planOf, savePlan, tableIn } from "../sales-import.service.ts";
 import { countOf, importInWords, previewInWords } from "../sales-import.text.ts";
 

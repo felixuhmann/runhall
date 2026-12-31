@@ -1,88 +1,51 @@
 import { randomUUID } from "node:crypto";
 import {
-  NO_CUSTOMER,
   changeObjectiveInput,
   changeProjectInput,
   createProjectInput,
   healthName,
-  leadName,
-  noLead,
   postUpdateInput,
   projectKind,
   projectStatus,
-  projectStatusName,
   SEARCH_LIMIT,
   uuid,
   workHealth,
 } from "@company/shared";
-import type {
-  ChangeObjectiveInput,
-  ChangeProjectInput,
-  CustomerName,
-  ProjectKind,
-} from "@company/shared";
+import type { CustomerName, ProjectKind } from "@company/shared";
 import { z } from "zod";
 import type { Signer } from "../../../database/actors.ts";
 import { enterAs } from "../../../database/gate.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import {
-  ended,
-  filterOfCustomers,
-  noCustomerCalled,
-  noProjectCalled,
-} from "../../issues/filter-by-name.rules.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { memberCalled } from "../../runs/tools/ask-person.ts";
+import { filterOfCustomers, noCustomerCalled } from "../../customers/by-name.rules.ts";
 import { wantedBy } from "../../search/passages.service.ts";
-import { LINKED_ALREADY, linkFields } from "../../tools/links.ts";
-import { NOT_FOUND } from "../../tools/results.text.ts";
-import { prepared, reads, writes } from "../../tools/tool.ts";
+import { linkFields } from "../../tools/links.ts";
+import { memberCalled } from "../../tools/people.ts";
+import { prepared } from "../../tools/plan.ts";
+import { reads, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
-import { countProject, countProjects } from "../projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "../projects.rules.ts";
+import { ended, problemsIn } from "../../tools/wording.text.ts";
+import { planProjectChange, saveProjectChange } from "../change.service.ts";
+import type { ProjectPlan } from "../change.service.ts";
+import { countProject } from "../projects.rules.ts";
+import type { ProjectRow } from "../projects.rules.ts";
+import { findProjectsTool, readProjectTool } from "../projects.schemas.ts";
+import type { ChangedProject, FoundProject } from "../projects.schemas.ts";
+import { addUpdate, createWithHome, recordsOf } from "../projects.service.ts";
 import {
-  addUpdate,
-  createWithHome,
-  planProjectChange,
-  recordsOf,
-  saveProjectChange,
-} from "../projects.service.ts";
-import type { ProjectPlan } from "../projects.service.ts";
-import { findProjectsTool, readProjectTool } from "../projects.text.ts";
-import type { ChangedProject, FoundProject } from "../projects.text.ts";
+  noProjectCalled,
+  propertiesOf,
+  sayMilestone,
+  whyNot,
+  projectForModel,
+  objectiveForModel,
+} from "../projects.text.ts";
 
 const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 const refused = (why: string) => `${why} Nothing was saved.`;
 const saved = <Output extends ChangedProject>(output: Output): Outcome => ({
   output,
   isDone: true,
-});
-
-const valuesFor = (row: ProjectRow) => ({
-  id: row.id,
-  name: row.name,
-  summary: row.summary,
-  status: row.status,
-  lead: row.lead?.name ?? null,
-  start: row.startOn,
-  target: row.targetOn,
-  latest: row.latest && { ...row.latest, by: row.latest.by.name },
-});
-export function projectForModel(row: ProjectRow) {
-  const { progress, milestones } = countProject(row);
-  return {
-    kind: "project" as const,
-    ...valuesFor(row),
-    customer: row.company,
-    issues: progress,
-    milestones,
-  };
-}
-const objectiveForModel = (row: ProjectRow) => ({
-  kind: "objective" as const,
-  ...valuesFor(row),
-  completed: countProjects(row.projects),
 });
 
 /** The project or the objective with this ID, or why there is none. */
@@ -107,40 +70,6 @@ async function customerCalled(
     : noCustomerCalled(given, "company");
 }
 const NO_CUSTOMER_HERE = "Only a project has a customer. An objective has none.";
-
-type Stands = Omit<ProjectValues, "name" | "leadId" | "companyId"> & {
-  name: string;
-  lead: { name: string } | null;
-  company: CustomerName | null;
-};
-/** What people and models read about each property, and which changes are about it. */
-const propertiesOf = (
-  kind: ProjectKind,
-): Array<{
-  name: string;
-  kinds: Array<ProjectEvent["kind"]>;
-  say: (project: Stands) => string;
-}> => [
-  { name: "Name", kinds: ["name"], say: ({ name }) => name },
-  { name: "Summary", kinds: ["summary"], say: ({ summary }) => summary ?? "No summary" },
-  { name: "Status", kinds: ["status"], say: ({ status }) => projectStatusName[kind][status] },
-  {
-    name: leadName[kind],
-    kinds: ["lead", "lead_left"],
-    say: ({ lead }) => lead?.name ?? noLead[kind],
-  },
-  ...(kind === "project"
-    ? [
-        {
-          name: "Customer",
-          kinds: ["customer" as const],
-          say: ({ company }: Stands) => company?.name ?? NO_CUSTOMER,
-        },
-      ]
-    : []),
-  { name: "Start", kinds: ["start"], say: ({ startOn }) => startOn ?? "No day" },
-  { name: "Target", kinds: ["target"], say: ({ targetOn }) => targetOn ?? "No day" },
-];
 
 const createInput = z.object({
   kind: projectKind,
@@ -272,7 +201,6 @@ function asChange(row: ProjectRow, given: Given, leadId: string | null) {
   }
 }
 
-const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) => `${name}, ${dueOn}`;
 /** What a card says about a milestone, a link or a project of an objective. */
 async function partIn(
   { projects }: WorkspaceRecords,
@@ -303,16 +231,6 @@ async function partIn(
   }
   return linkFields(part, (await projects.links(row.id)).links);
 }
-
-/** Why a link or a project cannot be there. Of everything else the agent saw what stands there now. */
-const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
-  input.property === "project"
-    ? noProjectCalled(input.projectId)
-    : input.property === "customer"
-      ? noCustomerCalled(input.to ?? "", "company")
-      : input.property === "link" && input.to.kind === "web"
-        ? LINKED_ALREADY
-        : NOT_FOUND;
 
 async function planChange(
   call: Call,

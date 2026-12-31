@@ -19,8 +19,8 @@ import {
   draftInput,
   draftPrompt,
 } from "../src/modules/learning/drafts.text.ts";
-import { LOOK_BACK_PROMPT } from "../src/modules/learning/learning.schemas.ts";
-import type { findDefaultModel } from "../src/modules/models/models.service.ts";
+import { LOOK_BACK_PROMPT } from "../src/modules/learning/look-back.text.ts";
+import type { findDefaultModel } from "../src/modules/models/open-model.service.ts";
 import type { readPage } from "../src/modules/pages/pages.service.ts";
 import { complete, rewrite } from "../src/modules/pages/writing.service.ts";
 import { routineMessage } from "../src/modules/routines/routines.rules.ts";
@@ -40,14 +40,14 @@ const { sent } = vi.hoisted(() => ({
   sent: [] as Array<{ instructions: string; messages: ReadonlyArray<{ content: unknown }> }>,
 }));
 // The prompts for writing are private to their service, so the test takes them from its request.
-vi.mock(import("../src/modules/runs/instructions.text.ts"), async (original) => ({
+vi.mock(import("../src/modules/models/request.client.ts"), async (original) => ({
   ...(await original()),
   requestModel: (request: (typeof sent)[number]) => {
     sent.push(request);
     return Promise.resolve({ kind: "retry" as const, after: 0 });
   },
 }));
-vi.mock(import("../src/modules/models/models.service.ts"), async (original) => ({
+vi.mock(import("../src/modules/models/open-model.service.ts"), async (original) => ({
   ...(await original()),
   findDefaultModel: vi.fn<typeof findDefaultModel>(() => Promise.resolve(standIn({ ask: {} }))),
 }));
