@@ -116,7 +116,7 @@ export const fields = (values: Record<string, string>) => ({
 
 async function actCard({ records, job }: Call, { action, ref, text }: z.infer<typeof act>) {
   const found = page.safeParse(
-    await records.runs.browserPage(job.conversationId, ref ?? null),
+    await records.events.browserPage(job.conversationId, ref ?? null),
   ).data;
   if (!found) {
     return "Read this page again before acting on it.";

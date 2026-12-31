@@ -107,12 +107,12 @@ export const pageTools = {
       "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words. Give toolCallId for the saved reply from a connected tool.",
     input: readStepTool.input,
     run: async ({ job: { conversationId }, inRecords }, { step, from, toolCallId }) => {
-      return inRecords(async ({ records: { runs } }) => {
-        const event = await runs.event(conversationId, step);
+      return inRecords(async ({ records: { events } }) => {
+        const event = await events.find(conversationId, step);
         if (event?.kind !== "step") {
           return "There is no step with this number.";
         }
-        const results = await runs.resultsOf(conversationId, step);
+        const results = await events.resultsOf(conversationId, step);
         if (toolCallId !== undefined) {
           for (const result of results) {
             if (result.toolCallId === toolCallId && "output" in result) {

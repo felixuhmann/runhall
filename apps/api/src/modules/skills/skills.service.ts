@@ -82,7 +82,7 @@ export function detailsOf(frontmatter: unknown) {
 }
 
 export async function toVersion(
-  { records: { skills } }: Entry,
+  { records: { skillFiles } }: Entry,
   skillId: string,
   row: VersionRow,
 ): Promise<SkillVersion> {
@@ -91,7 +91,7 @@ export async function toVersion(
     description: row.description,
     body: row.body,
     details: detailsOf(row.frontmatter),
-    files: await skills.files(skillId, row.number),
+    files: await skillFiles.list(skillId, row.number),
   };
 }
 
@@ -208,7 +208,10 @@ export function readSkill(
 export async function archive({ records }: Records, author: Author, row: SkillRow) {
   if (!row.archivedAt) {
     await records.skills.change(row.id, { archivedAt: new Date() });
-    await records.record(author.id, { kind: "skill.archived", detail: { skillId: row.id } });
+    await records.workspaces.record(author.id, {
+      kind: "skill.archived",
+      detail: { skillId: row.id },
+    });
   }
 }
 
@@ -234,7 +237,10 @@ export async function unarchive(entry: Entry, actor: Actor, row: SkillRow) {
     if (!(await entry.records.skills.change(skillId, { archivedAt: null }))) {
       throw new Problem("skill_exists");
     }
-    await entry.records.record(actor.id, { kind: "skill.unarchived", detail: { skillId } });
+    await entry.records.workspaces.record(actor.id, {
+      kind: "skill.unarchived",
+      detail: { skillId },
+    });
   }
 }
 export function unarchiveSkill(
@@ -273,7 +279,10 @@ export function makeTeamSkill(
         await switchSkill(entry, actor, { agentId: row.agentId, skillId }, true);
       }
       await entry.records.plugins.removeEmpty();
-      await entry.records.record(actor.id, { kind: "skill.shared", detail: { skillId } });
+      await entry.records.workspaces.record(actor.id, {
+        kind: "skill.shared",
+        detail: { skillId },
+      });
     }
     return describe(entry, skillId);
   });

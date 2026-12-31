@@ -7,7 +7,7 @@ import { enter } from "../../database/gate.ts";
 import { logFailure } from "../../platform/failure-log.ts";
 import { isProblem } from "../../platform/problem.ts";
 import { withPictures } from "../runs/pictures.service.ts";
-import type { DeviceOfKey } from "./devices.repository.ts";
+import type { DeviceOfKey } from "./devices.service.ts";
 import type { SentDraft } from "./turns.schemas.ts";
 
 /** The runner connects again after this one. */

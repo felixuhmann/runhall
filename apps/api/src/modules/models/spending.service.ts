@@ -118,7 +118,7 @@ export function readSpending(
       totalOf(rows.filter((row) => row.month === time.month && isTheirs(row.personId)));
 
     const names = new Map(
-      (await records.members()).map(({ userId, user }) => [userId, user.name] as const),
+      (await records.members.list()).map(({ userId, user }) => [userId, user.name] as const),
     );
     const left = await records.usage.actors(
       rows.flatMap(({ personId }) => (names.has(personId) ? [] : [personId])),

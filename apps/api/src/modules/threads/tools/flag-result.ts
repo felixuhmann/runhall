@@ -17,7 +17,7 @@ export const flagTools = {
       }
       // The comment there is news already, and the same result would arrive twice. What is in Trash
       // takes no comment.
-      const thread = await records.runs.thread(job.conversationId);
+      const thread = await records.threads.thread(job.conversationId);
       if (thread?.issueNumber) {
         return "Nothing was flagged, because this thread is the work on an issue. Report the result there with comment_on_issue, once. Its people hear of that.";
       }

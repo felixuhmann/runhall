@@ -482,7 +482,7 @@ export function registerRoutes(
 
   signedIn(endpoints.me, (actor) => me(runtime, actor));
   signedIn(endpoints.setTimeZone, async (actor, { input }) => {
-    await runtime.database.setTimeZone(actor.id, input.timeZone);
+    await runtime.database.accounts.setTimeZone(actor.id, input.timeZone);
     return null;
   });
 

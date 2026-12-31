@@ -210,7 +210,7 @@ async function bringFiles(
   const folder = threadFolder(conversationId);
   const { files, skills } = await inThread(host, thread, async (records) => ({
     files: await records.files.uncopied(conversationId, computer.home),
-    skills: await records.skills.uncopied(conversationId, computer.home),
+    skills: await records.runSkills.uncopied(conversationId, computer.home),
   }));
   for (const file of files) {
     const bytes = await inThread(host, thread, (records) => records.files.content(file.id));
@@ -232,7 +232,7 @@ async function bringFiles(
       return brought.failed;
     }
     await inThread(host, thread, (records) =>
-      records.skills.setCopied(conversationId, skill, brought.home),
+      records.runSkills.setCopied(conversationId, skill, brought.home),
     );
   }
   return null;

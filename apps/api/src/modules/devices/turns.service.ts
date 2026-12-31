@@ -553,7 +553,7 @@ export function deviceTurns({
         return;
       }
       const last = await enterAs(database, workspaceId, reader, ({ records }) =>
-        records.runs.lastStep(run.runId),
+        records.events.lastStep(run.runId),
       );
       const answers = last && answersIn(last.step.messages, last.results);
       if (answers && [...open.last].some((callId) => !answers.has(callId))) {

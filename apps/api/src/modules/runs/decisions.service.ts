@@ -50,7 +50,7 @@ interface Resumed {
  * device failed. An agent does neither.
  */
 export async function resume(
-  { runs, tasks, agents }: WorkspaceRecords,
+  { runs, threads, events, tasks, agents }: WorkspaceRecords,
   run: Latest,
   { conversationId, askedIn, forId, by, handOffs }: Resumed,
   event: RunEvent,
@@ -59,7 +59,7 @@ export async function resume(
   const edge = await tasks.of(conversationId);
   const group = edge && !edge.endedAt ? run.requestId : undefined;
   if (run.status === "complete" || run.status === "stopped") {
-    const thread = await runs.thread(conversationId);
+    const thread = await threads.thread(conversationId);
     const [agent] = thread ? await agents.usable(thread.agent.id) : [];
     if (!agent) {
       throw new Problem("not_found");
@@ -74,7 +74,7 @@ export async function resume(
     });
     return key;
   }
-  await runs.append(key, event);
+  await events.append(key, event);
   if (handOffs !== null) {
     await runs.setHandOffs(run.id, Math.max(run.handOffs, handOffs));
   } else if (isPlanOut(run)) {

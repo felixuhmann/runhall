@@ -74,7 +74,7 @@ export function createAuth(options: {
     baseURL: options.baseUrl,
     trustedOrigins: [options.baseUrl],
     secret: options.secret,
-    database: options.database.authAdapter,
+    database: options.database.accounts.authAdapter,
     advanced: {
       database: { generateId: "uuid" },
       ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
@@ -106,7 +106,7 @@ export function createAuth(options: {
       resetPasswordTokenExpiresIn: LINK_SECONDS,
       revokeSessionsOnPasswordReset: true,
       onPasswordReset: async ({ user }) => {
-        await options.database.forgetResetLinks(user.id);
+        await options.database.accounts.forgetResetLinks(user.id);
         // The link came from their inbox, so using it confirms the address as well.
         if (!user.emailVerified && (await admit(options.database, user.id))) {
           const { internalAdapter } = await context();
@@ -190,7 +190,7 @@ export function createAuth(options: {
     createConfirmed: async (person: { name: string; email: string; password: string }) => {
       const { password } = await context();
       const hashed = { ...person, password: await password.hash(person.password) };
-      if (!(await options.database.createConfirmedUser(hashed))) {
+      if (!(await options.database.accounts.createConfirmedUser(hashed))) {
         throw new Problem("already_registered");
       }
     },

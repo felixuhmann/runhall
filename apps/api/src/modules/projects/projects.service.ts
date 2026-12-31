@@ -162,7 +162,7 @@ export function listUpdates(
 
 /** Needs either workspace lock, so that nobody chosen here can go in between. */
 export async function checkLead(records: WorkspaceRecords, userId: string | null) {
-  if (userId !== null && !(await records.member(userId))) {
+  if (userId !== null && !(await records.members.find(userId))) {
     throw new Problem("invalid");
   }
 }

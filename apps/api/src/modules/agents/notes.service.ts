@@ -37,14 +37,14 @@ export function readNote(
 
 /** Needs the lock on the note. An empty text also takes its words out of the threads of its person. */
 async function save(
-  { notes, runs, actingAs }: Pick<WorkspaceRecords, "notes" | "runs" | "actingAs">,
+  { notes, events, actingAs }: Pick<WorkspaceRecords, "notes" | "events" | "actingAs">,
   authorId: string,
   key: NoteKey,
   text: string,
 ): Promise<number> {
   const revision = await notes.save(authorId, key, text);
   if (text === "") {
-    await actingAs(key.userId, () => runs.clearNotes(key.agentId));
+    await actingAs(key.userId, () => events.clearNotes(key.agentId));
   }
   return revision;
 }
@@ -82,13 +82,13 @@ const counted = (length: number) =>
  * rest of its work. After a refusal the text holds the whole note.
  */
 export async function editNote(
-  records: Pick<WorkspaceRecords, "notes" | "runs" | "actingAs" | "member">,
+  records: Pick<WorkspaceRecords, "notes" | "events" | "actingAs" | "members">,
   key: NoteKey,
   edits: ReadonlyArray<Edit>,
 ): Promise<Remembered> {
-  const { notes, member } = records;
+  const { notes, members } = records;
   // A shared run goes on without the person who began it. The lock keeps them here until the end.
-  const person = await member(key.userId);
+  const person = await members.find(key.userId);
   if (!person) {
     return {
       isSaved: false,

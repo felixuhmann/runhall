@@ -15,7 +15,7 @@ export function summarize(workspace: { id: string; name: string }, role: Role): 
 }
 
 export async function describe({ records, workspace, role }: Entry): Promise<Workspace> {
-  const edit = await records.lastEdit();
+  const edit = await records.workspaces.lastEdit();
   return {
     ...summarize(workspace, role),
     timeZone: workspace.timeZone,
@@ -28,8 +28,8 @@ export async function describe({ records, workspace, role }: Entry): Promise<Wor
 
 export async function me({ database }: Runtime, actor: Actor): Promise<Me> {
   const [memberships, installation] = await Promise.all([
-    database.membershipsOf(actor.id),
-    database.installation(),
+    database.memberships.of(actor.id),
+    database.installation.find(),
   ]);
   return {
     user: { id: actor.id, name: actor.name, email: actor.email },
@@ -48,8 +48,10 @@ export function createWorkspace(
   input: { name: string; timeZone: string },
 ): Promise<Workspace> {
   return database.inWorkspace({ userId: actor.id, workspaceId }, async (records) => {
-    if (await records.create(actor.id, { ...input, issuePrefix: prefixFor(input.name) })) {
-      await records.addMember(actor.id, "admin");
+    if (
+      await records.workspaces.create(actor.id, { ...input, issuePrefix: prefixFor(input.name) })
+    ) {
+      await records.members.add(actor.id, "admin");
       await records.pages.create(
         { id: actor.id, runId: null },
         {
@@ -61,9 +63,9 @@ export function createWorkspace(
       for (const stage of FIRST_STAGES) {
         await records.stages.add({ id: randomUUID(), name: stage });
       }
-      await records.record(actor.id, { kind: "workspace.created", detail: input });
+      await records.workspaces.record(actor.id, { kind: "workspace.created", detail: input });
     }
-    const workspace = await records.workspace();
+    const workspace = await records.workspaces.find();
     if (workspace?.ownerId !== actor.id) {
       throw new Problem("not_found");
     }
@@ -93,8 +95,8 @@ export function editWorkspace(
     database,
     { userId: actor.id, workspaceId, action: "workspace.edit", lock: true },
     async (entry) => {
-      await entry.records.edit(input);
-      await entry.records.record(actor.id, { kind: "workspace.edited", detail: input });
+      await entry.records.workspaces.edit(input);
+      await entry.records.workspaces.record(actor.id, { kind: "workspace.edited", detail: input });
       return describe({ ...entry, workspace: { ...entry.workspace, ...input } });
     },
   );
@@ -109,7 +111,7 @@ export function deleteWorkspace(
     database,
     { userId: actor.id, workspaceId, action: "workspace.delete", lock: true },
     async ({ records }) => {
-      await records.remove();
+      await records.workspaces.remove();
       return null;
     },
   );

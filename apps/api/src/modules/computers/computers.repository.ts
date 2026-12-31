@@ -1,5 +1,5 @@
 import { Prisma } from "@company/db";
-import type { ComputerProblem, Transaction } from "@company/db";
+import type { ComputerProblem, Database, Transaction } from "@company/db";
 import type { Queue } from "../../platform/queue.ts";
 
 /** Whose computer it is. `userId` is null for that of a public agent. */
@@ -103,5 +103,18 @@ export function computerRecords(tx: Transaction, workspaceId: string, queue: Que
     /** A worker removes the container and the volume once the row is gone. */
     remove: ({ agentId, userId }: Omit<Place, "workspaceId">) =>
       tx.computer.deleteMany({ where: { workspaceId, agentId, userId } }),
+  };
+}
+
+/** What the worker asks about computers of every workspace. */
+export function computerLookups(db: Database) {
+  return {
+    /** Those of these computers that still exist, in any workspace. */
+    existing: async (ids: Array<string>) => {
+      const rows = await db.$queryRaw<
+        Array<{ id: string }>
+      >`SELECT existing_computers(${ids}::uuid[]) AS "id"`;
+      return new Set(rows.map(({ id }) => id));
+    },
   };
 }

@@ -52,15 +52,16 @@ export async function lookBack(runtime: Runtime, job: LookBack, signal: AbortSig
   const inRecords: InRecords = (work) =>
     enterAs(database, job.workspaceId, reader, ({ records }) => work(records));
   // Of two workers with the same job, only one pays for a model.
-  const upTo = await inRecords(async ({ runs }) =>
-    (await runs.takeLookBack(job))
-      ? ((await runs.latest(job.conversationId))?.position ?? 0)
+  const upTo = await inRecords(async ({ lookBacks, events }) =>
+    (await lookBacks.takeLookBack(job))
+      ? ((await events.latest(job.conversationId))?.position ?? 0)
       : null,
   );
   if (upTo === null) {
     return;
   }
-  const isDue: IsDue = ({ runs }) => runs.isLookingBack(job, upTo, runtime.limits.lookBackSteps);
+  const isDue: IsDue = ({ lookBacks }) =>
+    lookBacks.isLookingBack(job, upTo, runtime.limits.lookBackSteps);
   const { workspaceId, conversationId, runId, attempt } = job;
   const turns = deviceTurns({
     runtime,
@@ -74,7 +75,7 @@ export async function lookBack(runtime: Runtime, job: LookBack, signal: AbortSig
   // A worker that has to let go leaves it to the next one.
   if (!signal.aborted) {
     await inRecords(async (records) => {
-      await records.runs.endLookBack(job);
+      await records.lookBacks.endLookBack(job);
       await turns.end(records);
     });
   }
@@ -106,9 +107,9 @@ async function look({
   const looked: Array<ModelMessage> = [{ role: "user", content: LOOK_BACK_PROMPT }];
 
   for (let request = 1; request <= LOOK_BACK_REQUESTS && !signal.aborted; request += 1) {
-    const begun = await inRecords(async ({ runs }) => ({
-      thread: await runs.thread(conversationId),
-      personId: (await runs.agentOf(runId))?.forId,
+    const begun = await inRecords(async ({ threads, agents }) => ({
+      thread: await threads.thread(conversationId),
+      personId: (await agents.agentOf(runId))?.forId,
     }));
     const { thread, personId } = begun;
     if (!thread || !personId) {
@@ -120,8 +121,8 @@ async function look({
       isKept: true,
     });
     const last = await inRecords(async (records) => {
-      const { runs, skills, toolRules } = records;
-      const agent = await runs.agentOf(runId);
+      const { runs, agents, events, members, actors, runSkills, threads, toolRules } = records;
+      const agent = await agents.agentOf(runId);
       if (!agent || !(await isDue(records))) {
         return null;
       }
@@ -136,16 +137,16 @@ async function look({
       ) {
         return null;
       }
-      const saved = await runs.events(conversationId);
+      const saved = await events.list(conversationId);
       const work = await runs.workOf(runId, saved.at(-1)?.position ?? 0);
       return {
         agent,
         saved,
-        clock: await runs.clockOf(work.personId),
+        clock: await members.clockOf(work.personId),
         allowed,
-        names: await runs.names(namedIn(saved)),
-        skills: await skills.ofRun(runId),
-        picked: (await runs.thread(conversationId))?.model,
+        names: await actors.names(namedIn(saved)),
+        skills: await runSkills.ofRun(runId),
+        picked: (await threads.thread(conversationId))?.model,
       };
     });
     if (!last?.picked || "refusal" in found) {
@@ -244,7 +245,7 @@ async function look({
     if (isLast) {
       await inRecords(async (records) => {
         if ((await records.runs.hold(conversationId)) && (await isDue(records))) {
-          await records.runs.markLookedBack(conversationId);
+          await records.lookBacks.markLookedBack(conversationId);
         }
       });
       return;

@@ -73,13 +73,13 @@ export async function describeRoutine(
 }
 
 /** The newest run with a thread. Whoever sees the next one can open it, because a routine keeps its people. */
-async function lastOf({ routines, runs, tasks }: WorkspaceRecords, routineId: string) {
+async function lastOf({ routines, events, tasks }: WorkspaceRecords, routineId: string) {
   const last = await routines.last(routineId);
   if (!last?.latestId || !last.conversationId) {
     return null;
   }
   const position = await tasks.lastReply(last.latestId);
-  const event = position === null ? undefined : await runs.event(last.conversationId, position);
+  const event = position === null ? undefined : await events.find(last.conversationId, position);
   const text =
     event?.kind === "step"
       ? replyOf(event.content.messages).text
@@ -139,11 +139,11 @@ export interface Place {
  * routine answers, it is other work there, whether it is paused, waits for a computer or works.
  */
 const isItsOwn = async (
-  { runs }: WorkspaceRecords,
+  { events }: WorkspaceRecords,
   { answersIn }: Pick<RoutineRow, "answersIn">,
   start: { id: string; conversationId: string },
 ) =>
-  start.conversationId !== answersIn || !(await runs.isContinued(start.conversationId, start.id));
+  start.conversationId !== answersIn || !(await events.isContinued(start.conversationId, start.id));
 
 /** Whether one of its open runs works, so that no other begins. */
 export async function isAtWork(records: WorkspaceRecords, routine: RoutineRow, open: Open) {
@@ -213,7 +213,7 @@ export async function beginRun(
   const model = modelOf(routine, agent);
   await records.signingAs(agent.id, async () => {
     if (!isBack) {
-      await runs.open({
+      await threads.open({
         id: conversationId,
         privateTo: routine.privateTo,
         agentId: agent.id,
@@ -322,7 +322,7 @@ async function hasPerson(records: WorkspaceRecords, conversationId: string): Pro
     const isTheirs = await records.asThreadReader(id, async () => {
       const below = await records.tasks.from(id);
       threads.push(...below.flatMap((task) => task.conversationId ?? []));
-      return records.runs.hasPerson(id);
+      return records.events.hasPerson(id);
     });
     if (isTheirs) {
       return true;

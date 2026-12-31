@@ -1,26 +1,15 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { mentionedIn, issueStatus, isOpen } from "@company/shared";
-import {
-  actorFields,
-  authorOf,
-  nameOf,
-  namesOf,
-  runFields,
-  threadOf,
-} from "../../database/actors.ts";
+import { actorFields, nameOf, namesOf } from "../../database/actors.ts";
 import type { Signer } from "../../database/actors.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
-import type { ThreadRow } from "../threads/threads.repository.ts";
-import { actorsIn, sideAt, toActivity, workEvent } from "./activity.rules.ts";
-import type { Relation, WorkEvent } from "./activity.rules.ts";
-import { commentRecords } from "./comments.repository.ts";
-import type { TextLine } from "./comments.rules.ts";
+import { asAgent } from "../agents/agents.repository.ts";
+import type { NamedAgent } from "../agents/agents.repository.ts";
+import type { Relation } from "./activity.rules.ts";
 
 const OPEN_STATUSES = issueStatus.options.filter(isOpen);
-
-type NamedAgent = ThreadRow["agent"];
 
 /** What someone chooses for an issue, beside its text. */
 interface Properties {
@@ -39,7 +28,7 @@ interface Text {
   body: string;
 }
 
-interface SummaryRow extends Omit<Properties, "assigneeId"> {
+export interface SummaryRow extends Omit<Properties, "assigneeId"> {
   labelIds: Array<string>;
   /** Null while the project is in Trash, although the row keeps both. */
   assignment: Assignment;
@@ -83,7 +72,7 @@ interface IssueRow extends SummaryRow {
   follower: { following: boolean; seen: number } | null;
 }
 
-const short = Prisma.sql`
+export const short = Prisma.sql`
   i."id", i."number", r."title", i."status"::text AS "status",
   CASE WHEN i."assignee_id" IS NOT NULL THEN json_build_object(
     'userId', i."assignee_id", 'name', person."name"
@@ -104,7 +93,7 @@ const summary = Prisma.sql`${short}, i."priority"::text AS "priority", i."agent_
   ) AS "labelIds", CASE WHEN project."id" IS NOT NULL THEN json_build_object(
     'projectId', i."project_id", 'milestoneId', i."milestone_id"
   ) END AS "assignment", deal."id" AS "dealId", company."id" AS "companyId"`;
-const current = Prisma.sql`
+export const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
     ON r."workspace_id" = i."workspace_id" AND r."issue_id" = i."id" AND r."number" = i."revision"
@@ -116,22 +105,8 @@ const current = Prisma.sql`
   LEFT JOIN "company" ON company."workspace_id" = i."workspace_id" AND company."id" = i."company_id"
     AND company."trashed_at" IS NULL`;
 
-const asAgent = Prisma.sql`
-  json_build_object('id', agent."id", 'name', agent."name", 'face', agent."face")`;
-
 /** The issues of one workspace, inside one transaction. Everyone in it sees all of them. */
 export function issueRecords(tx: Transaction, workspaceId: string) {
-  const record = async (
-    { id: actorId, runId }: Signer,
-    issueId: string,
-    event: WorkEvent,
-    /** Its number among the news of the issue, for what can be news. */
-    position: number | null = null,
-  ) => {
-    await tx.workEvent.createMany({
-      data: { workspaceId, issueId, actorId, runId, position, ...event },
-    });
-  };
   return {
     /**
      * Holds until the transaction ends, so that new issues take turns. Not the lock of the row,
@@ -204,24 +179,6 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         }
         ORDER BY i."number" DESC`;
       return { cursor, rows };
-    },
-
-    /** What the agents on issues are called now, also those that whoever acts cannot use. */
-    agents: async () => {
-      const rows = await tx.$queryRaw<Array<{ agent: NamedAgent }>>`
-        SELECT ${asAgent} AS "agent" FROM "actor" agent
-        WHERE agent."workspace_id" = ${workspaceId}::uuid AND agent."id" IN (
-          SELECT "agent_id" FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid
-        ) ORDER BY agent."name", agent."id"`;
-      return rows.map(({ agent }) => agent);
-    },
-
-    prefix: async () => {
-      const { issuePrefix } = await tx.workspace.findUniqueOrThrow({
-        where: { id: workspaceId },
-        select: { issuePrefix: true },
-      });
-      return issuePrefix;
     },
 
     /** Whoever wrote the first version, which is never replaced. */
@@ -410,57 +367,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         })
       ).map(({ id }) => id),
 
-    relate: async (relation: Relation) => {
-      await tx.issueRelation.createMany({ data: { workspaceId, ...relation } });
-    },
-
-    unrelate: async (relation: Relation) => {
-      await tx.issueRelation.deleteMany({ where: { workspaceId, ...relation } });
-    },
-
-    isRelated: async (relation: Relation) =>
-      (await tx.issueRelation.count({ where: { workspaceId, ...relation } })) > 0,
-
-    /**
-     * Whether relations of one kind lead from an issue to another. Also through Trash, because an
-     * issue there can come back, but not through one whose 30 days are over.
-     */
-    leads: async (kind: Relation["kind"], from: number, to: number) => {
-      const [{ leads }] = await tx.$queryRaw<[{ leads: boolean }]>`
-        WITH RECURSIVE reached("number") AS (
-          SELECT ${from}::int
-          UNION
-          SELECT e."target" FROM "issue_relation" e
-          JOIN reached ON reached."number" = e."source"
-          JOIN "issue" i ON i."workspace_id" = e."workspace_id" AND i."number" = e."target"
-          WHERE e."workspace_id" = ${workspaceId}::uuid AND e."kind" = ${kind}::issue_relation_kind
-        )
-        SELECT EXISTS (SELECT 1 FROM reached WHERE "number" = ${to}) AS "leads"`;
-      return leads;
-    },
-
-    /** Both directions, without issues in Trash. */
-    relations: async (number: number) => {
-      const rows = await tx.$queryRaw<
-        Array<Pick<SummaryRow, "id" | "number" | "title" | "status" | "assignee"> & Relation>
-      >`
-        SELECT ${short}, e."source", e."kind"::text AS "kind", e."target" FROM ${current}
-        JOIN "issue_relation" e ON e."workspace_id" = i."workspace_id"
-          AND i."number" = CASE WHEN e."source" = ${number} THEN e."target" ELSE e."source" END
-        WHERE e."workspace_id" = ${workspaceId}::uuid AND ${number} IN (e."source", e."target")
-          AND i."trashed_at" IS NULL
-        ORDER BY i."number", e."kind"`;
-      return rows.map(({ source, kind, target, ...issue }) => ({
-        side: sideAt(number, { source, kind, target }),
-        issue,
-      }));
-    },
-
     setTrashedAt: async (id: string, trashedAt: Date | null) => {
       await tx.issue.updateMany({ where: { workspaceId, id }, data: { trashedAt } });
     },
-
-    record,
 
     /**
      * For someone who leaves. Takes them off every issue that is open, also in Trash, and says so in
@@ -490,55 +399,6 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         )
         INSERT INTO "work_event" ("workspace_id", "issue_id", "actor_id", "kind", "detail")
         SELECT ${workspaceId}::uuid, "id", scope_actor(), 'agent', ${detail}::jsonb FROM cleared`;
-    },
-
-    /** What happened to an issue, the oldest first. */
-    activity: async (issueId: string) => {
-      const texts = await tx.$queryRaw<
-        Array<Omit<TextLine, "by" | "at"> & { name: string; face: string | null; at: Date }>
-      >`
-        SELECT r."number", r."title", lag(r."title") OVER versions AS "before",
-          r."body" IS DISTINCT FROM lag(r."body") OVER versions AS "isNewText",
-          coalesce(account."name", author."name") AS "name", author."face", r."created_at" AS "at",
-          CASE WHEN thread."id" IS NOT NULL THEN json_build_object(
-            'agentId', thread."agent_id", 'conversationId', thread."id"
-          ) END AS "thread"
-        FROM "issue_revision" r
-        JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
-        LEFT JOIN "user" account ON account."id" = author."user_id"
-        LEFT JOIN "run" ON "run"."workspace_id" = r."workspace_id" AND "run"."id" = r."run_id"
-        LEFT JOIN "conversation" thread
-          ON thread."workspace_id" = "run"."workspace_id" AND thread."id" = "run"."conversation_id"
-        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."issue_id" = ${issueId}::uuid
-        WINDOW versions AS (ORDER BY r."number")
-        ORDER BY r."number"`;
-      const rows = await tx.workEvent.findMany({
-        where: { workspaceId, issueId },
-        select: {
-          kind: true,
-          detail: true,
-          createdAt: true,
-          actor: { select: actorFields },
-          run: { select: runFields },
-        },
-        orderBy: { createdAt: "asc" },
-      });
-      const events = rows.map(({ kind, detail, createdAt, actor, run }) => ({
-        ...workEvent.parse({ kind, detail }),
-        by: authorOf(actor),
-        at: createdAt.toISOString(),
-        thread: threadOf(run),
-      }));
-      return toActivity(
-        texts.map(({ name, face, at, ...text }) => ({
-          ...text,
-          by: { name, face },
-          at: at.toISOString(),
-        })),
-        events,
-        (await commentRecords(tx, workspaceId).list(issueId)).comments,
-        await namesOf(tx, workspaceId, events.flatMap(actorsIn)),
-      );
     },
   };
 }
