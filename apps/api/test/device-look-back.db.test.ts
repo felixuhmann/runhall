@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDesk, goOnCompany, heardSecondsAgo, listen, stepOf, untilOnline } from "./devices.ts";
 import {
@@ -95,7 +95,11 @@ describe("looking back on a device", () => {
     const it = await desk();
     const { mira, workspaceId, agentId, line, picked } = it;
     const [name, words, secret] = [unique(), unique(), unique()];
-    await mira.ask(endpoints.saveNote, { workspaceId, agentId }, { text: secret, baseRevision: 0 });
+    await mira.ask(
+      api.agents.saveNote,
+      { workspaceId, agentId },
+      { text: secret, baseRevision: 0 },
+    );
     const target = await it.ask(words);
     const first = await answer(line);
     expect(JSON.stringify(first.begin)).toContain(secret);

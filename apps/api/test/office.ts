@@ -36,7 +36,7 @@ export async function office() {
   const create = async (name: string, access: AgentAccess) => {
     const id = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId: id },
       {
         name,

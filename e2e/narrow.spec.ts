@@ -42,7 +42,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     ["# " + LONG, "`" + LONG + "`", "| " + LONG + " | " + LONG + " |\n| - | - |"].join("\n\n"),
   );
   const agent = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
-  await callApi(page, endpoints.createAgent, agent, {
+  await callApi(page, api.agents.create, agent, {
     name: LONG.slice(40),
     face: "🧮",
     instructions: LONG,

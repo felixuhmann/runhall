@@ -190,7 +190,7 @@ describe("looking back", () => {
   it("saves for the person a private agent works for", async () => {
     const name = unique();
     const agentId = await make(mira, "private");
-    await mira.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, { workspaceId, agentId }, { userIds: [jay.id] });
     const target = await begin(jay, agentId, longer(creating(name, "Go")), false);
     await settled(target);
     const [skill, ...more] = await skillsNamed(workspaceId, name);
@@ -277,7 +277,7 @@ describe("looking back", () => {
 });
 
 const setRule = (agentId: string, tool: string, rule: "ask" | "off") =>
-  mira.ask(endpoints.setAgentTool, { workspaceId, agentId, tool }, { rule, base: "on" });
+  mira.ask(api.agentTools.set, { workspaceId, agentId, tool }, { rule, base: "on" });
 
 describe("a look back and the rules of the tools", () => {
   it("does only what needs no card, and opens none", async () => {
@@ -339,7 +339,11 @@ describe("a look back and the rules of the tools", () => {
   it("does not get the note about the person", async () => {
     const [words, secret] = [unique(), `likes ${unique()}`];
     const agentId = await make(mira);
-    await mira.ask(endpoints.saveNote, { workspaceId, agentId }, { text: secret, baseRevision: 0 });
+    await mira.ask(
+      api.agents.saveNote,
+      { workspaceId, agentId },
+      { text: secret, baseRevision: 0 },
+    );
     const target = await begin(mira, agentId, longer(creating(words, "Go")));
     await settled(target);
     const about = requestsAbout(words).map(({ body }) => JSON.stringify(body).includes(secret));
@@ -536,7 +540,7 @@ describe("a look back under way", () => {
     ],
     [
       "is deleted",
-      (agentId: string) => mira.ask(endpoints.deleteAgent, { workspaceId, agentId }, null),
+      (agentId: string) => mira.ask(api.agents.delete, { workspaceId, agentId }, null),
     ],
   ])("ends without a trace when the agent %s", async (_, end) => {
     const name = unique();

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { recordedAction } from "@company/computer";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { controlServer, giveComputer } from "./control-server.ts";
@@ -46,7 +46,7 @@ it.runIf(SHOWN_TASK_ADDRESS)(
       models: [SHOWN_TASK_MODEL],
     });
     const agent = { workspaceId, agentId: randomUUID() };
-    await owner.ask(endpoints.createAgent, agent, {
+    await owner.ask(api.agents.create, agent, {
       name: "Office",
       face: "📎",
       instructions: "Help the office with everyday work.",

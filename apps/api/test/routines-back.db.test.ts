@@ -326,7 +326,7 @@ describe.concurrent("the thread to which a routine comes back", () => {
   it("keeps an open card, whose work stays that of its person", async () => {
     const at = await office();
     await at.mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { ...at.agentOf(), tool: "write_page" },
       { rule: "ask", base: "on" },
     );

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { RecordedAction } from "@company/computer";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Recording } from "@company/shared";
 import { agentWithComputer, controlServer, giveComputer } from "./control-server.ts";
 import { askNew, modelServer, person, pickModel, unrestricted } from "./harness.ts";
@@ -64,7 +64,7 @@ export async function teach(
 export const publicThread = async (owner: Person, workspaceId: string, port: number) => {
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Helpdesk",

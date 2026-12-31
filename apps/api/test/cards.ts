@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Allowance, CreateAgentInput, DecideInput, ToolRule } from "@company/shared";
 import { beforeAll, expect, vi } from "vite-plus/test";
 import { found, join, person, pickModel, read, stored, untilRun, work } from "./harness.ts";
@@ -23,7 +23,7 @@ export async function team() {
   ) => {
     const agentId = randomUUID();
     await who.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       { skillIds: [], name, access, face: "📊", instructions: "Prepare the report.", model },
     );
@@ -42,7 +42,7 @@ export async function team() {
     return target;
   };
   const setRule = (rule: ToolRule, base: ToolRule = "on", agent = agentId, tool = "delegate") =>
-    owner.ask(endpoints.setAgentTool, { workspaceId, agentId: agent, tool }, { rule, base });
+    owner.ask(api.agentTools.set, { workspaceId, agentId: agent, tool }, { rule, base });
   return { workspaceId, agentId, ask, create, setRule };
 }
 

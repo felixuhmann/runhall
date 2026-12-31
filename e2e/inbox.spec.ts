@@ -18,9 +18,9 @@ async function research(mira: Page, workspace: string) {
     model,
     access,
   };
-  await callApi(mira, endpoints.createAgent, { workspaceId, agentId }, agent);
+  await callApi(mira, api.agents.create, { workspaceId, agentId }, agent);
   const tool = { workspaceId, agentId, tool: "delegate" };
-  await callApi(mira, endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+  await callApi(mira, api.agentTools.set, tool, { rule: "ask", base: "on" });
   /** Starts a thread and waits until the agent has said all it can say. */
   const ask = async (question: string, status = "complete", who = mira) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
@@ -228,7 +228,7 @@ test("news leave the screen of someone who can no longer open the thread", async
   const role = { name: "Finance", unrestricted: false, memberIds: [] };
   await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId }, role);
   const roles = { reads: [roleId], edits: [], base: { reads: [], edits: [] } };
-  await callApi(mira, endpoints.setAgentRoles, { workspaceId, agentId }, roles);
+  await callApi(mira, api.agents.setRoles, { workspaceId, agentId }, roles);
   await expect(ana.getByText("Nothing new here")).toBeVisible();
   await expect(happened).toHaveCount(0);
   await expect(ana.getByText("Report for May")).toHaveCount(0);

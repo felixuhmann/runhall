@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   holdAfter,
@@ -22,11 +22,11 @@ interface Case {
 }
 
 const removals: Array<[string, (setup: Case) => Promise<Response>]> = [
-  ["deleting an agent", ({ mira, target }) => mira.call(endpoints.deleteAgent, target, null)],
+  ["deleting an agent", ({ mira, target }) => mira.call(api.agents.delete, target, null)],
   [
     "no longer sharing an agent",
     ({ mira, alex, target }) =>
-      mira.call(endpoints.stopSharingAgent, { ...target, userId: alex.id }, null),
+      mira.call(api.agents.stopSharing, { ...target, userId: alex.id }, null),
   ],
   [
     "removing a member",
@@ -55,8 +55,8 @@ async function start(question = "Go") {
     skillIds: [],
     access: { kind: "private" as const },
   };
-  await mira.ask(endpoints.createAgent, target, agent);
-  await mira.ask(endpoints.shareAgent, target, { userIds: [alex.id] });
+  await mira.ask(api.agents.create, target, agent);
+  await mira.ask(api.agents.share, target, { userIds: [alex.id] });
   const { conversationId } = await askNew(alex, workspaceId, question, target.agentId);
   return { owner, mira, alex, target, conversationId };
 }

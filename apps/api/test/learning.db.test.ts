@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
@@ -108,7 +108,7 @@ describe("a lesson", () => {
       reason: "The numbers come first",
       change: { of: "skill", skillId, from: 1, to: 2, isNew: false },
     });
-    const agent = await mira.ask(endpoints.agent, { workspaceId, agentId }, null);
+    const agent = await mira.ask(api.agents.read, { workspaceId, agentId }, null);
     const { newest, owner } = await skillOf(mira, skillId);
     expect(newest).toMatchObject({
       number: 2,
@@ -235,7 +235,7 @@ describe("whose a lesson is", () => {
     });
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Payroll",
@@ -259,7 +259,7 @@ describe("whose a lesson is", () => {
 
   it("is Mine of the person a private agent works for, and nobody else finds it", async () => {
     const agentId = await make(mira);
-    await mira.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, { workspaceId, agentId }, { userIds: [jay.id] });
     const name = unique();
     const { events } = await begin(jay, agentId, doing(creating(name, "Jay's way")));
     const [lesson] = lessonsIn(events);
@@ -569,7 +569,7 @@ const settings = (input: object): Call => ({
   input: { reason: "Mira asked for it", ...input },
 });
 const agentOf = (reader: Person, agentId: string) =>
-  reader.ask(endpoints.agent, { workspaceId, agentId }, null);
+  reader.ask(api.agents.read, { workspaceId, agentId }, null);
 
 describe("its own settings", () => {
   it("change for someone who may edit them, from the next message on, and come back", async () => {
@@ -635,7 +635,7 @@ describe("its own settings", () => {
     expect((await agentOf(mira, agentId)).newest.number).toBe(1);
 
     const shared = await make(mira);
-    await mira.ask(endpoints.shareAgent, { workspaceId, agentId: shared }, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, { workspaceId, agentId: shared }, { userIds: [jay.id] });
     await begin(jay, shared, change);
     expect((await agentOf(mira, shared)).newest.number).toBe(1);
   });
@@ -694,7 +694,7 @@ describe("its own settings", () => {
     const { events } = await tell(mira, noted.target, change);
 
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "create_skill" },
       { rule: "ask", base: "on" },
     );
@@ -733,7 +733,7 @@ describe("its own settings", () => {
     await expect.poll(() => requestsOf(words).length, { timeout: 30_000 }).toBe(1);
     const base = { version: 1, name, face };
     const saved = { name: "Billing", face, model, skillIds: [], instructions: "Help.", base };
-    await mira.ask(endpoints.saveAgent, { workspaceId, agentId }, saved);
+    await mira.ask(api.agents.save, { workspaceId, agentId }, saved);
     resolve();
     const { events } = await untilRun(mira, target, "complete");
     const last = events.at(-1);
@@ -783,7 +783,7 @@ describe("its own settings", () => {
     const { name, face, newest } = await agentOf(mira, agentId);
     expect(newest.instructions).toBe("Help.\nBe brief.");
     await mira.ask(
-      endpoints.saveAgent,
+      api.agents.save,
       { workspaceId, agentId },
       {
         name,

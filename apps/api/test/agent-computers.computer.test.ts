@@ -57,7 +57,7 @@ async function agent(key: string | null = null) {
   const add = async (name: string) => {
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -219,7 +219,7 @@ describe("the computer of an agent", () => {
       serverId: server.serverId,
     }));
     await mira.ask(endpoints.setAgentTools, place, { base: 1, tools });
-    const read = (await mira.ask(endpoints.agentTools, place, null)).find(
+    const read = (await mira.ask(api.agentTools.list, place, null)).find(
       ({ title }) => title === "Mail · read",
     );
     // No pattern matches itself, and the note proves that the search finds what is there.

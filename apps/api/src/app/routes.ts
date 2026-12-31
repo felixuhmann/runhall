@@ -13,20 +13,8 @@ import { rateLimiter } from "hono-rate-limiter";
 import { streamSSE } from "hono/streaming";
 import { WebSocket } from "ws";
 import { z } from "zod";
-import {
-  deleteAgent,
-  listAgents,
-  readAgent,
-  readAgentChanges,
-  setAgentRoles,
-  setLearns,
-  shareAgent,
-  stopSharingAgent,
-  updateAgent,
-} from "../modules/agents/agents.service.ts";
-import { createAgent, setAgentTools, saveAgent } from "../modules/agents/change.service.ts";
-import { readNote, saveNote } from "../modules/agents/notes.service.ts";
-import { listAgentVersions, restoreAgent } from "../modules/agents/versions.service.ts";
+import { setLearns } from "../modules/agents/agents.service.ts";
+import { setAgentTools } from "../modules/agents/change.service.ts";
 import {
   readComputer,
   resetComputer,
@@ -111,14 +99,13 @@ import {
 } from "../modules/skills/versions.service.ts";
 import {
   ask,
+  continueOnCompany,
+  continueTask,
   followConversation,
-  listMentions,
   readConversation,
   readStepResults,
   say,
   stopRun,
-  continueOnCompany,
-  continueTask,
   stopTask,
 } from "../modules/threads/conversations.service.ts";
 import { previewShare, shareThread } from "../modules/threads/sharing.service.ts";
@@ -128,7 +115,6 @@ import {
   organizeThread,
   readThread,
 } from "../modules/threads/threads.service.ts";
-import { listTools, setTool, skillServers } from "../modules/tools/tools.service.ts";
 import {
   changeRole,
   invite,
@@ -260,7 +246,6 @@ export function registerRoutes(
   signedIn(endpoints.mcpServers, (actor, { params }) =>
     listServers(runtime, actor.id, params.workspaceId),
   );
-  signedIn(endpoints.skillServers, (actor, { params }) => skillServers(runtime, actor.id, params));
   signedIn(endpoints.agentServers, (actor, { params }) =>
     listServers(runtime, actor.id, params.workspaceId, params.agentId),
   );
@@ -366,29 +351,6 @@ export function registerRoutes(
     saveReadRole(runtime, actor, params, input),
   );
   signedIn(endpoints.deleteReadRole, (actor, { params }) => deleteReadRole(runtime, actor, params));
-
-  signedIn(endpoints.agents, (actor, { params }) => listAgents(runtime, actor, params.workspaceId));
-  signedIn(endpoints.createAgent, (actor, { input, params }) =>
-    createAgent(runtime, actor, params, input),
-  );
-  signedIn(endpoints.agent, (actor, { params }) => readAgent(runtime, actor, params));
-  signedIn(endpoints.agentChanges, (actor, { params }) => readAgentChanges(runtime, actor, params));
-  signedIn(endpoints.saveAgent, (actor, { input, params }) =>
-    saveAgent(runtime, actor, params, input),
-  );
-  signedIn(endpoints.deleteAgent, (actor, { params }) => deleteAgent(runtime, actor, params));
-  signedIn(endpoints.agentVersions, (actor, { params }) =>
-    listAgentVersions(runtime, actor, params),
-  );
-  signedIn(endpoints.restoreAgent, (actor, { input, params }) =>
-    restoreAgent(runtime, actor, params, Number(params.number), input.base),
-  );
-  signedIn(endpoints.shareAgent, (actor, { input, params }) =>
-    shareAgent(runtime, actor, params, input.userIds),
-  );
-  signedIn(endpoints.stopSharingAgent, (actor, { params }) =>
-    stopSharingAgent(runtime, actor, params, params.userId),
-  );
   signedIn(endpoints.agentRoutines, (actor, { params }) =>
     listAgentRoutines(runtime, actor, params),
   );
@@ -408,22 +370,8 @@ export function registerRoutes(
     markRoutineRead(runtime, actor, params, input),
   );
   open(endpoints.health, healthOf(runtime.database));
-  signedIn(endpoints.setAgentRoles, (actor, { input, params }) =>
-    setAgentRoles(runtime, actor, params, input),
-  );
-  signedIn(endpoints.agentTools, (actor, { params }) => listTools(runtime, actor, params));
-  signedIn(endpoints.setAgentTool, (actor, { input, params }) =>
-    setTool(runtime, actor, params, input),
-  );
   signedIn(endpoints.setLearns, (actor, { input, params }) =>
     setLearns(runtime, actor, params, input.learns),
-  );
-  signedIn(endpoints.updateAgent, (actor, { input, params }) =>
-    updateAgent(runtime, actor, params, input.version),
-  );
-  signedIn(endpoints.note, (actor, { params }) => readNote(runtime, actor, params));
-  signedIn(endpoints.saveNote, (actor, { input, params }) =>
-    saveNote(runtime, actor, params, input),
   );
 
   signedIn(endpoints.skills, (actor, { params }) =>
@@ -492,7 +440,6 @@ export function registerRoutes(
     markRead(runtime, actor, params, input),
   );
   signedIn(endpoints.request, (actor, { params }) => readRequest(runtime, actor, params));
-  signedIn(endpoints.mentions, (actor, { params }) => listMentions(runtime, actor, params));
   signedIn(endpoints.ask, (actor, { input, params }) => ask(runtime, actor, params, input));
   signedIn(endpoints.conversation, (actor, { params }) => readConversation(runtime, actor, params));
   signedIn(endpoints.stepResults, (actor, { params }) =>

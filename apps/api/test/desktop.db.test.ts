@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, expect, it, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
@@ -81,7 +81,7 @@ it.each(["removal", "losing a role"])(
     const agentId = randomUUID();
     const model = await pickModel(owner, workspaceId, "follows");
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Payroll",
@@ -129,7 +129,7 @@ it.each(["removal", "losing a role"])(
         { name: "Finance", unrestricted: false, memberIds: [] },
       );
       await owner.ask(
-        endpoints.setAgentRoles,
+        api.agents.setRoles,
         { workspaceId, agentId },
         { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
       );

@@ -929,7 +929,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const agentId = randomUUID();
   const { skillId } = await addSkill(owner, workspaceId, "payroll", { files: { "a.md": "A" } });
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [skillId],
@@ -940,14 +940,14 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       access: { kind: "private" },
     },
   );
-  await owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [member.id] });
+  await owner.ask(api.agents.share, { workspaceId, agentId }, { userIds: [member.id] });
   const note = { text: "Likes short answers", baseRevision: 0 };
-  await member.ask(endpoints.saveNote, { workspaceId, agentId }, note);
+  await member.ask(api.agents.saveNote, { workspaceId, agentId }, note);
   const question =
     'Calls: [{"name":"delegate","input":{"tasks":[{"title":"Check","task":"Check."}]}}]';
   await untilRun(member, await askNew(member, workspaceId, question, agentId), "complete");
   const delegate = { workspaceId, agentId, tool: "delegate" };
-  await owner.ask(endpoints.setAgentTool, delegate, { rule: "ask", base: "on" });
+  await owner.ask(api.agentTools.set, delegate, { rule: "ask", base: "on" });
   const asks = await askNew(member, workspaceId, question, agentId);
   await untilRun(member, asks, "complete");
   for (const { id: requestId } of (await read(member, asks)).requests) {
@@ -962,7 +962,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await member.upload(workspaceId, "draft.csv", "1");
   await member.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
   const helpdesk = { workspaceId, agentId: randomUUID() };
-  await owner.ask(endpoints.createAgent, helpdesk, {
+  await owner.ask(api.agents.create, helpdesk, {
     skillIds: [],
     name: "Helpdesk",
     face: "🛟",

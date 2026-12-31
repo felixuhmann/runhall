@@ -188,7 +188,7 @@ async function desk() {
   const real = { connectionId, model: ROUTINES_MODEL };
   const hire = async () => {
     const at = { workspaceId, agentId: randomUUID() };
-    await jay.ask(endpoints.createAgent, at, {
+    await jay.ask(api.agents.create, at, {
       skillIds: [],
       name: "Office",
       face: "📎",

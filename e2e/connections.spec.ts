@@ -292,7 +292,7 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
   );
   await callApi(
     mira,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Finance",
@@ -348,7 +348,7 @@ test("an MCP server for one agent stays with it, from its settings and from Conn
     const agentId = crypto.randomUUID();
     await callApi(
       page,
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,

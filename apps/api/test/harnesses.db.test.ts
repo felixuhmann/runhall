@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
@@ -369,7 +369,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
     const { mira, workspaceId, agentId } = it;
     // The other agent has a model that the workspace pays, which nobody chose here.
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId: financeId },
       {
         name: "Finance",
@@ -381,7 +381,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
       },
     );
     const tool = { workspaceId, agentId, tool: "start_thread" };
-    await mira.ask(endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+    await mira.ask(api.agentTools.set, tool, { rule: "ask", base: "on" });
     const { target } = await it.newThread();
     await it.ask(target);
     await untilAnswer(it, target, "It waits.");
@@ -514,7 +514,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 240_000 }, (
     const it = await open([text("One."), text("Two."), text("Three."), text("Four.")]);
     const { mira, workspaceId, agentId } = it;
     const save = (words: string, baseRevision: number) =>
-      mira.ask(endpoints.saveNote, { workspaceId, agentId }, { text: words, baseRevision });
+      mira.ask(api.agents.saveNote, { workspaceId, agentId }, { text: words, baseRevision });
     const { revision } = await save("Likes a quokka", 0);
     const { target } = await it.newThread();
     await it.ask(target);

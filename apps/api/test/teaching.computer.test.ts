@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Prisma } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -81,7 +81,7 @@ it(
     const model = await pickModel(mira, workspaceId, "follows");
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Shop",

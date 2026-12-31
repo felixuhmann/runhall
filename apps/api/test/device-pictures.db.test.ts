@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
+import { api, DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
 import { withPictures } from "../src/modules/runs/pictures.service.ts";
@@ -131,7 +131,7 @@ describe.concurrent("a picture of the screen of the agent", () => {
     const it = await desk();
     const { mira, workspaceId, agentId, line, ask } = it;
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "screen_look" },
       { rule: "ask", base: "on" },
     );

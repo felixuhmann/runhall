@@ -50,7 +50,7 @@ async function team(model = "teammate", contextWindow = 32_000) {
   ) => {
     const agentId = randomUUID();
     const about = { name, access, face: "📊", instructions: "Help.", model: its, skillIds: [] };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, about);
+    await mira.ask(api.agents.create, { workspaceId, agentId }, about);
     return agentId;
   };
   const [desk, research] = [await create("Desk", { kind: "private" }), await create("Research")];
@@ -518,7 +518,7 @@ describe.concurrent("a long copy", () => {
     );
     const copy = await share(source, research);
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId: research, tool: "read_thread" },
       { rule: "off", base: "on" },
     );
@@ -632,7 +632,7 @@ describe("a copy", () => {
       access: { kind: "selected", readerIds: [], roleIds: [] },
     });
     await mira.ask(
-      endpoints.saveNote,
+      api.agents.saveNote,
       { workspaceId, agentId: desk },
       { text: secrets.note, baseRevision: 0 },
     );

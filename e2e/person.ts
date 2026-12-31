@@ -276,7 +276,7 @@ export async function addAgent(
   skillIds: Array<string> = [],
 ) {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(page, endpoints.createAgent, target, {
+  await callApi(page, api.agents.create, target, {
     name,
     face: "🛟",
     instructions: "Help.",

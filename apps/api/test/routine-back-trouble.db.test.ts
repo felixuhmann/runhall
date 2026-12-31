@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, MOST_FAILURES } from "@company/shared";
+import { api, endpoints, MOST_FAILURES } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -238,10 +238,10 @@ describe.concurrent("the last time of a routine never ends without a word", () =
     await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
     const all = { reads: [], edits: [] };
     const finance = { reads: [roleId], edits: [] };
-    await mira.ask(endpoints.setAgentRoles, at.agentOf(), { ...finance, base: all });
+    await mira.ask(api.agents.setRoles, at.agentOf(), { ...finance, base: all });
     await bringForward(id);
     await look();
-    await mira.ask(endpoints.setAgentRoles, at.agentOf(), { ...all, base: finance });
+    await mira.ask(api.agents.setRoles, at.agentOf(), { ...all, base: finance });
     await expect(endOf(at, id)).resolves.toEqual({ because: "access", heard: ["access"] });
   });
 

@@ -85,7 +85,7 @@ async function team() {
   ) => {
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -601,7 +601,7 @@ describe("the search", () => {
   it("never finds or shows what an agent noted about a person", async () => {
     const { workspaceId, research, finance, ask, use } = await team();
     const address = { workspaceId, agentId: research };
-    await owner.ask(endpoints.saveNote, address, { text: "Quokka", baseRevision: 0 });
+    await owner.ask(api.agents.saveNote, address, { text: "Quokka", baseRevision: 0 });
     // A refused change gives the agent the whole note back.
     const forget = { name: "remember", input: { edits: [{ old: "None", new: "" }] } };
     const target = await ask(calls(forget));
@@ -613,7 +613,7 @@ describe("the search", () => {
     expect(JSON.stringify((await kept()).map(({ content }) => content))).toContain("Quokka");
     for (const isCleared of [false, true]) {
       if (isCleared) {
-        await owner.ask(endpoints.saveNote, address, { text: "", baseRevision: 1 });
+        await owner.ask(api.agents.saveNote, address, { text: "", baseRevision: 1 });
       }
       expect(JSON.stringify((await kept()).map(({ words }) => words))).not.toContain("Quokka");
       for (const who of [owner, jay]) {
@@ -676,7 +676,7 @@ describe("the search", () => {
     const task = matches.find(({ isTask }) => isTask);
     expect(task).toMatchObject({ title: "Check the axles", agent: { id: finance } });
 
-    await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: research }, null);
+    await owner.ask(api.agents.delete, { workspaceId, agentId: research }, null);
     await expect(threadsWith(jay, workspaceId, "axles")).resolves.toEqual([
       { ...task, snippet: expect.any(Array) },
     ]);

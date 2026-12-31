@@ -81,7 +81,7 @@ async function team() {
   ) => {
     const agentId = randomUUID();
     await maker.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -224,9 +224,9 @@ describe.concurrent("an agent on an issue", () => {
     const next = await replaceModel(mira, jay, target, "follows");
     const go = () => write(jay, at, `${named(cleo)} go on`);
     await expect(outcome(go())).resolves.toEqual(problem(409, "model_removed"));
-    const { newest } = await mira.ask(endpoints.agent, { workspaceId, agentId: cleo }, null);
+    const { newest } = await mira.ask(api.agents.read, { workspaceId, agentId: cleo }, null);
     await mira.ask(
-      endpoints.saveAgent,
+      api.agents.save,
       { workspaceId, agentId: cleo },
       {
         name: "Cleo",
@@ -260,7 +260,7 @@ describe.concurrent("an agent on an issue", () => {
       problem(404, "not_found"),
     );
     // Sam gets a thread of their own once Jay shares the agent.
-    await jay.ask(endpoints.shareAgent, { workspaceId, agentId: scout }, { userIds: [sam.id] });
+    await jay.ask(api.agents.share, { workspaceId, agentId: scout }, { userIds: [sam.id] });
     await addComment(sam, at, `${named(scout)} and for me?`);
     const threads = async (who: Person) => (await see(who, at)).threads.map(({ id }) => id);
     const [ofSam] = await threads(sam);
@@ -358,7 +358,7 @@ describe.concurrent("an agent on an issue", () => {
       await create(mira, "Hidden", "works", PRIVATE),
       await create(mira, "Gone", "works"),
     ];
-    await mira.ask(endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
+    await mira.ask(api.agents.delete, { workspaceId, agentId: gone }, null);
     const [at, trashed] = [await add(), await add()];
     await mira.ask(api.issues.trash, inAddress(trashed), null);
     // What Jay uses here is more than their budget later.
@@ -528,7 +528,7 @@ describe.concurrent("an agent on an issue", () => {
     const list = (since: string | null) => jay.ask(api.issues.list, { workspaceId }, { since });
     const before = await list(null);
     expect(before).toMatchObject({ agents: [{ id: cleo }], issues: [{ agentId: cleo }] });
-    await mira.ask(endpoints.deleteAgent, { workspaceId, agentId: cleo }, null);
+    await mira.ask(api.agents.delete, { workspaceId, agentId: cleo }, null);
     expect(await list(before.cursor)).toMatchObject({ agents: [], issues: [{ agentId: null }] });
     const { agent, threads, activity } = await see(jay, at);
     expect({ agent, threads }).toEqual({ agent: null, threads: [] });
@@ -686,7 +686,7 @@ describe("several people at once", () => {
     const { workspaceId, create, add, onlyThread } = await team();
     const [cleo, helper] = [await create(mira, "Cleo"), await create(mira, "Helper")];
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId: helper, tool: "comment_on_issue" },
       { rule: "ask", base: "on" },
     );

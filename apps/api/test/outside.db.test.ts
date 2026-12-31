@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   askNew,
@@ -56,7 +56,7 @@ async function office(pause: string, approval = false) {
   const model = await pickModel(owner, workspaceId, "teammate");
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Mail",

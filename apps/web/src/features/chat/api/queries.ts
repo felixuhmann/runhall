@@ -55,7 +55,11 @@ export const mentionsQuery = (workspaceId: string, agentId: string, isShared: bo
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "mentions", agentId, isShared],
     queryFn: async ({ signal }) => {
-      const all = await call(endpoints.mentions, { workspaceId, agentId }, null, signal);
+      const all = await call(
+        api.agents.listMentions,
+        { param: { workspaceId, agentId } },
+        { signal },
+      );
       return all.filter(({ kind }) => isShared || kind === "agent");
     },
   });

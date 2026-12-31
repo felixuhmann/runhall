@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   allow,
@@ -72,9 +72,9 @@ it("hands nothing over when the agent on the card is another one by now", async 
   const lawyer = await create("Lawyer");
   const target = await ask(calls(delegate("Wait 100", lawyer)));
   const card = await onlyCard(target);
-  const { face, newest } = await owner.ask(endpoints.agent, { workspaceId, agentId: lawyer }, null);
+  const { face, newest } = await owner.ask(api.agents.read, { workspaceId, agentId: lawyer }, null);
   await owner.ask(
-    endpoints.saveAgent,
+    api.agents.save,
     { workspaceId, agentId: lawyer },
     {
       skillIds: [],
@@ -102,7 +102,7 @@ it("keeps Off when someone takes back an allowance at the same moment", async ()
   await allow(jay, target, card, "always");
   await untilSaid(target, "allowed call");
   const ruleNow = async () =>
-    (await owner.ask(endpoints.agentTools, { workspaceId, agentId }, null)).find(
+    (await owner.ask(api.agentTools.list, { workspaceId, agentId }, null)).find(
       ({ tool }) => tool === "delegate",
     )?.rule ?? "on";
   const base = await ruleNow();
@@ -187,7 +187,7 @@ it("hands over to the agent it compared with the card, and a change of that one 
   await setRule("ask");
   const lawyer = await create("Lawyer");
   const address = { workspaceId, agentId: lawyer };
-  const { name, face, newest } = await owner.ask(endpoints.agent, address, null);
+  const { name, face, newest } = await owner.ask(api.agents.read, address, null);
   const words = `Wait 100 ${randomUUID()}`;
   const target = await ask(calls(delegate(words, lawyer)));
   const card = await onlyCard(target);
@@ -208,7 +208,7 @@ it("hands over to the agent it compared with the card, and a change of that one 
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(4801)`;
       held.release();
       await untilBlocked(tx);
-      const save = owner.ask(endpoints.saveAgent, address, {
+      const save = owner.ask(api.agents.save, address, {
         skillIds: [],
         name: "Marketing",
         face,

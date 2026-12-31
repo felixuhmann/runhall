@@ -268,9 +268,9 @@ const inputs = (
     ],
     ["models.add", { name: "needs-key" }],
     ["models.remove", { name: "works" }],
-    ["createAgent", { ...payroll, access: { kind: "private" } }],
+    ["agents.create", { ...payroll, access: { kind: "private" } }],
     [
-      "saveAgent",
+      "agents.save",
       {
         name: "Taken",
         face: "🧮",
@@ -280,14 +280,14 @@ const inputs = (
         base: { version: 1, name: "Payroll", face: "🧮" },
       },
     ],
-    ["restoreAgent", { base: 1 }],
-    ["shareAgent", { userIds: [memberId] }],
-    ["setAgentRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
+    ["agents.restore", { base: 1 }],
+    ["agents.share", { userIds: [memberId] }],
+    ["agents.setRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
     ["setLearns", { learns: false }],
-    ["updateAgent", { version: 1 }],
-    ["saveNote", { text: "Taken", baseRevision: 0 }],
+    ["agents.update", { version: 1 }],
+    ["agents.saveNote", { text: "Taken", baseRevision: 0 }],
     ["pages.restoreRevision", { baseRevision: 1 }],
-    ["setAgentTool", { rule: "off", base: "ask" }],
+    ["agentTools.set", { rule: "off", base: "ask" }],
     ["decide", { decision: "decline", reason: null }],
     ["ask", { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] }],
     ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
@@ -425,12 +425,12 @@ async function world() {
   const { conversationId } = await askNew(owner, workspaceId, "Who?");
   const [agentId, publicAgentId] = [randomUUID(), randomUUID()];
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     { ...payroll, access: { kind: "private" } },
   );
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId: publicAgentId },
     { ...payroll, access: { kind: "public", reads: [], edits: [] } },
   );
@@ -448,7 +448,7 @@ async function world() {
     },
   );
   const itsTool = { workspaceId, agentId, tool: "delegate" };
-  await owner.ask(endpoints.setAgentTool, itsTool, { rule: "ask", base: "on" });
+  await owner.ask(api.agentTools.set, itsTool, { rule: "ask", base: "on" });
   const [requestId, expiredId] = [randomUUID(), randomUUID()];
   // No worker runs here, and only an agent opens a card.
   const card = await unrestricted(async (tx) => {
@@ -808,7 +808,7 @@ describe.concurrent("from inside", () => {
       const params = {
         ...made,
         // Only a public agent has roles, and only a private one is shared with people.
-        ...(name === "setAgentRoles" && { agentId: made.publicAgentId }),
+        ...(name === "agents.setRoles" && { agentId: made.publicAgentId }),
         // Only a shared thread has people who could own it.
         ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
         // Only a finished Only me thread can be shared.

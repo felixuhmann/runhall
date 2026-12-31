@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { allow, calls, delegate, jay, onlyCard, owner, team } from "./cards.ts";
 import { holdAnswer, read, say, stop, stored, unrestricted, untilBlocked } from "./harness.ts";
@@ -8,7 +8,7 @@ it("lets a call, a finished task, a rule, an agent, Stop and a removal take turn
   const { ask, create, setRule, workspaceId } = await team();
   const lawyer = await create("Lawyer");
   const address = { workspaceId, agentId: lawyer };
-  const { name, face, newest } = await owner.ask(endpoints.agent, address, null);
+  const { name, face, newest } = await owner.ask(api.agents.read, address, null);
 
   // The thread and then its task have these words in their first request.
   const words = randomUUID();
@@ -31,7 +31,7 @@ it("lets a call, a finished task, a rule, an agent, Stop and a removal take turn
       task.release();
       await untilBlocked(tx, 2);
       const off = setRule("off", "ask");
-      const saved = owner.ask(endpoints.saveAgent, address, {
+      const saved = owner.ask(api.agents.save, address, {
         skillIds: [],
         name: "Marketing",
         face,
@@ -62,7 +62,7 @@ it("lets a call, a finished task, a rule, an agent, Stop and a removal take turn
     const { run } = await read(owner, target);
     expect(["complete", "stopped"]).toContain(run.status);
   }, 15_000);
-  await expect(owner.ask(endpoints.agent, address, null)).resolves.toMatchObject({
+  await expect(owner.ask(api.agents.read, address, null)).resolves.toMatchObject({
     name: "Marketing",
   });
 });

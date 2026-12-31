@@ -11,7 +11,7 @@ async function prepare(page: Page, workspace: string) {
     const agentId = crypto.randomUUID();
     await callApi(
       page,
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -132,7 +132,7 @@ test("a task paused two levels down is named and continued from its row, and the
   // Ana reads the thread that handed over, and no longer the one that is paused.
   await callApi(
     mira,
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: middle },
     { reads: [finance], edits: [], base: { reads: [], edits: [] } },
   );
@@ -188,7 +188,7 @@ test("Continue opens the model picker in the paused thread or tells a teammate w
   );
   await callApi(
     mira,
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: middle },
     { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
   );
@@ -320,7 +320,7 @@ test("a refused Continue leads to the task it is about, also beside another paus
   // Ana can open the task of Middle and the one of Legal, but not the one that needs a model.
   await callApi(
     mira,
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: finance },
     { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
   );
@@ -373,7 +373,7 @@ test("twenty rows with long names fit a phone, and a row whose agent was deleted
   await expect(row.getByRole("button", { name: "Stop Soon gone" })).toBeVisible({
     timeout: 20_000,
   });
-  await callApi(page, endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
+  await callApi(page, api.agents.delete, { workspaceId, agentId: gone }, null);
   await expect(row).toContainText("Agent deleted", { timeout: 15_000 });
   await expect(row.getByRole("button", { name: /Soon gone/u })).toBeDisabled();
   await expect(row).not.toContainText("You cannot open it");

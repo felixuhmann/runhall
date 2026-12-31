@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Conversation, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { askingHelper, askNew, outcome, problem, read, untilRun, work } from "./harness.ts";
@@ -185,7 +185,7 @@ describe("a skill that is switched on", () => {
       body: "Say “Secret”.",
     });
     const agentId = await addAgent(jay, workspaceId, model, [his.skillId]);
-    await jay.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [mira.id] });
+    await jay.ask(api.agents.share, { workspaceId, agentId }, { userIds: [mira.id] });
     const mine = `load ${name} for ${unique()}`;
     const hers = `load ${name} for ${unique()}`;
     const [own, other] = await Promise.all([

@@ -455,7 +455,7 @@ describe.concurrent("what ends a turn", () => {
     const { mira, workspaceId, agentId, deviceId, picked, line, ask } = await desk();
     const target = await ask("Write");
     const lastPicked = async () =>
-      (await mira.ask(endpoints.agent, { workspaceId, agentId }, null)).lastPicked;
+      (await mira.ask(api.agents.read, { workspaceId, agentId }, null)).lastPicked;
     expect(await lastPicked()).toEqual(picked);
     const { say: tell } = await line.begin();
     tell(2, stepOf("I look.", search("a")));
@@ -492,7 +492,7 @@ describe.concurrent("what ends a turn", () => {
     const target = { workspaceId, conversationId: randomUUID() };
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Support",
@@ -503,7 +503,7 @@ describe.concurrent("what ends a turn", () => {
         access: { kind: "private" },
       },
     );
-    await mira.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [sam.id] });
+    await mira.ask(api.agents.share, { workspaceId, agentId }, { userIds: [sam.id] });
     const device = await bareDevice(sam, workspaceId, { origin: server.origin, model: "bare" });
     const line = await device.dial();
     const { requestId: deviceId } = device;
@@ -521,7 +521,7 @@ describe.concurrent("what ends a turn", () => {
     });
     (await line.begin()).say(2, stepOf("Hello."));
     await untilRun(sam, target, "complete");
-    await mira.ask(endpoints.stopSharingAgent, { workspaceId, agentId, userId: sam.id }, null);
+    await mira.ask(api.agents.stopSharing, { workspaceId, agentId, userId: sam.id }, null);
     expect((await sam.call(endpoints.conversation, target, null)).status).toBe(404);
     await sam.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
     expect((await stored(workspaceId)).conversations).toMatchObject([

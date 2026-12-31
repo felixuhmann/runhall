@@ -78,7 +78,7 @@ export async function office() {
     const agentId = randomUUID();
     const access = kind === "public" ? { kind, reads: [], edits: [] } : { kind };
     const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, input);
+    await mira.ask(api.agents.create, { workspaceId, agentId }, input);
     return agentId;
   };
   const agentId = await hire("Cleo");
@@ -272,7 +272,7 @@ export async function connectMail(who: Person, { workspaceId, agentId }: Place) 
   const place = { workspaceId, agentId };
   const [saved] = await who.ask(endpoints.agentServers, place, null);
   const tools = (saved?.accounts[0]?.tools ?? []).map((tool) => ({ ...tool, serverId }));
-  const { newest } = await who.ask(endpoints.agent, place, null);
+  const { newest } = await who.ask(api.agents.read, place, null);
   await who.ask(endpoints.setAgentTools, place, { base: newest.number, tools });
   return {
     server,
@@ -329,7 +329,7 @@ export const allow = (
   allowance: "once" | "always" | "routine" = "once",
 ) => who.ask(endpoints.decide, { workspaceId, requestId }, { decision: "allow", allowance });
 export const askFirst = (at: Office, tool: string) =>
-  at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, { rule: "ask", base: "on" });
+  at.mira.ask(api.agentTools.set, { ...at.agentOf(), tool }, { rule: "ask", base: "on" });
 
 /** Takes the model of the agent away, so that each run fails before it asks one. */
 export const loseModel = (at: Office) =>

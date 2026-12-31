@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PickedModel, ToolRule } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { MONTH, allow, askPerson, decide, delegate, onlyCard, untilSaid } from "./cards.ts";
@@ -39,7 +39,7 @@ const ask = async (agentId: string, question: string, skills: Array<string> = []
   return target;
 };
 const setRule = (agentId: string, rule: ToolRule, base: ToolRule) =>
-  jay.ask(endpoints.setAgentTool, { workspaceId, agentId, tool: "delegate" }, { rule, base });
+  jay.ask(api.agentTools.set, { workspaceId, agentId, tool: "delegate" }, { rule, base });
 
 it("a skill never widens a tool: Ask still shows a card, and Off stays off", async () => {
   const name = unique();

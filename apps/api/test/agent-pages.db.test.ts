@@ -76,7 +76,7 @@ async function create(
   [name, face]: [string, string] = ["Desk", "🧾"],
 ) {
   const target = { workspaceId, agentId: randomUUID() };
-  await maker.ask(endpoints.createAgent, target, {
+  await maker.ask(api.agents.create, target, {
     skillIds: [],
     name,
     face,
@@ -175,7 +175,7 @@ describe.concurrent("a page that agents wrote", () => {
   it("is opened to others by whoever may edit the agent, by admins and by nobody else", async () => {
     const { owner, workspaceId, finance, model } = await team();
     const assistant = await create(mira, workspaceId, model, PRIVATE);
-    await mira.ask(endpoints.shareAgent, assistant, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, assistant, { userIds: [jay.id] });
     const byAssistant = await agentIn(await threadWith(jay, assistant));
     const pageId = idOf(await byAssistant.write({}));
     const canManage = async (reader: Person) =>
@@ -200,7 +200,7 @@ describe.concurrent("a page that agents wrote", () => {
 
     // Whoever made the agent has no say in its pages once it is gone.
     const open = idOf(await byAssistant.write({}));
-    await mira.ask(endpoints.deleteAgent, assistant, null);
+    await mira.ask(api.agents.delete, assistant, null);
     await expect(readPage(mira, workspaceId, open)).resolves.toMatchObject({
       canManageAccess: false,
       lastEdit: { by: { name: "Desk", face: "🧾" }, thread: null },
@@ -237,7 +237,7 @@ describe.concurrent("an agent that writes", () => {
 
     // The assistant of Mira works with her access, and that of Jay with his.
     const assistant = await create(mira, workspaceId, model, PRIVATE);
-    await mira.ask(endpoints.shareAgent, assistant, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, assistant, { userIds: [jay.id] });
     await expect(
       (await agentIn(await threadWith(jay, assistant))).edit(pageId, edit),
     ).resolves.toEqual(missing);

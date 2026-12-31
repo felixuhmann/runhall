@@ -54,7 +54,7 @@ async function office() {
   const ask = (...calls: Parameters<typeof steps>) =>
     askNew(mira, workspaceId, steps(...calls), agentId);
   const setRule = (tool: string, rule: ToolRule, base: ToolRule = "on") =>
-    mira.ask(endpoints.setAgentTool, { workspaceId, agentId, tool }, { rule, base });
+    mira.ask(api.agentTools.set, { workspaceId, agentId, tool }, { rule, base });
   return { computer, workspaceId, agentId, model, home, ask, setRule };
 }
 
@@ -296,7 +296,7 @@ describe.concurrent("Stop", () => {
     await join(mira, workspaceId, ana);
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Helpdesk",
@@ -466,7 +466,7 @@ describe.concurrent("the settings of an agent", () => {
   it("name the computer only on a server that has them", async () => {
     const { workspaceId, agentId } = await office();
     const place = { workspaceId, agentId };
-    expect(names(await mira.ask(endpoints.agentTools, place, null))).toEqual(
+    expect(names(await mira.ask(api.agentTools.list, place, null))).toEqual(
       expect.arrayContaining(["run_command", "attach_file"]),
     );
     const visitor = browser(startApp({ ...options, computers: null }));
@@ -474,7 +474,7 @@ describe.concurrent("the settings of an agent", () => {
       email: mira.email,
       password: PASSWORD,
     });
-    const without = names(await visitor.ask(endpoints.agentTools, place, null));
+    const without = names(await visitor.ask(api.agentTools.list, place, null));
     expect(without).not.toContain("run_command");
     expect(without).not.toContain("attach_file");
   });
@@ -486,7 +486,7 @@ async function two() {
   const { workspaceId, model } = its;
   const other = { computer: await controlServer(), agentId: randomUUID() };
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId: other.agentId },
     {
       name: "Research",
@@ -740,7 +740,7 @@ describe.concurrent("a file that an agent attaches", () => {
       );
     await setPeople(mira, ana);
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Finance desk",

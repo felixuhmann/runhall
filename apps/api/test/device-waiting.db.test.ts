@@ -426,7 +426,7 @@ async function outOfReach() {
   await give();
   const agent = { name: "Support", face: "🤖", instructions: "Help.", model: null };
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     { ...agent, skillIds: [], access: { kind: "public", reads: [roleId], edits: [] } },
   );

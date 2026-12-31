@@ -66,7 +66,7 @@ async function team() {
     const agentId = randomUUID();
     const made = { name, face: "📊", instructions: "Help.", model: null, skillIds: [] };
     await who.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       { ...made, access: { kind: "private" } },
     );
@@ -201,7 +201,7 @@ describe("spending", () => {
     await add(sam, "2026-12-03", { cost: 2 }, { ...removed, connectionName: "Gone" });
     await add(sam, "2026-12-03", { cost: 5 }, { agentId: deleted, connectionName: "Before" });
     await add(sam, "2026-12-03", { cost: 4 }, { agentId: kept });
-    await sam.ask(endpoints.deleteAgent, { workspaceId, agentId: deleted }, null);
+    await sam.ask(api.agents.delete, { workspaceId, agentId: deleted }, null);
     // Ana left too, and used nothing in the last 12 months.
     await add(ana, "2025-12-31", { cost: 9 });
     for (const { id: userId } of [sam, ana]) {

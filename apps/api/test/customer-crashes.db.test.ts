@@ -23,7 +23,7 @@ it(
     const workspaceId = await found(owner);
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -42,7 +42,7 @@ it(
       { id: companyId, name: "Harbor", relationship: "prospect", ...values },
     );
     await owner.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "move_to_trash" },
       { rule: "on", base: "ask" },
     );

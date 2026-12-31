@@ -123,7 +123,7 @@ describe.concurrent("who can use a device", () => {
     await join(mira, workspaceId, sam);
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Support",
@@ -160,7 +160,7 @@ describe.concurrent("who can use a device", () => {
     const agentId = randomUUID();
     const model = await pickModel(mira, workspaceId, "works");
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Support",
@@ -236,7 +236,7 @@ describe.concurrent("a thread on a device", () => {
     const it = await desk();
     const { mira, workspaceId, agentId, ask } = it;
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "write_page" },
       { rule: "ask", base: "on" },
     );
@@ -274,7 +274,7 @@ describe.concurrent("a thread on a device", () => {
     const model = await pickModel(mira, workspaceId, "steps-0");
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name: "Support",
@@ -376,9 +376,9 @@ describe.concurrent("a thread on a device", () => {
     const model = await pickModel(mira, workspaceId, "works");
     const access = { kind: "private" as const };
     const settings = { name: "Scout", face: "🔭", instructions: "Help.", skillIds: [] };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, { ...settings, model, access });
+    await mira.ask(api.agents.create, { workspaceId, agentId }, { ...settings, model, access });
     const lastPicked = async () =>
-      (await mira.ask(endpoints.agent, { workspaceId, agentId }, null)).lastPicked;
+      (await mira.ask(api.agents.read, { workspaceId, agentId }, null)).lastPicked;
     const own = { workspaceId, conversationId: randomUUID() };
     await mira.ask(endpoints.ask, own, {
       agentId,
@@ -422,7 +422,7 @@ describe.concurrent("a thread on a device", () => {
     expect(begun).toHaveLength(3);
 
     await mira.ask(
-      endpoints.saveAgent,
+      api.agents.save,
       { workspaceId, agentId },
       { ...settings, model: next, base: { version: 1, name: "Scout", face: "🔭" } },
     );
@@ -438,7 +438,7 @@ describe.concurrent("a thread on a device", () => {
     const model = await pickModel(mira, workspaceId, "works");
     const access = { kind: "private" as const };
     const settings = { name: "Scout", face: "🔭", instructions: "Help.", skillIds: [] };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, { ...settings, model, access });
+    await mira.ask(api.agents.create, { workspaceId, agentId }, { ...settings, model, access });
     const [companyId, dealId] = [randomUUID(), randomUUID()];
     const { stages } = await mira.ask(api.deals.list, { workspaceId }, null);
     const nobody = { ownerId: null, labelIds: [] };
@@ -510,7 +510,7 @@ describe.concurrent("a thread on a device", () => {
   it("starts the next thread on what its person picked last", async () => {
     const { mira, workspaceId, agentId, deviceId, on, ask } = await desk();
     const lastPicked = async () =>
-      (await mira.ask(endpoints.agent, { workspaceId, agentId }, null)).lastPicked;
+      (await mira.ask(api.agents.read, { workspaceId, agentId }, null)).lastPicked;
     expect(await lastPicked()).toBeNull();
     const target = await ask("Hello");
     await untilRun(mira, target, "complete");

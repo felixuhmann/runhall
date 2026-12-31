@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import { callApi, heading, test } from "./person.ts";
 
@@ -146,7 +146,7 @@ for (const width of [1280, 390]) {
     );
     await callApi(
       mira,
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "change_issue" },
       { rule: "ask", base: "on" },
     );

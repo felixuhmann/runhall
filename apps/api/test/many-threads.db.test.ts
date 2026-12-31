@@ -31,7 +31,7 @@ it(`shows the first of 5,000 threads of ${AGENTS} agents in ${FAST_MS} ms, whate
       const target = { workspaceId, agentId: randomUUID(), conversationId: randomUUID() };
       const name = `Helpdesk ${number}`;
       const agent = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-      await kim.ask(endpoints.createAgent, target, agent);
+      await kim.ask(api.agents.create, target, agent);
       const words = { shared: true, question: "Who gets paid?", files: [], skills: [] };
       await mira.ask(endpoints.ask, target, { ...words, agentId: target.agentId });
       await untilRun(mira, target, "complete");

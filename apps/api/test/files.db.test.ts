@@ -36,12 +36,12 @@ async function team() {
   const [agentId, payroll] = [randomUUID(), randomUUID()];
   const about = { face: "🛟", instructions: "Help.", model, skillIds: [] };
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     { ...about, name: "Helpdesk", access: { kind: "public", reads: [], edits: [] } },
   );
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId: payroll },
     { ...about, name: "Payroll", access: { kind: "private" } },
   );

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Audience, PickedModel, Plugin, ToolOwner } from "@company/shared";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
@@ -79,7 +79,7 @@ async function makeDesk(model = teammate) {
     { name: "Finance", memberIds: [sam.id], unrestricted: false },
   );
   await mira.ask(
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId },
     { reads: [], edits: [roleId], base: { reads: [], edits: [] } },
   );
@@ -324,7 +324,7 @@ it.each(["private", "public"] as const)(
       .filter(({ name }) => name === "read")
       .map(({ name, fingerprint }) => ({ name, fingerprint, serverId }));
     expect(tools).toHaveLength(1);
-    const { newest } = await sam.ask(endpoints.agent, { workspaceId, agentId }, null);
+    const { newest } = await sam.ask(api.agents.read, { workspaceId, agentId }, null);
     const chosen = { base: newest.number, tools };
     await sam.ask(endpoints.setAgentTools, { workspaceId, agentId }, chosen);
 
@@ -473,10 +473,10 @@ it("goes with its agent, and stays with it when sharing stops", async () => {
   await installFrom(sam, workspaceId, from, { audience: only(payroll) });
   await installFrom(mira, workspaceId, upload(pluginFiles("office", { [ours]: "Go" })));
 
-  await sam.ask(endpoints.shareAgent, target, { userIds: [jay.id] });
+  await sam.ask(api.agents.share, target, { userIds: [jay.id] });
   expect((await plugins(jay)).map(({ owner }) => owner?.id)).toContain(payroll);
   expect((await tell(jay, payroll, calls(load(skill)))).sent).toContain("Pay method");
-  await sam.ask(endpoints.stopSharingAgent, { ...target, userId: jay.id }, null);
+  await sam.ask(api.agents.stopSharing, { ...target, userId: jay.id }, null);
   expect((await plugins(jay)).map(({ owner }) => owner)).toEqual([null]);
   expect((await all(jay)).map(({ name }) => name)).toEqual([ours]);
   expect((await tell(sam, payroll, calls(load(skill)))).sent).toContain("Pay method");
@@ -492,11 +492,11 @@ it("goes with its agent, and stays with it when sharing stops", async () => {
     access: { kind: "public" as const, reads: [], edits: [] },
   };
   const made = { workspaceId, agentId: randomUUID() };
-  expect(await outcome(sam.call(endpoints.createAgent, made, copy))).toEqual(
+  expect(await outcome(sam.call(api.agents.create, made, copy))).toEqual(
     problem(409, "skill_gone"),
   );
 
-  await sam.ask(endpoints.deleteAgent, target, null);
+  await sam.ask(api.agents.delete, target, null);
   const left = await stored(workspaceId);
   expect(left.skills.map(({ name }) => name)).toEqual([ours]);
   expect(left.plugins.map(({ agentId }) => agentId)).toEqual([null]);

@@ -25,10 +25,10 @@ async function research(
     model,
     access,
   };
-  await callApi(mira, endpoints.createAgent, { workspaceId, agentId }, agent);
+  await callApi(mira, api.agents.create, { workspaceId, agentId }, agent);
   if (rule !== "on") {
     const target = { workspaceId, agentId, tool };
-    await callApi(mira, endpoints.setAgentTool, target, { rule, base: "on" });
+    await callApi(mira, api.agentTools.set, target, { rule, base: "on" });
   }
   return { agentId, path: `${workspace}/agents/${agentId}` };
 }
@@ -212,7 +212,7 @@ test("an editor who comes second learns what the rule is now", async ({
   const rule = mira.getByRole("combobox", { name: "Hand work to agents" });
   await expect(rule).toContainText("On");
   const target = { workspaceId: workspaceIn(workspace), agentId, tool: "delegate" };
-  await callApi(mira, endpoints.setAgentTool, target, { rule: "ask", base: "on" });
+  await callApi(mira, api.agentTools.set, target, { rule: "ask", base: "on" });
   await rule.click();
   await mira.getByRole("option", { name: "Off" }).click();
   await expect(mira.getByRole("alert")).toContainText(

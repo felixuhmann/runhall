@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
 import { readInbox } from "../src/modules/inbox/inbox.service.ts";
@@ -199,7 +199,7 @@ describe("what waits", () => {
     await untilWaiting(other, "request");
     await expect(waitingFor(jay, target)).resolves.toHaveLength(2);
     await owner.ask(
-      endpoints.setAgentRoles,
+      api.agents.setRoles,
       { workspaceId, agentId: boss },
       { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
     );

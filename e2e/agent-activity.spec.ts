@@ -17,7 +17,7 @@ async function withAgents(mira: Page, workspace: string) {
     const agentId = crypto.randomUUID();
     await callApi(
       mira,
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],

@@ -83,7 +83,7 @@ async function team(access: AgentAccess = { kind: "public", reads: [], edits: []
   );
   const agentId = randomUUID();
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [],
@@ -372,7 +372,7 @@ describe.concurrent("tools for issues", () => {
 
       // Here the card is open while the label gets another name or goes.
       const rule = { rule: "ask", base: "on" } as const;
-      await mira.ask(endpoints.setAgentTool, { workspaceId, agentId, tool: "change_issue" }, rule);
+      await mira.ask(api.agentTools.set, { workspaceId, agentId, tool: "change_issue" }, rule);
       const late = { workspaceId, labelId: await addLabel(workspaceId, "Late") };
       const turns = [
         ["Late", () => jay.ask(api.labels.rename, late, { name: "Overdue" })],
@@ -401,7 +401,7 @@ describe.concurrent("tools for issues", () => {
       ["create_issue", create({ title: "Offer", labels: ["Late"] })],
     ] as const) {
       await mira.ask(
-        endpoints.setAgentTool,
+        api.agentTools.set,
         { workspaceId, agentId, tool },
         { rule: "ask", base: "on" },
       );
@@ -712,7 +712,7 @@ describe.concurrent("tools for issues", () => {
   it("find and read nothing of an issue in Trash, and save no comment that waited for an answer", async () => {
     const { workspaceId, agentId, start } = await team();
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "comment_on_issue" },
       { rule: "ask", base: "on" },
     );
@@ -818,7 +818,7 @@ describe.concurrent("tools for issues", () => {
       jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
     for (const tool of ["create_issue", "change_issue"]) {
       await mira.ask(
-        endpoints.setAgentTool,
+        api.agentTools.set,
         { workspaceId, agentId, tool },
         { rule: "ask", base: "on" },
       );
@@ -994,7 +994,7 @@ describe.concurrent("tools for issues", () => {
     expect(issues.map(({ priority }) => priority)).toEqual(["high", "high", "none", "none"]);
 
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "create_issue" },
       { rule: "ask", base: "on" },
     );
@@ -1158,7 +1158,7 @@ describe.concurrent("tools for issues", () => {
       const { workspaceId, agentId, start } = await team();
       for (const tool of ["create_issue", "change_issue"]) {
         await mira.ask(
-          endpoints.setAgentTool,
+          api.agentTools.set,
           { workspaceId, agentId, tool },
           { rule: "ask", base: "on" },
         );

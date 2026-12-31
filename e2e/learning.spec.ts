@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { callApi, heading, loseReloads, pickModel, test, workspaceIn } from "./person.ts";
 
 async function addAgent(page: Page, workspace: string, kind: "private" | "public") {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(page, endpoints.createAgent, target, {
+  await callApi(page, api.agents.create, target, {
     name: "Office",
     face: "📎",
     instructions: "Help the office.",

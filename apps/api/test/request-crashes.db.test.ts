@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { DecideInput } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import {
@@ -31,7 +31,7 @@ async function asked(tool: { name: string; input: object }) {
   const target = { workspaceId, conversationId: randomUUID() };
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [],
@@ -43,7 +43,7 @@ async function asked(tool: { name: string; input: object }) {
     },
   );
   await owner.ask(
-    endpoints.setAgentTool,
+    api.agentTools.set,
     { workspaceId, agentId, tool: "delegate" },
     { rule: "ask", base: "on" },
   );

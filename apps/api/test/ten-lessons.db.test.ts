@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   addPage,
@@ -93,7 +93,7 @@ it.runIf(LESSONS_ADDRESS)(
       models: [LESSONS_MODEL],
     });
     const agent = { workspaceId, agentId: randomUUID() };
-    await mira.ask(endpoints.createAgent, agent, {
+    await mira.ask(api.agents.create, agent, {
       name: "Office",
       face: "📎",
       instructions: "Help the office with everyday work.",

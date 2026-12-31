@@ -45,7 +45,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
   const create = async (name: string, model: PickedModel) => {
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -367,7 +367,7 @@ describe.concurrent("what was used", () => {
     const { workspaceId, agentId, hostedId, ask } = await team();
     await untilRun(jay, await ask("Before", { who: jay }), "complete");
     const before = await used(workspaceId);
-    await owner.ask(endpoints.deleteAgent, { workspaceId, agentId }, null);
+    await owner.ask(api.agents.delete, { workspaceId, agentId }, null);
     await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
     await owner.ask(api.models.removeConnection, { workspaceId, connectionId: hostedId }, null);
     expect(before).toHaveLength(1);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
 import {
   addIssue,
@@ -150,7 +150,7 @@ test("someone names an agent in a comment, and keeps their words when it cannot 
   await mira.keyboard.press("Enter");
   await callApi(
     mira,
-    endpoints.deleteAgent,
+    api.agents.delete,
     { workspaceId: workspaceIn(workspace), agentId: lost },
     null,
   );
@@ -229,12 +229,7 @@ test("a comment reaches exactly the agents that were picked and still stand in i
   // Whoever is deleted goes from every menu without a reload.
   await box(ana).fill("@rob");
   await expect(options(ana)).toHaveCount(2);
-  await callApi(
-    mira,
-    endpoints.deleteAgent,
-    { workspaceId: target.workspaceId, agentId: first },
-    null,
-  );
+  await callApi(mira, api.agents.delete, { workspaceId: target.workspaceId, agentId: first }, null);
   await expect(options(ana)).toHaveCount(1, { timeout: 20_000 });
   await expect(options(ana)).not.toContainText("1");
   await mira.goto(`/w/${target.workspaceId}/agents/${second}`);
@@ -360,7 +355,7 @@ test("a list shows, filters and groups by agent, and nobody starts one there by 
 
   // Its name leaves the issues with it.
   const target = { workspaceId: workspaceIn(workspace), agentId: scout };
-  await callApi(mira, endpoints.deleteAgent, target, null);
+  await callApi(mira, api.agents.delete, target, null);
   await expect(ana.getByText("Agent: Unavailable agent")).toBeVisible();
   await expect(ana.getByText("No issues match these filters")).toBeVisible();
 });

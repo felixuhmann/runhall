@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { newAgent } from "./desk.ts";
 import { callApi, confirm, newMark, test, workspaceIn } from "./person.ts";
@@ -203,7 +203,7 @@ test("a card that nobody answers expires, and the routine goes on alone once som
 }) => {
   const cleo = await newAgent(mira, workspace, "Cleo", "public", "teammate");
   const tool = { workspaceId: workspaceIn(workspace), agentId: cleo, tool: "delegate" };
-  await callApi(mira, endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+  await callApi(mira, api.agentTools.set, tool, { rule: "ask", base: "on" });
   await mira.setViewportSize({ width: 1440, height: 900 });
   await mira.goto(`${workspace}/agents/${cleo}`);
   const tasks = [{ title: "Check", task: "Compare May with April." }];

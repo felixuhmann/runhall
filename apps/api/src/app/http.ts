@@ -7,6 +7,7 @@ import { bodyLimit } from "hono/body-limit";
 import { purgeHourly } from "../database/purge.ts";
 import { accountRoutes } from "../modules/accounts/accounts.routes.ts";
 import { CLIENT_ADDRESS_HEADER } from "../modules/accounts/auth.service.ts";
+import { agentRoutes } from "../modules/agents/agents.routes.ts";
 import { customerRoutes } from "../modules/customers/customers.routes.ts";
 import { dealRoutes } from "../modules/deals/deals.routes.ts";
 import type { RunnerFiles } from "../modules/devices/devices.service.ts";
@@ -20,6 +21,7 @@ import { salesActivityRoutes } from "../modules/sales-activity/sales-activity.ro
 import { salesFieldRoutes } from "../modules/sales-fields/sales-fields.routes.ts";
 import { salesImportRoutes } from "../modules/sales-import/sales-import.routes.ts";
 import { searchRoutes } from "../modules/search/search.routes.ts";
+import { toolRoutes } from "../modules/tools/tools.routes.ts";
 import { viewRoutes } from "../modules/views/views.routes.ts";
 import { onError } from "../platform/http/errors.ts";
 import { Problem } from "../platform/problem.ts";
@@ -87,6 +89,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
 
   for (const routes of [
     accountRoutes,
+    agentRoutes,
     customerRoutes,
     dealRoutes,
     fileRoutes,
@@ -98,6 +101,7 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     salesFieldRoutes,
     salesImportRoutes,
     searchRoutes,
+    toolRoutes,
     viewRoutes,
   ]) {
     app.route("/", routes);

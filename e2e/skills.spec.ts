@@ -474,7 +474,7 @@ test("writes a skill for one agent, which others start with it and only its edit
   const agentId = randomUUID();
   await callApi(
     mira,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Desk",

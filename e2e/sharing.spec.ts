@@ -25,7 +25,7 @@ async function agents(page: Page, workspace: string) {
   const model = await pickModel(page, workspace, "obeys");
   for (const name of ["Helpdesk", "Office"]) {
     const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
-    await callApi(page, endpoints.createAgent, target, {
+    await callApi(page, api.agents.create, target, {
       name,
       face: "🛟",
       instructions: "Say “Done.”",
@@ -198,13 +198,13 @@ test("the dialog and the copy say what is true of a renamed agent without a mode
   await pickAgent(page, "Office");
   await expect(dialog(page)).toContainText("Everyone who can use Office");
   const target = { workspaceId: workspaceIn(workspace) };
-  const listed = await callApi(page, endpoints.agents, target, null);
+  const listed = await callApi(page, api.agents.list, target, null);
   const office = listed.find(({ name }) => name === "Office");
   // The list of agents stays as old as it was when the dialog opened.
   await page.route("**/agents", (route) => route.fulfill({ json: listed }));
   await callApi(
     page,
-    endpoints.saveAgent,
+    api.agents.save,
     { ...target, agentId: office?.id ?? "" },
     {
       name: "Reception",

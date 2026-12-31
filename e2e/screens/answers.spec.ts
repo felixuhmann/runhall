@@ -272,7 +272,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   const agentId = randomUUID();
   await callApi(
     mira,
-    endpoints.createAgent,
+    api.agents.create,
     { ...at, agentId },
     {
       name: "Research",
@@ -285,7 +285,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   );
   await callApi(
     mira,
-    endpoints.setAgentTool,
+    api.agentTools.set,
     { ...at, agentId, tool: "create_label" },
     { rule: "ask", base: "on" },
   );

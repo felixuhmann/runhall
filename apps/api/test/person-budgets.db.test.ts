@@ -64,7 +64,7 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
     const agentId = randomUUID();
     const access = kind === "public" ? { kind, reads: [], edits: [] } : { kind };
     const agent = { name, model, access, face: "📊", instructions: "Help.", skillIds: [] };
-    await who.ask(endpoints.createAgent, { workspaceId, agentId }, agent);
+    await who.ask(api.agents.create, { workspaceId, agentId }, agent);
     return agentId;
   };
   const agentId = await create(mira, "Research", onHosted);

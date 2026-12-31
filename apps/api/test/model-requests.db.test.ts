@@ -107,7 +107,7 @@ async function withServers() {
   const workspaceId = await found(owner);
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Research",

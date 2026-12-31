@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { accounts } from "./accounts/endpoints.ts";
-import { agentsEndpoints } from "./agents/endpoints.ts";
+import { agents } from "./agents/endpoints.ts";
 import { computersEndpoints } from "./computers/endpoints.ts";
 import { connectionsEndpoints } from "./connections/endpoints.ts";
 import { companies, contacts, customers } from "./customers/endpoints.ts";
@@ -24,7 +24,7 @@ import { salesImports } from "./sales-import/endpoints.ts";
 import { search } from "./search/endpoints.ts";
 import { skillsEndpoints } from "./skills/endpoints.ts";
 import { threadsEndpoints } from "./threads/endpoints.ts";
-import { toolsEndpoints } from "./tools/endpoints.ts";
+import { agentTools } from "./tools/endpoints.ts";
 import { views } from "./views/endpoints.ts";
 import { workspacesEndpoints } from "./workspaces/endpoints.ts";
 
@@ -34,6 +34,8 @@ export type { Contract, PathParam } from "./endpoint.ts";
 /** What the server registers and the browser calls, by what it is about. */
 export const api = {
   accounts,
+  agentTools,
+  agents,
   companies,
   contacts,
   customers,
@@ -58,7 +60,6 @@ export const api = {
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
-  ...agentsEndpoints,
   ...computersEndpoints,
   ...connectionsEndpoints,
   ...devicesEndpoints,
@@ -68,7 +69,6 @@ export const endpoints = {
   ...runsEndpoints,
   ...skillsEndpoints,
   ...threadsEndpoints,
-  ...toolsEndpoints,
   ...workspacesEndpoints,
   /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
   health: {

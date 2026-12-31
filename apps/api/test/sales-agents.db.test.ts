@@ -84,7 +84,7 @@ async function team() {
   ) => {
     const agentId = randomUUID();
     await maker.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -286,7 +286,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     const missing = problem(404, "not_found");
     await expect(outcome(sam.call(endpoints.conversation, target, null))).resolves.toEqual(missing);
     // Sam gets a thread of their own once Jay shares the agent.
-    await jay.ask(endpoints.shareAgent, { workspaceId, agentId: scout }, { userIds: [sam.id] });
+    await jay.ask(api.agents.share, { workspaceId, agentId: scout }, { userIds: [sam.id] });
     await writeWell(sam, at, `${named(scout)} and for me?`);
     const threads = async (who: Person) => (await see(who, at)).threads.map(({ id }) => id);
     const [ofSam] = await threads(sam);
@@ -342,7 +342,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     const bare = await create(mira, "Bare", null);
     const hidden = await create(mira, "Hidden", "works", PRIVATE);
     const gone = await create(mira, "Gone", "works");
-    await mira.ask(endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
+    await mira.ask(api.agents.delete, { workspaceId, agentId: gone }, null);
     const [at, trashed] = [await add(), await add("company")];
     await trash(trashed);
     // What Jay uses here is more than their budget later.
@@ -472,7 +472,7 @@ describe("several people at once", () => {
     const { workspaceId, create, add, onlyThread } = await team();
     const [cleo, helper] = [await create(mira, "Cleo"), await create(mira, "Helper")];
     await mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId: helper, tool: "log_activity" },
       { rule: "ask", base: "on" },
     );

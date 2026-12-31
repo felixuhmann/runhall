@@ -456,7 +456,7 @@ export function helperOf(maker: Person, workspaceId: string) {
     helpers.get(key) ??
     maker
       .ask(
-        endpoints.createAgent,
+        api.agents.create,
         { workspaceId, agentId },
         {
           name: "Helper",

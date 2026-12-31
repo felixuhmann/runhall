@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ToDevice, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { addCheckpoint } from "./crash-desk.ts";
@@ -52,7 +52,7 @@ async function desk() {
   const company = await pickModel(mira, workspaceId, "works");
   const agentId = randomUUID();
   await mira.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Finance",
@@ -269,7 +269,7 @@ describe.concurrent("tasks that an agent on a device hands over", () => {
     const it = await desk();
     const { mira, workspaceId, agentId, deviceId, line, financeId, company } = it;
     const rule = { workspaceId, agentId, tool: "delegate" };
-    await mira.ask(endpoints.setAgentTool, rule, { rule: "ask", base: "on" });
+    await mira.ask(api.agentTools.set, rule, { rule: "ask", base: "on" });
     const target = await it.ask("Plan");
     const caller = await line.begin();
     caller.say(2, stepOf("", handOver(["costs"], financeId)));
@@ -768,7 +768,7 @@ describe("a plan that begins to cost extra while others work", () => {
       const agent = async (name: string, reads: Array<string>) => {
         const agentId = randomUUID();
         await mira.ask(
-          endpoints.createAgent,
+          api.agents.create,
           { workspaceId, agentId },
           {
             name,

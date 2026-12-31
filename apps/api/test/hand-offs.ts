@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { found, pickModel, stored, unrestricted } from "./harness.ts";
@@ -16,7 +16,7 @@ export async function handOffs(owner: Person, count: number) {
   const model = await pickModel(owner, workspaceId, "teammate");
   const agentId = randomUUID();
   await owner.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Research",

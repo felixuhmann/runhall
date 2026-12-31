@@ -39,7 +39,7 @@ async function desk() {
     const model = await pickModel(mira, workspaceId, "teammate");
     const agentId = randomUUID();
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,

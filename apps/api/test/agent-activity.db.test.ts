@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { agentIn } from "./agent-work.ts";
 import { askPerson, calls, cards, decide, jay, MONTH, onlyCard, owner, team } from "./cards.ts";
@@ -7,10 +7,10 @@ import type { Person, Target } from "./harness.ts";
 import { organize } from "./threads.ts";
 
 const stateFor = async (who: Person, workspaceId: string, agentId: string) =>
-  (await who.ask(endpoints.agent, { workspaceId, agentId }, null)).state;
+  (await who.ask(api.agents.read, { workspaceId, agentId }, null)).state;
 
 const changesFor = (who: Person, workspaceId: string, agentId: string) =>
-  who.ask(endpoints.agentChanges, { workspaceId, agentId }, null);
+  who.ask(api.agents.listChanges, { workspaceId, agentId }, null);
 const write = async (target: Target, title: string) =>
   (await (await agentIn(target)).write({ title, body: "Costs" })).page?.id ?? "";
 
@@ -103,7 +103,7 @@ describe.concurrent("what an agent changed", () => {
   it("shows only what a private agent did for whoever looks", async () => {
     const { workspaceId, ask, create } = await team();
     const mine = await create("Mine", { kind: "private" });
-    await owner.ask(endpoints.shareAgent, { workspaceId, agentId: mine }, { userIds: [jay.id] });
+    await owner.ask(api.agents.share, { workspaceId, agentId: mine }, { userIds: [jay.id] });
     const finished = async (who: Person) => {
       const target = await ask("Task about costs", mine, who, false);
       await untilRun(who, target, "complete");
@@ -139,7 +139,7 @@ describe.concurrent("what an agent changed", () => {
     const changes = await changesFor(owner, workspaceId, mine);
     expect(changes.map(({ page }) => page.title)).toEqual(["Six", "Five", "Four", "Three", "Two"]);
     await expect(
-      outcome(jay.call(endpoints.agentChanges, { workspaceId, agentId: mine }, null)),
+      outcome(jay.call(api.agents.listChanges, { workspaceId, agentId: mine }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 });

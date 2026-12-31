@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   Agent,
   CreateAgentInput,
@@ -30,7 +30,7 @@ async function reloadChanged(
 
 export const useCreateAgent = (workspaceId: string, agentId: string) =>
   useChange(workspaceId, (input: CreateAgentInput) =>
-    call(endpoints.createAgent, { workspaceId, agentId }, input),
+    call(api.agents.create, { param: { workspaceId, agentId }, json: input }),
   );
 
 /** `onSaved` runs once the answer is in the cache, before everything loads again. */
@@ -44,7 +44,7 @@ export function useSaveAgent(
   return useChange(workspaceId, async (input: SaveAgentInput) => {
     try {
       const saved = await sendAndShow(client, query, () =>
-        call(endpoints.saveAgent, { workspaceId, agentId }, input),
+        call(api.agents.save, { param: { workspaceId, agentId }, json: input }),
       );
       onSaved(saved, input);
       return saved;
@@ -77,7 +77,10 @@ export function useSetAgentRoles(
   const query = agentQuery(workspaceId, agentId);
   return useChange(workspaceId, async () => {
     try {
-      const changed = await call(endpoints.setAgentRoles, { workspaceId, agentId }, input);
+      const changed = await call(api.agents.setRoles, {
+        param: { workspaceId, agentId },
+        json: input,
+      });
       client.setQueryData(query.queryKey, changed);
       onSaved();
       return changed;
@@ -99,11 +102,10 @@ export function useSetAgentTool(
   const query = agentToolsQuery(workspaceId, agentId);
   return useChange(workspaceId, async (rule: ToolRule) => {
     try {
-      const saved = await call(
-        endpoints.setAgentTool,
-        { workspaceId, agentId, tool },
-        { rule, base },
-      );
+      const saved = await call(api.agentTools.set, {
+        param: { workspaceId, agentId, tool },
+        json: { rule, base },
+      });
       client.setQueryData(query.queryKey, saved);
     } catch (error) {
       // What explains the refusal names the rule as it is now.
@@ -119,21 +121,23 @@ export const useSetLearns = (workspaceId: string, agentId: string) =>
   );
 
 export const useDeleteAgent = (workspaceId: string, agentId: string) =>
-  useChange(workspaceId, () => call(endpoints.deleteAgent, { workspaceId, agentId }, null));
+  useChange(workspaceId, () => call(api.agents.delete, { param: { workspaceId, agentId } }));
 
 export const useShareAgent = (workspaceId: string, agentId: string) =>
   useChange(workspaceId, (userIds: Array<string>) =>
-    call(endpoints.shareAgent, { workspaceId, agentId }, { userIds }),
+    call(api.agents.share, { param: { workspaceId, agentId }, json: { userIds } }),
   );
 
 export const useStopSharing = (workspaceId: string, agentId: string, userId: string) =>
   useChange(workspaceId, () =>
-    call(endpoints.stopSharingAgent, { workspaceId, agentId, userId }, null),
+    call(api.agents.stopSharing, { param: { workspaceId, agentId, userId } }),
   );
 
 /** Takes the version that a teammate shared last. */
 export const useUpdateAgent = (workspaceId: string, agentId: string, version: number) =>
-  useChange(workspaceId, () => call(endpoints.updateAgent, { workspaceId, agentId }, { version }));
+  useChange(workspaceId, () =>
+    call(api.agents.update, { param: { workspaceId, agentId }, json: { version } }),
+  );
 
 /** Makes a version like an older one. `base` is the one that is on screen as the newest. */
 export const useRestoreAgent = (
@@ -143,7 +147,10 @@ export const useRestoreAgent = (
   base: number,
 ) =>
   useChange(workspaceId, () =>
-    call(endpoints.restoreAgent, { workspaceId, agentId, number: String(number) }, { base }),
+    call(api.agents.restore, {
+      param: { workspaceId, agentId, number: String(number) },
+      json: { base },
+    }),
   );
 
 async function saveNote(
@@ -154,7 +161,7 @@ async function saveNote(
 ) {
   const { queryKey } = noteQuery(workspaceId, agentId);
   try {
-    const saved = await call(endpoints.saveNote, { workspaceId, agentId }, input);
+    const saved = await call(api.agents.saveNote, { param: { workspaceId, agentId }, json: input });
     client.setQueryData(queryKey, saved);
     return saved;
   } catch (error) {

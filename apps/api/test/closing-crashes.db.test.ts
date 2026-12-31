@@ -23,7 +23,7 @@ it(
     const workspaceId = await found(owner);
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],
@@ -35,7 +35,7 @@ it(
       },
     );
     await owner.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "close_deal" },
       { rule: "on", base: "ask" },
     );

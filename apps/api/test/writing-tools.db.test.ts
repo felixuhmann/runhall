@@ -66,7 +66,7 @@ async function team(access: "public" | "finance" | "private" = "public", model =
     finance: { kind: "public", reads: [finance], edits: [] },
     private: { kind: "private" },
   };
-  await mira.ask(endpoints.createAgent, agent, {
+  await mira.ask(api.agents.create, agent, {
     skillIds: [],
     name: "Desk",
     face: "🧾",
@@ -75,7 +75,7 @@ async function team(access: "public" | "finance" | "private" = "public", model =
     access: kinds[access],
   });
   if (access === "private") {
-    await mira.ask(endpoints.shareAgent, agent, { userIds: [jay.id] });
+    await mira.ask(api.agents.share, agent, { userIds: [jay.id] });
   }
   return { workspaceId, agent, finance };
 }
@@ -108,7 +108,7 @@ const resultAt = async (reader: Person, target: Target, position: number) =>
     .results;
 /** The last request that has these words, as the model got it. */
 const lastAbout = (words: string) => JSON.stringify(requestsAbout(words).at(-1)?.body);
-const noteOf = (reader: Person, agent: AgentTarget) => reader.ask(endpoints.note, agent, null);
+const noteOf = (reader: Person, agent: AgentTarget) => reader.ask(api.agents.readNote, agent, null);
 const everyone: PageAccessInput = { kind: "everyone" };
 
 const LEFT_OUT = "What this said about the note is not here";
@@ -344,14 +344,14 @@ const keptIn = ({ workspaceId }: AgentTarget) =>
   );
 const clear = async (who: Person, agent: AgentTarget) => {
   const { revision } = await noteOf(who, agent);
-  await who.ask(endpoints.saveNote, agent, { text: "", baseRevision: revision });
+  await who.ask(api.agents.saveNote, agent, { text: "", baseRevision: revision });
 };
 
 describe("clearing a note", () => {
   const wish = "Quokka on Tuesdays";
   const begin = async (access?: "public" | "private") => {
     const { agent } = await team(access, "follows-thinking");
-    await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
+    await jay.ask(api.agents.saveNote, agent, { text: wish, baseRevision: 0 });
     return agent;
   };
 
@@ -395,7 +395,7 @@ describe("clearing a note", () => {
     const { promise: isDone, resolve: end } = Promise.withResolvers<void>();
     let clearing: Promise<void> | undefined;
     during(question, 1, async () => {
-      await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: 0 });
+      await jay.ask(api.agents.saveNote, agent, { text: "Wombat", baseRevision: 0 });
       const { promise: isBlocked, resolve: blocked } = Promise.withResolvers<void>();
       void unrestricted(async (tx) => {
         const name = [workspaceId, agent.agentId, jay.id].join("/");
@@ -485,7 +485,7 @@ describe("clearing a note", () => {
           { name: "Finance", unrestricted: false, memberIds },
         );
       await holdFinance(mira.id, jay.id);
-      await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
+      await jay.ask(api.agents.saveNote, agent, { text: wish, baseRevision: 0 });
       const target = { workspaceId, conversationId: randomUUID() };
       const question = script("Miss", [remember({ old: "None", new: "" })]);
       await jay.ask(endpoints.ask, target, { agentId, shared, question, files: [], skills: [] });
@@ -562,13 +562,13 @@ describe("clearing a note", () => {
 describe("what the model thought", () => {
   it("goes with the note that the run began with, and what it thinks afterwards stays", async () => {
     const { agent } = await team("public", "follows-thinking");
-    const { revision } = await jay.ask(endpoints.saveNote, agent, {
+    const { revision } = await jay.ask(api.agents.saveNote, agent, {
       text: "Quokka",
       baseRevision: 0,
     });
     const words = `Think ${randomUUID()}`;
     during(words, 2, async () => {
-      await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: revision });
+      await jay.ask(api.agents.saveNote, agent, { text: "", baseRevision: revision });
     });
     await start(jay, agent, script(words, search("one"), search("two"), search("three")));
     const sent = requestsAbout(words).map(({ body }) => JSON.stringify(body));
@@ -585,7 +585,7 @@ describe("what the model thought", () => {
     const words = `Think ${randomUUID()}`;
     during(words, 3, async () => {
       const { revision } = await noteOf(jay, agent);
-      await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: revision });
+      await jay.ask(api.agents.saveNote, agent, { text: "", baseRevision: revision });
     });
     const steps = [search("one"), [add("Likes tables")], search("three")];
     await start(jay, agent, script(words, ...steps));

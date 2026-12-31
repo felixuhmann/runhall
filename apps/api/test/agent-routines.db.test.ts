@@ -401,7 +401,7 @@ describe.concurrent("a run of a routine", () => {
   it("cannot do so after a person allowed one of its calls", async () => {
     const at = await office();
     await at.mira.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { ...at.agentOf(), tool: "write_page" },
       { rule: "ask", base: "on" },
     );
@@ -753,7 +753,7 @@ describe.concurrent("a run that goes on after someone else asked in its thread",
   async function shop() {
     const at = await office();
     const rule = (tool: string, input: { rule: "on" | "ask"; base: "on" | "ask" }) =>
-      at.mira.ask(endpoints.setAgentTool, { ...at.agentOf(), tool }, input);
+      at.mira.ask(api.agentTools.set, { ...at.agentOf(), tool }, input);
     await rule(addStage.name, { rule: "on", base: "ask" });
     await rule("organize_thread", { rule: "ask", base: "on" });
     return at;

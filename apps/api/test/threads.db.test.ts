@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ThreadPlace } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
@@ -65,7 +65,7 @@ async function team(model = "steps-0") {
 }
 type Team = Awaited<ReturnType<typeof team>>;
 
-type AgentInput = z.input<typeof endpoints.createAgent.input>;
+type AgentInput = z.input<typeof api.agents.create.json>;
 
 async function addAgent(
   workspaceId: string,
@@ -75,7 +75,7 @@ async function addAgent(
   const agentId = randomUUID();
   const access = { kind: "public" as const, reads, edits: [] };
   const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-  await (reads.length > 0 ? kim : alex).ask(endpoints.createAgent, { workspaceId, agentId }, input);
+  await (reads.length > 0 ? kim : alex).ask(api.agents.create, { workspaceId, agentId }, input);
   return agentId;
 }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   owner,
@@ -162,7 +162,7 @@ it("says on the card and to the agent when what it wanted to use is gone by then
   const finance = await create("Finance");
   const target = await ask(calls(delegate("Wait 100", finance)));
   const card = await onlyCard(target);
-  await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: finance }, null);
+  await owner.ask(api.agents.delete, { workspaceId, agentId: finance }, null);
   await allow(owner, target, card);
   const thread = await untilSaid(target, "but it did not run. You cannot use agent " + finance);
   expect(thread.tasks).toEqual([]);
@@ -218,14 +218,14 @@ it("asks no more where it was allowed for the thread or always, until someone ch
   expect((await read(owner, third)).requests).toEqual([]);
   await askAgain(jay, there, other);
   await onlyCard(await ask(calls(delegate("Wait 104"))));
-  const agent = await owner.ask(endpoints.agent, { workspaceId, agentId }, null);
+  const agent = await owner.ask(api.agents.read, { workspaceId, agentId }, null);
   expect(agent.newest.number).toBe(1);
 });
 
 it("keeps Always in a private agent to the person who chose it", async () => {
   const { ask, setRule, create, workspaceId } = await team();
   const helper = await create("Helper", { kind: "private" });
-  await owner.ask(endpoints.shareAgent, { workspaceId, agentId: helper }, { userIds: [jay.id] });
+  await owner.ask(api.agents.share, { workspaceId, agentId: helper }, { userIds: [jay.id] });
   await setRule("ask", "on", helper);
   const mine = await ask(calls(delegate("Wait 100")), helper, jay, false);
   const card = await onlyCard(mine, jay);
@@ -245,7 +245,7 @@ it("keeps Always in a private agent to the person who chose it", async () => {
   const again = await ask(calls(delegate("Wait 100")), helper, jay, false);
   await vi.waitFor(async () => expect((await read(jay, again)).tasks).toHaveLength(1), 15_000);
   await onlyCard(await ask(calls(delegate("Wait 100")), helper, owner, false));
-  const tool = (await owner.ask(endpoints.agentTools, { workspaceId, agentId: helper }, null)).find(
+  const tool = (await owner.ask(api.agentTools.list, { workspaceId, agentId: helper }, null)).find(
     (it) => it.tool === "delegate",
   );
   expect(tool).toMatchObject({
@@ -275,7 +275,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   const target = await ask(calls({ name: "list_agents", input: {} }), boss, jay);
   await untilRun(jay, target, "complete");
   await owner.ask(
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: legal },
     { reads: [], edits: [], base: { reads: [roleId], edits: [] } },
   );
@@ -298,7 +298,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   );
   expect(card).toMatchObject({ agent: { name: "Lawyer" }, canAllowAlways: true });
   await owner.ask(
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: legal },
     { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
   );
@@ -557,13 +557,13 @@ it("takes a switched off tool from the agent at once, also when a card is open",
 it("lets only editors change tools, one at a time, and never asks before reading", async () => {
   const { workspaceId, agentId } = await team();
   const target = { workspaceId, agentId, tool: "delegate" };
-  await expect(outcome(jay.call(endpoints.agentTools, target, null))).resolves.toEqual(
+  await expect(outcome(jay.call(api.agentTools.list, target, null))).resolves.toEqual(
     problem(403, "forbidden"),
   );
   await expect(
-    outcome(jay.call(endpoints.setAgentTool, target, { rule: "off", base: "on" })),
+    outcome(jay.call(api.agentTools.set, target, { rule: "off", base: "on" })),
   ).resolves.toEqual(problem(403, "forbidden"));
-  const tools = await owner.ask(endpoints.agentTools, target, null);
+  const tools = await owner.ask(api.agentTools.list, target, null);
   expect(tools.map(({ tool, rule }) => [tool, rule])).toEqual([
     ["search_pages", "on"],
     ["read_page", "on"],
@@ -625,13 +625,13 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["nothing", "off"],
   ] as const) {
     await expect(
-      outcome(owner.call(endpoints.setAgentTool, { ...target, tool }, { rule, base: "on" })),
+      outcome(owner.call(api.agentTools.set, { ...target, tool }, { rule, base: "on" })),
     ).resolves.toEqual(problem(400, "invalid"));
   }
-  await owner.ask(endpoints.setAgentTool, target, { rule: "off", base: "on" });
-  await owner.ask(endpoints.setAgentTool, target, { rule: "off", base: "on" });
+  await owner.ask(api.agentTools.set, target, { rule: "off", base: "on" });
+  await owner.ask(api.agentTools.set, target, { rule: "off", base: "on" });
   await expect(
-    outcome(owner.call(endpoints.setAgentTool, target, { rule: "ask", base: "on" })),
+    outcome(owner.call(api.agentTools.set, target, { rule: "ask", base: "on" })),
   ).resolves.toEqual(problem(409, "changed_elsewhere"));
 });
 
@@ -643,7 +643,9 @@ it("changes its note without a card, because others in the thread would read the
   const input = { edits: [{ old: "", new: "Likes lists" }] };
   const target = await ask(calls({ name: "remember", input }));
   await cards(target, 0);
-  await expect(owner.ask(endpoints.note, { workspaceId, agentId }, null)).resolves.toMatchObject({
+  await expect(
+    owner.ask(api.agents.readNote, { workspaceId, agentId }, null),
+  ).resolves.toMatchObject({
     text: "Likes lists",
   });
   await expect(stored(workspaceId)).resolves.toMatchObject({ requests: [] });

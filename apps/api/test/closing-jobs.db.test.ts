@@ -181,7 +181,7 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(await named("Care plan")).toMatchObject({ state: "open", lostReason: null });
 
     await owner.ask(
-      endpoints.setAgentTool,
+      api.agentTools.set,
       { workspaceId, agentId, tool: "close_deal" },
       { rule: "on", base: "ask" },
     );

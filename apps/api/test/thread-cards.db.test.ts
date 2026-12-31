@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ToolRule } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { allow, calls, cards, jay, onlyCard, owner, team as teamWithCards } from "./cards.ts";
@@ -106,7 +106,7 @@ describe.concurrent("a message on a card", () => {
         { name: "Legal", unrestricted: false, memberIds: [owner.id] },
       );
       await owner.ask(
-        endpoints.setAgentRoles,
+        api.agents.setRoles,
         { workspaceId, agentId: finance },
         { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
       );

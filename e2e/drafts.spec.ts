@@ -19,7 +19,7 @@ async function taught(mira: Page, workspace: string) {
   const agent = { name: "Desk", face: "🧮", instructions: "Order supplies.", model };
   await callApi(
     mira,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     { ...agent, skillIds: [], access: { kind: "private" } },
   );

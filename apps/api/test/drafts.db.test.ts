@@ -174,8 +174,7 @@ it("can be written again after its person lost the agent and got it back", async
   const { owner, computer, workspaceId, agentId } = await shop();
   const alex = await person("Alex");
   await join(owner, workspaceId, alex);
-  const share = () =>
-    owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [alex.id] });
+  const share = () => owner.ask(api.agents.share, { workspaceId, agentId }, { userIds: [alex.id] });
   await share();
   await giveComputer({ workspaceId, agentId, userId: alex.id }, computer.port);
   const thread = await askNew(alex, workspaceId, "Begin", agentId);
@@ -185,7 +184,7 @@ it("can be written again after its person lost the agent and got it back", async
   const held = holdRequest(customer);
   await teach({ owner: alex, computer, take }, customer);
   await held;
-  await owner.ask(endpoints.stopSharingAgent, { workspaceId, agentId, userId: alex.id }, null);
+  await owner.ask(api.agents.stopSharing, { workspaceId, agentId, userId: alex.id }, null);
   await vi.waitFor(() => expect(requestsAbout(customer)).toMatchObject([{ isCancelled: true }]), {
     timeout: 10_000,
   });

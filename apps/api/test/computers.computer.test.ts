@@ -90,7 +90,7 @@ async function agent(
   await join(mira, workspaceId, ana);
   const model = await pickModel(mira, workspaceId, "works");
   const target = { workspaceId, agentId: randomUUID() };
-  await mira.ask(endpoints.createAgent, target, {
+  await mira.ask(api.agents.create, target, {
     name: "Payroll",
     face: "🧮",
     instructions: "Prepare payroll.",
@@ -679,7 +679,7 @@ describe("a worker with Docker", () => {
   it("removes what belongs to nobody any more, also when Docker was away at that moment", async () => {
     const { target, place } = await agent();
     const { workspaceId } = target;
-    await mira.ask(endpoints.shareAgent, target, { userIds: [ana.id] });
+    await mira.ask(api.agents.share, target, { userIds: [ana.id] });
     const other = await agent();
     const places = [place, { ...place, userId: ana.id }, other.place];
     await Promise.all(places.map((it) => wake(host, it, never)));
@@ -689,14 +689,14 @@ describe("a worker with Docker", () => {
       return names.map((name) => all.includes(name));
     };
 
-    await mira.ask(endpoints.stopSharingAgent, { ...target, userId: ana.id }, null);
+    await mira.ask(api.agents.stopSharing, { ...target, userId: ana.id }, null);
     const away = { ...host, docker: dockerClient("/nonexistent/docker.sock") };
     await expect(removeLeftovers(away)).rejects.toThrow("Docker does not answer");
     expect(left()).toEqual([true, true, true]);
     await removeLeftovers(host);
     expect(left()).toEqual([true, false, true]);
 
-    await mira.ask(endpoints.deleteAgent, target, null);
+    await mira.ask(api.agents.delete, target, null);
     await mira.ask(endpoints.deleteWorkspace, { workspaceId: other.target.workspaceId }, null);
     await removeLeftovers(host);
     expect(left()).toEqual([false, false, false]);

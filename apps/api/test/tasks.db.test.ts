@@ -56,7 +56,7 @@ async function team() {
   ) => {
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,
@@ -268,7 +268,7 @@ it("stops a thread and a row and deletes an agent while circles hand work on", a
   await Promise.all([
     stop(owner, root),
     owner.ask(endpoints.stopTask, { ...branch, taskId }, null),
-    owner.ask(endpoints.deleteAgent, { workspaceId, agentId: third }, null),
+    owner.ask(api.agents.delete, { workspaceId, agentId: third }, null),
   ]);
   expect((await read(owner, root)).tasks).toMatchObject([{ state: "stopped", open: false }]);
   expect((await received(branch)).tasks).toMatchObject([{ state: "stopped", open: false }]);
@@ -520,7 +520,7 @@ it("deleting an agent tells the caller, deleting the caller ends its work", asyn
   const agent = await create("Writer");
   const target = await ask(calls(delegate(task("Wait forever", agent))));
   await untilRun(owner, target, "complete");
-  await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: agent }, null);
+  await owner.ask(api.agents.delete, { workspaceId, agentId: agent }, null);
   const done = await received(target);
   expect(done.events.at(-1)).toMatchObject({
     text: expect.stringContaining("The agent was deleted."),
@@ -528,14 +528,14 @@ it("deleting an agent tells the caller, deleting the caller ends its work", asyn
   const other = await create("Other");
   const second = await ask(calls(delegate(task("Wait forever", other))));
   await untilRun(owner, second, "complete");
-  await owner.ask(endpoints.deleteAgent, { workspaceId, agentId }, null);
+  await owner.ask(api.agents.delete, { workspaceId, agentId }, null);
   expect((await stored(workspaceId)).runs).toMatchObject([{ status: "stopped" }]);
 });
 
 it("signs a private hand-off as the agent and keeps both threads Only me", async () => {
   const { ask, workspaceId, create } = await team();
   const mine = await create("Mine", { kind: "private" });
-  await owner.ask(endpoints.shareAgent, { workspaceId, agentId: mine }, { userIds: [jay.id] });
+  await owner.ask(api.agents.share, { workspaceId, agentId: mine }, { userIds: [jay.id] });
   const target = await ask(calls(delegate(task())), false, mine, jay);
   const done = await received(target, 1, jay);
   const child = { workspaceId, conversationId: done.tasks[0]?.conversationId ?? "" };
@@ -569,7 +569,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
   const own = await page("Owner alone", []);
   const target = { workspaceId, agentId };
   const choices = async (who: Person) =>
-    (await who.ask(endpoints.mentions, target, null)).map((it) => it.id);
+    (await who.ask(api.agents.listMentions, target, null)).map((it) => it.id);
   expect(await choices(owner)).not.toContain(finance);
   const script = calls(
     { name: "list_agents", input: {} },
@@ -586,13 +586,13 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
     text: expect.stringContaining("You cannot use that agent"),
   });
   expect(denied.events.at(-1)).toMatchObject({ text: expect.not.stringContaining("Finance") });
-  await owner.ask(endpoints.setAgentRoles, target, {
+  await owner.ask(api.agents.setRoles, target, {
     reads: [roleId],
     edits: [],
     base: { reads: [], edits: [] },
   });
   expect(await choices(owner)).toContain(finance);
-  expect((await jay.call(endpoints.mentions, target, null)).status).toBe(404);
+  expect((await jay.call(api.agents.listMentions, target, null)).status).toBe(404);
   const mention = { kind: "agent" as const, id: finance };
   const input = {
     agentId,
@@ -645,12 +645,12 @@ it("withholds a result when the caller lost the role while the task ran", async 
   const finance = await create("Finance", { kind: "public", reads: [roleId], edits: [] });
   const none = { reads: [], edits: [] };
   const role = { reads: [roleId], edits: [] };
-  await owner.ask(endpoints.setAgentRoles, { workspaceId, agentId }, { ...role, base: none });
+  await owner.ask(api.agents.setRoles, { workspaceId, agentId }, { ...role, base: none });
   const words = randomUUID();
   const held = holdAnswer(words, "task");
   const target = await ask(calls(delegate(task(words, finance))));
   await untilRun(owner, target, "complete");
-  await owner.ask(endpoints.setAgentRoles, { workspaceId, agentId }, { ...none, base: role });
+  await owner.ask(api.agents.setRoles, { workspaceId, agentId }, { ...none, base: role });
   held.release();
   expect((await received(target)).events.at(-1)).toMatchObject({
     text: expect.stringContaining("no longer read"),
@@ -707,17 +707,13 @@ it.each(["first", "last"])(
 it("stops a private agent's task before taking away its share", async () => {
   const { ask, workspaceId, create } = await team();
   const privateAgent = await create("Planner", { kind: "private" });
-  await owner.ask(
-    endpoints.shareAgent,
-    { workspaceId, agentId: privateAgent },
-    { userIds: [jay.id] },
-  );
+  await owner.ask(api.agents.share, { workspaceId, agentId: privateAgent }, { userIds: [jay.id] });
   const lead = await create("Lead", { kind: "private" });
-  await owner.ask(endpoints.shareAgent, { workspaceId, agentId: lead }, { userIds: [jay.id] });
+  await owner.ask(api.agents.share, { workspaceId, agentId: lead }, { userIds: [jay.id] });
   const target = await ask(calls(delegate(task("Wait forever", privateAgent))), false, lead, jay);
   await untilRun(jay, target, "complete");
   await owner.ask(
-    endpoints.stopSharingAgent,
+    api.agents.stopSharing,
     { workspaceId, agentId: privateAgent, userId: jay.id },
     null,
   );
@@ -1114,7 +1110,7 @@ it("offers only people who can read the agent's shared threads", async () => {
   );
   const agentId = await create("Finance", { kind: "public", reads: [roleId], edits: [] });
   const people = async (id: string) =>
-    (await owner.ask(endpoints.mentions, { workspaceId, agentId: id }, null))
+    (await owner.ask(api.agents.listMentions, { workspaceId, agentId: id }, null))
       .filter((it) => it.kind === "person")
       .map((it) => it.id);
   expect(await people(agentId)).not.toContain(jay.id);

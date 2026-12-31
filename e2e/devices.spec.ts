@@ -163,7 +163,7 @@ async function publicAgent(page: Page, workspace: string) {
   const agentId = randomUUID();
   await callApi(
     page,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name: "Support",
@@ -290,7 +290,7 @@ async function withComputer(
   const agentId = randomUUID();
   await callApi(
     page,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId: workspaceIn(workspace), agentId },
     {
       name: "Support",
@@ -660,7 +660,7 @@ test("what someone allows while the computer is away says when it happens", asyn
   );
   await callApi(
     page,
-    endpoints.setAgentTool,
+    api.agentTools.set,
     { workspaceId: workspaceIn(workspace), agentId, tool: "write_page" },
     { rule: "ask", base: "on" },
   );

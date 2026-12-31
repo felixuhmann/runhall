@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Audience, SaveSkillInput, Skill } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { outcome, problem, stored, unrestricted, untilBlocked } from "./harness.ts";
@@ -390,7 +390,7 @@ describe("a Mine skill", () => {
     await expect(
       outcome(
         mira.call(
-          endpoints.createAgent,
+          api.agents.create,
           { workspaceId, agentId: randomUUID() },
           {
             name: "Leaks",
@@ -403,11 +403,11 @@ describe("a Mine skill", () => {
         ),
       ),
     ).resolves.toEqual(problem(409, "skill_gone"));
-    const { newest, name, face } = await mira.ask(endpoints.agent, { workspaceId, agentId }, null);
+    const { newest, name, face } = await mira.ask(api.agents.read, { workspaceId, agentId }, null);
     await expect(
       outcome(
         mira.call(
-          endpoints.saveAgent,
+          api.agents.save,
           { workspaceId, agentId },
           {
             ...newest,
@@ -433,7 +433,7 @@ describe("switching a skill on", () => {
     const on = await jay.ask(endpoints.switchSkill, there, { isOn: true });
     expect(on.agents).toEqual([{ id: agentId, name: "Helper", face: "🛟" }]);
     await jay.ask(endpoints.switchSkill, there, { isOn: true });
-    const agent = await jay.ask(endpoints.agent, { workspaceId, agentId }, null);
+    const agent = await jay.ask(api.agents.read, { workspaceId, agentId }, null);
     expect(agent.newest).toMatchObject({
       number: 2,
       instructions: "Help.",
@@ -441,7 +441,7 @@ describe("switching a skill on", () => {
     });
     const off = await jay.ask(endpoints.switchSkill, there, { isOn: false });
     expect(off.agents).toEqual([]);
-    const versions = await jay.ask(endpoints.agentVersions, { workspaceId, agentId }, null);
+    const versions = await jay.ask(api.agents.listVersions, { workspaceId, agentId }, null);
     expect(versions.map(({ skillIds }) => skillIds.length)).toEqual([0, 1, 0]);
   });
 
@@ -458,7 +458,7 @@ describe("switching a skill on", () => {
     );
     expect(status).toBe(422);
     expect(body).toContain("at most 500 skills");
-    const agent = await mira.ask(endpoints.agent, { workspaceId, agentId }, null);
+    const agent = await mira.ask(api.agents.read, { workspaceId, agentId }, null);
     expect(agent.newest).toMatchObject({ number: 1 });
   });
 
@@ -476,9 +476,9 @@ describe("switching a skill on", () => {
     const his = await addSkill(jay, workspaceId, unique(), { audience: mine });
     const agentId = await addAgent(jay, workspaceId, null, [his.skillId]);
     const target = { workspaceId, agentId };
-    const { newest, name, face } = await mira.ask(endpoints.agent, target, null);
+    const { newest, name, face } = await mira.ask(api.agents.read, target, null);
     expect(newest.skillIds).toEqual([his.skillId]);
-    const saved = await mira.ask(endpoints.saveAgent, target, {
+    const saved = await mira.ask(api.agents.save, target, {
       ...newest,
       name,
       face,

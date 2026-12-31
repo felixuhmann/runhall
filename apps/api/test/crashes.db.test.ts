@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { handOffs } from "./hand-offs.ts";
@@ -182,7 +182,7 @@ it(
     const create = async (name: string) => {
       const agentId = randomUUID();
       await owner.ask(
-        endpoints.createAgent,
+        api.agents.create,
         { workspaceId, agentId },
         {
           name,
@@ -314,7 +314,7 @@ it(
     const model = await pickModel(owner, workspaceId, "teammate");
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         skillIds: [],

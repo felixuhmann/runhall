@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Audience, PickedModel, PreviewSkillsInput } from "@company/shared";
 import { zipSync } from "fflate";
 import type { Zippable } from "fflate";
@@ -104,7 +104,7 @@ export async function addAgent(
 ) {
   const agentId = randomUUID();
   await maker.ask(
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       name,

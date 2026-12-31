@@ -145,7 +145,7 @@ async function team() {
   const addAgent = async (name: string) => {
     const agentId = randomUUID();
     await ana.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,

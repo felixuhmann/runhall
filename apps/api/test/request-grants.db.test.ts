@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   allow,
@@ -90,7 +90,7 @@ it("keeps Always beside the rule, says whose it is, and ends it when an editor c
   const card = await onlyCard(target);
   await allow(jay, target, card, "always");
   const tool = async () => {
-    const tools = await owner.ask(endpoints.agentTools, { workspaceId, agentId }, null);
+    const tools = await owner.ask(api.agentTools.list, { workspaceId, agentId }, null);
     return tools.find((it) => it.tool === "delegate");
   };
   await expect(tool()).resolves.toMatchObject({

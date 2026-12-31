@@ -21,7 +21,7 @@ async function withDesk(mira: Page, workspace: string, name = "works") {
   const workspaceId = workspaceIn(workspace);
   const target = { workspaceId, agentId: randomUUID() };
   const { default: model } = await callApi(mira, api.models.listChoices, { workspaceId }, null);
-  await callApi(mira, endpoints.createAgent, target, {
+  await callApi(mira, api.agents.create, target, {
     skillIds: [],
     name: "Finance desk",
     face: "🧮",
@@ -38,8 +38,8 @@ async function changeNote(
   target: { workspaceId: string; agentId: string },
   text: string,
 ) {
-  const { revision } = await callApi(page, endpoints.note, target, null);
-  await callApi(page, endpoints.saveNote, target, { text, baseRevision: revision });
+  const { revision } = await callApi(page, api.agents.readNote, target, null);
+  await callApi(page, api.agents.saveNote, target, { text, baseRevision: revision });
 }
 
 const threads = (page: Page) => page.getByRole("navigation", { name: "Threads" });
@@ -137,7 +137,7 @@ test("a page of an agent says whom it was shared with", async ({ solo: { page, w
   const agentId = randomUUID();
   await callApi(
     page,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [],
@@ -209,7 +209,7 @@ test("clearing a note is about the text on screen, also when someone saves nothi
   await page.goto(`${workspace}/agents/${target.agentId}/note`);
   await expect(note(page)).toHaveValue("Likes tables.");
   const question = page.getByRole("alertdialog");
-  const saved = async () => (await callApi(page, endpoints.note, target, null)).text;
+  const saved = async () => (await callApi(page, api.agents.readNote, target, null)).text;
 
   // The window learns of the newer note while the question is open.
   await button(page, "Clear").click();
@@ -251,7 +251,7 @@ test("text about an agent that is no longer shared stays on screen to copy", asy
   team: { mira, ana, workspace },
 }) => {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(mira, endpoints.createAgent, target, {
+  await callApi(mira, api.agents.create, target, {
     skillIds: [],
     name: "Assistant",
     face: "🦊",
@@ -260,10 +260,10 @@ test("text about an agent that is no longer shared stays on screen to copy", asy
     access: { kind: "private" },
   });
   const userId = await callApi(ana, api.accounts.me, {}, null).then(({ user }) => user?.id ?? "");
-  await callApi(mira, endpoints.shareAgent, target, { userIds: [userId] });
+  await callApi(mira, api.agents.share, target, { userIds: [userId] });
   await ana.goto(`${workspace}/agents/${target.agentId}/note`);
   await note(ana).fill("An unfinished draft");
-  await callApi(mira, endpoints.stopSharingAgent, { ...target, userId }, null);
+  await callApi(mira, api.agents.stopSharing, { ...target, userId }, null);
   await button(ana, "Save").click();
   await expect(ana.getByRole("alert")).toContainText("You can no longer use this agent");
   await expect(note(ana)).toHaveValue("An unfinished draft");
@@ -328,7 +328,7 @@ test("what someone writes in settings stays to copy after a dialog above them cl
   team: { mira, ana, workspace },
 }) => {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(ana, endpoints.createAgent, target, {
+  await callApi(ana, api.agents.create, target, {
     name: "Assistant",
     face: "🦊",
     instructions: "Help.",

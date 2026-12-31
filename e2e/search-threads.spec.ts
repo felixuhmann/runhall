@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
 for (const width of [1280, 390]) {
@@ -13,7 +13,7 @@ for (const width of [1280, 390]) {
       const agentId = crypto.randomUUID();
       await callApi(
         mira,
-        endpoints.createAgent,
+        api.agents.create,
         { workspaceId, agentId },
         {
           name,

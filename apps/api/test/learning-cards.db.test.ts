@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ToolRule } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import { allow, calls, cards, onlyCard, owner, jay, team } from "./cards.ts";
@@ -19,7 +19,7 @@ async function asking(tool: string) {
 const contentOf = ({ workspaceId }: Target, card: { id: string }) =>
   owner.ask(endpoints.requestContent, { workspaceId, requestId: card.id }, null);
 const agentOf = (workspaceId: string, agentId: string) =>
-  owner.ask(endpoints.agent, { workspaceId, agentId }, null);
+  owner.ask(api.agents.read, { workspaceId, agentId }, null);
 const settings = (input: object): Call => ({
   name: "change_own_settings",
   input: { reason: "Mira asked", ...input },
@@ -200,7 +200,7 @@ it("keeps the name that someone gave the agent while the card waited", async () 
     throw new Error("The agent has no model");
   }
   await owner.ask(
-    endpoints.saveAgent,
+    api.agents.save,
     { workspaceId, agentId },
     { name: "Billing", face, model, instructions, skillIds: [], base },
   );

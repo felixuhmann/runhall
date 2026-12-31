@@ -82,7 +82,7 @@ it("a skill that a person starts can have the agent settle the thread, and Ask s
   ]);
 
   const tool = { workspaceId, agentId, tool: "organize_thread" };
-  await jay.ask(endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
+  await jay.ask(api.agentTools.set, tool, { rule: "ask", base: "on" });
   const asking = await ask(agentId, `/${name} for July`, [skillId]);
   expect((await threadOf(jay, asking)).place).toEqual({ kind: "active" });
   await expect(onlyCard(asking, jay)).resolves.toMatchObject({

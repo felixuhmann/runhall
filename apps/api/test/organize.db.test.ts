@@ -40,7 +40,7 @@ async function team() {
     const agentId = randomUUID();
     const access = { kind: "public" as const, reads: [], edits: [] };
     const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
-    await mira.ask(endpoints.createAgent, { workspaceId, agentId }, input);
+    await mira.ask(api.agents.create, { workspaceId, agentId }, input);
     return agentId;
   };
   return { workspaceId, agentId: await create("Helpdesk"), create };
@@ -478,7 +478,7 @@ describe("a thread that handed work over", () => {
     const finance = randomUUID();
     const access = { kind: "public" as const, reads: [], edits: [] };
     await mira.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId: finance },
       {
         skillIds: [],

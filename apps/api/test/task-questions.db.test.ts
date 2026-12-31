@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   askPerson,
@@ -327,11 +327,11 @@ describe("before a question arrives", () => {
     const none = { reads: [], edits: [] };
     const finance = await create("Finance", { kind: "public", ...roles });
     const research = { workspaceId, agentId };
-    await owner.ask(endpoints.setAgentRoles, research, { ...roles, base: none });
+    await owner.ask(api.agents.setRoles, research, { ...roles, base: none });
     const { target, id } = await changedBefore(
       () => ask(calls(delegate(calls(askPerson(MONTH)), finance)) + REPLY + "\nShow tools"),
       async () => {
-        await owner.ask(endpoints.setAgentRoles, research, { ...none, base: roles });
+        await owner.ask(api.agents.setRoles, research, { ...none, base: roles });
       },
     );
     expect(reportsIn(await read(owner, target))).toEqual([]);

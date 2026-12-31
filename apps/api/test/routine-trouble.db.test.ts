@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, MOST_FAILURES } from "@company/shared";
+import { api, endpoints, MOST_FAILURES } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
   holdAnswer,
@@ -481,7 +481,7 @@ describe.concurrent("Allow in this routine", () => {
     await untilRuns(at.mira, at, id, ["done", "done"]);
     expect(mail.sent()).toBe(2);
     await expect(waitingFor(at.mira, at)).resolves.toEqual([]);
-    const settings = await at.mira.ask(endpoints.agentTools, at.agentOf(), null);
+    const settings = await at.mira.ask(api.agentTools.list, at.agentOf(), null);
     expect(settings.flatMap(({ grants }) => grants)).toMatchObject([
       { by: "Mira Berg", scope: "routine" },
     ]);
@@ -557,7 +557,7 @@ describe.concurrent("Allow in this routine", () => {
     const finance = await at.hire("Finance");
     const target = { workspaceId, agentId: finance };
     const asks = { rule: "ask", base: "on" } as const;
-    await mira.ask(endpoints.setAgentTool, { ...target, tool: "write_page" }, asks);
+    await mira.ask(api.agentTools.set, { ...target, tool: "write_page" }, asks);
     const task = `Task now.\nCalls: ${JSON.stringify([page("Figures")])}`;
     const tasks = [{ title: "Write", task, agentId: finance }];
     const id = await addRoutine(mira, at, {
@@ -569,7 +569,7 @@ describe.concurrent("Allow in this routine", () => {
     const roleId = randomUUID();
     const role = { name: "Finance", unrestricted: false, memberIds: [] };
     await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
-    await mira.ask(endpoints.setAgentRoles, target, {
+    await mira.ask(api.agents.setRoles, target, {
       reads: [roleId],
       edits: [],
       base: { reads: [], edits: [] },

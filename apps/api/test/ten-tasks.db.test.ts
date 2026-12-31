@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { connectModels, found, person, read, startApp, work } from "./harness.ts";
 
@@ -34,7 +34,7 @@ it.runIf(TASKS_ADDRESS)("tries ten tasks with a real model", { timeout: 900_000 
   const make = async (name: string, instructions: string) => {
     const agentId = randomUUID();
     await owner.ask(
-      endpoints.createAgent,
+      api.agents.create,
       { workspaceId, agentId },
       {
         name,

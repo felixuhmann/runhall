@@ -81,7 +81,7 @@ const accounts = () =>
     tx.connection.findMany({ where: { workspaceId }, orderBy: { label: "asc" } }),
   );
 const versionOf = async (by: Person, agentId: string) =>
-  (await by.ask(endpoints.agent, { workspaceId, agentId }, null)).newest;
+  (await by.ask(api.agents.read, { workspaceId, agentId }, null)).newest;
 
 /** Switches on `read`, which only reads, so that no one has to allow it. */
 async function choose(by: Person, agentId: string, serverId: string) {
@@ -127,7 +127,7 @@ it("works for one agent and for no other agent of the same person", async () => 
   expect((await sam.call(endpoints.setAgentTools, target, input)).status).toBe(409);
   const rule = { ...target, tool: aliasOf(serverId, "read") };
   const off = { rule: "off", base: "on" } as const;
-  expect((await sam.call(endpoints.setAgentTool, rule, off)).status).toBe(400);
+  expect((await sam.call(api.agentTools.set, rule, off)).status).toBe(400);
   expect((await versionOf(sam, cleo)).tools).toEqual([]);
   expect(await use(sam, cleo)).toEqual([]);
 
@@ -136,7 +136,7 @@ it("works for one agent and for no other agent of the same person", async () => 
     tx.agentVersion.updateMany({ where: { workspaceId, agentId: cleo }, data: { tools } }),
   );
   expect(await use(sam, cleo)).toEqual([]);
-  const named = await sam.ask(endpoints.agentTools, target, null);
+  const named = await sam.ask(api.agentTools.list, target, null);
   expect(named.find(({ tool }) => tool === rule.tool)?.about).toContain("was removed");
   expect(await use(sam, payroll)).toEqual(["sam-key"]);
 });
@@ -147,7 +147,7 @@ it("counts for a skill that needs it only with its agent", async () => {
   await signIn(sam, serverId, me, "sam-key");
   await choose(sam, payroll, serverId);
   const needs = async (agentId: string) =>
-    sam.ask(endpoints.skillServers, { workspaceId, agentId }, null);
+    sam.ask(api.agentTools.listSkillServers, { workspaceId, agentId }, null);
   expect(await needs(payroll)).toEqual([{ name: "Payslips", state: "ready" }]);
   expect(await needs(cleo)).toEqual([]);
 });
@@ -208,7 +208,7 @@ it("is added, seen and removed by whoever can do that with the agent", async () 
   );
   const pub = await makeAgent(mira, "Desk", "public");
   await mira.ask(
-    endpoints.setAgentRoles,
+    api.agents.setRoles,
     { workspaceId, agentId: pub },
     { reads: [], edits: [roleId], base: NO_ROLES },
   );
@@ -241,7 +241,7 @@ it("is added, seen and removed by whoever can do that with the agent", async () 
   expect((await signIn(jay, ofPrivate, me, "jay-key")).status).toBe(404);
   const own = { kind: "agent", agentId: pub } as const;
   expect((await signIn(jay, ofPublic, own, "jay-key")).status).toBe(403);
-  await sam.ask(endpoints.shareAgent, { workspaceId, agentId: priv }, { userIds: [jay.id] });
+  await sam.ask(api.agents.share, { workspaceId, agentId: priv }, { userIds: [jay.id] });
   expect(new Set(await listed(jay))).toEqual(new Set([ofPrivate, ofPublic]));
   for (const serverId of [ofPrivate, ofPublic]) {
     const target = { workspaceId, serverId };
@@ -257,13 +257,13 @@ it("uses the account of each person with a shared agent, and forgets it when sha
   await signIn(sam, serverId, me, "sam-key");
   await choose(sam, payroll, serverId);
   const target = { workspaceId, agentId: payroll };
-  await sam.ask(endpoints.shareAgent, target, { userIds: [jay.id] });
+  await sam.ask(api.agents.share, target, { userIds: [jay.id] });
   expect(await use(jay, payroll)).toEqual([]);
   expect((await signIn(jay, serverId, me, "jay-key")).status).toBe(200);
   expect(await use(jay, payroll)).toEqual(["jay-key"]);
   expect(await use(sam, payroll)).toEqual(["sam-key"]);
 
-  await sam.ask(endpoints.stopSharingAgent, { ...target, userId: jay.id }, null);
+  await sam.ask(api.agents.stopSharing, { ...target, userId: jay.id }, null);
   expect(await listed(jay)).toEqual([]);
   expect((await accounts()).map(({ userId }) => userId)).toEqual([sam.id]);
 });
@@ -288,7 +288,7 @@ it("goes with its agent, with its accounts and sign-ins", async () => {
   );
   const attempts = () => unrestricted((tx) => tx.oAuthAttempt.count({ where: { workspaceId } }));
   expect(await attempts()).toBe(1);
-  await mira.ask(endpoints.deleteAgent, { workspaceId, agentId: payroll }, null);
+  await mira.ask(api.agents.delete, { workspaceId, agentId: payroll }, null);
   const { servers } = await stored(workspaceId);
   expect(servers.map(({ id }) => id)).toEqual([every]);
   expect((await accounts()).map(({ label }) => label)).toEqual(["team-key"]);
@@ -301,7 +301,7 @@ it("does not send a call that waits for approval once the server is gone", async
   await signIn(sam, serverId, me, "sam-key");
   await choose(sam, payroll, serverId);
   const target = { workspaceId, agentId: payroll, tool: aliasOf(serverId, "read") };
-  await sam.ask(endpoints.setAgentTool, target, { rule: "ask", base: "on" });
+  await sam.ask(api.agentTools.set, target, { rule: "ask", base: "on" });
   const thread = await ask(sam, payroll);
   const { requests } = await untilRun(sam, thread, "complete");
   const requestId = requests[0]?.id ?? "";

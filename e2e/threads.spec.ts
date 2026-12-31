@@ -32,7 +32,7 @@ async function helpdesk(page: Page, workspace: string, modelId = "obeys", name =
   const agentId = crypto.randomUUID();
   await callApi(
     page,
-    endpoints.createAgent,
+    api.agents.create,
     { workspaceId, agentId },
     {
       skillIds: [],
@@ -587,9 +587,9 @@ test("nothing of a thread stays once its agent is no longer shared", async ({
   const agentId = (await addAgent(mira, workspace, "Cleo", model)).split("/").at(-1) ?? "";
   const { id: userId } = (await callApi(ana, api.accounts.me, {}, null)).user;
   const share = () =>
-    callApi(mira, endpoints.shareAgent, { workspaceId, agentId }, { userIds: [userId] });
+    callApi(mira, api.agents.share, { workspaceId, agentId }, { userIds: [userId] });
   const stopSharing = () =>
-    callApi(mira, endpoints.stopSharingAgent, { workspaceId, agentId, userId }, null);
+    callApi(mira, api.agents.stopSharing, { workspaceId, agentId, userId }, null);
   const gone = async () => {
     await expect(bar(ana)).toContainText("This item is unavailable", { timeout: 10_000 });
     await expect(bar(ana)).not.toContainText("Who gets paid?");
