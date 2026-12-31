@@ -1,6 +1,6 @@
 import type { MissedBecause, PauseReason, RoutineRunState, RoutineSummary } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { formatDay } from "@/lib/messages";
+import { formatDayAndTime } from "@/lib/format/time";
 import { canRun, describeTrouble, isDue, whyOf } from "./routines.ts";
 
 const thread = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
@@ -66,7 +66,7 @@ describe("a routine in the inbox", () => {
         computer: null,
         at,
       }),
-    ).toEqual({ line: "Missed a run", why: `${formatDay(at)}. Runhall was off` });
+    ).toEqual({ line: "Missed a run", why: `${formatDayAndTime(at)}. Runhall was off` });
     expect(
       describeTrouble({ kind: "failed", conversationId: thread, reason: limit, at }).line,
     ).toBe("Its last run failed");

@@ -20,11 +20,13 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { agentsQuery } from "@/features/agents/api/queries";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { RoleDialog } from "@/features/workspace/components/role-dialog";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { formatNames } from "@/lib/messages";
-import { agentsQuery, peopleQuery, useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
 
 /** Groups of people by what they may read. */
 export function Roles() {

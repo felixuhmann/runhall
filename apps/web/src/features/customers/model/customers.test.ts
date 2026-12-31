@@ -6,7 +6,7 @@ import type {
   DealSummary,
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { Refusal } from "@/lib/api/call";
+import { Refusal } from "@/lib/api/refusal";
 import {
   companyOfEmail,
   countCustomers,

@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
-import { Refusal } from "@/lib/api/call";
-import { explain, formatAge, formatAgo, formatClock, formatDay } from "./messages.ts";
+import { explain } from "@/lib/api/explain";
+import { Refusal } from "@/lib/api/refusal";
+import { formatAge, formatAgo, formatClock, formatDayAndTime } from "@/lib/format/time";
 
 it.each([
   [-5, "just now", "now"],
@@ -23,7 +24,7 @@ it.each([
   ["2027-01-08T16:00", "Fri 8 Jan, 16:00"],
 ])("names the day of %s in the time of the reader", (at, text) => {
   const now = new Date("2027-01-01T12:00");
-  expect(formatDay(new Date(at).toISOString(), now)).toBe(text);
+  expect(formatDayAndTime(new Date(at).toISOString(), now)).toBe(text);
 });
 
 it.each([

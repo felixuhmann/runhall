@@ -28,10 +28,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { personBudgetQuery } from "@/features/usage/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatAmount, formatNames } from "@/lib/messages";
-import { personBudgetQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
+import { formatAmount } from "@/lib/format/numbers";
 
 interface Opened {
   isOpen: boolean;

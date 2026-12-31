@@ -2,10 +2,10 @@ import { endpoints } from "@company/shared";
 import type { RoutineSummary } from "@company/shared";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
+import { useRoutineChange } from "@/features/routines/api/mutations";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useRoutineChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** Pauses a routine and resumes it. It moves at once, also before the change is saved. */
 export function RoutineSwitch({

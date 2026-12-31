@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
 import type { ActivityTarget, ChangeActivityInput, Issue, LogActivityInput } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
+import { issueScope, saveInIssue } from "@/features/issues/api/mutations";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { issueScope, reloadWorkspace, saveInIssue } from "@/lib/queries";
+import { reloadWorkspace } from "@/lib/api/use-change";
 
 /** Where someone comments, and how it is saved there. */
 export interface CommentPlace {

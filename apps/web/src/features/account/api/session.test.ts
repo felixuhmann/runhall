@@ -1,7 +1,8 @@
 import type { Me } from "@company/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { dropWorkspaces, followOtherWindows, meQuery, signedOutHere } from "@/lib/queries";
+import { meQuery } from "./queries.ts";
+import { dropWorkspaces, followOtherWindows, signedOutHere } from "./session.ts";
 
 const ana: Me = {
   user: { id: "7c0a4c0e-41a5-4b1e-8f0e-2f7a9f5f8d11", name: "Ana", email: "ana@forma.example" },

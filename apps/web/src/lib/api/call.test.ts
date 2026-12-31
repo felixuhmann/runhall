@@ -1,6 +1,7 @@
 import { endpoints } from "@company/shared";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { call, codeOf, fillPath } from "./call.ts";
+import { call, fillPath } from "./call.ts";
+import { codeOf } from "./refusal.ts";
 
 const workspaceId = "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a";
 const userId = "7c0a4c0e-41a5-4b1e-8f0e-2f7a9f5f8d11";

@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { issuesQuery, useIssueEdits } from "@/lib/queries";
+import { useIssueEdits } from "./mutations.ts";
+import { issuesQuery } from "./queries.ts";
 
 const workspace: Workspace = {
   id: "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a",

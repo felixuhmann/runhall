@@ -15,7 +15,7 @@ import type {
   SalesKind,
 } from "@company/shared";
 import { countRecords } from "@/features/customers/model/customers";
-import { formatNames } from "@/lib/messages";
+import { formatNames } from "@/lib/format/names";
 
 type Column = ImportPreview["columns"][number];
 export interface Goal {

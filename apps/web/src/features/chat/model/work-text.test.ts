@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { describeUsed } from "@/lib/messages";
+import { describeUsed } from "./work-text.ts";
 
 it.each([
   [{ usd: 0.000625, tokens: 125, isAtLeast: false }, "Used $0.000625."],

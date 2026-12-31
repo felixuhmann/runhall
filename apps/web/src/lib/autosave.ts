@@ -1,6 +1,6 @@
 import { pageTextInput } from "@company/shared";
 import type { PageTextInput, SavePageInput } from "@company/shared";
-import { codeOf } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
 import type { Draft } from "@/lib/leaving";
 
 const PAUSE = 2000;

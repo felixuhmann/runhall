@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { useChange } from "@/lib/queries";
+import { useChange } from "./use-change.ts";
 
 /** What happened, in its order. */
 let log: Array<string>;

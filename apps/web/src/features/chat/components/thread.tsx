@@ -12,6 +12,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { agentQuery, agentsQuery } from "@/features/agents/api/queries";
+import { conversationQuery } from "@/features/chat/api/queries";
 import { useConversation, useSay } from "@/features/chat/api/stream";
 import { Chat } from "@/features/chat/components/chat";
 import { Audience } from "@/features/chat/components/composer/audience";
@@ -26,8 +28,12 @@ import {
   messagesOf,
   turnsOf,
 } from "@/features/chat/model/conversations";
+import { pauseText } from "@/features/chat/model/pauses";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import { ComputerPanel, ComputerSpace } from "@/features/computers/parts/computer-panel";
+import { markSeen } from "@/features/inbox/api/mark-seen";
+import { inboxQuery } from "@/features/inbox/api/queries";
+import { modelChoicesQuery } from "@/features/models/api/queries";
 import {
   ModelName,
   ModelPicker,
@@ -39,21 +45,14 @@ import {
   withoutNewCosts,
 } from "@/features/models/parts/model-picker";
 import { WaitingRequests } from "@/features/requests/parts/waiting-requests";
+import { skillsQuery } from "@/features/skills/api/queries";
+import { threadsKey } from "@/features/threads/api/queries";
 import { ThreadBar } from "@/features/threads/parts/thread-bar";
 import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, pauseText } from "@/lib/messages";
-import {
-  agentQuery,
-  agentsQuery,
-  conversationQuery,
-  inboxQuery,
-  markSeen,
-  modelChoicesQuery,
-  skillsQuery,
-  threadsKey,
-} from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 export function Thread({
   conversation,

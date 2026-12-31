@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
-import { sendAndShow } from "@/lib/queries";
+import { sendAndShow } from "./send-and-show.ts";
 
 /** What the server knows, and how often it was asked. */
 let stored: string;

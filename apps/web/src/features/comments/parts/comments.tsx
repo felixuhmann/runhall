@@ -18,7 +18,8 @@ import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
-import { explain, formatAgo, formatInstant } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
+import { formatAgo, formatInstant } from "@/lib/format/time";
 
 /** A box that someone opened below a comment or in its place. */
 export interface OpenBox {

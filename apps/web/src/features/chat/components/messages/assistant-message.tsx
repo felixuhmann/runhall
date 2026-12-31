@@ -22,12 +22,13 @@ import {
   nameFor,
 } from "@/features/chat/model/conversations";
 import type { Authors, ChatMessage, Turn } from "@/features/chat/model/conversations";
+import { isAboutUsage, pauseText } from "@/features/chat/model/pauses";
+import { describeUsed } from "@/features/chat/model/work-text";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { Requests } from "@/features/requests/parts/request-card";
 import { RoutineLines } from "@/features/routines/parts/routine-lines";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { describeUsed, isAboutUsage, pauseText } from "@/lib/messages";
 
 /** `message` is absent for the moment between sending and the first news about the answer. */
 export function AssistantMessage({

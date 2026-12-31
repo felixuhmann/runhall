@@ -12,13 +12,15 @@ import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { companiesQuery } from "@/features/customers/api/queries";
 import { companyOfEmail, customerPath } from "@/features/customers/model/customers";
 import { CompanyPicker, OwnerPicker } from "@/features/customers/parts/pickers";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf, knownIn } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { companiesQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf, knownIn } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 interface New {
   /** Where it is added. Then nobody is led to the new contact. */

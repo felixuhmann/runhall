@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 /** For good and at once, as someone may ask of a company that keeps their data. */
 export function DeleteContact({

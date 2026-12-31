@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { onlyMePath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { useRoutineChange } from "@/features/routines/api/mutations";
+import { routineQuery } from "@/features/routines/api/queries";
 import {
   canRun,
   failureText,
@@ -28,9 +30,11 @@ import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, formatDay } from "@/lib/messages";
-import { routineQuery, useChange, useRoutineChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatDayAndTime } from "@/lib/format/time";
 
 type Of = Pick<Agent, "id" | "name">;
 
@@ -149,7 +153,7 @@ function Run({
   const { workspace } = useShell();
   const { conversationId, dueAt, startedBy, state } = run;
   const why = whyOf(run, pausedBecause);
-  const time = formatDay(dueAt) + (startedBy === "hand" ? ", by hand" : "");
+  const time = formatDayAndTime(dueAt) + (startedBy === "hand" ? ", by hand" : "");
   return (
     <li>
       <div className="flex items-center justify-between gap-2">
@@ -201,7 +205,9 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
           {canRun(routine) ? <RoutineSwitch routine={routine} /> : null}
           <div>
             <p>{routineStates[state]}</p>
-            {nextAt ? <p className="text-muted-foreground">Next run: {formatDay(nextAt)}</p> : null}
+            {nextAt ? (
+              <p className="text-muted-foreground">Next run: {formatDayAndTime(nextAt)}</p>
+            ) : null}
           </div>
         </div>
         {pausedBecause ? (

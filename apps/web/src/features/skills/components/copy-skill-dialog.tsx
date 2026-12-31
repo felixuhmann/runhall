@@ -21,10 +21,11 @@ import { Input } from "@/components/ui/input";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { isChosen, skillPath } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
+import { explainAdded } from "@/features/skills/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explainAdded } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 /**
  * The copy is a skill of its own that people can change. It gets no updates from the first one.

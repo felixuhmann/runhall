@@ -8,6 +8,8 @@ import { Loaded, Unavailable } from "@/components/common/feedback";
 import { LeaveBlocker } from "@/components/common/leave-guard";
 import { UnknownScreen } from "@/components/common/loaded-screen";
 import { localTimeZone } from "@/components/common/time-zone";
+import { meQuery } from "@/features/account/api/queries";
+import { dropWorkspaces, followOtherWindows } from "@/features/account/api/session";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { AccountFrame } from "@/features/account/parts/account-frame";
 import { Join } from "@/features/account/screens/join";
@@ -60,7 +62,6 @@ import { Members } from "@/features/workspace/screens/members";
 import { Roles } from "@/features/workspace/screens/roles";
 import { GeneralSettings } from "@/features/workspace/screens/settings";
 import { call } from "@/lib/api/call";
-import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { Welcome } from "./welcome.tsx";
 
 const AgentScreen = lazy(async () => ({

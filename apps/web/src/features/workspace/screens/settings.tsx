@@ -32,11 +32,15 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
+import { meQuery } from "@/features/account/api/queries";
 import { useLeaving } from "@/features/issues/parts/leaving";
+import { workspaceQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatInstant } from "@/lib/messages";
-import { meQuery, sendAndShow, useChange, workspaceQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { sendAndShow } from "@/lib/api/send-and-show";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 
 export function GeneralSettings() {
   return (

@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { agentQuery, agentVersionsQuery } from "@/features/agents/api/queries";
 import { AgentForm } from "@/features/agents/components/agent-form";
 import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
 import { CopyAgentDialog } from "@/features/agents/components/copy-agent-dialog";
@@ -65,11 +66,16 @@ import {
 } from "@/features/agents/model/agents";
 import { ComputerSettings } from "@/features/computers/components/computer-settings";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { sendAndShow } from "@/lib/api/send-and-show";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
+import { formatInstant } from "@/lib/format/time";
 import { formDraft } from "@/lib/leaving";
-import { explain, formatInstant, formatNames } from "@/lib/messages";
-import { agentQuery, agentVersionsQuery, peopleQuery, sendAndShow, useChange } from "@/lib/queries";
 
 const general = { path: "", label: "General", Content: General };
 function Tools({ agent }: TabProps) {

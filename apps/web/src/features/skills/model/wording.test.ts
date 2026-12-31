@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
-import { Refusal } from "@/lib/api/call";
-import { explain, explainDraft, pauseText } from "@/lib/messages";
+import { pauseText } from "@/features/chat/model/pauses";
+import { explain } from "@/lib/api/explain";
+import { Refusal } from "@/lib/api/refusal";
+import { explainDraft } from "./wording.ts";
 
 it("names the provider whose budget is used up", () => {
   const refused = new Refusal("budget_used_up", { provider: "Hosted" });

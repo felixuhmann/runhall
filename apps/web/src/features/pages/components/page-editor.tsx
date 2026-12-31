@@ -5,10 +5,12 @@ import type { ReactNode } from "react";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
 import { SaveStatus } from "@/features/editor/parts/save-status";
+import { pageQuery, pagesQuery, revisionsQuery } from "@/features/pages/api/queries";
 import { NEW_PAGE_TITLE, pagePath } from "@/features/pages/model/pages";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { pageQuery, pagesQuery, revisionsQuery, sendAndShow } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
+import { sendAndShow } from "@/lib/api/send-and-show";
 import { DocumentEditor } from "./document-editor.tsx";
 import { EditorItems } from "./editor-menu.tsx";
 

@@ -34,7 +34,7 @@ import {
   describePlace,
 } from "@/features/threads/parts/thread-menu";
 import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
-import { formatAge, formatAgo } from "@/lib/messages";
+import { formatAge, formatAgo } from "@/lib/format/time";
 
 /**
  * One thread in a list. An active one has three lines: its agent and its state, its name, and who

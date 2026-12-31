@@ -25,8 +25,14 @@ import {
 import { MainContact } from "@/features/customers/components/company-contacts";
 import { IssueView } from "@/features/issues/components/issue-view";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
+import { pageQuery } from "@/features/pages/api/queries";
 import { pagePath } from "@/features/pages/model/pages";
 import { PageBody } from "@/features/pages/parts/page-body";
+import {
+  objectiveQuery,
+  projectQuery,
+  trashedProjectsQuery,
+} from "@/features/projects/api/queries";
 import { ProjectActivity } from "@/features/projects/components/activity";
 import { ProjectDeals } from "@/features/projects/components/deals";
 import { ProjectLinks } from "@/features/projects/components/links";
@@ -39,15 +45,10 @@ import { LatestUpdate, Updates, WriteUpdate } from "@/features/projects/componen
 import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
 import type { Target } from "@/features/projects/model/projects";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import {
-  objectiveQuery,
-  pageQuery,
-  projectQuery,
-  trashedProjectsQuery,
-  useChange,
-} from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 type Tab = "overview" | "issues" | "updates";
 type It = Project | Objective;

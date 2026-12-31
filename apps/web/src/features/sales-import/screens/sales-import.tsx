@@ -64,8 +64,10 @@ import {
   salesPath,
 } from "@/features/customers/model/customers";
 import { CustomerLink } from "@/features/customers/parts/customer-link";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
+import { importPreviewQuery, importQuery, importsQuery } from "@/features/sales-import/api/queries";
 import {
   LEFT_OUT,
   countsOf,
@@ -75,15 +77,12 @@ import {
 } from "@/features/sales-import/model/sales-import";
 import type { Goal } from "@/features/sales-import/model/sales-import";
 import { useShell } from "@/hooks/use-shell";
-import { call, isUnanswered, uploadFile } from "@/lib/api/call";
-import { explain, formatInstant, formatNames } from "@/lib/messages";
-import {
-  dealsQuery,
-  importPreviewQuery,
-  importQuery,
-  importsQuery,
-  useChange,
-} from "@/lib/queries";
+import { call, uploadFile } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { isUnanswered } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
+import { formatInstant } from "@/lib/format/time";
 
 const inFull = (count: number) => count.toLocaleString("en");
 const limits = `Up to ${inFull(IMPORT_ROW_LIMIT)} rows, ${IMPORT_COLUMN_LIMIT} columns and ${IMPORT_SIZE_LIMIT / 1_000_000} MB.`;

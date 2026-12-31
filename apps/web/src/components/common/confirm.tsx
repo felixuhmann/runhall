@@ -15,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
 
 export interface Question {
   icon: LucideIcon;

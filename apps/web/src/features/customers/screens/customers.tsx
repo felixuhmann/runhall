@@ -62,6 +62,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  companiesQuery,
+  contactsQuery,
+  trashedCustomersQuery,
+} from "@/features/customers/api/queries";
 import { CompanyTable, ContactTable } from "@/features/customers/components/customer-table";
 import { DeleteContact } from "@/features/customers/components/delete-contact";
 import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
@@ -88,7 +93,6 @@ import type { Table as CsvCells } from "@/features/sales-import/model/sales-expo
 import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";
 import { useShell } from "@/hooks/use-shell";
 import { useShown } from "@/hooks/use-shown";
-import { companiesQuery, contactsQuery, trashedCustomersQuery } from "@/lib/queries";
 
 export function CompaniesScreen() {
   const { me, workspace } = useShell();

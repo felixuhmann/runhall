@@ -16,11 +16,11 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { issuesQuery } from "@/features/issues/api/queries";
 import { IssueLabel } from "@/features/issues/components/issue-label";
 import { issuePath, matchingIssues, useIssueAddress } from "@/features/issues/model/issues";
 import { withinIssue } from "@/features/issues/model/relations";
 import { useShell } from "@/hooks/use-shell";
-import { issuesQuery } from "@/lib/queries";
 
 const MOST = 50;
 

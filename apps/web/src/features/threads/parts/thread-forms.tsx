@@ -22,12 +22,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PersonAvatar } from "@/features/people/parts/names";
+import { threadPeopleQuery, threadQuery } from "@/features/threads/api/queries";
 import { toLocalInput, tomorrowMorning } from "@/features/threads/model/snooze";
+import { explainOrganize } from "@/features/threads/model/wording";
 import { ShareThreadDialog } from "@/features/threads/parts/share-dialog";
 import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
-import { codeOf } from "@/lib/api/call";
-import { explain, explainOrganize } from "@/lib/messages";
-import { threadPeopleQuery, threadQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 /** What about a thread takes more than one click. */
 export type ThreadForm = keyof typeof forms | "share";

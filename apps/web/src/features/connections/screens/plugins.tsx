@@ -20,7 +20,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
+import { pluginsQuery } from "@/features/connections/api/queries";
 import {
   audienceSearch,
   gitHubLink,
@@ -31,8 +33,8 @@ import {
 import { Part } from "@/features/skills/parts/part";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { formatNames } from "@/lib/messages";
-import { agentsQuery, pluginsQuery, useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
 
 export function Plugins() {
   const { workspace } = useShell();

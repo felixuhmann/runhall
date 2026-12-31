@@ -3,7 +3,8 @@ import type { Inbox } from "@company/shared";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fillPath } from "@/lib/api/call";
-import { inboxQuery, markNewsSeen } from "@/lib/queries";
+import { markNewsSeen } from "./mark-seen.ts";
+import { inboxQuery } from "./queries.ts";
 
 const workspaceId = "0b8f7c1e-6d3f-4a55-9a53-0f6f3d1c2b4a";
 const issue = { id: "7c0a4c0e-41a5-4b1e-8f0e-2f7a9f5f8d11", number: 1, title: "Invoice" };

@@ -10,7 +10,8 @@ import type {
   Thread,
 } from "@company/shared";
 import { useLocation, useSearchParams } from "react-router";
-import { formatDay, pauseText } from "@/lib/messages";
+import { pauseText } from "@/features/chat/model/pauses";
+import { formatDayAndTime } from "@/lib/format/time";
 
 const PARAM = "routine";
 
@@ -123,7 +124,7 @@ export function describeTrouble(trouble: RoutineTrouble): { line: string; why: s
       const { because, computer, dueAt } = trouble;
       return {
         line: "Missed a run",
-        why: `${formatDay(dueAt)}. ${missedText(because, computer)}`,
+        why: `${formatDayAndTime(dueAt)}. ${missedText(because, computer)}`,
       };
     }
     case "failed":

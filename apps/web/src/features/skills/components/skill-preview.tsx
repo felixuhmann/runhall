@@ -22,6 +22,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { agentsQuery } from "@/features/agents/api/queries";
+import { skillsQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { OfferedFiles } from "@/features/skills/components/skill-files";
 import { SkillUpdate } from "@/features/skills/components/skill-update";
@@ -34,12 +36,14 @@ import {
   skillPath,
 } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
+import { explainAdded } from "@/features/skills/model/wording";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explainAdded, formatNames } from "@/lib/messages";
-import { agentsQuery, skillsQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
 
 const status = {
   new: "New",

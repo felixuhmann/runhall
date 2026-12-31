@@ -1,6 +1,6 @@
 import { agentInput } from "@company/shared";
 import type { Agent, AgentInput, AgentRoles, PickedModel, ReadRole } from "@company/shared";
-import { formatNames } from "@/lib/messages";
+import { formatNames } from "@/lib/format/names";
 
 export const agentsPath = (workspaceId: string) => `/w/${workspaceId}/agents`;
 

@@ -28,9 +28,9 @@ import { useCreateIssue } from "@/features/issues/parts/use-create-issue";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { AssigneePicker } from "@/features/people/parts/person-picker";
 import { MilestonePicker, ProjectPicker } from "@/features/projects/parts/place-pickers";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { formDraft } from "@/lib/leaving";
-import { peopleQuery } from "@/lib/queries";
 
 interface Props {
   start: IssueStart;

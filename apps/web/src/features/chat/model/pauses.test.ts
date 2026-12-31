@@ -1,6 +1,6 @@
 import type { HarnessName, PlanFailure } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { pauseText } from "@/lib/messages";
+import { pauseText } from "./pauses.ts";
 
 const refusedBy = (
   because: PlanFailure,

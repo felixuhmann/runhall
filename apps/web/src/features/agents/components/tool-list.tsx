@@ -27,15 +27,18 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
+import { agentQuery } from "@/features/agents/api/queries";
+import { serversQuery } from "@/features/connections/api/queries";
 import { Account, RemoveServer } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { audienceSearch, pluginsPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { sendAndShow } from "@/lib/api/send-and-show";
+import { useChange } from "@/lib/api/use-change";
 import { formDraft } from "@/lib/leaving";
-import { explain } from "@/lib/messages";
-import { agentQuery, sendAndShow, serversQuery, useChange } from "@/lib/queries";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();

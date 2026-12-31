@@ -9,12 +9,13 @@ import { KeptText } from "@/components/common/kept-text";
 import { ShellOutlet } from "@/components/common/loaded-screen";
 import { ScreenEnd } from "@/components/common/screen";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { dropWorkspaces } from "@/features/account/api/session";
 import { AccountFrame } from "@/features/account/parts/account-frame";
 import { ThreadsButton } from "@/features/threads/parts/threads-button";
+import { workspaceQuery } from "@/features/workspace/api/queries";
 import { CHAT_PX, SIDEBAR, THREADS, usePanel } from "@/hooks/use-panel";
 import { ShellContext } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
-import { dropWorkspaces, workspaceQuery } from "@/lib/queries";
 
 /** Remounts for each workspace, so no state or data of the last one carries over. */
 export function WorkspaceRoute({ me }: { me: Me }) {

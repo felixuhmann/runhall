@@ -6,7 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import type { Upload, Uploads } from "@/features/chat/hooks/use-uploads";
 import { useShell } from "@/hooks/use-shell";
 import { fillPath } from "@/lib/api/call";
-import { formatSize } from "@/lib/messages";
+import { formatSize } from "@/lib/format/numbers";
 
 const chip =
   "flex max-w-full min-w-0 items-center gap-2 rounded-xl border bg-background px-2.5 py-1.5 text-sm leading-snug";

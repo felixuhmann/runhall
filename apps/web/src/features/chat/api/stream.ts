@@ -3,9 +3,11 @@ import type { SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { mergeConversation, mergeResponse } from "@/features/chat/model/conversations";
+import { modelChoicesQuery } from "@/features/models/api/queries";
 import { useIsSeen } from "@/hooks/use-is-seen";
-import { call, codeOf, fillPath } from "@/lib/api/call";
-import { conversationQuery, modelChoicesQuery } from "@/lib/queries";
+import { call, fillPath } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
+import { conversationQuery } from "./queries.ts";
 
 const RETRY_MS = 2000;
 

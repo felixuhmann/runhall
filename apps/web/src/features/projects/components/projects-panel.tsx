@@ -4,6 +4,7 @@ import { CircleUserRound, Goal, Layers, Trash2, TriangleAlert } from "lucide-rea
 import { useLocation } from "react-router";
 import { PanelItem } from "@/components/common/panel-item";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
+import { objectivesQuery, projectsQuery } from "@/features/projects/api/queries";
 import {
   objectivesPath,
   projectViewName,
@@ -11,7 +12,6 @@ import {
   projectsPath,
   useProjectAddress,
 } from "@/features/projects/model/projects";
-import { objectivesQuery, projectsQuery } from "@/lib/queries";
 
 const views = [
   { view: "all", icon: Layers },

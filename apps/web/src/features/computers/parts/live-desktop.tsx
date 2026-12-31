@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { desktopQuery } from "@/features/computers/api/queries";
 import { useIsSeen } from "@/hooks/use-is-seen";
 import { useShell } from "@/hooks/use-shell";
 import { fillPath } from "@/lib/api/call";
-import { desktopQuery } from "@/lib/queries";
 
 /** Discard the canvas as soon as the connection ends, including when somebody takes over. */
 export default function Picture({

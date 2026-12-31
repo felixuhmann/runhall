@@ -9,10 +9,10 @@ import { Screen } from "@/components/common/screen";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
+import { meQuery } from "@/features/account/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { meQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** Settings for everyone on this server, not for one workspace. */
 export function InstallationSettings() {

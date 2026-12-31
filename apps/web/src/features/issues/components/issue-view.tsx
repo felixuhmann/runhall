@@ -19,6 +19,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { IssueEdit } from "@/features/issues/api/mutations";
+import { trashedIssuesQuery } from "@/features/issues/api/queries";
 import { ChangeDialog, changeKeys } from "@/features/issues/components/change-dialog";
 import type { Changed } from "@/features/issues/components/change-dialog";
 import { IssueBoard, IssueList, LIST } from "@/features/issues/components/issue-groups";
@@ -48,8 +50,6 @@ import { useFocused } from "@/hooks/use-focused";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
 import { useShown } from "@/hooks/use-shown";
-import { trashedIssuesQuery } from "@/lib/queries";
-import type { IssueEdit } from "@/lib/queries";
 
 export function IssuesScreen() {
   const list = useIssueList();

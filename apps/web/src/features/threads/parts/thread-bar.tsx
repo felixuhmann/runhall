@@ -12,6 +12,7 @@ import { issuePath } from "@/features/issues/model/issues";
 import { useRoutineAt } from "@/features/routines/model/routines";
 import type { RunBegan } from "@/features/routines/model/routines";
 import { ComesBack } from "@/features/routines/parts/comes-back";
+import { threadQuery } from "@/features/threads/api/queries";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
 import {
@@ -21,8 +22,7 @@ import {
 } from "@/features/threads/parts/thread-menu";
 import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
-import { formatDay } from "@/lib/messages";
-import { threadQuery } from "@/lib/queries";
+import { formatDayAndTime } from "@/lib/format/time";
 
 /**
  * The line above a thread: who owns it, whether someone put it aside, and what can be done about
@@ -61,7 +61,7 @@ export function ThreadBar({
           </span>
           {began ? (
             <time dateTime={began.at} className="flex-1 truncate text-muted-foreground">
-              {formatDay(began.at)}
+              {formatDayAndTime(began.at)}
             </time>
           ) : null}
           {thread.shared ? (

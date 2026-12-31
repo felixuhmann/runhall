@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { harnessText } from "@/lib/messages";
+import { harnessText } from "./wording.ts";
 
 it("says what Codex on a computer needs", () => {
   expect(

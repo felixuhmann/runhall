@@ -29,12 +29,15 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { companiesQuery, contactsQuery, mergeQuery } from "@/features/customers/api/queries";
 import { customerPath, manyCustomers } from "@/features/customers/model/customers";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, formatNames } from "@/lib/messages";
-import { companiesQuery, contactsQuery, mergeQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
 
 /** Makes this one and another one that someone picks a single one. */
 export function MergeDialog({

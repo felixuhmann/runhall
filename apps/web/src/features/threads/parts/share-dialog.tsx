@@ -29,8 +29,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { agentsQuery } from "@/features/agents/api/queries";
+import { conversationQuery } from "@/features/chat/api/queries";
 import { conversationPath, writerIn } from "@/features/chat/model/conversations";
 import { AgentFace } from "@/features/people/parts/names";
+import { sharePreviewQuery, threadsKey } from "@/features/threads/api/queries";
 import {
   chosenIn,
   decideAll,
@@ -39,10 +42,14 @@ import {
   publishedIn,
 } from "@/features/threads/model/sharing";
 import type { Decisions } from "@/features/threads/model/sharing";
+import { explainShare } from "@/features/threads/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, explainShare, formatInstant, formatNames, formatSize } from "@/lib/messages";
-import { agentsQuery, conversationQuery, sharePreviewQuery, threadsKey } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { formatNames } from "@/lib/format/names";
+import { formatSize } from "@/lib/format/numbers";
+import { formatInstant } from "@/lib/format/time";
 
 /** Copies an Only me thread into a new Shared one, once its person has looked at what goes along. */
 export function ShareThreadDialog({

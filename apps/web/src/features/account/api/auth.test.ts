@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { callAuth, codeOf, reasonOf } from "@/lib/api/call";
+import { codeOf, reasonOf } from "@/lib/api/refusal";
+import { callAuth } from "./auth.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();

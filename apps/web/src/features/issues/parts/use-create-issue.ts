@@ -2,9 +2,10 @@ import { createIssueInput, endpoints, isSameAssignment, issueKey } from "@compan
 import type { CreateIssueInput, Issue } from "@company/shared";
 import { useState } from "react";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 /** Whether an earlier try, whose answer got lost, already made the issue as it is asked for now. */
 const isAsSent = (made: Issue, sent: CreateIssueInput) =>

@@ -10,11 +10,14 @@ import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { joinQuery, meQuery } from "@/features/account/api/queries";
+import { signInHere } from "@/features/account/api/session";
 import { accountPath } from "@/features/account/model/next";
 import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
-import { call, codeOf, reasonOf } from "@/lib/api/call";
-import { explain, roleAccess, roleName } from "@/lib/messages";
-import { joinQuery, meQuery, signInHere } from "@/lib/queries";
+import { roleAccess, roleName } from "@/features/workspace/model/wording";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf, reasonOf } from "@/lib/api/refusal";
 
 export function Join({ me }: { me: Me | null }) {
   const { workspaceId = "", token = "" } = useParams();

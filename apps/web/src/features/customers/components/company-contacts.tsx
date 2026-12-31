@@ -3,11 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { companyQuery } from "@/features/customers/api/queries";
 import { useCompanyEdit } from "@/features/customers/hooks/use-customer-edit";
 import { ContactMenu, ContactRow } from "@/features/customers/parts/contact-row";
 import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
 import { useShell } from "@/hooks/use-shell";
-import { companyQuery } from "@/lib/queries";
 
 export function CompanyContacts({ company }: { company: Company }) {
   const { contacts, mainContact } = company;

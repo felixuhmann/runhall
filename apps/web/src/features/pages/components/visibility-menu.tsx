@@ -21,12 +21,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { pageQuery } from "@/features/pages/api/queries";
 import { accessInput } from "@/features/pages/model/pages";
 import { PeopleGroup, RolesGroup } from "@/features/people/parts/people-group";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { pageQuery, peopleQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 type Selected = Extract<PageAccessInput, { kind: "selected" }>;
 

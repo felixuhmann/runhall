@@ -22,13 +22,13 @@ import { MoveDialog } from "@/features/pages/components/move-dialog";
 import { VisibilityMenu } from "@/features/pages/components/visibility-menu";
 import { usePage, useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/pages";
+import { describeReaders } from "@/features/pages/model/wording";
 import { PageBody } from "@/features/pages/parts/page-body";
 import { PageRelations } from "@/features/pages/parts/page-relations";
 import { Edit } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { describeReaders } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 export function Home() {
   const { workspace } = useShell();
