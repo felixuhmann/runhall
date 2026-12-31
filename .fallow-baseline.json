@@ -73,7 +73,6 @@
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/pages/tools/search-pages.ts",
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/search/passages.service.ts",
       "boundary-violation:apps/web/src/components/common/ordered-list.tsx:apps/web/src/features/sales-fields/hooks/use-sales-settings.ts",
-      "boundary-violation:apps/web/src/components/common/screen.tsx:apps/web/src/features/threads/parts/threads-button.tsx",
       "boundary-violation:apps/web/src/lib/queries.ts:apps/web/src/features/chat/model/conversations.ts",
       "boundary-violation:apps/web/src/lib/queries.ts:apps/web/src/features/inbox/model/inbox.ts",
       "boundary-violation:apps/web/src/lib/queries.ts:apps/web/src/features/issues/model/issues.ts",

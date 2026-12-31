@@ -7,8 +7,10 @@ import { AppSidebar } from "@/app/shell/app-sidebar";
 import { Loaded } from "@/components/common/feedback";
 import { KeptText } from "@/components/common/kept-text";
 import { ShellOutlet } from "@/components/common/loaded-screen";
+import { ScreenEnd } from "@/components/common/screen";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AccountFrame } from "@/features/account/parts/account-frame";
+import { ThreadsButton } from "@/features/threads/parts/threads-button";
 import { CHAT_PX, SIDEBAR, THREADS, usePanel } from "@/hooks/use-panel";
 import { ShellContext } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
@@ -75,7 +77,9 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
           >
             <AppSidebar me={me} workspace={workspace} panel={panel} />
             <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border md:border-sidebar-border md:peer-data-[state=expanded]:border-l-0 md:peer-data-[variant=inset]:shadow-none md:peer-data-[variant=inset]:peer-data-[state=expanded]:rounded-l-none">
-              <ShellOutlet />
+              <ScreenEnd value={<ThreadsButton />}>
+                <ShellOutlet />
+              </ScreenEnd>
             </SidebarInset>
           </SidebarProvider>
         </ShellContext>

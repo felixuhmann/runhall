@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { createContext, Fragment, use } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Heading } from "@/components/common/heading";
@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { ThreadsButton } from "@/features/threads/parts/threads-button";
+
+/** What stands last in the bar of every screen. The frame of the app says what it is. */
+export const ScreenEnd = createContext<ReactNode>(null);
 
 const NO_TRAIL: Array<{ label: string; to: string }> = [];
 
@@ -81,7 +83,7 @@ export function Screen({
         </Breadcrumb>
         <div className="flex shrink-0 items-center gap-2">
           {actions}
-          <ThreadsButton />
+          {use(ScreenEnd)}
         </div>
       </header>
       {tools}
