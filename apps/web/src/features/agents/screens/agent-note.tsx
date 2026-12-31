@@ -1,6 +1,6 @@
-import { NOTE_LENGTH, endpoints, saveNoteInput } from "@company/shared";
-import type { Agent, PersonNote, SaveNoteInput } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { NOTE_LENGTH, saveNoteInput } from "@company/shared";
+import type { Agent, PersonNote } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Eraser, Save, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
@@ -15,14 +15,13 @@ import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useClearNote, useSaveNote } from "@/features/agents/api/mutations";
 import { agentQuery, noteQuery } from "@/features/agents/api/queries";
 import { agentPath, agentsPath } from "@/features/agents/model/agents";
 import { Author } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 import { formatInstant } from "@/lib/format/time";
 import { formDraft } from "@/lib/leaving";
 
@@ -87,7 +86,6 @@ function NoteForm({
   onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   /** What someone writes, and the note as it was when they began. */
   const [written, setWritten] = useState<{ on: PersonNote; text: string } | null>(null);
   const edit = written && !isSame(written.text, note.text) ? written : null;
@@ -103,25 +101,8 @@ function NoteForm({
   const [problem, setProblem] = useState<string>();
   /** The note as it was when someone chose to clear it. */
   const [toClear, setToClear] = useState<PersonNote | null>(null);
-  const target = { workspaceId: workspace.id, agentId: agent.id };
-  const { queryKey } = noteQuery(workspace.id, agent.id);
-  const send = async (input: SaveNoteInput) => {
-    try {
-      const saved = await call(endpoints.saveNote, target, input);
-      client.setQueryData(queryKey, saved);
-      return saved;
-    } catch (error) {
-      if (codeOf(error) === "changed_elsewhere") {
-        // The next Save goes on top of the newer one, so it waits until that is here.
-        await client.refetchQueries({ queryKey });
-      }
-      throw error;
-    }
-  };
-  const change = useChange(workspace.id, send);
-  const clear = useChange(workspace.id, () =>
-    send({ text: "", baseRevision: (toClear ?? note).revision }),
-  );
+  const change = useSaveNote(workspace.id, agent.id);
+  const clear = useClearNote(workspace.id, agent.id, (toClear ?? note).revision);
   /** The question is about the note that was on screen. Another one has to be looked at first. */
   const isOther = toClear !== null && !clear.isPending && toClear.revision !== note.revision;
   const askToClear = () => {

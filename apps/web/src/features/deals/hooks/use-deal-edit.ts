@@ -1,14 +1,11 @@
-import { endpoints } from "@company/shared";
 import type { ChangeDealInput, Deal, DealSummary } from "@company/shared";
 import { useState } from "react";
 import { toast } from "sonner";
-import { dealQuery } from "@/features/deals/api/queries";
+import { changeDeal, useChangeDeal } from "@/features/deals/api/mutations";
+import { dealQuery, newerDeal } from "@/features/deals/api/queries";
 import { describeDealRefusal } from "@/features/deals/model/deals";
 import { useEdit } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 
 /** Changes the deal on the screen. */
 export function useDealEdit(deal: Deal) {
@@ -16,8 +13,7 @@ export function useDealEdit(deal: Deal) {
   return useEdit<Deal, ChangeDealInput>({
     shown: deal,
     query: dealQuery(workspace.id, deal.id),
-    save: (input) =>
-      call(endpoints.changeDeal, { workspaceId: workspace.id, dealId: deal.id }, input),
+    save: (input) => changeDeal(workspace.id, deal.id, input),
     describe: (error, input, now) => describeDealRefusal(error, input, now, workspace.currency),
   });
 }
@@ -26,18 +22,9 @@ export function useDealEdit(deal: Deal) {
 export function useDealEdits() {
   const { workspace } = useShell();
   const [running, setRunning] = useState<Array<string>>([]);
-  const target = ({ id }: DealSummary) => ({ workspaceId: workspace.id, dealId: id });
-  const change = useChange(
-    workspace.id,
-    ({ deal, input }: { deal: DealSummary; input: ChangeDealInput }) =>
-      call(endpoints.changeDeal, target(deal), input),
-    `edits of deals in ${workspace.id}`,
-  );
+  const change = useChangeDeal(workspace.id);
   const explain = async (error: unknown, deal: DealSummary, input: ChangeDealInput) => {
-    const now =
-      codeOf(error) === "changed_elsewhere"
-        ? await call(endpoints.deal, target(deal), null).catch(() => null)
-        : null;
+    const now = await newerDeal(error, workspace.id, deal.id);
     return describeDealRefusal(error, input, now ?? { activity: [] }, workspace.currency);
   };
   return {

@@ -1,19 +1,17 @@
 import { PASSWORD_LENGTH, signInInput, signUpInput } from "@company/shared";
 import type { SignUps } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { LogIn, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
-import type { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded, Notice } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { callAuth } from "@/features/account/api/auth";
-import { meQuery, signUpPolicyQuery } from "@/features/account/api/queries";
-import { signInHere } from "@/features/account/api/session";
+import { useSignIn, useSignUp } from "@/features/account/api/mutations";
+import { signUpPolicyQuery } from "@/features/account/api/queries";
 import { NeedInvitation, SendConfirmation } from "@/features/account/components/need-invitation";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { AccountCard } from "@/features/account/parts/account-frame";
@@ -23,13 +21,8 @@ import { reasonOf } from "@/lib/api/refusal";
 export function SignIn() {
   const { next, email } = useAccountSearch();
   const [search] = useSearchParams();
-  const client = useQueryClient();
   const policy = useQuery(signUpPolicyQuery);
-  const signIn = useMutation({
-    mutationFn: (input: z.infer<typeof signInInput>) => signInHere(input),
-    // The router moves on once the account is known.
-    onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
-  });
+  const signIn = useSignIn();
   const form = useForm({
     resolver: zodResolver(signInInput),
     defaultValues: { email: email ?? "", password: "" },
@@ -121,10 +114,7 @@ export function SignUp() {
 
 function SignUpForm({ signUps }: { signUps: Exclude<SignUps, "invited"> }) {
   const { next, email } = useAccountSearch();
-  const signUp = useMutation({
-    mutationFn: (input: z.infer<typeof signUpInput>) =>
-      callAuth("sign-up/email", { ...input, callbackURL: next }),
-  });
+  const signUp = useSignUp(next);
   const form = useForm({
     resolver: zodResolver(signUpInput),
     defaultValues: { name: "", email: email ?? "", password: "" },

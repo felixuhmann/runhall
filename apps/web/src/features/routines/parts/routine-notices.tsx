@@ -7,8 +7,9 @@ import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { agentSettingsPath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
 import { placeOf } from "@/features/requests/model/requests";
-import { useRead, useRetry, useStart, useWaiting } from "@/features/routines/api/routines";
+import { useRead, useRetry, useStart } from "@/features/routines/api/mutations";
 import { describeTrouble, nextText, outcomeText, whyOf } from "@/features/routines/model/routines";
+import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 

@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { McpServer, ToolAccount, ToolOwner } from "@company/shared";
 import { Plug, RefreshCw, Trash2, Unplug, Users } from "lucide-react";
 import { useId, useState } from "react";
@@ -7,19 +6,16 @@ import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
+import { useChangeAccount, useRemoveServer } from "@/features/connections/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { useChange } from "@/lib/api/use-change";
 import { formatInstant } from "@/lib/format/time";
 import type { Setup } from "./tool-sign-in.tsx";
 
 export function RemoveServer({ server }: { server: McpServer }) {
   const { workspace } = useShell();
   const [open, setOpen] = useState(false);
-  const remove = useChange(workspace.id, () =>
-    call(endpoints.removeServer, { workspaceId: workspace.id, serverId: server.id }, null),
-  );
+  const remove = useRemoveServer(workspace.id, server.id);
   return (
     <>
       <Button
@@ -62,28 +58,29 @@ export function Account({
   const heading = useId();
   const account = server.accounts.find((item) => item.owner.kind === owner.kind);
   const inherited = server.fallback;
-  const target = { workspaceId: workspace.id, serverId: server.id };
   const options = { revision: account?.revision ?? "", owner };
-  const refresh = useChange(workspace.id, () =>
-    call(endpoints.changeAccount, target, { ...options, action: { kind: "refresh" } }),
-  );
+  const refresh = useChangeAccount(workspace.id, server.id, {
+    ...options,
+    action: { kind: "refresh" },
+  });
   const [confirmation, setConfirmation] = useState<{
     account: ToolAccount;
     inherit: boolean;
     fallback: McpServer["fallback"];
   }>();
-  const change = useChange(workspace.id, async () => {
-    if (!confirmation) {
-      return;
-    }
-    await call(endpoints.changeAccount, target, {
-      ...options,
-      revision: confirmation.account.revision,
-      action: confirmation.inherit
-        ? { kind: "inherit", workspaceRevision: confirmation.fallback?.revision ?? null }
-        : { kind: "revoke" },
-    });
-  });
+  const change = useChangeAccount(
+    workspace.id,
+    server.id,
+    confirmation
+      ? {
+          ...options,
+          revision: confirmation.account.revision,
+          action: confirmation.inherit
+            ? { kind: "inherit", workspaceRevision: confirmation.fallback?.revision ?? null }
+            : { kind: "revoke" },
+        }
+      : null,
+  );
   const ready = account?.status === "ready";
   const inherit = confirmation?.inherit;
   return (

@@ -1,6 +1,6 @@
 import { endpoints } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
-import { call } from "@/lib/api/call";
+import { call, fillPath } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
 
 export const desktopQuery = (workspaceId: string, conversationId: string) =>
@@ -23,3 +23,13 @@ export const computerQuery = (workspaceId: string, agentId: string) =>
     queryKey: [...workspaceKey(workspaceId), "computer", agentId],
     queryFn: ({ signal }) => call(endpoints.computer, { workspaceId, agentId }, null, signal),
   });
+
+/** Where the picture of a computer comes from, and where the mouse and the keyboard go. */
+export function screenAddress(workspaceId: string, conversationId: string) {
+  const url = new URL(
+    fillPath(endpoints.screen.path, { workspaceId, conversationId }),
+    location.href,
+  );
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  return url.href;
+}

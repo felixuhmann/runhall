@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Agent, Skill } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Blocks, FileDiff, GraduationCap, Undo2 } from "lucide-react";
 import { use, useState } from "react";
 import { Link } from "react-router";
@@ -18,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { agentsQuery, agentVersionsQuery } from "@/features/agents/api/queries";
 import { agentSettingsPath } from "@/features/agents/model/agents";
-import { addToThread } from "@/features/chat/api/queries";
+import { useUndoLesson } from "@/features/chat/api/mutations";
 import { nameFor } from "@/features/chat/model/conversations";
 import type { Authors, Learned } from "@/features/chat/model/conversations";
 import { TaskContext } from "@/features/chat/parts/thread-context";
@@ -26,10 +25,8 @@ import { skillFileQuery, skillsQuery, skillVersionQuery } from "@/features/skill
 import { skillPath } from "@/features/skills/model/skills";
 import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 
 type Change<Of> = Extract<Learned["change"], { of: Of }>;
 
@@ -42,20 +39,11 @@ export function LearnedLine({
   authors: Authors | undefined;
 }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const conversation = use(TaskContext)?.conversation;
   const agentId = conversation?.agent.id ?? "";
   const { data: agents = [] } = useQuery(agentsQuery(workspace.id));
   const [isLooking, setIsLooking] = useState(false);
-  const target = { workspaceId: workspace.id, conversationId: conversation?.id ?? "" };
-  const undo = useChange(workspace.id, async () => {
-    const undone = await call(
-      endpoints.undoLesson,
-      { ...target, position: String(lesson.position) },
-      null,
-    );
-    addToThread(client, workspace.id, undone);
-  });
+  const undo = useUndoLesson(workspace.id, conversation?.id ?? "", lesson.position);
   const { name, reason, change, undoneBy } = lesson;
   const isSkill = change.of === "skill";
   const mayUndo = isSkill || agents.some(({ id, canEdit }) => id === agentId && canEdit);

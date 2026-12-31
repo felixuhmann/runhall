@@ -1,6 +1,6 @@
-import { ANSWER_LENGTH, answerDraftInput, endpoints } from "@company/shared";
-import type { Audience, DraftProblem, Recording } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ANSWER_LENGTH, answerDraftInput } from "@company/shared";
+import type { DraftProblem, Recording } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { Laptop, MessageSquare, RotateCcw, Save, Send, SkipForward, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -22,6 +22,12 @@ import { conversationQuery } from "@/features/chat/api/queries";
 import { conversationPath } from "@/features/chat/model/conversations";
 import { isAboutUsage } from "@/features/chat/model/pauses";
 import { devicesQuery } from "@/features/devices/api/queries";
+import {
+  useAnswerDraft,
+  useDiscardRecording,
+  useRetryDraft,
+  useSaveDraft,
+} from "@/features/skills/api/drafts";
 import { recordingQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { SkillForm } from "@/features/skills/components/skill-form";
@@ -30,10 +36,8 @@ import type { AudienceChoice, SkillValues } from "@/features/skills/model/skills
 import { explainDraft } from "@/features/skills/model/wording";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 import { formatInstant } from "@/lib/format/time";
 import { formDraft } from "@/lib/leaving";
 
@@ -176,19 +180,6 @@ const Buttons = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-wrap items-center gap-3">{children}</div>
 );
 
-/** Shows what the server says the draft is after a change. */
-function useDraftChange<Input>(recordingId: string, send: (input: Input) => Promise<Recording>) {
-  const { workspace } = useShell();
-  const client = useQueryClient();
-  return useChange(workspace.id, async (input: Input) => {
-    const { queryKey } = recordingQuery(workspace.id, recordingId);
-    const changed = await send(input);
-    await client.cancelQueries({ queryKey });
-    client.setQueryData(queryKey, changed);
-    return changed;
-  });
-}
-
 function Failed({
   recording,
   problem,
@@ -199,8 +190,7 @@ function Failed({
   thread: string;
 }) {
   const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, recordingId: recording.id };
-  const retry = useDraftChange(recording.id, () => call(endpoints.retryDraft, target, null));
+  const retry = useRetryDraft(workspace.id, recording.id);
   return (
     <>
       <ErrorText>{retry.error ? explain(retry.error) : explainDraft(problem)}</ErrorText>
@@ -231,12 +221,9 @@ function OneQuestion({
   thread: string;
 }) {
   const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, recordingId: recording.id };
   const [answer, setAnswer] = useState("");
   const [problem, setProblem] = useState<string>();
-  const change = useDraftChange(recording.id, (input: { answer: string }) =>
-    call(endpoints.answerDraft, target, input),
-  );
+  const change = useAnswerDraft(workspace.id, recording.id);
   const [guard] = useState(formDraft);
   useEffect(() => {
     guard.set(answer.trim() !== "", answer);
@@ -333,13 +320,7 @@ function DraftForm({
   useEffect(() => {
     guard.set(isChanged, [values.name, values.description, values.body].join("\n\n"));
   }, [guard, isChanged, values]);
-  const save = useChange(workspace.id, async (audience: Audience) => {
-    const target = { workspaceId: workspace.id, recordingId: recording.id };
-    const files = values.files.map((file) => ({
-      ...file,
-      content: file.content ?? encodeText(""),
-    }));
-    const skill = await call(endpoints.saveDraft, target, { ...values, skillId, audience, files });
+  const save = useSaveDraft(workspace.id, recording.id, async (skill) => {
     guard.set(false);
     // Leaves before everything loads again, because the draft is gone.
     await navigate(skillPath(workspace.id, skill.id));
@@ -356,7 +337,11 @@ function DraftForm({
         }}
         onSubmit={() => {
           if (isChosen(audience)) {
-            save.mutate(audience);
+            const files = values.files.map((file) => ({
+              ...file,
+              content: file.content ?? encodeText(""),
+            }));
+            save.mutate({ ...values, skillId, audience, files });
           }
         }}
         after={<AudienceField value={audience} onChange={setAudience} />}
@@ -401,8 +386,7 @@ function Discard({
   } = useShell();
   const navigate = useNavigate();
   const [isAsked, setIsAsked] = useState(false);
-  const discard = useChange(workspaceId, async () => {
-    await call(endpoints.discardRecording, { workspaceId, recordingId }, null);
+  const discard = useDiscardRecording(workspaceId, recordingId, async () => {
     onDone?.();
     await navigate(thread);
   });

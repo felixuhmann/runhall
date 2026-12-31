@@ -1,5 +1,4 @@
 import type { IssueComment } from "@company/shared";
-import { useMutation } from "@tanstack/react-query";
 import { Pencil, Reply, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -9,11 +8,12 @@ import { ErrorText, Loading } from "@/components/common/feedback";
 import { RowMenu } from "@/components/common/row-menu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useInPlace } from "@/features/comments/api/mutations";
+import type { CommentPlace } from "@/features/comments/api/mutations";
 import { toTyped, withAddresses } from "@/features/comments/model/comments";
 import type { CommentDrafts } from "@/features/comments/model/comments";
 import { CommentBox } from "@/features/comments/parts/comment-box";
 import type { SaveText } from "@/features/comments/parts/comment-box";
-import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
 import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
@@ -235,7 +235,7 @@ export function OwnMenu({
 }) {
   const [isDeleting, setIsDeleting] = useState(false);
   const isEditing = useRef(false);
-  const removal = useMutation({ mutationFn: remove, scope: { id: scope } });
+  const removal = useInPlace(scope, remove);
   return (
     <>
       {/* The box takes the focus, so the menu must not give it back. */}

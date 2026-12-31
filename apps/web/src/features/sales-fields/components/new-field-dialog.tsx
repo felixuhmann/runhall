@@ -17,16 +17,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  describeRefusal,
-  useSettingsChange,
-} from "@/features/sales-fields/hooks/use-sales-settings";
+import { useChangeSettings } from "@/features/sales-fields/api/mutations";
+import { describeRefusal } from "@/features/sales-fields/hooks/use-sales-settings";
 import { useFormDraft } from "@/hooks/use-form-draft";
+import { useShell } from "@/hooks/use-shell";
 
 const types = fieldType.options.map((value) => ({ value, label: fieldTypeName[value] }));
 
 export function NewFieldDialog({ kind, onClose }: { kind: SalesKind; onClose: () => void }) {
-  const { mutate, isPending, error: failure } = useSettingsChange();
+  const { workspace } = useShell();
+  const { mutate, isPending, error: failure } = useChangeSettings(workspace.id);
   // The same for every try, so that sending again after a lost answer makes one.
   const [id] = useState(() => crypto.randomUUID());
   const [name, setName] = useState("");

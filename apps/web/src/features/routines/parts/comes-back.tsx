@@ -1,13 +1,11 @@
-import { endpoints } from "@company/shared";
 import type { Thread } from "@company/shared";
 import { Clock, X } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
-import { useRoutineChange } from "@/features/routines/api/mutations";
+import { useStop } from "@/features/routines/api/mutations";
 import { isDue, useRoutineLink } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { formatDayWithin } from "@/lib/format/time";
 
@@ -22,9 +20,7 @@ export function ComesBack({
   const { id, name, nextAt } = routine;
   const { workspace } = useShell();
   const routineLink = useRoutineLink();
-  const cancel = useRoutineChange(workspace.id, () =>
-    call(endpoints.changeRoutine, { workspaceId: workspace.id, routineId: id }, { change: "stop" }),
-  );
+  const cancel = useStop(id);
   return (
     <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
       <Clock aria-hidden className="size-4 shrink-0" />

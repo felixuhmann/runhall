@@ -3,7 +3,7 @@ import type { Conversation } from "@company/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { mergeResponse } from "@/features/chat/model/conversations";
-import { call } from "@/lib/api/call";
+import { call, fillPath } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
 
 /** Keeps what the stream added while this request was on its way. */
@@ -59,3 +59,7 @@ export const mentionsQuery = (workspaceId: string, agentId: string, isShared: bo
       return all.filter(({ kind }) => isShared || kind === "agent");
     },
   });
+
+/** Where the browser downloads a file of a thread. */
+export const fileAddress = (workspaceId: string, fileId: string) =>
+  fillPath(endpoints.downloadFile.path, { workspaceId, fileId });

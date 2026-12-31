@@ -11,8 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { onlyMePath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
-import { useEdit, useStart, useWaiting } from "@/features/routines/api/routines";
+import { useEdit } from "@/features/routines/hooks/use-edit";
 import {
   routinePath,
   timeOf,
@@ -31,6 +32,7 @@ import {
 import { RoutineNotices } from "@/features/routines/parts/routine-notices";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { TrashRoutine } from "@/features/routines/parts/trash-routine";
+import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";

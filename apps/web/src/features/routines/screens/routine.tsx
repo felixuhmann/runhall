@@ -12,9 +12,10 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { agentsPath } from "@/features/agents/model/agents";
 import { AgentFace } from "@/features/people/parts/names";
+import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
-import { useEdit, useStart } from "@/features/routines/api/routines";
 import { RunHistory } from "@/features/routines/components/run-history";
+import { useEdit } from "@/features/routines/hooks/use-edit";
 import { routinePath, routinesPath } from "@/features/routines/model/routines";
 import { MissingRoutine } from "@/features/routines/parts/missing-routine";
 import {

@@ -1,12 +1,5 @@
-import { endpoints, renameViewInput } from "@company/shared";
-import type {
-  CreateViewInput,
-  KeptView,
-  SavedView,
-  UpdateViewInput,
-  ViewKind,
-  Workspace,
-} from "@company/shared";
+import { renameViewInput } from "@company/shared";
+import type { KeptView, SavedView, ViewKind, Workspace } from "@company/shared";
 import {
   Bookmark,
   BookmarkPlus,
@@ -33,9 +26,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { dealsPath } from "@/features/deals/model/deals";
 import { issuesPath } from "@/features/issues/model/issues";
-import { useListChange } from "@/features/labels/api/mutations";
+import {
+  useCreateView,
+  useDeleteView,
+  useRenameView,
+  useUpdateView,
+} from "@/features/views/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 
@@ -65,9 +62,7 @@ export function SaveViewDialog({ kept, onClose }: { kept: KeptView; onClose: () 
   // The same for every try, so that sending again after a lost answer makes one.
   const [id, setId] = useState(() => crypto.randomUUID());
   const [refusal, setRefusal] = useState<string | null>(null);
-  const { mutateAsync, isPending } = useListChange(workspace.id, (input: CreateViewInput) =>
-    call(endpoints.createView, { workspaceId: workspace.id }, input),
-  );
+  const { mutateAsync, isPending } = useCreateView(workspace.id);
   return (
     <TextDialog
       title="Save view"
@@ -107,9 +102,7 @@ export function SaveViewDialog({ kept, onClose }: { kept: KeptView; onClose: () 
 
 function RenameDialog({ view: { id, name }, onClose }: { view: SavedView; onClose: () => void }) {
   const { workspace } = useShell();
-  const rename = useListChange(workspace.id, (input: { name: string }) =>
-    call(endpoints.renameView, { workspaceId: workspace.id, viewId: id }, input),
-  );
+  const rename = useRenameView(workspace.id, id);
   return (
     <TextDialog
       title="Rename view"
@@ -174,13 +167,8 @@ function SavedViewActions({
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [open, setOpen] = useState<"rename" | "delete" | null>(null);
-  const target = { workspaceId: workspace.id, viewId: view.id };
-  const update = useListChange(workspace.id, (input: UpdateViewInput) =>
-    call(endpoints.updateView, target, input),
-  );
-  const remove = useListChange<null, void>(workspace.id, () =>
-    call(endpoints.deleteView, target, null),
-  );
+  const update = useUpdateView(workspace.id, view.id);
+  const remove = useDeleteView(workspace.id, view.id);
   const { edit } = address;
   return (
     <>

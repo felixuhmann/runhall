@@ -3,7 +3,7 @@ import type { ListedRoutine } from "@company/shared";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
-import { useTrash } from "@/features/routines/api/routines";
+import { useTrash } from "@/features/routines/api/mutations";
 
 export function TrashRoutine({
   routine: { id, name, agent, isShared, answersIn },

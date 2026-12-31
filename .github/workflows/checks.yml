@@ -59,12 +59,12 @@ jobs:
     name: Database and API
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Each part takes every fifth file. The crash tests take long for their size and have their own jobs.
+    # Each part takes every sixth file. The crash tests take long for their size and have their own jobs.
     # So has the speed of the search, because other tests beside it make it slower.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +75,7 @@ jobs:
           path: ~/.cache/runhall
           key: search-model-${{ hashFiles('scripts/stack/search-model.ts') }}
       - run: pnpm run stack
-      - run: pnpm run test:db --exclude '**/*crashes.db.test.ts' --exclude '**/search-speed.db.test.ts' --shard=${{ matrix.part }}/5
+      - run: pnpm run test:db --exclude '**/*crashes.db.test.ts' --exclude '**/search-speed.db.test.ts' --shard=${{ matrix.part }}/6
   crashes:
     name: Crashes
     runs-on: ubuntu-24.04

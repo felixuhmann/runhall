@@ -1,4 +1,4 @@
-import { can, endpoints } from "@company/shared";
+import { can } from "@company/shared";
 import type {
   Audience,
   InstallSkillsInput,
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { agentsQuery } from "@/features/agents/api/queries";
+import { useInstallSkills } from "@/features/skills/api/mutations";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { OfferedFiles } from "@/features/skills/components/skill-files";
@@ -40,9 +41,7 @@ import { explainAdded } from "@/features/skills/model/wording";
 import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 import { formatNames } from "@/lib/format/names";
 
 const status = {
@@ -131,27 +130,7 @@ export function SkillPreview({
   const editsAgent = useQuery(agentsQuery(workspace.id)).data?.some(({ canEdit }) => canEdit);
   const canAddServers =
     audience.kind === "agent" ? isChosen(audience) : can(workspace.role, "servers.manage");
-  const install = useChange(workspace.id, (audience: Audience) =>
-    call(
-      endpoints.installSkills,
-      { workspaceId: workspace.id },
-      {
-        from,
-        audience,
-        servers: offered
-          .filter(({ name }) => selected.includes(name))
-          .map(({ name, previous }) => ({
-            name,
-            base: previous ? { id: previous.id, address: previous.address } : null,
-          })),
-        skills: ready.map(({ path, previous }) => ({
-          id: previous?.id ?? ids.get(path) ?? "",
-          path,
-          base: previous?.version ?? null,
-        })),
-      },
-    ),
-  );
+  const install = useInstallSkills(workspace.id);
   return (
     <form
       className="grid grid-cols-1 gap-6"
@@ -160,7 +139,22 @@ export function SkillPreview({
         if (!isChosen(audience)) {
           return;
         }
-        install.mutate(audience, {
+        const input = {
+          from,
+          audience,
+          servers: offered
+            .filter(({ name }) => selected.includes(name))
+            .map(({ name, previous }) => ({
+              name,
+              base: previous ? { id: previous.id, address: previous.address } : null,
+            })),
+          skills: ready.map(({ path, previous }) => ({
+            id: previous?.id ?? ids.get(path) ?? "",
+            path,
+            base: previous?.version ?? null,
+          })),
+        };
+        install.mutate(input, {
           onSuccess: (skills) => onInstalled(skills, selected),
           onError: (error) => {
             if (codeOf(error) === "already_created") {

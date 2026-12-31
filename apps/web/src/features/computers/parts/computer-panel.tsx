@@ -1,6 +1,5 @@
-import { endpoints } from "@company/shared";
 import type { Desktop, RequestCard } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Hand,
   Lock,
@@ -25,6 +24,7 @@ import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { agentComputerPath } from "@/features/agents/model/agents";
 import { TaskContext } from "@/features/chat/parts/thread-context";
+import { useSetDriver, useWakeComputer } from "@/features/computers/api/mutations";
 import { computerQuery, desktopQuery } from "@/features/computers/api/queries";
 import { wakeProblems } from "@/features/computers/model/wording";
 import { OpenDrafts, Teach } from "@/features/computers/parts/teaching";
@@ -35,7 +35,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { COMPUTER, usePanel } from "@/hooks/use-panel";
 import type { Panel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 
 const Picture = lazy(() => import("./live-desktop.tsx"));
@@ -188,7 +187,6 @@ function DesktopView({
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const client = useQueryClient();
   const context = use(ComputerContext);
   const thread = use(TaskContext)?.conversation;
   const { hasRoom } = panel;
@@ -201,17 +199,10 @@ function DesktopView({
     refetchInterval: ({ state: { data } }) =>
       data?.state === "awake" && data.recording ? 1000 : 2000,
   });
-  const change = useMutation({
-    mutationFn: (give: boolean) =>
-      call(give ? endpoints.handBack : endpoints.takeOver, { workspaceId, conversationId }, null),
-    onSuccess: async (desktop) => {
-      const { queryKey } = desktopQuery(workspaceId, conversationId);
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, desktop);
-      if (desktop.state === "awake" && desktop.driver?.isYou) {
-        context?.setWatched(agent.id);
-      }
-    },
+  const change = useSetDriver(workspaceId, conversationId, (shown) => {
+    if (shown.state === "awake" && shown.driver?.isYou) {
+      context?.setWatched(agent.id);
+    }
   });
   const desktop = query.data?.state === "awake" ? query.data : null;
   const driver = desktop?.driver;
@@ -273,7 +264,7 @@ function DesktopView({
               icon={control ? Hand : MousePointer2}
               pending={change.isPending}
               onClick={() => {
-                change.mutate(control);
+                change.mutate(control ? "handBack" : "takeOver");
               }}
             >
               {control ? "Hand back" : "Take over"}
@@ -332,13 +323,8 @@ function Wake({ agentId }: { agentId: string }) {
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const client = useQueryClient();
-  const options = computerQuery(workspaceId, agentId);
-  const { data } = useQuery({ ...options, refetchInterval: 1000 });
-  const wake = useMutation({
-    mutationFn: () => call(endpoints.wakeComputer, { workspaceId, agentId }, null),
-    onSuccess: (computer) => client.setQueryData(options.queryKey, computer),
-  });
+  const { data } = useQuery({ ...computerQuery(workspaceId, agentId), refetchInterval: 1000 });
+  const wake = useWakeComputer(workspaceId, agentId);
   if (data?.state === "lost") {
     return (
       <p>

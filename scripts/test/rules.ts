@@ -125,7 +125,27 @@ export function Probe() {
     rule: "no-restricted-imports",
     code: `export { target } from "@/${a}/components/target";\n`,
   })),
+  // Only api/ asks the server, however the import is written.
+  ...[
+    { file: `${a}/components/alias`, from: "@/lib/api/call" },
+    { file: `${a}/model/ending`, from: "@/lib/api/call.ts" },
+    { file: "features/issues/components/unsplit", from: "@/lib/api/send-and-show.ts" },
+    { file: "app/relative", from: "../lib/api/call.ts" },
+    { file: "components/common/relative", from: "../../lib/api/call" },
+    { file: "hooks/relative", from: "../lib/api/send-and-show.ts" },
+    { file: "lib/beside", from: "./api/call.ts" },
+    { file: "lib/format/shared", from: "../api/call.ts" },
+  ].map(({ file, from }) => ({
+    file: `${web}/${file}-${id}.ts`,
+    rule: "no-restricted-imports",
+    code: `export { ${from.includes("call") ? "call" : "sendAndShow"} } from "${from}";\n`,
+  })),
 ];
+/** What it leaves alone. */
+const clean = [`${a}/api`, "lib/api"].map((folder) => ({
+  file: `${web}/${folder}/asks-${id}.ts`,
+  code: 'export { call } from "@/lib/api/call";\n',
+}));
 
 const written: Array<string> = [];
 const run = (command: string, ...args: Array<string>) =>
@@ -136,7 +156,7 @@ try {
       mkdirSync(`${web}/${feature}/${layer}`, { recursive: true });
     }
   }
-  for (const { file, code } of [...targets, ...allowed, ...forbidden, ...unclean]) {
+  for (const { file, code } of [...targets, ...allowed, ...forbidden, ...unclean, ...clean]) {
     writeFileSync(file, code, { flag: "wx" });
     written.push(file);
   }
@@ -181,11 +201,20 @@ try {
   if (layered.status === 0 || !layered.stderr.includes(stray.file)) {
     throw new Error("A feature may have any folder:\n" + layered.stdout + layered.stderr);
   }
-  const lint = run("vp", "lint", "--format=unix", ...unclean.map(({ file }) => file));
+  const lint = run(
+    "vp",
+    "lint",
+    "--format=unix",
+    ...[...unclean, ...clean].map(({ file }) => file),
+  );
   const lines = lint.stdout.split("\n");
   const passed = unclean.filter(
     ({ file, rule }) => !lines.some((line) => line.includes(file) && line.includes(rule)),
   );
+  const wrong = clean.filter(({ file }) => lines.some((line) => line.includes(file)));
+  if (wrong.length > 0) {
+    throw new Error("The linter refuses what may ask the server:\n" + lint.stdout + lint.stderr);
+  }
   if (passed.length > 0) {
     throw new Error(
       "The linter does not find:\n" +

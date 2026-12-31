@@ -1,27 +1,23 @@
-import { endpoints } from "@company/shared";
 import type { CloseDealInput, Deal, DealSummary } from "@company/shared";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { useCloseDeal, useReopenDeal, useStartRenewal } from "@/features/deals/api/mutations";
+import { newerDeal } from "@/features/deals/api/queries";
 import { useDealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { dealPath, describeClosingRefusal } from "@/features/deals/model/deals";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 
 /**
  * Wins, loses or reopens a deal. `problem` says why that did not work. `onChanged` gets the deal as it
  * is when somebody else changed it meanwhile.
  */
-export function useCloseDeal({ id }: Pick<DealSummary, "id">, onChanged?: (now: Deal) => void) {
+export function useClosing({ id }: Pick<DealSummary, "id">, onChanged?: (now: Deal) => void) {
   const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, dealId: id };
   const [problem, setProblem] = useState<string | null>(null);
-  const { mutateAsync, isPending } = useChange(workspace.id, (input: CloseDealInput) =>
-    call(endpoints.closeDeal, target, input),
-  );
+  const { mutateAsync, isPending } = useCloseDeal(workspace.id, id);
   return {
     /** Null when it was refused. */
     close: async (input: CloseDealInput): Promise<Deal | null> => {
@@ -29,10 +25,7 @@ export function useCloseDeal({ id }: Pick<DealSummary, "id">, onChanged?: (now: 
       try {
         return await mutateAsync(input);
       } catch (error) {
-        const now =
-          codeOf(error) === "changed_elsewhere"
-            ? await call(endpoints.deal, target, null).catch(() => null)
-            : null;
+        const now = await newerDeal(error, workspace.id, id);
         setProblem(describeClosingRefusal(error, input, now, workspace.currency));
         if (now) {
           onChanged?.(now);
@@ -48,13 +41,7 @@ export function useCloseDeal({ id }: Pick<DealSummary, "id">, onChanged?: (now: 
 
 export function useReopen() {
   const { workspace } = useShell();
-  const reopen = useChange(workspace.id, (deal: Pick<DealSummary, "id" | "name">) =>
-    call(
-      endpoints.closeDeal,
-      { workspaceId: workspace.id, dealId: deal.id },
-      { to: "open", id: crypto.randomUUID() },
-    ),
-  );
+  const reopen = useReopenDeal(workspace.id);
   return {
     isPending: reopen.isPending,
     reopen: (deal: Pick<DealSummary, "id" | "name">) => {
@@ -74,13 +61,7 @@ export function useRenewal() {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const { edit } = useDealEdits();
-  const start = useChange(workspace.id, (deal: DealSummary) =>
-    call(
-      endpoints.startRenewal,
-      { workspaceId: workspace.id, dealId: deal.id },
-      { id: crypto.randomUUID() },
-    ),
-  );
+  const start = useStartRenewal(workspace.id);
   const setWillRenew = (deal: DealSummary, to: boolean) =>
     edit(deal, { property: "willRenew", from: !to, to });
   return {

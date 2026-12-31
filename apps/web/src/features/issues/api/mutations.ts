@@ -1,5 +1,12 @@
 import { endpoints } from "@company/shared";
-import type { ChangeIssueInput, Issue, IssueSummary, Workspace } from "@company/shared";
+import type {
+  ChangeIssueInput,
+  Issue,
+  IssueSummary,
+  Workspace,
+  SavePageInput,
+  CreateIssueInput,
+} from "@company/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { describeRefusal } from "@/features/issues/model/issues";
@@ -7,6 +14,7 @@ import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
 import { codeOf, isUnanswered } from "@/lib/api/refusal";
 import { sendAndShow } from "@/lib/api/send-and-show";
+import { useChange } from "@/lib/api/use-change";
 import { issuesQuery, issueQuery, issueKeyOf } from "./queries.ts";
 
 /** Done as soon as the issue is in Trash, so nobody waits on its screen until everything has loaded again. */
@@ -53,7 +61,7 @@ export async function saveInIssue(
 }
 
 /** For the text of the issue on the screen and for following it. Its properties go through `useIssueEdits`. */
-export function useIssueSave<Input>(
+function useIssueSave<Input>(
   workspaceId: string,
   number: number,
   save: (input: Input) => Promise<Issue>,
@@ -149,3 +157,24 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   });
   return { edits, running: new Set(running.flat()) };
 }
+
+/** Only the text of an issue. The function gives the issue as it is saved. */
+export function useSaveIssueText(workspaceId: string, number: number) {
+  const target = { workspaceId, number: String(number) };
+  const save = (input: SavePageInput, isLast = false) =>
+    call(endpoints.saveIssueText, target, input, undefined, isLast);
+  const { mutateAsync } = useIssueSave(workspaceId, number, save);
+  return (input: SavePageInput, isLast: boolean) =>
+    // A window that closes cannot wait for the changes before this one.
+    isLast ? save(input, true) : mutateAsync(input);
+}
+
+export const useCreateIssue = (workspaceId: string) =>
+  useChange(workspaceId, (input: CreateIssueInput) =>
+    call(endpoints.createIssue, { workspaceId }, input),
+  );
+
+export const useRestoreIssue = (workspaceId: string, number: number) =>
+  useChange(workspaceId, () =>
+    call(endpoints.restoreIssue, { workspaceId, number: String(number) }, null),
+  );

@@ -1,4 +1,4 @@
-import { TRASH_DAYS, endpoints } from "@company/shared";
+import { TRASH_DAYS } from "@company/shared";
 import type { Company, Contact, CustomerKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Box, Merge, MoreHorizontal, Plus, Trash2, UserX, Users } from "lucide-react";
@@ -20,6 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { changeCompany, useTrashCustomer } from "@/features/customers/api/mutations";
 import { companyQuery, contactQuery } from "@/features/customers/api/queries";
 import { Addresses } from "@/features/customers/components/addresses";
 import { AddContact, CompanyContacts } from "@/features/customers/components/company-contacts";
@@ -50,8 +51,6 @@ import { fieldsInTable } from "@/features/sales-fields/model/fields";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
 
 type Tab = "overview" | "deals" | "projects" | "issues" | "contacts";
 const tabs: Array<{ value: Tab; label: string }> = [
@@ -259,13 +258,7 @@ function CompanyLinks({ company }: { company: Company }) {
       name={company.name}
       links={company.links}
       edit={useCompanyEdit(company)}
-      unlink={(id) =>
-        call(
-          endpoints.changeCompany,
-          { workspaceId: workspace.id, companyId: company.id },
-          { property: "unlink", id },
-        )
-      }
+      unlink={(id) => changeCompany(workspace.id, company.id, { property: "unlink", id })}
     />
   );
 }
@@ -310,11 +303,7 @@ function Actions({ kind, customer }: Named) {
       ? { contact: customer.contacts.length, deal: customer.dealCount }
       : { contact: 0, deal: 0 };
   const count = along.contact + along.deal;
-  const trash = useChange(workspace.id, () =>
-    kind === "company"
-      ? call(endpoints.trashCompany, { workspaceId: workspace.id, companyId: id }, null)
-      : call(endpoints.trashContact, { workspaceId: workspace.id, contactId: id }, null),
-  );
+  const trash = useTrashCustomer(workspace.id, kind, id);
   const leave = () => void navigate(customersPath(workspace.id, kind), { replace: true });
   const stays =
     kind === "company"

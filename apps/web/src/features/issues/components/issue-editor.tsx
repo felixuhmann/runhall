@@ -1,12 +1,10 @@
-import { endpoints } from "@company/shared";
-import type { Issue, SavePageInput } from "@company/shared";
+import type { Issue } from "@company/shared";
 import { useEffect } from "react";
 import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
-import { useIssueSave } from "@/features/issues/api/mutations";
+import { useSaveIssueText } from "@/features/issues/api/mutations";
 import { RestoreIssue } from "@/features/issues/components/restore-issue";
 import { issuePath } from "@/features/issues/model/issues";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import type { Autosave, SaveState } from "@/lib/autosave";
 import { IssueText } from "./issue-text.tsx";
 
@@ -30,7 +28,12 @@ export default function IssueEditor({
   onState: (draft: IssueDraft) => void;
 }) {
   const { workspace } = useShell();
-  const draft = useDraft({ newest: issue, caret: null, send: useSave(issue.number), onDraft });
+  const draft = useDraft({
+    newest: issue,
+    caret: null,
+    send: useSaveIssueText(workspace.id, issue.number),
+    onDraft,
+  });
   const { handle, autosave, state, start } = draft;
   useEffect(() => {
     onState({ state, autosave });
@@ -57,15 +60,4 @@ export default function IssueEditor({
       onSave={() => void autosave.flush()}
     />
   );
-}
-
-function useSave(number: number) {
-  const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, number: String(number) };
-  const save = (input: SavePageInput, isLast = false) =>
-    call(endpoints.saveIssueText, target, input, undefined, isLast);
-  const { mutateAsync } = useIssueSave(workspace.id, number, save);
-  return (input: SavePageInput, isLast: boolean) =>
-    // A window that closes cannot wait for the changes before this one.
-    isLast ? save(input, true) : mutateAsync(input);
 }

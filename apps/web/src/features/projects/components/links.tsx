@@ -1,9 +1,8 @@
-import { endpoints } from "@company/shared";
 import type { Project } from "@company/shared";
 import { WorkLinks } from "@/features/pages/parts/work-links";
+import { changeProject } from "@/features/projects/api/mutations";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 
 export function ProjectLinks({ project }: { project: Project }) {
   const { workspace } = useShell();
@@ -14,13 +13,7 @@ export function ProjectLinks({ project }: { project: Project }) {
       links={links}
       otherPages={home ? [home.id] : []}
       edit={useProjectEdit(project)}
-      unlink={(id) =>
-        call(
-          endpoints.changeProject,
-          { workspaceId: workspace.id, projectId },
-          { property: "unlink", id },
-        )
-      }
+      unlink={(id) => changeProject(workspace.id, projectId, { property: "unlink", id })}
     />
   );
 }

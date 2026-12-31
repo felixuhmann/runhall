@@ -1,12 +1,4 @@
-import { endpoints } from "@company/shared";
-import type {
-  Agent,
-  AgentInput,
-  AgentRoles,
-  AgentVersion,
-  ReadRole,
-  SaveAgentInput,
-} from "@company/shared";
+import type { Agent, AgentInput, AgentRoles, AgentVersion, ReadRole } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -46,6 +38,14 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  useDeleteAgent,
+  useRestoreAgent,
+  useSaveAgent,
+  useSetAgentRoles,
+  useSetLearns,
+  useStopSharing,
+} from "@/features/agents/api/mutations";
 import { agentQuery, agentVersionsQuery } from "@/features/agents/api/queries";
 import { AgentForm } from "@/features/agents/components/agent-form";
 import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
@@ -68,11 +68,8 @@ import { ComputerSettings } from "@/features/computers/components/computer-setti
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { sendAndShow } from "@/lib/api/send-and-show";
-import { useChange } from "@/lib/api/use-change";
 import { formatNames } from "@/lib/format/names";
 import { formatInstant } from "@/lib/format/time";
 import { formDraft } from "@/lib/leaving";
@@ -206,7 +203,6 @@ export function AgentSettings() {
 
 function General({ agent, isGone, onDraft }: TabProps) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   /** What someone writes, and the agent as it was when they began. */
   const [written, setWritten] = useState<{ on: Agent; values: AgentInput } | null>(null);
   const edit =
@@ -218,21 +214,9 @@ function General({ agent, isGone, onDraft }: TabProps) {
   /** Someone else changed what is on screen. A restore of the same text is no conflict. */
   const isBehind = edit !== null && !isSameInput(inputOf(agent), inputOf(edit.on));
   const draft = useDraft(isUnsaved, onDraft, writtenIn(values));
-  const change = useChange(workspace.id, async (input: SaveAgentInput) => {
-    try {
-      const saved = await sendAndShow(client, agentQuery(workspace.id, agent.id), () =>
-        call(endpoints.saveAgent, { workspaceId: workspace.id, agentId: agent.id }, input),
-      );
-      // Something written while it was being saved stays.
-      setWritten((now) => (now && !isSameInput(now.values, input) ? { ...now, on: saved } : null));
-      return saved;
-    } catch (error) {
-      if (codeOf(error) === "changed_elsewhere") {
-        // The next Save goes on top of the newer one, so it waits until that is here.
-        await client.refetchQueries(agentQuery(workspace.id, agent.id));
-      }
-      throw error;
-    }
+  const change = useSaveAgent(workspace.id, agent.id, (saved, input) => {
+    // Something written while it was being saved stays.
+    setWritten((now) => (now && !isSameInput(now.values, input) ? { ...now, on: saved } : null));
   });
   const save = () => {
     change.mutate(
@@ -316,9 +300,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
 /** Applies at once and makes no version, because it changes nothing about how the agent works. */
 function Learns({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
-  const change = useChange(workspace.id, (learns: boolean) =>
-    call(endpoints.setLearns, { workspaceId: workspace.id, agentId: agent.id }, { learns }),
-  );
+  const change = useSetLearns(workspace.id, agent.id);
   return (
     <Item variant="outline">
       <ItemContent className="min-w-0">
@@ -382,9 +364,7 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [isAsking, setIsAsking] = useState(false);
-  const remove = useChange(workspace.id, () =>
-    call(endpoints.deleteAgent, { workspaceId: workspace.id, agentId: agent.id }, null),
-  );
+  const remove = useDeleteAgent(workspace.id, agent.id);
   const others = agent.shares.length;
   return (
     <Item variant="outline">
@@ -470,23 +450,12 @@ function RolesForm({
   const [asked, setAsked] = useState<{ on: AgentRoles; roles: AgentRoles } | null>(null);
   const asking = asked?.on === saved ? asked : null;
   const isAsking = asking !== null;
-  const target = { workspaceId: workspace.id, agentId: agent.id };
-  const change = useChange(workspace.id, async () => {
-    const { reads, edits } = asking?.roles ?? roles;
-    try {
-      // Naming what is there now is how someone saves over the choice of another editor.
-      const base = asking?.on ?? saved;
-      const changed = await call(endpoints.setAgentRoles, target, { reads, edits, base });
-      client.setQueryData(agentQuery(workspace.id, agent.id).queryKey, changed);
-      draft.set(false);
-      setWritten(null);
-      return changed;
-    } catch (error) {
-      if (codeOf(error) === "changed_elsewhere") {
-        await client.refetchQueries(agentQuery(workspace.id, agent.id));
-      }
-      throw error;
-    }
+  const { reads, edits } = asking?.roles ?? roles;
+  // Naming what is there now is how someone saves over the choice of another editor.
+  const base = asking?.on ?? saved;
+  const change = useSetAgentRoles(workspace.id, agent.id, { reads, edits, base }, () => {
+    draft.set(false);
+    setWritten(null);
   });
   const onSaved = (changed: Agent) => {
     toast.success("Roles saved. They count from now on, also for what the agent is doing.");
@@ -691,13 +660,7 @@ function Person({ name, note, children }: { name: string; note: string; children
 function StopSharing({ agent, share }: { agent: Agent; share: Agent["shares"][number] }) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
-  const stop = useChange(workspace.id, () =>
-    call(
-      endpoints.stopSharingAgent,
-      { workspaceId: workspace.id, agentId: agent.id, userId: share.userId },
-      null,
-    ),
-  );
+  const stop = useStopSharing(workspace.id, agent.id, share.userId);
   return (
     <>
       <Button
@@ -768,13 +731,7 @@ function VersionItem({
   same: AgentVersion | undefined;
 }) {
   const { workspace } = useShell();
-  const restore = useChange(workspace.id, () =>
-    call(
-      endpoints.restoreAgent,
-      { workspaceId: workspace.id, agentId: agent.id, number: String(number) },
-      { base: agent.newest.number },
-    ),
-  );
+  const restore = useRestoreAgent(workspace.id, agent.id, number, agent.newest.number);
   const isCurrent = number === agent.newest.number;
   return (
     <Collapsible render={<Item variant="outline" role="listitem" />}>

@@ -2,7 +2,7 @@ import type { TrashedRoutine } from "@company/shared";
 import { Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
-import { useRestore } from "@/features/routines/api/routines";
+import { useRestore } from "@/features/routines/api/mutations";
 import { explain } from "@/lib/api/explain";
 
 /** Brings a routine back from Trash with its history. It does not run by itself then. */

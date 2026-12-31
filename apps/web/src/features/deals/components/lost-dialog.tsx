@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCloseDeal } from "@/features/deals/hooks/use-closing";
+import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useToday } from "@/hooks/use-shell";
@@ -55,7 +55,7 @@ function LostForm({ deal, onClose }: Props) {
   const [on, setOn] = useState(today);
   const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
   const [wrong, setWrong] = useState<{ on?: string; reason?: string; note?: string }>({});
-  const { close, isPending, problem } = useCloseDeal(deal);
+  const { close, isPending, problem } = useClosing(deal);
   const draft = useFormDraft(reason !== null || note !== "", note, isPending);
   const submit = async () => {
     if (reason === null) {

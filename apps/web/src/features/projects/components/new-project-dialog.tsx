@@ -1,4 +1,4 @@
-import { createObjectiveInput, createProjectInput, endpoints } from "@company/shared";
+import { createProjectInput } from "@company/shared";
 import type { CreateProjectInput, Objective, Project, ProjectKind } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -13,14 +13,13 @@ import { DayPicker } from "@/components/common/picker";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { CustomerPicker, useCustomer } from "@/features/customers/parts/pickers";
+import { useCreateProject } from "@/features/projects/api/mutations";
 import { projectPath } from "@/features/projects/model/projects";
 import { LeadPicker, ProjectStatusPicker } from "@/features/projects/parts/pickers";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 
 interface New {
   kind: ProjectKind;
@@ -66,17 +65,7 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
   });
   const customer = useCustomer(chosen.companyId);
   const [problem, setProblem] = useState<{ name?: string; summary?: string; form?: string }>({});
-  const create = useChange(
-    workspace.id,
-    (input: CreateProjectInput): Promise<Project | Objective> =>
-      kind === "project"
-        ? call(endpoints.createProject, { workspaceId: workspace.id }, input)
-        : call(
-            endpoints.createObjective,
-            { workspaceId: workspace.id },
-            createObjectiveInput.parse(input),
-          ),
-  );
+  const create = useCreateProject(workspace.id, kind);
   const draft = useFormDraft(
     Boolean(text.name || text.summary),
     [text.name, text.summary].join("\n\n"),

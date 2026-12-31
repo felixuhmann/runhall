@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { continuing } from "./completion.ts";
+import { continuing } from "./use-completion.ts";
 
 describe("a suggestion", () => {
   it.each([

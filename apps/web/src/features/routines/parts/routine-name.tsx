@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
-import { routinesQuery } from "@/features/routines/api/routines";
+import { routinesQuery } from "@/features/routines/api/queries";
 import { useShell } from "@/hooks/use-shell";
 
 /** What a routine is called now. One in Trash has no name here, like a page there. */

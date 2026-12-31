@@ -1,4 +1,4 @@
-import { endpoints, milestoneInput } from "@company/shared";
+import { milestoneInput } from "@company/shared";
 import type { Milestone, MilestoneInput, Project } from "@company/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { useDeleteMilestone } from "@/features/projects/api/mutations";
 import { projectQuery } from "@/features/projects/api/queries";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
 import type { ProjectEdit } from "@/features/projects/hooks/use-project-edit";
@@ -22,8 +23,6 @@ import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
 import { formatDay } from "@/lib/format/time";
 
 /** `start` is what someone saw when they opened the dialog, or null for a new one. */
@@ -157,13 +156,7 @@ function DeleteMilestone({
   const { workspace } = useShell();
   const client = useQueryClient();
   const [seen, setSeen] = useState(start);
-  const remove = useChange(workspace.id, () =>
-    call(
-      endpoints.changeProject,
-      { workspaceId: workspace.id, projectId: project.id },
-      { property: "milestone", id, from: seen, to: null },
-    ),
-  );
+  const remove = useDeleteMilestone(workspace.id, project.id, id, seen);
   const tryToRemove = () =>
     remove.mutateAsync().catch((error: unknown) => {
       // The project has loaded again. The next try deletes what the title says now.

@@ -1,4 +1,4 @@
-import { budgetUnitOf, can, endpoints } from "@company/shared";
+import { budgetUnitOf, can } from "@company/shared";
 import type { ModelConnection, ModelSettings } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Cpu, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
@@ -39,15 +39,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  useRemoveConnection,
+  useRemoveModel,
+  useSetDefaultModel,
+} from "@/features/models/api/mutations";
 import { modelsQuery } from "@/features/models/api/queries";
 import { AddModelDialog } from "@/features/models/components/add-model-dialog";
 import { ConnectionDialog } from "@/features/models/components/connection-dialog";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { ProviderBudgetDialog } from "@/features/usage/parts/budget-dialog";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { useChange } from "@/lib/api/use-change";
 import { formatNames } from "@/lib/format/names";
 import { formatAmount } from "@/lib/format/numbers";
 
@@ -142,9 +145,7 @@ function DefaultModelCard({
   settings: ModelSettings;
 }) {
   const { workspace } = useShell();
-  const pick = useChange(workspace.id, (input: NonNullable<ModelSettings["default"]>) =>
-    call(endpoints.setDefaultModel, { workspaceId: workspace.id }, input),
-  );
+  const pick = useSetDefaultModel(workspace.id);
   const options = connections.flatMap(({ id, name, models }) =>
     models.map((model) => ({
       value: `${id}/${model.name}`,
@@ -255,8 +256,7 @@ function ConnectionCard({
   const { workspace } = useShell();
   const [isRemoving, setIsRemoving] = useState(false);
   const [isBudgeting, setIsBudgeting] = useState(false);
-  const target = { workspaceId: workspace.id, connectionId };
-  const remove = useChange(workspace.id, () => call(endpoints.removeConnection, target, null));
+  const remove = useRemoveConnection(workspace.id, connectionId);
   return (
     <Card>
       <CardHeader>
@@ -291,7 +291,7 @@ function ConnectionCard({
               {models.map(({ name: model, readsPictures }) => (
                 <ModelRow
                   key={model}
-                  target={target}
+                  connectionId={connectionId}
                   model={model}
                   readsPictures={readsPictures}
                   isDefault={defaultModel === model}
@@ -347,20 +347,19 @@ function ConnectionCard({
 }
 
 function ModelRow({
-  target,
+  connectionId,
   model,
   isDefault,
   readsPictures,
 }: {
-  target: { workspaceId: string; connectionId: string };
+  connectionId: string;
   model: string;
   isDefault: boolean;
   readsPictures: boolean;
 }) {
+  const { workspace } = useShell();
   const [isRemoving, setIsRemoving] = useState(false);
-  const remove = useChange(target.workspaceId, () =>
-    call(endpoints.removeModel, target, { name: model }),
-  );
+  const remove = useRemoveModel(workspace.id, connectionId, model);
   return (
     <Item variant="outline" size="sm" role="listitem">
       <ItemMedia variant="icon">

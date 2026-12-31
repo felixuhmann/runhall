@@ -1,4 +1,4 @@
-import { createContactInput, endpoints } from "@company/shared";
+import { createContactInput } from "@company/shared";
 import type { Contact, CreateContactInput, CustomerName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -12,15 +12,14 @@ import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useCreateContact } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { companyOfEmail, customerPath } from "@/features/customers/model/customers";
 import { CompanyPicker, OwnerPicker } from "@/features/customers/parts/pickers";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf, knownIn } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 
 interface New {
   /** Where it is added. Then nobody is led to the new contact. */
@@ -71,9 +70,7 @@ function NewContactForm({ company, onCreated, onClose }: New) {
     company ? { kind: "known", id: company.id } : null,
   );
   const [problem, setProblem] = useState<Partial<Record<keyof typeof text | "form", string>>>({});
-  const create = useChange(workspace.id, (input: CreateContactInput) =>
-    call(endpoints.createContact, { workspaceId: workspace.id }, input),
-  );
+  const create = useCreateContact(workspace.id);
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
   const found = companyOfEmail(text.email, companies);

@@ -5,7 +5,7 @@ import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
 import { agentsPath } from "@/features/agents/model/agents";
-import { routinesQuery } from "@/features/routines/api/routines";
+import { routinesQuery } from "@/features/routines/api/queries";
 import { RoutineRow } from "@/features/routines/components/routine-row";
 import { groupsOf, routinesPath } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
