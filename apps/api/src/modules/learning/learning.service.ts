@@ -16,7 +16,7 @@ import type { Owner } from "../skills/skills.repository.ts";
 import { held, isForEditors, isOwned } from "../skills/skills.service.ts";
 import { folderOf, saveVersion, versionOf } from "../skills/versions.service.ts";
 import type { Approvable, Call, Outcome } from "../tools/tool.ts";
-import { askersOf } from "./learning.schemas.ts";
+import { askersOf } from "./learning.rules.ts";
 import type { changeSettingsTool, changeSkillTool, createSkillTool } from "./learning.schemas.ts";
 
 /** An agent in a thread, inside the transaction that also saves what comes of its call. */

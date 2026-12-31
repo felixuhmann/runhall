@@ -2,8 +2,9 @@ import { zipSync } from "fflate";
 import type { Zippable } from "fflate";
 import type { GuardedFetchOptions } from "guarded-fetch";
 import { describe, expect, it } from "vite-plus/test";
+import { readGitHub } from "./github.client.ts";
 import { SKILL_LIMITS as limits } from "./limits.rules.ts";
-import { listSkills, parseGitHubSource, readGitHub } from "./sources.rules.ts";
+import { listSkills, parseGitHubSource } from "./sources.rules.ts";
 
 const commit = "abc12345".repeat(5);
 const source = {

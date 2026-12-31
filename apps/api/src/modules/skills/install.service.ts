@@ -22,6 +22,7 @@ import { SkillError } from "./files.rules.ts";
 import type { SkillEntry } from "./files.rules.ts";
 import { folderHash } from "./folder.rules.ts";
 import type { SkillFolder } from "./folder.rules.ts";
+import { readGitHub } from "./github.client.ts";
 import { requiredServers } from "./markdown.rules.ts";
 import type { Owner } from "./skills.repository.ts";
 import { ALONE } from "./skills.rules.ts";
@@ -37,7 +38,7 @@ import {
   toSummary,
 } from "./skills.service.ts";
 import type { GitHubSource } from "./sources.rules.ts";
-import { listSkills, parseGitHubSource, readGitHub } from "./sources.rules.ts";
+import { listSkills, parseGitHubSource } from "./sources.rules.ts";
 import { bytesOf, folderOf, oldVersion, saveVersion, versionOf } from "./versions.service.ts";
 import { readZip } from "./zip.rules.ts";
 

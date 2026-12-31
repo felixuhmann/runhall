@@ -11,13 +11,8 @@ import { findPlace } from "../models/open-model.service.ts";
 import { requestModel, TICK_MS } from "../models/request.client.ts";
 import { openCalls } from "../runs/history.rules.ts";
 import { LONGEST_WAIT_MS } from "../runs/limits.rules.ts";
-import {
-  DRAFT_INSTRUCTIONS,
-  DRAFT_TOOL,
-  draftInput,
-  draftPrompt,
-  readDraft,
-} from "./drafts.text.ts";
+import { draftInput } from "./drafts.schemas.ts";
+import { DRAFT_INSTRUCTIONS, DRAFT_TOOL, draftPrompt, readDraft } from "./drafts.text.ts";
 import type { Failure } from "./drafts.text.ts";
 
 /** What comes back is checked again, because the SDK passes on a call that does not fit. */
