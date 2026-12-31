@@ -649,10 +649,14 @@ describe.concurrent("recording", () => {
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await fill(computer, mira, "/tries", places, { reference: "swordfish" });
     await mira.pressKey(KEYS.escape);
-    await pageGot(computer, "Escape");
+    await pageGot(computer, "/held");
     await mira.click(place(places, "word"));
     await mira.write("swordfish");
-    const kept = await actionsOf(await stopRecording(computer, "one"));
+    const stopped = stopRecording(computer, "one");
+    // A page has 5 seconds to report its fields.
+    await sleep(3500);
+    await computer.run("curl -s localhost:8000/free");
+    const kept = await actionsOf(await stopped);
     expect(kept.actions.map(({ kind }) => kind)).toEqual(["navigate", "type", "press", "type"]);
     expect(JSON.stringify(kept)).not.toContain("swordfish");
     // The page has the password by now, and only the recording leaves it out.

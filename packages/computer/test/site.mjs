@@ -110,12 +110,13 @@ const pages = {
       navigator.sendBeacon('/got', event.key);
       const until = Date.now() + (event.key === 'Escape' ? 5000 : 400);
       while (Date.now() < until) {}"><button>Send</button></form>`),
+  // Escape keeps it busy until someone asks for /free.
   "/tries": () =>
     page(`<p><label>Reference <input id="reference" autofocus onkeydown="
       if (event.key === 'Escape') {
-        navigator.sendBeacon('/got', event.key);
-        const until = Date.now() + 5000;
-        while (Date.now() < until) {}
+        const held = new XMLHttpRequest();
+        held.open('GET', '/held', false);
+        held.send();
       }"></label></p>
       <p><label>Word <input id="word" type="password"></label>
       <button id="go" onclick="history.pushState(null, '', '/tries/' + word.value);
@@ -148,6 +149,7 @@ const pages = {
 
 let orders = 0;
 let frozen = false;
+let free = () => {};
 /** The last words of each page. */
 const got = new Map();
 createServer((request, response) => {
@@ -169,6 +171,15 @@ createServer((request, response) => {
       got.set(words.split(" ")[0], words);
       response.end();
     });
+  }
+  if (pathname === "/held") {
+    got.set(pathname, pathname);
+    free = () => response.end();
+    return;
+  }
+  if (pathname === "/free") {
+    free();
+    return response.end();
   }
   if (pathname.endsWith(".bin")) {
     response.writeHead(200, {
