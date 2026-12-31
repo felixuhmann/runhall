@@ -1,4 +1,4 @@
-import type { When } from "@company/shared";
+import type { Repeated, When } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { changedIn, inWords, newValues, thenOf, wordsAbout, wordsAboutStart } from "./form.ts";
 import { daysFrom, firstOf, kindOf, startOn, timesOf } from "./starts.ts";
@@ -8,6 +8,13 @@ const values = newValues(VIENNA);
 const now = new Date("2027-01-06T10:00Z");
 const first = (kind: Parameters<typeof firstOf>[0], from?: When) =>
   firstOf(kind, { day: "2027-01-07", timeZone: VIENNA, ...(from && { from }) });
+const repeated = (change: Partial<Repeated>): When => ({
+  on: "time",
+  days: { week: ["monday"] },
+  times: { at: ["09:00"] },
+  timeZone: VIENNA,
+  ...change,
+});
 const label = { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e11", name: "Bug" };
 
 describe("starts", () => {
@@ -59,25 +66,27 @@ describe("starts", () => {
 describe("what is wrong", () => {
   it("has the words of the API at each field", () => {
     expect(wordsAbout(values)).toEqual({ name: "Enter a name.", instruction: "Say what to do." });
-    expect(wordsAbout({ runsLeft: "often" })).toEqual({ runsLeft: "Give a number from 1 to 1000." });
+    expect(wordsAbout({ runsLeft: "often" })).toEqual({
+      runsLeft: "Give a number from 1 to 1000.",
+    });
     expect(wordsAbout({ runsLeft: " " })).toEqual({});
   });
 
   it.each<[string, When]>([
-    ["Choose a day.", { ...first("week"), days: { week: [] } } as When],
-    ["Choose a day.", { ...first("month"), days: { month: [] } } as When],
+    ["Choose a day.", repeated({ days: { week: [] } })],
+    ["Choose a day.", repeated({ days: { month: [] } })],
     [
       "Leave at least 15 minutes between two starts.",
-      { ...first("daily"), times: { at: ["09:00", "09:10"] } } as When,
+      repeated({ times: { at: ["09:00", "09:10"] } }),
     ],
     [
       "The last time has to be later than the first.",
-      { ...first("daily"), times: { every: 60, from: "18:00", to: "08:00" } } as When,
+      repeated({ times: { every: 60, from: "18:00", to: "08:00" } }),
     ],
-    ["Write the time as 08:30, with 24 hours.", { ...first("daily"), times: { at: [""] } } as When],
+    ["Write the time as 08:30, with 24 hours.", repeated({ times: { at: [""] } })],
     [
       "Give a day and a time, such as 2027-01-07T09:00.",
-      { ...first("once"), at: "T09:00" } as When,
+      { on: "once", at: "T09:00", timeZone: VIENNA },
     ],
   ])("says %s", (words, start) => {
     expect(wordsAboutStart(start)).toBe(words);
@@ -92,12 +101,12 @@ describe("what is wrong", () => {
   });
 });
 
-describe("the sentence below the starts", () => {
-  const sentence = (when: Array<When>, runsLeft = "") => {
-    const then = thenOf(null, { when, runsLeft }, VIENNA, now);
-    return then && "sentence" in then ? then.sentence : then;
-  };
+const sentence = (when: Array<When>, runsLeft = "") => {
+  const then = thenOf(null, { when, runsLeft }, VIENNA, now);
+  return then && "sentence" in then ? then.sentence : then;
+};
 
+describe("the sentence below the starts", () => {
   it("says what they mean and when it runs first", () => {
     expect(sentence(values.when)).toMatch(
       /^Weekdays at 09:00, Vienna time\. First run tomorrow, \d\d:\d\d\.$/u,
@@ -113,8 +122,9 @@ describe("the sentence below the starts", () => {
   });
 
   it("says whose time the first run has when a start has another one", () => {
-    const tokyo = values.when.map((start) => ({ ...start, timeZone: "Asia/Tokyo" }) as When);
-    expect(sentence(tokyo)).toMatch(/Tokyo time\. First run .+ your time\.$/u);
+    expect(sentence([repeated({ timeZone: "Asia/Tokyo" })])).toMatch(
+      /Tokyo time\. First run .+ your time\.$/u,
+    );
   });
 });
 

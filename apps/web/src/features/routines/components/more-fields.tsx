@@ -187,7 +187,7 @@ function HearsField({ routine, isShared, values, words, choices, onChange }: Pro
             They hear what its runs find and when they fail, and own the threads of its runs.
           </FieldDescription>
         )}
-      </div>{" "}
+      </div>
     </FieldSet>
   );
 }

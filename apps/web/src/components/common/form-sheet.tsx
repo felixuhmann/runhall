@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   Sheet,
   SheetContent,
@@ -16,9 +16,10 @@ import { askToClose, isSavingInFront, subscribe } from "@/lib/leaving";
 export function FormSheet({
   title,
   description,
+  finalFocus,
   onClose,
   children,
-}: {
+}: Pick<ComponentProps<typeof SheetContent>, "finalFocus"> & {
   title: string;
   description: string;
   onClose: () => void;
@@ -33,6 +34,7 @@ export function FormSheet({
       }}
     >
       <SheetContent
+        finalFocus={finalFocus}
         showCloseButton={!isSaving}
         className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
       >

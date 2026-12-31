@@ -187,7 +187,7 @@ export function happenedText(run: PastRun, pausedBecause: Routine["pausedBecause
 /** Why its run failed. A model that someone picks in the thread of a run is not there in the next one. */
 const failureText = (reason: PauseReason) =>
   reason === "model_removed"
-    ? "The model of its agent was removed, or its computer was disconnected. Choose a model in the settings of the agent, or ask the agent to run it in the workspace."
+    ? "The model of its agent was removed, or its computer was disconnected. Choose a model in the settings of the agent, or choose with Edit that it runs in the workspace."
     : pauseText(reason, "Try again");
 
 /** Why Runhall paused it: what is the matter, and what someone can do about it. */

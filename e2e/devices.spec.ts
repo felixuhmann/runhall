@@ -420,6 +420,45 @@ test("work waits for one's own computer and goes on by itself", async ({
   await expect(row).not.toContainText("Waiting");
 });
 
+test("someone chooses their own computer for a routine in its form", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "steps-2"),
+  );
+  await page.goto(`${workspace}/agents/routines`);
+  await page.getByRole("button", { name: "New routine" }).click();
+  const added = page.getByRole("dialog", { name: "New routine" });
+  await added.getByLabel("Name").fill("Brief");
+  await added.getByLabel("Instruction").fill("Look it up");
+  await added.getByRole("button", { name: /^More/u }).click();
+  await added.getByRole("combobox", { name: "Where it runs" }).click();
+  await page.getByRole("option", { name: "Studio" }).click();
+  await expect(added.getByRole("combobox", { name: "Model" })).toContainText("steps-2");
+  await added.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Brief", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByText("Done", { exact: true })).toBeVisible();
+
+  await page.goto(`${workspace}/settings/devices`);
+  await page.getByRole("button", { name: "Disconnect Studio" }).click();
+  await confirm(page, "Disconnect");
+  await expect(devices(page)).toHaveCount(0);
+  await page.goto(`${workspace}/agents/routines`);
+  await page.getByRole("link", { name: "Brief", exact: true }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  const edited = page.getByRole("dialog", { name: "Edit routine" });
+  const where = edited.getByRole("combobox", { name: "Where it runs" });
+  await expect(where).toContainText("On a computer that was disconnected");
+  await where.click();
+  await page.getByRole("option", { name: "In the workspace" }).click();
+  await edited.getByRole("button", { name: "Save" }).click();
+  await expect(edited).toHaveCount(0);
+  await expect(page.getByText("On a computer that was disconnected")).toHaveCount(0);
+});
+
 test("a routine from a thread on one's own computer waits for it, and nobody else sees it", async ({
   browser,
   connect,

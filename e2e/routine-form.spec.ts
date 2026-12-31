@@ -110,6 +110,7 @@ for (const width of [1440, 390]) {
     // Nobody is asked whether to leave, because nothing is lost.
     await expect(mira).toHaveURL(new RegExp(`${cleo}\\?for=me`, "u"));
     await expect(message(mira)).toHaveValue("Create a routine.\nName: Brief");
+    await expect(message(mira)).toBeFocused();
 
     await add(mira, `${workspace}/agents/${cleo}`, [{ name: "Figures" }]);
     await mira.getByRole("link", { name: "Figures", exact: true }).first().click();
@@ -121,6 +122,7 @@ for (const width of [1440, 390]) {
     await expect(message(mira)).toHaveValue(
       "Change your routine “Figures”:\nInstruction: Look twice.",
     );
+    await expect(message(mira)).toBeFocused();
   });
 }
 
@@ -145,6 +147,7 @@ test("two people who edit a routine at once lose nothing that they wrote", async
   await expect(changed).toBeVisible();
   await expect(mine.getByLabel("Name")).toHaveValue("Figures of the week");
   await expect(mine.getByLabel("Instruction")).toHaveValue("Look twice.");
+  await expect(mine.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await mine.getByRole("button", { name: "Save over it" }).click();
   await expect(mine).toHaveCount(0);
   await expect(row(ana, "Figures of the week")).toBeVisible();
@@ -183,6 +186,7 @@ test("the form works with the keyboard alone", async ({ solo: { page, workspace 
   await keyboard.press("Tab");
   await expect(form.getByRole("combobox", { name: "How it starts" })).toBeFocused();
   await keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: "Weekdays", exact: true })).toBeFocused();
   await keyboard.type("Certain");
   await keyboard.press("Enter");
   await expect(form.getByRole("group", { name: "Weekdays" })).toBeVisible();

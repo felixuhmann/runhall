@@ -1,7 +1,7 @@
 import type { Routine } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Lock, MessageSquare, Users } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
@@ -19,24 +19,42 @@ import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/refusal";
 
 interface Props {
+  routineId: string;
   onClose: () => void;
   /** Where its words go for a change in the chat, unless that is a new thread with its agent. */
   onChat?: (routine: Routine, text: string) => void;
 }
 
 /** Keep it outside of what shows the routine, so that what someone wrote stays when that is gone. */
-export function EditRoutine({ routineId, ...props }: Props & { routineId: string }) {
+export function EditRoutine({ routineId, onClose, onChat }: Props) {
   const { workspace } = useShell();
   const query = useQuery(routineQuery(workspace.id, routineId));
+  const openChat = useInChat();
+  // The message box takes the focus then, so it does not go back to where the form was opened.
+  const isInChat = useRef(false);
   return (
     <FormSheet
       title="Edit routine"
       description="Runs that already began keep what they were asked."
-      onClose={props.onClose}
+      finalFocus={() => !isInChat.current}
+      onClose={onClose}
     >
       <Loaded query={query} isKept>
         {(routine) => (
-          <EditForm {...props} routine={routine} isGone={codeOf(query.error) === "not_found"} />
+          <EditForm
+            routine={routine}
+            isGone={codeOf(query.error) === "not_found"}
+            onClose={onClose}
+            onChat={(text) => {
+              isInChat.current = true;
+              onClose();
+              if (onChat) {
+                onChat(routine, text);
+              } else {
+                openChat({ agentId: routine.agent.id, isShared: routine.isShared }, text);
+              }
+            }}
+          />
         )}
       </Loaded>
     </FormSheet>
@@ -49,9 +67,13 @@ function EditForm({
   isGone,
   onClose,
   onChat,
-}: Props & { routine: Routine; isGone: boolean }) {
+}: {
+  routine: Routine;
+  isGone: boolean;
+  onClose: () => void;
+  onChat: (text: string) => void;
+}) {
   const { workspace } = useShell();
-  const openChat = useInChat();
   const edit = useEditRoutine(routine.id);
   const [draft, setDraft] = useState<{ revision: number; changes: Partial<RoutineValues> }>({
     revision: routine.revision,
@@ -77,21 +99,22 @@ function EditForm({
       },
     );
   };
-  const notice = isGone ? (
-    <ErrorText>
-      This routine is gone, so your text cannot be saved. You can still copy it.
-    </ErrorText>
-  ) : isBehind ? (
-    <Conflict
-      what="routine"
-      path={routinePath(workspace.id, id)}
-      onDiscard={() => {
-        setDraft({ revision, changes: {} });
-        edit.reset();
-      }}
-      onOverwrite={send}
-    />
-  ) : null;
+  const notice = (save: () => void) =>
+    isGone ? (
+      <ErrorText>
+        This routine is gone, so your text cannot be saved. You can still copy it.
+      </ErrorText>
+    ) : (
+      <Conflict
+        what="routine"
+        path={routinePath(workspace.id, id)}
+        onDiscard={() => {
+          setDraft({ revision, changes: {} });
+          edit.reset();
+        }}
+        onOverwrite={save}
+      />
+    );
   return (
     <RoutineForm
       routine={routine}
@@ -99,8 +122,7 @@ function EditForm({
       isShared={isShared}
       values={{ ...now, ...draft.changes }}
       written={written}
-      notice={notice}
-      isGone={isGone}
+      notice={isGone || isBehind ? notice : null}
       agent={() => (
         <FixedField label="Agent" icon={null}>
           <span className="flex items-center gap-2">
@@ -127,14 +149,7 @@ function EditForm({
       chat={{
         label: "Change in chat",
         begin: `Change your routine “${routine.name}”:`,
-        open: (text) => {
-          onClose();
-          if (onChat) {
-            onChat(routine, text);
-          } else {
-            openChat({ agentId: agent.id, isShared }, text);
-          }
-        },
+        open: onChat,
       }}
       onChange={(change) => {
         setDraft(

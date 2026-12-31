@@ -24,6 +24,7 @@ import {
 import type { RoutineValues } from "@/features/routines/model/form";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
 
 /** All that someone can choose about a routine. New and Edit put around it what differs. */
@@ -38,7 +39,6 @@ export function RoutineForm({
   audience,
   save,
   chat,
-  isGone = false,
   onChange,
   onSave,
 }: {
@@ -50,16 +50,14 @@ export function RoutineForm({
   values: RoutineValues;
   /** What of the values someone wrote here. */
   written: Partial<RoutineValues>;
-  /** Stands above everything. */
-  notice?: ReactNode;
+  /** Stands above everything and takes the place of Save. It can save too. */
+  notice?: ((save: () => void) => ReactNode) | null;
   /** The field of the agent. It says that one is missing once someone tried to go on without. */
   agent: (isTried: boolean) => ReactNode;
   /** The field that says who can use it. */
   audience: ReactNode;
   save: { isPending: boolean; error: Error | null };
   chat: { label: string; begin: string; open: (text: string) => void };
-  /** Whether it can only be copied, because the routine is gone. */
-  isGone?: boolean;
   onChange: (change: Partial<RoutineValues>) => void;
   onSave: () => void;
 }) {
@@ -85,6 +83,12 @@ export function RoutineForm({
     namesOf: (ids) => formatNames(ids.flatMap((id) => names.get(id) ?? [])),
     computers: choices.computers,
   });
+  const trySave = () => {
+    setTries(tries + 1);
+    if (agentId !== null && !isWrong) {
+      onSave();
+    }
+  };
   const draft = useFormDraft(hasWritten, told, isPending);
   useEffect(() => {
     if (tries > 0) {
@@ -98,19 +102,15 @@ export function RoutineForm({
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        if (isPending || isGone) {
-          return;
-        }
-        setTries(tries + 1);
-        if (agentId !== null && !isWrong) {
-          onSave();
+        if (!isPending && !notice) {
+          trySave();
         }
       }}
     >
       <LeaveGuard draft={draft} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         <fieldset disabled={isPending} className="grid min-w-0 grid-cols-1 gap-6">
-          {notice}
+          {notice?.(trySave)}
           {agent(isTried)}
           <FormField label="Name" error={isTried ? words.name : undefined}>
             {(control) => (
@@ -160,7 +160,7 @@ export function RoutineForm({
           />
         </fieldset>
       </div>
-      {error && !refused ? (
+      {error && !refused && !(notice && codeOf(error) === "changed_elsewhere") ? (
         <div className="px-4 pb-3">
           <ErrorText>{explain(error)}</ErrorText>
         </div>
@@ -185,7 +185,7 @@ export function RoutineForm({
           {chat.label}
         </Button>
         <CancelButton isSaving={isPending} />
-        {isGone ? null : (
+        {notice ? null : (
           <PendingButton icon={Check} type="submit" pending={isPending}>
             Save
           </PendingButton>
