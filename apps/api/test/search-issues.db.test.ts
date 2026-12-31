@@ -20,7 +20,7 @@ const LATE = {
 const PARAPHRASE = "Why do customers wait so long when they buy something?";
 
 const search = (workspaceId: string, query: string) =>
-  ana.ask(endpoints.search, { workspaceId }, { query });
+  ana.ask(api.search.find, { workspaceId }, { query });
 const issuesFor = async (workspaceId: string, query: string) =>
   (await search(workspaceId, query)).issues.map(({ title }) => title);
 const words = ({ snippet }: Pick<IssueMatch, "snippet">) =>
@@ -106,7 +106,7 @@ describe.concurrent("search", () => {
     await expect(projectsFor('"billing"')).resolves.toEqual([]);
     await expect(projectsFor('"invoices"')).resolves.toEqual(["Invoices"]);
     await expect(
-      ana.ask(endpoints.search, { workspaceId: await found(ana) }, { query: "invoices" }),
+      ana.ask(api.search.find, { workspaceId: await found(ana) }, { query: "invoices" }),
     ).resolves.toMatchObject({ projects: [] });
     await ana.ask(endpoints.trashProject, billing, null);
     await expect(projectsFor('"invoices"')).resolves.toEqual([]);

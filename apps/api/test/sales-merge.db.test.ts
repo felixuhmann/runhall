@@ -112,12 +112,12 @@ async function team() {
     const input: LogActivityInput = contactIds
       ? { kind: "call", id: randomUUID(), about, body, day: "2026-12-01", contactIds }
       : { kind: "comment", id: randomUUID(), about, body, parentId: null };
-    return who.ask(endpoints.logActivity, { workspaceId }, input);
+    return who.ask(api.salesActivity.log, { workspaceId }, input);
   };
   const addField = async (kind: CustomerKind, name: string) => {
     const id = randomUUID();
     await ana.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       { change: "addField", kind, id, name, type: "text", choices: [] },
     );
@@ -170,12 +170,12 @@ async function team() {
     const { id: fileId } = await ana.upload(workspaceId, "Clients.csv", content);
     const input = { kind, fileId, stages: {} };
     const seen = await ana.ask(
-      endpoints.previewImport,
+      api.salesImports.preview,
       { workspaceId },
       { ...input, columns: null },
     );
     return ana.ask(
-      endpoints.importSales,
+      api.salesImports.start,
       { workspaceId },
       { ...input, id: randomUUID(), columns: seen.columns.map(({ to }) => to) },
     );
@@ -309,7 +309,7 @@ describe.concurrent("two companies that become one", () => {
     const { issues } = await sam.ask(api.issues.list, { workspaceId }, { since: null });
     expect(issues.map(({ companyId }) => companyId)).toEqual([stays, stays]);
     await expect(
-      sam.ask(endpoints.search, { workspaceId }, { query: "hovercraft" }),
+      sam.ask(api.search.find, { workspaceId }, { query: "hovercraft" }),
     ).resolves.toMatchObject({ companies: [{ id: stays }] });
   });
 
@@ -468,7 +468,7 @@ describe.concurrent("two companies that become one", () => {
       [ofStays!, 1],
       [ofOther!, 1],
     ] as const) {
-      await ana.ask(endpoints.readSalesNews, { workspaceId }, { about, through });
+      await ana.ask(api.salesActivity.markRead, { workspaceId }, { about, through });
     }
     await all.say(sam, ofOther!, "Not seen.");
     await all.mergeCompanies(stays, other);
@@ -510,7 +510,7 @@ describe.concurrent("two companies that become one", () => {
     const views = [[other], [stays, other], [stays]];
     for (const customer of views) {
       const settings = viewOf({ customer });
-      await ana.ask(endpoints.createView, { workspaceId }, { ...newView(), settings });
+      await ana.ask(api.views.create, { workspaceId }, { ...newView(), settings });
     }
     await all.mergeCompanies(stays, other);
     const { views: saved } = await ana.ask(api.issues.list, { workspaceId }, { since: null });
@@ -535,7 +535,7 @@ describe.concurrent("two companies that become one", () => {
         layout: "table" as const,
       };
       await ana.ask(
-        endpoints.createView,
+        api.views.create,
         { workspaceId },
         { id: randomUUID(), kind: "deal", name, settings },
       );

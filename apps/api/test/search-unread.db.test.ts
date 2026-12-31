@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addPage,
@@ -20,7 +20,7 @@ it("reads on past a passage that someone changes, and one that the model fails o
   const other = await found(mira);
   await addPage(mira, other, { title: "Other" });
   const pagesFor = async (query: string) =>
-    (await mira.ask(endpoints.search, { workspaceId }, { query })).pages.map(({ title }) => title);
+    (await mira.ask(api.search.find, { workspaceId }, { query })).pages.map(({ title }) => title);
   await unrestricted(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "passage" WHERE "heading" = 'Two' FOR UPDATE`;
     await unrestricted(async (inner) => {

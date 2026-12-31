@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { FieldType, FieldValues, SalesKind } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { calls, jay, onlyCard, owner, team } from "./cards.ts";
@@ -85,7 +85,7 @@ async function desk() {
     kind: SalesKind = "deal",
   ) => {
     await owner.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       {
         change: "addField",
@@ -108,7 +108,7 @@ async function desk() {
   };
   /** The values of a deal, a company or a contact by the name of the field. */
   const valuesOf = async (values: FieldValues) => {
-    const fields = await owner.ask(endpoints.salesFields, { workspaceId }, null);
+    const fields = await owner.ask(api.salesFields.list, { workspaceId }, null);
     return Object.fromEntries(
       fields.flatMap(({ id, name, choices }) =>
         id in values

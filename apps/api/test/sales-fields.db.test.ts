@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type {
   ChangeFieldInput,
   ChangeFieldSettings,
@@ -77,7 +77,7 @@ async function team() {
   };
   await addDeal(dealId);
   const settings = (input: ChangeFieldSettings, editor = ana) =>
-    outcome(editor.call(endpoints.changeSalesSettings, { workspaceId }, input));
+    outcome(editor.call(api.salesFields.changeSettings, { workspaceId }, input));
   const addField = async (
     name: string,
     type: FieldType,
@@ -99,7 +99,7 @@ async function team() {
     return status === 200 ? "saved" : [status, body];
   };
   const deal = (id = dealId) => ana.ask(endpoints.deal, { workspaceId, dealId: id }, null);
-  const fields = (reader = ana) => reader.ask(endpoints.salesFields, { workspaceId }, null);
+  const fields = (reader = ana) => reader.ask(api.salesFields.list, { workspaceId }, null);
   return {
     workspaceId,
     companyId,
@@ -345,14 +345,14 @@ describe("the values of fields", () => {
       await ana.ask(endpoints.trashDeal, { workspaceId, dealId: id }, null);
     }
     const uses = (fieldId: string, who = sam) =>
-      who.ask(endpoints.fieldUses, { workspaceId, fieldId }, null);
+      who.ask(api.salesFields.countUses, { workspaceId, fieldId }, null);
     const ofWork = await uses(work.id);
     expect(ofWork).toHaveLength(2);
     expect(ofWork).toContainEqual({ choiceId: website, count: 1, inTrash: 0 });
     expect(ofWork).toContainEqual({ choiceId: app, count: 0, inTrash: 2 });
     await expect(uses(hours.id)).resolves.toEqual([{ choiceId: null, count: 0, inTrash: 1 }]);
     await expect(
-      outcome(sam.call(endpoints.fieldUses, { workspaceId, fieldId: dealId }, null)),
+      outcome(sam.call(api.salesFields.countUses, { workspaceId, fieldId: dealId }, null)),
     ).resolves.toEqual(problem(404, "not_found"));
     await expect(fields()).resolves.toHaveLength(2);
   });

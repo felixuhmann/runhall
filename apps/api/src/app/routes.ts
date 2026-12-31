@@ -153,23 +153,6 @@ import {
 } from "../modules/routines/routines.service.ts";
 import { allowInRoutine, askAgain, decide } from "../modules/runs/decide.service.ts";
 import { readRequestContent } from "../modules/runs/requests.service.ts";
-import {
-  changeActivity,
-  deleteActivity,
-  followSales,
-  readSalesNews,
-} from "../modules/sales-activity/sales-activity.service.ts";
-import { logActivity } from "../modules/sales-activity/work.service.ts";
-import { countFieldUses, listFields } from "../modules/sales-fields/sales-fields.service.ts";
-import { changeSalesSettings } from "../modules/sales-fields/settings.service.ts";
-import {
-  importSales,
-  listImports,
-  previewImport,
-  readImport,
-  undoImport,
-} from "../modules/sales-import/sales-import.service.ts";
-import { search } from "../modules/search/search.service.ts";
 import { copySkill, createSkill, saveSkill } from "../modules/skills/change.service.ts";
 import { installSkills, previewSkills } from "../modules/skills/install.service.ts";
 import { listPlugins, removePlugin } from "../modules/skills/plugins.service.ts";
@@ -214,7 +197,6 @@ import {
   readThread,
 } from "../modules/threads/threads.service.ts";
 import { listTools, setTool, skillServers } from "../modules/tools/tools.service.ts";
-import { createView, deleteView, renameView, updateView } from "../modules/views/views.service.ts";
 import {
   changeRole,
   invite,
@@ -474,16 +456,6 @@ export function registerRoutes(
     saveReadRole(runtime, actor, params, input),
   );
   signedIn(endpoints.deleteReadRole, (actor, { params }) => deleteReadRole(runtime, actor, params));
-  signedIn(endpoints.createView, (actor, { input, params }) =>
-    createView(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.renameView, (actor, { input, params }) =>
-    renameView(runtime, actor, params, input.name),
-  );
-  signedIn(endpoints.updateView, (actor, { input, params }) =>
-    updateView(runtime, actor, params, input),
-  );
-  signedIn(endpoints.deleteView, (actor, { params }) => deleteView(runtime, actor, params));
 
   signedIn(endpoints.projects, (actor, { params }) =>
     listProjects(runtime, actor, params.workspaceId),
@@ -603,39 +575,6 @@ export function registerRoutes(
   signedIn(endpoints.restoreDeal, (actor, { params }) =>
     restoreDeal(runtime, actor, aDeal(params)),
   );
-  signedIn(endpoints.salesFields, (actor, { params }) =>
-    listFields(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.fieldUses, (actor, { params }) =>
-    countFieldUses(runtime, actor, params.workspaceId, params.fieldId),
-  );
-  signedIn(endpoints.changeSalesSettings, (actor, { input, params }) =>
-    changeSalesSettings(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.logActivity, (actor, { input, params }) =>
-    logActivity(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.changeActivity, (actor, { input, params }) =>
-    changeActivity(runtime, actor, params, input),
-  );
-  signedIn(endpoints.deleteActivity, (actor, { params }) => deleteActivity(runtime, actor, params));
-  signedIn(endpoints.followSales, (actor, { input, params }) =>
-    followSales(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.readSalesNews, (actor, { input, params }) =>
-    readSalesNews(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.previewImport, (actor, { input, params }) =>
-    previewImport(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.importSales, (actor, { input, params }) =>
-    importSales(runtime, actor, params.workspaceId, input),
-  );
-  signedIn(endpoints.salesImports, (actor, { params }) =>
-    listImports(runtime, actor, params.workspaceId),
-  );
-  signedIn(endpoints.salesImport, (actor, { params }) => readImport(runtime, actor, params));
-  signedIn(endpoints.undoImport, (actor, { params }) => undoImport(runtime, actor, params));
   signedIn(endpoints.trashedCustomers, (actor, { params }) =>
     listTrashedCustomers(runtime, actor, params.workspaceId),
   );
@@ -669,9 +608,6 @@ export function registerRoutes(
   );
   signedIn(endpoints.rewriteText, (actor, { input, params, signal }) =>
     rewrite(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
-  );
-  signedIn(endpoints.search, (actor, { input, params }) =>
-    search(runtime, actor, params.workspaceId, input.query),
   );
 
   signedIn(endpoints.agents, (actor, { params }) => listAgents(runtime, actor, params.workspaceId));

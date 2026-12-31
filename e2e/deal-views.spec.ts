@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type { DealViewSettings } from "../packages/shared/src/index.ts";
 import {
   addCompany,
@@ -77,7 +77,7 @@ const addView = (
 ) =>
   callApi(
     page,
-    endpoints.createView,
+    api.views.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -188,7 +188,7 @@ test("a view loses a stage and a field that are deleted, and keeps a customer in
   const fieldId = randomUUID();
   await callApi(
     page,
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId },
     { change: "addField", id: fieldId, kind: "deal", name: "Budget", type: "number", choices: [] },
   );
@@ -203,13 +203,13 @@ test("a view loses a stage and a field that are deleted, and keeps a customer in
   await expect(deals(page)).toHaveCount(2);
   await callApi(
     page,
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId },
     { change: "deleteField", id: fieldId },
   );
   await callApi(
     page,
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId },
     { change: "deleteStage", id: lead ?? "", to: qualified ?? "" },
   );

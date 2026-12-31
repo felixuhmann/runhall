@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ActivityTarget, AgentAccess, Company, Deal, LogActivityInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { allow } from "./cards.ts";
@@ -45,7 +45,7 @@ const write = (
   { id = randomUUID(), parentId = null }: { id?: string; parentId?: string | null } = {},
 ) =>
   who.call(
-    endpoints.logActivity,
+    api.salesActivity.log,
     { workspaceId },
     { kind: "comment", id, about: { kind, id: about }, parentId, body },
   );
@@ -248,8 +248,8 @@ describe.concurrent("an agent on a deal or a company", () => {
       contactIds: [],
       body: `Asks for a pilot. ${named(cleo)}, what would it cost?`,
     };
-    await jay.ask(endpoints.logActivity, { workspaceId }, call);
-    await jay.ask(endpoints.logActivity, { workspaceId }, call);
+    await jay.ask(api.salesActivity.log, { workspaceId }, call);
+    await jay.ask(api.salesActivity.log, { workspaceId }, call);
     expect((await onlyThread({ ...at, kind, id: about })).words).toEqual([
       "Call on the deal “Customer portal”:\n\nAsks for a pilot. @Cleo, what would it cost?",
     ]);
@@ -306,7 +306,7 @@ describe.concurrent("an agent on a deal or a company", () => {
     const activityId = randomUUID();
     await writeWell(jay, at, "Ask someone.", { id: activityId });
     await jay.ask(
-      endpoints.changeActivity,
+      api.salesActivity.change,
       { workspaceId, activityId },
       { kind: "comment", body: `Ask ${named(scout)}.` },
     );

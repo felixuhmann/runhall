@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -506,7 +506,7 @@ it("lets a thread that an agent started go on after Stop of its starter", async 
 });
 
 const threadsWith = async (who: Person, workspaceId: string, query: string) =>
-  (await who.ask(endpoints.search, { workspaceId }, { query })).threads;
+  (await who.ask(api.search.find, { workspaceId }, { query })).threads;
 
 it("finds threads by whose turn it is and by where they stand, as the lists say", async () => {
   const { workspaceId, finance, earlier, ask, use } = await team();
@@ -652,7 +652,7 @@ describe("the search", () => {
     const [handed] = await threadsWith(owner, workspaceId, "handed over");
     expect(handed?.id).toBe(reading.conversationId);
     await expect(
-      owner.ask(endpoints.search, { workspaceId }, { query: '"zwieback"' }),
+      owner.ask(api.search.find, { workspaceId }, { query: '"zwieback"' }),
     ).resolves.toMatchObject({ pages: [{ id: page.id }], threads: [] });
   });
 

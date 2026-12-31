@@ -474,7 +474,7 @@ describe.concurrent("a thread on a device", () => {
     );
     const comment = (words: string) =>
       mira.ask(
-        endpoints.logActivity,
+        api.salesActivity.log,
         { workspaceId },
         {
           kind: "comment",

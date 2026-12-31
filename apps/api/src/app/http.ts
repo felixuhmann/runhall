@@ -11,6 +11,11 @@ import type { RunnerFiles } from "../modules/devices/devices.service.ts";
 import { deviceSockets } from "../modules/devices/sockets.routes.ts";
 import { fileRoutes } from "../modules/files/files.routes.ts";
 import { issueRoutes } from "../modules/issues/issues.routes.ts";
+import { salesActivityRoutes } from "../modules/sales-activity/sales-activity.routes.ts";
+import { salesFieldRoutes } from "../modules/sales-fields/sales-fields.routes.ts";
+import { salesImportRoutes } from "../modules/sales-import/sales-import.routes.ts";
+import { searchRoutes } from "../modules/search/search.routes.ts";
+import { viewRoutes } from "../modules/views/views.routes.ts";
 import { onError } from "../platform/http/errors.ts";
 import { Problem } from "../platform/problem.ts";
 import { closeRuntime, createRuntime } from "./create-runtime.ts";
@@ -75,7 +80,16 @@ export function createApp({ clientIpHeader, runner, ...options }: AppOptions) {
     return runtime.auth.handler(new Request(c.req.raw, { headers }));
   });
 
-  for (const routes of [accountRoutes, fileRoutes, issueRoutes]) {
+  for (const routes of [
+    accountRoutes,
+    fileRoutes,
+    issueRoutes,
+    salesActivityRoutes,
+    salesFieldRoutes,
+    salesImportRoutes,
+    searchRoutes,
+    viewRoutes,
+  ]) {
     app.route("/", routes);
   }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateCompanyInput } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, cards, jay, onlyCard, owner, team, untilSaid } from "./cards.ts";
@@ -87,11 +87,11 @@ async function desk() {
     askFirst: (tool: string) => setRule("ask", "on", agentId, tool),
     addField: (name: string) =>
       owner.ask(
-        endpoints.changeSalesSettings,
+        api.salesFields.changeSettings,
         { workspaceId },
         { change: "addField", id: randomUUID(), kind: "contact", name, type: "text", choices: [] },
       ),
-    fields: () => owner.ask(endpoints.salesFields, { workspaceId }, null),
+    fields: () => owner.ask(api.salesFields.list, { workspaceId }, null),
     start,
     run,
     addCompany,
@@ -149,7 +149,7 @@ describe.concurrent("an agent that imports a file", () => {
       companies: ["Kestrel"],
       contacts: ["Ada Bo", "Ren Ito"],
     });
-    const [done] = await jay.ask(endpoints.salesImports, { workspaceId }, null);
+    const [done] = await jay.ask(api.salesImports.list, { workspaceId }, null);
     expect(done).toMatchObject({ newCount: 2, by: { name: "Research" }, isUndone: false });
     const back = await start([], [undoing(done!.id)]);
     const question = await onlyCard(back);
@@ -243,12 +243,12 @@ describe.concurrent("an agent that imports a file", () => {
     const [, badge] = await fields();
     await addField("Seat");
     await owner.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       { change: "renameField", id: badge!.id, from: "Badge", to: "Ticket" },
     );
     await askFirst("import_customers");
-    const [last] = await jay.ask(endpoints.salesImports, { workspaceId }, null);
+    const [last] = await jay.ask(api.salesImports.list, { workspaceId }, null);
     const target = await start([], [undoing(last!.id)]);
     const card = await onlyCard(target);
     await expect(contentOf(card.id)).resolves.toMatchObject({
@@ -290,7 +290,7 @@ describe.concurrent("an agent that imports a file", () => {
       `There is no import “${missing}”. Nobody imported anything in the last 30 days. Nothing was changed.`,
     ]);
     await expect(names()).resolves.toEqual({ companies: [], contacts: [] });
-    await expect(jay.ask(endpoints.salesImports, { workspaceId }, null)).resolves.toEqual([]);
+    await expect(jay.ask(api.salesImports.list, { workspaceId }, null)).resolves.toEqual([]);
     const [first, again] = await run(ROWS, [importing("import"), importing("import")]);
     expect(first).toContain("Imported Trade fair.csv: 2 contacts added with 1 company");
     expect(again).toBe("Everything in Trade fair.csv is here already. Nothing was changed.");

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { Page, PageAccessInput } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import {
@@ -38,7 +38,7 @@ const only = (reader: Person): PageAccessInput => ({
   roleIds: [],
 });
 const searchFor = (who: Person, workspaceId: string, query: string) =>
-  who.ask(endpoints.search, { workspaceId }, { query });
+  who.ask(api.search.find, { workspaceId }, { query });
 const pagesFor = async (who: Person, workspaceId: string, query: string) =>
   (await searchFor(who, workspaceId, query)).pages.map(({ title }) => title);
 const threadsFor = async (who: Person, workspaceId: string, query: string) =>

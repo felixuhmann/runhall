@@ -18,21 +18,31 @@ import { instant } from "./primitives.ts";
 import { projectsEndpoints } from "./projects/endpoints.ts";
 import { routinesEndpoints } from "./routines/endpoints.ts";
 import { runsEndpoints } from "./runs/endpoints.ts";
-import { salesActivityEndpoints } from "./sales-activity/endpoints.ts";
-import { salesFieldsEndpoints } from "./sales-fields/endpoints.ts";
-import { salesImportEndpoints } from "./sales-import/endpoints.ts";
-import { searchEndpoints } from "./search/endpoints.ts";
+import { salesActivity } from "./sales-activity/endpoints.ts";
+import { salesFields } from "./sales-fields/endpoints.ts";
+import { salesImports } from "./sales-import/endpoints.ts";
+import { search } from "./search/endpoints.ts";
 import { skillsEndpoints } from "./skills/endpoints.ts";
 import { threadsEndpoints } from "./threads/endpoints.ts";
 import { toolsEndpoints } from "./tools/endpoints.ts";
-import { viewsEndpoints } from "./views/endpoints.ts";
+import { views } from "./views/endpoints.ts";
 import { workspacesEndpoints } from "./workspaces/endpoints.ts";
 
 export { countingNumber } from "./endpoint.ts";
 export type { Contract, PathParam } from "./endpoint.ts";
 
 /** What the server registers and the browser calls, by what it is about. */
-export const api = { accounts, files, issues, labels } as const;
+export const api = {
+  accounts,
+  files,
+  issues,
+  labels,
+  salesActivity,
+  salesFields,
+  salesImports,
+  search,
+  views,
+} as const;
 
 /**
  * The browser API. The server registers these and the client calls them, so neither spells a path or
@@ -52,14 +62,9 @@ export const endpoints = {
   ...projectsEndpoints,
   ...routinesEndpoints,
   ...runsEndpoints,
-  ...salesActivityEndpoints,
-  ...salesFieldsEndpoints,
-  ...salesImportEndpoints,
-  ...searchEndpoints,
   ...skillsEndpoints,
   ...threadsEndpoints,
   ...toolsEndpoints,
-  ...viewsEndpoints,
   ...workspacesEndpoints,
   /** For whoever watches the installation. A worker looks at the clock every ten seconds. */
   health: {

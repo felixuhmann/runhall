@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { ActivityTarget, CreateDealInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { addPage } from "./harness.ts";
@@ -87,7 +87,7 @@ it.runIf(TASKS_ADDRESS)(
       },
     );
     const call = (about: ActivityTarget, contactId: string, body: string) =>
-      owner.ask(endpoints.logActivity, address, {
+      owner.ask(api.salesActivity.log, address, {
         kind: "call",
         id: randomUUID(),
         about,
@@ -106,7 +106,7 @@ it.runIf(TASKS_ADDRESS)(
       "Ren wants two references from other wholesalers before he signs. We promised them for this week.",
     );
     const comment = (about: ActivityTarget, body: string) =>
-      owner.ask(endpoints.logActivity, address, {
+      owner.ask(api.salesActivity.log, address, {
         kind: "comment",
         id: randomUUID(),
         about,
@@ -180,7 +180,7 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(lastContact).toMatchObject({ kind: "call", day: "2026-12-22" });
 
     await ask("Write a short page called “Portal handover” with all we know about the portal.");
-    const { pages } = await owner.ask(endpoints.search, address, { query: "Portal handover" });
+    const { pages } = await owner.ask(api.search.find, address, { query: "Portal handover" });
     const { body } = await owner.ask(endpoints.page, { workspaceId, pageId: pages[0]!.id }, null);
     console.info(JSON.stringify(body));
     expect.soft(body).toContain(link(northstar.deal));

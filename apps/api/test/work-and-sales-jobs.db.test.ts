@@ -188,7 +188,7 @@ it.runIf(TASKS_ADDRESS)(
       dueOn: inDays(2),
       dealId: app.id,
     });
-    await owner.ask(endpoints.logActivity, address, {
+    await owner.ask(api.salesActivity.log, address, {
       kind: "call",
       id: randomUUID(),
       about: { kind: "company", id: halden.companyId },

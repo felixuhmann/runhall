@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { NOTE_LENGTH, endpoints } from "@company/shared";
+import { api, endpoints, NOTE_LENGTH } from "@company/shared";
 import type { AgentAccess } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
@@ -157,7 +157,7 @@ describe.concurrent("the note about a person", () => {
           { workspaceId },
           { agentId, place: "active", after: null },
         ),
-        await reader.ask(endpoints.search, { workspaceId }, { query: "quokka" }),
+        await reader.ask(api.search.find, { workspaceId }, { query: "quokka" }),
         await reader.ask(endpoints.stepResults, { ...thread, position: "2" }, null),
       ]);
       expect(seen).not.toContain("Quokka");

@@ -25,7 +25,7 @@ const readDeal = (workspaceId: string, dealId: string, reader = ana) =>
 const changeDeal = (editor: Person, workspaceId: string, dealId: string, input: ChangeDealInput) =>
   editor.call(endpoints.changeDeal, { workspaceId, dealId }, input);
 const changeSettings = (editor: Person, workspaceId: string, input: ChangeSalesSettingsInput) =>
-  outcome(editor.call(endpoints.changeSalesSettings, { workspaceId }, input));
+  outcome(editor.call(api.salesFields.changeSettings, { workspaceId }, input));
 const trashDeal = (workspaceId: string, dealId: string) =>
   ana.ask(endpoints.trashDeal, { workspaceId, dealId }, null);
 const trashCompany = (workspaceId: string, companyId: string) =>

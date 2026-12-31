@@ -1,4 +1,4 @@
-import { api, endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import type { ActivityTarget } from "@company/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { withoutSeen, withoutSeenWork } from "@/features/inbox/model/inbox";
@@ -32,11 +32,10 @@ const tellSeen = (workspaceId: string, target: NewsTarget, through: number) =>
         param: { workspaceId, number: String(target.number) },
         json: { through },
       })
-    : call(
-        endpoints.readSalesNews,
-        { workspaceId },
-        { about: { kind: target.kind, id: target.id }, through },
-      );
+    : call(api.salesActivity.markRead, {
+        param: { workspaceId },
+        json: { about: { kind: target.kind, id: target.id }, through },
+      });
 
 /**
  * Tells the server that this person has seen the news of a target up to `through`, and takes them out

@@ -128,7 +128,7 @@ const threadsOf = async ({ workspaceId }: { workspaceId: string }) =>
   (await stored(workspaceId)).conversations.length;
 
 const find = (who: Person, workspaceId: string, query: string) =>
-  who.ask(endpoints.search, { workspaceId }, { query });
+  who.ask(api.search.find, { workspaceId }, { query });
 
 describe.concurrent("sharing an Only me thread", () => {
   it("leaves the work on an issue where it is, and the copy is an ordinary thread", async () => {

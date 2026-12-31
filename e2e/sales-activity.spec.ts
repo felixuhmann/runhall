@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { api, endpoints } from "../packages/shared/src/index.ts";
+import { api } from "../packages/shared/src/index.ts";
 import type { ActivityTarget } from "../packages/shared/src/index.ts";
 import {
   addCompany,
@@ -39,7 +39,7 @@ async function seed(page: Page, workspace: string) {
     deal: { kind: "deal", id: deal.id } as const,
     company: { kind: "company", id: company.id } as const,
     say: (who: Page, about: ActivityTarget, body: string) =>
-      callApi(who, endpoints.logActivity, target, {
+      callApi(who, api.salesActivity.log, target, {
         kind: "comment",
         id: randomUUID(),
         about,

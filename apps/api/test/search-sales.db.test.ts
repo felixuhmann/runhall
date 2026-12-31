@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { LogActivityInput, SalesMatch } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { calls, owner, team } from "./cards.ts";
@@ -77,11 +77,11 @@ async function sales(who = ana, at?: string) {
       contactIds: [],
       body,
     };
-    await who.ask(endpoints.logActivity, address, call);
+    await who.ask(api.salesActivity.log, address, call);
     return id;
   };
   const search = async (query: string) => {
-    const all = await who.ask(endpoints.search, address, { query });
+    const all = await who.ask(api.search.find, address, { query });
     return [...all.companies, ...all.contacts, ...all.deals];
   };
   const names = async (query: string) => (await search(query)).map(({ name }) => name);
@@ -117,7 +117,7 @@ describe.concurrent("search in Sales", () => {
     const { workspaceId, companyId, dealId, log, search, names } = await sales();
     await log(HESITATES);
     await ana.ask(
-      endpoints.logActivity,
+      api.salesActivity.log,
       { workspaceId },
       {
         kind: "comment",
@@ -152,7 +152,7 @@ describe.concurrent("search in Sales", () => {
       expect.arrayContaining(["Okapi", "Ren Ito", "Customer portal"]),
     );
     await ana.ask(
-      endpoints.changeActivity,
+      api.salesActivity.change,
       { workspaceId, activityId },
       { kind: "logged", day: "2026-12-03", contactIds: [], body: "Wants a pilot." },
     );
@@ -160,7 +160,7 @@ describe.concurrent("search in Sales", () => {
       await expect(names(query)).resolves.not.toContain("Customer portal");
     }
     await expect(names("pilot")).resolves.toContain("Customer portal");
-    await ana.ask(endpoints.deleteActivity, { workspaceId, activityId }, null);
+    await ana.ask(api.salesActivity.delete, { workspaceId, activityId }, null);
     await expect(names("pilot")).resolves.not.toContain("Customer portal");
     await expect(names("phoning")).resolves.toContain("Customer portal");
   });

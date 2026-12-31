@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { accessOf, addPage, found, join, outcome, person, problem, stored } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -57,7 +57,7 @@ const canRead = async (reader: Person, workspaceId: string, pageId: string) => {
     ({ id }) => id === pageId,
   );
   const { pages: matches } = await reader.ask(
-    endpoints.search,
+    api.search.find,
     { workspaceId },
     { query: "salaries" },
   );

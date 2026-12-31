@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PAGE_BODY_LENGTH, endpoints } from "@company/shared";
+import { api, endpoints, PAGE_BODY_LENGTH } from "@company/shared";
 import type { AgentAccess, PageAccessInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { Selected } from "../src/modules/pages/pages.rules.ts";
@@ -168,7 +168,7 @@ describe.concurrent("a page that agents wrote", () => {
     const desk = await create(mira, workspaceId, model, reads());
     const id = idOf(await (await agentIn(await threadWith(mira, desk))).write({}));
     await expect(
-      jay.ask(endpoints.search, { workspaceId }, { query: "zebra" }),
+      jay.ask(api.search.find, { workspaceId }, { query: "zebra" }),
     ).resolves.toMatchObject({ pages: [{ id, title: "Report" }] });
   });
 

@@ -450,7 +450,7 @@ describe("news", () => {
     const kim = await person("Kim");
     await join(ana, workspaceId, kim);
     await sam.ask(
-      endpoints.readSalesNews,
+      api.salesActivity.markRead,
       { workspaceId },
       { about: { kind: "deal", id: deal.id }, through: 1 },
     );

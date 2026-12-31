@@ -39,16 +39,16 @@ const create = (
   input: { id?: string; name?: string; settings?: IssueViewSettings } = {},
 ) =>
   author.call(
-    endpoints.createView,
+    api.views.create,
     { workspaceId },
     { id: randomUUID(), kind: "issue", name: "Urgent work", settings: high, ...input },
   );
 const add = async (workspaceId: string, name?: string): Promise<SavedView> =>
-  endpoints.createView.output.parse(
+  api.views.create.response.parse(
     await (await create(ana, workspaceId, name === undefined ? {} : { name })).json(),
   );
 const rename = (author: Person, workspaceId: string, viewId: string, name: string) =>
-  author.call(endpoints.renameView, { workspaceId, viewId }, { name });
+  author.call(api.views.rename, { workspaceId, viewId }, { name });
 const update = (
   author: Person,
   workspaceId: string,
@@ -57,12 +57,12 @@ const update = (
   next: IssueViewSettings,
 ) =>
   author.call(
-    endpoints.updateView,
+    api.views.update,
     { workspaceId, viewId },
     { kind: "issue", revision, settings: next },
   );
 const remove = (author: Person, workspaceId: string, viewId: string) =>
-  author.call(endpoints.deleteView, { workspaceId, viewId }, null);
+  author.call(api.views.delete, { workspaceId, viewId }, null);
 const list = (workspaceId: string, since: string | null = null) =>
   sam.ask(api.issues.list, { workspaceId }, { since });
 const views = async (workspaceId: string) => (await list(workspaceId)).views;
@@ -144,7 +144,7 @@ describe("the saved views of a workspace", () => {
         problem(400, "invalid"),
       );
     }
-    const { method } = endpoints.createView;
+    const { method } = api.views.create;
     const trash = { ...newView(), settings: { ...high, view: "trash" } };
     await expect(
       outcome(ana.send(method, `/api/workspaces/${workspaceId}/views`, trash)),
@@ -187,14 +187,14 @@ describe("saved views of deals", () => {
     const workspaceId = await team();
     const issues = await add(workspaceId);
     const input = { id: randomUUID(), kind: "deal" as const, name: "Our quarter", settings: ours };
-    const view = await ana.ask(endpoints.createView, { workspaceId }, input);
+    const view = await ana.ask(api.views.create, { workspaceId }, input);
     expect(view).toEqual({ ...input, revision: 1 });
     await expect(dealViews(workspaceId)).resolves.toEqual([view]);
     await expect(views(workspaceId)).resolves.toEqual([issues]);
 
     const settings = { ...ours, lostReason: ["price" as const] };
     await sam.ask(
-      endpoints.updateView,
+      api.views.update,
       { workspaceId, viewId: view.id },
       { kind: "deal", revision: 1, settings },
     );
@@ -210,7 +210,7 @@ describe("saved views of deals", () => {
     const workspaceId = await team();
     const id = randomUUID();
     await ana.ask(
-      endpoints.createView,
+      api.views.create,
       { workspaceId },
       { id, kind: "deal", name: "Won", settings: ours },
     );
@@ -219,7 +219,7 @@ describe("saved views of deals", () => {
     );
     const mixed = { ...newView(), kind: "deal" };
     await expect(
-      outcome(ana.send(endpoints.createView.method, `/api/workspaces/${workspaceId}/views`, mixed)),
+      outcome(ana.send(api.views.create.method, `/api/workspaces/${workspaceId}/views`, mixed)),
     ).resolves.toEqual(problem(400, "invalid"));
     await expect(dealViews(workspaceId)).resolves.toMatchObject([
       { id, settings: ours, revision: 1 },
@@ -235,7 +235,7 @@ async function withField(workspaceId: string) {
   ];
   const id = randomUUID();
   await ana.ask(
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId },
     {
       change: "addField",
@@ -250,7 +250,7 @@ async function withField(workspaceId: string) {
 }
 const addOfDeals = (workspaceId: string, settings: Partial<DealViewSettings>) =>
   ana.ask(
-    endpoints.createView,
+    api.views.create,
     { workspaceId },
     {
       id: randomUUID(),
@@ -294,7 +294,7 @@ describe("a view with something that somebody deletes", () => {
     const [first, second] = stages.map(({ id }) => id);
     const view = await addOfDeals(workspaceId, { stage: [first!], company: [keptId] });
     await ana.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       { change: "deleteStage", id: first!, to: second! },
     );
@@ -323,7 +323,7 @@ describe("a view with something that somebody deletes", () => {
     });
     const narrow = await addOfDeals(workspaceId, { fields: [{ ...one, choices: [first] }, words] });
     await ana.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       { change: "deleteChoice", fieldId, id: first },
     );
@@ -332,7 +332,7 @@ describe("a view with something that somebody deletes", () => {
       { fields: [words], order: "value", revision: 2 },
     ]);
     await ana.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId },
       { change: "deleteField", id: fieldId },
     );

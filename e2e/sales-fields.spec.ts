@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type { FieldType, FieldValue, SalesKind } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
@@ -40,7 +40,7 @@ async function addField(
   };
   await callApi(
     page,
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId: workspaceIn(workspace) },
     { change: "addField", kind, name, type, ...field },
   );
@@ -286,7 +286,7 @@ test("companies and contacts have fields of their own beside the last contact", 
   const ren = await addContact(mira, workspace);
   await callApi(
     mira,
-    endpoints.logActivity,
+    api.salesActivity.log,
     { workspaceId: workspaceIn(workspace) },
     {
       kind: "call",

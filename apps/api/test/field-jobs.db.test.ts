@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { FieldType, FieldValue } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { office, TASKS_ADDRESS } from "./office.ts";
@@ -11,7 +11,7 @@ it.runIf(TASKS_ADDRESS)(
   async () => {
     const { owner, workspaceId, ask } = await office();
     const list = () => owner.ask(endpoints.deals, { workspaceId }, null);
-    const fields = () => owner.ask(endpoints.salesFields, { workspaceId }, null);
+    const fields = () => owner.ask(api.salesFields.list, { workspaceId }, null);
     const companyId = randomUUID();
     await owner.ask(
       endpoints.createCompany,
@@ -53,7 +53,7 @@ it.runIf(TASKS_ADDRESS)(
     const addField = async (name: string, type: FieldType, choices: Array<string> = []) => {
       const id = randomUUID();
       await owner.ask(
-        endpoints.changeSalesSettings,
+        api.salesFields.changeSettings,
         { workspaceId },
         {
           change: "addField",

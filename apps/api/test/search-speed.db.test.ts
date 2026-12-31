@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addPage,
@@ -131,7 +131,7 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages, ${COUNT} threads, ${COUNT} is
       for (const query of queries) {
         const start = performance.now();
         const { pages: hits, threads } = await owner.ask(
-          endpoints.search,
+          api.search.find,
           { workspaceId },
           { query },
         );

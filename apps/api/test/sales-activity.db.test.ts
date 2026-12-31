@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, todayIn } from "@company/shared";
+import { api, endpoints, todayIn } from "@company/shared";
 import type {
   ActivityTarget,
   ChangeActivityInput,
@@ -84,7 +84,7 @@ async function team() {
 type Team = Awaited<ReturnType<typeof team>>;
 
 const send = (who: Person, { workspaceId }: Pick<Team, "workspaceId">, input: LogActivityInput) =>
-  who.call(endpoints.logActivity, { workspaceId }, input);
+  who.call(api.salesActivity.log, { workspaceId }, input);
 const comment = (
   about: ActivityTarget,
   body: string,
@@ -116,17 +116,17 @@ const logged = (
   return kind === "email" ? { kind, messageId, ...input } : { kind, ...input };
 };
 async function write(who: Person, at: Team, input: LogActivityInput) {
-  await who.ask(endpoints.logActivity, { workspaceId: at.workspaceId }, input);
+  await who.ask(api.salesActivity.log, { workspaceId: at.workspaceId }, input);
   return input.id;
 }
 const change = (who: Person, at: Team, activityId: string, body: string) =>
   who.call(
-    endpoints.changeActivity,
+    api.salesActivity.change,
     { workspaceId: at.workspaceId, activityId },
     { kind: "comment", body },
   );
 const erase = (who: Person, at: Team, activityId: string) =>
-  who.call(endpoints.deleteActivity, { workspaceId: at.workspaceId, activityId }, null);
+  who.call(api.salesActivity.delete, { workspaceId: at.workspaceId, activityId }, null);
 
 const readDeal = (who: Person, { workspaceId, deal }: Team) =>
   who.ask(endpoints.deal, { workspaceId, dealId: deal.id }, null);
@@ -139,9 +139,9 @@ const isWritten = (line: { kind: string }): line is WrittenLine =>
 const writtenOn = ({ activity }: Deal | Company) =>
   (activity as Array<{ kind: string }>).filter(isWritten);
 const follow = (who: Person, { workspaceId }: Team, about: ActivityTarget, following: boolean) =>
-  who.ask(endpoints.followSales, { workspaceId }, { about, following });
+  who.ask(api.salesActivity.follow, { workspaceId }, { about, following });
 const see = (who: Person, { workspaceId }: Team, about: ActivityTarget, through: number) =>
-  who.ask(endpoints.readSalesNews, { workspaceId }, { about, through });
+  who.ask(api.salesActivity.markRead, { workspaceId }, { about, through });
 /** What is new for someone, the oldest first in each company or deal, in few words. */
 const newsFor = async (who: Person, { workspaceId }: Team) =>
   (await who.ask(endpoints.inbox, { workspaceId }, null)).sales.flatMap(({ about, items }) =>
@@ -231,12 +231,12 @@ describe("a comment", () => {
       change(jay, place, id, "Changed"),
       erase(jay, place, id),
       jay.call(
-        endpoints.followSales,
+        api.salesActivity.follow,
         { workspaceId: place.workspaceId },
         { about: at.deal, following: true },
       ),
       jay.call(
-        endpoints.readSalesNews,
+        api.salesActivity.markRead,
         { workspaceId: place.workspaceId },
         { about: at.deal, through: 1 },
       ),
@@ -295,10 +295,10 @@ describe("a call, meeting or email", () => {
       contactIds: [lea],
       body: "Prices.",
     };
-    await expect(outcome(sam.call(endpoints.changeActivity, place, next))).resolves.toEqual(
+    await expect(outcome(sam.call(api.salesActivity.change, place, next))).resolves.toEqual(
       forbidden,
     );
-    await jay.ask(endpoints.changeActivity, place, next);
+    await jay.ask(api.salesActivity.change, place, next);
     expect(writtenOn(await readDeal(ana, at))).toMatchObject([
       {
         what: "call",
@@ -326,7 +326,7 @@ describe("a call, meeting or email", () => {
     ).resolves.toEqual(invalid);
     // Whoever took part already can stay.
     await jay.ask(
-      endpoints.changeActivity,
+      api.salesActivity.change,
       { ...place, activityId: id },
       { kind: "logged", day: "2026-01-03", contactIds: [at.ren], body: "Corrected." },
     );
@@ -343,12 +343,12 @@ describe("a call, meeting or email", () => {
       logged(about, "2026-01-04", { kind: "email", messageId });
     const answers = await Promise.all([
       jay.ask(
-        endpoints.logActivity,
+        api.salesActivity.log,
         { workspaceId: at.workspaceId },
         email("<board@northstar.example>"),
       ),
       sam.ask(
-        endpoints.logActivity,
+        api.salesActivity.log,
         { workspaceId: at.workspaceId },
         email("board@northstar.example", at.company),
       ),
@@ -364,7 +364,7 @@ describe("a call, meeting or email", () => {
     const author = [jay, sam].find(({ id }) => id === written[0]?.authorId);
     await erase(author!, at, answers[0].id);
     const again = await ana.ask(
-      endpoints.logActivity,
+      api.salesActivity.log,
       { workspaceId: at.workspaceId },
       email("board@northstar.example"),
     );

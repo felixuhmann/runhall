@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { found, join, person, pickModel, unrestricted, untilRun, work } from "./harness.ts";
 import { cloned, countedNow, listOf, openCard, PLACES } from "./threads.ts";
@@ -83,7 +83,7 @@ it(`shows the first of 5,000 threads of ${AGENTS} agents in ${FAST_MS} ms, whate
   expect(first.conversations.every(({ isWaiting }) => isWaiting)).toBe(true);
   const one = await listOf(mira, { workspaceId, agentId: threads[0]?.agentId ?? null }, "active");
   expect(one.counts).toEqual({ active: 150, snoozed: 50, settled: 50 });
-  const { threads: hits } = await mira.ask(endpoints.search, { workspaceId }, { query: "paid" });
+  const { threads: hits } = await mira.ask(api.search.find, { workspaceId }, { query: "paid" });
   expect(hits).toHaveLength(20);
 
   const times: Array<number> = [];

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import { newAgent } from "./desk.ts";
 import {
   addCompany,
@@ -153,7 +153,7 @@ for (const width of [1280, 390]) {
   }) => {
     const { deal, contact } = await seed(page, workspace);
     const target = { workspaceId: workspaceIn(workspace) };
-    await callApi(page, endpoints.logActivity, target, {
+    await callApi(page, api.salesActivity.log, target, {
       kind: "call",
       id: randomUUID(),
       about: { kind: "deal", id: deal.id },

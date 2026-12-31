@@ -998,7 +998,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   for (const place of [workspaceId, other]) {
     const label = { id: randomUUID(), name: "Wages" };
     await owner.ask(api.labels.create, { workspaceId: place }, label);
-    await owner.ask(endpoints.createView, { workspaceId: place }, newView());
+    await owner.ask(api.views.create, { workspaceId: place }, newView());
     const issue = {
       title: "Pay Jay",
       body: "",
@@ -1091,7 +1091,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     const dealId = randomUUID();
     const [fieldId, choiceId] = [randomUUID(), randomUUID()];
     await owner.ask(
-      endpoints.changeSalesSettings,
+      api.salesFields.changeSettings,
       { workspaceId: place },
       {
         change: "addField",

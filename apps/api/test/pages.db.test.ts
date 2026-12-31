@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, PAGE_BODY_LENGTH } from "@company/shared";
+import { api, endpoints, PAGE_BODY_LENGTH } from "@company/shared";
 import type { Page, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import type { z } from "zod";
@@ -83,7 +83,7 @@ const restore = (actor: Person, workspaceId: string, { id }: { id: string }) =>
 const list = (reader: Person, workspaceId: string) =>
   reader.ask(endpoints.pages, { workspaceId }, null);
 const search = async (reader: Person, workspaceId: string, query: string) =>
-  (await reader.ask(endpoints.search, { workspaceId }, { query })).pages;
+  (await reader.ask(api.search.find, { workspaceId }, { query })).pages;
 /** The kept versions of a page, newest first. */
 const history = async (reader: Person, workspaceId: string, { id }: { id: string }) =>
   (await reader.ask(endpoints.pageRevisions, { workspaceId, pageId: id }, null)).map(

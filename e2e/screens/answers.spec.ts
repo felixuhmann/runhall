@@ -137,7 +137,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
   await addContact(mira, workspace, { name: LONG, doNotContact: true });
   const gone = await addContact(mira, workspace, { name: "Kim Berg" });
   await callApi(mira, endpoints.trashContact, { ...at, contactId: gone.id }, null);
-  await callApi(mira, endpoints.changeSalesSettings, at, {
+  await callApi(mira, api.salesFields.changeSettings, at, {
     change: "addField",
     id: randomUUID(),
     kind: "deal",
@@ -195,7 +195,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     { kind: "deal" as const, id: deal.id },
     { kind: "company" as const, id: company.id },
   ]) {
-    await callApi(mira, endpoints.logActivity, at, {
+    await callApi(mira, api.salesActivity.log, at, {
       kind: "call",
       id: randomUUID(),
       about,
@@ -203,7 +203,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
       day: "2026-01-05",
       contactIds: [contact.id],
     });
-    await callApi(ana, endpoints.logActivity, at, {
+    await callApi(ana, api.salesActivity.log, at, {
       kind: "comment",
       id: randomUUID(),
       about,
@@ -218,7 +218,7 @@ async function fill(mira: Page, ana: Page, workspace: string) {
     data: "Name,Email\nMax Mohr,max@mohr.example\nIda Lund,ida@lund.example\n,",
   });
   expect(file.status()).toBe(200);
-  await callApi(mira, endpoints.importSales, at, {
+  await callApi(mira, api.salesImports.start, at, {
     id: importId,
     kind: "contact",
     fileId,

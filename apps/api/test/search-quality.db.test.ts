@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { api } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { addComment, addIssue, addPage, found, person, untilRead, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -9,7 +9,7 @@ import { NEW_QUERIES, QUERIES } from "./search-queries.ts";
 let owner: Person;
 let workspaceId = "";
 const titlesFor = async (query: string) =>
-  (await owner.ask(endpoints.search, { workspaceId }, { query })).pages.map(({ title }) => title);
+  (await owner.ask(api.search.find, { workspaceId }, { query })).pages.map(({ title }) => title);
 
 beforeAll(async () => {
   owner = await person("Mira");

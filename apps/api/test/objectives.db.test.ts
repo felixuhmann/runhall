@@ -296,7 +296,7 @@ describe("an objective", () => {
     const app = await addProject({ summary: "Customers order here" });
     await ana.ask(endpoints.postObjectiveUpdate, inObjective(id), update("at_risk", "Zebra"));
     const search = async (query: string) => {
-      const { projects, objectives } = await ana.ask(endpoints.search, { workspaceId }, { query });
+      const { projects, objectives } = await ana.ask(api.search.find, { workspaceId }, { query });
       return { projects: projects.map((it) => it.id), objectives: objectives.map((it) => it.id) };
     };
     await expect(search('"customers"')).resolves.toEqual({ projects: [app.id], objectives: [id] });

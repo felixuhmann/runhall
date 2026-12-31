@@ -205,9 +205,9 @@ const inputs = (
     ["issues.saveText", { title: "Taken", body: "Taken", baseRevision: 1 }],
     ["labels.create", { id: randomUUID(), name: "Taken" }],
     ["labels.rename", { name: "Taken" }],
-    ["createView", newView()],
-    ["renameView", { name: "Taken" }],
-    ["updateView", { kind: "issue", revision: 1, settings: viewOf({ layout: "board" }) }],
+    ["views.create", newView()],
+    ["views.rename", { name: "Taken" }],
+    ["views.update", { kind: "issue", revision: 1, settings: viewOf({ layout: "board" }) }],
     ["issues.change", { property: "priority", from: "none", to: "high" }],
     ["createProject", newProject()],
     ["changeProject", { property: "name", from: "Salaries", to: "Taken" }],
@@ -233,15 +233,15 @@ const inputs = (
       },
     ],
     ["startRenewal", { id: randomUUID() }],
-    ["logActivity", newCall(companyId)],
-    ["changeActivity", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
-    ["followSales", { about: { kind: "company", id: companyId }, following: false }],
-    ["readSalesNews", { about: { kind: "company", id: companyId }, through: 1 }],
-    ["previewImport", { ...newImport(customersId), columns: null }],
-    ["importSales", { ...newImport(customersId), id: randomUUID() }],
+    ["salesActivity.log", newCall(companyId)],
+    ["salesActivity.change", { kind: "logged", body: "Taken", day: "2026-12-19", contactIds: [] }],
+    ["salesActivity.follow", { about: { kind: "company", id: companyId }, following: false }],
+    ["salesActivity.markRead", { about: { kind: "company", id: companyId }, through: 1 }],
+    ["salesImports.preview", { ...newImport(customersId), columns: null }],
+    ["salesImports.start", { ...newImport(customersId), id: randomUUID() }],
     ["mergeCompanies", { take: [], state: companyState }],
     ["mergeContacts", { take: [], state: contactState }],
-    ["changeSalesSettings", { change: "currency", from: "EUR", to: "USD" }],
+    ["salesFields.changeSettings", { change: "currency", from: "EUR", to: "USD" }],
     ["issues.comment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["issues.editComment", { body: "Taken" }],
     ["issues.follow", { following: false }],
@@ -257,7 +257,7 @@ const inputs = (
     ],
     ["completeText", { before: "Salaries are", after: "" }],
     ["rewriteText", { text: "Taken", instruction: "Make it shorter" }],
-    ["search", { query: "salaries" }],
+    ["search.find", { query: "salaries" }],
     [
       "saveConnection",
       {
@@ -364,7 +364,7 @@ async function world() {
   await owner.ask(api.labels.create, { workspaceId }, label);
   await owner.ask(api.issues.create, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
   const view = newView();
-  await owner.ask(endpoints.createView, { workspaceId }, view);
+  await owner.ask(api.views.create, { workspaceId }, view);
   const project = newProject();
   await owner.ask(endpoints.createProject, { workspaceId }, project);
   const { id: objectiveId } = await owner.ask(
@@ -384,7 +384,7 @@ async function world() {
   const { state: contactState } = await owner.ask(endpoints.previewContactMerge, both, null);
   const { id: customersId } = await owner.upload(workspaceId, "customers.csv", "Name\nNorthstar");
   const { id: importId } = await owner.ask(
-    endpoints.importSales,
+    api.salesImports.start,
     { workspaceId },
     { ...newImport(customersId), id: randomUUID() },
   );
@@ -411,7 +411,7 @@ async function world() {
     },
   );
   const { id: activityId } = await owner.ask(
-    endpoints.logActivity,
+    api.salesActivity.log,
     { workspaceId },
     newCall(company.id),
   );
@@ -574,7 +574,7 @@ async function world() {
   });
   const fieldId = randomUUID();
   await owner.ask(
-    endpoints.changeSalesSettings,
+    api.salesFields.changeSettings,
     { workspaceId },
     { change: "addField", id: fieldId, kind: "deal", name: "Pay", type: "number", choices: [] },
   );

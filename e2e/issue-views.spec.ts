@@ -58,7 +58,7 @@ const addView = (
 ) =>
   callApi(
     page,
-    endpoints.createView,
+    api.views.create,
     { workspaceId: workspaceIn(workspace) },
     {
       id: randomUUID(),
@@ -260,7 +260,7 @@ test("a view is renamed and deleted for everyone", async ({ team: { mira, ana, w
   await dialog(ana).getByLabel("Title").fill("Kept words");
   await callApi(
     mira,
-    endpoints.deleteView,
+    api.views.delete,
     { workspaceId: workspaceIn(workspace), viewId: other.id },
     null,
   );

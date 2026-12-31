@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints, todayIn } from "@company/shared";
+import { api, endpoints, todayIn } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { allow, calls, jay, onlyCard, owner, team } from "./cards.ts";
 import { read, untilRun } from "./harness.ts";
@@ -268,7 +268,7 @@ describe.concurrent("the tool for activity", () => {
     const { workspaceId, dealId, run } = await desk();
     for (let at = 1; at <= 32; at += 1) {
       await owner.ask(
-        endpoints.logActivity,
+        api.salesActivity.log,
         { workspaceId },
         {
           kind: "comment",

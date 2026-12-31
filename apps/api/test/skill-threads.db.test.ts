@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { onlyCard } from "./cards.ts";
@@ -154,7 +154,7 @@ it("a thread is found by the name of a skill that started it, never by the text 
   const { conversationId } = await ask(agentId, question, [skillId]);
   expect(JSON.stringify(requestsOf(kind).at(-1))).toContain(loaded);
   const threads = async (query: string) =>
-    (await jay.ask(endpoints.search, { workspaceId }, { query })).threads.map(({ id }) => id);
+    (await jay.ask(api.search.find, { workspaceId }, { query })).threads.map(({ id }) => id);
   for (const query of [`/weekly-${kind}`, `weekly-${kind}`, `"weekly ${kind}"`]) {
     await expect(threads(query)).resolves.toEqual([conversationId]);
   }

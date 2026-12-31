@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { api, endpoints } from "../packages/shared/src/index.ts";
 import type { Winning } from "../packages/shared/src/index.ts";
 import {
   addCompany,
@@ -184,7 +184,7 @@ test("a lost deal has a reason, and comes back with one click", async ({
   await addIssue(mira, workspace, { title: "Call them", dealId: portal.id });
   await callApi(
     ana,
-    endpoints.followSales,
+    api.salesActivity.follow,
     { workspaceId: workspaceIn(workspace) },
     { about: { kind: "deal", id: portal.id }, following: true },
   );

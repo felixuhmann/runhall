@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoints } from "@company/shared";
+import { api, endpoints } from "@company/shared";
 import type { CreateCompanyInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { read } from "./harness.ts";
@@ -108,7 +108,7 @@ it.runIf(TASKS_ADDRESS)(
       text: CLIENTS,
     });
     expect.soft(await companies()).toHaveLength(4);
-    const fields = await owner.ask(endpoints.salesFields, address, null);
+    const fields = await owner.ask(api.salesFields.list, address, null);
     expect.soft(fields.map(({ name }) => name)).toEqual(["Branche"]);
 
     await send(
