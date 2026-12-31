@@ -305,7 +305,7 @@ Commands: `pnpm run verify`, `pnpm run test:db`, `pnpm run test:e2e`, `pnpm run 
 | All  | **Unchanged**                       | A normal thread, a task, a card and a settled thread                                 | All tests of today pass without a change in what they expect                                                      | `test:db`, `test:e2e`               |
 | 1, 5 | Does the agent choose well?         | Ten requests: to add, to change, to come back, only to answer. Each three times      | How often the right tool was called, by a check written before. **8 in 10 is a guess** and reported, not enforced | [Real-model tests](../../README.md) |
 
-**Not verified yet.** How often a model suggests too much or too little. That the first answer comes within a minute with 100 routines at 09:00. How often connected servers mark their reading tools as such, which decides what PR 7 can watch. Grok Bot was read in its documentation and pictures and not tried.
+**Not verified yet.** How often a model suggests too much or too little in real work. In [seven measured requests](README.md#how-well-an-agent-chooses) it was right 28 of 29 times. That the first answer comes within a minute with 100 routines at 09:00. How often connected servers mark their reading tools as such, which decides what PR 7 can watch. Grok Bot was read in its documentation and pictures and not tried.
 
 ## Decided
 

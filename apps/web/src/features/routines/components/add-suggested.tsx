@@ -4,6 +4,7 @@ import { useState } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FormSheet } from "@/components/common/form-sheet";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { suggestionQuery } from "@/features/routines/api/queries";
 import { NewRoutine } from "@/features/routines/components/new-routine";
 import { settledText } from "@/features/routines/model/suggestions";
@@ -15,6 +16,8 @@ export function AddSuggested({ id, onClose }: { id: string; onClose: () => void 
   const { me, workspace } = useShell();
   const routineLink = useRoutineLink();
   const query = useQuery(suggestionQuery(workspace.id, id));
+  // Without them the form would say that nobody can use its agent any more.
+  const agents = useQuery(agentsQuery(workspace.id));
   // What someone writes stays when another person decides about it meanwhile.
   const [first, setFirst] = useState(query.data);
   if (!first && query.data) {
@@ -29,7 +32,8 @@ export function AddSuggested({ id, onClose }: { id: string; onClose: () => void 
   if (isClosed) {
     return null;
   }
-  if (first?.state === "open") {
+  const isOpen = first?.state === "open";
+  if (isOpen && agents.data) {
     return <NewRoutine suggestion={first} onClose={close} />;
   }
   return (
@@ -39,19 +43,23 @@ export function AddSuggested({ id, onClose }: { id: string; onClose: () => void 
       onClose={close}
     >
       <Loaded query={query}>
-        {(suggestion) => (
-          <EmptyState
-            icon={Clock}
-            title={suggestion.content.name}
-            body={settledText(suggestion, me.user.id) ?? ""}
-          >
-            {suggestion.state === "added" ? (
-              <LinkButton icon={Clock} size="sm" to={routineLink(workspace.id, id)}>
-                Open routine
-              </LinkButton>
-            ) : null}
-          </EmptyState>
-        )}
+        {(suggestion) =>
+          isOpen ? (
+            <Loaded query={agents}>{() => null}</Loaded>
+          ) : (
+            <EmptyState
+              icon={Clock}
+              title={suggestion.content.name}
+              body={settledText(suggestion, me.user.id) ?? ""}
+            >
+              {suggestion.state === "added" ? (
+                <LinkButton icon={Clock} size="sm" to={routineLink(workspace.id, id)}>
+                  Open routine
+                </LinkButton>
+              ) : null}
+            </EmptyState>
+          )
+        }
       </Loaded>
     </FormSheet>
   );

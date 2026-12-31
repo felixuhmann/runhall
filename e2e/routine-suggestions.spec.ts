@@ -151,6 +151,15 @@ test("a suggestion whose time has passed says so and leads to the form", async (
   ).toHaveCount(0);
   await card(mira, "Look again").getByRole("link", { name: "Edit" }).click();
   await expect(form(mira).getByText("The thread where Cleo suggested it")).toBeVisible();
+
+  // Without the agents it cannot say whether the agent of the suggestion is still there.
+  await mira.route("**/api/workspaces/*/agents", (route) => route.abort());
+  await mira.reload();
+  const again = form(mira).getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible();
+  await mira.unroute("**/api/workspaces/*/agents");
+  await again.click();
+  await expect(form(mira).getByText("The thread where Cleo suggested it")).toBeVisible();
 });
 
 test("a thread and an issue become routines from their menus", async ({
