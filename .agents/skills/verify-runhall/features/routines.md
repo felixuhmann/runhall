@@ -26,7 +26,7 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `allow-in-routine` stands under `More` on a card and on an expired one. The next runs use the tool without a card, also after a change of the instruction, and other routines still ask. `Ask again` on the card takes it back.
 - `late` is one run for all times that passed while no worker ran, or while its thread was busy. After 12 hours it is `Missed`.
 - `failed` is a run that paused. After five in a row the next time pauses the routine, and the panel says why.
-- `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow. `Did not start` means that its time passed more than two minutes ago and no run began.
+- `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow. `Did not start` means that its time passed more than two minutes ago and no run began, unless other work goes on in the thread where it answers.
 - `computer` is `Where it runs`, for an Only me routine that was asked for in a thread on one's own computer. One that comes back runs where its thread does.
 - `delete` asks first. Every run that works or waits ends with its tasks and its cards, except in a thread where a person wrote or answered, or to which it came back. Nobody can undo it.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
@@ -92,6 +92,8 @@ come_back mira 2 '{}'
 - **Own computer.** Connect a computer as in [Your devices](devices.md), and ask in an Only me thread on it for a routine. The panel names it under `Where it runs`. Run `app runner desk --sleep`, wait a minute and choose `Run now`. The run says `Waits for a computer`, and Ana sees neither the routine nor the run. After `--wake` it ends with `Done`.
 - **Page.** Create `Figures` with `$FLAG`, `Question` as in **Question of a task**, `Contacts`, and one for Only me. Open the page as Mira and as Ana with `app as mira goto "$BRAIN"`, **Agents** and **Routines**. Ana does not have the one for Only me. Switch `Contacts` off as Mira. Within five seconds it is under `Paused` for both, with `Paused by you` and `Paused by Mira Klein`. Choose `Run now` in the menu of `Question` as Mira. Her row says `Waits for you` and that of Ana `Waits for a person`.
 - **Attention.** Run `due "Contacts" "13 hours"` after switching it on. The row stands under `Needs attention` for both with `Missed a run`, the number beside **Routines** is 1, and Mira’s inbox has it. Choose `Mark as read` in the menu as Ana. It goes for her alone. Open it as Mira from the inbox, and choose `Mark as read` in the banner. The inbox does not have it any more.
+- **Two in one thread.** Create two routines with a question each and `"answersIn":"this_thread"` in one message, and choose `Run now` for both. The page of each says `1 request waits for you` with its own question, and `Open thread` leads to that one. It does not say that the request ends.
+- **Paused stays paused.** Pause a routine that missed a run and choose `Run now` in its banner. It runs once and stays `Paused by you`. Only `Try again` switches one on.
 - **Did not start.** Stop the worker and run `due "Contacts" "3 minutes"`. The row says `Did not start`. Start the worker again. A run begins, and the row is under `Scheduled`.
 - **All its runs.** Open `Figures` from the page and choose `Run now`. The new run stands at the top with `by hand` and `Two projects moved this week`, and leads to its thread. Add old times as below. `Show older runs` brings the rest, and none of them has a link.
 
@@ -102,7 +104,7 @@ old_runs() { # name of the routine, how many
 old_runs "Figures" 30
 ```
 
-- **Keyboard alone.** On the page, use only Tab, Space, Enter and the arrows: switch a routine off, open it, choose `Run now`, open the run, go back and delete the routine from the menu. After opening one, the focus is on its name.
+- **Keyboard alone.** On the page, use only Tab, Space, Enter and the arrows: switch a routine off, which keeps the focus on its switch in the other group, open it, choose `Run now`, open the run, go back and delete the routine from the menu. After opening one, the focus is on its name.
 - **Proof.** Run `app proof` for the line, the panel, the list, the page, one routine, a run and the inbox, on a desktop and after `app as mira resize 390 844`.
 
 ## Gotchas

@@ -26,7 +26,16 @@ const hasFailed = ({ trouble }: ListedRoutine) =>
   trouble.some(({ kind }) => kind === "failed" || kind === "paused");
 
 /** One routine in the list. A click anywhere opens it, except on what can be done with it. */
-export function RoutineRow({ routine }: { routine: ListedRoutine }) {
+export function RoutineRow({
+  routine,
+  isLast,
+  onSwitch,
+}: {
+  routine: ListedRoutine;
+  /** Whether someone switched this one last. */
+  isLast: boolean;
+  onSwitch: () => void;
+}) {
   const { workspace } = useShell();
   const retry = useRetry(routine);
   const { id, name, agent, computer, when, isShared } = routine;
@@ -69,7 +78,9 @@ export function RoutineRow({ routine }: { routine: ListedRoutine }) {
             </PendingButton>
           </span>
         ) : null}
-        {canRun(routine) ? <RoutineSwitch routine={routine} /> : null}
+        {canRun(routine) ? (
+          <RoutineSwitch routine={routine} isLast={isLast} onSwitch={onSwitch} />
+        ) : null}
         <Actions routine={routine} />
       </div>
     </li>
@@ -79,7 +90,7 @@ export function RoutineRow({ routine }: { routine: ListedRoutine }) {
 /** The reason or the last run, and the next time. */
 function Standing({ routine }: { routine: ListedRoutine }) {
   const { me } = useShell();
-  const waiting = useWaiting(routine).length;
+  const waiting = useWaiting(routine);
   const { state, trouble, last } = routine;
   const next = nextText(routine);
   // Its trouble says already how the last run went.
@@ -98,7 +109,10 @@ function Standing({ routine }: { routine: ListedRoutine }) {
       {state === "paused" && trouble.length === 0 ? <p>{stateText(routine, me.user.id)}</p> : null}
       {last && !isSaid ? (
         <p className="flex flex-wrap items-center gap-x-1.5">
-          <RunOutcome run={last} isMine={waiting > 0} />
+          <RunOutcome
+            run={last}
+            isMine={waiting.some(({ routineRun }) => routineRun?.id === last.id)}
+          />
           <time dateTime={last.dueAt}>{formatDayWithin(last.dueAt)}</time>
         </p>
       ) : null}

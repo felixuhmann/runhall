@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bot, Clock } from "lucide-react";
+import { useState } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
@@ -13,6 +14,7 @@ import { useShell } from "@/hooks/use-shell";
 export function RoutinesScreen() {
   const { workspace } = useShell();
   const query = useQuery(routinesQuery(workspace.id));
+  const [switched, setSwitched] = useState<string | null>(null);
   return (
     <Screen
       title="Routines"
@@ -44,7 +46,14 @@ export function RoutinesScreen() {
                 </h2>
                 <ul className="divide-y overflow-hidden rounded-xl border">
                   {group.routines.map((routine) => (
-                    <RoutineRow key={routine.id} routine={routine} />
+                    <RoutineRow
+                      key={routine.id}
+                      routine={routine}
+                      isLast={routine.id === switched}
+                      onSwitch={() => {
+                        setSwitched(routine.id);
+                      }}
+                    />
                   ))}
                 </ul>
               </section>

@@ -206,7 +206,7 @@ function Details({ routine, agent, isShared, isBeside, close }: Opened & { routi
                   key={run.id}
                   run={run}
                   routine={routine}
-                  isMine={waiting.some(({ thread }) => thread.id === run.conversationId)}
+                  isMine={waiting.some(({ routineRun }) => routineRun?.id === run.id)}
                 />
               ))}
             </ul>

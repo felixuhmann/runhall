@@ -73,14 +73,10 @@ export function useRead({ id, trouble }: ListedRoutine) {
 }
 
 /** What its runs ask of whoever looks, the oldest first. */
-export function useWaiting({ id, last }: Pick<ListedRoutine, "id" | "last">) {
+export function useWaiting({ id }: Pick<ListedRoutine, "id">) {
   const { workspace } = useShell();
   const { data } = useQuery(inboxQuery(workspace.id));
-  const threadId = last?.state === "waits" ? last.conversationId : null;
-  return (data?.waiting ?? []).filter(
-    // A question does not say for which routine it is.
-    ({ card, thread }) => card.routine?.id === id || thread.id === threadId,
-  );
+  return (data?.waiting ?? []).filter(({ routineRun }) => routineRun?.routineId === id);
 }
 
 /** Its agent changes it, in a new thread that the same people see. */

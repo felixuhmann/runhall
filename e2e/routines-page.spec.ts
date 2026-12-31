@@ -243,3 +243,76 @@ test("someone looks after a routine with the keyboard alone", async ({
   await page.keyboard.press("Enter");
   await expect(page.getByText("No routines yet")).toBeVisible();
 });
+
+test("Run now leaves a paused routine off, and only Try again switches it on", async ({
+  solo: { page, workspace },
+}) => {
+  test.slow();
+  const cleo = await newAgent(page, workspace, "Cleo", "public", "teammate");
+  await add(page, `${workspace}/agents/${cleo}`, [{ name: "Figures", instruction: FLAG }]);
+  await page.goto(`${workspace}/agents/routines`);
+  // Its row moves to another group, and the keyboard stays on its switch.
+  const control = row(page, "Figures").getByRole("switch");
+  for (const [from, to] of [
+    ["Scheduled", "Paused"],
+    ["Paused", "Scheduled"],
+    ["Scheduled", "Paused"],
+  ] as const) {
+    await tabTo(page, "switch", /^Figures$/u);
+    await page.keyboard.press("Space");
+    await expect(group(page, to)).toContainText("Figures");
+    await expect(group(page, from)).toHaveCount(0);
+    await expect(control).toBeFocused();
+  }
+
+  await pass(workspace, "Figures", [{ kind: "missed", because: "off" }]);
+  await row(page, "Figures").getByRole("link").click();
+  const banner = page.getByRole("status").filter({ hasText: "Missed a run" });
+  await banner.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByRole("list", { name: "Runs" })).toContainText("Done");
+  await expect(page.getByText("Paused by you")).toBeVisible();
+
+  await sql(
+    `UPDATE routine SET paused_by = NULL, paused_because = '"model_failed"' WHERE workspace_id = $1`,
+    [workspaceIn(workspace)],
+  );
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+});
+
+test("two routines that answer in one thread show only their own question", async ({
+  solo: { page, workspace },
+}) => {
+  test.slow();
+  const cleo = await newAgent(page, workspace, "Cleo", "public", "teammate");
+  await page.goto(`${workspace}/agents/${cleo}`);
+  const plans = { "Monthly plan": "Which month?", "Quarterly plan": "Which quarter?" };
+  const list = Object.entries(plans).map(([name, question]) => ({
+    name: "save_routine",
+    input: {
+      name,
+      instruction: ASK.replace("Which month?", question),
+      when: [WEEKLY],
+      answersIn: "this_thread",
+    },
+  }));
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill(calls(list));
+  await page.keyboard.press("Enter");
+  for (const name of Object.keys(plans)) {
+    await expect(page.getByRole("link", { name, exact: true }).first()).toBeVisible();
+  }
+  await page.goto(`${workspace}/agents/routines`);
+  for (const name of Object.keys(plans)) {
+    await act(page, name, "Run now");
+    await expect(row(page, name)).toContainText("Waits for you");
+  }
+  for (const [name, question] of Object.entries(plans)) {
+    await row(page, name).getByRole("link").click();
+    const banner = page.getByRole("status").filter({ hasText: "1 request waits for you" });
+    await expect(banner).toContainText(question);
+    await expect(banner).not.toContainText("when the next run starts");
+    await banner.getByRole("link", { name: "Open thread" }).click();
+    await expect(page.getByRole("group", { name: `Cleo asks: ${question}` })).toBeFocused();
+    await page.goto(`${workspace}/agents/routines`);
+  }
+});
