@@ -1,4 +1,5 @@
 import type { Prisma, Transaction } from "@company/db";
+import { currency } from "@company/shared";
 import { actorFields } from "../../database/actors.ts";
 import type { WorkspaceEvent } from "./workspaces.schemas.ts";
 
@@ -19,6 +20,14 @@ export function ownWorkspaceRecords(tx: Transaction, workspaceId: string) {
         select: { timeZone: true },
       });
       return timeZone;
+    },
+
+    currency: async () => {
+      const row = await tx.workspace.findUniqueOrThrow({
+        where: { id: workspaceId },
+        select: { currency: true },
+      });
+      return currency.parse(row.currency);
     },
 
     find: () =>

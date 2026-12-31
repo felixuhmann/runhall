@@ -4,6 +4,7 @@ import type { Reader } from "../../database/actors.ts";
 import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { noCustomerCalled } from "../customers/by-name.rules.ts";
+import { customerWith } from "../customers/by-name.service.ts";
 import { noneCalled } from "../tools/wording.text.ts";
 import { filterOfPeople } from "../workspaces/people-by-name.rules.ts";
 import type { DealRow } from "./deals.schemas.ts";
@@ -64,25 +65,40 @@ export async function dealWith(
   const row = id && (await deals.find(id));
   return row && !row.trashedAt ? row : noCustomerCalled(given, "deal");
 }
-/** Why one of these is no company or contact that a deal can name. */
-export async function customerMissing(
-  { companies, contacts }: WorkspaceRecords,
-  wanted: { company?: string | undefined; contacts: Array<string> },
-): Promise<string | null> {
-  const missing = async (kind: "company" | "contact", given: string) => {
-    const { data: id } = uuid.safeParse(given.trim());
-    const row = id && (await (kind === "company" ? companies : contacts).find(id));
-    return row && !row.trashedAt ? null : noCustomerCalled(given, kind);
-  };
-  const why = wanted.company === undefined ? null : await missing("company", wanted.company);
-  if (why) {
-    return why;
-  }
-  for (const id of wanted.contacts) {
-    const none = await missing("contact", id);
-    if (none) {
-      return none;
+/**
+ * The IDs of now of the contacts that a call names, because one can be merged into another, or why
+ * one is not there. Each takes part once. What the call leaves out or clears stays so.
+ */
+export async function contactsWith(
+  records: WorkspaceRecords,
+  given: {
+    contacts?: Array<string> | undefined;
+    sentBy?: string | null | undefined;
+    mainContact?: string | null | undefined;
+  },
+) {
+  const { contacts = [], sentBy, mainContact } = given;
+  const contactNow = async (id: string | null | undefined) =>
+    typeof id === "string" ? customerWith(records, "contact", id) : id;
+  const contactIds = new Set<string>();
+  for (const id of contacts) {
+    const contact = await customerWith(records, "contact", id);
+    if (typeof contact === "string") {
+      return contact;
     }
+    contactIds.add(contact.id);
   }
-  return null;
+  const sender = await contactNow(sentBy);
+  if (typeof sender === "string") {
+    return sender;
+  }
+  const main = await contactNow(mainContact);
+  if (typeof main === "string") {
+    return main;
+  }
+  return {
+    contactIds: [...contactIds],
+    sentById: sender === null ? null : sender?.id,
+    mainContactId: main === null ? null : main?.id,
+  };
 }

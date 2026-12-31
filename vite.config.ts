@@ -35,6 +35,9 @@ export default defineConfig({
     ],
   },
   test: {
+    // The clock goes on while a test waits for a core, and on a busy computer that can take ten times
+    // as long as its work. A test that measures speed counts the time on a core, with threadCpuUsage.
+    testTimeout: 60_000,
     // A test that checks nothing fails, also when the check sits in a callback that never ran.
     expect: { requireAssertions: true },
     include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.ts"],
