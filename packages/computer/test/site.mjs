@@ -7,9 +7,9 @@ const page = (body) => `<!doctype html><meta charset="utf-8"><title>Test site</t
 <p id="places"></p>
 <script>
   let told;
-  setInterval(() => {
-    const { id, value = "" } = document.activeElement;
-    const got = [location.pathname, id, value].join(" ");
+  const tell = () => {
+    const { id, value, textContent } = document.activeElement;
+    const got = [location.pathname, id, id && (value || textContent)].join(" ");
     if (got !== told) {
       navigator.sendBeacon("/got", (told = got));
     }
@@ -22,7 +22,9 @@ const page = (body) => `<!doctype html><meta charset="utf-8"><title>Test site</t
       ];
     }
     document.querySelector("#places").textContent = "PLACES " + JSON.stringify(found);
-  }, 100);
+  };
+  tell();
+  setInterval(tell, 100);
 </script>`;
 
 // Only its type tells that “Word” is a password, and only its name that “PIN” is a secret.
@@ -38,7 +40,9 @@ const pages = {
   "/": () => page(`<h1>Größe 你好 😀</h1><a href="/form">Form</a>`),
   "/sign-in": () => page(signIn),
   "/order": () =>
-    page(`<form action="/submit"><label>Item <input name="item" autofocus></label></form>`),
+    page(
+      `<form action="/submit"><label>Item <input id="item" name="item" autofocus></label></form>`,
+    ),
   "/form": () =>
     page(`<p><label>Customer <input id="customer" autofocus></label></p>
       <p><label>Country <select id="country"><option>Austria</option><option>Italy</option></select></label></p>
@@ -134,7 +138,8 @@ const pages = {
 
 let orders = 0;
 let frozen = false;
-let got = "";
+/** The last words of each page. */
+const got = new Map();
 createServer((request, response) => {
   const { pathname, search, searchParams } = new URL(request.url, "http://site");
   const cookies = request.headers.cookie ?? "";
@@ -146,12 +151,12 @@ createServer((request, response) => {
   }
   if (pathname === "/got") {
     if (request.method !== "POST") {
-      return response.end(got);
+      return response.end([...got.values()].join("\n"));
     }
     let words = "";
     request.on("data", (part) => (words += part));
     return request.on("end", () => {
-      got = words;
+      got.set(words.split(" ")[0], words);
       response.end();
     });
   }
@@ -209,7 +214,7 @@ createServer((request, response) => {
   }
   if (pathname.startsWith("/checkout/")) {
     return response.end(
-      page(`<h1 id="heading"></h1><p>Order 27 is placed.</p><button id="again"></button>
+      page(`<h1 id="heading"></h1><p>Order 27 is placed.</p><button id="again" style="position:fixed;inset:0;width:100%;height:100%"></button>
         <script>
           heading.textContent = "Thanks, " + sessionStorage.getItem("shown");
           again.textContent = "Not " + sessionStorage.getItem("shown") + "?";
