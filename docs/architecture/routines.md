@@ -1,6 +1,6 @@
 # RUN-1 to RUN-3, RUN-5, RUN-7, RUN-8 · Routines
 
-**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). Parts 1 to 4, 6 and 7 are built, [a routine in the chat](README.md#routines) that is reliable alone, one that runs once or a number of times and answers in its thread, one that starts when something happens in Runhall, and one that starts when a tool shows something new. Part 3 is the page, the history, links, search, Trash and the form. Suggestions and examples, part 5, come next.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
+**Approved by the founder on 30 December 2026, together with the [decisions](../meetings/2026-12-30/decisions.md). All seven parts are built: [a routine in the chat](README.md#routines) that is reliable alone, one that runs once or a number of times and answers in its thread, one that starts when something happens in Runhall, one that starts when a tool shows something new, the page with the history, links, search, Trash and the form, and [suggestions](README.md#suggested-routines) with examples.** It replaces the first plan, which had steps in a flow editor. The founder chose Grok Bot as the main model and Hermes Agent as the second. [How others do it](../research/schedules.md) is the research, and the [pictures](../../design/routines/) show it in Runhall.
 
 ```mermaid
 flowchart LR
@@ -8,7 +8,9 @@ flowchart LR
     A ==>|writes it down| R
     P ==>|or fills in the form| R[Routine<br/>Instruction + When to run]:::new
     A ==>|has an idea| S[Suggested routine]:::new
-    S ==>|Add| R
+    S ==>|Add, by a person| R
+    P ==>|Make this a routine, in a thread| A
+    P ==>|Repeat…, on an issue| R
     R ==>|a time, or something happens| N[Run]:::new
     R ==>|Run now| N
     N ==>|is an ordinary| T[Thread]
@@ -140,6 +142,8 @@ type Times = { at: Array<string> } | { every: number; from: string; to: string }
 ```mermaid
 erDiagram
     AGENT ||--o{ ROUTINE : "works on"
+    CONVERSATION ||--o{ ROUTINE_SUGGESTION : "has the card of"
+    ROUTINE_SUGGESTION |o--o| ROUTINE : "becomes, with the same ID"
     ROUTINE ||--o{ ROUTINE_RUN : has
     ROUTINE_RUN |o--o| CONVERSATION : "is the thread"
     ROUTINE ||--o{ TOOL_GRANT : "Allow in this routine"
@@ -147,13 +151,18 @@ erDiagram
     ROUTINE {
         uuid private_to "null for Everyone with access"
         uuid owner_id
-        text state "suggested, dismissed, on, paused, finished"
+        text state "on, paused, finished"
         json paused_because "null when a person paused it"
         timestamptz next_at "null without a time"
         uuid device_id "only for Only me, with its harness and model"
         json unavailable "tools that its people know are missing"
         int revision "counts each change, for two who edit at once"
         timestamptz trashed_at
+    }
+    ROUTINE_SUGGESTION {
+        json content "what Add saves"
+        text state "open, added, dismissed"
+        text settled_by "null while it is open"
     }
     ROUTINE_RUN {
         timestamptz due_at "unique for each routine, unless an event started it"
@@ -257,6 +266,8 @@ flowchart LR
 
 **What turned out different in part 7.** The plan compared the exact result. Then an email that someone only read, or deleted, would have started a run, so Runhall compares entries and starts only for what was added or written anew. What was seen is in a table of its own, one row for each start, and holds hashes and not the content of a mailbox. The plan did not say what happens to the email that a run itself sends. It is left out, by the ID that the tool answered. A look is no part of the clock, because a slow server would hold up the times of all others. Looking for what is new is no run, so the history has a row only when something was new. A look that fails needs no new kind of trouble. It is **Cannot look for what is new**, beside the tools that a routine works without. The form offers only connected tools, because for what happens in Runhall there are events.
 
+**What turned out different in part 5.** A suggestion is no state of a routine. It is a row of its own that belongs to its thread, and the routine that comes from it takes its ID. So the clock, events, looks, trouble, search and Trash cannot meet one, and two people who press **Add** cannot make two. It is visible to whoever sees its thread. What a run of a routine suggests is therefore for the readers of that routine. A dismissed idea is known by its name, and the model is told not to bring it under another one. At most three of an agent wait for the same people, and one with the name of a routine or of an earlier suggestion is refused. The card has **Edit** beside **Dismiss** and **Add**, because a suggestion whose time has passed, or whose label is gone, needs a person to repair it. Saying yes in words works too: the agent then saves it with `save_routine` under the same name, and the card says **Added**. **Make this a routine** writes the request into the message box, so the person can add when it should run. Whoever chooses **Repeat…** gets an instruction that names the issue by its link, so each run reads the issue as it is then.
+
 ### Risks
 
 | Risk                                                            | What the plan does                                                                                                            |
@@ -265,7 +276,7 @@ flowchart LR
 | A routine dies silently                                         | A time that passed by more than two minutes puts it under Needs attention, and `/health` names the last look of the clock     |
 | Clocks change                                                   | `nextTime` never gives a time that is not later than the last. Tests cover Vienna, New York, Lisbon and Lord Howe over a year |
 | The agent works differently each time                           | The instruction can name a skill, and the last result is there to compare. This is the price of design A                      |
-| An agent adds what it should have suggested                     | The line shows it at once with its switch. Real-model tests count it                                                          |
+| An agent adds what it should have suggested                     | The line shows it at once with its switch. In a run Runhall refuses it. Real-model tests count it                             |
 | An email from outside gives orders                              | What a run reads is marked as data, and sending asks unless a person decided otherwise                                        |
 | A tool result changes each time, for example because of a clock | `save_routine` looks twice before it saves a change start and refuses with the difference                                     |
 | Many starts at 09:00                                            | Twenty runs at once for each worker, as today, and messages of people first                                                   |

@@ -920,13 +920,17 @@ The recording only says that something hidden was typed. The control server keep
 
 ## Routines
 
-These are parts 1 to 4, 6 and 7 of the [plan for routines](routines.md). A person asks an agent for something regular, or for something each time that a deal is won or a new email comes in, or fills in a form, and from then on it begins by itself. Or they ask it to look again later, and it comes back to the same thread. One page shows every routine and whether the team can rely on it.
+This is the whole [plan for routines](routines.md). A person asks an agent for something regular, or for something each time that a deal is won or a new email comes in, or fills in a form, and from then on it begins by itself. Or they ask it to look again later, and it comes back to the same thread. One page shows every routine and whether the team can rely on it.
 
 ```mermaid
 flowchart LR
     P[Person] -->|“every Friday at 4”| A[Agent]
     P -->|“look again in an hour”| A
-    P -->|fills in| Q[Form<br/>New routine, Edit]
+    P -->|fills in, from Blank,<br/>an example or an issue| Q[Form<br/>New routine, Edit]
+    A -->|an idea of its own: suggest_routine| Y[Card in the thread,<br/>Suggested on the page]
+    Y -->|Add| U
+    Y -->|Edit| Q
+    Y -->|Dismiss| Z[Never suggested again]
     Q -->|Create in chat, Change in chat:<br/>what is written goes along| A
     A -->|save_routine| U[planSave<br/>one set of rules]
     Q -->|Save| U
@@ -1032,7 +1036,7 @@ Threads have no Trash. One goes with its agent or its person, and the routine th
 
 **A link is `<routine:ID>`.** It shows the name as it is now, wherever [`<issue:12>`](README.md#issues) does, and in pages, issues and comments the pasted address of a routine becomes one. In a message to an agent an address stays as it is, for every kind. The text holds only the ID. Whoever cannot see the routine reads “A routine you cannot open”, so an Only me routine gives nothing away in a text for others. One in Trash reads the same, as a page does, and its address offers **Restore** to whoever can. When a thread for one person is [shared](README.md#share-after-a-private-run), a link to a routine that the others cannot see is taken out, as one to a page, and so is every block that names its ID. One in Trash is closed to all of them. Agents are told to write these links too.
 
-**One page shows every routine.** `/agents/routines` stands below **All agents** in the sidebar, and the number beside it counts what needs attention. The groups are Needs attention, Scheduled, Paused and Finished. A row has the agent, the times in words, the next time and the last run, or what is wrong. The page asks again every five seconds, like other lists. `overview.service.ts` reads everything for it at once, also for 200 routines with 312 runs each: the last run of each routine over an index, and older ones only while all of these failed. `routines-speed.db.test.ts` measures it, on GitHub without other tests beside it.
+**One page shows every routine.** `/agents/routines` stands below **All agents** in the sidebar, and the number beside it counts what needs attention. The groups are Needs attention, [Suggested](#suggested-routines), Scheduled, Paused and Finished. A row has the agent, the times in words, the next time and the last run, or what is wrong. The page asks again every five seconds, like other lists. `overview.service.ts` reads everything for it at once, also for 200 routines with 312 runs each: the last run of each routine over an index, and older ones only while all of these failed. `routines-speed.db.test.ts` measures it, on GitHub without other tests beside it.
 
 **One routine has an address of its own**, `/agents/routines/<id>`. A banner says what is wrong or who has to answer, with what helps: **Open thread**, **Try again**, which switches a paused one on, **Edit** where a start waits for something that was deleted, **Run now**, which never does, the tools of the agent, or **Mark as read**. Below it are the instruction, the times, who it is for, and its runs. A request in the inbox names the start of the routine that asks (`routineRun`), so two routines in one thread do not show each other’s. The banner says that a request ends with the next run only where nobody keeps it and no event started its run (`endsWithNext`). The history has 25 runs at a time and continues from the time and the ID of the last one it showed. So a new run never moves it, and of several that things of the same moment started each is there once. Each run that happened leads to its thread, and one that a person started says so. `routine.paused_by` says who switched it off, also when an agent did it for them. It is empty when Runhall paused it.
 
@@ -1041,6 +1045,29 @@ Threads have no Trash. One goes with its agent or its person, and the routine th
 **The form and the tool save with one function.** `planSave` in `modules/routines/save.service.ts` has the rules, for `routines.create`, `routines.edit` and `save_routine`. The tool turns names into IDs before, and shows its line after. **Edit** sends only what changed, with `routine.revision` as it was when the form opened. When someone else, or an agent, saved meanwhile, nothing is saved. The form says so and keeps what is written, and **Save over it** puts only that over the newer version. What this person did not touch, or changed back to what they began with, stays as the other one left it. `features/routines/model/draft.ts` decides which fields are theirs. **Create in chat** and **Change in chat** put what is written into the message box of the agent instead of saving it. Closing the form with something written asks first.
 
 **The panel stands beside the chat, and the page is for everywhere else.** A name of a routine opens the panel where there is a thread beside it, and the page in the inbox and on other screens. `useRoutineLink` in `features/routines` decides it, also for links in texts. The panel can show a routine of another agent than the one of the chat, and says whose it is. Both are made of the same parts, and the panel leads to the page. The line **Created routine** or **Updated routine** in the chat opens it, and so do the routines above the threads of their agent, and the line above a thread to which one comes back. It says why Runhall paused a routine, and the runs that failed for the same reason say only **Failed**. Its address has `?routine=`, so Back and a reload work. **Edit** opens the form there too.
+
+### Suggested routines
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: suggest_routine
+    Open --> Added: Add, Save in the form,<br/>or a yes in words
+    Open --> Dismissed: Dismiss
+    Dismissed --> Added: Save in a form<br/>that was open already
+    Added --> [*]: a routine with the same ID
+```
+
+**An idea of an agent needs a person.** `suggest_routine` takes what `save_routine` takes, checks it with the same `planSave` and saves a row in `routine_suggestion`. Its card stands below the answer, which does not wait for it, and says the whole instruction, when it runs, where it answers and who sees it. So nothing that an agent read outside becomes a routine without someone reading it first. In a run of a routine an agent can only suggest. It never puts a line into the inbox, unless the agent flags its result. The tool is in threads on a device too.
+
+**A suggestion is not a routine.** It has a table of its own, so nothing that looks for routines finds one: no clock, event, trouble, search or Trash. It belongs to its thread. Whoever sees the thread sees it, in the chat and in the group **Suggested** on the page, and can add, edit or dismiss it. It goes with its thread or its agent. For whom it is comes from the thread as well, Only me or everyone with access, and the card and the row say so. The form lets someone choose it before the routine exists, unless it answers in the thread where it was suggested.
+
+**Adding makes a routine with its ID.** `routines.create` does it, for **Add** as for **Save**, and `placeSuggested` in `suggestions.service.ts` marks the suggestion in the same transaction. Whoever adds it is its owner. Of two people who press **Add** at once the second reads that someone else added it. Someone who still had the form open while another person dismissed it can save it, because they decided last. The card then says who added or dismissed it. When a time has passed, or a label, a stage or a person is gone, the card says so and offers **Edit** instead of **Add**. People who lost access are left out.
+
+**It never comes twice.** `find_routines` tells the agent what it suggested and what became of it, and the tool refuses the name of a routine or of any earlier suggestion. The same idea under another name is up to the model, which is told not to. At most three wait for the same people, so an agent cannot fill the page.
+
+**Three other ways to begin.** **Start from** in the form has six examples. They are texts in `model/examples.ts` that fill the form, and nothing in Runhall knows them afterwards. Each says which accounts the chosen agent lacks, by the names of its tools. What someone wrote in one stays when they look at another. **Make this a routine** in the menu of a thread puts a request into its message box, and the agent makes the routine from what it did there. **Repeat…** in the menu of an issue opens the form with an instruction to add the same issue again.
+
+### How well an agent chooses
 
 **Sixteen requests measure whether an agent chooses well.** Eight ask for a routine, two of them for one that waits for an event and one for one that watches a mailbox, five change one, one asks to come back once and two only want an answer. Each goes to a real model three times, each time in a workspace of its own, because an agent finds the routines of others and adds none twice, and `ten-routines.db.test.ts` checks which routines there are afterwards. Nothing fails by the count. To run it, set `ROUTINES_ADDRESS`, `ROUTINES_MODEL`, `ROUTINES_KEY_FILE` and `ROUTINES_REPORT` and run `pnpm run test:db ten-routines.db`. On 30 December 2026 DeepSeek V4.1 Flash did the right thing 30 of 30 times, twice, and so it did on 31 December with the text that says that whom a routine is for and where it answers never change. With events and the three requests about them it did so 39 of 39 times on the same day. With the three requests about a mailbox it did so 48 of 48 times, also on 31 December. A second test says three things in one thread, to delete a routine, to bring it back and to link it. On 31 December the same model did all of it 9 of 9 times. A third test asks in one thread that Mara hears of a routine too, then Tom, and then no longer Mara. With the text that has `alsoHear`, the same model did that 9 of 9 times, and the thirteen requests again 39 of 39 times.
 
