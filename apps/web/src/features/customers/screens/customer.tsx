@@ -8,7 +8,7 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
-import { IssueLayout } from "@/components/common/detail-layout";
+import { DetailLayout } from "@/components/common/detail-layout";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
 import { ScreenTabs } from "@/components/common/screen-tabs";
@@ -108,7 +108,7 @@ export function CompanyScreen({ tab }: { tab: Tab }) {
           </InTable>
         ) : (
           <Frame key={company.id} kind="company" customer={company} tools={shown}>
-            <IssueLayout
+            <DetailLayout
               text={
                 <>
                   <CompanyTitle company={company} />
@@ -232,7 +232,7 @@ export function ContactScreen() {
       {(contact) =>
         contact.id === contactId ? (
           <Frame key={contact.id} kind="contact" customer={contact}>
-            <IssueLayout
+            <DetailLayout
               text={<ContactTitle contact={contact} />}
               properties={
                 <>

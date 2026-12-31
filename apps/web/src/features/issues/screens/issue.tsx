@@ -7,7 +7,7 @@ import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
-import { IssueLayout } from "@/components/common/detail-layout";
+import { DetailLayout } from "@/components/common/detail-layout";
 import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
 import { LeaveGuard } from "@/components/common/leave-guard";
@@ -205,7 +205,7 @@ function IssueView({
       <LeaveGuard draft={comments.all} />
       <LeaveGuard draft={autosave} />
       <SeeIssueNews issue={issue} />
-      <IssueLayout
+      <DetailLayout
         text={
           <>
             <Boundary

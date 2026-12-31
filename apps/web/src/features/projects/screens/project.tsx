@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { CopyLink } from "@/components/common/copy-link";
-import { IssueLayout } from "@/components/common/detail-layout";
+import { DetailLayout } from "@/components/common/detail-layout";
 import { EmptyState, ErrorText, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
 import { Screen } from "@/components/common/screen";
@@ -209,7 +209,7 @@ function Overview({
   children?: ReactNode;
 }) {
   return (
-    <IssueLayout
+    <DetailLayout
       text={
         <>
           <ProjectTitle project={project} />
