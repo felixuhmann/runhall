@@ -165,9 +165,12 @@ test("a list to choose from forgets what someone typed the last time", async ({
   await button(mira, "Company: Northstar").click();
   await box.fill("Unmade");
   await expect(mira.getByRole("option", { name: "Create company “Unmade”" })).toBeVisible();
-  // The list is still fading out when it opens again.
+  // Slow enough that it is still fading out when it opens again.
+  await mira.addStyleTag({
+    content: "[data-slot=popover-content] { animation-duration: 3s !important }",
+  });
   await mira.keyboard.press("Escape");
-  await mira.keyboard.press("Enter");
+  await button(mira, "Company: Northstar").click();
   await expect(box).toHaveValue("");
   await expect(box).toBeFocused();
   await expect(mira.getByRole("option", { name: /Create company/u })).toHaveCount(0);

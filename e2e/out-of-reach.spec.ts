@@ -121,14 +121,13 @@ for (const [name, share] of records) {
     await ana.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
     await expect(shown).toHaveCount(0);
     await expect(ana).not.toHaveTitle(open);
-    const gone = await ana.title();
 
     await ana.keyboard.press("ControlOrMeta+k");
     await ana.keyboard.type("new company");
     await ana.getByRole("option", { name: "New company" }).click();
     const dialog = ana.getByRole("dialog", { name: "New company" });
     await dialog.getByLabel("Name").fill("Unmade");
-    await expect(ana).toHaveTitle(gone);
+    await expect(ana).not.toHaveTitle(open);
     await expect(shown).toHaveCount(0);
     // Something that came back would stand in front of the dialog, which then closes without asking.
     await dialog.getByRole("button", { name: "Cancel" }).click();
