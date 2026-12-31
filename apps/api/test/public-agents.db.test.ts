@@ -229,9 +229,12 @@ describe.concurrent("a public agent", () => {
     await expect(usable(kim, workspaceId)).resolves.toEqual(["Front desk"]);
 
     const tag = workspaceId.slice(0, 4);
+    let questions = 0;
     /** Which of the two pages the model was shown, and what it was told first. */
     const asked = async (asker: Person, target: Target, shared: boolean) => {
-      const question = `Bonuses ${tag} ${randomUUID().slice(0, 4)}?`;
+      questions += 1;
+      // Ten runs ask at the same time, and only the question tells their requests apart.
+      const question = `Bonuses ${tag} ${questions}?`;
       const thread = await start(asker, target, question, shared);
       const { events } = await untilRun(asker, thread, "complete");
       const sent = JSON.stringify(sentAbout(question));

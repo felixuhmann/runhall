@@ -6,10 +6,12 @@ import type { WorkspaceRecords } from "../../database/records.ts";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
 import type { Edit } from "../../platform/text-edits.ts";
 import { ended, NOT_FOUND, problemsIn } from "../tools/wording.text.ts";
+import { readersOf } from "./access.service.ts";
 import type { Selected } from "./pages.rules.ts";
 import type { Written } from "./pages.schemas.ts";
-import { readerNamesOf, readersOf, saveText } from "./pages.service.ts";
+import { readerNamesOf } from "./pages.service.ts";
 import type { PageRow } from "./pages.service.ts";
+import { saveText } from "./revisions.service.ts";
 
 /**
  * Pages that an agent writes under its own name. These run inside the transaction of the caller,
@@ -19,11 +21,23 @@ import type { PageRow } from "./pages.service.ts";
 type Records = Pick<WorkspaceRecords, "pages" | "readRoles">;
 
 /** The agent, the run it works in and whose access it has there. */
-export interface Writer {
+interface Writer {
   reader: Reader;
   agentId: string;
   runId: string;
 }
+
+export const writerOf = ({
+  agentId,
+  reader,
+  run,
+}: Pick<Writer, "agentId" | "reader"> & { run: { id: string } }): Writer => ({
+  agentId,
+  reader,
+  runId: run.id,
+});
+
+export const outcomeOf = (written: Written) => ({ output: written, isDone: written.page !== null });
 
 interface NewPage extends PageTextInput {
   parentId: string | null;

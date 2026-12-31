@@ -106,7 +106,7 @@ export async function savePlannedChange(
     await recordChange(records, by, row.id, event);
   }
   if (text) {
-    const { next, replaces } = nextRevision(row, by);
+    const { next, replaces } = nextRevision(row, by, new Date());
     await issues.addRevision(by, { issueId: row.id, ...next, ...text });
     if (replaces !== null) {
       await issues.deleteRevision(row.id, replaces);
