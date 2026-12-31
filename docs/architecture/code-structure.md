@@ -137,13 +137,13 @@ New packages are `diff` for the comparison of lines in the web app and `jose` fo
 
 ### What still breaks a layer
 
-`.fallow-baseline.json` lists the 2 imports that still break a layer, as pairs of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
+`.fallow-baseline.json` lists the 1 import that still breaks a layer, as a pair of files. It had 123 when the files had moved. `pnpm run layers` lets only these pass. Any other fails, also in the same file, and so does an entry whose import is gone. It prints how many entries are left, and a review looks at that number. No tool can compare them, because a file that moves counts as a new entry. After repairing one, take out its line, or let `pnpm exec fallow config baselines prune --only-analyses dead-code --dead-code-baseline .fallow-baseline.json` do it.
 
 A new name from a file that is listed for it already does not fail, because an entry is a pair of files.
 
-| Files                                                          | Imports | Ends when                  | Step |
-| -------------------------------------------------------------- | ------- | -------------------------- | ---- |
-| `runs/instructions.text.ts`, `threads/tools/message-thread.ts` | 2       | Runs and threads are split | 7    |
+| File                              | Imports | Ends when         | Step |
+| --------------------------------- | ------- | ----------------- | ---- |
+| `threads/tools/message-thread.ts` | 1       | Threads are split | 7    |
 
 ## What the tools check
 
