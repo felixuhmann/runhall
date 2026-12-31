@@ -10,7 +10,8 @@ import { isScript } from "../files.rules.ts";
 import { loadedSkill, skillNotes } from "../loaded-skill.text.ts";
 import { requiredServers } from "../markdown.rules.ts";
 import { checkedBytes, filesOf, serverBody } from "../server-skills.schemas.ts";
-import { findSkillsTool, loadSkillTool } from "../skills.schemas.ts";
+import { hasSkills } from "../skills.rules.ts";
+import { loadSkillTool } from "../skills.schemas.ts";
 
 async function loadServerSkill(
   context: RunContext,
@@ -66,7 +67,7 @@ async function loadServerSkill(
   }
 }
 
-async function loadSkill(
+async function loadOwnSkill(
   { runSkills, skillFiles }: WorkspaceRecords,
   { job: { runId }, loads, reader, serverAccess }: RunContext,
   { name, file, from }: z.output<typeof loadSkillTool.input>,
@@ -104,51 +105,17 @@ async function loadSkill(
     : { skill, file, ...partOf(text, from) };
 }
 
-const wordsIn = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
-/** Those with the most words of the query in their name or description first. */
-function findSkills({ skills, serverSkills }: RunContext, query: string) {
-  const wanted = [...new Set(wordsIn(query))];
-  const scored = [...skills, ...serverSkills].map((skill) => {
-    const words = wordsIn(`${skill.name} ${skill.description}`);
-    return {
-      skill,
-      hits: wanted.filter((word) => words.some((it) => it.startsWith(word))).length,
-    };
-  });
-  return scored
-    .filter(({ hits }) => hits > 0)
-    .toSorted((one, other) => other.hits - one.hits)
-    .slice(0, 20)
-    .map(({ skill: { name, description } }) => ({ name, description }));
-}
-
-const offered = ({ skills, serverSkills }: RunContext) => skills.length + serverSkills.length > 0;
-
-export const skillTools = {
-  load_skill: reads({
-    offered,
-    setting: null,
-    description:
-      "Returns the instructions of one of your skills and the names of its files. Call it before a task the skill covers. To read a file, call it again with file. A long text comes in parts.",
-    input: loadSkillTool.input,
-    run: (context, input) => {
-      const remote = context.serverSkills.find(
-        (skill) => skill.name === input.name.trim().toLowerCase(),
-      );
-      return remote
-        ? loadServerSkill(context, remote, input)
-        : context.inRecords(({ records }) => loadSkill(records, context, input));
-    },
-  }),
-  find_skills: reads({
-    offered,
-    setting: null,
-    description:
-      "Finds local and connected skills by words in their name and description, also those that are not switched on for you. Use it when a task needs a method you do not have. Load one by its name.",
-    input: findSkillsTool.input,
-    run: async (context, { query }) => ({
-      skills: findSkills(context, query),
-    }),
-  }),
-};
+export const loadSkill = reads({
+  offered: hasSkills,
+  setting: null,
+  description:
+    "Returns the instructions of one of your skills and the names of its files. Call it before a task the skill covers. To read a file, call it again with file. A long text comes in parts.",
+  input: loadSkillTool.input,
+  run: (context, input) => {
+    const name = input.name.trim().toLowerCase();
+    const remote = context.serverSkills.find((skill) => skill.name === name);
+    return remote
+      ? loadServerSkill(context, remote, input)
+      : context.inRecords(({ records }) => loadOwnSkill(records, context, input));
+  },
+});

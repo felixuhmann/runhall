@@ -3,10 +3,9 @@ import { DEVICE_CLOSED, DEVICE_PING_SECONDS, fromDevice } from "@company/shared"
 import type { FromDevice, ToDevice } from "@company/shared";
 import { WebSocket } from "ws";
 import type { Runtime } from "../../app/runtime.ts";
-import { enter } from "../../database/gate.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import { isProblem } from "../../platform/problem.ts";
 import { withPictures } from "../runs/pictures.service.ts";
+import { claimDevice, releaseDevice, saveReport, saveTurnUsage } from "./connection.service.ts";
 import type { DeviceOfKey } from "./devices.service.ts";
 import type { SentDraft } from "./turns.schemas.ts";
 
@@ -18,6 +17,7 @@ const TICK_MS = 200;
 const SECOND = 1000 / TICK_MS;
 
 interface Held {
+  connection: string;
   device: DeviceOfKey;
   socket: WebSocket;
   hasAnswered: boolean;
@@ -36,12 +36,23 @@ interface Held {
   drafts: Map<string, SentDraft>;
 }
 
+/** What this process holds, by the ID of the connection. */
+type AllHeld = Map<string, Held>;
+
 function end(socket: WebSocket, code: number) {
   socket.close(code);
   // A computer that is gone never answers this.
   setTimeout(() => {
     socket.terminate();
   }, 1000).unref();
+}
+
+/** Each computer connects again, to a process that works. */
+function endAll(held: AllHeld) {
+  for (const { socket } of held.values()) {
+    end(socket, RESTART);
+  }
+  held.clear();
 }
 
 const send = (socket: WebSocket, message: ToDevice) => {
@@ -56,141 +67,144 @@ function read(data: string) {
   }
 }
 
+/** Every way to lose a device ends here, whoever removed it and in whatever process. */
+async function look({ database }: Runtime, held: AllHeld) {
+  const now = [...held.values()];
+  const asked = now.map(({ connection, device, hasAnswered }) => ({
+    connection,
+    deviceId: device.id,
+    hasAnswered,
+  }));
+  for (const one of now) {
+    one.hasAnswered = false;
+  }
+  const states = await database.devices.hold(asked);
+  for (const one of now) {
+    const { connection, socket, isAsked } = one;
+    const state = states.get(connection) ?? "gone";
+    one.isAsked = state === "asked";
+    if (state === "asked") {
+      if (!isAsked) {
+        send(socket, { type: "report" });
+      }
+    } else if (state !== "held") {
+      held.delete(connection);
+      end(socket, state === "expired" ? RESTART : DEVICE_CLOSED[state]);
+    }
+  }
+}
+
+/** Brings turns and results to the computers, and says which turns are over. */
+async function tell({ database }: Runtime, held: AllHeld) {
+  const news = await database.devices.turnNews(
+    [...held.values()].flatMap(({ connection, device, turns }) =>
+      turns
+        ? [
+            {
+              connection,
+              workspaceId: device.workspaceId,
+              deviceId: device.id,
+              turns: [...turns].map(([turnId, heard]) => ({ turnId, heard })),
+            },
+          ]
+        : [],
+    ),
+  );
+  for (const { connection, message: saved } of news) {
+    const device = held.get(connection)?.device;
+    const message = device && (await withPictures({ database }, device, saved));
+    // It can have gone while the pictures were read.
+    const one = held.get(connection);
+    if (one?.turns && message) {
+      const { turnId } = saved;
+      if (saved.type === "stop") {
+        one.turns.delete(turnId);
+      } else {
+        one.turns.set(turnId, "number" in saved ? saved.number : 0);
+      }
+      send(one.socket, message);
+    }
+  }
+}
+
+/** Does what one message of a computer asks for. A failure ends its connection. */
+async function take(runtime: Runtime, one: Held, message: FromDevice) {
+  const { connection, device, socket } = one;
+  const { devices } = runtime.database;
+  switch (message.type) {
+    case "pong":
+      return;
+    case "resume":
+      one.turns ??= new Map(message.turns.map(({ turnId, heard }) => [turnId, heard]));
+      return;
+    case "report":
+      // When this fails, the next connection wakes the runs that wait.
+      await saveReport(runtime, device, connection, message.harnesses);
+      clearTimeout(one.patience);
+      one.isAsked = false;
+      return;
+    case "part": {
+      const { turnId, number } = message;
+      const isOpen = await devices.addTurnPart(connection, message);
+      if (!isOpen) {
+        one.turns?.delete(turnId);
+      }
+      send(socket, isOpen ? { type: "ack", turnId, number } : { type: "stop", turnId });
+      return;
+    }
+    case "usage":
+      await saveTurnUsage(runtime, device, message.turnId, message.models);
+      return;
+    case "draft": {
+      const newest = one.drafts.get(message.turnId) ?? message;
+      one.drafts.delete(message.turnId);
+      await devices.draftTurn(connection, newest);
+    }
+  }
+}
+
+/** Takes a message after those before it. Of the drafts that wait, only the newest is saved. */
+function hear(runtime: Runtime, held: AllHeld, one: Held, message: FromDevice) {
+  one.hasAnswered = true;
+  if (message.type === "draft") {
+    const isWaiting = one.drafts.has(message.turnId);
+    one.drafts.set(message.turnId, message);
+    if (isWaiting) {
+      return;
+    }
+  }
+  one.reading = one.reading
+    .then(() => (held.has(one.connection) ? take(runtime, one, message) : undefined))
+    .catch((error: unknown) => {
+      logFailure("Reading from a device failed", error);
+      end(one.socket, RESTART);
+    });
+}
+
+/** Why a connection cannot count for its device, as the code that closes it, or null. */
+async function refusal(runtime: Runtime, device: DeviceOfKey, connection: string) {
+  try {
+    return (await claimDevice(runtime, device, connection)) ? null : DEVICE_CLOSED.gone;
+  } catch (error) {
+    logFailure("Connecting a device failed", error);
+    return RESTART;
+  }
+}
+
 /**
  * The connections that this process has with computers. The database says which one counts for a
  * device, so any number of processes can do this.
  */
-export function deviceSockets({ database, limits }: Runtime) {
-  const held = new Map<string, Held>();
+export function deviceSockets(runtime: Runtime) {
+  const held: AllHeld = new Map();
   let ticks = 0;
   let looking: Promise<void> | undefined;
   let telling: Promise<void> | undefined;
   let stopped: Promise<unknown> | undefined;
 
-  const release = ({ workspaceId, userId, id }: DeviceOfKey, connection: string) =>
-    database
-      .inWorkspace({ workspaceId, userId }, ({ devices }) => devices.release(id, connection))
-      .catch((error: unknown) => {
-        logFailure("Releasing the connection of a device failed", error);
-      });
-
-  /** Every way to lose a device ends here, whoever removed it and in whatever process. */
-  async function look() {
-    const now = [...held];
-    const asked = now.map(([connection, { device, hasAnswered }]) => ({
-      connection,
-      deviceId: device.id,
-      hasAnswered,
-    }));
-    for (const [, one] of now) {
-      one.hasAnswered = false;
-    }
-    const states = await database.devices.hold(asked);
-    for (const [connection, one] of now) {
-      const { socket, isAsked } = one;
-      const state = states.get(connection) ?? "gone";
-      one.isAsked = state === "asked";
-      if (state === "asked") {
-        if (!isAsked) {
-          send(socket, { type: "report" });
-        }
-      } else if (state !== "held") {
-        held.delete(connection);
-        end(socket, state === "expired" ? RESTART : DEVICE_CLOSED[state]);
-      }
-    }
-  }
-
-  /** Brings turns and results to the computers, and says which turns are over. */
-  async function tell() {
-    const news = await database.devices.turnNews(
-      [...held].flatMap(([connection, { device, turns }]) =>
-        turns
-          ? [
-              {
-                connection,
-                workspaceId: device.workspaceId,
-                deviceId: device.id,
-                turns: [...turns].map(([turnId, heard]) => ({ turnId, heard })),
-              },
-            ]
-          : [],
-      ),
-    );
-    for (const { connection, message: saved } of news) {
-      const device = held.get(connection)?.device;
-      const message = device && (await withPictures({ database }, device, saved));
-      const one = held.get(connection);
-      if (one?.turns && message) {
-        const { turnId } = saved;
-        if (saved.type === "stop") {
-          one.turns.delete(turnId);
-        } else {
-          one.turns.set(turnId, "number" in saved ? saved.number : 0);
-        }
-        send(one.socket, message);
-      }
-    }
-  }
-
-  async function take(connection: string, one: Held, message: FromDevice) {
-    const { device, socket } = one;
-    switch (message.type) {
-      case "pong":
-        return;
-      case "resume":
-        one.turns ??= new Map(message.turns.map(({ turnId, heard }) => [turnId, heard]));
-        return;
-      case "report": {
-        const { workspaceId, userId, id } = device;
-        await database.queue.ready();
-        // A failure ends the connection, so that the next one wakes them.
-        await enter(database, { workspaceId, userId, lock: "shared" }, async ({ records }) => {
-          if (await records.devices.report(id, connection, message.harnesses)) {
-            await records.runs.wakeWaiting(id);
-          }
-        });
-        clearTimeout(one.patience);
-        one.isAsked = false;
-        return;
-      }
-      case "part": {
-        const { turnId, number } = message;
-        const isOpen = await database.devices.addTurnPart(connection, message);
-        if (!isOpen) {
-          one.turns?.delete(turnId);
-        }
-        send(socket, isOpen ? { type: "ack", turnId, number } : { type: "stop", turnId });
-        return;
-      }
-      case "usage": {
-        const { workspaceId, userId, id } = device;
-        const { turnId, models } = message;
-        // It only counts, so its turn and the connection go on without it.
-        await database
-          .inWorkspace({ workspaceId, userId }, ({ planUsage }) =>
-            planUsage.save({ userId, deviceId: id }, turnId, models),
-          )
-          .catch((error: unknown) => {
-            logFailure("Saving what a turn used failed", error);
-          });
-        return;
-      }
-      case "draft": {
-        const newest = one.drafts.get(message.turnId) ?? message;
-        one.drafts.delete(message.turnId);
-        await database.devices.draftTurn(connection, newest);
-      }
-    }
-  }
-
-  /** Each computer connects again, to a process that works. */
   const letGo = (what: string) => (error: unknown) => {
     logFailure(what, error);
-    for (const { socket } of held.values()) {
-      end(socket, RESTART);
-    }
-    held.clear();
+    endAll(held);
   };
 
   const timer = setInterval(() => {
@@ -203,14 +217,14 @@ export function deviceSockets({ database, limits }: Runtime) {
     }
     const isSecond = ticks % SECOND === 0;
     if (isSecond && !looking && all.length > 0) {
-      looking = look()
+      looking = look(runtime, held)
         .catch(letGo("Looking after the connections of devices failed"))
         .finally(() => {
           looking = undefined;
         });
     }
     if (!telling && all.some(({ turns }) => turns !== null && (isSecond || turns.size > 0))) {
-      telling = tell()
+      telling = tell(runtime, held)
         .catch(letGo("Bringing turns to devices failed"))
         .finally(() => {
           telling = undefined;
@@ -222,17 +236,16 @@ export function deviceSockets({ database, limits }: Runtime) {
     /** Takes over a connection whose key was right a moment ago. */
     async hold(device: DeviceOfKey, socket: WebSocket) {
       const connection = randomUUID();
-      const { workspaceId, userId, id } = device;
       socket.on("error", () => {
         socket.terminate();
       });
       const patience = setTimeout(() => {
         end(socket, RESTART);
-      }, limits.report).unref();
+      }, runtime.limits.report).unref();
       socket.on("close", () => {
         clearTimeout(patience);
         if (held.delete(connection)) {
-          void release(device, connection);
+          void releaseDevice(runtime, device, connection);
         }
       });
       socket.on("message", (data: Buffer, isBinary) => {
@@ -241,48 +254,24 @@ export function deviceSockets({ database, limits }: Runtime) {
           return;
         }
         const message = isBinary ? undefined : read(data.toString());
-        if (!message) {
+        if (message) {
+          hear(runtime, held, one, message);
+        } else {
           socket.terminate();
-          return;
         }
-        one.hasAnswered = true;
-        if (message.type === "draft") {
-          const isWaiting = one.drafts.has(message.turnId);
-          one.drafts.set(message.turnId, message);
-          if (isWaiting) {
-            return;
-          }
-        }
-        one.reading = one.reading
-          .then(() => (held.has(connection) ? take(connection, one, message) : undefined))
-          .catch((error: unknown) => {
-            logFailure("Reading from a device failed", error);
-            end(socket, RESTART);
-          });
       });
-      try {
-        const isClaimed = await enter(database, { workspaceId, userId }, ({ records }) =>
-          records.devices.claim(id, connection),
-        );
-        if (!isClaimed) {
-          end(socket, DEVICE_CLOSED.gone);
-          return;
-        }
-      } catch (error) {
-        if (isProblem(error) && error.code === "not_found") {
-          end(socket, DEVICE_CLOSED.gone);
-          return;
-        }
-        logFailure("Connecting a device failed", error);
-        end(socket, RESTART);
+      const refused = await refusal(runtime, device, connection);
+      if (refused !== null) {
+        end(socket, refused);
         return;
       }
       if (stopped || socket.readyState !== WebSocket.OPEN) {
         end(socket, RESTART);
-        await release(device, connection);
+        await releaseDevice(runtime, device, connection);
         return;
       }
       held.set(connection, {
+        connection,
         device,
         socket,
         hasAnswered: false,
@@ -299,13 +288,12 @@ export function deviceSockets({ database, limits }: Runtime) {
     stop: () => {
       stopped ??= (async () => {
         clearInterval(timer);
-        const now = [...held];
-        held.clear();
-        for (const [, { socket }] of now) {
-          end(socket, RESTART);
-        }
-        await Promise.all([looking, telling, ...now.map(([, { reading }]) => reading)]);
-        await Promise.all(now.map(([connection, { device }]) => release(device, connection)));
+        const now = [...held.values()];
+        endAll(held);
+        await Promise.all([looking, telling, ...now.map(({ reading }) => reading)]);
+        await Promise.all(
+          now.map(({ connection, device }) => releaseDevice(runtime, device, connection)),
+        );
       })();
       return stopped;
     },

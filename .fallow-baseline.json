@@ -57,7 +57,6 @@
     "test_only_dependencies": [],
     "dev_dependencies_in_production": [],
     "boundary_violations": [
-      "boundary-violation:apps/api/src/modules/devices/sockets.routes.ts:apps/api/src/database/gate.ts",
       "boundary-violation:apps/api/src/modules/runs/instructions.text.ts:apps/api/src/database/records.ts",
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/pages/tools/search-pages.ts",
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/search/passages.service.ts"
