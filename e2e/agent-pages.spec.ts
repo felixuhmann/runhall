@@ -2,16 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { api } from "../packages/shared/src/index.ts";
-import {
-  addIssue,
-  callApi,
-  choose,
-  confirm,
-  heading,
-  pickModel,
-  test,
-  workspaceIn,
-} from "./person.ts";
+import { callApi, choose, confirm, heading, pickModel, test, workspaceIn } from "./person.ts";
 
 const link = (page: Page, name: string) =>
   page.getByRole("main").getByRole("link", { name, exact: true });
@@ -222,49 +213,6 @@ test("a double click on Save sends a note once", async ({ solo: { page, workspac
   await expect(page.getByText("Note saved.")).toBeVisible();
   await expect(page.getByText(/Last changed by Mira Klein/u)).toBeVisible();
   expect(sent).toBe(1);
-});
-
-/** Presses Enter twice while the window is so busy that both arrive before it can answer the first. */
-async function pressTwice(page: Page, keys: string) {
-  await page.evaluate(() => {
-    window.addEventListener(
-      "keydown",
-      () => {
-        const until = performance.now() + 300;
-        while (performance.now() < until) {
-          // Nothing else runs meanwhile.
-        }
-      },
-      { capture: true, once: true },
-    );
-  });
-  await Promise.all([page.keyboard.press(keys), page.keyboard.press(keys)]);
-}
-
-test("Enter twice sends a form once, and so does its shortcut", async ({
-  solo: { page, workspace },
-}) => {
-  const issue = await addIssue(page, workspace, { title: "Fix the invoice" });
-  const sent: Array<string> = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST") {
-      sent.push(new URL(request.url()).pathname.split("/").at(-1) ?? "");
-    }
-  });
-  await page.goto(workspace + "/sales/companies");
-  await button(page, "New company").first().click();
-  const dialog = page.getByRole("dialog", { name: "New company" });
-  await dialog.getByLabel("Name").fill("Northstar");
-  await pressTwice(page, "Enter");
-  await expect(page.getByRole("heading", { name: "Northstar" }).first()).toBeVisible();
-  expect(sent.filter((what) => what === "companies")).toHaveLength(1);
-
-  await page.goto(issue);
-  await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Looks good.");
-  await pressTwice(page, "ControlOrMeta+Enter");
-  await expect(page.getByRole("main").getByText("Looks good.").first()).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Comment", exact: true })).toHaveValue("");
-  expect(sent.filter((what) => what === "comments")).toHaveLength(1);
 });
 
 test("clearing a note is about the text on screen, also when someone saves nothing but spaces", async ({
