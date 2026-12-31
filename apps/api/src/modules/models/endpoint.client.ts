@@ -11,7 +11,7 @@ import {
   readBodyAsJson,
 } from "guarded-fetch";
 import { z } from "zod";
-import type { TestedModel } from "./models.repository.ts";
+import type { TestedModel } from "./picked-model.rules.ts";
 
 /** Together these stay below the minute after which many proxies give up on an answer. */
 const TEST_TIMEOUT = 50_000;

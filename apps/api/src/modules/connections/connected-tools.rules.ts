@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { z } from "zod";
+import { storableText } from "../../platform/stored-json.ts";
+import type { ToolInput } from "./connections.schemas.ts";
+
+/** The beginning of what a server says, without half a letter at its end. PostgreSQL stores none. */
+export const beginningOf = (text: string, length: number) =>
+  storableText(text)
+    .slice(0, length)
+    .replace(/\p{Cs}$/u, "");
 
 /** The same name in settings, cards, search and calls, even if discovery order changes. */
 export function aliasOf(serverId: string, name: string) {
@@ -11,6 +20,18 @@ export function aliasOf(serverId: string, name: string) {
 }
 
 export const isConnected = (name: string) => /^mcp_[a-zA-Z0-9_-]+_[0-9a-f]{20}$/u.test(name);
+
+/** Why a call is not sent, and null when its arguments fit. */
+export function invalidInput(inputSchema: ToolInput, input: ToolInput) {
+  try {
+    const check = new AjvJsonSchemaValidator().getValidator(inputSchema)(input);
+    return check.valid
+      ? null
+      : "Not sent. Invalid arguments. " + beginningOf(check.errorMessage ?? "", 1000);
+  } catch {
+    return "Not sent. The tool has an invalid input schema.";
+  }
+}
 
 export const searchInput = z.object({
   query: z.string(),
@@ -66,7 +87,7 @@ export function searchTools(
       name: item.alias,
       server: item.server,
       tool: item.name,
-      description: item.description.slice(0, 200),
+      description: beginningOf(item.description, 200),
       ...(index === 0 && { inputSchema: item.inputSchema }),
     })),
   };
