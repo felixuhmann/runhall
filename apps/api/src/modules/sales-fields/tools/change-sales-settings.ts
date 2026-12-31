@@ -168,17 +168,15 @@ async function planSettings(
 }
 
 /** It starts on Ask, because everyone works with the stages and the fields. */
-export const salesSettingsTools = {
-  change_sales_settings: writes({
-    setting: {
-      title: "Change the settings of Sales",
-      about:
-        "Changes the stages and the currency of deals, and the fields of your own, for the owner and admins.",
-    },
-    description:
-      "Changes the stages of deals, their currency, or the fields that the team made, for the whole workspace. It works only for the owner and admins. find_deals names the stages. addStage puts a new one last. orderStages has the names of all stages, from the first to the last. deleteStage needs dealsTo, the stage that gets its deals, and null when it has none. Won and Lost are no stages, and a stage cannot have these names. Another currency converts no amount. ownFields of find_deals and find_customers has the fields of each kind and their choices. The type of a field stays, and only a choice has choices. orderFields and orderChoices have all names too. Whatever is deleted takes its values away. Do it only when someone asks for it.",
-    input,
-    exclusive: () => true,
-    ...prepared(planSettings),
-  }),
-};
+export const changeSalesSettings = writes({
+  setting: {
+    title: "Change the settings of Sales",
+    about:
+      "Changes the stages and the currency of deals, and the fields of your own, for the owner and admins.",
+  },
+  description:
+    "Changes the stages of deals, their currency, or the fields that the team made, for the whole workspace. It works only for the owner and admins. find_deals names the stages. addStage puts a new one last. orderStages has the names of all stages, from the first to the last. deleteStage needs dealsTo, the stage that gets its deals, and null when it has none. Won and Lost are no stages, and a stage cannot have these names. Another currency converts no amount. ownFields of find_deals and find_customers has the fields of each kind and their choices. The type of a field stays, and only a choice has choices. orderFields and orderChoices have all names too. Whatever is deleted takes its values away. Do it only when someone asks for it.",
+  input,
+  exclusive: () => true,
+  ...prepared(planSettings),
+});

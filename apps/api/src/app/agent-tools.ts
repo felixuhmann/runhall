@@ -2,8 +2,11 @@ import { agentTools } from "../modules/agents/tools/delegate.ts";
 import { browserTools } from "../modules/computers/tools/browser-act.ts";
 import { computerTools } from "../modules/computers/tools/run-command.ts";
 import { screenTools } from "../modules/computers/tools/screen-act.ts";
-import { customerTools } from "../modules/customers/tools/change-customer.ts";
-import { salesMergeTools } from "../modules/customers/tools/merge-customers.ts";
+import { changeCustomer } from "../modules/customers/tools/change-customer.ts";
+import { createCustomer } from "../modules/customers/tools/create-customer.ts";
+import { findCustomers } from "../modules/customers/tools/find-customers.ts";
+import { mergeCustomers } from "../modules/customers/tools/merge-customers.ts";
+import { readCustomer } from "../modules/customers/tools/read-customer.ts";
 import { dealTools } from "../modules/deals/tools/change-deal.ts";
 import { closingTools } from "../modules/deals/tools/close-deal.ts";
 import { salesReportTools } from "../modules/deals/tools/read-sales-report.ts";
@@ -23,8 +26,8 @@ import { postUpdate } from "../modules/projects/tools/post-update.ts";
 import { readProject } from "../modules/projects/tools/read-project.ts";
 import { routineTools } from "../modules/routines/tools/save-routine.ts";
 import { peopleTools } from "../modules/runs/tools/ask-person.ts";
-import { salesActivityTools } from "../modules/sales-activity/tools/log-activity.ts";
-import { salesSettingsTools } from "../modules/sales-fields/tools/change-sales-settings.ts";
+import { logActivity } from "../modules/sales-activity/tools/log-activity.ts";
+import { changeSalesSettings } from "../modules/sales-fields/tools/change-sales-settings.ts";
 import { salesImportTools } from "../modules/sales-import/tools/import-customers.ts";
 import { skillTools } from "../modules/skills/tools/load-skill.ts";
 import { flagTools } from "../modules/threads/tools/flag-result.ts";
@@ -50,9 +53,12 @@ export const toolFamilies: Array<Family> = [
       create_project: createProject,
       change_project: changeProject,
       post_update: postUpdate,
-      ...customerTools,
+      find_customers: findCustomers,
+      read_customer: readCustomer,
+      create_customer: createCustomer,
+      change_customer: changeCustomer,
       ...dealTools,
-      ...salesActivityTools,
+      log_activity: logActivity,
       ...salesReportTools,
       create_label: createLabel,
       ...agentTools,
@@ -76,8 +82,8 @@ export const toolFamilies: Array<Family> = [
     tools: {
       ...closingTools,
       ...trashTools,
-      ...salesSettingsTools,
-      ...salesMergeTools,
+      change_sales_settings: changeSalesSettings,
+      merge_customers: mergeCustomers,
       ...salesImportTools,
     },
   },

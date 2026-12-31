@@ -12,6 +12,7 @@ import {
   NO_MILESTONE,
 } from "@company/shared";
 import type {
+  Change,
   Lookup,
   CustomerName,
   IssuePriority,
@@ -23,7 +24,7 @@ import type {
 } from "@company/shared";
 import { idsInWords, isAny, said } from "../tools/wording.text.ts";
 import type { WorkEvent } from "./activity.schemas.ts";
-import { findIssuesTool } from "./issues.schemas.ts";
+import { findIssuesTool, madeLabel } from "./issues.schemas.ts";
 import type { NamedFilter } from "./issues.schemas.ts";
 import { placementOf } from "./place.rules.ts";
 
@@ -175,3 +176,11 @@ export const changedFields = (events: Array<WorkEvent>, before: Stands, after: S
       ? [{ name, value: `${say(before)} → ${say(after)}` }]
       : [],
   );
+
+export function labelChange(tool: string, output: unknown): Change | null {
+  if (tool !== "create_label") {
+    return null;
+  }
+  const saved = madeLabel.safeParse(output).data;
+  return { kind: "label", text: saved?.text ?? String(output), isDone: saved !== undefined };
+}

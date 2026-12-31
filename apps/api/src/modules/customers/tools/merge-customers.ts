@@ -1,12 +1,11 @@
 import { customerKind, isToChoose, movesInWords, uuid } from "@company/shared";
 import type { MergeProperty } from "@company/shared";
 import { z } from "zod";
-import { prepared, unchanged } from "../../tools/plan.ts";
+import { prepared, saved, signerOf, unchanged } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf } from "../../tools/wording.text.ts";
 import { customerWith } from "../by-name.service.ts";
-import type { ChangedCustomer } from "../customers.schemas.ts";
 import { mergeOf } from "../merge.service.ts";
 
 const input = z.object({
@@ -36,7 +35,7 @@ async function planMerge(
   call: Call,
   { kind, take = [], ...given }: z.output<typeof input>,
 ): Promise<Approvable | string> {
-  const { records, agentId, run } = call;
+  const { records } = call;
   const [stays, other] = [
     await customerWith(records, kind, given.stays),
     await customerWith(records, kind, given.other),
@@ -88,29 +87,26 @@ async function planMerge(
     },
     plan: { ids: [kept.id, gone.id] },
     run: async () => {
-      await save({ id: agentId, runId: run.id }, keys);
+      await save(signerOf(call), keys);
       const name = keys.includes("name") ? gone.name : kept.name;
-      const output: ChangedCustomer = {
+      return saved({
         text: `Merged the ${kind} “${gone.name}” into “${kept.name}”.`,
         customer: { kind, id: kept.id, name },
-      };
-      return { output, isDone: true };
+      });
     },
   };
 }
 
 /** It starts on Ask, because it cannot be undone. */
-export const salesMergeTools = {
-  merge_customers: writes({
-    setting: {
-      title: "Merge companies and contacts",
-      about: "Makes two companies or two contacts one. It cannot be undone.",
-    },
-    description:
-      "Makes two companies or two contacts one, for everyone and for good, under your name. Read both first with read_customer. stays and other are their IDs. Everything of other goes to the one that stays: its contacts, deals, projects, issues, addresses, labels, own fields, links, activity and followers. An empty property gets the value of other. Where both have a value and differ, that of stays counts, except for those in take, such as Name, Website or the name of an own field. For a contact, First address is the one to write to. Do it only when someone asks for it, and ask when you are not sure that the two are the same.",
-    input,
-    // Nobody adds anything to the one that goes.
-    exclusive: () => true,
-    ...prepared(planMerge),
-  }),
-};
+export const mergeCustomers = writes({
+  setting: {
+    title: "Merge companies and contacts",
+    about: "Makes two companies or two contacts one. It cannot be undone.",
+  },
+  description:
+    "Makes two companies or two contacts one, for everyone and for good, under your name. Read both first with read_customer. stays and other are their IDs. Everything of other goes to the one that stays: its contacts, deals, projects, issues, addresses, labels, own fields, links, activity and followers. An empty property gets the value of other. Where both have a value and differ, that of stays counts, except for those in take, such as Name, Website or the name of an own field. For a contact, First address is the one to write to. Do it only when someone asks for it, and ask when you are not sure that the two are the same.",
+  input,
+  // Nobody adds anything to the one that goes.
+  exclusive: () => true,
+  ...prepared(planMerge),
+});
