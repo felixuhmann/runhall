@@ -24,6 +24,7 @@ describe("what signs someone in", () => {
     ["xoxb-1234567890-abc", "[masked]"],
     ["AKIAIOSFODNN7EXAMPLE", "[masked]"],
     ["eyJhbGciOiJI.eyJzdWIiOiIx.abc-def", "[masked]"],
+    ["id-eyJhbGciOiJI.eyJzdWIiOiIx.abc-def", "id-[masked]"],
     ["postgres://mira:secret99@db/x", "postgres://mira:[masked]@db/x"],
   ])("is left out of %j everywhere", (text, left) => {
     for (const leaveOut of [masked, maskedHere]) {
@@ -170,6 +171,14 @@ describe("a long text", () => {
       expect(shownText(text)).not.toContain("hunter");
     },
   );
+
+  it("with many beginnings of a token in one word is masked at once", () => {
+    const text = "eyJ-".repeat(100_000);
+    const start = performance.now();
+    expect(masked(text)).toBe(text);
+    expect(masked(text + ".eyJzdWIiOiIx.abc")).toBe("[masked]");
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 
   it("without a space is masked at once while it is written", () => {
     const start = performance.now();
