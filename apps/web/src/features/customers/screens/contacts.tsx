@@ -2,7 +2,6 @@ import { contactFilter, contactHasWords, contactMatches, noContactFilter } from 
 import type { ContactFilter } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { MessageSquareOff } from "lucide-react";
-import { FilterChips, FilterChoices } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
 import { contactsQuery } from "@/features/customers/api/queries";
 import { ContactTable } from "@/features/customers/components/contact-table";
@@ -39,24 +38,14 @@ export function ContactsScreen() {
       }
       address={address}
       change={(next) => void setAddress(next)}
-      isFiltered={fields.some(({ field }) => address[field].length > 0)}
-      clear={() => void setAddress(noContactFilter)}
-      choices={
-        <FilterChoices
-          fields={fields}
-          values={address}
-          onChange={(field, values) =>
-            void setAddress({ [field]: contactFilter.shape[field].parse(values) })
-          }
-        />
-      }
-      chips={
-        <FilterChips
-          fields={fields}
-          values={address}
-          onChange={(field) => void setAddress({ [field]: [] })}
-        />
-      }
+      filters={{
+        fields,
+        values: address,
+        // Every value comes from the choices of its own field, or stands in the address already.
+        onChange: (field, values) =>
+          void setAddress({ [field]: contactFilter.shape[field].parse(values) }),
+        onClear: () => void setAddress(noContactFilter),
+      }}
       table={ContactTable}
       csvOf={contactsTable}
     />

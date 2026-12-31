@@ -1,5 +1,5 @@
 import { domainOfEmail, emailAddress, nameOfDomain } from "@company/shared";
-import type { CompanySummary, CreateCompanyInput, Company } from "@company/shared";
+import type { Company, CompanySummary, CreateCompanyInput } from "@company/shared";
 import { addressFrom } from "@/features/pages/model/address";
 
 /** What an address in a list says, without the parts that all have. */
@@ -34,7 +34,11 @@ export function companyOfEmail(
   return known ? { known } : { name: nameOfDomain(domain) };
 }
 
-export const isCompanyAsSent = (made: Company, sent: CreateCompanyInput) =>
+/** Whether an earlier try, whose answer got lost, made the company as it is asked for now. */
+export const isCompanyAsSent = (
+  made: Pick<Company, "name" | "website" | "about" | "relationship" | "owner" | "labels">,
+  sent: CreateCompanyInput,
+) =>
   made.name === sent.name &&
   made.website === sent.website &&
   made.about === sent.about &&

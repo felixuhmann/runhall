@@ -83,13 +83,7 @@ function ContactRow({
       </TableCell>
       <TableCell className="hidden @2xl:table-cell">
         <span className="flex w-max max-w-56 whitespace-normal">
-          {email === undefined ? (
-            "–"
-          ) : doNotContact ? (
-            <span className="truncate">{email}</span>
-          ) : (
-            <Outside href={`mailto:${email}`}>{email}</Outside>
-          )}
+          {email === undefined ? "–" : <Address email={email} isPlain={doNotContact} />}
         </span>
       </TableCell>
       <OwnerCell owner={owner} />
@@ -100,3 +94,11 @@ function ContactRow({
     </TableRow>
   );
 }
+
+/** Nobody writes to someone who does not want it, so theirs is no link. */
+const Address = ({ email, isPlain }: { email: string; isPlain: boolean }) =>
+  isPlain ? (
+    <span className="truncate">{email}</span>
+  ) : (
+    <Outside href={`mailto:${email}`}>{email}</Outside>
+  );

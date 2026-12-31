@@ -9,7 +9,6 @@ import {
 import type { CompanyFilter } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Star } from "lucide-react";
-import { FilterChips, FilterChoices } from "@/components/common/filters";
 import type { FilterField } from "@/components/common/filters";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { CompanyTable } from "@/features/customers/components/company-table";
@@ -49,24 +48,14 @@ export function CompaniesScreen() {
       }
       address={address}
       change={(next) => void setAddress(next)}
-      isFiltered={fields.some(({ field }) => address[field].length > 0)}
-      clear={() => void setAddress(noCompanyFilter)}
-      choices={
-        <FilterChoices
-          fields={fields}
-          values={address}
-          onChange={(field, values) =>
-            void setAddress({ [field]: companyFilter.shape[field].parse(values) })
-          }
-        />
-      }
-      chips={
-        <FilterChips
-          fields={fields}
-          values={address}
-          onChange={(field) => void setAddress({ [field]: [] })}
-        />
-      }
+      filters={{
+        fields,
+        values: address,
+        // Every value comes from the choices of its own field, or stands in the address already.
+        onChange: (field, values) =>
+          void setAddress({ [field]: companyFilter.shape[field].parse(values) }),
+        onClear: () => void setAddress(noCompanyFilter),
+      }}
       table={CompanyTable}
       csvOf={companiesTable}
     />

@@ -1,24 +1,17 @@
-import type { Company } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Box, Plus } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { ListBody } from "@/components/common/list-body";
-import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
-import { trailTo } from "@/features/customers/model/address";
+import { CustomerFrame } from "@/features/customers/components/customer-frame";
 import { projectsQuery } from "@/features/projects/api/queries";
 import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { useShell } from "@/hooks/use-shell";
+import type { InTab } from "./company-tab.ts";
 
-export interface InTab {
-  company: Company;
-  tabs: ReactNode;
-}
-
-export function CompanyProjects({ company, tabs: shown }: InTab) {
+export function CompanyProjects({ company, tabs }: InTab) {
   const { workspace } = useShell();
   const [isAdding, setIsAdding] = useState(false);
   const add = (
@@ -33,13 +26,7 @@ export function CompanyProjects({ company, tabs: shown }: InTab) {
     </Button>
   );
   return (
-    <Screen
-      isFilled
-      title={company.name}
-      trail={trailTo(workspace.id, "company")}
-      actions={add}
-      tools={shown}
-    >
+    <CustomerFrame kind="company" customer={company} actions={add} tools={tabs}>
       <Loaded query={useQuery(projectsQuery(workspace.id))}>
         {(projects) => {
           const own = projects.filter((project) => project.company?.id === company.id);
@@ -65,6 +52,6 @@ export function CompanyProjects({ company, tabs: shown }: InTab) {
           }}
         />
       ) : null}
-    </Screen>
+    </CustomerFrame>
   );
 }

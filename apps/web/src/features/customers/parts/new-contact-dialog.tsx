@@ -11,8 +11,7 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { useCreateContact } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
-import { companyOfEmail } from "@/features/customers/model/company";
-import { isContactAsSent } from "@/features/customers/model/contact";
+import { isContactAsSent, workplaceOf } from "@/features/customers/model/contact";
 import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { useCreate } from "@/hooks/use-create";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -41,10 +40,15 @@ export const NewContactDialog = ({ onClose, ...known }: New) => (
 );
 
 const fields = [
-  { field: "name", label: "Name", hint: undefined },
-  { field: "email", label: "Email address", hint: "Optional. It finds the company by itself." },
-  { field: "role", label: "Role", hint: "Optional. Such as Head of Product." },
-  { field: "phone", label: "Phone", hint: "Optional." },
+  { field: "name", type: "text", label: "Name", hint: undefined },
+  {
+    field: "email",
+    type: "email",
+    label: "Email address",
+    hint: "Optional. It finds the company by itself.",
+  },
+  { field: "role", type: "text", label: "Role", hint: "Optional. Such as Head of Product." },
+  { field: "phone", type: "tel", label: "Phone", hint: "Optional." },
 ] as const;
 
 function NewContactForm({ company, onCreated, onClose }: New) {
@@ -95,20 +99,12 @@ function NewContactForm({ company, onCreated, onClose }: New) {
   const { problem } = create;
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
-  const found = companyOfEmail(text.email, companies);
-  const place: CreateContactInput["company"] =
-    chosen ??
-    (found === null
-      ? { kind: "none" }
-      : "known" in found
-        ? { kind: "known", id: found.known.id }
-        : { kind: "new", id: newCompanyId, name: found.name });
+  const place = chosen ?? workplaceOf(text.email, companies, newCompanyId);
+  const known = [...companies, ...(company ? [company] : [])];
   const current =
     place.kind === "new"
       ? { id: place.id, name: `New company: ${place.name}` }
-      : place.kind === "known"
-        ? ([...companies, ...(company ? [company] : [])].find((it) => it.id === place.id) ?? null)
-        : null;
+      : (known.find(({ id }) => place.kind === "known" && id === place.id) ?? null);
   return (
     <CreateForm
       create={create}
@@ -126,13 +122,13 @@ function NewContactForm({ company, onCreated, onClose }: New) {
         });
       }}
     >
-      {fields.map(({ field, label, hint }) => (
+      {fields.map(({ field, type, label, hint }) => (
         <TextField
           key={field}
           label={label}
           hint={field === "email" && chosen ? "Optional." : hint}
           error={problem[field]}
-          type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+          type={type}
           value={text[field]}
           readOnly={create.isPending}
           onText={(typed) => {
