@@ -72,7 +72,8 @@ test("Enter twice sends one invitation, makes one page and asks AI once", async 
   await linkFor(email);
 
   await page.goto(workspace + "/brain");
-  // The page that opens here takes the focus for its title.
+  // The page shows as text first. When its editor has loaded, the title takes the focus again.
+  await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeFocused();
   await button(page, "New page").first().focus();
   await pressTwice(page);
