@@ -25,7 +25,21 @@ const WITHOUT_SESSION = [
   "GET /api/device/connection",
 ];
 
+/** Still made by `app/routes.ts`, from the old form of a contract. */
+const OLD_FORM = new Set([
+  "agentRoutines",
+  "changeRoutine",
+  "deleteRoutine",
+  "inbox",
+  "readRoutineNews",
+  "routine",
+  "routineHistory",
+  "routines",
+  "startRoutine",
+]);
+
 const contract = contracts.map(([, { method, path }]) => method + " " + path);
+const moved = contract.filter((_, index) => !OLD_FORM.has(contracts[index]?.[0] ?? ""));
 const routes = registered();
 const addresses = routes.map(({ address }) => address);
 
@@ -42,9 +56,12 @@ test("nothing is registered without a contract, except what is named here", () =
 });
 
 test("a route is made with the contract of its own address", () => {
-  const made = routes.flatMap(({ address, contract }) => (contract ? [[address, contract]] : []));
-  expect(made.length).toBeGreaterThan(0);
-  expect(made.filter(([address, its]) => address !== its)).toEqual([]);
+  // Null for one that was made without `defineHandler`. Nothing checks its requests and answers.
+  const madeWith = new Map(routes.map(({ address, contract }) => [address, contract]));
+  expect(moved).toHaveLength(contract.length - OLD_FORM.size);
+  expect(moved.map((address) => [address, madeWith.get(address)])).toEqual(
+    moved.map((address) => [address, address]),
+  );
 });
 
 test("every endpoint asks for a session once and before anything else, except what is named here", () => {
