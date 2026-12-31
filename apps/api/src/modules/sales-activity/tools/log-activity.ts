@@ -11,10 +11,11 @@ import {
 import type { ActivityTarget } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
+import { customerWith } from "../../customers/by-name.service.ts";
 import type { ChangedCustomer } from "../../customers/customers.schemas.ts";
 import { customerMissing, dealWith } from "../../deals/by-name.service.ts";
 import { textNaming } from "../../tools/people.ts";
-import { withId, prepared, refused } from "../../tools/plan.ts";
+import { prepared, refused } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn } from "../../tools/wording.text.ts";
@@ -67,7 +68,7 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
   const { on, kind, contacts = [] } = given;
   const row = await (on === "deal"
     ? dealWith(records, given.id)
-    : withId(records.companies, "company", given.id));
+    : customerWith(records, "company", given.id));
   if (typeof row === "string") {
     return refused(row);
   }
