@@ -143,7 +143,7 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
   const { relation } = wished;
   const isNewRelation =
     relation !== undefined &&
-    (await records.issues.isRelated(relationAt(row.number, relation.side, relation.number))) !==
+    (await records.relations.isRelated(relationAt(row.number, relation.side, relation.number))) !==
       relation.added;
   const isOriginal = relation?.side === "duplicate_of";
   const {
@@ -171,7 +171,7 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
   });
   // Someone who left keeps closed issues. One that opens again needs somebody who is there.
   const isBack = isOpen(status) && !isOpen(row.status);
-  if (isBack && assigneeId !== null && !(await records.member(assigneeId))) {
+  if (isBack && assigneeId !== null && !(await records.members.find(assigneeId))) {
     values.assigneeId = null;
     events.push({ kind: "assignee_left", detail: { userId: assigneeId } });
   }
@@ -226,7 +226,7 @@ type PlannedChange = Awaited<ReturnType<typeof plannedChange>>;
  * the issue from then on. Needs the lock of the issue.
  */
 export async function recordChange(
-  { issues, comments }: WorkspaceRecords,
+  { workEvents, comments }: WorkspaceRecords,
   by: Signer,
   issueId: string,
   event: WorkEvent,
@@ -234,11 +234,11 @@ export async function recordChange(
   const assigneeId = event.kind === "assignee" ? event.detail.to : null;
   const isClosed = event.kind === "status" && isOpen(event.detail.from) && !isOpen(event.detail.to);
   if (assigneeId === null && !isClosed) {
-    await issues.record(by, issueId, event);
+    await workEvents.record(by, issueId, event);
     return;
   }
   const position = await comments.nextNews(issueId);
-  await issues.record(by, issueId, event, position);
+  await workEvents.record(by, issueId, event, position);
   if (assigneeId !== null) {
     await comments.follow(issueId, [assigneeId], position - 1);
   }

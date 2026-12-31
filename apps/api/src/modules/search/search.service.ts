@@ -29,7 +29,7 @@ export async function search(
     })),
     enter(runtime.database, { userId, workspaceId }, async ({ records }) => {
       const found = await records.search.threads(wanted, SEARCH_LIMIT);
-      const names = await records.runs.names(found.flatMap(({ hit }) => namedBy(hit?.copied)));
+      const names = await records.actors.names(found.flatMap(({ hit }) => namedBy(hit?.copied)));
       return found.map((thread) => ({
         ...thread,
         copiedFrom: thread.hit?.copied ? writerOf(thread.hit.copied, names) : null,

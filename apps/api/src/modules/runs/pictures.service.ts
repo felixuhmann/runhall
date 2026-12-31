@@ -6,7 +6,7 @@ import type { Runtime } from "../../app/runtime.ts";
 import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import { screenTools } from "../computers/tools/screen-act.ts";
-import type { DeviceOfKey } from "../devices/devices.repository.ts";
+import type { DeviceOfKey } from "../devices/devices.service.ts";
 import type { SavedNews, SavedPicture } from "../devices/turns.schemas.ts";
 import type { Placed } from "./context.rules.ts";
 import type { Saved } from "./runs.schemas.ts";

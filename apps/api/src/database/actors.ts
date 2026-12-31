@@ -45,3 +45,16 @@ export async function namesOf(tx: Transaction, workspaceId: string, ids: Array<s
 export type Reader =
   | { userId: string; signsAs?: string }
   | { agentId: string; privateTo: string | null };
+
+export function actorRecords(tx: Transaction, workspaceId: string) {
+  return {
+    /** The names of people and agents, also of those who left or were deleted. */
+    names: async (ids: Array<string>) => {
+      const found = await tx.actor.findMany({
+        where: { workspaceId, id: { in: ids } },
+        select: { id: true, ...actorFields },
+      });
+      return new Map(found.map(({ id, ...named }) => [id, nameOf(named)]));
+    },
+  };
+}

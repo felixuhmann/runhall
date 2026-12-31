@@ -70,7 +70,7 @@ async function planned(
           };
     }
     case "settle":
-      return (await call.records.runs.hasNewWords(conversationId, {
+      return (await call.records.events.hasNewWords(conversationId, {
         conversationId: call.job.conversationId,
         step: call.step,
       }))
@@ -154,7 +154,7 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
   const { records, job, run: own, agentId } = call;
   const conversationId = given.threadId ?? job.conversationId;
   const { personId } = await workOf(call);
-  const { timeZone } = await records.runs.clockOf(personId);
+  const { timeZone } = await records.members.clockOf(personId);
   const isElsewhere = conversationId !== job.conversationId;
   const run = isElsewhere ? await records.runs.hold(conversationId) : own;
   const thread = await records.threads.find(personId, conversationId);

@@ -273,7 +273,7 @@ describe("a worker whose Docker does not answer", () => {
         done.push(index);
       }, no),
     );
-    await expect(database.membershipsOf(mira.id)).resolves.toBeInstanceOf(Array);
+    await expect(database.memberships.of(mira.id)).resolves.toBeInstanceOf(Array);
     finish();
     await Promise.all(turns);
     expect(done).toEqual(turns.map((_, index) => index));

@@ -11,7 +11,7 @@ async function readerNamed(
   records: WorkspaceRecords,
   name: string,
 ) {
-  const named = (await records.members()).filter(
+  const named = (await records.members.list()).filter(
     ({ user }) => user.name.toLowerCase() === name.toLowerCase(),
   );
   const only = "userId" in reader ? reader.userId : reader.privateTo;

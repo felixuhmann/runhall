@@ -11,8 +11,12 @@ export const issueNumberIn = (key: string, prefix: string) =>
   readIssueKey(/^\d+$/u.test(key.trim()) ? `#${key.trim()}` : key, prefix);
 
 /** The issue with this key, or why there is none. */
-export async function issueCalled({ issues }: WorkspaceRecords, name: string, lock = false) {
-  const prefix = await issues.prefix();
+export async function issueCalled(
+  { issues, workspaces }: WorkspaceRecords,
+  name: string,
+  lock = false,
+) {
+  const prefix = await workspaces.prefix();
   const number = issueNumberIn(name, prefix);
   if (number === null) {
     return `“${name}” is not a key. Name the issue like ${issueKey(prefix, 12)}, or look with find_issues.`;

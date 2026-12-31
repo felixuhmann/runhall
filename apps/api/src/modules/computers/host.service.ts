@@ -323,7 +323,7 @@ async function wakeUp(
   signal: AbortSignal,
 ): Promise<Awake | Off> {
   const { database, computers } = host;
-  const dockerLabel = await database.dockerLabel();
+  const dockerLabel = await database.installation.dockerLabel();
   if (dockerLabel === null) {
     throw new Error("Nobody has claimed this installation");
   }
@@ -436,12 +436,12 @@ async function wakeAsked(host: Host, { id, askedAt, ...place }: Wake, signal: Ab
  * list from Docker comes first, because a computer has its row before anything of it is in Docker.
  */
 export async function removeLeftovers({ database, docker }: Pick<Host, "database" | "docker">) {
-  const dockerLabel = await database.dockerLabel();
+  const dockerLabel = await database.installation.dockerLabel();
   if (dockerLabel === null) {
     return;
   }
   const ids = await docker.labelled({ "runhall.installation": dockerLabel }, "runhall.computer");
-  const existing = await database.existingComputers(ids);
+  const existing = await database.computers.existing(ids);
   for (const id of ids.filter((it) => !existing.has(it))) {
     await docker.removeAll(dockerName(id));
   }

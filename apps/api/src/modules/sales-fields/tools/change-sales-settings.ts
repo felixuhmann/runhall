@@ -123,8 +123,8 @@ async function planSettings(
   { change: given }: z.output<typeof input>,
 ): Promise<Approvable | string> {
   const { records } = call;
-  const workspace = await records.workspace();
-  const member = await records.member((await workOf(call)).personId);
+  const workspace = await records.workspaces.find();
+  const member = await records.members.find((await workOf(call)).personId);
   if (!workspace || !member || !can(roleOf(workspace, member), "workspace.edit")) {
     return unchanged("Only the owner and admins can change this, and you work for neither here.");
   }

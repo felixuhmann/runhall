@@ -4,7 +4,7 @@ import type { Database } from "../../database/database.ts";
 import { Problem } from "../../platform/problem.ts";
 
 export async function signUpsOn(database: Database): Promise<SignUps> {
-  const installation = await database.installation();
+  const installation = await database.installation.find();
   if (!installation) {
     return "first";
   }
@@ -17,8 +17,8 @@ export async function signUpsOn(database: Database): Promise<SignUps> {
  * would let a mistyped address lock everyone out.
  */
 export async function admit(database: Database, userId: string): Promise<boolean> {
-  await database.claimInstallation(userId);
-  const installation = await database.installation();
+  await database.installation.claim(userId);
+  const installation = await database.installation.find();
   return installation?.adminId === userId || installation?.openSignUps === true;
 }
 
@@ -27,7 +27,7 @@ export async function editInstallation(
   actor: Actor,
   input: { openSignUps: boolean },
 ): Promise<{ openSignUps: boolean }> {
-  if (!(await database.setOpenSignUps(actor.id, input.openSignUps))) {
+  if (!(await database.installation.setOpenSignUps(actor.id, input.openSignUps))) {
     throw new Problem("forbidden");
   }
   return input;

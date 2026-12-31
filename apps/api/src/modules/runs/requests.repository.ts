@@ -267,5 +267,20 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
 
     /** All of them, because the work of a routine goes on without this thread. */
     expire: (conversationId: string) => end({ conversationId }, "expired"),
+
+    /**
+     * Someone allowed a call that has not run. It must not wait for the next message. One on the
+     * computer of the person runs only when the model makes it again.
+     */
+    isCallDue: async (conversationId: string) =>
+      (await tx.request.count({
+        where: {
+          workspaceId,
+          conversationId,
+          state: "allowed",
+          result: { equals: Prisma.DbNull },
+          tool: { not: MAC },
+        },
+      })) > 0,
   };
 }

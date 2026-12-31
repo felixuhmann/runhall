@@ -65,9 +65,9 @@ export async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortS
   /** What a device said before its call, in the turn under way. */
   let said: Array<ModelMessage> = [];
   while (!signal.aborted) {
-    const work = await inWorkspace(async ({ recordings, runs }) => {
+    const work = await inWorkspace(async ({ recordings, threads }) => {
       const row = await recordings.find(recordingId);
-      const thread = row && (await runs.thread(row.conversationId));
+      const thread = row && (await threads.thread(row.conversationId));
       return thread && row.drafting === attempt ? { row, thread } : null;
     });
     if (!work) {

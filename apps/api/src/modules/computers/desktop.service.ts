@@ -25,7 +25,7 @@ export function screenFor(runtime: Runtime, actor: Actor, { workspaceId, convers
     runtime.database,
     { workspaceId, userId: actor.id, lock: "shared" },
     async ({ records }) => {
-      const thread = await records.runs.thread(conversationId);
+      const thread = await records.threads.thread(conversationId);
       if (!thread) {
         throw new Problem("not_found");
       }
@@ -93,7 +93,7 @@ export async function checkHandBack(runtime: Runtime, job: HandBack) {
     return;
   }
   const screen = await enterAs(database, workspaceId, reader, async ({ records }) => {
-    const thread = await records.runs.thread(conversationId);
+    const thread = await records.threads.thread(conversationId);
     return (
       thread &&
       records.computers.find({

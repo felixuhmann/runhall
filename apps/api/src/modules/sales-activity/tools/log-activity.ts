@@ -125,7 +125,7 @@ async function planActivity(call: Call, given: Given): Promise<Approvable | stri
     };
   }
   const { day, contactIds } = input;
-  if (day > todayIn((await records.workspace())?.timeZone ?? "UTC", new Date())) {
+  if (day > todayIn((await records.workspaces.find())?.timeZone ?? "UTC", new Date())) {
     return refused(
       "This day is still to come. Log it once it took place, and make an issue for what is planned.",
     );

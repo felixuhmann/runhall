@@ -85,7 +85,7 @@ export async function toAgent({ records }: Records, row: AgentRow, actor: Actor)
     learns: row.learns,
     newest: toVersion(row.newest),
     yours: yours ? toVersion(yours) : null,
-    lastPicked: yours ? await records.runs.lastPicked(row.id, actor.id) : null,
+    lastPicked: yours ? await records.threads.lastPicked(row.id, actor.id) : null,
     shares: summary.canEdit
       ? row.shares
           .map(({ userId, member, taken }) => ({
@@ -204,7 +204,7 @@ export function shareAgent(
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const { records } = entry;
     const row = await editable(entry, agentId);
-    const members = new Set((await records.members()).map(({ userId }) => userId));
+    const members = new Set((await records.members.list()).map(({ userId }) => userId));
     if (
       row.kind !== "private" ||
       !userIds.every((userId) => members.has(userId)) ||
@@ -215,7 +215,10 @@ export function shareAgent(
     }
     const { count } = await records.agents.share(agentId, row.newest.number, userIds);
     if (count > 0) {
-      await records.record(actor.id, { kind: "agent.shared", detail: { agentId, userIds } });
+      await records.workspaces.record(actor.id, {
+        kind: "agent.shared",
+        detail: { agentId, userIds },
+      });
     }
     return toAgent(entry, await existing(entry, agentId), actor);
   });
@@ -245,7 +248,7 @@ export function stopSharingAgent(
         await records.routines.removeOf(userId, agentId);
       });
       await records.agents.unshare(agentId, userId);
-      await records.record(actor.id, {
+      await records.workspaces.record(actor.id, {
         kind: "agent.unshared",
         detail: { agentId, userIds: [userId] },
       });
@@ -282,7 +285,7 @@ export function setAgentRoles(
     }
     await checkRoles(entry, wanted);
     await records.agents.setRoles(agentId, wanted);
-    await records.record(actor.id, {
+    await records.workspaces.record(actor.id, {
       kind: "agent.roles_changed",
       detail: { agentId, ...wanted },
     });
@@ -337,7 +340,7 @@ export function deleteAgent(
     }
     await entry.records.issues.releaseAgent(agentId);
     await entry.records.agents.remove(agentId);
-    await entry.records.record(actor.id, {
+    await entry.records.workspaces.record(actor.id, {
       kind: "agent.deleted",
       detail: { agentId, name: row.actor.name ?? "" },
     });

@@ -76,7 +76,7 @@ export async function createComment(
     const { id } = await liveIssue(entry, number);
     const told = await addComment(records, byPerson(actor), id, input);
     if (told?.length) {
-      const names = await records.runs.names(named.map((it) => it.id));
+      const names = await records.actors.names(named.map((it) => it.id));
       const words = withNames(input.body, (each) => names.get(each));
       const what = input.parentId === null ? "Comment" : "Reply";
       for (const agentId of told) {
