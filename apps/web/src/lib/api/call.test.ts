@@ -79,6 +79,13 @@ describe("call", () => {
     expect(codeOf(error)).toBeUndefined();
   });
 
+  it("rejects when a value cannot stand in an address", async () => {
+    const fetch = answer(200, "null");
+    const param = { workspaceId, userId: "\uD800" };
+    await expect(call(api.people.remove, { param })).rejects.toThrow(URIError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("does not compile when it disagrees with the contract", () => {
     const param = { workspaceId, number: "1" };
     const label = { workspaceId, labelId: userId };

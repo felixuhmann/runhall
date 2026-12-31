@@ -89,7 +89,8 @@ export function call<Path extends string, Input extends z.ZodType, Output extend
   signal?: AbortSignal,
   keepalive?: boolean,
 ): Promise<z.output<Output>>;
-export function call(
+// It is async so that a value that fits no address rejects like every other failure.
+export async function call(
   { method, path, ...schemas }: Answering | Endpoint<string, z.ZodType, z.ZodType>,
   request: { param?: Record<string, string>; json?: unknown },
   second?: unknown,
