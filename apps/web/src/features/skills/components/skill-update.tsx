@@ -136,8 +136,8 @@ function Changes({
 const marks = { same: " ", added: "+", removed: "−" } as const;
 const lineClass = {
   same: "text-muted-foreground",
-  added: "bg-green-500/15",
-  removed: "bg-red-500/15",
+  added: "bg-line-added/15",
+  removed: "bg-line-removed/15",
 } as const;
 
 /** The lines that one text lost and got. Also for what an agent learned. */

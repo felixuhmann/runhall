@@ -169,9 +169,7 @@ function Passage({ label, sign, text }: { label: string; sign: "+" | "−"; text
   return (
     <div
       className={`grid gap-1 border-l-4 px-3 py-2 not-first:border-t ${
-        sign === "+"
-          ? "border-l-emerald-600 bg-emerald-500/10 dark:border-l-emerald-500"
-          : "border-l-destructive bg-destructive/10"
+        sign === "+" ? "border-l-done bg-inserted/10" : "border-l-destructive bg-destructive/10"
       }`}
     >
       <p className="text-xs text-muted-foreground">
