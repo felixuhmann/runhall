@@ -947,6 +947,8 @@ model Routine {
   /// When someone or Runhall last paused, resumed or ended it. Only runs that failed after it count for
   /// the next pause. That its last time came does not change it, so what failed before stays news.
   stateAt       DateTime     @default(now()) @map("state_at") @db.Timestamptz(3)
+  /// Since when it waits for the events of `when`: since those last changed or it was last switched on.
+  listensSince  DateTime     @default(now()) @map("listens_since") @db.Timestamptz(3)
   /// Why Runhall paused it. Null when a person did, and while it is not paused.
   pausedBecause Json?        @map("paused_because")
   /// Who paused it, or for whom its agent did. Null when Runhall did, and while it is not paused.

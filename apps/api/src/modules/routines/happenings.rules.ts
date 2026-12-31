@@ -108,7 +108,7 @@ export interface Start {
 /** How a routine stands when something happened that it waits for. */
 export interface Standing {
   state: RoutineState;
-  stateAt: Date;
+  listensSince: Date;
   /** Whether whoever it works for can still use its agent. */
   isForSomeone: boolean;
   /** Why its last failures let no other run begin now. */
@@ -130,21 +130,26 @@ const missed = (because: MissedBecause): Next => ({
 });
 
 /**
- * What becomes of it for this routine. It does nothing when the routine was not on then, had it already
- * or has said within the hour that there were too many.
+ * What becomes of it for this routine. It does nothing when the routine did not wait for it then, had it
+ * already or has a line within an hour that says that there were too many. The limit counts the hour
+ * before it, whatever began first, so an older one that comes later has its own.
  */
 export function startFor(
   { id, at }: Pick<Noted, "id" | "at">,
-  { state, stateAt, isForSomeone, held, isFree, starts }: Standing,
+  { state, listensSince, isForSomeone, held, isFree, starts }: Standing,
   now: Date,
 ): Next {
-  if (state !== "on" || at < stateAt || starts.some((start) => start.id === id)) {
+  if (state !== "on" || at < listensSince || starts.some((start) => start.id === id)) {
     return { does: "nothing" };
   }
-  const recent = starts.filter((start) => at.getTime() - start.at.getTime() < HOUR_MS);
-  const told = recent.filter(({ isLimit }) => isLimit).length;
-  if (recent.length - told >= MOST_EVENT_RUNS) {
-    return told > 0 ? { does: "nothing" } : missed("limit");
+  const sinceThen = (start: Start) => at.getTime() - start.at.getTime();
+  const before = starts.filter((start) => {
+    const since = sinceThen(start);
+    return !start.isLimit && since < HOUR_MS && (since > 0 || (since === 0 && start.id < id));
+  });
+  if (before.length >= MOST_EVENT_RUNS) {
+    const isTold = starts.some((start) => start.isLimit && Math.abs(sinceThen(start)) < HOUR_MS);
+    return isTold ? { does: "nothing" } : missed("limit");
   }
   if (!isForSomeone) {
     return missed("access");

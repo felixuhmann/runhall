@@ -5,6 +5,9 @@ ALTER TYPE "routine_start" ADD VALUE 'event';
 DROP INDEX "routine_run_workspace_id_routine_id_due_at_key";
 
 -- AlterTable
+ALTER TABLE "routine" ADD COLUMN     "listens_since" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- AlterTable
 ALTER TABLE "routine_run" ADD COLUMN     "event_id" UUID;
 
 -- CreateTable
@@ -44,6 +47,7 @@ ALTER TABLE "routine"
     CASE "state" WHEN 'on' THEN "next_at" IS NOT NULL OR "when" @> '[{"on": "event"}]' ELSE "next_at" IS NULL END
   );
 
+GRANT UPDATE ("listens_since") ON "routine" TO company_app;
 -- PostgreSQL wants an UPDATE grant from whoever locks a row. Only the trigger below adds one.
 GRANT SELECT, DELETE, UPDATE ("at") ON "happening" TO company_app;
 ALTER TABLE "happening" ENABLE ROW LEVEL SECURITY;

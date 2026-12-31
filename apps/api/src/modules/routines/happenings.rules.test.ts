@@ -131,7 +131,7 @@ describe("a start", () => {
 describe("a routine that waits for it", () => {
   const standing: Standing = {
     state: "on",
-    stateAt: minutesAgo(600),
+    listensSince: minutesAgo(600),
     isForSomeone: true,
     held: null,
     isFree: true,
@@ -152,7 +152,7 @@ describe("a routine that waits for it", () => {
     expect(next({ starts: [{ ...won, isLimit: false }] })).toEqual({ does: "nothing" });
     expect(next({ state: "paused" })).toEqual({ does: "nothing" });
     expect(next({ state: "finished" })).toEqual({ does: "nothing" });
-    expect(next({ stateAt: minutesAgo(0) })).toEqual({ does: "nothing" });
+    expect(next({ listensSince: minutesAgo(0) })).toEqual({ does: "nothing" });
   });
 
   it("begins 20 times in an hour, and says once that there was more", () => {
@@ -172,15 +172,31 @@ describe("a routine that waits for it", () => {
     expect(next({ starts: starts(20, 60) })).toEqual(limit);
   });
 
+  it("counts for the limit only what was before it, whatever began first", () => {
+    const limit = { does: "end", outcome: { kind: "missed", because: "limit" } };
+    const old = { id: "it", at: minutesAgo(120) };
+    expect(next({ starts: starts(20, 0) }, old)).toEqual({ does: "begin" });
+    expect(next({ starts: starts(20, 90) }, old)).toEqual({ does: "begin" });
+    expect(next({ starts: starts(20, 150) }, old)).toEqual(limit);
+    // Of one moment the lower ID is first, as they are taken.
+    const same = (id: string) =>
+      starts(20, 120).map((start, index) => ({ ...start, id: `${id}${index}` }));
+    expect(next({ starts: same("a") }, old)).toEqual(limit);
+    expect(next({ starts: same("z") }, old)).toEqual({ does: "begin" });
+    // One line within an hour says it, also when that came later.
+    const told = [...starts(20, 150), ...starts(1, 90, true)];
+    expect(next({ starts: told }, old)).toEqual({ does: "nothing" });
+  });
+
   it("waits for its thread for twelve hours", () => {
     expect(next({ isFree: false })).toEqual({ does: "wait" });
     const old = { id: "old", at: minutesAgo(12 * 60) };
     const since = minutesAgo(24 * 60);
-    expect(next({ isFree: false, stateAt: since }, old)).toEqual({
+    expect(next({ isFree: false, listensSince: since }, old)).toEqual({
       does: "end",
       outcome: { kind: "missed", because: "busy" },
     });
-    expect(next({ stateAt: since }, old)).toEqual({ does: "begin" });
+    expect(next({ listensSince: since }, old)).toEqual({ does: "begin" });
   });
 
   it("begins nothing that has no chance", () => {

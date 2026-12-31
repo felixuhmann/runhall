@@ -93,7 +93,7 @@ async function takeHearers(
         const { isBusy, left } = await holdPlace(records, routine);
         const standing = {
           state: routine.state,
-          stateAt: routine.stateAt,
+          listensSince: routine.listensSince,
           isForSomeone: await hasPerson(records, reader),
           held: await heldBackNow(records, routine, now),
           isFree: !isBusy && !left,

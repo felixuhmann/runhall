@@ -125,7 +125,9 @@ export async function describeRoutine(
     throw new Problem("not_found");
   }
   const { row, last } = standing;
-  const waitsIn = last?.state === "waits" ? last.conversationId : null;
+  // What an event started stands beside the next run.
+  const waitsIn =
+    last?.state === "waits" && last.startedBy !== "event" ? last.conversationId : null;
   return {
     ...listed(standing),
     instruction: row.instruction,

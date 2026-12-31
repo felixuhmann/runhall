@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
-import { endpoints, todayIn } from "@company/shared";
+import { endpoints, nextTime, todayIn } from "@company/shared";
 import type { CreateDealInput, EventStart, Routine } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -32,6 +32,7 @@ import {
   look,
   makeDue,
   office,
+  onceIn,
   PLAIN,
   question,
   remove,
@@ -343,7 +344,7 @@ describe.concurrent("runs that events started", () => {
     const id = await addFor(at.jay, at, [on("contact_added")]);
     // As if Runhall was off since then.
     await unrestricted(async (tx) => {
-      await tx.routine.updateMany({ where: { id }, data: { stateAt: hoursAgo(21) } });
+      await tx.routine.updateMany({ where: { id }, data: { listensSince: hoursAgo(21) } });
       await noteContact(tx, at, hoursAgo(20));
     });
     const { runs } = await settled(at.jay, at, id, 1);
@@ -367,10 +368,26 @@ async function noteContact(
   });
 }
 
+/** Its agent works again after `loseModel`. */
+async function giveModelBack(at: Office) {
+  const { connectionId, model } = at.model;
+  const { workspaceId } = at;
+  await at.mira.ask(endpoints.addModel, { workspaceId, connectionId }, { name: model });
+  const { name, face, newest } = await at.mira.ask(endpoints.agent, at.agentOf(), null);
+  await at.mira.ask(endpoints.saveAgent, at.agentOf(), {
+    name,
+    face,
+    instructions: newest.instructions,
+    model: at.model,
+    skillIds: [],
+    base: { version: newest.number, name, face },
+  });
+}
+
 /** As if its routines were there before all that happened, and no worker has looked since. */
 const noteAll = ({ workspaceId }: { workspaceId: string }) =>
   unrestricted(async (tx) => {
-    await tx.routine.updateMany({ where: { workspaceId }, data: { stateAt: hoursAgo(1) } });
+    await tx.routine.updateMany({ where: { workspaceId }, data: { listensSince: hoursAgo(1) } });
     await tx.$executeRaw`
       INSERT INTO "happening" ("workspace_id", "source", "id", "at")
       SELECT "workspace_id", 'work_event', "id", "created_at" FROM "work_event"
@@ -658,7 +675,7 @@ describe.concurrent("whose routine hears of it", () => {
     const at = await sales();
     const id = await addFor(at.jay, at, [on("deal_added")]);
     await unrestricted(async (tx) => {
-      await tx.routine.updateMany({ where: { id }, data: { stateAt: hoursAgo(2) } });
+      await tx.routine.updateMany({ where: { id }, data: { listensSince: hoursAgo(2) } });
     });
     const [change] = await tell(at.jay, at, [
       save({ routineId: id, when: [on("contact_added")] }),
@@ -709,6 +726,33 @@ describe.concurrent("many events at once", () => {
     await at.addContact(at.jay, "Later");
     await expect(starts(at, id)).resolves.toHaveLength(22);
     await changeTo(at.jay, at, id, "stop");
+  });
+
+  it("count only what was before each, also when newer ones began first", async () => {
+    const at = await sales();
+    const id = await addFor(at.jay, at, [on("contact_added")]);
+    const { workspaceId } = at;
+    const [older, now] = [hoursAgo(2), new Date()];
+    // Another worker had the older one, or it could not begin at first.
+    await unrestricted(async (tx) => {
+      await tx.routine.updateMany({ where: { id }, data: { listensSince: hoursAgo(3) } });
+      await tx.routineRun.createMany({
+        data: Array.from({ length: 20 }, () => ({
+          workspaceId,
+          id: randomUUID(),
+          routineId: id,
+          startedBy: "event" as const,
+          eventId: randomUUID(),
+          dueAt: now,
+          outcome: { kind: "skipped", reason: null },
+          endedAt: now,
+        })),
+      });
+      await noteContact(tx, at, older);
+    });
+    const [first, ...others] = await starts(at, id);
+    expect(others).toHaveLength(20);
+    expect(first).toMatchObject({ dueAt: older, outcome: null });
   });
 
   it("counts only what an import really added", async () => {
@@ -867,6 +911,72 @@ describe.concurrent("a routine that waits for an event", () => {
     await expect(saved(id)).resolves.toHaveLength(5);
   });
 
+  it("keeps its failures and its trouble when it waits for something else too", async () => {
+    const at = await sales();
+    const id = await addFor(at.jay, at, [FRIDAY, on("deal_added")]);
+    await loseModel(at);
+    for (const name of ["One", "Two", "Three", "Four", "Five"]) {
+      await at.addDeal(at.jay, { name });
+    }
+    await look();
+    await untilRuns(at.jay, at, id, ["failed", "failed", "failed", "failed", "failed"]);
+    await giveModelBack(at);
+    const before = await troubleOf(at.jay, at, id);
+    expect(before).toMatchObject([{ kind: "failed" }]);
+    const when = [FRIDAY, on("deal_added"), on("contact_added")];
+    const [change] = await tell(at.jay, at, [save({ routineId: id, when })]);
+    expect(change?.routine?.id).toBe(id);
+    await expect(troubleOf(at.jay, at, id)).resolves.toEqual(before);
+    await at.addDeal(at.jay, { name: "Six" });
+    await look();
+    expect((await routineOf(at.jay, at, id)).state).toBe("paused");
+    await expect(saved(id)).resolves.toHaveLength(5);
+  });
+
+  it("keeps a time that is due and waits for its thread when it waits for something else", async () => {
+    const at = await sales();
+    const { id, target } = await askToComeBack(at.jay, at, {
+      when: [onceIn(60), { on: "event", event: "deal_added", only: {} }],
+      answersIn: "this_thread",
+    });
+    const words = `Answer slowly ${randomUUID()}.`;
+    const held = holdAnswer(words);
+    await say(at.jay, target, words);
+    await held.entered;
+    const once = onceIn(-1);
+    const nextAt = nextTime([once], new Date(0));
+    const when = [once, { ...on("deal_added"), only: {} }];
+    await unrestricted((tx) => tx.routine.updateMany({ where: { id }, data: { when, nextAt } }));
+    await look();
+    const [change] = await tell(at.jay, at, [
+      save({ routineId: id, when: [once, on("contact_added")] }),
+    ]);
+    expect(change?.routine?.id).toBe(id);
+    held.release();
+    await untilRun(at.jay, target, "complete");
+    await look();
+    await expect(saved(id)).resolves.toMatchObject([{ startedBy: "time", dueAt: nextAt }]);
+  });
+
+  it("does not say that what a run by an event asks ends with the next run", async () => {
+    const at = await sales();
+    const instruction = doing(question);
+    const id = await addFor(at.jay, at, [FRIDAY, on("deal_added")], { instruction });
+    await at.addDeal(at.jay);
+    await look();
+    await untilRuns(at.jay, at, id, ["waits"]);
+    const { endsWithNext, last } = await routineOf(at.jay, at, id);
+    await makeDue(id);
+    await look();
+    await untilRuns(at.jay, at, id, ["waits", "waits"]);
+    const { workspaceId } = at;
+    const conversationId = last?.conversationId ?? "";
+    await expect(cardOf(at.jay, { workspaceId, conversationId })).resolves.toMatchObject({
+      state: "open",
+    });
+    expect(endsWithNext).toBe(false);
+  });
+
   it("keeps a failed run in the inbox when a later one succeeds", async () => {
     const at = await sales();
     const id = await addFor(at.jay, at, [on("deal_added")]);
@@ -874,22 +984,11 @@ describe.concurrent("a routine that waits for an event", () => {
     await at.addDeal(at.jay, { name: "Fails" });
     await look();
     await untilRuns(at.jay, at, id, ["failed"]);
-    const { connectionId, model } = at.model;
-    const { workspaceId } = at;
-    await at.mira.ask(endpoints.addModel, { workspaceId, connectionId }, { name: model });
-    const { name, face, newest } = await at.mira.ask(endpoints.agent, at.agentOf(), null);
-    await at.mira.ask(endpoints.saveAgent, at.agentOf(), {
-      name,
-      face,
-      instructions: newest.instructions,
-      model: at.model,
-      skillIds: [],
-      base: { version: newest.number, name, face },
-    });
+    await giveModelBack(at);
     await at.addDeal(at.jay, { name: "Works" });
     await look();
     await untilRuns(at.jay, at, id, ["done", "failed"]);
-    const { news } = await at.jay.ask(endpoints.inbox, { workspaceId }, null);
+    const { news } = await at.jay.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
     const { runs } = await routineOf(at.jay, at, id);
     expect(JSON.stringify(news)).toContain(runs[1]?.conversationId);
   });

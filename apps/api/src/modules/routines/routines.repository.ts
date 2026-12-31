@@ -52,7 +52,7 @@ export interface RunRow {
 
 const COLUMNS = Prisma.sql`"id", "agent_id" AS "agentId", "agent_kind"::text AS "agentKind",
   "private_to" AS "privateTo", "owner_id" AS "ownerId", "name", "instruction", ${NAMED_STARTS} AS "when", "state"::text,
-  "state_at" AS "stateAt", "paused_because" AS "pausedBecause", "paused_by" AS "pausedBy",
+  "state_at" AS "stateAt", "listens_since" AS "listensSince", "paused_because" AS "pausedBecause", "paused_by" AS "pausedBy",
   "next_at" AS "nextAt",
   "answers_in" AS "answersIn", "runs_left" AS "runsLeft",
   "device_id" AS "deviceId", "harness", "model", "unavailable", (

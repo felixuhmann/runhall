@@ -54,6 +54,7 @@ const controlInput = z.object({
 });
 
 const timesOf = (row: Pick<RoutineRow, "when">) => whens.parse(row.when);
+const byTime = (all: Array<When>) => all.filter((one) => one.on !== "event");
 const eventsOf = (all: Array<When>) => all.filter((one) => one.on === "event");
 const zonesOf = (all: Array<When>) => [
   ...new Set(all.flatMap((one) => (one.on === "event" ? [] : [one.timeZone]))),
@@ -336,13 +337,12 @@ async function prepareSave(
   }
   const now = new Date();
   // What happened before it waited for this starts nothing.
-  const isOther =
-    old?.state === "on" && !isDeepStrictEqual(eventsOf(timesOf(old)), eventsOf(starts));
+  const isOther = isAgain || (old && !isDeepStrictEqual(eventsOf(timesOf(old)), eventsOf(starts)));
   // A time that is due and waits for its thread stays when only other settings change.
   const isSameTime =
     old?.state === "on" &&
     old.runsLeft === runsLeft &&
-    isDeepStrictEqual(timesOf(old), timesOf(saved));
+    isDeepStrictEqual(byTime(timesOf(old)), byTime(starts));
   const nextAt = isSameTime ? old.nextAt : await nextOf(records, saved, now);
   if (state !== "finished" && !goesOn(saved, nextAt)) {
     return runsLeft === 0
@@ -379,7 +379,11 @@ async function prepareSave(
         model,
       };
       if (old) {
-        await routines.change(id, { ...data, ...((isAgain || isOther) && { stateAt: now }) });
+        await routines.change(id, {
+          ...data,
+          ...(isAgain && { stateAt: now }),
+          ...(isOther && { listensSince: now }),
+        });
       } else {
         await routines.create({
           ...data,

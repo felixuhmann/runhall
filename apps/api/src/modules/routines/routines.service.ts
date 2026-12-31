@@ -237,7 +237,14 @@ export async function moveOn(
     throw new Problem("nothing_left");
   }
   const pausedBy = state === "paused" ? personId : null;
-  const next = { state, stateAt: now, pausedBecause: null, pausedBy, nextAt };
+  const next = {
+    state,
+    stateAt: now,
+    listensSince: state === "on" ? now : routine.listensSince,
+    pausedBecause: null,
+    pausedBy,
+    nextAt,
+  };
   await records.routines.change(routine.id, next);
   return { ...routine, ...next };
 }
