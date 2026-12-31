@@ -77,6 +77,34 @@ it("ends without a trace when the computer goes away", async () => {
   await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
 });
 
+it("keeps nothing while a page hangs, and can be finished later or cancelled", async () => {
+  const { owner, computer, take, thread } = await shop();
+  computer.show(actions);
+  await owner.ask(endpoints.startRecording, take, null);
+  computer.hangPage(true);
+  const refused = await owner.call(endpoints.finishRecording, take, null);
+  expect(await refused.json()).toEqual({ error: "computer_unavailable" });
+  await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
+  // Its person still has the screen, so that they can close the page.
+  expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({
+    driver: { isYou: true },
+    recording: { id: take.recordingId, isOver: true },
+  });
+  computer.hangPage(false);
+  const done = await owner.ask(endpoints.finishRecording, take, null);
+  expect(done.actions).toHaveLength(4);
+
+  const next = { ...take, recordingId: randomUUID() };
+  await owner.ask(endpoints.startRecording, next, null);
+  computer.hangPage(true);
+  expect((await owner.call(endpoints.finishRecording, next, null)).status).toBe(502);
+  expect(await owner.ask(endpoints.cancelRecording, next, null)).toMatchObject({
+    driver: null,
+    recording: null,
+  });
+  await expect(recordingsLeft(next.recordingId)).resolves.toBe(0);
+});
+
 it("keeps nothing when nobody did anything", async () => {
   const { owner, computer, take, thread } = await shop();
   computer.show([{ kind: "navigate", url }]);

@@ -324,7 +324,7 @@ export async function connectViewer(url: string, headers: Record<string, string>
   };
 }
 
-export const KEYS = { enter: 0xff_0d, escape: 0xff_1b };
+export const KEYS = { enter: 0xff_0d, escape: 0xff_1b, backspace: 0xff_08 };
 
 /** Where the elements of a page of the test site are on the screen. Those of its frames come first. */
 export const placesIn = (words: string) => {

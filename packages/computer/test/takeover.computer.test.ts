@@ -620,6 +620,135 @@ describe.concurrent("recording", () => {
     expect(await recordingIn(computer)).toBeNull();
   });
 
+  test("a password that was corrected in its field is not in it", async ({ createComputer }) => {
+    const { computer, places } = await withPage(await createComputer(), "/tries");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await fill(computer, mira, "/tries", places, { word: "swordfish" });
+    // Nobody gets anything of a recording that runs.
+    const running = await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    expect(await actionsOf(running)).toEqual({ state: "recording", actions: [], page: null });
+    await mira.click(place(places, "go"));
+    await pageGot(computer, "/tries/swordfish go You tried swordfish");
+    await mira.click(place(places, "word"));
+    await pageGot(computer, "/tries/swordfish word swordfish");
+    for (const _ of "swordfish") {
+      await mira.pressKey(KEYS.backspace);
+    }
+    await pageGot(computer, "/tries/swordfish word ");
+    await mira.write("marlin");
+    await pageGot(computer, "/tries/swordfish word marlin");
+    const kept = await actionsOf(await stopRecording(computer, "one"));
+    expect(kept.actions.at(-1)?.url).toBe(SITE + "/tries/(hidden)");
+    expect(kept.page).toContain("You tried (hidden)");
+    expect(JSON.stringify(kept)).not.toMatch(/swordfish|marlin/u);
+  });
+
+  test("a password is kept when someone goes on typing after Enter or a button that leaves the focus", async ({
+    createComputer,
+  }) => {
+    const { computer, places } = await withPage(await createComputer(), "/tries");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await fill(computer, mira, "/tries", places, { word: "swordfish" });
+    await mira.pressKey(KEYS.enter);
+    await mira.write("!");
+    await pageGot(computer, "/tries/swordfish word swordfish!");
+    await mira.click(place(places, "stay"));
+    await mira.write("?");
+    await pageGot(computer, "/tries/swordfish! word swordfish!?");
+    const kept = await actionsOf(await stopRecording(computer, "one"));
+    expect(kept.page).toContain("/(hidden)/(hidden)");
+    // Hiding only the first one would leave the end of the second one.
+    expect(kept.page).not.toContain("(hidden)!");
+    expect(JSON.stringify(kept)).not.toContain("swordfish");
+  });
+
+  test("a recording is kept back until a busy page has reported a password", async ({
+    createComputer,
+  }) => {
+    const { computer, places } = await withPage(await createComputer(), "/tries");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await fill(computer, mira, "/tries", places, { reference: "swordfish" });
+    await mira.pressKey(KEYS.escape);
+    await pageGot(computer, "/held");
+    await mira.click(place(places, "word"));
+    await mira.write("swordfish");
+    const refusals = [
+      await stopRecording(computer, "one"),
+      await computer.call("PUT", "/recordings/one?person=mira&thread=a"),
+    ];
+    await computer.handBack("mira");
+    refusals.push(await stopRecording(computer, "one"));
+    for (const refused of refusals) {
+      expect(refused.status).toBe(409);
+      expect(await problemOf(refused)).toMatchObject({ reason: "busy" });
+    }
+    expect(await recordingIn(computer)).toMatchObject({ id: "one", state: "ended", actions: 3 });
+
+    await computer.run("curl -s localhost:8000/free");
+    // The page has the password by now, and only the recording leaves it out.
+    await pageGot(computer, "/tries word swordfish");
+    const kept = await actionsOf(await stopRecording(computer, "one"));
+    expect(kept.actions.map(({ kind }) => kind)).toEqual(["navigate", "type", "press"]);
+    expect(kept.actions[1]).toMatchObject({ value: "(hidden)" });
+    expect(JSON.stringify(kept)).not.toContain("swordfish");
+  });
+
+  test.for(["move", "remove"])(
+    "a page that hangs does not keep a recording back after someone chose %s",
+    async (button, { createComputer }) => {
+      const { computer, places } = await withPage(await createComputer(), "/holds");
+      const mira = await computer.connect("mira");
+      await computer.takeOver("mira", "a");
+      await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+      const [x, y] = place(places, "frame");
+      // The field “Reference” is near the upper left corner of the frame.
+      await mira.click([x - 250, y - 128]);
+      await mira.write("jay");
+      await pageGot(computer, "/tries reference jay");
+      await mira.pressKey(KEYS.escape);
+      await pageGot(computer, "/held");
+      expect((await stopRecording(computer, "one")).status).toBe(409);
+      const stopped = stopRecording(computer, "one");
+      // While the pages are asked, which takes up to 2 seconds.
+      await sleep(1000);
+      await mira.click(place(places, button));
+      const { actions } = await actionsOf(await stopped);
+      expect(actions).toContainEqual(expect.objectContaining({ kind: "type", value: "jay" }));
+    },
+  );
+
+  test("a recording can be dropped while a page hangs", async ({ createComputer }) => {
+    const { computer } = await withPage(await createComputer(), "/tries");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await mira.pressKey(KEYS.escape);
+    await pageGot(computer, "/held");
+    expect((await stopRecording(computer, "one")).status).toBe(409);
+    await computer.call("DELETE", "/recordings/one?person=mira&thread=a");
+    expect(await recordingIn(computer)).toBeNull();
+    expect((await computer.handBack("mira")).status).toBe(200);
+    expect((await computer.takeOver("jay", "b")).status).toBe(200);
+  });
+
+  test("a frame that never got a page does not keep a recording back", async ({
+    createComputer,
+  }) => {
+    const { computer, places } = await withPage(await createComputer(), "/unloaded");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await fill(computer, mira, "/unloaded", places, { note: "jay" });
+    const { actions } = await actionsOf(await stopRecording(computer, "one"));
+    expect(actions.at(-1)).toMatchObject({ kind: "type", value: "jay" });
+  });
+
   test("it leaves out what was typed before it began, and a second stop does not end the next one", async ({
     createComputer,
   }) => {

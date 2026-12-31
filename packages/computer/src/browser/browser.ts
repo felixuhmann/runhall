@@ -3,8 +3,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { BrowserContext, Dialog, FileChooser, Page, Request } from "playwright-core";
 import { pageScript } from "../page/script.ts";
 import { currentDriver, driving } from "../takeover/driver.ts";
-import { rememberPassword, secretWords } from "../takeover/passwords.ts";
-import { record } from "../takeover/recording.ts";
+import { secretWords } from "../takeover/passwords.ts";
+import { record, recordPassword } from "../takeover/recording.ts";
 import { closeChromium, startChromium } from "./chromium.ts";
 import type { Browser } from "./chromium.ts";
 import { saveDownload } from "./downloads.ts";
@@ -53,7 +53,7 @@ async function prepare(context: BrowserContext) {
   context.on("page", follow);
   context.on("dialog", (dialog) => void answer(dialog));
   await context.exposeBinding("_" + ID, (source, report: unknown) => {
-    rememberPassword(report);
+    recordPassword(report);
     record(source.page.url(), report);
   });
   await context.addInitScript(pageScript, { id: ID, pattern: secretWords.source });
