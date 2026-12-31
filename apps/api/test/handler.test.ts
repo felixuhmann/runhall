@@ -6,6 +6,7 @@ import { z } from "zod";
 import { defineHandler, defineOpenHandler } from "../src/app/handler.ts";
 import type { AppEnv } from "../src/app/handler.ts";
 import { logFailure } from "../src/platform/failure-log.ts";
+import { checkAnswer, isWrongAnswer } from "../src/platform/http/answer.ts";
 import { onError } from "../src/platform/http/errors.ts";
 import { standIn } from "./bare-app.ts";
 
@@ -92,6 +93,33 @@ describe("a handler", () => {
     );
     expect(JSON.stringify(printed.mock.calls)).not.toContain("Mira");
     printed.mockRestore();
+  });
+
+  it("never names the key of a record, also when a field has the same name", () => {
+    const review = z.object({ review: z.number(), names: z.record(z.string(), z.number()) });
+    const schema = z.object({
+      review,
+      names: z.record(z.string(), review),
+      either: z.array(z.union([review, z.null()])),
+      mixed: z.intersection(review.partial(), z.record(z.string(), z.number())),
+    });
+    const wrong = { review: "x", names: { review: "x" } };
+    const answer = { review: wrong, names: { review: wrong }, either: [], mixed: { review: "x" } };
+    const placesIn = (given: unknown) => {
+      try {
+        checkAnswer(schema, given);
+        return [];
+      } catch (error) {
+        return isWrongAnswer(error) ? error.places : [];
+      }
+    };
+    expect(placesIn(answer)).toEqual([
+      "review.review invalid_type",
+      "review.names.* invalid_type",
+      "names.*.review invalid_type",
+      "names.*.names.* invalid_type",
+      "mixed.* invalid_type",
+    ]);
   });
 
   it("does not compile when it disagrees with its contract", () => {
