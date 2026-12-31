@@ -1,14 +1,21 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
+import {
+  errorIn,
+  hash,
+  isAboutAnswer,
+  isAddress,
+  isFields,
+  isOtherId,
+  isOwnId,
+  momentOf,
+  valueOf,
+} from "./answers.rules.ts";
+import type { Fields, Json } from "./answers.rules.ts";
 
 /** Beyond this a tool shows too much to be watched. */
 export const MOST_MARKS = 4000;
-/** Of what is new, for the model. It can look at the rest itself. */
-export const TOLD = { entries: 30, entry: 2000, all: 16_000 };
 /** A time this close to the look is the clock of the server, and not something that happened. */
 const ABOUT_NOW_MS = 5 * 60_000;
-/** A shorter ID can stand by chance in what a run wrote. */
-const TELLING_ID = 4;
 
 /**
  * `signed_out`, `gone`, `not_allowed` and `invalid` stay until someone does something. The others can
@@ -26,11 +33,8 @@ export type NotRead =
 export type Answer =
   /** `serverId` is null for a tool of Runhall. `name` is that of the tool, as people know it. */
   | { kind: "read"; text: string; name: string; serverId: string | null }
-  /**
-   * `reason` is for the people of the routine and says nothing that a tool answered. That is in
-   * `details`, for the agent alone.
-   */
-  | { kind: "not_read"; because: NotRead; reason: string; details: string | null };
+  /** People and agents of a shared thread read `reason`, so it says nothing that a tool answered. */
+  | { kind: "not_read"; because: NotRead; reason: string };
 
 /**
  * What the last look saw. It has only hashes, because the answer can be the content of a mailbox.
@@ -39,40 +43,52 @@ export type Answer =
 export const seen = z.object({ entries: z.array(z.string()), marks: z.array(z.string()) });
 export type Seen = z.infer<typeof seen>;
 
+/** An entry of a list inside another one, such as a message of a thread or a label of an issue. */
+export interface Inner {
+  mark: string;
+  ids: Array<string>;
+  list: string;
+}
 interface Part {
   mark: string;
   text: string;
+  /** The field of the entry, or of the whole answer, in which it stands. */
+  field: string | null;
+  /** The entries in which it stands, from the outside in. */
+  within: Array<Inner>;
   /** Remembered, but never new by itself. */
   isQuiet: boolean;
 }
 /** One line, one value or one entry of a list. */
-interface Item {
+export interface Item {
   /** Null for what only its content tells apart. */
   entry: { mark: string; ids: Array<string>; list: string; rank: number | null } | null;
+  /** The IDs of what it stands in, such as an issue that is read alone with its comments. */
+  owners: Array<Array<string>>;
   whole: string;
   parts: Array<Part>;
 }
 export interface Contents {
   items: ReadonlyArray<Item>;
-  /** Whether it is plain text and not data. */
-  isText: boolean;
+  /** One thing alone, as if it stood in a list. A server that gives one text for each email does that. */
+  asRow: Item | null;
+  /** Whether it is a list, and whether there is one anywhere in it. */
+  isList: boolean;
+  hasList: boolean;
+  error: ReturnType<typeof errorIn>;
 }
 
-export interface News {
-  /** What tells it apart, for an entry that has an ID. */
-  ids: Array<string>;
-  /** Whether the entry itself is new, and not something in it. */
+/** What is new in one item. */
+export interface Change {
+  item: Item;
+  /** Whether the item itself is new, and not something in it. */
   isAdded: boolean;
-  text: string;
+  parts: Array<{
+    part: Part;
+    /** The outermost entry inside the item that is new with it. */
+    added: Inner | null;
+  }>;
 }
-
-type Json = z.core.util.JSONType;
-type Fields = Record<string, Json>;
-const isFields = (value: Json | undefined): value is Fields =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const hash = (...of: Array<string>) =>
-  createHash("sha256").update(JSON.stringify(of)).digest("base64url").slice(0, 12);
 
 /** “3 minutes ago” is another text at each look. */
 const steady = (text: string) =>
@@ -86,22 +102,10 @@ const steady = (text: string) =>
 const withoutQuery = (text: string) =>
   /^https?:\/\/[^\s?#]+[?#]\S*$/u.test(text) ? text.replace(/[?#].*$/u, "") : text;
 
-const MOMENT =
-  /^(?:\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}.*)?|(?:[A-Z][a-z]{2}, )?\d{1,2} [A-Z][a-z]{2} \d{4} .+)$/u;
-/** When a value is nothing but a time, that time. */
-function momentOf(value: Json): number | null {
-  if (typeof value === "string") {
-    const at = MOMENT.test(value) ? Date.parse(value) : Number.NaN;
-    return Number.isNaN(at) ? null : at;
-  }
-  return null;
-}
 const isAboutNow = (value: Json, now: Date) => {
   const times = typeof value === "number" ? [value, value * 1000] : [momentOf(value) ?? Number.NaN];
   return times.some((at) => Math.abs(at - now.getTime()) < ABOUT_NOW_MS);
 };
-/** Where the next page begins and how often the server was asked says nothing about what is there. */
-const isAboutAnswer = (key: string) => /(?:token|cursor|etag|request_?id|trace_?id)$/iu.test(key);
 
 const COUNTS = new Set(
   "count items limit offset page remaining results size total unread".split(" "),
@@ -124,9 +128,9 @@ function idsOf(fields: Fields): Array<string> {
   const named = Object.entries(fields).flatMap(([key, value]) =>
     typeof value === "string" || typeof value === "number" ? [{ key, id: String(value) }] : [],
   );
-  const own = named.find(({ key }) => /^(?:_?id|uid|uuid|guid|key|issue)$/iu.test(key));
-  const some = own ? [own] : named.filter(({ key }) => /(?:[a-z]I[dD]|_id)$/u.test(key));
-  const address = named.find(({ key }) => /^(?:url|link|href|uri|path)$/iu.test(key));
+  const own = named.find(({ key }) => isOwnId(key));
+  const some = own ? [own] : named.filter(({ key }) => isOtherId(key));
+  const address = named.find(({ key }) => isAddress(key));
   const found = some.length === 0 && address ? [address] : some;
   return found.map(({ id }) => id);
 }
@@ -142,23 +146,30 @@ function rankOf(fields: Fields, [id = ""]: Array<string>): number | null {
  * emails of a thread. Someone who reads an email changes a yes, a count, a time or a label, so these say
  * nothing.
  */
-function partsOf(fields: Fields, path: string): Array<Part> {
+function partsOf(fields: Fields, path: string, field?: string): Array<Part> {
   return Object.entries(fields).flatMap(([key, value]) => {
     const at = `${path}.${key}`;
+    const common = { field: field ?? key, within: [], isQuiet: false };
     if (isFields(value)) {
-      return partsOf(value, at);
+      return partsOf(value, at, common.field);
     }
     if (Array.isArray(value)) {
-      return value.filter(isFields).flatMap((inner) => {
-        const ids = idsOf(inner);
+      return value.filter(isFields).flatMap((entry) => {
+        const ids = idsOf(entry);
         const id = ids.join(" ");
-        const text = JSON.stringify(inner);
-        return ids.length === 0
-          ? { mark: hash(at, steady(text)), text, isQuiet: false }
-          : [
-              { mark: hash(at, id), text, isQuiet: false },
-              ...partsOf(inner, `${at}.${id}`).map((part) => ({ ...part, text })),
-            ];
+        const text = JSON.stringify(entry);
+        if (ids.length === 0) {
+          return { ...common, mark: hash(at, steady(text)), text };
+        }
+        const inner = { mark: hash(at, id), ids, list: key };
+        return [
+          { ...common, mark: inner.mark, text, within: [inner] },
+          ...partsOf(entry, `${at}.${id}`, common.field).map((part) => ({
+            ...part,
+            text,
+            within: [inner, ...part.within],
+          })),
+        ];
       });
     }
     const isKnown =
@@ -171,7 +182,7 @@ function partsOf(fields: Fields, path: string): Array<Part> {
     const text = textIn(value);
     return isKnown
       ? []
-      : { mark: hash(at, steady(withoutQuery(text))), text: `${key}: ${text}`, isQuiet: false };
+      : { ...common, mark: hash(at, steady(withoutQuery(text))), text: `${key}: ${text}` };
   });
 }
 
@@ -180,89 +191,78 @@ const hasList = (value: Json): boolean =>
     ? value.length === 0 || value.some(isFields)
     : isFields(value) && Object.values(value).some(hasList);
 
+interface Around {
+  hasList: boolean;
+  now: Date;
+  owners: Item["owners"];
+  /** The field of the whole answer. */
+  field: string | null;
+}
+
+function rowOf(entry: Json, path: string, { owners, field }: Around): Item {
+  const whole = textIn(entry);
+  const ids = isFields(entry) ? idsOf(entry) : [];
+  if (!isFields(entry) || ids.length === 0) {
+    const mark = hash(path, steady(whole));
+    const part = { mark, text: whole, field, within: [], isQuiet: false };
+    return { entry: null, owners, whole, parts: [part] };
+  }
+  const id = ids.join(" ");
+  return {
+    entry: { mark: hash(path, id), ids, list: path, rank: rankOf(entry, ids) },
+    owners,
+    whole,
+    parts: partsOf(entry, `${path}.${id}`),
+  };
+}
+
 /**
  * The answer of a tool as single things: the entries of its lists, and each value beside them, except those
  * that only count the entries.
  */
-function itemsOf(value: Json, path: string, context: { hasList: boolean; now: Date }): Array<Item> {
+function itemsOf(value: Json, path: string, around: Around): Array<Item> {
   if (Array.isArray(value)) {
-    return value.flatMap((entry) => {
-      const whole = textIn(entry);
-      const ids = isFields(entry) ? idsOf(entry) : [];
-      if (!isFields(entry) || ids.length === 0) {
-        return {
-          entry: null,
-          whole,
-          parts: [{ mark: hash(path, steady(whole)), text: whole, isQuiet: false }],
-        };
-      }
-      const id = ids.join(" ");
-      return {
-        entry: { mark: hash(path, id), ids, list: path, rank: rankOf(entry, ids) },
-        whole,
-        parts: partsOf(entry, `${path}.${id}`),
-      };
-    });
+    return value.map((entry) => rowOf(entry, path, around));
   }
   if (isFields(value)) {
+    const ids = idsOf(value);
+    const owners = ids.length > 0 ? [...around.owners, ids] : around.owners;
     return Object.entries(value).flatMap(([key, inner]) =>
-      isAboutAnswer(key) || (context.hasList && isCounter(key, inner))
+      isAboutAnswer(key) || (around.hasList && isCounter(key, inner))
         ? []
-        : itemsOf(inner, path ? `${path}.${key}` : key, context),
+        : itemsOf(inner, path ? `${path}.${key}` : key, {
+            ...around,
+            owners,
+            field: around.field ?? key,
+          }),
     );
   }
   if (value === null) {
     return [];
   }
+  const { owners, field } = around;
   return textIn(value)
     .split("\n")
     .filter((line) => /[\p{L}\p{N}]/u.test(line))
     .map((line) => {
       const text = path ? `${path}: ${line}` : line;
-      const isQuiet = isAboutNow(value, context.now);
+      const isQuiet = isAboutNow(value, around.now);
       return {
         entry: null,
+        owners,
         whole: text,
-        parts: [{ mark: hash(path, steady(line)), text, isQuiet }],
+        parts: [{ mark: hash(path, steady(line)), text, field, within: [], isQuiet }],
       };
     });
-}
-
-const parsed = (text: string): Json | undefined => {
-  try {
-    return z.json().parse(JSON.parse(text));
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * What an answer says. A server gives its data and the same again as text, or one text for each entry,
- * and all of that comes as one text with a line break between.
- */
-function valueOf(text: string): Json {
-  const one = parsed(text);
-  if (one !== undefined) {
-    return one;
-  }
-  const many = parsed(`[${text.replaceAll(/([}\]])\n(?=[{[])/gu, "$1,")}]`);
-  const blocks = Array.isArray(many) ? many : [parsed(text.split("\n", 1)[0] ?? "") ?? null];
-  const [first = null, ...others] = blocks;
-  if (!isFields(first) && !Array.isArray(first)) {
-    return text;
-  }
-  const inFirst = JSON.stringify(first);
-  const isRepeated = others.every((other) => inFirst.includes(JSON.stringify(other)));
-  return isRepeated ? first : [first, ...others];
 }
 
 /** Null when it is too much to be watched. */
 export function contentsOf(text: string, now: Date): Contents | null {
   const value = valueOf(text);
-  const items = itemsOf(value, "", { hasList: hasList(value), now });
+  const around: Around = { hasList: hasList(value), now, owners: [], field: null };
   // The same line can stand there twice, and a third one is new.
   const times = new Map<string, number>();
-  const counted = items.map((item) => {
+  const items = itemsOf(value, "", around).map((item) => {
     if (item.entry) {
       return item;
     }
@@ -273,14 +273,39 @@ export function contentsOf(text: string, now: Date): Contents | null {
     });
     return { ...item, parts };
   });
-  const marks = counted.reduce((sum, { parts }) => sum + parts.length + 1, 0);
-  return marks > MOST_MARKS ? null : { items: counted, isText: typeof value === "string" };
+  const asRow = isFields(value) ? rowOf(value, "", around) : null;
+  const all = asRow ? [...items, asRow] : items;
+  const marks = all.reduce((sum, { parts }) => sum + parts.length + 1, 0);
+  return marks > MOST_MARKS
+    ? null
+    : {
+        items,
+        asRow,
+        isList: Array.isArray(value),
+        hasList: around.hasList,
+        error: errorIn(value),
+      };
+}
+
+/** That a look saw a list which stands in nothing. One of its entries can come alone later. */
+const WAS_LIST = hash("list");
+
+/** One thing alone also counts as an entry, except when only what it is about has an ID. */
+const rowsIn = ({ items, asRow }: Contents) => [...items, ...(asRow ? [asRow] : [])];
+const entriesOf = (contents: Contents) => rowsIn(contents).flatMap(({ entry }) => entry ?? []);
+
+/**
+ * Whether the server said that something went wrong, and not what is there. Beside other values an error
+ * can be what someone waits for, so then it only counts in place of entries that were there.
+ */
+export function isFailed(contents: Contents, before: Seen | null): boolean {
+  const hadEntries = before !== null && before.entries.length > 0;
+  const isGone = hadEntries && entriesOf(contents).length === 0;
+  return contents.error === "alone" || (contents.error === "beside" && isGone);
 }
 
 const together = (now: Array<string>, older: Array<string>) =>
   [...new Set([...now, ...older])].slice(0, MOST_MARKS);
-
-const entriesOf = ({ items }: Contents) => items.flatMap(({ entry }) => entry ?? []);
 
 /**
  * What the next look compares with. When no entry of before is there, the answer can have been wrong for
@@ -288,7 +313,11 @@ const entriesOf = ({ items }: Contents) => items.flatMap(({ entry }) => entry ??
  */
 export function seenOf(contents: Contents, before: Seen | null): Seen {
   const entries = entriesOf(contents).map(({ mark }) => mark);
-  const marks = contents.items.flatMap(({ parts }) => parts.map(({ mark }) => mark));
+  const isList = contents.isList || before?.marks.includes(WAS_LIST);
+  const marks = [
+    ...(isList ? [WAS_LIST] : []),
+    ...rowsIn(contents).flatMap(({ parts }) => parts.map(({ mark }) => mark)),
+  ];
   const isOther = before !== null && !before.entries.some((mark) => entries.includes(mark));
   const kept = isOther && before.entries.length > 0 ? before : { entries: [], marks: [] };
   return {
@@ -326,66 +355,27 @@ function movedUp(contents: Contents, before: Seen): Set<string> {
 }
 
 /** What is there and was not at the last look. What is gone never counts. */
-export function newIn(contents: Contents, before: Seen): Array<News> {
+export function changesIn(contents: Contents, before: Seen): Array<Change> {
+  const { items, asRow, hasList: isListed } = contents;
   const known = new Set([...before.entries, ...before.marks]);
-  const moved = movedUp(contents, before);
+  const isRow =
+    asRow !== null &&
+    (known.has(WAS_LIST) || (asRow.entry !== null && !known.has(asRow.entry.mark)));
   // “No emails found” in place of a list only says that all are gone.
-  if (before.entries.length > 0 && contents.isText) {
+  if (before.entries.length > 0 && !isListed && !asRow?.entry) {
     return [];
   }
-  return contents.items.flatMap(({ entry, whole, parts }) => {
-    if (entry && !known.has(entry.mark)) {
-      return moved.has(entry.mark) ? [] : { ids: entry.ids, isAdded: true, text: whole };
-    }
-    const added = parts.filter(({ mark, isQuiet }) => !isQuiet && !known.has(mark));
-    if (added.length === 0) {
+  const moved = movedUp(contents, before);
+  return (isRow ? [asRow] : items).flatMap((item) => {
+    const isAdded = item.entry !== null && !known.has(item.entry.mark);
+    if (isAdded && moved.has(item.entry?.mark ?? "")) {
       return [];
     }
-    const texts = [...new Set(added.map(({ text }) => text))].join("\n");
-    return {
-      ids: entry?.ids ?? [],
-      isAdded: false,
-      text: entry ? `${entry.ids.join(" ")}\n${texts}` : texts,
-    };
+    const parts = item.parts.flatMap((part) =>
+      part.isQuiet || known.has(part.mark)
+        ? []
+        : { part, added: part.within.find(({ mark }) => !known.has(mark)) ?? null },
+    );
+    return isAdded || parts.length > 0 ? { item, isAdded, parts } : [];
   });
-}
-
-/** IDs in what runs of routines wrote. `isMade` is whether a tool answered with it and was not given it. */
-export type Written = ReadonlyArray<{ id: string; isMade: boolean }>;
-
-/** What tells whether a run wrote these things itself. */
-export const tellingIds = (news: ReadonlyArray<News>) => [
-  ...new Set(news.flatMap(({ ids }) => ids.filter((id) => id.length >= TELLING_ID))),
-];
-
-/**
- * Leaves out what runs of routines wrote themselves. Whoever only put a label on a new email has not
- * written it, so a new entry counts as theirs when they got its ID back. A reply of someone else in the
- * same thread has an ID of its own.
- */
-export function withoutOwn(news: ReadonlyArray<News>, written: Written): Array<News> {
-  const own = new Map(written.map(({ id, isMade }) => [id, isMade]));
-  return news.filter((one) => {
-    const ids = tellingIds([one]);
-    return ids.length === 0 || !ids.every((id) => (one.isAdded ? own.get(id) : own.has(id)));
-  });
-}
-
-/** `more` is how many more are new. */
-export const told = z.object({ entries: z.array(z.string()), more: z.int() });
-export type Told = z.infer<typeof told>;
-
-/** As much of it as a model gets. */
-export function toTell(news: ReadonlyArray<News>): Told {
-  const entries: Array<string> = [];
-  let left = TOLD.all;
-  for (const { text } of news.slice(0, TOLD.entries)) {
-    const short = text.slice(0, TOLD.entry).toWellFormed();
-    if (short.length > left) {
-      break;
-    }
-    entries.push(short.length < text.length ? `${short}…` : short);
-    left -= short.length;
-  }
-  return { entries, more: news.length - entries.length };
 }

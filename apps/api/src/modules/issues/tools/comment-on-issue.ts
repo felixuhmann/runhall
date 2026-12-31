@@ -54,13 +54,15 @@ async function planComment(
     },
     plan: { ids },
     run: async () => {
+      const id = randomUUID();
       await addComment(records, signerOf(call), row.id, {
-        id: randomUUID(),
+        id,
         parentId: first?.id ?? null,
         body,
       });
       const told = names.length > 0 ? ` and mentioned ${listOf(names)}` : "";
-      return saved({ text: ended(`Commented on ${key}${told}`), issue: { number, key, title } });
+      const text = ended(`Commented on ${key}${told}`);
+      return saved({ text, issue: { number, key, title } }, id);
     },
   };
 }

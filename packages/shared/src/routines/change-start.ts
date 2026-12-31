@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** Minutes from one start by time to the next, and from one look at a tool to the next. */
 export const LEAST_MINUTES = 15;
-const DAY_MINUTES = 24 * 60;
+export const DAY_MINUTES = 24 * 60;
 /** Of the input as JSON, in characters. */
 const INPUT_LENGTH = 4000;
 
@@ -44,8 +44,11 @@ export const watchableTool = changeStart
   .extend({ fields: z.array(askedField) });
 export type WatchableTool = z.infer<typeof watchableTool>;
 
-/** Such as every hour or every 15 minutes. */
+/** Such as every day, every hour or every 15 minutes. */
 export function everyInWords(minutes: number): string {
+  if (minutes === DAY_MINUTES) {
+    return "every day";
+  }
   const hours = minutes / 60;
   return `every ${hours === 1 ? "hour" : Number.isInteger(hours) ? `${hours} hours` : `${minutes} minutes`}`;
 }

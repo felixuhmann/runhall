@@ -1,6 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { Seen, Written } from "../tools/changes.rules.ts";
+import type { Seen } from "../tools/changes.rules.ts";
+import type { Written } from "../tools/written.rules.ts";
 
 interface Saw {
   seen: Seen;
@@ -88,9 +89,29 @@ export function watchRecords(tx: Transaction, workspaceId: string) {
       await tx.routineWatch.updateMany({ where: { workspaceId, routineId }, data: { nextAt } });
     },
 
-    /** Those of these IDs that runs of any routine here wrote since then, with no word about which. */
-    written: (ids: Array<string>, since: Date, reads: Array<string>): Promise<Written> =>
-      tx.$queryRaw<Array<Written[number]>>`
-        SELECT * FROM written_by_routines(${ids}::text[], ${since}::timestamptz, ${reads}::text[])`,
+    /**
+     * What a run of a routine wrote. It stays for the looks of all routines here, with no word about
+     * which run that was.
+     */
+    note: async (written: Array<Written>, at: Date) => {
+      const [identities, made] = [
+        written.map(({ identity }) => identity),
+        written.map(({ isMade }) => isMade),
+      ];
+      await tx.$executeRaw`
+        INSERT INTO "routine_write" ("workspace_id", "identity", "is_made", "at")
+        SELECT ${workspaceId}::uuid, "identity", "is_made", ${at}
+        FROM unnest(${identities}::text[], ${made}::boolean[]) AS given("identity", "is_made")
+        ON CONFLICT ("workspace_id", "identity", "is_made")
+          DO UPDATE SET "at" = greatest("routine_write"."at", excluded."at")`;
+    },
+
+    /** Those of these that runs of any routine here wrote since then. */
+    written: (identities: Array<string>, since: Date) =>
+      tx.$queryRaw<Array<Written>>`
+        SELECT "identity", bool_or("is_made") AS "isMade" FROM "routine_write"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "identity" = ANY(${identities}::text[])
+          AND "at" > ${since}
+        GROUP BY "identity"`,
   };
 }

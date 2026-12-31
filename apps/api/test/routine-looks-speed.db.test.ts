@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, it } from "vite-plus/test";
+import { closeRuntime, createRuntime } from "../src/app/create-runtime.ts";
+import { enterAs } from "../src/database/gate.ts";
 import { aliasOf } from "../src/modules/connections/connected-tools.rules.ts";
 import { startKey } from "../src/modules/routines/watches.rules.ts";
-import { requestsAbout, unrestricted, work } from "./harness.ts";
+import { identityOf } from "../src/modules/tools/written.rules.ts";
+import { options, requestsAbout, unrestricted, work } from "./harness.ts";
 import { addFor, connectMail, FRIDAY, office, untilLast } from "./routines.ts";
 
 const [SERVERS, ROUTINES] = [20, 200];
@@ -81,3 +84,43 @@ it(
     expect(requestsAbout(words)).toHaveLength(asked);
   },
 );
+
+const [NEW, WRITTEN] = [1000, 200_000];
+
+it(`knows ${NEW} new things among ${WRITTEN} that runs wrote`, { timeout: 180_000 }, async () => {
+  const at = await office();
+  const { workspaceId, agentId } = at;
+  const runtime = createRuntime(options);
+  try {
+    await unrestricted(
+      (tx) => tx.$executeRaw`
+        INSERT INTO "routine_write" ("workspace_id", "identity", "is_made", "at")
+        SELECT ${workspaceId}::uuid, 'old-' || n, n % 2 = 0, now() - n * interval '1 second'
+        FROM generate_series(1, ${WRITTEN}::int) n`,
+    );
+    const identities = Array.from({ length: NEW }, () => identityOf("mail", randomUUID()));
+    const [own = ""] = identities;
+    const took: Array<number> = [];
+    await enterAs(
+      runtime.database,
+      workspaceId,
+      { agentId, privateTo: null },
+      async ({ records: { watches } }) => {
+        const now = new Date();
+        await watches.note([{ identity: own, isMade: true }], now);
+        const since = new Date(now.getTime() - 24 * 60 * 60_000);
+        for (let count = 0; count < 5; count += 1) {
+          const start = performance.now();
+          const written = await watches.written(identities, since);
+          took.push(performance.now() - start);
+          expect(written).toEqual([{ identity: own, isMade: true }]);
+        }
+      },
+    );
+    const best = Math.min(...took);
+    console.info(`Comparing ${NEW} IDs with ${WRITTEN} took ${took.map(Math.round).join(", ")} ms`);
+    expect(best).toBeLessThan(500);
+  } finally {
+    await closeRuntime(runtime);
+  }
+});

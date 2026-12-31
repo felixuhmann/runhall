@@ -903,6 +903,7 @@ describe("a function that reads past the policies", () => {
       { name: "purge_expired_routines", callers: ["company_app"] },
       { name: "purge_plan_usage", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
+      { name: "purge_routine_writes", callers: ["company_app"] },
       { name: "purge_sales_imports", callers: ["company_app"] },
       { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
@@ -924,7 +925,6 @@ describe("a function that reads past the policies", () => {
       { name: "wake_above", callers: ["company_app"] },
       { name: "words_like", callers: ["company_app"] },
       { name: "workspaces_with_happenings", callers: ["company_app"] },
-      { name: "written_by_routines", callers: ["company_app"] },
     ]);
   });
 });
@@ -5498,49 +5498,35 @@ describe("a routine", () => {
     ).resolves.toBe(0);
   });
 
-  it("knows which IDs its own workspace wrote in runs of routines, and says no more", async () => {
+  it("knows in its whole workspace what routines wrote, and forgets it after 30 days", async () => {
     const agentId = await publicAgent(inForma(mira));
-    const { runId, conversationId } = await routine(inForma(mira), agentId, mira);
-    const step = {
-      messages: [
-        { content: [{ type: "tool-call", toolCallId: "one", input: { reply: "asked-1" } }] },
-      ],
-    };
-    const result = { step: 1, toolCallId: "one", tool: "mail_send", output: { sent: "made-1" } };
-    const read = { ...result, tool: "find_issues", output: { found: "read-1" } };
-    await inScope(db, inForma(mira), async (tx) => {
-      const run = { workspaceId: forma, conversationId, forId: mira, agentVersion: 1 };
-      await tx.run.createMany({
-        data: { ...run, id: runId, requestId: runId, routineRunId: runId, jobId: randomUUID() },
-      });
-      const event = { workspaceId: forma, conversationId, runId, words: "" };
-      await tx.event.createMany({
-        data: [
-          { ...event, position: 1, kind: "step", content: step },
-          { ...event, position: 2, kind: "result", content: result },
-          { ...event, position: 3, kind: "result", content: read },
-        ],
-      });
-    });
-    const written = (scope: Parameters<typeof inScope>[1], since = new Date(Date.now() - 60_000)) =>
-      inScope(
-        db,
-        scope,
-        (tx) => tx.$queryRaw`
-          SELECT * FROM written_by_routines(
-            ARRAY['made-1', 'asked-1', 'read-1', 'made'], ${since}::timestamptz, ARRAY['find_issues']
-          ) ORDER BY "id" COLLATE "C"`,
+    const [identity, old] = [randomUUID(), randomUUID()];
+    const at = new Date();
+    const note = (scope: Parameters<typeof inScope>[1], data: object = {}) =>
+      inScope(db, scope, (tx) =>
+        tx.routineWrite.createMany({
+          data: { workspaceId: forma, identity, isMade: true, at, ...data },
+        }),
       );
-    const all = [
-      { id: "asked-1", isMade: false },
-      { id: "made-1", isMade: true },
-    ];
-    await expect(written(inForma(mira))).resolves.toEqual(all);
-    // It wrote in a thread for one person, and a routine for everyone must know it too.
-    await expect(written({ workspaceId: forma, agentId, privateTo: null })).resolves.toEqual(all);
-    await expect(written(inForma(mira), new Date(Date.now() + 60_000))).resolves.toEqual([]);
-    await expect(written(inJuniper())).resolves.toEqual([]);
-    await expect(written({})).resolves.toEqual([]);
+    await expect(note(inJuniper())).rejects.toThrow(/row-level security/u);
+    await note(inForma(mira));
+    await note(inForma(mira), {
+      identity: old,
+      at: new Date(at.getTime() - 31 * 24 * 60 * 60_000),
+    });
+    const known = (scope: Parameters<typeof inScope>[1], ...identities: Array<string>) =>
+      inScope(db, scope, (tx) =>
+        tx.routineWrite.count({ where: { identity: { in: identities } } }),
+      );
+    // A run for one person wrote it, and a routine for everyone must know it too.
+    await expect(known({ workspaceId: forma, agentId, privateTo: null }, identity)).resolves.toBe(
+      1,
+    );
+    await expect(known(inForma(kim), identity)).resolves.toBe(1);
+    await expect(known(inJuniper(), identity)).resolves.toBe(0);
+    await expect(known({}, identity)).resolves.toBe(0);
+    await db.$executeRaw`SELECT purge_routine_writes()`;
+    await expect(known(inForma(mira), identity, old)).resolves.toBe(1);
   });
 
   it("tells the others whom someone chose, while they can use its agent", async () => {

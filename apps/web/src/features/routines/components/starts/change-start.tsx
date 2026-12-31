@@ -5,7 +5,7 @@ import { FormField } from "@/components/common/form-field";
 import { OptionSelect } from "@/components/common/option-select";
 import { TextField } from "@/components/common/text-field";
 import { FieldDescription } from "@/components/ui/field";
-import { aboutOf, askedWith, unaskedOf } from "@/features/routines/model/starts";
+import { aboutOf, askedWith, LOOK_STEPS, unaskedOf } from "@/features/routines/model/starts";
 import { explain } from "@/lib/api/explain";
 import type { StartProps } from "./start-props.ts";
 import { StepSelect } from "./step-select.tsx";
@@ -72,6 +72,7 @@ export function ChangeStartFields({
       <div className="flex">
         <StepSelect
           value={start.every}
+          steps={LOOK_STEPS}
           onChange={(every) => {
             onChange({ ...start, every });
           }}

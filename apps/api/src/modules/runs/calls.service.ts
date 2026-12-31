@@ -17,6 +17,7 @@ import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "
 import { defaultRule } from "../tools/tools.rules.ts";
 import type { Place } from "../tools/tools.rules.ts";
 import { isSamePlan } from "./approvals.rules.ts";
+import { noteWritten } from "./own-work.service.ts";
 import {
   asked,
   decidedMeanwhile,
@@ -102,12 +103,17 @@ export async function ruleFor(
   return { rule: asks ? "ask" : "on" } as const;
 }
 
-interface Settled {
+interface Settled extends Pick<Outcome, "isDone" | "made"> {
   kind: "result";
   output: z.core.util.JSONType;
   waitsFor: { requestId: string; step: number; call: number; tool: string } | null;
 }
-const told = (output: Settled["output"]): Settled => ({ kind: "result", output, waitsFor: null });
+const told = (output: Settled["output"]): Settled => ({
+  kind: "result",
+  output,
+  isDone: false,
+  waitsFor: null,
+});
 
 /**
  * Runs the call or puts it on a card. The same call as on an open card waits with that one, also
@@ -138,7 +144,7 @@ async function settle(
   const waitsFor = (card: Omit<NonNullable<Settled["waitsFor"]>, "tool">): Settled => {
     const { requestId, step, call } = card;
     const named = { requestId, step, call, tool };
-    return { kind: "result", output: (approval ? waiting : asked)(named), waitsFor: named };
+    return { ...told((approval ? waiting : asked)(named)), waitsFor: named };
   };
   const exact = z.json().parse(input) ?? {};
   const same = await records.requests.same(
@@ -153,7 +159,7 @@ async function settle(
     return write;
   }
   if (write.kind === "write" && write.run && rule === "on") {
-    return told((await write.run(context)).output);
+    return { ...told(null), ...(await write.run(context)) };
   }
   const card = await write.card(context);
   if (typeof card === "string") {
@@ -287,6 +293,10 @@ async function settleOne(
 
   async function save(records: WorkspaceRecords, answer: Settled | Answer, afterStop = false) {
     const { requests, events } = records;
+    // What a command or the browser did names nothing by its ID.
+    if (answer.isDone && (connected || write?.kind === "write")) {
+      await noteWritten({ records, job, step }, { connected, input, answer });
+    }
     if (item.kind === "approved") {
       const { id: requestId, decidedBy: by } = item;
       if (!by || answer.kind !== "made") {

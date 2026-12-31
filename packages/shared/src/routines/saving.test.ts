@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { When } from "./routine.ts";
-import { areSameStarts, GONE_START, NO_RUN_LEFT, planStarts } from "./saving.ts";
+import { areSameStarts, GONE_START, NO_RUN_LEFT, planStarts, SAME_LOOK } from "./saving.ts";
 import type { Standing } from "./saving.ts";
 
 const clock = { now: new Date("2027-01-06T10:00Z"), timeZone: "Europe/Vienna" };
@@ -18,12 +18,12 @@ const bug = (name: string | null): When => ({
   event: "issue_labeled",
   only: { label: { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e11", name } },
 });
-const mail = (input: Record<string, string>, name = "Mail"): When => ({
+const mail = (input: Record<string, string>, name = "Mail", every = 30): When => ({
   on: "change",
   tool: "read_mail",
   name,
   input,
-  every: 30,
+  every,
 });
 const old: Standing = {
   state: "on",
@@ -128,6 +128,17 @@ describe("one that exists", () => {
     expect(nextOf(plan(due, { when: [daily("12:00"), mail({ from: "Ada" })] }))).toBe(
       "2027-01-06T12:00",
     );
+  });
+
+  it("does not look at the same thing twice, whatever the interval and the order of the input", () => {
+    const one = mail({ from: "Ada", name: "Bo" });
+    const same = mail({ name: "Bo", from: "Ada" }, "Mail", 60);
+    expect(plan(null, { when: [one, same] })).toEqual({
+      problem: { field: "when", text: SAME_LOOK },
+    });
+    expect(plan(null, { when: [one, mail({ from: "Ada", name: "Cleo" })] })).toMatchObject({
+      state: "on",
+    });
   });
 
   it("listens anew only when what starts it by an event changes", () => {

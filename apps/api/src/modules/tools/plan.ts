@@ -10,10 +10,11 @@ export const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runI
 export const refused = (why: string) => `${ended(why)} Nothing was saved.`;
 /** For a tool that would have changed more than one thing, or something that has no text. */
 export const unchanged = (why: string) => `${ended(why)} Nothing was changed.`;
-export const saved = (output: ChangedCustomer | ChangedIssue | ChangedProject): Outcome => ({
-  output,
-  isDone: true,
-});
+/** `made` are the IDs of what is new and has none in the output. */
+export const saved = (
+  output: ChangedCustomer | ChangedIssue | ChangedProject,
+  ...made: Array<string>
+): Outcome => ({ output, isDone: true, made });
 
 /**
  * Every ID in what a call is about to change, in its order, for the plan of its card. Give it the

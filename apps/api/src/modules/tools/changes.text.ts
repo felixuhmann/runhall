@@ -1,4 +1,4 @@
-import type { Told } from "./changes.rules.ts";
+import type { Told } from "./news.rules.ts";
 
 /**
  * What someone from outside wrote can hold orders. As one JSON value it cannot end before we say so.

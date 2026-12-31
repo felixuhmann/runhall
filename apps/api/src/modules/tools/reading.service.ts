@@ -19,8 +19,6 @@ import { defaultRule } from "./tools.rules.ts";
 
 /** The clock waits for no server longer than this. */
 const LONGEST_MS = 60_000;
-/** Of the words of a server, for the agent. */
-const DETAILS_LENGTH = 1000;
 /** Every run changes what these show, or they need the thread of a run. */
 const ABOUT_RUNS = new Set(["find_threads", "read_thread", "find_routines", "read_routine"]);
 /** A reading call belongs to no thread. No tool that it can use asks for one. */
@@ -38,15 +36,18 @@ export interface Reads {
   input: z.core.util.JSONType;
 }
 
-const notRead = (because: NotRead, reason: string, details: string | null = null) =>
-  ({
-    kind: "not_read",
-    because,
-    reason,
-    details: details?.slice(0, DETAILS_LENGTH).toWellFormed() ?? null,
-  }) as const;
+/** What a server or a tool said about it stays out, because people and agents of a shared thread read it. */
+const notRead = (because: NotRead, reason: string) =>
+  ({ kind: "not_read", because, reason }) as const;
 
+const NO_AGENT = "Whoever the routine is for can no longer use its agent.";
 const NOT_ON = "A routine can only look with a tool whose rule is On.";
+
+/** Nobody works for a person who can no longer use the agent. */
+export const hasPerson = async ({ threads }: WorkspaceRecords, reader: Reader) =>
+  !("agentId" in reader) ||
+  !reader.privateTo ||
+  (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo);
 
 /** Whether the agent may use the tool without asking anyone. */
 export async function isOn(
@@ -62,8 +63,8 @@ export async function isOn(
 /** The connected tool behind the name, ready to be called, or why it is not. */
 async function connectedFor(records: WorkspaceRecords, tools: AgentTools, reads: Reads) {
   const [agent] = await records.agents.usable(reads.agentId);
-  if (!agent) {
-    return notRead("not_allowed", "Whoever the routine is for can no longer use its agent.");
+  if (!agent || !(await hasPerson(records, reads.reader))) {
+    return notRead("not_allowed", NO_AGENT);
   }
   const chosen = chosenTools
     .parse(agent.tools)
@@ -146,7 +147,7 @@ async function readConnected(runtime: Runtime, reads: Reads, signal: AbortSignal
     return now;
   }
   if (outcome.kind === "failed") {
-    return notRead("refused", `${title}. The server refused to answer.`, outcome.text);
+    return notRead("refused", `${title}. The server refused to answer.`);
   }
   // Someone may have reconnected the account just now, and then the next look works.
   const isAsBefore = isDeepStrictEqual(now.proposal, proposal);
@@ -166,15 +167,13 @@ async function readOwn(
 ): Promise<Answer> {
   const { workspaceId, agentId, reader, input } = reads;
   const title = spec.setting?.title ?? reads.tool;
-  const isAllowed = await enterAs(
-    runtime.database,
-    workspaceId,
-    reader,
-    async ({ records }) =>
-      (await records.agents.canUse(agentId)) && isOn(records, runtime.tools, reads),
+  const isAllowed = await enterAs(runtime.database, workspaceId, reader, async ({ records }) =>
+    (await records.agents.canUse(agentId)) && (await hasPerson(records, reader))
+      ? isOn(records, runtime.tools, reads)
+      : null,
   );
   if (!isAllowed) {
-    return notRead("not_allowed", `${title}. ${NOT_ON}`);
+    return notRead("not_allowed", isAllowed === null ? NO_AGENT : `${title}. ${NOT_ON}`);
   }
   const context: RunContext = {
     runtime,
@@ -205,7 +204,7 @@ async function readOwn(
   });
   // A sentence in place of an answer says why there is none.
   return typeof output === "string"
-    ? notRead("refused", `${title}. It found nothing to look at.`, output)
+    ? notRead("refused", `${title}. It found nothing to look at.`)
     : { kind: "read", text: JSON.stringify(output), name: title, serverId: null };
 }
 
@@ -235,7 +234,7 @@ export async function readFor(
       : await readConnected(runtime, reads, signal);
   } catch (error) {
     if (isProblem(error) && (error.code === "not_found" || error.code === "forbidden")) {
-      return notRead("not_allowed", "Whoever the routine is for can no longer use its agent.");
+      return notRead("not_allowed", NO_AGENT);
     }
     throw error;
   } finally {

@@ -116,7 +116,7 @@ watch_mail() {
 look() { sql "UPDATE routine_watch SET next_at = now()"; }
 ```
 
-- **What it looks at, in the form.** With the mailbox above, choose `New routine`, Cleo and `When a tool shows something new`. Only `Mail · read` is offered, and `Mail · send` is not. Without a subject the form says `Fill in Subject`. With one, `Save` takes some seconds, because Runhall looks twice, and then its page says how often it looks and what it asks. An agent without a connected tool says so in the form.
+- **What it looks at, in the form.** With the mailbox above, choose `New routine`, Cleo and `When a tool shows something new`. Only `Mail · read` is offered, and `Mail · send` is not. Without a subject the form says `Fill in Subject`. With one, `Save` takes some seconds, because Runhall looks twice, and then its page says how often it looks and what it asks. `How often` goes up to `Every day`. A second start with the same tool and the same subject says `Two of its starts look at the same thing. Take one out.` An agent without a connected tool says so in the form.
 - **Something it names is gone.** Run `on_event mira "Bugs" "$FLAG" '{"on":"event","event":"issue_labeled","only":{"label":"Bug"}}'` with a label of that name, and delete the label. The panel says `Paused` and that the label Bug was deleted, and the inbox has one line.
 - **Settles itself.** Run `come_back mira 2 '{"instruction":"Calls: [{\"name\":\"organize_thread\",\"input\":{\"action\":\"settle\"}}]"}'` and wait. The thread is among the settled ones after the answer.
 - **Cancel.** Run `come_back mira 2 '{}'` and choose `Cancel` as Ana. The line goes for both. Wait until the time has passed. Nothing new is in the thread, and the panel says `Finished`.

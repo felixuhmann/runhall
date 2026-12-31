@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { LEAST_MINUTES, MOST_FAILURES } from "@company/shared";
 import type { ChangeStart, When } from "@company/shared";
 import { z } from "zod";
+import { inOrder } from "../tools/answers.rules.ts";
 import type { Answer } from "../tools/changes.rules.ts";
 
 export const changeStartsIn = (when: Array<When>): Array<ChangeStart> =>
@@ -10,15 +11,7 @@ export const changeStartsIn = (when: Array<When>): Array<ChangeStart> =>
 /** The same however the input is ordered. Another interval looks at the same thing. */
 export const startKey = ({ tool, input }: Pick<ChangeStart, "tool" | "input">) =>
   createHash("sha256")
-    .update(
-      JSON.stringify([tool, input], (_key, value: unknown) =>
-        typeof value === "object" && value !== null && !Array.isArray(value)
-          ? Object.fromEntries(
-              Object.entries(value).toSorted(([one], [other]) => (one < other ? -1 : 1)),
-            )
-          : value,
-      ),
-    )
+    .update(JSON.stringify([tool, inOrder(input)]))
     .digest("base64url");
 
 export const minutesAfter = (at: Date, minutes: number) =>

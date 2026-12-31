@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { IconButton } from "@/components/common/icon-button";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { daysFrom, hourAfter, timesOf } from "@/features/routines/model/starts";
+import { daysFrom, hourAfter, STEPS, timesOf } from "@/features/routines/model/starts";
 import type { StartProps } from "./start-props.ts";
 import { StepSelect } from "./step-select.tsx";
 import { TimeInput } from "./time-input.tsx";
@@ -140,6 +140,7 @@ function Through({
     <div className="flex flex-wrap items-center gap-2">
       <StepSelect
         value={times.every}
+        steps={STEPS}
         onChange={(every) => {
           onChange({ ...times, every });
         }}

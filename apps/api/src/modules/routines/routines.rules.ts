@@ -23,8 +23,8 @@ import type {
 } from "@company/shared";
 import { z } from "zod";
 import { deviceModelOf } from "../devices/devices.rules.ts";
-import { told } from "../tools/changes.rules.ts";
 import { changesMessage } from "../tools/changes.text.ts";
+import { told } from "../tools/news.rules.ts";
 import { watchProblem } from "./watches.rules.ts";
 
 export type RunState = RoutineRunState;

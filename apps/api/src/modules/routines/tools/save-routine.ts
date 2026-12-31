@@ -4,10 +4,12 @@ import {
   GONE_START,
   inputInWords,
   LEAST_MINUTES,
+  looksTwice,
   MOST_EVENT_RUNS,
   NO_RUN_LEFT,
   routineChoices,
   runsInWords,
+  SAME_LOOK,
   whensInZones,
 } from "@company/shared";
 import type { RoutineChoices, SaveProblem, When } from "@company/shared";
@@ -370,7 +372,7 @@ export const saveRoutine = writes({
     `when has one to eight starts. One that comes only once is {"on":"once","at":"2027-01-07T09:00"}, the day and time as clocks show them. Work out in an hour or on Thursday from the time now. One that repeats has on: "time", days and times. days is {"week":["monday"]} or {"month":[1,"last"]}, where last is the last day of the month. times is {"at":["16:00"]} with 24 hours, or {"every":60,"from":"08:00","to":"18:00"} in minutes, at least ${LEAST_MINUTES}. A start less than ${LEAST_MINUTES} minutes after another is left out. Each can have a timeZone. Without it, it is that of the person. Choose the rarest time that still helps, and waking hours. When the person names no time, choose one that fits and say which.`,
     'One that waits for something to happen is {"on":"event","event":"deal_moved","only":{"stage":"Negotiation"}}. event is deal_added, deal_moved, which is a new stage, deal_won, deal_lost, issue_added, issue_moved, which is a new status, issue_labeled, which is a label that an issue gets, also when it is added with it, comment_added or contact_added. only narrows it down by name, and without it every such event counts. Deals have stage, label and owner, but deal_won and deal_lost no stage. Issues have status, label, project and assignee, but issue_labeled no status. comment_added has about, which is issue, deal or company, and project for issues. contact_added has owner. stage and status are the new ones. Each takes one value, so give two starts for two stages. owner and assignee can be me.',
     `Each event starts a run of its own, also several at once, and at most ${MOST_EVENT_RUNS} begin within an hour. The run is told what happened, with the names and the comment, so the instruction says only what to do about it. What you and other agents change in a run of a routine starts no routine. Use an event when the person says when, whenever or each time that something happens, and never a time that looks for it again and again. One routine can have times and events.`,
-    `One that waits for something new outside of Runhall, such as an email that comes in, is {"on":"change","tool":"…","input":{…},"every":30}. tool is the name of one of your tools that only reads and whose rule is On, as you call it, and input is what you would give it. Runhall calls it every so many minutes, at least ${LEAST_MINUTES}, without a model, and only something new in its answer starts a run, which is told what is new. So use this and never a time that looks for it again and again. Choose a tool that lists things with their IDs, the newest first, and an input that finds only what matters, such as unread emails from one sender. Try it before you save. A yes or no in a list is not watched, and neither is a change of order or something that goes away. To watch one such thing, read that thing alone. When you save it, Runhall looks twice and refuses with the difference when the two are not the same. The runs are not told what they or other routines wrote, as far as it has an ID. Say in the instruction to do nothing when only that is new. For what happens in Runhall use an event.`,
+    `One that waits for something new outside of Runhall, such as an email that comes in, is {"on":"change","tool":"…","input":{…},"every":30}. tool is the name of one of your tools that only reads and whose rule is On, as you call it, and input is what you would give it. Runhall calls it every so many minutes, at least ${LEAST_MINUTES}, without a model, and only something new in its answer starts a run, which is told what is new. So use this and never a time that looks for it again and again. Choose a tool that lists things with their IDs, the newest first, and an input that finds only what matters, such as unread emails from one sender. Try it before you save. A yes or no in a list is not watched, and neither is a change of order or something that goes away. To watch one such thing, read that thing alone. When you save it, Runhall looks twice and refuses when the two are not the same, with the names of the fields that differ. The runs are not told what they or other routines wrote, as far as it has an ID. Say in the instruction to do nothing when only that is new. For what happens in Runhall use an event.`,
     "runs is how many times it runs by itself, and then it is finished. Leave it out, or give null, to go on until someone ends it. Prefer once or a few runs to one without an end. To look again and again until something is done, add one routine that repeats with runs, and say in the instruction to end it with control_routine once that is done. A run cannot plan another one.",
     "answersIn is this_thread, where you come back to this conversation with everything in it, or new_threads, a new one for each run. Leave it out and one with a single run comes back here, and one with several opens new threads. Choose this_thread for one that repeats only when it is about this conversation and has few runs, because a long thread makes every run dearer.",
     "who is everyone, for all who can use you, or only_me. Leave it out for a new one that is for the same people as this thread.",
@@ -385,16 +387,14 @@ export const saveRoutine = writes({
     { runtime, reader, job: { workspaceId }, agentId, signal },
     { routineId = null, when = [] },
   ) => {
-    const looks = await firstLooks(
-      runtime,
-      { workspaceId, agentId, reader, routineId },
-      when.filter((start) => start.on === "change"),
-      { signal },
-    );
+    const starts = when.filter((start) => start.on === "change");
+    if (looksTwice(starts)) {
+      return refused(SAME_LOOK);
+    }
+    const place = { workspaceId, agentId, reader, routineId };
+    const looks = await firstLooks(runtime, place, starts, { signal });
     return "reason" in looks
-      ? refused(
-          `Runhall cannot look with ${looks.tool}: ${[looks.reason, looks.details].filter(Boolean).join(" ")}`,
-        )
+      ? refused(`Runhall cannot look with ${looks.tool}: ${looks.reason}`)
       : looks;
   },
   ...prepared(prepareSave),

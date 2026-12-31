@@ -181,7 +181,7 @@ test("someone chooses in the form what a routine looks at", async ({
 
   await expect(form.getByText("Fill in Subject.")).toBeVisible();
   await form.getByLabel("Subject").fill("Invoice");
-  await pick(mira, "How often", "Every 30 minutes");
+  await pick(mira, "How often", "Every day");
   await pick(mira, "Who can use it", /^Everyone/u);
   expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await form.getByRole("button", { name: "Save" }).click();
@@ -189,7 +189,7 @@ test("someone chooses in the form what a routine looks at", async ({
   await expect(mira.getByRole("heading", { name: "New emails", level: 1 })).toBeVisible({
     timeout: 45_000,
   });
-  const starts = "When Mail · read shows something new, every 30 minutes";
+  const starts = "When Mail · read shows something new, every day";
   await expect(mira.getByText(starts)).toBeVisible();
   await expect(mira.getByText("subject: Invoice")).toBeVisible();
 

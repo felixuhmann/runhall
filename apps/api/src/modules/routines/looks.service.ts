@@ -7,18 +7,13 @@ import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { logFailure } from "../../platform/failure-log.ts";
-import {
-  contentsOf,
-  newIn,
-  seen,
-  seenOf,
-  tellingIds,
-  toTell,
-  withoutOwn,
-} from "../tools/changes.rules.ts";
-import type { Answer, News, Seen } from "../tools/changes.rules.ts";
-import { readFor } from "../tools/reading.service.ts";
-import { hasPerson, heldBackNow } from "./events.service.ts";
+import { changesIn, contentsOf, isFailed, seen, seenOf } from "../tools/changes.rules.ts";
+import type { Answer, Contents, Seen } from "../tools/changes.rules.ts";
+import { idsIn, newsIn, toTell } from "../tools/news.rules.ts";
+import type { News } from "../tools/news.rules.ts";
+import { hasPerson, readFor } from "../tools/reading.service.ts";
+import { identityOf } from "../tools/written.rules.ts";
+import { heldBackNow } from "./events.service.ts";
 import { holdPlace, placeNow } from "./place.service.ts";
 import type { Place } from "./place.service.ts";
 import { beginRun, isAtWork, makeRoom } from "./routines.service.ts";
@@ -35,8 +30,6 @@ const WAIT_MS = 10_000;
 const SERVERS_AT_ONCE = 8;
 /** What a run wrote can be found by a server some time after it was saved. */
 const SHOWS_WITHIN_MINUTES = 5;
-/** Of what is new, so many are compared with what runs wrote. */
-const MOST_IDS = 300;
 
 interface Target {
   workspaceId: string;
@@ -108,19 +101,44 @@ async function take(
 }
 
 /** What is new, without what runs of routines wrote since the last look. */
-async function othersIn(
+async function othersNews(
   { watches }: WorkspaceRecords,
-  { tools }: Runtime,
-  news: Array<News>,
-  { seenAt }: Held,
+  contents: Contents,
+  server: string,
+  { seen: before, seenAt }: Held,
 ): Promise<Array<News>> {
-  const ids = tellingIds(news).slice(0, MOST_IDS);
-  if (ids.length === 0) {
-    return news;
+  const changes = changesIn(contents, before);
+  if (changes.length === 0) {
+    return [];
   }
-  const reads = [...tools].flatMap(([name, { spec }]) => (spec.effect === "read" ? [name] : []));
+  const identities = new Map(idsIn(changes).map((id) => [id, identityOf(server, id)]));
   const since = minutesAfter(seenAt, -SHOWS_WITHIN_MINUTES);
-  return withoutOwn(news, await watches.written(ids, since, reads));
+  const written = await watches.written([...identities.values()], since);
+  const known = new Map(written.map(({ identity, isMade }) => [identity, isMade]));
+  return newsIn(changes, (ids) => {
+    const its = ids.map((id) => known.get(identities.get(id) ?? ""));
+    if (its.length === 0 || its.includes(undefined)) {
+      return null;
+    }
+    return its.includes(true) ? "made" : "touched";
+  });
+}
+
+/** What the answer shows, or why it says nothing about what is there. */
+function readIn(answer: Answer, before: Seen, now: Date) {
+  if (answer.kind === "not_read") {
+    return answer;
+  }
+  const contents = contentsOf(answer.text, now);
+  if (!contents) {
+    return {
+      because: "too_much",
+      reason: `${answer.name}. It shows too much to be compared.`,
+    } as const;
+  }
+  return isFailed(contents, before)
+    ? ({ because: "refused", reason: `${answer.name}. The server refused to answer.` } as const)
+    : { contents, serverId: answer.serverId };
 }
 
 /**
@@ -131,14 +149,15 @@ async function othersIn(
 async function keep(
   records: WorkspaceRecords,
   runtime: Runtime,
-  { routineId, start }: Target,
+  { workspaceId, routineId, start }: Target,
   {
     held,
+    reader,
     answer,
     began,
     now,
     isAlone,
-  }: { held: Held; answer: Answer; began: Date; now: Date; isAlone: boolean },
+  }: { held: Held; reader: Reader; answer: Answer; began: Date; now: Date; isAlone: boolean },
 ): Promise<boolean> {
   const { routines, watches } = records;
   const found = await routines.find(routineId);
@@ -149,22 +168,24 @@ async function keep(
   if (!watch || routine.state !== "on") {
     return true;
   }
+  // Another start of it can have begun a run while the server answered, and its person can have lost the
+  // agent. What was seen stays as it was, so the next look finds the same again.
+  if (
+    (await isAtWork(records, routine, await routines.open(routineId), { withAside: true })) ||
+    !(await hasPerson(records, reader))
+  ) {
+    return true;
+  }
   const { change } = held;
-  const contents = answer.kind === "read" ? contentsOf(answer.text, now) : null;
-  if (!contents) {
-    const failure =
-      answer.kind === "read"
-        ? ({
-            because: "too_much",
-            reason: `${answer.name}. It shows too much to be compared.`,
-          } as const)
-        : answer;
+  const read = readIn(answer, held.seen, now);
+  if (!("contents" in read)) {
     const known = watchProblem.nullable().parse(watch.problem);
-    const after = afterFailure({ failures: watch.failures, problem: known }, failure, change, now);
+    const after = afterFailure({ failures: watch.failures, problem: known }, read, change, now);
     await watches.change(routineId, start, after);
     return true;
   }
-  const news = await othersIn(records, runtime, newIn(contents, held.seen), held);
+  const { contents, serverId } = read;
+  const news = await othersNews(records, contents, serverId ?? workspaceId, held);
   if (news.length > 0 && isTaken(place)) {
     return true;
   }
@@ -237,7 +258,14 @@ export async function lookOnce(
       workspaceId,
       reader,
       ({ records }) =>
-        keep(records, runtime, target, { held, answer, began, now, isAlone: lock === true }),
+        keep(records, runtime, target, {
+          held,
+          reader,
+          answer,
+          began,
+          now,
+          isAlone: lock === true,
+        }),
       lock,
     );
   if (!(await save("shared"))) {

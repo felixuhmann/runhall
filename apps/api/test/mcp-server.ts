@@ -4,13 +4,18 @@ import { json, text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 
+interface Email {
+  id: string;
+  from: string;
+  subject: string;
+}
 /** What one account finds there. Without one, its tools only say that they did it. */
 export interface Mailbox {
-  /** The newest first. */
-  messages: Array<{ id: string; from: string; subject: string }>;
+  /** The newest first, or conversations with those in them. */
+  messages: Array<Email | { id: string; messages: Array<Email> }>;
   /** Whether an email that it sends is there too, and the answer has its ID. */
   keepsSent: boolean;
-  answer: "ok" | "refuse" | "down" | "silent" | "clock";
+  answer: "ok" | "refuse" | "down" | "silent" | "clock" | "limited";
   /** Before it answers, once the call has arrived. */
   before: null | ((subject: string) => Promise<void>);
 }
@@ -370,6 +375,9 @@ export function mailServer() {
       }
       if (params?.name === "read") {
         const { messages } = mailbox;
+        if (mailbox.answer === "limited") {
+          return JSON.stringify({ error: "Rate limited" });
+        }
         return JSON.stringify(
           mailbox.answer === "clock" ? { messages, asked: state.calls.length } : { messages },
         );
