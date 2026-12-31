@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { agentQuery } from "@/features/agents/api/queries";
-import { mergeResponse } from "@/features/chat/model/conversations";
+import { mergeResponse } from "@/features/chat/model/merge";
 import { markSeen } from "@/features/inbox/api/mark-seen";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import { modelChoicesQuery } from "@/features/models/api/queries";

@@ -1,6 +1,6 @@
 import type { ListedRoutine } from "@company/shared";
 import { useNavigate } from "react-router";
-import { agentPath, onlyMePath } from "@/features/agents/model/agents";
+import { agentPath, onlyMePath } from "@/features/agents/model/address";
 import { writing } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
 

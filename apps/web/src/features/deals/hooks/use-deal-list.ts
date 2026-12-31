@@ -4,11 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
-import { dealFiltersOf, isBoardOf, useDealAddress } from "@/features/deals/model/deals";
-import { lookerAt } from "@/features/issues/model/issues";
+import { dealFiltersOf, isBoardOf } from "@/features/deals/model/address";
+import { lookerAt } from "@/features/people/model/looker";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { workspaceQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
+import { useDealAddress } from "./use-deal-address.ts";
 
 /** A column of the board, or the whole table. */
 export interface DealGroup {

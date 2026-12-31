@@ -5,11 +5,12 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { useRoutineChange } from "@/features/routines/api/mutations";
-import { isDue, useRoutineLink } from "@/features/routines/model/routines";
+import { isDue } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { formatDayWithin } from "@/lib/format/time";
+import { useRoutineLink } from "./use-routine-at.ts";
 
 /** Above a thread in which a routine answers: when its agent does so next, and how to end that. */
 export function ComesBack({

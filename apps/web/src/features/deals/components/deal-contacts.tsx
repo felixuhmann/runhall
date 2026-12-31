@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandSeparator } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ContactOptions } from "@/features/customers/parts/contact-picker";
 import { ContactMenu, ContactRow } from "@/features/customers/parts/contact-row";
 import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
-import { ContactOptions } from "@/features/customers/parts/pickers";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 
 /** Whoever takes part in a deal at the customer, or anywhere else. */

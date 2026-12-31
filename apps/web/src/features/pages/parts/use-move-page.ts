@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { useSaveMove } from "@/features/pages/api/mutations";
-import type { PageMove } from "@/features/pages/model/pages";
+import type { PageMove } from "@/features/pages/model/tree";
 import { explain } from "@/lib/api/explain";
 
 /** Moves a page in the list at once, and back if the server refuses. */

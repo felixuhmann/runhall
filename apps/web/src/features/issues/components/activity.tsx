@@ -26,8 +26,8 @@ import type { SaveText } from "@/features/comments/parts/comment-box";
 import { Box, Comment } from "@/features/comments/parts/comments";
 import type { OpenBox } from "@/features/comments/parts/comments";
 import { Follow } from "@/features/comments/parts/follow";
-import { describeActivity } from "@/features/issues/model/issues";
-import type { IssueEvent } from "@/features/issues/model/issues";
+import { describeActivity } from "@/features/issues/model/wording";
+import type { IssueEvent } from "@/features/issues/model/wording";
 import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
 import { useShell } from "@/hooks/use-shell";
 

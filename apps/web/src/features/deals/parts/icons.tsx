@@ -1,53 +1,18 @@
-import type {
-  DealSource,
-  DealStage,
-  DealState,
-  FieldType,
-  IssueStatus,
-  Relationship,
-  SalesKind,
-} from "@company/shared";
+import type { DealSource, DealStage, DealState, IssueStatus } from "@company/shared";
 import {
   Ban,
-  Building2,
-  Calendar,
-  Circle,
   CircleDashed,
-  CircleUserRound,
   Ellipsis,
   Handshake,
-  Hash,
   Inbox,
-  List,
   Repeat,
   Send,
-  Star,
-  StarOff,
   Ticket,
   Trophy,
-  Type,
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { StatusIcon } from "@/features/issues/parts/icons";
-
-export const customerIcon: Record<SalesKind, LucideIcon> = {
-  deal: Handshake,
-  company: Building2,
-  contact: CircleUserRound,
-};
-
-const icons: Record<Relationship, LucideIcon> = {
-  prospect: CircleDashed,
-  customer: Star,
-  former_customer: StarOff,
-  partner: Handshake,
-  other: Circle,
-};
-export function RelationshipIcon({ relationship }: { relationship: Relationship }) {
-  const Icon = icons[relationship];
-  return <Icon aria-hidden className="size-4 shrink-0" />;
-}
 
 const sources: Record<DealSource, LucideIcon> = {
   referral: Users,
@@ -59,17 +24,6 @@ const sources: Record<DealSource, LucideIcon> = {
 };
 export function SourceIcon({ source }: { source: DealSource | null }) {
   const Icon = source ? sources[source] : CircleDashed;
-  return <Icon aria-hidden className="size-4 shrink-0" />;
-}
-
-const fieldTypes: Record<FieldType, LucideIcon> = {
-  text: Type,
-  number: Hash,
-  date: Calendar,
-  choice: List,
-};
-export function FieldIcon({ type }: { type: FieldType }) {
-  const Icon = fieldTypes[type];
   return <Icon aria-hidden className="size-4 shrink-0" />;
 }
 

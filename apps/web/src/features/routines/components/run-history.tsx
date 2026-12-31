@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { conversationPath } from "@/features/chat/model/address";
 import { historyQuery, useWaiting } from "@/features/routines/api/routines";
 import { happenedText, timeOf, tookText } from "@/features/routines/model/routines";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";

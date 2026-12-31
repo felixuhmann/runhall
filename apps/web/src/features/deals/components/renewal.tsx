@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import type { useRenewal } from "@/features/deals/hooks/use-closing";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { dealPath } from "@/features/deals/model/deals";
+import { dealPath } from "@/features/deals/model/address";
 import { StageIcon, StateIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
 

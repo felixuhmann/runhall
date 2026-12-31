@@ -8,15 +8,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useAsk } from "@/features/chat/api/mutations";
 import { Chat } from "@/features/chat/components/chat";
 import { AudiencePicker } from "@/features/chat/components/composer/audience";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { conversationPath } from "@/features/chat/model/address";
 import { modelChoicesQuery } from "@/features/models/api/queries";
 import {
-  ModelPicker,
   offeredNow,
   sourcesOf,
   usesChatGpt,
   withoutDevices,
-} from "@/features/models/parts/model-picker";
+} from "@/features/models/model/sources";
+import { ModelPicker } from "@/features/models/parts/model-picker";
 import { NoModels } from "@/features/models/parts/no-models";
 import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";

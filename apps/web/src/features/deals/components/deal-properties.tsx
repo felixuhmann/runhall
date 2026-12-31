@@ -3,26 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { DayPicker } from "@/components/common/picker";
 import { Fact, PropertyRow } from "@/components/common/property-row";
+import { CompanyProperty } from "@/features/customers/parts/company-picker";
+import { ContactPicker } from "@/features/customers/parts/contact-picker";
 import { LastContactFact } from "@/features/customers/parts/last-contact";
-import {
-  AmountPicker,
-  CompanyProperty,
-  ContactPicker,
-  DealProjectPicker,
-  OwnerPicker,
-  SourcePicker,
-  StagePicker,
-} from "@/features/customers/parts/pickers";
 import { dealsQuery } from "@/features/deals/api/queries";
 import { Renewals } from "@/features/deals/components/closing";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 import { StageIcon } from "@/features/deals/parts/icons";
+import { StagePicker } from "@/features/deals/parts/stage-picker";
 import { labelsQuery } from "@/features/labels/api/queries";
-import { LabelPicker } from "@/features/labels/parts/labels";
+import { LabelPicker } from "@/features/labels/parts/label-picker";
+import { OwnerPicker } from "@/features/people/parts/person-picker";
 import { OpenProject } from "@/features/projects/parts/open-project";
 import { rowOf } from "@/features/sales-fields/parts/fields";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useShell } from "@/hooks/use-shell";
+import { AmountPicker } from "./amount-picker.tsx";
+import { DealProjectPicker } from "./deal-project-picker.tsx";
+import { SourcePicker } from "./source-picker.tsx";
 
 /** Each choice applies at once. */
 export function DealProperties({ deal }: { deal: Deal }) {

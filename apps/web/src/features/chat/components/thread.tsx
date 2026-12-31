@@ -20,27 +20,23 @@ import { Audience } from "@/features/chat/components/composer/audience";
 import { CompanyButton, ContinueOnCompany } from "@/features/chat/components/continue-on-company";
 import type { Interrupted } from "@/features/chat/components/continue-on-company";
 import { SendFailed } from "@/features/chat/components/send-failed";
-import {
-  activityOf,
-  interruptionOf,
-  mayCostAgain,
-  messagesOf,
-  turnsOf,
-} from "@/features/chat/model/conversations";
+import { messagesOf } from "@/features/chat/model/messages";
 import { pauseText } from "@/features/chat/model/pauses";
+import { activityOf, interruptionOf, mayCostAgain } from "@/features/chat/model/thread-text";
+import { turnsOf } from "@/features/chat/model/turns";
 import { TaskContext } from "@/features/chat/parts/thread-context";
-import { ComputerPanel, ComputerSpace } from "@/features/computers/parts/computer-panel";
+import { ComputerPanel } from "@/features/computers/parts/computer-panel";
+import { ComputerSpace } from "@/features/computers/parts/computer-space";
 import { modelChoicesQuery } from "@/features/models/api/queries";
 import {
-  ModelName,
-  ModelPicker,
   sourceIdOf,
   sourcesOf,
   stillOffered,
   usesChatGpt,
   withoutDevices,
   withoutNewCosts,
-} from "@/features/models/parts/model-picker";
+} from "@/features/models/model/sources";
+import { ModelName, ModelPicker } from "@/features/models/parts/model-picker";
 import { WaitingRequests } from "@/features/requests/parts/waiting-requests";
 import { skillsQuery } from "@/features/skills/api/queries";
 import { threadsKey } from "@/features/threads/api/queries";

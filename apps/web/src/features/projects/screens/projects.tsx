@@ -30,13 +30,10 @@ import {
 import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { RestoreProject } from "@/features/projects/components/restore-project";
-import {
-  projectViewName,
-  projectsIn,
-  projectsPath,
-  useProjectAddress,
-} from "@/features/projects/model/projects";
-import type { ProjectView } from "@/features/projects/model/projects";
+import { useProjectAddress } from "@/features/projects/hooks/use-project-address";
+import { projectViewName, projectsPath } from "@/features/projects/model/address";
+import type { ProjectView } from "@/features/projects/model/address";
+import { projectsIn } from "@/features/projects/model/progress";
 import { projectStatusOptions } from "@/features/projects/parts/project-status";
 import { useShell } from "@/hooks/use-shell";
 

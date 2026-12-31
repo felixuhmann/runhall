@@ -49,7 +49,7 @@
     "low-signal-test": "off",
     "high-crap-score": "off"
   },
-  "overrides": [{ "files": ["e2e/**"], "rules": { "test-only-file": "off" } }],
+  "overrides": [{ "files": ["e2e/**", "**/*.fixtures.ts"], "rules": { "test-only-file": "off" } }],
   // The second is off, because it guesses what tests cover.
   "health": { "maxCognitive": 25, "maxCrap": 1000000 },
   "audit": { "css": false },

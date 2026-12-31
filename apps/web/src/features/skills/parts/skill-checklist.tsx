@@ -7,7 +7,7 @@ import { Checklist, ChecklistItem, toggled } from "@/components/common/checklist
 import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { skillsQuery } from "@/features/skills/api/queries";
-import { audienceSearch, pluginsPath, skillsPath } from "@/features/skills/model/skills";
+import { audienceSearch, pluginsPath, skillsPath } from "@/features/skills/model/address";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 

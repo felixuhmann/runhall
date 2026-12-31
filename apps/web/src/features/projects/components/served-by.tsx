@@ -19,7 +19,7 @@ import { useRemoveFromObjective } from "@/features/projects/api/mutations";
 import { projectsQuery } from "@/features/projects/api/queries";
 import { ProjectTable } from "@/features/projects/components/project-table";
 import { useProjectEdit } from "@/features/projects/hooks/use-project-edit";
-import { countProjects } from "@/features/projects/model/projects";
+import { countProjects } from "@/features/projects/model/progress";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { useShell } from "@/hooks/use-shell";
 

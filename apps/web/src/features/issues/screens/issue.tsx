@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { CommentDrafts } from "@/features/comments/model/comments";
 import { companyQuery } from "@/features/customers/api/queries";
-import { customersPath, salesPath } from "@/features/customers/model/customers";
+import { customersPath, salesPath } from "@/features/customers/model/address";
 import { ContactRow } from "@/features/customers/parts/contact-row";
 import { dealQuery } from "@/features/deals/api/queries";
 import { Markdown } from "@/features/editor/parts/markdown";
@@ -45,18 +45,13 @@ import { RestoreIssue } from "@/features/issues/components/restore-issue";
 import { SubIssues } from "@/features/issues/components/sub-issues";
 import { useIssueList } from "@/features/issues/hooks/use-issue-list";
 import type { ShownIssues } from "@/features/issues/hooks/use-issue-list";
-import {
-  issuePath,
-  issuesPath,
-  placeIn,
-  placesOf,
-  startIn,
-  titleOf,
-  viewOf,
-} from "@/features/issues/model/issues";
-import type { IssueAddress } from "@/features/issues/model/issues";
+import { issuePath, issuesPath, viewOf } from "@/features/issues/model/address";
+import type { IssueAddress } from "@/features/issues/model/address";
+import { placesOf, titleOf } from "@/features/issues/model/arrangement";
+import { placeIn } from "@/features/issues/model/move";
+import { startIn } from "@/features/issues/model/start";
 import { useEdits } from "@/features/issues/parts/use-edits";
-import { projectsPath } from "@/features/projects/model/projects";
+import { projectsPath } from "@/features/projects/model/address";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";

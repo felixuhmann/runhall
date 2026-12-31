@@ -1,10 +1,11 @@
 import type { Page } from "@company/shared";
 import type { ReactNode } from "react";
 import { LeaveGuard } from "@/components/common/leave-guard";
-import { DraftNotice, useDraft } from "@/features/editor/parts/draft";
+import { DraftNotice } from "@/features/editor/parts/draft-notice";
 import { SaveStatus } from "@/features/editor/parts/save-status";
+import { useDraft } from "@/features/editor/parts/use-draft";
 import { useSavePage } from "@/features/pages/api/mutations";
-import { NEW_PAGE_TITLE, pagePath } from "@/features/pages/model/pages";
+import { NEW_PAGE_TITLE, pagePath } from "@/features/pages/model/address";
 import { useShell } from "@/hooks/use-shell";
 import { DocumentEditor } from "./document-editor.tsx";
 import { EditorItems } from "./editor-menu.tsx";
@@ -31,13 +32,12 @@ export default function PageEditor({
   actions: (items: ReactNode) => ReactNode;
 }) {
   const { workspace } = useShell();
-  const draft = useDraft({
+  const { handle, autosave, state, start, discard } = useDraft({
     newest: page,
     caret: isNew(page) ? "title" : null,
     send: useSavePage(workspace.id, page.id),
     onDraft,
   });
-  const { handle, autosave, state, start } = draft;
   return (
     <>
       <LeaveGuard draft={autosave} />
@@ -58,7 +58,9 @@ export default function PageEditor({
         )}
         notice={
           <DraftNotice
-            draft={draft}
+            autosave={autosave}
+            state={state}
+            discard={discard}
             newest={page}
             what="page"
             path={pagePath(workspace.id, page.id)}

@@ -31,7 +31,7 @@ import { serversQuery } from "@/features/connections/api/queries";
 import { Account, RemoveServer } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
-import { audienceSearch, pluginsPath } from "@/features/skills/model/skills";
+import { audienceSearch, pluginsPath } from "@/features/skills/model/address";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { formDraft } from "@/lib/leaving";

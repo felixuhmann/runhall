@@ -20,8 +20,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { useCopySkill } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
-import { isChosen, skillPath } from "@/features/skills/model/skills";
-import type { AudienceChoice } from "@/features/skills/model/skills";
+import { skillPath } from "@/features/skills/model/address";
+import { isChosen } from "@/features/skills/model/skill";
+import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api/refusal";

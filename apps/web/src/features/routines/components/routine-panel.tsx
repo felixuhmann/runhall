@@ -9,18 +9,11 @@ import { ErrorText, Loaded } from "@/components/common/feedback";
 import { PanelEdge } from "@/components/common/panel-edge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { onlyMePath } from "@/features/agents/model/agents";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { onlyMePath } from "@/features/agents/model/address";
+import { conversationPath } from "@/features/chat/model/address";
 import { routineQuery } from "@/features/routines/api/queries";
 import { useStart, useWaiting } from "@/features/routines/api/routines";
-import {
-  routinePath,
-  timeOf,
-  useOpenRoutine,
-  useRoutineAt,
-  whyOf,
-  writing,
-} from "@/features/routines/model/routines";
+import { routinePath, timeOf, whyOf, writing } from "@/features/routines/model/routines";
 import { DeleteRoutine } from "@/features/routines/parts/delete-routine";
 import {
   Instruction,
@@ -30,6 +23,7 @@ import {
 } from "@/features/routines/parts/routine-facts";
 import { RoutineNotices } from "@/features/routines/parts/routine-notices";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
+import { useOpenRoutine, useRoutineAt } from "@/features/routines/parts/use-routine-at";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";

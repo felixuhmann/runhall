@@ -2,9 +2,10 @@ import { whensInWords } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { agentRoutinesQuery } from "@/features/routines/api/queries";
-import { canRun, routineStates, useRoutineLink } from "@/features/routines/model/routines";
+import { canRun, routineStates } from "@/features/routines/model/routines";
 import { RoutineSwitch } from "@/features/routines/parts/routine-switch";
 import { useShell } from "@/hooks/use-shell";
+import { useRoutineLink } from "./use-routine-at.ts";
 
 /** Above the threads of an agent. Nothing while it has none that can run. */
 export function AgentRoutines({ agentId }: { agentId: string }) {

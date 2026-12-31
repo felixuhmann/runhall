@@ -39,8 +39,8 @@ import {
 } from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
 import { skillFileQuery } from "@/features/skills/api/queries";
-import { decodeText, encodeText, readFiles } from "@/features/skills/model/skills";
-import type { SkillFileInput } from "@/features/skills/model/skills";
+import { decodeText, encodeText, readFiles } from "@/features/skills/model/skill";
+import type { SkillFileInput } from "@/features/skills/model/skill";
 import { useShell } from "@/hooks/use-shell";
 import { formatSize } from "@/lib/format/numbers";
 

@@ -16,6 +16,7 @@ import { useLocation } from "react-router";
 import { PanelItem } from "@/components/common/panel-item";
 import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
+import { useCustomerView } from "@/features/customers/hooks/use-customer-address";
 import {
   customerViewName,
   customersIn,
@@ -23,20 +24,15 @@ import {
   renewalsPath,
   reportsPath,
   salesTrashPath,
-  useCustomerView,
-} from "@/features/customers/model/customers";
-import type { View } from "@/features/customers/model/customers";
+} from "@/features/customers/model/address";
+import type { View } from "@/features/customers/model/address";
 import { dealsQuery } from "@/features/deals/api/queries";
+import { useDealAddress } from "@/features/deals/hooks/use-deal-address";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
-import {
-  dealFiltersOf,
-  dealListName,
-  dealsPath,
-  endedView,
-  useDealAddress,
-} from "@/features/deals/model/deals";
+import { dealFiltersOf, dealListName, dealsPath, endedView } from "@/features/deals/model/address";
 import { stateIcon } from "@/features/deals/parts/icons";
-import { followUpsPath, useIssueAddress } from "@/features/issues/model/issues";
+import { useIssueAddress } from "@/features/issues/hooks/use-issue-address";
+import { followUpsPath } from "@/features/issues/model/address";
 import { ViewsGroup } from "@/features/views/parts/views-group";
 import { useToday } from "@/hooks/use-shell";
 

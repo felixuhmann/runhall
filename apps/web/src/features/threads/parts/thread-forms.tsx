@@ -24,11 +24,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PersonAvatar } from "@/features/people/parts/names";
 import { threadPeopleQuery, threadQuery } from "@/features/threads/api/queries";
 import { toLocalInput, tomorrowMorning } from "@/features/threads/model/snooze";
+import { nameOfThread } from "@/features/threads/model/threads";
 import { explainOrganize } from "@/features/threads/model/wording";
 import { ShareThreadDialog } from "@/features/threads/parts/share-dialog";
-import { nameOf, useOrganize } from "@/features/threads/parts/use-organize";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
+import { useOrganize } from "./use-organize.ts";
 
 /** What about a thread takes more than one click. */
 export type ThreadForm = keyof typeof forms | "share";
@@ -92,7 +93,7 @@ function ChangeDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            <span className="line-clamp-2 wrap-anywhere">{nameOf(opened)}</span>
+            <span className="line-clamp-2 wrap-anywhere">{nameOfThread(opened)}</span>
           </DialogDescription>
         </DialogHeader>
         <Form

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { useApplySkillUpdate } from "@/features/skills/api/mutations";
 import { skillUpdateQuery } from "@/features/skills/api/queries";
-import { shortCommit } from "@/features/skills/model/skills";
+import { shortCommit } from "@/features/skills/model/source";
 import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

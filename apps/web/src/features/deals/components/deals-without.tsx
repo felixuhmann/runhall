@@ -4,8 +4,8 @@ import { Plus, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { BoardColumn } from "@/components/common/board";
 import { Button } from "@/components/ui/button";
-import { dealPath } from "@/features/deals/model/deals";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { dealPath } from "@/features/deals/model/address";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";
 
