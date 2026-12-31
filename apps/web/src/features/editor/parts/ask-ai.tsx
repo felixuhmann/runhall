@@ -186,6 +186,7 @@ export function AskAi({
           {diffLines(data.before, data.after).map(({ kind, text }, index) => (
             <div
               // Lines can repeat, and the list never changes.
+              // oxlint-disable-next-line react/no-array-index-key
               key={index}
               className={cn(
                 "flex gap-2 px-1 py-0.5 wrap-anywhere whitespace-pre-wrap",

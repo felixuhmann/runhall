@@ -74,6 +74,7 @@ export function Activity<Line extends Changed>({
       ) : null}
       <ol className="grid gap-4 text-sm text-muted-foreground">
         {shown.map((line, index) => (
+          // oxlint-disable-next-line react/no-array-index-key
           <li key={lines.length - shown.length + index}>
             <ChangeLine line={line} icon={icon(line)}>
               {describe(line)}

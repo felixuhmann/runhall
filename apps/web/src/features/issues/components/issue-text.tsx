@@ -39,6 +39,7 @@ export function IssueText({
   const shared = { ref: text, start: start.body, onEdit };
   return (
     // It only listens to the keys of the fields in it.
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       className="contents"
       onKeyDownCapture={(event) => {
@@ -101,7 +102,7 @@ function FormattedText({
   return (
     <>
       {/* It only listens to the keys of the text in it. */}
-      {}
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         data-writing
         className="page-text issue-text relative min-w-0"

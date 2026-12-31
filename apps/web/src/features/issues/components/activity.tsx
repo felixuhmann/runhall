@@ -117,6 +117,7 @@ export function Activity({
               </Comment>
             </li>
           ) : (
+            // oxlint-disable-next-line react/no-array-index-key
             <li key={index}>
               <EventLine line={line} />
             </li>

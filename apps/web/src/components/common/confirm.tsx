@@ -70,6 +70,7 @@ export function Confirm({
             role="group"
             aria-label="What changes"
             // The keyboard can scroll it too.
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
             tabIndex={0}
             className="max-h-64 overflow-y-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >

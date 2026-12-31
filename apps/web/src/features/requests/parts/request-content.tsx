@@ -242,6 +242,7 @@ export function Whole({
       <section
         aria-label={label}
         // Lets people scroll it with the keyboard.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
         className={
           isWhole
