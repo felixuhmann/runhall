@@ -160,7 +160,7 @@ test("a recording is given out only once every page has reported, and is then hi
   expect(readRecording("after")).toEqual({ state: "recording", actions: [], page: null });
   endRecording("- text: Hello swordfish-after");
   expect(uncheckedRecording()).toBe("after");
-  expect(() => readRecording("after")).toThrow("not reported yet");
+  expect(() => readRecording("after")).toThrow("not hidden yet");
   expect(currentRecording()).toMatchObject({ id: "after", state: "ended", actions: 1 });
   password("after", "swordfish-after");
   checkRecording();

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { recordedAction } from "../contract.ts";
 import type { ComputerStatus, Recording, RecordingOwner } from "../contract.ts";
 import { Problem } from "../problem.ts";
-import { knownPasswords, patternOf, rememberPassword, secretWords } from "./passwords.ts";
+import { knownPasswords, rememberPassword, searchFor, secretWords } from "./passwords.ts";
 import { hideInAction, hideInPage, withoutSecrets } from "./redact.ts";
 
 const MAX_ACTIONS = 1000;
@@ -65,8 +65,19 @@ export function beginRecording(id: string, { person, thread }: RecordingOwner) {
   return true;
 }
 
+/**
+ * A page can show what is in a password field before someone is done with it, for example in the address
+ * that it goes to.
+ */
+function keepPasswords({ secrets }: Kept) {
+  for (const password of knownPasswords()) {
+    secrets.add(password);
+  }
+}
+
 export function endRecording(page: string | null) {
   if (recording) {
+    keepPasswords(recording);
     recording.endedAt = Date.now();
     recording.page = page;
   }
@@ -77,13 +88,22 @@ export function endRecording(page: string | null) {
  * be missing, and what is hidden too early cannot be recognised as a part of it any more.
  */
 export function checkRecording() {
-  if (recording?.endedAt && !recording.isChecked) {
-    const { actions, page, secrets } = recording;
-    const words = patternOf([...secrets, ...knownPasswords()]);
-    recording.actions = actions.map((action) => hideInAction(action, words));
-    recording.page = page && hideInPage(page, words);
-    recording.isChecked = true;
+  if (!recording?.endedAt || recording.isChecked) {
+    return;
+  }
+  keepPasswords(recording);
+  const { actions, page, secrets } = recording;
+  try {
+    const search = searchFor(secrets);
+    const checked = {
+      actions: actions.map((action) => hideInAction(action, search)),
+      page: page && hideInPage(page, search),
+    };
+    Object.assign(recording, checked, { isChecked: true });
     secrets.clear();
+  } catch {
+    // The error can quote what it failed on. The recording stays unchecked, so nobody gets it.
+    console.error("The secrets of a recording could not be hidden.");
   }
 }
 
@@ -125,7 +145,7 @@ export function readRecording(id: string): Recording {
     return { state: "recording", actions: [], page: null };
   }
   if (!recording.isChecked) {
-    throw new Problem("busy", "A page has not reported yet what was typed into it. Try again.");
+    throw new Problem("busy", "The secrets in this recording are not hidden yet. Try again.");
   }
   return { state: "ended", actions: recording.actions, page: recording.page };
 }
@@ -174,5 +194,6 @@ export function record(url: string, reported: unknown) {
   }
   if (runningRecording() !== null && fullRecording() === null) {
     recording.actions.push(data);
+    keepPasswords(recording);
   }
 }

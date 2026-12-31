@@ -56,55 +56,139 @@ export const placesOf = (
     counts(found) ? [[index, index + found.length] as const] : [],
   );
 
-/** Everything is found in the original text first, so hiding one thing never takes away a part of another. */
-export function hideAt(text: string, places: Array<Place>) {
-  let shown = "";
-  let hiddenUntil = 0;
+function replaceAt(text: string, places: Array<Place>, sign: (length: number) => string) {
+  const joined: Array<[start: number, end: number]> = [];
   for (const [start, end] of places.toSorted(([a], [b]) => a - b)) {
-    if (start >= hiddenUntil) {
-      shown += text.slice(hiddenUntil, start) + "(hidden)";
+    const last = joined.at(-1);
+    if (last && start <= last[1]) {
+      last[1] = Math.max(last[1], end);
+    } else {
+      joined.push([start, end]);
     }
-    hiddenUntil = Math.max(hiddenUntil, end);
   }
-  return shown + text.slice(hiddenUntil);
+  const shown = joined.map(
+    ([start, end], index) => text.slice(joined[index - 1]?.[1] ?? 0, start) + sign(end - start),
+  );
+  return shown.join("") + text.slice(joined.at(-1)?.[1] ?? 0);
 }
 
-/** Pages and addresses often show a number in groups. */
-const between = String.raw`(?:[\s+-]|%20)?`;
+/** Everything is found in the original text first, so hiding one thing never takes away a part of another. */
+export const hideAt = (text: string, places: Array<Place>) =>
+  replaceAt(text, places, () => "(hidden)");
 
-/** A character as it is, in an address, in a form that was sent and in quotes. */
-const formsOf = (character: string) =>
-  [
-    character,
-    encodeURIComponent(character),
-    new URLSearchParams([["", character]]).toString().slice(1),
-    JSON.stringify(character).slice(1, -1),
-  ].map((form) => form.replaceAll(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`));
+/** Stands for what is already found. Unicode keeps this one out of every text. */
+export const BLANK = "\uFDD0";
+
+/** Everything else stays at its place. */
+export const blankAt = (text: string, places: Array<Place>) =>
+  replaceAt(text, places, (length) => BLANK.repeat(length));
+
+/** A word as it is, in quotes, in a form that was sent, and as pages and browsers write it into an address. */
+const formsOf = (word: string) => [
+  word,
+  JSON.stringify(word).slice(1, -1),
+  new URLSearchParams([["", word]]).toString().slice(1),
+  encodeURIComponent(word),
+  encodeURI(word),
+  word.replaceAll(/[^!-~]|["#<>?^`{}]/gu, encodeURIComponent),
+];
+
+/** Every place, also those that overlap. A word can be as long as it wants, so it never becomes a pattern. */
+function placesOfWord(text: string, word: string) {
+  const places: Array<Place> = [];
+  for (let start = text.indexOf(word); start !== -1; start = text.indexOf(word, start + 1)) {
+    places.push([start, start + word.length]);
+  }
+  return places;
+}
 
 /**
- * Finds passwords and codes. Shorter ones are ordinary words. The longest that begins somewhere covers
- * the others there.
+ * Digits, and what separates groups of them: also the next line of a page, which begins with the role of
+ * its element. In an address “%20” is a space, but its digits can also belong to a number.
  */
-export function patternOf(words: Iterable<string>) {
-  const forms = [...new Set(words)]
-    .flatMap((word) => {
-      const digits = word.replaceAll(/[\s-]/gu, "");
-      const plain = /^\d+$/u.test(digits) ? digits : word;
-      return plain.length < 4 ? [] : [plain];
-    })
-    .toSorted((a, b) => b.length - a.length)
-    .map((word) =>
-      Array.from(word, (it) => `(?:${[...new Set(formsOf(it))].join("|")})`).join(
-        /^\d+$/u.test(word) ? between : "",
-      ),
-    );
-  // Without any words it finds nothing.
-  return new RegExp(`(?=(${[...forms, "(?!)"].join("|")}))`, "gu");
+const numberParts = [
+  /\d|"?\n *- [a-z]+(?: \[[^\]\n]*\])*:? "?|[\s+-]/gu,
+  /\d|"?\n *- [a-z]+(?: \[[^\]\n]*\])*:? "?|[\s+-]|%20/gu,
+];
+
+const nextElement = /\n *- /u;
+
+/** The digits of a text without what separates them, and where each of them stands in it. */
+function digitsOf(text: string, parts: RegExp) {
+  let digits = "";
+  const at: Array<number> = [];
+  let end = 0;
+  for (const { 0: part, index } of text.matchAll(parts)) {
+    if (index > end) {
+      digits += " ";
+      at.push(end);
+    }
+    if (/^\d$/u.test(part)) {
+      digits += part;
+      at.push(index);
+    }
+    end = index + part.length;
+  }
+  return { digits, at };
+}
+
+/** One place for each element of a page that shows some of these digits, so that the rest of it stays. */
+function placesInElements(text: string, digits: Array<number>) {
+  const [first = 0, last = first] = [digits[0], digits.at(-1)];
+  if (!nextElement.test(text.slice(first, last))) {
+    return [[first, last + 1] as const];
+  }
+  const starts = digits.filter(
+    (at, index) => index === 0 || nextElement.test(text.slice(digits[index - 1], at)),
+  );
+  return starts.map((start, index) => {
+    const next = starts[index + 1] ?? Infinity;
+    return [start, (digits.findLast((at) => at < next) ?? start) + 1] as const;
+  });
+}
+
+/** Finds numbers however their digits are grouped. Most have one of a few lengths, so many cost little. */
+function placesOfNumbers(text: string, numbers: Set<string>) {
+  const lengths = new Set([...numbers].map((number) => number.length));
+  return numberParts.flatMap((parts) => {
+    const { digits, at } = digitsOf(text, parts);
+    const places: Array<Place> = [];
+    for (const length of lengths) {
+      for (let start = 0; start + length <= digits.length; start += 1) {
+        if (numbers.has(digits.slice(start, start + length))) {
+          places.push(...placesInElements(text, at.slice(start, start + length)));
+        }
+      }
+    }
+    return places;
+  });
+}
+
+/** Finds places in a text. */
+export type Search = (text: string) => Array<Place>;
+
+/** Searches for passwords and codes. Shorter ones are ordinary words. */
+export function searchFor(words: Iterable<string>): Search {
+  const forms = new Set<string>();
+  const numbers = new Set<string>();
+  for (const word of new Set(words)) {
+    const digits = word.replaceAll(/[\s-]/gu, "");
+    if (/^\d{4,}$/u.test(digits)) {
+      numbers.add(digits);
+    }
+    // One without separators is found as a number already.
+    if (word.length >= 4 && !numbers.has(word)) {
+      formsOf(word).forEach((form) => forms.add(form));
+    }
+  }
+  return (text) => [
+    ...[...forms].flatMap((form) => placesOfWord(text, form)),
+    ...placesOfNumbers(text, numbers),
+  ];
 }
 
 /** A form can put a password into an address, and a page can repeat it. */
-export const hidePasswords = (text: string) =>
-  hideAt(text, placesOf(text, patternOf(fields.values())));
+export const hidePasswords = (text: string) => hideAt(text, searchFor(fields.values())(text));
 
 /** The check digit that every card number has. */
 function isCard(number: string) {
@@ -116,17 +200,25 @@ function isCard(number: string) {
   return sum % 10 === 0;
 }
 
+/** Pages and addresses often show a number in groups. */
+const between = String.raw`(?:[\s+-]|%20)?`;
+
 /** One for each length, because a date or another number can follow. */
 const cards = [14, 15, 16, 17, 18, 19].map(
-  (length) =>
-    new RegExp(
-      String.raw`(?:(?<![\d%])|(?<=%[\dA-F]{2}))(?=([2-6](?:${between}\d){${length - 1}})(?!\d))`,
-      "gu",
-    ),
+  (length) => new RegExp(`(?=([2-6](?:${between}\\d){${length - 1}}))`, "gu"),
 );
 
-/** Also finds card numbers, whatever field or page they are in. */
-export const placesOfSecrets = (text: string, words: RegExp) => [
-  ...placesOf(text, words),
-  ...cards.flatMap((card) => placesOf(text, card, isCard)),
-];
+/** Whatever field or page they are in. One can touch another number only if that is `known` as a secret. */
+export function placesOfCards(text: string, known: Array<Place>) {
+  const starts = new Set(known.map(([start]) => start));
+  const ends = new Set(known.map(([, end]) => end));
+  return cards
+    .flatMap((card) => placesOf(text, card))
+    .filter(
+      ([start, end]) =>
+        (ends.has(start) ||
+          /(?:^|\D|%[\dA-F]{2})$/u.test(text.slice(Math.max(0, start - 3), start))) &&
+        (starts.has(end) || !/\d/u.test(text.charAt(end))) &&
+        isCard(text.slice(start, end)),
+    );
+}
