@@ -142,6 +142,37 @@ test("a customer is changed with the keyboard, and nobody saves over what they h
   await expect(row(mira, ren.name)).toContainText("Do not contact");
 });
 
+test("a second click on the open tab adds no step to Back", async ({
+  team: { mira, workspace },
+}) => {
+  const { id } = await addCompany(mira, workspace);
+  const deals = mira.getByRole("tab", { name: "Deals", exact: true });
+  await mira.goto(`${workspace}/sales/companies/${id}`);
+  await deals.click();
+  await expect(mira).toHaveURL(/\/deals$/u);
+  await deals.click();
+  await mira.goBack();
+  await expect(mira).toHaveURL(new RegExp(`${id}$`, "u"));
+});
+
+test("a list to choose from forgets what someone typed the last time", async ({
+  team: { mira, workspace },
+}) => {
+  const { id } = await addCompany(mira, workspace);
+  const ren = await addContact(mira, workspace, { company: { kind: "known", id } });
+  await mira.goto(`${workspace}/sales/contacts/${ren.id}`);
+  const box = mira.getByRole("combobox");
+  await button(mira, "Company: Northstar").click();
+  await box.fill("Unmade");
+  await expect(mira.getByRole("option", { name: "Create company “Unmade”" })).toBeVisible();
+  // The list is still fading out when it opens again.
+  await mira.keyboard.press("Escape");
+  await mira.keyboard.press("Enter");
+  await expect(box).toHaveValue("");
+  await expect(box).toBeFocused();
+  await expect(mira.getByRole("option", { name: /Create company/u })).toHaveCount(0);
+});
+
 test("a list shows what someone looks for, and their own", async ({
   team: { mira, ana, workspace },
 }) => {
