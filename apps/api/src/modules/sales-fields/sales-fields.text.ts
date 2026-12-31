@@ -1,8 +1,21 @@
 import { fieldTypeName, formatNumber } from "@company/shared";
-import type { FieldValue, FieldValues, SalesField } from "@company/shared";
+import type { Change, FieldValue, FieldValues, SalesField } from "@company/shared";
 import type { z } from "zod";
 import type { NamedValue } from "./by-name.rules.ts";
+import { savedSettings } from "./sales-fields.schemas.ts";
 import type { ownFields, ownValues, GivenFilter } from "./sales-fields.schemas.ts";
+
+export function settingsChange(tool: string, output: unknown): Change | null {
+  if (tool !== "change_sales_settings") {
+    return null;
+  }
+  const saved = savedSettings.safeParse(output).data;
+  return {
+    kind: "salesSettings",
+    text: saved?.text ?? String(output),
+    isDone: saved !== undefined,
+  };
+}
 
 export const describeFields = (fields: Array<SalesField>): z.infer<typeof ownFields> =>
   fields.map(({ name, type, choices }) => ({

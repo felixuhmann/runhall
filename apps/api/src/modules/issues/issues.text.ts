@@ -10,9 +10,9 @@ import {
   priorityName,
   statusName,
 } from "@company/shared";
-import type { Lookup } from "@company/shared";
+import type { Change, Lookup } from "@company/shared";
 import { idsInWords, isAny } from "../tools/wording.text.ts";
-import { findIssuesTool } from "./issues.schemas.ts";
+import { findIssuesTool, madeLabel } from "./issues.schemas.ts";
 import type { NamedFilter } from "./issues.schemas.ts";
 
 const said = (names: Array<string>, own: Record<string, string>) =>
@@ -84,3 +84,11 @@ export const didToIssue = {
   change_issue: "changed",
   comment_on_issue: "commented",
 } as const;
+
+export function labelChange(tool: string, output: unknown): Change | null {
+  if (tool !== "create_label") {
+    return null;
+  }
+  const saved = madeLabel.safeParse(output).data;
+  return { kind: "label", text: saved?.text ?? String(output), isDone: saved !== undefined };
+}
