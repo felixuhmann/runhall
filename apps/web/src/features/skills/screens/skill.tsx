@@ -21,15 +21,14 @@ import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { Conflict } from "@/components/common/conflict";
 import { ErrorText, Loaded } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
+import { TextField } from "@/components/common/text-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -442,19 +441,13 @@ function EditSkill({
           <>
             <Details details={skill.newest.details} />
             {isUnsaved ? (
-              <FormField label="What changed" hint="Optional. It stands in the list of versions.">
-                {(control) => (
-                  <Input
-                    {...control}
-                    value={reason}
-                    maxLength={200}
-                    autoComplete="off"
-                    onChange={({ target }) => {
-                      setReason(target.value);
-                    }}
-                  />
-                )}
-              </FormField>
+              <TextField
+                label="What changed"
+                hint="Optional. It stands in the list of versions."
+                value={reason}
+                maxLength={200}
+                onText={setReason}
+              />
             ) : null}
           </>
         }

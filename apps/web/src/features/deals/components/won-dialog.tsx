@@ -9,12 +9,11 @@ import { PendingButton } from "@/components/common/buttons";
 import { DayField } from "@/components/common/day-field";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DayPicker } from "@/components/common/picker";
 import { Segmented } from "@/components/common/segmented";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useCustomer } from "@/features/customers/parts/company-picker";
 import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
@@ -217,19 +216,15 @@ function WonForm({ deal, onClose }: Props) {
     });
   };
   const amount = (field: "once" | "monthly", label: string) => (
-    <FormField label={`${label} in ${workspace.currency}`} error={wrong[field]}>
-      {(control) => (
-        <Input
-          {...control}
-          inputMode="decimal"
-          autoComplete="off"
-          value={text[field]}
-          onChange={({ target }) => {
-            write({ [field]: target.value });
-          }}
-        />
-      )}
-    </FormField>
+    <TextField
+      label={`${label} in ${workspace.currency}`}
+      error={wrong[field]}
+      inputMode="decimal"
+      value={text[field]}
+      onText={(typed) => {
+        write({ [field]: typed });
+      }}
+    />
   );
   const shown = wrong.form ?? problem;
   return (
@@ -293,18 +288,14 @@ function WonForm({ deal, onClose }: Props) {
         >
           {kind === "new" ? (
             <>
-              <FormField label="Name" error={wrong.name}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    autoComplete="off"
-                    value={text.name}
-                    onChange={({ target }) => {
-                      write({ name: target.value });
-                    }}
-                  />
-                )}
-              </FormField>
+              <TextField
+                label="Name"
+                error={wrong.name}
+                value={text.name}
+                onText={(typed) => {
+                  write({ name: typed });
+                }}
+              />
               <div className="flex min-w-0 flex-wrap gap-2">
                 <LeadPicker kind="project" value={leadId} onChange={setLead} />
                 <DayPicker label="Target" value={targetOn} onChange={setTargetOn} />

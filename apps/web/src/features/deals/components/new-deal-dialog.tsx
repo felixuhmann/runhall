@@ -11,8 +11,8 @@ import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DayPicker } from "@/components/common/picker";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
@@ -166,19 +166,16 @@ function NewDealForm({ start, pathOf, onClose }: Props) {
       }}
     >
       <LeaveGuard draft={draft} />
-      <FormField label="Name" hint="What you sell, such as Customer portal." error={problem.name}>
-        {(control) => (
-          <Input
-            {...control}
-            value={text.name}
-            readOnly={create.isPending}
-            autoComplete="off"
-            onChange={({ target }) => {
-              setText({ ...text, name: target.value });
-            }}
-          />
-        )}
-      </FormField>
+      <TextField
+        label="Name"
+        hint="What you sell, such as Customer portal."
+        error={problem.name}
+        value={text.name}
+        readOnly={create.isPending}
+        onText={(typed) => {
+          setText({ ...text, name: typed });
+        }}
+      />
       <FormField label="Description" hint="Optional. You can format it with Markdown.">
         {(control) => (
           <Textarea

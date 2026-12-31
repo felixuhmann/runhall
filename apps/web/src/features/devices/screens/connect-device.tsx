@@ -8,8 +8,8 @@ import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { OptionSelect } from "@/components/common/option-select";
+import { TextField } from "@/components/common/text-field";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { AccountCard, SignOutButton } from "@/features/account/parts/account-frame";
 import { useAllowDevice, useRefuseDevice } from "@/features/devices/api/mutations";
 import { deviceRequestQuery } from "@/features/devices/api/queries";
@@ -98,25 +98,16 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
                 )}
               </FormField>
             )}
-            <FormField
+            <TextField
               label="Code"
               hint="Enter the code that this computer shows now. Never enter a code that someone sent you."
               error={isWrong ? explain(allow.error) : undefined}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  value={code}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder="XXXX-XXXX"
-                  onChange={({ target }) => {
-                    setCode(target.value);
-                  }}
-                />
-              )}
-            </FormField>
+              value={code}
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="XXXX-XXXX"
+              onText={setCode}
+            />
             <div className="grid gap-2 text-sm text-muted-foreground">
               <p>When an agent works with your own plan on this computer:</p>
               <ul className="grid list-disc gap-1 pl-5">

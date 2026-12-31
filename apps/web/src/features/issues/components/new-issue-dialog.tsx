@@ -11,8 +11,8 @@ import { ErrorText } from "@/components/common/feedback";
 import { FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -187,20 +187,16 @@ function NewIssueForm({
       }}
     >
       <LeaveGuard draft={draft} />
-      <FormField label="Title" error={problem.title}>
-        {(control) => (
-          <Input
-            {...control}
-            ref={titleBox}
-            value={text.title}
-            readOnly={create.isPending}
-            autoComplete="off"
-            onChange={({ target }) => {
-              setText({ ...text, title: target.value });
-            }}
-          />
-        )}
-      </FormField>
+      <TextField
+        label="Title"
+        error={problem.title}
+        ref={titleBox}
+        value={text.title}
+        readOnly={create.isPending}
+        onText={(typed) => {
+          setText({ ...text, title: typed });
+        }}
+      />
       <FormField label="Description" hint="You can format it with Markdown.">
         {(control) => (
           <Textarea

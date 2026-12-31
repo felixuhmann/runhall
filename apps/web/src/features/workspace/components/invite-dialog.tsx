@@ -8,6 +8,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { OptionSelect } from "@/components/common/option-select";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +20,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { useInvite } from "@/features/workspace/api/mutations";
 import { explainInvite, roleAccess, roleName } from "@/features/workspace/model/wording";
 import { useShell } from "@/hooks/use-shell";
@@ -84,11 +84,12 @@ function InviteForm({ onSent }: { onSent: () => void }) {
       }
     >
       <FieldGroup>
-        <FormField label="Email" error={errors.email?.message}>
-          {(control) => (
-            <Input {...control} {...form.register("email")} type="email" autoComplete="off" />
-          )}
-        </FormField>
+        <TextField
+          label="Email"
+          error={errors.email?.message}
+          {...form.register("email")}
+          type="email"
+        />
         <FormField label="Role" hint={roleAccess[role]} error={errors.role?.message}>
           {(control) => (
             <Controller

@@ -10,6 +10,7 @@ import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { OptionSelect } from "@/components/common/option-select";
+import { TextField } from "@/components/common/text-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +22,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { setBudget, setPersonBudget } from "@/features/usage/api/mutations";
 import { personBudgetQuery } from "@/features/usage/api/queries";
 import { useShell } from "@/hooks/use-shell";
@@ -213,27 +213,20 @@ function BudgetForm({
         })(event)
       }
     >
-      <FormField
+      <TextField
         label={`${period} budget in ${unit === "usd" ? "US dollars" : "tokens"}`}
         hint={`${note}${replaced}Leave it empty for no limit.`}
         error={form.formState.errors.amount?.message}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            {...form.register("amount", {
-              // Empty means no limit. The form also passes the value it began with.
-              setValueAs: (value: string | number | null) =>
-                value === null || value === "" ? null : Number(value),
-              validate: (amount) =>
-                amount === null ||
-                (budgetContract.safeParse({ unit, amount }).error?.issues[0]?.message ?? true),
-            })}
-            inputMode="decimal"
-            autoComplete="off"
-          />
-        )}
-      </FormField>
+        {...form.register("amount", {
+          // Empty means no limit. The form also passes the value it began with.
+          setValueAs: (value: string | number | null) =>
+            value === null || value === "" ? null : Number(value),
+          validate: (amount) =>
+            amount === null ||
+            (budgetContract.safeParse({ unit, amount }).error?.issues[0]?.message ?? true),
+        })}
+        inputMode="decimal"
+      />
       {change.error ? <ErrorText>{explain(change.error)}</ErrorText> : null}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>

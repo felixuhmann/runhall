@@ -11,6 +11,7 @@ import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { RowMenu } from "@/components/common/row-menu";
 import { SideSection } from "@/components/common/side-section";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -249,19 +250,15 @@ function MilestoneDialog({
         }}
       >
         <LeaveGuard draft={draft} />
-        <FormField label="Name" error={problems.name}>
-          {(control) => (
-            <Input
-              {...control}
-              value={values.name}
-              readOnly={isPending}
-              autoComplete="off"
-              onChange={({ target }) => {
-                setValues({ ...values, name: target.value });
-              }}
-            />
-          )}
-        </FormField>
+        <TextField
+          label="Name"
+          error={problems.name}
+          value={values.name}
+          readOnly={isPending}
+          onText={(typed) => {
+            setValues({ ...values, name: typed });
+          }}
+        />
         <FormField label="Day" error={problems.dueOn}>
           {(control) => (
             <Input

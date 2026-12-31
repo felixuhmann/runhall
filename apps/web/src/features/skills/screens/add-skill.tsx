@@ -7,11 +7,10 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loading } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
-import { Input } from "@/components/ui/input";
+import { TextField } from "@/components/common/text-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCreateSkill, usePreviewSkills } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
@@ -206,21 +205,14 @@ function FromGitHub({ isPlugin }: Kind) {
         }}
       >
         <fieldset disabled={look.isPending} className="grid grid-cols-1 gap-3">
-          <FormField label="Link">
-            {(control) => (
-              <Input
-                {...control}
-                type="url"
-                name="link"
-                value={link}
-                autoComplete="off"
-                placeholder="https://github.com/owner/repository"
-                onChange={({ target }) => {
-                  setLink(target.value);
-                }}
-              />
-            )}
-          </FormField>
+          <TextField
+            label="Link"
+            type="url"
+            name="link"
+            value={link}
+            placeholder="https://github.com/owner/repository"
+            onText={setLink}
+          />
           <div>
             <PendingButton
               icon={Search}

@@ -8,10 +8,9 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useCreateContact } from "@/features/customers/api/mutations";
 import { companiesQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
@@ -165,25 +164,18 @@ function NewContactForm({ company, onCreated, onClose }: New) {
     >
       <LeaveGuard draft={draft} />
       {fields.map(({ field, label, hint }) => (
-        <FormField
+        <TextField
           key={field}
           label={label}
           hint={field === "email" && chosen ? "Optional." : hint}
           error={problem[field]}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
-              value={text[field]}
-              readOnly={create.isPending}
-              autoComplete="off"
-              onChange={({ target }) => {
-                setText({ ...text, [field]: target.value });
-              }}
-            />
-          )}
-        </FormField>
+          type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+          value={text[field]}
+          readOnly={create.isPending}
+          onText={(typed) => {
+            setText({ ...text, [field]: typed });
+          }}
+        />
       ))}
       <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
         <CompanyPicker

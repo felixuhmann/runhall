@@ -10,8 +10,8 @@ import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { OptionSelect } from "@/components/common/option-select";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useClosing } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -107,22 +107,13 @@ function LostForm({ deal, onClose }: Props) {
           </FormField>
           <DayField label="Lost on" value={on} max={today} error={wrong.on} onChange={setOn} />
         </div>
-        <FormField
+        <TextField
           label="Note"
           hint="Optional. What the customer said, in one line."
           error={wrong.note}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              autoComplete="off"
-              value={note}
-              onChange={({ target }) => {
-                setNote(target.value);
-              }}
-            />
-          )}
-        </FormField>
+          value={note}
+          onText={setNote}
+        />
         <FollowUpChoices
           followUps={open}
           options={options}

@@ -1,10 +1,10 @@
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import type { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { FormField } from "./form-field.tsx";
 import { pickerTrigger } from "./picker.tsx";
 import type { PickerProps } from "./picker.tsx";
 
@@ -92,19 +92,7 @@ export function TypedPicker<Value>({
             }
           }}
         >
-          <FormField label={question} error={problem}>
-            {(control) => (
-              <Input
-                {...control}
-                {...input}
-                autoComplete="off"
-                value={text}
-                onChange={({ target }) => {
-                  setText(target.value);
-                }}
-              />
-            )}
-          </FormField>
+          <TextField label={question} error={problem} {...input} value={text} onText={setText} />
           <div className="flex justify-end gap-2">
             {seen === null ? null : (
               <Button

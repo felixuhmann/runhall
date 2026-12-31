@@ -8,10 +8,9 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useCreateCompany } from "@/features/customers/api/mutations";
 import { customerPath } from "@/features/customers/model/address";
 import { newCompany, typedAddress } from "@/features/customers/model/company";
@@ -128,19 +127,17 @@ function NewCompanyForm({ onClose }: { onClose: () => void }) {
     >
       <LeaveGuard draft={draft} />
       {fields.map(({ field, label, hint }) => (
-        <FormField key={field} label={label} hint={hint} error={problem[field]}>
-          {(control) => (
-            <Input
-              {...control}
-              value={text[field]}
-              readOnly={create.isPending}
-              autoComplete="off"
-              onChange={({ target }) => {
-                setText({ ...text, [field]: target.value });
-              }}
-            />
-          )}
-        </FormField>
+        <TextField
+          key={field}
+          label={label}
+          hint={hint}
+          error={problem[field]}
+          value={text[field]}
+          readOnly={create.isPending}
+          onText={(typed) => {
+            setText({ ...text, [field]: typed });
+          }}
+        />
       ))}
       <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
         <RelationshipPicker

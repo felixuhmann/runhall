@@ -7,11 +7,10 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
-import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { DayPicker } from "@/components/common/picker";
+import { TextField } from "@/components/common/text-field";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { CustomerPicker, useCustomer } from "@/features/customers/parts/company-picker";
 import { useCreateProject } from "@/features/projects/api/mutations";
 import { projectPath } from "@/features/projects/model/address";
@@ -126,36 +125,25 @@ function NewProjectForm({ kind, companyId, onClose }: New) {
       }}
     >
       <LeaveGuard draft={draft} />
-      <FormField label="Name" error={problem.name}>
-        {(control) => (
-          <Input
-            {...control}
-            value={text.name}
-            readOnly={create.isPending}
-            autoComplete="off"
-            onChange={({ target }) => {
-              setText({ ...text, name: target.value });
-            }}
-          />
-        )}
-      </FormField>
-      <FormField
+      <TextField
+        label="Name"
+        error={problem.name}
+        value={text.name}
+        readOnly={create.isPending}
+        onText={(typed) => {
+          setText({ ...text, name: typed });
+        }}
+      />
+      <TextField
         label="Summary"
         hint="Optional. One line about what it is for."
         error={problem.summary}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            value={text.summary}
-            readOnly={create.isPending}
-            autoComplete="off"
-            onChange={({ target }) => {
-              setText({ ...text, summary: target.value });
-            }}
-          />
-        )}
-      </FormField>
+        value={text.summary}
+        readOnly={create.isPending}
+        onText={(typed) => {
+          setText({ ...text, summary: typed });
+        }}
+      />
       <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
         <ProjectStatusPicker
           kind={kind}

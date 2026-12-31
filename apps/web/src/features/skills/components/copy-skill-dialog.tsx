@@ -6,7 +6,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
-import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useCopySkill } from "@/features/skills/api/mutations";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { skillPath } from "@/features/skills/model/address";
@@ -77,19 +76,13 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
           }}
         >
           <fieldset disabled={copy.isPending} className="contents">
-            <FormField label="Name" error={problem}>
-              {(control) => (
-                <Input
-                  {...control}
-                  value={name}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  onChange={({ target }) => {
-                    setName(target.value);
-                  }}
-                />
-              )}
-            </FormField>
+            <TextField
+              label="Name"
+              error={problem}
+              value={name}
+              autoCapitalize="none"
+              onText={setName}
+            />
             <AudienceField value={audience} onChange={setAudience} />
           </fieldset>
           {copy.error ? <ErrorText>{explainAdded(copy.error)}</ErrorText> : null}
