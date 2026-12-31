@@ -290,7 +290,7 @@ export function contentsOf(text: string, now: Date): Contents | null {
 /** That a look saw a list which stands in nothing. One of its entries can come alone later. */
 const WAS_LIST = hash("list");
 
-/** One thing alone also counts as an entry, except when only what it is about has an ID. */
+/** One thing alone also stands there as an entry, because it can be one of a list later. */
 const rowsIn = ({ items, asRow }: Contents) => [...items, ...(asRow ? [asRow] : [])];
 const entriesOf = (contents: Contents) => rowsIn(contents).flatMap(({ entry }) => entry ?? []);
 
