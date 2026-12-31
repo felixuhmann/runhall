@@ -232,6 +232,8 @@ export type ListedRoutine = z.infer<typeof listedRoutine>;
 
 export const routine = listedRoutine.extend({
   instruction,
+  /** Whether what `last` waits for ends when the next run begins. Not in a thread of a person. */
+  endsWithNext: z.boolean(),
   /** Who hears about it. */
   owner: person,
   /** The newest at the beginning. */

@@ -11,8 +11,9 @@ import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
+import { isHeldUp, isKept } from "./place.service.ts";
 import type { RoutineRow, RunRow, SeenRoutine } from "./routines.repository.ts";
-import { areFailures, troubleOf } from "./routines.rules.ts";
+import { areFailures, isLate, troubleOf } from "./routines.rules.ts";
 
 /** How many of its runs a routine shows without its history. */
 export const RUNS_SHOWN = 5;
@@ -73,21 +74,28 @@ async function untilFirstFailure(
  * inbox and every screen ask here, so a routine needs attention for as long as it has its line there.
  */
 export async function standingOf<Seen extends SeenRoutine>(
-  { routines }: WorkspaceRecords,
+  records: WorkspaceRecords,
   rows: Array<Seen>,
 ): Promise<Array<{ row: Seen; trouble: Array<RoutineTrouble>; last: RoutineRun | null }>> {
   if (rows.length === 0) {
     return [];
   }
   const runs = await untilFirstFailure(
-    routines,
+    records.routines,
     rows.map(({ id }) => id),
   );
   const now = new Date();
+  const heldUp = new Set<string>();
+  for (const row of rows) {
+    if (row.nextAt && isLate(row.nextAt, now) && (await isHeldUp(records, row))) {
+      heldUp.add(row.id);
+    }
+  }
   return rows.map((row) => {
     const recent = runs.get(row.id) ?? [];
     const [last] = recent;
-    return { row, trouble: troubleOf(row, recent, now), last: last ? toRun(last) : null };
+    const trouble = troubleOf({ ...row, isHeldUp: heldUp.has(row.id) }, recent, now);
+    return { row, trouble, last: last ? toRun(last) : null };
   });
 }
 
@@ -114,9 +122,12 @@ export async function describeRoutine(
   if (!owner) {
     throw new Problem("not_found");
   }
+  const { row, last } = standing;
+  const waitsIn = last?.state === "waits" ? last.conversationId : null;
   return {
     ...listed(standing),
-    instruction: standing.row.instruction,
+    instruction: row.instruction,
+    endsWithNext: waitsIn !== null && !(await isKept(records, row, waitsIn)),
     owner,
     runs: await runsOf(records, routineId, RUNS_SHOWN),
   };

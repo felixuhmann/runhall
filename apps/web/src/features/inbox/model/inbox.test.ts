@@ -41,6 +41,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
   },
   thread: thread(threadId),
   isOrigin: true,
+  routineRun: null,
 });
 const inbox: Inbox = {
   waiting: [waiting("one", "t1"), waiting("two", "t1"), waiting("three", "t2")],

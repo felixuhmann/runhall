@@ -13,6 +13,8 @@ import { OPEN } from "../runs/runs.rules.ts";
 import { stopTree } from "../runs/stop.service.ts";
 import { replyOf } from "../runs/timeline.rules.ts";
 import { describeRoutine } from "./overview.service.ts";
+import { holdPlace, isItsOwn, isKept } from "./place.service.ts";
+import type { Place } from "./place.service.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 import { LAST_LENGTH, outcomeOf, stateAfter, unavailableTools } from "./routines.rules.ts";
 import type { LastRun, RoutineStarted } from "./routines.rules.ts";
@@ -75,26 +77,6 @@ const modelOf = ({ deviceId, harness, model }: RoutineRow, agent: UsableAgent) =
   return deviceId && deviceModelOf({ deviceId, harness, model });
 };
 
-type Latest = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
-
-export interface Place {
-  /** Whether other work goes on or is paused there. A run begins only after that, so it never mixes with it. */
-  isBusy: boolean;
-  /** The last run of the routine itself, when it failed there or waits for a computer. */
-  left: Latest | null;
-}
-
-/**
- * Whether this start of the routine is still its own. Once a person continued it in the thread where the
- * routine answers, it is other work there, whether it is paused, waits for a computer or works.
- */
-const isItsOwn = async (
-  { runs }: WorkspaceRecords,
-  { answersIn }: Pick<RoutineRow, "answersIn">,
-  start: { id: string; conversationId: string },
-) =>
-  start.conversationId !== answersIn || !(await runs.isContinued(start.conversationId, start.id));
-
 /** Whether one of its open runs works, so that no other begins. */
 export async function isAtWork(records: WorkspaceRecords, routine: RoutineRow, open: Open) {
   for (const run of open) {
@@ -103,34 +85,6 @@ export async function isAtWork(records: WorkspaceRecords, routine: RoutineRow, o
     }
   }
   return false;
-}
-
-/** Takes the thread in which a routine answers, if it has one, and says how it stands there. */
-export async function holdPlace(
-  records: WorkspaceRecords,
-  { id, answersIn }: RoutineRow,
-): Promise<Place> {
-  const { runs, turns } = records;
-  if (!answersIn) {
-    return { isBusy: false, left: null };
-  }
-  await turns.holdTree(answersIn);
-  const latest = await runs.hold(answersIn);
-  if (!latest || !OPEN.includes(latest.status)) {
-    return { isBusy: false, left: null };
-  }
-  const isStuck = latest.status === "paused" || latest.waitsForDevice;
-  // Not once a person gave it other work.
-  const isLeft =
-    isStuck &&
-    latest.routineRunId !== null &&
-    (await runs.workOf(latest.id)).routineId === id &&
-    (await isItsOwn(
-      records,
-      { answersIn },
-      { id: latest.routineRunId, conversationId: answersIn },
-    ));
-  return { isBusy: !isLeft, left: isLeft ? latest : null };
 }
 
 /**
@@ -268,22 +222,6 @@ export async function moveOn(
   return { ...routine, ...next };
 }
 
-/** Whether a person wrote, answered a question or continued work in this thread or in one of the tasks below it. */
-async function hasPerson(records: WorkspaceRecords, conversationId: string): Promise<boolean> {
-  const threads = [conversationId];
-  for (const id of threads) {
-    const isTheirs = await records.asThreadReader(id, async () => {
-      const below = await records.tasks.from(id);
-      threads.push(...below.flatMap((task) => task.conversationId ?? []));
-      return records.runs.hasPerson(id);
-    });
-    if (isTheirs) {
-      return true;
-    }
-  }
-  return false;
-}
-
 type Open = Awaited<ReturnType<WorkspaceRecords["routines"]["open"]>>;
 
 /** Needs the access of whoever reads in its thread, before the run ends there. */
@@ -299,18 +237,16 @@ async function saveOutcome({ routines }: WorkspaceRecords, id: string) {
 }
 
 /**
- * Ends these runs, whether they work or wait. Their cards expire, so that nobody can begin the work
- * again. When a person wrote or continued work in the thread of a run or in one of its tasks, it is
- * theirs with everything in it: it is in their list, and they can stop it there. The thread in which a routine
- * answers was theirs before. Needs the workspace alone.
+ * Ends these runs, whether they work or wait, except where a person keeps them. Their cards expire, so
+ * that nobody can begin the work again. Needs the workspace alone.
  */
-async function endRuns(records: WorkspaceRecords, { answersIn }: RoutineRow, open: Open) {
+async function endRuns(records: WorkspaceRecords, routine: RoutineRow, open: Open) {
   for (const { id, conversationId } of open) {
-    if (conversationId === answersIn) {
+    if (await isKept(records, routine, conversationId)) {
       continue;
     }
     const latest = await records.runs.hold(conversationId);
-    if (!latest || (await hasPerson(records, conversationId))) {
+    if (!latest) {
       continue;
     }
     const save = await saveOutcome(records, id);

@@ -174,7 +174,7 @@ it("tells each trouble once, from when it began until a person has seen it", () 
     unavailable: null,
     readAt: null,
     nextAt: hour(1),
-    answersIn: null,
+    isHeldUp: false,
   };
   const now = hour(0);
   expect(troubleOf(on, went("done", "missed"), now)).toMatchObject([{ kind: "missed" }]);
@@ -198,6 +198,5 @@ it("tells each trouble once, from when it began until a person has seen it", () 
   expect(troubleOf(late, [], now)).toMatchObject([
     { kind: "overdue", dueAt: hour(-1).toISOString() },
   ]);
-  // One that answers in its thread waits until nothing else goes on there.
-  expect(troubleOf({ ...late, answersIn: "thread" }, [], now)).toEqual([]);
+  expect(troubleOf({ ...late, isHeldUp: true }, [], now)).toEqual([]);
 });

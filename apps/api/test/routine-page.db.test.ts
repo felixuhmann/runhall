@@ -1,23 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { outcome, problem, unrestricted, work } from "./harness.ts";
+import { holdAnswer, outcome, problem, say, unrestricted, untilRun, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import {
   addRoutine,
+  ask,
+  askFirst,
   askToComeBack,
+  cardOf,
   changeTo,
   comeDue,
   control,
   doing,
+  FRIDAY,
   hoursAgo,
   loseModel,
   office,
+  page,
   question,
   routineOf,
   runNow,
+  save,
   see,
   tell,
+  told,
   troubleOf,
   untilLast,
 } from "./routines.ts";
@@ -201,21 +208,105 @@ describe.concurrent("the history of a routine", () => {
   });
 });
 
-it("needs attention once its time passed and no run began, but not while its thread is busy", async () => {
+it("needs attention once its time passed and no run began, unless other work goes on in its thread", async () => {
   const at = await office();
   const id = await addRoutine(at.mira, at);
-  const { id: back } = await askToComeBack(at.mira, at);
+  const { id: idle } = await askToComeBack(at.mira, at);
+  const { id: waiting, target } = await askToComeBack(at.mira, at);
+  const words = `Busy ${randomUUID()}.`;
+  const held = holdAnswer(words);
+  await say(at.mira, target, words);
+  await held.entered;
   const nextAt = hoursAgo(1);
+  const dueAt = nextAt.toISOString();
   // Again when the worker looks in between, which it does every ten seconds, and begins them.
   await vi.waitFor(async () => {
     await unrestricted((tx) =>
       tx.routine.updateMany({
-        where: { id: { in: [id, back] } },
+        where: { id: { in: [id, idle, waiting] } },
         data: { nextAt, state: "on" },
       }),
     );
-    const [late, waiting] = await Promise.all([listed(at.mira, at, id), listed(at.mira, at, back)]);
-    expect(waiting).toMatchObject({ nextAt: nextAt.toISOString(), trouble: [] });
-    expect(late?.trouble).toMatchObject([{ kind: "overdue", dueAt: nextAt.toISOString() }]);
+    const found = new Map((await all(at.mira, at)).map((routine) => [routine.id, routine]));
+    expect(found.get(waiting)).toMatchObject({ nextAt: dueAt, trouble: [] });
+    expect(found.get(id)?.trouble).toMatchObject([{ kind: "overdue", dueAt }]);
+    expect(found.get(idle)?.trouble).toMatchObject([{ kind: "overdue", dueAt }]);
+  });
+  held.release();
+});
+
+const asks = (text: string) => ({
+  name: "ask_person",
+  input: { questions: [{ question: text, choices: [] }] },
+});
+
+describe.concurrent("what a run asks", () => {
+  it("belongs to the start that asked, also beside another routine in the thread and from a task", async () => {
+    const at = await office();
+    const task = `Task.\nCalls: ${JSON.stringify([asks("Which year?")])}`;
+    const handing = { name: "delegate", input: { tasks: [{ title: "Year", task }] } };
+    const texts = ["Which month?", "Which quarter?"];
+    const target = await ask(
+      at.mira,
+      at,
+      texts.map((text) =>
+        save({
+          name: text,
+          instruction: doing(asks(text)),
+          when: [FRIDAY],
+          answersIn: "this_thread",
+        }),
+      ),
+    );
+    await untilRun(at.mira, target, "complete");
+    const ids = (await told(at.mira, target)).flatMap(({ routine }) => routine?.id ?? []);
+    ids.push(await addRoutine(at.mira, at, { instruction: doing(handing) }));
+    // This one is of no routine. What a person says later would close the questions before it.
+    await say(at.mira, target, doing(asks("Which day?")));
+    await untilRun(at.mira, target, "complete");
+    const starts: Array<{ id: string; routineId: string }> = [];
+    for (const routineId of ids) {
+      await runNow(at.mira, at, routineId);
+      const { id } = await untilLast(at.mira, at, routineId, "waits");
+      starts.push({ id, routineId });
+    }
+    await vi.waitFor(async () => {
+      const { waiting } = await at.mira.ask(endpoints.inbox, { workspaceId: at.workspaceId }, null);
+      const byTitle = new Map(waiting.map(({ card, routineRun }) => [card.title, routineRun]));
+      expect([...texts, "Which year?", "Which day?"].map((text) => byTitle.get(text))).toEqual([
+        ...starts,
+        null,
+      ]);
+    }, 20_000);
+  });
+
+  it("says that it ends with the next run only when it does", async () => {
+    const at = await office();
+    await askFirst(at, "write_page");
+    const instruction = doing(page("Report"));
+    const id = await addRoutine(at.mira, at, { instruction });
+    const { id: back } = await askToComeBack(at.mira, at, {
+      instruction,
+      when: [FRIDAY],
+      answersIn: "this_thread",
+    });
+    for (const routineId of [id, back]) {
+      await runNow(at.mira, at, routineId);
+    }
+    const old = await untilLast(at.mira, at, id, "waits");
+    const inThread = await untilLast(at.mira, at, back, "waits");
+    await expect(routineOf(at.mira, at, id)).resolves.toMatchObject({ endsWithNext: true });
+    await expect(routineOf(at.mira, at, back)).resolves.toMatchObject({ endsWithNext: false });
+
+    // From here on the thread is hers.
+    await say(at.mira, old, "I will look at it.");
+    await untilRun(at.mira, old, "complete");
+    await expect(routineOf(at.mira, at, id)).resolves.toMatchObject({ endsWithNext: false });
+    for (const routineId of [id, back]) {
+      await comeDue(routineId);
+    }
+    for (const run of [old, inThread]) {
+      await expect(cardOf(at.mira, run)).resolves.toMatchObject({ state: "open" });
+    }
   });
 });

@@ -97,7 +97,16 @@ export function readInbox(
     return {
       waiting: cards.flatMap((card) => {
         const place = places.get(card.id);
-        return place ? [{ card, thread: place.thread, isOrigin: place.isOrigin }] : [];
+        return place
+          ? [
+              {
+                card,
+                thread: place.thread,
+                isOrigin: place.isOrigin,
+                routineRun: place.routineRun,
+              },
+            ]
+          : [];
       }),
       news: toNews(entries.filter((entry) => entry.kind !== "request")),
       issues: toIssueNews(issues.rows, issues.nameOf),
