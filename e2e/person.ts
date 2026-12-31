@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { expect, test as base } from "@playwright/test";
-import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
+import type {
+  APIRequestContext,
+  Browser,
+  BrowserContext,
+  Page,
+  PlaywrightWorkerArgs,
+} from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type {
@@ -25,6 +31,23 @@ export interface Person {
   page: Page;
 }
 
+/** The address of a page or a request as errors name it. Links in emails carry a long token. */
+const withoutQuery = (url: string) => url.replace(ORIGIN, "").replace(/\?.*$/u, "");
+
+/** Every page asks who is signed in, and the browser logs the answer 401 as an error. */
+const SIGNED_OUT = /status of 401 \(Unauthorized\) at \/api\/me$/u;
+const allowances = new WeakMap<BrowserContext, Array<RegExp | string>>();
+const isAllowed = (context: BrowserContext, text: string) =>
+  [SIGNED_OUT, ...(allowances.get(context) ?? [])].some((allowed) =>
+    typeof allowed === "string" ? text.endsWith(allowed) : allowed.test(text),
+  );
+
+/** Lets the windows of this person report an error that the test causes on purpose, by its last words. */
+export function allowError(page: Page, allowed: RegExp | string) {
+  const context = page.context();
+  allowances.set(context, [...(allowances.get(context) ?? []), allowed]);
+}
+
 type Account = Awaited<ReturnType<typeof newAccount>>;
 
 export const test = base.extend<
@@ -37,11 +60,38 @@ export const test = base.extend<
   },
   { accounts: { mira: Account; ana: Account } }
 >({
-  /** Closes the windows of a test when it ends. They would go on working and slow down the next ones. */
+  /**
+   * Closes the windows of a test when it ends. They would go on working and slow down the next ones.
+   * Fails the test if one of its pages threw an error that nothing caught, or logged one.
+   */
   closesWindows: [
     async ({ browser }, provide) => {
+      const errors: Array<{ context: BrowserContext; text: string }> = [];
+      const listen = (context: BrowserContext) => {
+        const report = (page: Page | null, text: string) => {
+          const place = page ? withoutQuery(page.url()) : "a page that is gone";
+          errors.push({ context, text: `On ${place}: ${text}` });
+        };
+        context.on("weberror", (event) => {
+          const error = event.error();
+          report(event.page(), "Uncaught " + (error.stack || String(error)));
+        });
+        context.on("console", (message) => {
+          if (message.type() === "error") {
+            const { url } = message.location();
+            report(message.page(), `${message.text()} at ${withoutQuery(url)}`);
+          }
+        });
+      };
+      browser.on("context", listen);
       await provide(undefined);
+      browser.off("context", listen);
+      // Read before the windows close, which may break off a request.
+      const unexpected = errors.flatMap(({ context, text }) =>
+        isAllowed(context, text) ? [] : [text],
+      );
       await Promise.all(browser.contexts().map((context) => context.close()));
+      expect([...new Set(unexpected)], "Errors on the pages of this test").toEqual([]);
     },
     { auto: true },
   ],
@@ -249,6 +299,7 @@ export const loseAnswer = (page: Page, url: string) =>
   page.route(
     url,
     async (route) => {
+      allowError(page, "net::ERR_FAILED at " + withoutQuery(route.request().url()));
       await route.fetch();
       await route.abort();
     },

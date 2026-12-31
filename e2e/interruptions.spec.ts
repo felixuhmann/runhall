@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  allowError,
   confirm,
   createWorkspace,
   heading,
@@ -21,6 +22,7 @@ test("a changed second try creates what the form says", async ({ browser }) => {
   await create.click();
   await expect(page.getByRole("alert")).toBeVisible();
 
+  allowError(page, /409 \(Conflict\) at \/api\/workspaces\/[^/]+$/u);
   await page.getByLabel("Name").fill("Juniper");
   await create.click();
   await expect(page.getByText(/An earlier try already created a workspace/u)).toBeVisible();
@@ -49,6 +51,7 @@ test("joining continues where it was cut off", async ({
 
   const ana = await tryToJoin("Ana Rivera", "**/api/join/sign-up");
   await expect(ana.getByRole("alert")).toBeVisible();
+  allowError(ana, "409 (Conflict) at /api/join/sign-up");
   await ana.getByRole("button", { name: "Create account and join" }).click();
   await expect(heading(ana, "Inbox")).toBeVisible();
 
@@ -65,12 +68,14 @@ test("Back after leaving shows nothing of the workspace", async ({
 }) => {
   await page.goto(workspace + "/settings");
   await loseAnswer(page, "**/api/workspaces/*/members/*");
+  allowError(page, /404 \(Not Found\) at \/api\/workspaces\/[^/]+$/u);
   await page.getByRole("button", { name: "Leave workspace" }).click();
   await confirm(page, "Leave workspace");
   await expect(heading(page, "This item is unavailable")).toBeVisible();
   await page.getByRole("link", { name: "Your workspaces" }).click();
   await expect(heading(page, "Your workspaces")).toBeVisible();
 
+  allowError(page, /net::ERR_FAILED at \/api\/workspaces\//u);
   await page.route("**/api/workspaces/**", (route) => route.abort());
   await page.goBack();
   await expect(heading(page, "This did not load")).toBeVisible({ timeout: 10_000 });
@@ -100,6 +105,7 @@ test("the owner deletes a workspace after typing its name", async ({ browser }) 
   await dialog.getByLabel("Type Forma Studio to go ahead").fill("Forma Studio");
   await go.click();
   await expect(heading(page, "Create workspace")).toBeVisible();
+  allowError(ana.page, /404 \(Not Found\) at \/api\/workspaces\/[^/]+(\/inbox)?$/u);
   await ana.page.getByRole("link", { name: "Inbox" }).click();
   await expect(heading(ana.page, "This item is unavailable")).toBeVisible();
 });

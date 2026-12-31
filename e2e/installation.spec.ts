@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  allowError,
   confirm,
   createWorkspace,
   heading,
@@ -22,6 +23,7 @@ test("the first person runs the installation and decides who can sign up", async
   const workspace = await createWorkspace(mira.page, "Forma Studio");
 
   // Leo signed up in time but confirms too late, and learns what to do instead.
+  allowError(leo.page, /403 \(Forbidden\) at \/api\/auth\/(verify-email|sign-in\/email)$/u);
   await leo.page.goto(await linkFor(leo.email));
   await expect(heading(leo.page, "You need an invitation")).toBeVisible();
   await leo.page.getByRole("link", { name: "Sign in" }).click();

@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, heading, pickModel, test, workspaceIn } from "./person.ts";
+import { allowError, callApi, heading, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A public agent whose model makes the calls that a message names, and asks before it hands over. */
 async function research(mira: Page, workspace: string) {
@@ -119,6 +119,7 @@ test("one entry after another is decided or put off, and the title of the next h
   await ask(handOver("Compare May with April."));
 
   let isBroken = true;
+  allowError(page, /500 \(Internal Server Error\) at \/api\/workspaces\/[^/]+\/inbox$/u);
   await page.route("**/inbox", async (route) => {
     if (route.request().resourceType() === "document" || !isBroken) {
       return route.fallback();
@@ -226,6 +227,7 @@ test("news leave the screen of someone who can no longer open the thread", async
   const role = { name: "Finance", unrestricted: false, memberIds: [] };
   await callApi(mira, endpoints.saveReadRole, { workspaceId, roleId }, role);
   const roles = { reads: [roleId], edits: [], base: { reads: [], edits: [] } };
+  allowError(ana, /404 \(Not Found\) at \/api\/workspaces\/[^/]+\/conversations\/[^/]+\/thread$/u);
   await callApi(mira, endpoints.setAgentRoles, { workspaceId, agentId }, roles);
   await expect(ana.getByText("Nothing new here")).toBeVisible();
   await expect(happened).toHaveCount(0);
