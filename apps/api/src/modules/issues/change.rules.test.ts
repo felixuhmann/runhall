@@ -115,10 +115,14 @@ describe("the customer of an issue", () => {
   it("follows its project and its deal, and the own one stays for later", () => {
     const own = { ...issue, companyId: "halden" };
     const { values, events } = plannedValues(own, within("web"), placed);
+    expect(values).toMatchObject(within("web"));
     expect(values).not.toHaveProperty("companyId");
+    expect(plannedValues(own, { dealId: "portal" }, placed).values.dealId).toBe("portal");
     expect(events.at(-1)).toEqual({ kind: "customer", detail: { from: halden, to: northstar } });
     const plain = plannedValues(own, { ...within("plain"), companyId: null }, placed);
     expect(plain.values.companyId).toBeNull();
+    const inWeb = { ...issue, ...within("web") };
+    expect(plannedValues(inWeb, { assignment: null }, placed).values.assignment).toBeNull();
   });
 
   it("cannot be of two, another one than the given one, or in Trash", () => {
