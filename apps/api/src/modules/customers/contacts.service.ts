@@ -43,7 +43,7 @@ export const activityOfContact = async (
 ): Promise<Array<ContactLine>> =>
   inOrder(
     [...(await contacts.activity(id)), ...toLogged(await salesActivity.withContact(id))],
-    (await workspaces.find())?.timeZone ?? "UTC",
+    await workspaces.timeZone(),
   );
 
 export async function describeContact(records: WorkspaceRecords, id: string): Promise<Contact> {

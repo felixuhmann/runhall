@@ -13,6 +13,14 @@ export function ownWorkspaceRecords(tx: Transaction, workspaceId: string) {
       return issuePrefix;
     },
 
+    timeZone: async () => {
+      const { timeZone } = await tx.workspace.findUniqueOrThrow({
+        where: { id: workspaceId },
+        select: { timeZone: true },
+      });
+      return timeZone;
+    },
+
     find: () =>
       tx.workspace.findUnique({
         where: { id: workspaceId },

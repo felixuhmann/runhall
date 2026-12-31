@@ -63,7 +63,7 @@ export async function activityOfCompany(
         await projects.updatesFor(id),
       ),
     ],
-    (await workspaces.find())?.timeZone ?? "UTC",
+    await workspaces.timeZone(),
   );
 }
 

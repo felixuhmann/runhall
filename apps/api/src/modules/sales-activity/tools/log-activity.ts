@@ -102,7 +102,7 @@ async function planLogged(
   { data, place, said, told, ids, save }: Written<Logged>,
 ): Promise<Approvable | string> {
   const { kind, day, contactIds } = data;
-  if (day > todayIn((await workspaces.find())?.timeZone ?? "UTC", new Date())) {
+  if (day > todayIn(await workspaces.timeZone(), new Date())) {
     return refused(
       "This day is still to come. Log it once it took place, and make an issue for what is planned.",
     );
