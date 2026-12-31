@@ -24,20 +24,15 @@ import type {
 import type { z } from "zod";
 import { isProblem } from "../../platform/problem.ts";
 import { dealLine, inOneLine, inWords } from "../deals/deals.text.ts";
-import { madeLabel } from "../issues/issues.schemas.ts";
 import type { ToldLine } from "../sales-activity/sales-activity.schemas.ts";
 import { activityInWords, toldOf } from "../sales-activity/sales-activity.text.ts";
-import { savedSettings } from "../sales-fields/sales-fields.schemas.ts";
 import {
   filtersInWords,
   valuesLine,
   describeValues,
   fieldInWords,
 } from "../sales-fields/sales-fields.text.ts";
-import { importedSales } from "../sales-import/sales-import.schemas.ts";
 import { said } from "../tools/wording.text.ts";
-import { movedItem } from "../workspaces/trash.schemas.ts";
-import { didWithTrash } from "../workspaces/trash.text.ts";
 import { findCustomersTool, readCustomerTool, changedCustomer } from "./customers.schemas.ts";
 import type { FoundCustomer } from "./customers.schemas.ts";
 
@@ -105,43 +100,15 @@ const didToCustomer = {
 const savesCustomer = (tool: string): tool is keyof typeof didToCustomer => tool in didToCustomer;
 
 export function customerChange(tool: string, output: unknown): Change | null {
-  if (savesCustomer(tool)) {
-    const saved = changedCustomer.safeParse(output).data;
-    return {
-      kind: "customer",
-      did: didToCustomer[tool],
-      ...(saved ?? { text: String(output), customer: null }),
-    };
+  if (!savesCustomer(tool)) {
+    return null;
   }
-  if (tool === "change_sales_settings") {
-    const saved = savedSettings.safeParse(output).data;
-    return {
-      kind: "salesSettings",
-      text: saved?.text ?? String(output),
-      isDone: saved !== undefined,
-    };
-  }
-  if (tool === "import_customers") {
-    const { data } = importedSales.safeParse(output);
-    const [said = ""] = String(output).split("\n");
-    return {
-      kind: "salesImport",
-      ...(data ?? { did: "imported", text: said, importId: null }),
-    };
-  }
-  if (tool === "create_label") {
-    const saved = madeLabel.safeParse(output).data;
-    return { kind: "label", text: saved?.text ?? String(output), isDone: saved !== undefined };
-  }
-  if (tool === "move_to_trash" || tool === "restore") {
-    const moved = movedItem.safeParse(output).data;
-    return {
-      kind: "trash",
-      did: didWithTrash[tool],
-      ...(moved ?? { text: String(output), item: null }),
-    };
-  }
-  return null;
+  const saved = changedCustomer.safeParse(output).data;
+  return {
+    kind: "customer",
+    did: didToCustomer[tool],
+    ...(saved ?? { text: String(output), customer: null }),
+  };
 }
 
 export function customersInWords(
@@ -299,8 +266,12 @@ export const PROPERTY = {
   email: "Email",
   doNotContact: "Do not contact",
 };
-const say = (value: string | boolean | null) =>
-  value === null ? "None" : typeof value === "boolean" ? (value ? "Yes" : "No") : value;
+function say(value: string | boolean | null): string {
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  return value ?? "None";
+}
 export const line = (name: string, from: string | boolean | null, to: string | boolean | null) => [
   { name, value: `${say(from)} → ${say(to)}` },
 ];
