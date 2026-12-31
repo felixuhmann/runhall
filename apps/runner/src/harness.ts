@@ -98,6 +98,15 @@ export function tellRefusal(io: TurnIO) {
 /** How a turn ends that Runhall closes. It begins the next one from the history. */
 export const closed = () => failed("retry", "Runhall has something new");
 
+/** Unlike `once` of Node, this also says it when the signal has aborted already. */
+export const whenAborted = (signal: AbortSignal) =>
+  new Promise<void>((done) => {
+    if (signal.aborted) {
+      done();
+    }
+    signal.addEventListener("abort", () => done(), { once: true });
+  });
+
 /** Where the program of a harness is, or what is wrong with it. Its command has the same name. */
 export async function installed(
   host: Host,

@@ -149,3 +149,33 @@ describe("a call as Runhall may see it", () => {
     expect(shownText("x" + "ü".repeat(SHOWN_BYTES))).toMatch(/^xü+\n\[Cut here\./u);
   });
 });
+
+describe("a long text", () => {
+  it("with several signs still hides what comes after an escaped end of a line", () => {
+    const text = String.raw`token: === {"password":"a=b\nMARK"}`;
+    expect(shownText(text)).not.toContain("MARK");
+  });
+
+  // The shorter one takes seconds when it goes wrong, and the longer one would never end.
+  it.each([37, 5000])("with %i signs in a row is masked at once", (count) => {
+    const text = `Checking the token: ${"=".repeat(count)}\n`;
+    const start = performance.now();
+    expect(shownText(text)).toBe("Checking the token: [masked]\n");
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it.each(["token: ==== hunter2000", "token: ===hunter2000", "token: a ==== b = hunter2000"])(
+    "with several signs still hides the value of %j",
+    (text) => {
+      expect(shownText(text)).not.toContain("hunter");
+    },
+  );
+
+  it("without a space is masked at once while it is written", () => {
+    const start = performance.now();
+    expect(maskedDraft("Look " + "a".repeat(20_000) + " b")).toBe(
+      "Look " + "a".repeat(20_000) + " ",
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});

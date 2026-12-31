@@ -130,6 +130,12 @@ const signInPage = (origin: string, problem: string, consentedAt: string | null)
 </form>${consentedAt ? consentPart(consentedAt) : ""}`,
   );
 
+/** For an answer that nobody asked for. Whoever sees it may not be the person, so it leads nowhere. */
+const strayPage = page(
+  "This sign-in is over",
+  "<p>To begin again, open the address in your terminal.</p>",
+);
+
 const signedInPage = (email: string | undefined, consentedAt: string | null) =>
   page(
     "Using ChatGPT plan",
@@ -176,6 +182,15 @@ const emailIn = (login: ChatGptLogin | null) =>
 const consentIn = (login: ChatGptLogin | null) =>
   (login?.client && login.accounts[login.client.subject]?.consentedAt) ?? null;
 
+/** The sign-in under way. */
+interface Begun {
+  state: string;
+  nonce: string;
+  verifier: string;
+  login: ChatGptLogin;
+  consentedAt: string;
+}
+
 /**
  * Lets the person at this computer sign in to ChatGPT for one device, or sign out. It opens a page
  * of its own, because OpenAI wants its button and the consent on one, and returns once that is done.
@@ -197,14 +212,7 @@ export async function signInTo(
   const look = () => changeLogin(folder, (now) => Promise.resolve({ next: now, result: now }));
   const over = Promise.withResolvers<string>();
   let port = 0;
-  /** The sign-in under way. */
-  let begun: {
-    state: string;
-    nonce: string;
-    verifier: string;
-    login: ChatGptLogin;
-    consentedAt: string;
-  } | null = null;
+  let begun: Begun | null = null;
 
   const redirectUri = () => `http://127.0.0.1:${port}${CALLBACK}`;
 
@@ -248,13 +256,8 @@ export async function signInTo(
     return to.href;
   }
 
-  /** Takes what ChatGPT sent back. Returns whether this account is new here. */
-  async function finish(given: URLSearchParams) {
-    const sent = begun;
-    begun = null;
-    if (!sent || given.get("state") !== sent.state) {
-      throw new Error("This sign-in is over. Begin again.");
-    }
+  /** Takes what ChatGPT sent back for `sent`. Returns whether this account is new here. */
+  async function finish(sent: Begun, given: URLSearchParams) {
     const code = given.get("code");
     if (!code) {
       throw new Error(
@@ -388,7 +391,13 @@ export async function signInTo(
         break;
       }
       case `GET ${CALLBACK}`: {
-        const isNew = await finish(given);
+        const sent = begun;
+        if (!sent || given.get("state") !== sent.state) {
+          await show(strayPage, 400);
+          break;
+        }
+        begun = null;
+        const isNew = await finish(sent, given);
         await show(isNew ? welcomePage : againPage);
         over.resolve("You're using your ChatGPT plan. Manage usage: " + USAGE);
         break;
