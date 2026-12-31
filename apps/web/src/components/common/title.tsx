@@ -11,6 +11,49 @@ type Dialog<Value> = Pick<
   "title" | "description" | "read" | "save"
 >;
 
+/** The name at the head of a screen, with a dialog to change it. */
+export function EditableName({
+  name,
+  edit,
+  dialog,
+}: {
+  name: string;
+  edit: EditState;
+  dialog: Dialog<string>;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere">{name}</p>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="mt-1"
+          aria-label="Edit name"
+          title="Edit name"
+          onClick={() => {
+            setIsOpen(true);
+          }}
+        >
+          <Pencil aria-hidden />
+        </Button>
+      </div>
+      {isOpen ? (
+        <TextDialog
+          {...dialog}
+          label="Name"
+          start={name}
+          edit={edit}
+          onClose={() => {
+            setIsOpen(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** A name with one line below it, each with a dialog to change it. */
 export function Title<Line>({
   name,
@@ -30,27 +73,10 @@ export function Title<Line>({
   lineDialog: Dialog<Line>;
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useState<"name" | "line" | null>(null);
-  const close = () => {
-    setOpen(null);
-  };
+  const [isOpen, setIsOpen] = useState(false);
   return (
     <div className="grid gap-1">
-      <div className="flex items-start gap-2">
-        <p className="min-w-0 text-3xl font-semibold tracking-tight wrap-anywhere">{name}</p>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="mt-1"
-          aria-label="Edit name"
-          title="Edit name"
-          onClick={() => {
-            setOpen("name");
-          }}
-        >
-          <Pencil aria-hidden />
-        </Button>
-      </div>
+      <EditableName name={name} edit={edit} dialog={nameDialog} />
       <div className="flex items-start gap-2">
         {line === null ? null : (
           <p className="min-w-0 pt-0.5 wrap-anywhere text-muted-foreground">{line}</p>
@@ -59,21 +85,20 @@ export function Title<Line>({
           name={lineName}
           isEmpty={line === null}
           onClick={() => {
-            setOpen("line");
+            setIsOpen(true);
           }}
         />
       </div>
       {children}
-      {open === "name" ? (
-        <TextDialog {...nameDialog} label="Name" start={name} edit={edit} onClose={close} />
-      ) : null}
-      {open === "line" ? (
+      {isOpen ? (
         <TextDialog
           {...lineDialog}
           label={lineName.charAt(0).toUpperCase() + lineName.slice(1)}
           start={line ?? ""}
           edit={edit}
-          onClose={close}
+          onClose={() => {
+            setIsOpen(false);
+          }}
         />
       ) : null}
     </div>
