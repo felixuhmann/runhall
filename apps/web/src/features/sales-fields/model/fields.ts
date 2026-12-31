@@ -2,7 +2,7 @@ import { fieldFilter, formatNumber } from "@company/shared";
 import type { FieldFilter, FieldType, FieldValue, FieldValues, SalesField } from "@company/shared";
 import { parseAsJson } from "nuqs";
 import { z } from "zod";
-import { formatDay } from "@/features/issues/model/issues";
+import { formatDay } from "@/lib/format/time";
 
 /** In an address. A changed one opens all the same. */
 export const fieldFilters = parseAsJson(z.array(fieldFilter)).withDefault([]);

@@ -7,9 +7,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen } from "@/app/shell/shell";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Loaded } from "@/components/common/feedback";
+import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -22,8 +22,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { usePage, useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/pages";
-import { PageBody, usePage, useTrail } from "@/features/pages/screens/page";
+import { PageBody } from "@/features/pages/parts/page-body";
 import { Author, Edit, ThreadLink } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
@@ -31,12 +32,7 @@ import { explain, formatInstant } from "@/lib/messages";
 import { revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
 
 export function History() {
-  const { workspace } = useShell();
-  return (
-    <LoadedScreen query={usePage()} workspace={workspace}>
-      {(page) => <VersionList page={page} />}
-    </LoadedScreen>
-  );
+  return <LoadedScreen query={usePage()}>{(page) => <VersionList page={page} />}</LoadedScreen>;
 }
 
 function VersionList({ page }: { page: Page }) {
@@ -45,11 +41,7 @@ function VersionList({ page }: { page: Page }) {
   const trail = useTrail(page.parentId);
   const query = useQuery(revisionsQuery(workspace.id, page.id));
   return (
-    <Screen
-      title="History"
-      workspace={workspace.name}
-      trail={[...trail, { label: page.title, to: path }]}
-    >
+    <Screen title="History" trail={[...trail, { label: page.title, to: path }]}>
       <Loaded query={query}>
         {(revisions) => (
           <Table>
@@ -94,10 +86,9 @@ function VersionList({ page }: { page: Page }) {
 }
 
 export function OldRevision() {
-  const { workspace } = useShell();
   const { revision } = useParams();
   return (
-    <LoadedScreen query={usePage()} workspace={workspace}>
+    <LoadedScreen query={usePage()}>
       {(page) => <VersionView key={`${page.id}/${revision ?? ""}`} page={page} />}
     </LoadedScreen>
   );
@@ -145,12 +136,11 @@ function VersionView({ page }: { page: Page }) {
     </PendingButton>
   );
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {({ number, title, body, ...edit }) => (
         <Screen
           isDocument
           title={title}
-          workspace={workspace.name}
           trail={[
             ...trail,
             { label: page.title, to: path },

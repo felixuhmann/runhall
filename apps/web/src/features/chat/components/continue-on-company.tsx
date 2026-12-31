@@ -15,9 +15,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { NoModels } from "@/features/chat/components/send-failed";
 import { mergeResponse } from "@/features/chat/model/conversations";
 import { endpointsOf, ModelPicker } from "@/features/models/parts/model-picker";
+import { NoModels } from "@/features/models/parts/no-models";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";

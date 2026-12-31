@@ -40,8 +40,8 @@ import {
 import { describeDealActivity } from "@/features/deals/model/deals";
 import { RelationshipIcon } from "@/features/deals/parts/icons";
 import { AuthorFace, ThreadLink } from "@/features/people/parts/author";
-import { Health } from "@/features/projects/components/updates";
 import { projectPath } from "@/features/projects/model/projects";
+import { Health } from "@/features/projects/parts/health";
 import { Logged } from "@/features/sales-activity/components/logged";
 import { Lines, Written, WrittenActivity } from "@/features/sales-activity/components/written";
 import type { Writing } from "@/features/sales-activity/components/written";

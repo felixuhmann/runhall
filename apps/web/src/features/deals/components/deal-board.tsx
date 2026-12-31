@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
 import { Board, BoardColumn } from "@/components/common/board";
+import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DealMenu } from "@/features/deals/components/deal-menu";
@@ -11,14 +12,13 @@ import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import type { DealEdits } from "@/features/deals/hooks/use-deal-edit";
 import type { DealGroup } from "@/features/deals/hooks/use-deal-list";
 import { StageIcon } from "@/features/deals/parts/icons";
-import { ShowMore } from "@/features/issues/components/issue-item";
-import { formatDay } from "@/features/issues/model/issues";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { LabelChips } from "@/features/labels/parts/labels";
 import { FieldsBelow } from "@/features/sales-fields/parts/fields";
 import type { Dragging } from "@/hooks/use-drag";
 import { useShell } from "@/hooks/use-shell";
 import type { Shown } from "@/hooks/use-shown";
+import { formatDay } from "@/lib/format/time";
 
 interface Props extends DealEdits {
   stages: Array<DealStage>;

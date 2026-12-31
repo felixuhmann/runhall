@@ -7,6 +7,8 @@ import { PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { pickerTrigger } from "@/components/common/picker";
+import type { PickerProps } from "@/components/common/picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,8 +30,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { countCustomers } from "@/features/customers/model/customers";
-import { pickerTrigger } from "@/features/issues/parts/pickers";
-import type { PickerProps } from "@/features/issues/parts/pickers";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { explain } from "@/lib/messages";

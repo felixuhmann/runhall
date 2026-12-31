@@ -1,8 +1,8 @@
 import { createCompanyInput, createContactInput } from "@company/shared";
 import type { Company, Contact } from "@company/shared";
 import { Title } from "@/components/common/title";
-import { DoNotContactBadge } from "@/features/customers/components/customer-table";
 import { useCompanyEdit, useContactEdit } from "@/features/customers/hooks/use-customer-edit";
+import { DoNotContactBadge } from "@/features/customers/parts/do-not-contact";
 import { savesText } from "@/hooks/use-edit";
 
 export function CompanyTitle({ company }: { company: Company }) {

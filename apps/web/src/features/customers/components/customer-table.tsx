@@ -1,11 +1,9 @@
 import { NO_COMPANY, NO_OWNER, relationshipName } from "@company/shared";
 import type { CompanySummary, ContactSummary, LastContact, SalesField } from "@company/shared";
-import { MessageSquareOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Outside } from "@/components/common/text-property";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -15,6 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { customerPath, describeLastContact } from "@/features/customers/model/customers";
+import { CustomerLink } from "@/features/customers/parts/customer-link";
+import { DoNotContactBadge } from "@/features/customers/parts/do-not-contact";
 import { RelationshipIcon, customerIcon } from "@/features/deals/parts/icons";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { LabelChips } from "@/features/labels/parts/labels";
@@ -25,13 +25,6 @@ import {
   FieldsBelow,
 } from "@/features/sales-fields/parts/fields";
 import { useShell, useToday } from "@/hooks/use-shell";
-
-export const DoNotContactBadge = () => (
-  <Badge variant="destructive">
-    <MessageSquareOff aria-hidden />
-    Do not contact
-  </Badge>
-);
 
 const countContacts = (count: number) => `${count} ${count === 1 ? "contact" : "contacts"}`;
 
@@ -254,19 +247,3 @@ const LastContactCell = ({ last }: { last: LastContact | null }) => {
     </TableCell>
   );
 };
-
-export function CustomerLink({
-  name,
-  ...to
-}: Parameters<typeof customerPath>[1] & { name: string }) {
-  const { workspace } = useShell();
-  return (
-    <Link
-      to={customerPath(workspace.id, to)}
-      title={name}
-      className="block max-w-40 truncate rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      {name}
-    </Link>
-  );
-}

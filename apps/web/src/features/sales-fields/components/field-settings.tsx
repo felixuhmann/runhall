@@ -153,6 +153,7 @@ function FieldList({
   values: Values;
   onOpen: (id: string) => void;
 }) {
+  const canEdit = useIsSalesEditor();
   const { mutate, isPending, error } = useSettingsChange();
   const [asking, setAsking] = useState<Asking<SalesField> | null>(null);
   const usedBy = ({ id }: SalesField) => values?.filter((each) => each[id] !== undefined).length;
@@ -172,6 +173,7 @@ function FieldList({
         label="Fields"
         items={fields}
         isPending={isPending}
+        canEdit={canEdit}
         onOrder={(from, to) => {
           mutate({ change: "orderFields", kind, from, to });
         }}
@@ -242,6 +244,7 @@ function FieldList({
 
 function Choices({ field, values }: { field: SalesField; values: Values }) {
   const { id: fieldId, kind, choices } = field;
+  const canEdit = useIsSalesEditor();
   const { mutate, isPending, error } = useSettingsChange();
   const [asking, setAsking] = useState<Asking<FieldChoice> | null>(null);
   const usedBy = ({ id }: FieldChoice) => values?.filter((each) => each[fieldId] === id).length;
@@ -254,6 +257,7 @@ function Choices({ field, values }: { field: SalesField; values: Values }) {
         label="Choices"
         items={choices}
         isPending={isPending}
+        canEdit={canEdit}
         onOrder={(from, to) => {
           mutate({ change: "orderChoices", fieldId, from, to });
         }}

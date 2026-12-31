@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { RowMenu } from "@/components/common/row-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useIsSalesEditor } from "@/features/sales-fields/hooks/use-sales-settings";
 import { useDrag } from "@/hooks/use-drag";
 
 interface Named {
@@ -11,11 +10,12 @@ interface Named {
   name: string;
 }
 
-/** What a team names and orders in the settings of sales. Everyone sees it, and admins change it. */
+/** What a team names and orders. Everyone sees it, and `canEdit` says who changes it. */
 export function OrderedList<Item extends Named>({
   label,
   items,
   isPending,
+  canEdit,
   onOrder,
   onRename,
   onDelete,
@@ -26,6 +26,7 @@ export function OrderedList<Item extends Named>({
   label: string;
   items: Array<Item>;
   isPending: boolean;
+  canEdit: boolean;
   /** Gets the IDs as they were and as they are to be. */
   onOrder: (from: Array<string>, to: Array<string>) => void;
   onRename: (item: Item) => void;
@@ -36,7 +37,6 @@ export function OrderedList<Item extends Named>({
   more?: (item: Item) => ReactNode;
   children: (item: Item) => ReactNode;
 }) {
-  const isEditor = useIsSalesEditor();
   const move = ({ id }: Item, index: number) => {
     const from = items.map((item) => item.id);
     onOrder(from, from.filter((other) => other !== id).toSpliced(index, 0, id));
@@ -62,7 +62,7 @@ export function OrderedList<Item extends Named>({
           <li
             key={id}
             data-row={id}
-            {...(isEditor ? drag.item(item, group.key, name) : null)}
+            {...(canEdit ? drag.item(item, group.key, name) : null)}
             className={cn(
               "relative flex min-h-11 items-center gap-3",
               drag.dragged === id && "opacity-50",
@@ -71,14 +71,14 @@ export function OrderedList<Item extends Named>({
               mark === "below" && "before:-bottom-px",
             )}
           >
-            {isEditor ? (
+            {canEdit ? (
               <GripVertical
                 aria-hidden
                 className="size-4 shrink-0 cursor-grab text-muted-foreground"
               />
             ) : null}
             {children(item)}
-            {isEditor ? (
+            {canEdit ? (
               <RowMenu name={name}>
                 <DropdownMenuItem
                   onClick={() => {

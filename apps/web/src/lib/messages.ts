@@ -153,7 +153,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   file_unreadable: "This file cannot be read.",
   file_too_large: `A file can have up to ${FILE_SIZE_LIMIT / 1_000_000} MB.`,
   file_gone: "A file of this message is no longer there. Remove it and add it again.",
-  computer_unavailable: "The computer did not answer. Try again.",
+  computer_unavailable: "The computer or a page on it did not answer. Try again.",
   already_recording:
     "Another recording on this computer waits for Done or Cancel. Try again in a few minutes.",
   recording_gone: "The computer has already forgotten this recording. Show the task again.",

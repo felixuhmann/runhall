@@ -53,10 +53,11 @@ import {
   ownerLeft,
   views,
 } from "@/features/customers/model/customers";
-import { formatDay, listOf } from "@/features/issues/model/issues";
+import { listOf } from "@/features/issues/model/issues";
 import { fieldFilters } from "@/features/sales-fields/model/fields";
 import { linked, useViews, viewAddress, viewsOf } from "@/features/views/model/views";
 import { clashIn, codeOf } from "@/lib/api/call";
+import { formatDay } from "@/lib/format/time";
 import { explain } from "@/lib/messages";
 
 const { state, owner, stage, company, source, label, closes, closed, lostReason, followUp } =

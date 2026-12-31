@@ -1,8 +1,8 @@
 import type { LastContact } from "@company/shared";
 import { Fact } from "@/components/common/property-row";
 import { describeLastContact } from "@/features/customers/model/customers";
-import { formatDay } from "@/features/issues/model/issues";
 import { useToday } from "@/hooks/use-shell";
+import { formatDay } from "@/lib/format/time";
 
 /** It follows from what people log, so nobody sets it. */
 export function LastContactFact({ last }: { last: LastContact | null }) {

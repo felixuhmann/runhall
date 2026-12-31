@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Copy, Monitor, NotebookPen, Settings2, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
-import { LoadedScreen, UnknownScreen } from "@/app/shell/shell";
 import { LinkButton } from "@/components/common/buttons";
 import { Loaded } from "@/components/common/feedback";
+import { LoadedScreen, UnknownScreen } from "@/components/common/loaded-screen";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -37,13 +37,12 @@ export function AgentScreen() {
   // It says what the agent does right now.
   const query = useQuery({ ...agentQuery(workspace.id, agentId), refetchInterval: 5000 });
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={query}>
       {(agent) =>
         agent.yours ? (
           <Screen
             title={agent.name}
             mark={<AgentFace face={agent.face} />}
-            workspace={workspace.name}
             trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}
             isFilled
             actions={<AgentActions agent={agent} />}
@@ -88,7 +87,6 @@ export function ThreadScreen() {
   return (
     <Screen
       {...(named && { title: named.name, mark: <AgentFace face={named.face} /> })}
-      workspace={workspace.name}
       trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}
       isFilled
       actions={

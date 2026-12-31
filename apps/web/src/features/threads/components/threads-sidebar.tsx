@@ -1,11 +1,11 @@
 import type { AgentSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { MessagesSquare, PanelRight, Plus } from "lucide-react";
-import { createContext, use, useLayoutEffect, useMemo, useState } from "react";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { PanelEdge } from "@/components/common/panel-edge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,17 +25,11 @@ import { agentPath, agentsPath } from "@/features/agents/model/agents";
 import { AgentFace } from "@/features/people/parts/names";
 import { AgentRoutines } from "@/features/routines/parts/agent-routines";
 import { ThreadList } from "@/features/threads/components/thread-list";
+import { ThreadsContext } from "@/features/threads/parts/threads-button";
 import { THREADS, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
 import { agentsQuery } from "@/lib/queries";
-
-interface Threads {
-  isShown: boolean;
-  toggle: () => void;
-  setFolds: Dispatch<SetStateAction<number>>;
-}
-const ThreadsContext = createContext<Threads | null>(null);
 
 /**
  * The threads on the right of everything in Agents: those of the agent in the address, or of all.
@@ -119,42 +113,6 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
       </Sheet>
     </ThreadsContext>
   );
-}
-
-export const useAreThreadsShown = () => use(ThreadsContext)?.isShown === true;
-
-/** In the bar of a screen that has threads beside it. */
-export function ThreadsButton() {
-  const isWide = useIsWide();
-  const threads = use(ThreadsContext);
-  if (!threads) {
-    return null;
-  }
-  const { isShown, toggle } = threads;
-  const label = isShown ? "Hide threads" : "Show threads";
-  return isWide ? (
-    <Button variant="ghost" size="icon-sm" title={label} aria-label={label} onClick={toggle}>
-      <PanelRight aria-hidden />
-    </Button>
-  ) : (
-    <Button variant="outline" size="sm" onClick={toggle}>
-      <MessagesSquare aria-hidden data-icon="inline-start" />
-      <span className="max-md:sr-only">Threads</span>
-    </Button>
-  );
-}
-
-/** Makes room for something wide in the middle for as long as it is there. */
-export function useFoldedThreads(isFolded: boolean) {
-  const setFolds = use(ThreadsContext)?.setFolds;
-  useLayoutEffect(() => {
-    if (isFolded && setFolds) {
-      setFolds((folds) => folds + 1);
-      return () => {
-        setFolds((folds) => folds - 1);
-      };
-    }
-  }, [isFolded, setFolds]);
 }
 
 /** Starts a message to the open agent, or asks to which one. */

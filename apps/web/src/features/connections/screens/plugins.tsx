@@ -21,7 +21,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { OnlyFor } from "@/features/agents/parts/only-for";
-import { Part } from "@/features/skills/components/skill-preview";
 import {
   audienceSearch,
   gitHubLink,
@@ -29,6 +28,7 @@ import {
   pluginsPath,
   skillPath,
 } from "@/features/skills/model/skills";
+import { Part } from "@/features/skills/parts/part";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
 import { formatNames } from "@/lib/messages";
@@ -42,7 +42,7 @@ export function Plugins() {
     </LinkButton>
   );
   return (
-    <Screen title="Plugins" workspace={workspace.name} actions={add}>
+    <Screen title="Plugins" actions={add}>
       <p className="text-sm text-muted-foreground">
         A plugin brings skills and MCP servers that belong together, and removing it takes them all
         away.

@@ -10,13 +10,13 @@ import type {
   SavedIssueView,
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
+import { formatDay } from "@/lib/format/time";
 import {
   arrangementOf,
   assignmentTo,
   describeActivity,
   describeLeaving,
   describeRefusal,
-  formatDay,
   hasFilter,
   issuePath,
   issueViews,

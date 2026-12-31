@@ -2,7 +2,7 @@ import { endpoints } from "@company/shared";
 import type { Member, Page, PageAccessInput, People } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, Globe, Lock } from "lucide-react";
-import { Checklist, PeopleGroup, RolesGroup, toggled } from "@/components/common/checklist";
+import { Checklist, toggled } from "@/components/common/checklist";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { accessInput } from "@/features/pages/model/pages";
+import { PeopleGroup, RolesGroup } from "@/features/people/parts/people-group";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { explain } from "@/lib/messages";

@@ -40,7 +40,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Spinner } from "@/components/ui/spinner";
 import { agentNotePath } from "@/features/agents/model/agents";
 import { SentFiles } from "@/features/chat/components/files";
-import { TaskContext } from "@/features/chat/components/messages/task-group";
 import {
   aKind,
   changeName,
@@ -53,6 +52,7 @@ import {
   withoutOldLooks,
 } from "@/features/chat/model/conversations";
 import type { Work } from "@/features/chat/model/conversations";
+import { TaskContext } from "@/features/chat/parts/thread-context";
 import { customerPath, importPath, manyCustomers } from "@/features/customers/model/customers";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { issuePath } from "@/features/issues/model/issues";

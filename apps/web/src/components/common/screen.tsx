@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { createContext, Fragment, use } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Heading } from "@/components/common/heading";
@@ -12,7 +12,10 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { ThreadsButton } from "@/features/threads/components/threads-sidebar";
+import { useShell } from "@/hooks/use-shell";
+
+/** What stands last in the bar of every screen. The frame of the app says what it is. */
+export const ScreenEnd = createContext<ReactNode>(null);
 
 const NO_TRAIL: Array<{ label: string; to: string }> = [];
 
@@ -23,7 +26,6 @@ const NO_TRAIL: Array<{ label: string; to: string }> = [];
 export function Screen({
   title,
   mark,
-  workspace,
   trail = NO_TRAIL,
   actions,
   isDocument = false,
@@ -36,7 +38,6 @@ export function Screen({
   title?: string;
   /** Stands before the title in the bar. */
   mark?: ReactNode;
-  workspace?: string;
   trail?: Array<{ label: string; to: string }>;
   actions?: ReactNode;
   isDocument?: boolean;
@@ -47,6 +48,7 @@ export function Screen({
   tools?: ReactNode;
   children: ReactNode;
 }) {
+  const { workspace } = useShell();
   return (
     <>
       <header className="flex h-14 shrink-0 items-center gap-2 px-4">
@@ -72,7 +74,7 @@ export function Screen({
                   <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
                 ) : (
                   <span className="min-w-0 text-foreground">
-                    <Heading title={title} workspace={workspace} />
+                    <Heading title={title} workspace={workspace.name} />
                   </span>
                 )}
               </BreadcrumbItem>
@@ -81,7 +83,7 @@ export function Screen({
         </Breadcrumb>
         <div className="flex shrink-0 items-center gap-2">
           {actions}
-          <ThreadsButton />
+          {use(ScreenEnd)}
         </div>
       </header>
       {tools}
@@ -93,7 +95,7 @@ export function Screen({
             {isDocument && title ? (
               <div className="grid min-w-0 gap-1">
                 <div className="text-3xl font-semibold tracking-tight">
-                  <Heading title={title} workspace={workspace} isWrapping />
+                  <Heading title={title} workspace={workspace.name} isWrapping />
                 </div>
                 {description ? (
                   <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>

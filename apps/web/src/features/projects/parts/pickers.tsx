@@ -1,8 +1,9 @@
 import { leadName, noLead } from "@company/shared";
 import type { ProjectKind, ProjectStatus } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Picker, assigneeOptions } from "@/features/issues/parts/pickers";
-import type { PickerProps } from "@/features/issues/parts/pickers";
+import { Picker } from "@/components/common/picker";
+import type { PickerProps } from "@/components/common/picker";
+import { assigneeOptions } from "@/features/people/parts/person-picker";
 import { projectStatusOptions } from "@/features/projects/parts/project-status";
 import { useShell } from "@/hooks/use-shell";
 import { peopleQuery } from "@/lib/queries";

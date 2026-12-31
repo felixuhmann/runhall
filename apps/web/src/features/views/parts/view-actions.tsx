@@ -20,6 +20,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { Words } from "@/components/common/choose";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
 import { TextDialog } from "@/components/common/text-dialog";
@@ -31,7 +32,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { dealsPath } from "@/features/deals/model/deals";
-import { Words } from "@/features/issues/components/toolbar";
 import { issuesPath } from "@/features/issues/model/issues";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
