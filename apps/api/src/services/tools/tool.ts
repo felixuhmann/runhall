@@ -280,8 +280,10 @@ export const modelChooser = async ({ records, job }: Call) => {
 };
 
 /** Whose work a call does. */
-export const workOf = ({ records, job, step }: Call) =>
-  records.runs.workOf(job.conversationId, step);
+export const workOf = async ({ records, job: { conversationId }, step }: Call) => {
+  const [work] = await records.runs.worksOf([{ conversationId, step }]);
+  return work ?? { routineId: null, personId: null };
+};
 /** The routine that a call works for, which everything that it hands on takes over. Null for a person. */
 export const routineOf = async (call: Call) => (await workOf(call)).routineId;
 

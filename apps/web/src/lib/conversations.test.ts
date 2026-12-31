@@ -378,6 +378,7 @@ describe("the messages of a conversation", () => {
       text: "Tell which issues are late.",
       at: "2027-01-08T15:00:00.000Z",
       startedBy: "time" as const,
+      lateAt: null,
     };
     expect(messages([began, step(2, { text: "None." })], { status: "complete" })).toMatchObject([
       { role: "user", text: "", began },

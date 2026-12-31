@@ -57,7 +57,9 @@ const grantText = ({ by, scope }: Grant) =>
     ? `Always allowed by ${by}, for everyone`
     : scope === "person"
       ? `Always allowed by ${by}, for their own threads`
-      : `Allowed by ${by} in one thread`;
+      : scope === "routine"
+        ? `Allowed by ${by} in one routine`
+        : `Allowed by ${by} in one thread`;
 
 /** So many of the newest are listed. The rest are counted. */
 const LISTED = 5;

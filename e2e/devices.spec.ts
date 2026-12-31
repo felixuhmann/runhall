@@ -421,6 +421,48 @@ test("work waits for one's own computer and goes on by itself", async ({
   await expect(row).not.toContainText("Waiting");
 });
 
+test("a routine from a thread on one's own computer waits for it, and nobody else sees it", async ({
+  browser,
+  connect,
+  baseURL,
+}) => {
+  const { page, workspace, agentId, computer, ask } = await withComputer({ browser, connect }, () =>
+    scriptedOn(baseURL, "teammate"),
+  );
+  const times = { days: { week: ["friday"] }, times: { at: ["16:00"] }, timeZone: "UTC" };
+  const input = {
+    name: "Weekly",
+    instruction: "Look at the projects.",
+    when: [{ on: "time", ...times }],
+  };
+  await ask(`Calls: ${JSON.stringify([{ name: "save_routine", input }])}`, "teammate");
+  await expect(page.getByText("Created routine")).toBeVisible();
+  await page.getByRole("link", { name: "Weekly" }).first().click();
+  const routine = page.getByRole("complementary", { name: "Routine" });
+  await expect(routine.getByText("Studio", { exact: true })).toBeVisible();
+
+  await computer.away();
+  await routine.getByRole("button", { name: "Run now" }).click();
+  const run = routine.getByRole("list", { name: "Last runs" }).getByRole("listitem");
+  await expect(run).toContainText("Waiting for a computer");
+  await expect(run).toContainText("Begins once Studio is back");
+
+  const sam = await newPerson(browser, "Sam Ortiz");
+  await invite(page, workspace, sam.email);
+  await joinAsNewAccount(sam, await linkFor(sam.email));
+  await sam.page.goto(`${workspace}/agents/${agentId}`);
+  await expect(sam.page.getByLabel("Message")).toBeVisible();
+  await expect(sam.page.getByText("No threads yet")).toBeVisible();
+  const target = { workspaceId: workspaceIn(workspace), agentId };
+  await expect(callApi(sam.page, endpoints.agentRoutines, target, null)).resolves.toEqual([]);
+  await expect(sam.page.getByRole("region", { name: "Routines" })).toHaveCount(0);
+
+  await computer.back();
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("region", { name: "Routines" }).getByRole("link").click();
+  await expect(run).toContainText("Done");
+});
+
 test("one's own plan shows what its work would cost, its tokens and what is left", async ({
   browser,
   connect,

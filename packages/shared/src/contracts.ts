@@ -888,6 +888,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     text: z.string(),
     at: instant,
     startedBy: routineStart,
+    /** When it really began, for one that came late because Runhall was off. */
+    lateAt: instant.nullable(),
   }),
   /**
    * The tasks of the run `runId` whose results came back here, and those that still wait: with a
@@ -1053,7 +1055,7 @@ export const task = z.object({
 });
 export type Task = z.infer<typeof task>;
 
-export const allowance = z.enum(["once", "thread", "always"]);
+export const allowance = z.enum(["once", "thread", "routine", "always"]);
 /**
  * Something an agent waits for a person with. What it asks or wants to do is `requestContent`, which
  * never changes. The first decision counts, and everyone sees whose it was.
@@ -1075,17 +1077,23 @@ export const requestCard = z.object({
   /** The person the agent wants to hear from. Anyone in the thread can answer. */
   asked: z.string().nullable(),
   since: instant,
-  state: z.enum(["open", "answered", "allowed", "declined", "closed"]),
+  /** `expired` once the next run of its routine came first, or the routine ended. */
+  state: z.enum(["open", "answered", "allowed", "declined", "closed", "expired"]),
   /**
    * A person, or for a question the agent that handed over the work. Null while it is open, and when
-   * a message or Stop closed it.
+   * nobody decided before a message, Stop or a routine closed it.
    */
   by: z.object({ id, name: z.string() }).nullable(),
   at: instant.nullable(),
   answers: z.array(z.string()).nullable(),
   allowance: allowance.nullable(),
-  /** Whether what someone allowed for the thread or always still holds. */
+  /** Whether what someone allowed for the thread, the routine or always still holds. */
   isStillAllowed: z.boolean(),
+  /**
+   * The routine that this work is for, as long as the caller can see it. Someone can allow the tool for
+   * it, also on a card that expired. Null for a card with nothing to allow any more.
+   */
+  routine: routineRef.nullable(),
   connected: connectedChange.shape.status.nullable(),
   /**
    * For a call on the computer of the person: what became of it. `waiting` until the model has made
@@ -1205,8 +1213,8 @@ export const agentTool = z.object({
     z.object({
       by: z.string(),
       at: instant,
-      /** For themselves, for one thread and its tasks, or for everyone who uses the agent. */
-      scope: z.enum(["person", "thread", "everyone"]),
+      /** For themselves, for one thread and its tasks, for one routine, or for everyone who uses the agent. */
+      scope: z.enum(["person", "thread", "routine", "everyone"]),
     }),
   ),
 });

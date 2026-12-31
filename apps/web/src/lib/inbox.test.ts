@@ -29,6 +29,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
     answers: null,
     allowance: null,
     isStillAllowed: false,
+    routine: null,
     canAllowAlways: true,
     asksEachTime: false,
     connected: null,
@@ -44,6 +45,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
 const inbox: Inbox = {
   waiting: [waiting("one", "t1"), waiting("two", "t1"), waiting("three", "t2")],
   news: [{ thread: thread("t3"), items: [] }],
+  routines: [],
   issues: [],
   sales: [],
 };
@@ -71,7 +73,7 @@ describe("the next entry", () => {
     expect(
       nextPath(
         "w",
-        { waiting: without("two").waiting, news: [], issues: [], sales: [] },
+        { waiting: without("two").waiting, news: [], routines: [], issues: [], sales: [] },
         news,
         known,
       ),
@@ -79,7 +81,13 @@ describe("the next entry", () => {
   });
 
   it("is the inbox when nothing else is left", () => {
-    const last = { waiting: inbox.waiting.slice(0, 1), news: [], issues: [], sales: [] };
+    const last = {
+      waiting: inbox.waiting.slice(0, 1),
+      news: [],
+      routines: [],
+      issues: [],
+      sales: [],
+    };
     expect(nextPath("w", last, request("one"))).toBe("/w/w/inbox");
   });
 });
@@ -105,6 +113,7 @@ describe("the news after a thread was seen", () => {
       { thread: thread("t1"), items: [late, old] },
       { thread: thread("t2"), items: [old] },
     ],
+    routines: [],
     issues: [],
     sales: [],
   };
@@ -132,13 +141,20 @@ const news = (number: number, ...items: IssueNews["items"]): IssueNews => ({
 const portal = { kind: "deal" as const, id: "d1", name: "Customer portal" };
 const salesNews = (...items: SalesNews["items"]): SalesNews => ({ about: portal, items });
 
-describe("the news of issues and deals", () => {
+describe("the news of issues, deals and routines", () => {
   const by = { name: "Ana", face: null };
   const [early, late] = ["2026-12-27T09:00:00.000Z", "2026-12-27T09:00:02.000Z"];
   const comment = { kind: "comment" as const, by, text: "Look", isMention: false };
   const mixed: Inbox = {
     waiting: [],
     news: [{ thread: thread("t1"), items: [item("2026-12-27T09:00:01.000Z")] }],
+    routines: [
+      {
+        routine: { id: "r1", name: "Weekly" },
+        agent: { id: "a1", name: "Cleo", face: "🦊" },
+        items: [{ kind: "unavailable", reasons: ["Mail"], at: "2026-12-27T09:00:01.200Z" }],
+      },
+    ],
     issues: [
       news(1, { ...comment, position: 3, at: late }, { ...comment, position: 2, at: early }),
       news(2, { ...comment, position: 9, at: early }),
@@ -155,6 +171,7 @@ describe("the news of issues and deals", () => {
     expect(pathsOf("w", mixed)).toEqual([
       "/w/w/inbox/issues/1",
       "/w/w/inbox/deals/d1",
+      "/w/w/inbox/routines/r1",
       "/w/w/inbox/news/t1",
       "/w/w/inbox/issues/2",
     ]);

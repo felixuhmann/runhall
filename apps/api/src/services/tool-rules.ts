@@ -1,6 +1,7 @@
 import { chosenTools } from "@company/shared";
 import type { AgentTool, ToolRule } from "@company/shared";
 import { aliasOf, defaultRule } from "../domain/connected.ts";
+import type { Grant } from "../domain/tool-rule.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { chosenWith, serverAccess } from "./connections.ts";
 import { enter } from "./gate.ts";
@@ -13,13 +14,14 @@ interface Target {
   agentId: string;
 }
 
-const scopeOf = ({
-  userId,
-  conversationId,
-}: {
-  userId: string | null;
-  conversationId: string | null;
-}) => (userId !== null ? "person" : conversationId !== null ? "thread" : "everyone");
+const scopeOf = ({ userId, conversationId, routineId }: Omit<Grant, "tool">) =>
+  userId !== null
+    ? "person"
+    : conversationId !== null
+      ? "thread"
+      : routineId !== null
+        ? "routine"
+        : "everyone";
 
 async function describe(
   { toolRules }: WorkspaceRecords,

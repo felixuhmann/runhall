@@ -21,9 +21,13 @@ export const issueNewsPath = (workspaceId: string, number: number) =>
 export const salesNewsPath = (workspaceId: string, { kind, id }: ActivityTarget) =>
   `${inboxPath(workspaceId)}/${manyCustomers[kind]}/${id}`;
 
-/** The news of threads, issues, companies and deals in one list, the newest first. */
-export const newsIn = ({ news, issues, sales }: Inbox) =>
+export const routineNewsPath = (workspaceId: string, routineId: string) =>
+  `${inboxPath(workspaceId)}/routines/${routineId}`;
+
+/** The news of threads, routines, issues, companies and deals in one list, the newest first. */
+export const newsIn = ({ news, routines, issues, sales }: Inbox) =>
   [
+    ...routines.map((it) => ({ kind: "routine" as const, ...it })),
     ...news.map((it) => ({ kind: "thread" as const, ...it })),
     ...issues.map((it) => ({ kind: "issue" as const, ...it })),
     ...sales.map((it) => ({ kind: "sales" as const, ...it })),
@@ -37,9 +41,11 @@ export const pathsOf = (workspaceId: string, inbox: Inbox) => [
   ...newsIn(inbox).map((it) =>
     it.kind === "thread"
       ? newsPath(workspaceId, it.thread.id)
-      : it.kind === "issue"
-        ? issueNewsPath(workspaceId, it.issue.number)
-        : salesNewsPath(workspaceId, it.about),
+      : it.kind === "routine"
+        ? routineNewsPath(workspaceId, it.routine.id)
+        : it.kind === "issue"
+          ? issueNewsPath(workspaceId, it.issue.number)
+          : salesNewsPath(workspaceId, it.about),
   ),
 ];
 

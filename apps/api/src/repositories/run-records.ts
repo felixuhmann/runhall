@@ -978,29 +978,36 @@ export function runRecords(
     },
 
     /**
-     * Whom this step works for, by the newest work which it has seen: the routine that caused it, or
-     * null when a person gave it in a message or an answer, and the person who gave it or for whom an
-     * agent did. That can be another person than the one whose words began the run.
+     * Whom each of these steps works for, by the newest work which it has seen: the routine that caused
+     * it, or null when a person gave it in a message or an answer, and the person who gave it or for whom
+     * an agent did. That can be another person than the one whose words began the run. Undefined for a
+     * step in a thread that whoever acts cannot open.
      */
-    workOf: async (conversationId: string, step: number) => {
-      const [work] = await tx.$queryRaw<Array<{ kind: string; content: unknown }>>`
-        SELECT work."kind"::text, work."content" FROM "event" step
-        JOIN "event" work ON work."workspace_id" = step."workspace_id"
-          AND work."conversation_id" = step."conversation_id"
-          AND work."position" <= (step."content"->>'seen')::int
-        WHERE step."workspace_id" = ${workspaceId}::uuid
-          AND step."conversation_id" = ${conversationId}::uuid AND step."position" = ${step}::int
-          AND (
-            work."kind" IN ('routine', 'task', 'question', 'message')
-            OR (work."kind" = 'continued' AND work."content"->>'text' IS NOT NULL)
-            OR (work."kind" = 'decided' AND work."content"->'decision'->>'kind' = 'answer')
-          )
-        ORDER BY work."position" DESC LIMIT 1`;
-      const event = work && readEvent(work);
-      return {
-        routineId: event ? routineIn(event) : null,
-        personId: event ? personIn(event) : null,
-      };
+    worksOf: async (steps: Array<{ conversationId: string; step: number }>) => {
+      const rows = await tx.$queryRaw<Array<{ index: number; kind: string; content: unknown }>>`
+        SELECT asked."index"::int, work."kind"::text, work."content"
+        FROM unnest(
+          ${steps.map(({ conversationId }) => conversationId)}::uuid[], ${steps.map(({ step }) => step)}::int[]
+        ) WITH ORDINALITY asked("thread", "step", "index")
+        JOIN "event" step ON step."workspace_id" = ${workspaceId}::uuid
+          AND step."conversation_id" = asked."thread" AND step."position" = asked."step"
+        CROSS JOIN LATERAL (
+          SELECT e."kind", e."content" FROM "event" e
+          WHERE e."workspace_id" = step."workspace_id" AND e."conversation_id" = step."conversation_id"
+            AND e."position" <= (step."content"->>'seen')::int AND (
+              e."kind" IN ('routine', 'task', 'question', 'message')
+              OR (e."kind" = 'continued' AND e."content"->>'text' IS NOT NULL)
+              OR (e."kind" = 'decided' AND e."content"->'decision'->>'kind' = 'answer')
+            )
+          ORDER BY e."position" DESC LIMIT 1
+        ) work`;
+      const works = new Map(
+        rows.map(({ index, ...work }) => {
+          const event = readEvent(work);
+          return [index, { routineId: routineIn(event), personId: personIn(event) }];
+        }),
+      );
+      return steps.map((_, index) => works.get(index + 1));
     },
 
     /** The time zone of a person, or that of the workspace while they have none. */

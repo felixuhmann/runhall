@@ -36,7 +36,9 @@ export const made = cardOf.extend({
   output: z.json(),
 });
 /** Nobody decides about it any more. */
-export const closed = cardOf.extend({ because: z.enum(["message", "stopped", "device_changed"]) });
+export const closed = cardOf.extend({
+  because: z.enum(["message", "stopped", "device_changed", "expired"]),
+});
 
 type Names = ReadonlyMap<string, string>;
 const NOTE = "Note from Runhall, not from a person: ";
@@ -118,6 +120,8 @@ export function closedMessage(card: z.infer<typeof closed>) {
       return `${NOTE}Your request of ${nameOf(card)} is closed, because a person wrote a message instead of answering the card. Read their message. Ask again only if you still need it.`;
     case "stopped":
       return `${NOTE}The card for ${withTool(card)} was closed by Stop. Nothing was changed.`;
+    case "expired":
+      return `${NOTE}The card for ${withTool(card)} expired, because the next run of the routine began or the routine ended before anyone answered. Nothing was changed.`;
     case "device_changed":
       return `${NOTE}The thread left this device. ${withTool(card)} was closed without running.`;
   }
