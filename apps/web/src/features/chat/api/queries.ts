@@ -2,7 +2,7 @@ import { endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
-import { mergeResponse } from "@/features/chat/model/conversations";
+import { mergeResponse } from "@/features/chat/model/merge";
 import { call, fillPath } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
 

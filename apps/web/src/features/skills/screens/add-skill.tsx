@@ -20,16 +20,18 @@ import { SkillForm } from "@/features/skills/components/skill-form";
 import { SkillPreview } from "@/features/skills/components/skill-preview";
 import {
   audienceSearch,
+  pluginsPath,
+  skillPath,
+  skillsPath,
+} from "@/features/skills/model/address";
+import {
   encodeText,
   isChosen,
   isSameSkill,
   NO_SKILL,
   readFiles,
-  pluginsPath,
-  skillPath,
-  skillsPath,
-} from "@/features/skills/model/skills";
-import type { AudienceChoice } from "@/features/skills/model/skills";
+} from "@/features/skills/model/skill";
+import type { AudienceChoice } from "@/features/skills/model/skill";
 import { explainAdded } from "@/features/skills/model/wording";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

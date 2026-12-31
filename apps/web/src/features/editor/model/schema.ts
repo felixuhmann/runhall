@@ -9,7 +9,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
 import { addressOf, targetOf } from "@/features/editor/model/live-links";
 import type { LiveTarget } from "@/features/editor/model/live-links";
-import { isOutside } from "@/features/pages/model/pages";
+import { isOutside } from "@/features/pages/model/address";
 import { CALLOUT_KINDS, calloutAttributes } from "@/lib/callouts";
 import type { CalloutKind } from "@/lib/callouts";
 

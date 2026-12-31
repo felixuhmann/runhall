@@ -1,6 +1,6 @@
 import type { AgentSummary } from "@company/shared";
 import { Link } from "react-router";
-import { agentSettingsPath } from "@/features/agents/model/agents";
+import { agentSettingsPath } from "@/features/agents/model/address";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
 

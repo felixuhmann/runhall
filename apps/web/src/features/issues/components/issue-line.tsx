@@ -3,9 +3,9 @@ import type { IssueSummary } from "@company/shared";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { IssueLabel } from "@/features/issues/components/issue-label";
-import { issuePath } from "@/features/issues/model/issues";
-import type { IssueAddress } from "@/features/issues/model/issues";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
+import { issuePath } from "@/features/issues/model/address";
+import type { IssueAddress } from "@/features/issues/model/address";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import { useShell } from "@/hooks/use-shell";
 
 /** An issue in a short list on another screen. `address` is the list that it leads back to. */

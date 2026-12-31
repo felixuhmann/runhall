@@ -1,10 +1,7 @@
 import type { ChangeCompanyInput, ChangeContactInput, Company, Contact } from "@company/shared";
 import { changeCompany, changeContact } from "@/features/customers/api/mutations";
 import { companyQuery, contactQuery } from "@/features/customers/api/queries";
-import {
-  describeCompanyRefusal,
-  describeContactRefusal,
-} from "@/features/customers/model/customers";
+import { describeCompanyRefusal, describeContactRefusal } from "@/features/customers/model/wording";
 import { useEdit } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 

@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import type { IssueList } from "@company/shared";
 import { queryOptions } from "@tanstack/react-query";
-import { mergeIssues, sinceOf } from "@/features/issues/model/issues";
+import { mergeIssues, sinceOf } from "@/features/issues/model/merge";
 import { call } from "@/lib/api/call";
 import { workspaceKey } from "@/lib/api/keys";
 

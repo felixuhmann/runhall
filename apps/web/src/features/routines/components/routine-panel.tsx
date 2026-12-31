@@ -9,19 +9,12 @@ import { ErrorText, Loaded } from "@/components/common/feedback";
 import { PanelEdge } from "@/components/common/panel-edge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { onlyMePath } from "@/features/agents/model/agents";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { onlyMePath } from "@/features/agents/model/address";
+import { conversationPath } from "@/features/chat/model/address";
 import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";
 import { useEdit } from "@/features/routines/hooks/use-edit";
-import {
-  routinePath,
-  timeOf,
-  useOpenRoutine,
-  useRoutineAt,
-  whyOf,
-  writing,
-} from "@/features/routines/model/routines";
+import { routinePath, timeOf, whyOf, writing } from "@/features/routines/model/routines";
 import { MissingRoutine } from "@/features/routines/parts/missing-routine";
 import {
   Instruction,
@@ -32,6 +25,7 @@ import {
 import { RoutineNotices } from "@/features/routines/parts/routine-notices";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { TrashRoutine } from "@/features/routines/parts/trash-routine";
+import { useOpenRoutine, useRoutineAt } from "@/features/routines/parts/use-routine-at";
 import { useWaiting } from "@/features/routines/parts/use-waiting";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";

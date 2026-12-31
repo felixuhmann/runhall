@@ -5,10 +5,10 @@ import { Circle, CircleDashed } from "lucide-react";
 import type { ReactNode } from "react";
 import { DayPicker, Picker } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
+import { TypedPicker } from "@/components/common/typed-picker";
 import { TableCell, TableHead } from "@/components/ui/table";
-import { TypedPicker } from "@/features/customers/parts/pickers";
-import { FieldIcon } from "@/features/deals/parts/icons";
 import { NO_FIELD_VALUE, valueOf, writeValue } from "@/features/sales-fields/model/fields";
+import { FieldIcon } from "./field-icon.tsx";
 
 type Props = PickerProps<FieldValue | null> & { field: SalesField };
 

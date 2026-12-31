@@ -1,6 +1,6 @@
 import type { Progress as Counted } from "@company/shared";
 import { Progress } from "@/components/ui/progress";
-import { countOf, percentOf } from "@/features/projects/model/projects";
+import { countOf, percentOf } from "@/features/projects/model/progress";
 
 /** A bar. What it shows stands in words beside it, or in what a screen reader says. */
 export const ProjectProgress = ({

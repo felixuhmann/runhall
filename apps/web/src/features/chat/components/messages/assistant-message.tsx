@@ -15,14 +15,12 @@ import { SentFiles } from "@/features/chat/components/files";
 import { LearnedLine } from "@/features/chat/components/messages/learned";
 import { TaskGroup } from "@/features/chat/components/messages/task-group";
 import { WorkDone } from "@/features/chat/components/messages/work/work-done";
-import {
-  attachedIn,
-  interruptionOf,
-  mayCostAgain,
-  nameFor,
-} from "@/features/chat/model/conversations";
-import type { Authors, ChatMessage, Turn } from "@/features/chat/model/conversations";
+import { nameFor } from "@/features/chat/model/messages";
+import type { Authors, ChatMessage } from "@/features/chat/model/messages";
 import { isAboutUsage, pauseText } from "@/features/chat/model/pauses";
+import { interruptionOf, mayCostAgain } from "@/features/chat/model/thread-text";
+import type { Turn } from "@/features/chat/model/turns";
+import { attachedIn } from "@/features/chat/model/work";
 import { describeUsed } from "@/features/chat/model/work-text";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { Requests } from "@/features/requests/parts/request-card";

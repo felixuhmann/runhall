@@ -1,9 +1,9 @@
 import type { Change } from "@company/shared";
 import { Clock } from "lucide-react";
 import { LinkButton } from "@/components/common/buttons";
-import type { Work } from "@/features/chat/model/conversations";
-import { useRoutineLink } from "@/features/routines/model/routines";
+import type { Work } from "@/features/chat/model/messages";
 import { useShell } from "@/hooks/use-shell";
+import { useRoutineLink } from "./use-routine-at.ts";
 
 const DID: Record<Extract<Change, { kind: "routine" }>["did"], string> = {
   created: "Created routine",

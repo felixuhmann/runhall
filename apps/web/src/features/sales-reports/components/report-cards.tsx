@@ -23,8 +23,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { countRecords } from "@/features/customers/model/customers";
-import type { DealAddress } from "@/features/deals/model/deals";
+import { countRecords } from "@/features/customers/model/names";
+import type { DealAddress } from "@/features/deals/model/address";
 import {
   daysSoFar,
   formatMonthTick,

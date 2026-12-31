@@ -1,8 +1,8 @@
 import { replaceMentions } from "@company/shared";
 import type { AgentSummary, Issue, IssueComment, Member } from "@company/shared";
 import { addressOf, pastedTarget, pathOf, targetOf } from "@/features/editor/model/live-links";
-import { issuePath } from "@/features/issues/model/issues";
-import type { Here } from "@/features/pages/model/pages";
+import { issuePath } from "@/features/issues/model/address";
+import type { Here } from "@/features/pages/model/address";
 import { formDraft } from "@/lib/leaving";
 import type { FormDraft } from "@/lib/leaving";
 

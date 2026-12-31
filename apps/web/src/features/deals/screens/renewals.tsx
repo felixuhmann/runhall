@@ -33,19 +33,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  customerViewName,
-  describeLastContact,
-  salesPath,
-} from "@/features/customers/model/customers";
+import { customerViewName, salesPath } from "@/features/customers/model/address";
+import { describeLastContact } from "@/features/customers/model/wording";
 import { customerField, useOwnerField } from "@/features/customers/parts/filter-fields";
+import { customerIcon } from "@/features/customers/parts/icons";
 import { RenewalLink, StartRenewal } from "@/features/deals/components/renewal";
 import { useRenewal } from "@/features/deals/hooks/use-closing";
+import { useDealAddress } from "@/features/deals/hooks/use-deal-address";
 import { useDeals } from "@/features/deals/hooks/use-deal-list";
-import { dealPath, dealsPath, describeEnd, useDealAddress } from "@/features/deals/model/deals";
-import { customerIcon } from "@/features/deals/parts/icons";
-import { AssigneeIcon } from "@/features/issues/parts/icons";
-import { UNDO_MS } from "@/features/threads/parts/use-organize";
+import { dealPath, dealsPath } from "@/features/deals/model/address";
+import { describeEnd } from "@/features/deals/model/wording";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
+import { UNDO_MS } from "@/features/threads/model/threads";
 import { useShell, useToday } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";
 

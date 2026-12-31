@@ -10,7 +10,7 @@ import { LostDialog } from "@/features/deals/components/lost-dialog";
 import { RenewalLink, StartRenewal } from "@/features/deals/components/renewal";
 import { WonDialog } from "@/features/deals/components/won-dialog";
 import { useRenewal, useReopen } from "@/features/deals/hooks/use-closing";
-import { dealPath } from "@/features/deals/model/deals";
+import { dealPath } from "@/features/deals/model/address";
 import { StateIcon } from "@/features/deals/parts/icons";
 import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";

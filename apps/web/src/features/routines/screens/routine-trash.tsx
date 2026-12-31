@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { agentsPath } from "@/features/agents/model/agents";
+import { agentsPath } from "@/features/agents/model/address";
 import { trashedRoutinesQuery } from "@/features/routines/api/queries";
 import { routinesPath } from "@/features/routines/model/routines";
 import { RestoreRoutine } from "@/features/routines/parts/restore-routine";

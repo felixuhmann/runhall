@@ -10,12 +10,12 @@ import { ErrorText } from "@/components/common/feedback";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { conversationQuery } from "@/features/chat/api/queries";
-import { conversationPath, threadAmongAllPath } from "@/features/chat/model/conversations";
+import { conversationPath, threadAmongAllPath } from "@/features/chat/model/address";
 import { conversationsQuery, threadQuery } from "@/features/threads/api/queries";
 import { ThreadRow } from "@/features/threads/components/thread-row";
+import { inOrder } from "@/features/threads/model/threads";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import type { ThreadForm } from "@/features/threads/parts/thread-forms";
-import { inOrder } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 

@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MissingCustomer } from "@/features/customers/components/missing-customer";
-import { salesPath } from "@/features/customers/model/customers";
+import { salesPath } from "@/features/customers/model/address";
 import { changeDeal } from "@/features/deals/api/mutations";
 import { dealQuery } from "@/features/deals/api/queries";
 import { CloseButtons, Ending } from "@/features/deals/components/closing";
@@ -29,13 +29,14 @@ import { FollowUps } from "@/features/deals/components/follow-ups";
 import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
 import { useDealEdit } from "@/features/deals/hooks/use-deal-edit";
 import { useDealList } from "@/features/deals/hooks/use-deal-list";
-import { dealListName, dealPath, dealStartIn, dealsPath } from "@/features/deals/model/deals";
-import { placeAmong } from "@/features/issues/model/issues";
+import { dealListName, dealPath, dealsPath } from "@/features/deals/model/address";
+import { dealStartIn } from "@/features/deals/model/start";
 import { WorkLinks } from "@/features/pages/parts/work-links";
 import { DealActivity } from "@/features/sales-activity/components/activity";
 import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
+import { placeAmong } from "@/lib/place-among";
 
 export function DealScreen() {
   const { workspace } = useShell();

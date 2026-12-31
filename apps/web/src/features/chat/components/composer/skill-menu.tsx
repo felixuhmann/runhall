@@ -4,7 +4,7 @@ import { SquareSlash } from "lucide-react";
 import type { RefObject, SyntheticEvent } from "react";
 import { useTypedMenu } from "@/components/common/typed-menu";
 import { Button } from "@/components/ui/button";
-import { matching, namesIn, typedAt } from "@/features/skills/model/skills";
+import { matching, namesIn, typedAt } from "@/features/skills/model/typing";
 
 /** What typing `/` offers. */
 export interface Offer {

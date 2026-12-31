@@ -22,7 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { agentsQuery } from "@/features/agents/api/queries";
-import { agentPath, agentsPath } from "@/features/agents/model/agents";
+import { agentPath, agentsPath } from "@/features/agents/model/address";
 import { AgentFace } from "@/features/people/parts/names";
 import { AgentRoutines } from "@/features/routines/parts/agent-routines";
 import { ThreadList } from "@/features/threads/components/thread-list";

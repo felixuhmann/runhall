@@ -17,9 +17,9 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { agentQuery } from "@/features/agents/api/queries";
-import { agentPath, agentsPath } from "@/features/agents/model/agents";
+import { agentPath, agentsPath } from "@/features/agents/model/address";
 import { conversationQuery } from "@/features/chat/api/queries";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { conversationPath } from "@/features/chat/model/address";
 import { isAboutUsage } from "@/features/chat/model/pauses";
 import { devicesQuery } from "@/features/devices/api/queries";
 import {
@@ -31,8 +31,9 @@ import {
 import { recordingQuery } from "@/features/skills/api/queries";
 import { AudienceField } from "@/features/skills/components/audience-field";
 import { SkillForm } from "@/features/skills/components/skill-form";
-import { encodeText, isChosen, isSameSkill, skillPath } from "@/features/skills/model/skills";
-import type { AudienceChoice, SkillValues } from "@/features/skills/model/skills";
+import { skillPath } from "@/features/skills/model/address";
+import { encodeText, isChosen, isSameSkill } from "@/features/skills/model/skill";
+import type { AudienceChoice, SkillValues } from "@/features/skills/model/skill";
 import { explainDraft } from "@/features/skills/model/wording";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";

@@ -19,7 +19,8 @@ import { Board, BoardColumn } from "@/components/common/board";
 import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
 import type { Items } from "@/features/issues/components/issue-item";
-import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
+import { PriorityIcon, StatusIcon } from "@/features/issues/parts/icons";
+import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
 import { AgentFace } from "@/features/people/parts/names";
 import { IssueCard, Row } from "./issue-item.tsx";
 

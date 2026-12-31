@@ -5,7 +5,7 @@ import { Loaded } from "@/components/common/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Item, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { agentChangesQuery } from "@/features/agents/api/queries";
-import { pagePath } from "@/features/pages/model/pages";
+import { pagePath } from "@/features/pages/model/address";
 import { ThreadLink } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/format/time";

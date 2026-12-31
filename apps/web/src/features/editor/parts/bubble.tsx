@@ -12,10 +12,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { elementAt } from "@/features/editor/model/dom";
 import { COMMANDS } from "./commands.ts";
 import type { TextCommand, TextSession } from "./commands.ts";
 import { Bar, BarSeparator, CommandButton } from "./toolbar.tsx";
-import { elementAt } from "./view.ts";
 
 const look =
   "z-40 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10";

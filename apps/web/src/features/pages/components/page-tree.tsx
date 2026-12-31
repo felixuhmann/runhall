@@ -19,8 +19,9 @@ import {
   SidebarMenuSub,
 } from "@/components/ui/sidebar";
 import { pagesQuery } from "@/features/pages/api/queries";
-import { isWithin, moveTo, pagePath, pageTree } from "@/features/pages/model/pages";
-import type { PageNode, Side } from "@/features/pages/model/pages";
+import { pagePath } from "@/features/pages/model/address";
+import { isBelow, moveTo, pageTree } from "@/features/pages/model/tree";
+import type { PageNode, Side } from "@/features/pages/model/tree";
 import { useMovePage } from "@/features/pages/parts/use-move-page";
 import { useNewPage } from "@/features/pages/parts/use-new-page";
 import { explain } from "@/lib/api/explain";
@@ -60,7 +61,7 @@ export function PageTree({ workspaceId }: { workspaceId: string }) {
     workspaceId,
     drag,
     setDrag,
-    canDropOn: (targetId) => drag !== null && !isWithin(pages, targetId, drag.pageId),
+    canDropOn: (targetId) => drag !== null && !isBelow(pages, targetId, drag.pageId),
     drop: (targetId, side) => {
       if (drag) {
         move(moveTo(pages, workspaceId, drag.pageId, { targetId, side }));

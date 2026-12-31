@@ -14,7 +14,7 @@ import type { Uploads } from "@/features/chat/hooks/use-uploads";
 import { addressedTo, isFor, offeredFor } from "@/features/chat/model/mentions";
 import { computerQuery } from "@/features/computers/api/queries";
 import { writtenIn } from "@/features/routines/model/routines";
-import { startedIn } from "@/features/skills/model/skills";
+import { startedIn } from "@/features/skills/model/typing";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";

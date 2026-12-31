@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { customerPath } from "@/features/customers/model/customers";
+import { customerPath } from "@/features/customers/model/address";
 import { useShell } from "@/hooks/use-shell";
 
 export function CustomerLink({

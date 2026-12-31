@@ -26,25 +26,25 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { agentsPath } from "@/features/agents/model/agents";
-import { conversationPath } from "@/features/chat/model/conversations";
+import { agentsPath } from "@/features/agents/model/address";
+import { conversationPath } from "@/features/chat/model/address";
 import { NewCompanyDialog } from "@/features/customers/components/new-company-dialog";
 import {
   customerPath,
   customerViewName,
   customersPath,
   salesPath,
-} from "@/features/customers/model/customers";
+} from "@/features/customers/model/address";
+import { customerIcon } from "@/features/customers/parts/icons";
 import { NewContactDialog } from "@/features/customers/parts/new-contact-dialog";
 import { NewDealDialog } from "@/features/deals/components/new-deal-dialog";
-import { dealPath } from "@/features/deals/model/deals";
-import { customerIcon } from "@/features/deals/parts/icons";
-import { followUpsPath, issuePath, issuesPath } from "@/features/issues/model/issues";
+import { dealPath } from "@/features/deals/model/address";
+import { followUpsPath, issuePath, issuesPath } from "@/features/issues/model/address";
 import { StatusIcon } from "@/features/issues/parts/icons";
-import { pagePath } from "@/features/pages/model/pages";
+import { pagePath } from "@/features/pages/model/address";
 import { useNewPage } from "@/features/pages/parts/use-new-page";
 import { AgentFace } from "@/features/people/parts/names";
-import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/projects";
+import { objectivesPath, projectPath, projectsPath } from "@/features/projects/model/address";
 import { routinePath } from "@/features/routines/model/routines";
 import { searchQuery } from "@/features/search/api/queries";
 import { useShell } from "@/hooks/use-shell";

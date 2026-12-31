@@ -13,22 +13,7 @@ export const shadcn = [
  * Features where something beside api/ still works with the cache, or model/ still holds hooks and
  * components. Each split removes its line.
  */
-const unsplit = [
-  "account",
-  "agents",
-  "chat",
-  "computers",
-  "customers",
-  "deals",
-  "inbox",
-  "issues",
-  "pages",
-  "projects",
-  "routines",
-  "sales-reports",
-  "skills",
-  "views",
-];
+const unsplit = ["agents", "chat", "computers", "inbox", "issues", "pages", "projects", "skills"];
 
 /** What no file of a feature imports. */
 const everywhere = [
@@ -74,13 +59,11 @@ const shown = [
 const editor = [
   "ask-ai",
   "bubble",
-  "draft",
   "drag",
   "find",
   "keys",
-  "links",
   "live-link-view",
-  "panels",
+  "outline-panel",
   "plain-text",
   "rich-text",
   "save-status",

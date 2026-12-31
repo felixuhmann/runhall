@@ -21,7 +21,7 @@ import { serversQuery } from "@/features/connections/api/queries";
 import { RemoveServer, Account } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
-import { pluginsPath } from "@/features/skills/model/skills";
+import { pluginsPath } from "@/features/skills/model/address";
 import { useShell } from "@/hooks/use-shell";
 
 export function McpServers() {

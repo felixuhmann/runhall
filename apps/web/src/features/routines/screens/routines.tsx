@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
-import { agentsPath } from "@/features/agents/model/agents";
+import { agentsPath } from "@/features/agents/model/address";
 import { routinesQuery } from "@/features/routines/api/queries";
 import { RoutineRow } from "@/features/routines/components/routine-row";
 import { groupsOf, routinesPath } from "@/features/routines/model/routines";

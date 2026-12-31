@@ -1,5 +1,4 @@
-import { renameViewInput } from "@company/shared";
-import type { KeptView, SavedView, ViewKind, Workspace } from "@company/shared";
+import type { KeptView, SavedView } from "@company/shared";
 import {
   Bookmark,
   BookmarkPlus,
@@ -16,7 +15,6 @@ import { PendingButton } from "@/components/common/buttons";
 import { Words } from "@/components/common/choose";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText } from "@/components/common/feedback";
-import { TextDialog } from "@/components/common/text-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -24,107 +22,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { dealsPath } from "@/features/deals/model/deals";
-import { issuesPath } from "@/features/issues/model/issues";
-import {
-  useCreateView,
-  useDeleteView,
-  useRenameView,
-  useUpdateView,
-} from "@/features/views/api/mutations";
+import { useDeleteView, useUpdateView } from "@/features/views/api/mutations";
+import { viewKinds } from "@/features/views/model/kinds";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-
-const readName = (name: string) => renameViewInput.shape.name.safeParse(name);
-
-const kinds: Record<
-  ViewKind,
-  { path: (workspaceId: Workspace["id"], saved?: string) => string; mine: string; stay: string }
-> = {
-  issue: {
-    path: (workspaceId, saved) => issuesPath(workspaceId, saved ? { saved } : {}),
-    mine: "My issues",
-    stay: "The issues in it stay as they are.",
-  },
-  deal: {
-    path: (workspaceId, saved) => dealsPath(workspaceId, saved ? { saved } : {}),
-    mine: "My deals",
-    stay: "The deals in it stay as they are.",
-  },
-};
-
-/** Saves a list as it was when someone asked for it, and opens what became of it. */
-export function SaveViewDialog({ kept, onClose }: { kept: KeptView; onClose: () => void }) {
-  const { path, mine } = kinds[kept.kind];
-  const { workspace } = useShell();
-  const navigate = useNavigate();
-  // The same for every try, so that sending again after a lost answer makes one.
-  const [id, setId] = useState(() => crypto.randomUUID());
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const { mutateAsync, isPending } = useCreateView(workspace.id);
-  return (
-    <TextDialog
-      title="Save view"
-      description={`Everyone in this workspace can open and change it. “Me” and “${mine}” mean whoever looks.`}
-      label="Name"
-      start=""
-      icon={BookmarkPlus}
-      action="Save view"
-      read={readName}
-      edit={{
-        isPending,
-        refusal,
-        forget: () => {
-          setRefusal(null);
-        },
-      }}
-      save={async (name) => {
-        try {
-          const made = await mutateAsync({ ...kept, id, name });
-          if (made.name === name) {
-            return { isSaved: true };
-          }
-          setId(crypto.randomUUID());
-          setRefusal(
-            `An earlier try already saved “${made.name}”, before you changed the name. Save view adds this one too.`,
-          );
-        } catch (error) {
-          setRefusal(explain(error));
-        }
-        return { isSaved: false, now: null };
-      }}
-      onSaved={() => void navigate(path(workspace.id, id))}
-      onClose={onClose}
-    />
-  );
-}
-
-function RenameDialog({ view: { id, name }, onClose }: { view: SavedView; onClose: () => void }) {
-  const { workspace } = useShell();
-  const rename = useRenameView(workspace.id, id);
-  return (
-    <TextDialog
-      title="Rename view"
-      description="Everyone in this workspace sees the new name."
-      label="Name"
-      start={name}
-      read={readName}
-      edit={{
-        isPending: rename.isPending,
-        refusal: rename.error && explain(rename.error),
-        forget: rename.reset,
-      }}
-      save={(next) =>
-        rename.mutateAsync({ name: next }).then(
-          () => ({ isSaved: true }),
-          () => ({ isSaved: false, now: null }),
-        )
-      }
-      onClose={onClose}
-    />
-  );
-}
+import { RenameDialog } from "./view-dialogs.tsx";
 
 interface Listed {
   address: { saved: string | null; edit: number | null };
@@ -163,7 +66,7 @@ function SavedViewActions({
   list: Listed;
   onSave: () => void;
 }) {
-  const { path, stay } = kinds[view.kind];
+  const { path, stay } = viewKinds[view.kind];
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [open, setOpen] = useState<"rename" | "delete" | null>(null);

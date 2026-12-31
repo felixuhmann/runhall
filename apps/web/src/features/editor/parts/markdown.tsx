@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Named } from "@/features/comments/model/comments";
 import { targetOf } from "@/features/editor/model/live-links";
 import { LiveLink } from "@/features/editor/parts/live-link";
-import { isOutside } from "@/features/pages/model/pages";
+import { isOutside } from "@/features/pages/model/address";
 import { remarkCallouts } from "@/lib/callouts";
 
 function OutsideLink({ href, children }: { href: string; children: ReactNode }) {

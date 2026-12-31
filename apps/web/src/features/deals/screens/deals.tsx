@@ -7,7 +7,7 @@ import { Hint } from "@/components/common/hint";
 import { Screen } from "@/components/common/screen";
 import { ShowMore } from "@/components/common/show-more";
 import { Button } from "@/components/ui/button";
-import { customerViewName, salesPath } from "@/features/customers/model/customers";
+import { customerViewName, salesPath } from "@/features/customers/model/address";
 import { DealBoard } from "@/features/deals/components/deal-board";
 import { DealTable } from "@/features/deals/components/deal-table";
 import { DealToolbar } from "@/features/deals/components/deal-toolbar";
@@ -18,17 +18,18 @@ import type { DealGroup } from "@/features/deals/hooks/use-deal-list";
 import {
   dealListName,
   dealPath,
-  dealStartIn,
   dealsPath,
   endedView,
   hasDealFilter,
   withoutDealFilters,
-} from "@/features/deals/model/deals";
+} from "@/features/deals/model/address";
+import { dealStartIn } from "@/features/deals/model/start";
 import { stateIcon } from "@/features/deals/parts/icons";
 import { fieldsInTable } from "@/features/sales-fields/model/fields";
 import { dealsTable } from "@/features/sales-import/model/sales-export";
 import { ImportButton, ListMenu } from "@/features/sales-import/parts/list-menu";
-import { SaveViewDialog, ViewActions } from "@/features/views/parts/view-actions";
+import { ViewActions } from "@/features/views/parts/view-actions";
+import { SaveViewDialog } from "@/features/views/parts/view-dialogs";
 import { useDrag } from "@/hooks/use-drag";
 import { useFocused } from "@/hooks/use-focused";
 import { useKeys } from "@/hooks/use-keys";

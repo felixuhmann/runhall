@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Activity } from "@/features/comments/parts/activity";
-import { describeProjectActivity } from "@/features/projects/model/projects";
+import { describeProjectActivity } from "@/features/projects/model/wording";
 import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 
 const icons: Record<Exclude<Line["kind"], "status">, LucideIcon> = {

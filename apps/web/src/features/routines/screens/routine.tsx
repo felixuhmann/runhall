@@ -10,7 +10,7 @@ import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { agentsPath } from "@/features/agents/model/agents";
+import { agentsPath } from "@/features/agents/model/address";
 import { AgentFace } from "@/features/people/parts/names";
 import { useStart } from "@/features/routines/api/mutations";
 import { routineQuery } from "@/features/routines/api/queries";

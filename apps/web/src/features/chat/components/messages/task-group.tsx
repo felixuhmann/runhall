@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { useSteerTask } from "@/features/chat/api/mutations";
 import { conversationQuery } from "@/features/chat/api/queries";
 import { SendFailed } from "@/features/chat/components/send-failed";
-import { connectedActivity, nameOf, shortCommand } from "@/features/chat/model/conversations";
-import type { Work } from "@/features/chat/model/conversations";
+import type { Work } from "@/features/chat/model/messages";
 import { pauseText } from "@/features/chat/model/pauses";
+import { connectedActivity } from "@/features/chat/model/thread-text";
+import { nameOfLookup, shortCommand } from "@/features/chat/model/work-text";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import type { Open } from "@/features/chat/parts/thread-context";
 import { AgentFace } from "@/features/people/parts/names";
@@ -88,7 +89,7 @@ function labelOf({ state, reason, activity, agent, waitingOn }: Task) {
     return connectedActivity(activity.doing);
   }
   if (activity.lookup) {
-    return nameOf(activity.lookup);
+    return nameOfLookup(activity.lookup);
   }
   if (activity.command) {
     return `Running ${shortCommand(activity.command)}`;

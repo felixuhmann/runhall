@@ -2,7 +2,7 @@ import { changeObjectiveInput, changeProjectInput } from "@company/shared";
 import type { ChangeObjectiveInput, ChangeProjectInput, Objective, Project } from "@company/shared";
 import { changeObjective, changeProject } from "@/features/projects/api/mutations";
 import { objectiveQuery, projectQuery } from "@/features/projects/api/queries";
-import { describeProjectRefusal } from "@/features/projects/model/projects";
+import { describeProjectRefusal } from "@/features/projects/model/wording";
 import { useEdit } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
 

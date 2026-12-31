@@ -13,7 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { NextFollowUp } from "@/features/deals/components/next-follow-up";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
-import { followUpsAddress, issuePath } from "@/features/issues/model/issues";
+import { followUpsAddress, issuePath } from "@/features/issues/model/address";
 import { DuePicker } from "@/features/issues/parts/pickers";
 import { useEdits } from "@/features/issues/parts/use-edits";
 import { useIssueForm } from "@/features/issues/parts/use-issue-form";
