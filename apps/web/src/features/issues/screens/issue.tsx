@@ -8,13 +8,12 @@ import { toast } from "sonner";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
 import { DetailLayout } from "@/components/common/detail-layout";
-import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
-import { Heading } from "@/components/common/heading";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
 import { SideSection } from "@/components/common/side-section";
+import { InTrash } from "@/components/common/trash";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -78,29 +77,19 @@ export function IssueScreen() {
   );
 }
 
-/** An issue in Trash can come back. The rest is out of reach. */
 function MissingIssue({ number }: { number: string }) {
   const { workspace } = useShell();
-  const { data, isPending } = useQuery(trashedIssuesQuery(workspace.id));
-  const trashed = data?.find((issue) => String(issue.number) === number);
   return (
-    <Screen>
-      {trashed ? (
-        <EmptyState
-          icon={Trash2}
-          title={
-            <Heading title={`${issueKey(workspace.issuePrefix, trashed.number)} is in Trash`} />
-          }
-          body={trashed.title}
-        >
-          <RestoreIssue number={trashed.number} />
-        </EmptyState>
-      ) : isPending ? (
-        <Loading />
-      ) : (
-        <Unavailable workspace={workspace} />
-      )}
-    </Screen>
+    <InTrash
+      query={useQuery(trashedIssuesQuery(workspace.id))}
+      isIt={(issue) => String(issue.number) === number}
+    >
+      {(issue) => ({
+        name: issueKey(workspace.issuePrefix, issue.number),
+        body: issue.title,
+        restore: <RestoreIssue number={issue.number} />,
+      })}
+    </InTrash>
   );
 }
 
