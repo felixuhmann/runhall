@@ -17,7 +17,7 @@ import { isProblem } from "../../../platform/problem.ts";
 import { chosenWith } from "../../connections/access.service.ts";
 import { isOnDevice } from "../../devices/devices.rules.ts";
 import { pickedModel } from "../../models/picked-model.rules.ts";
-import { prepared, refusal } from "../../tools/plan.ts";
+import { prepared, refusal, refused } from "../../tools/plan.ts";
 import { reads, routineOf, workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
@@ -225,7 +225,7 @@ function toSave(
   if (error) {
     return !old && (!name || !instruction || !starts)
       ? "A new routine needs a name, an instruction and when. Nothing was saved."
-      : `${problemsIn(error)} Nothing was saved.`;
+      : refused(problemsIn(error));
   }
   const { isShared: _, ...rest } = data;
   return {

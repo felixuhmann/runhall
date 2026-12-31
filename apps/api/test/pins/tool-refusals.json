@@ -154,9 +154,9 @@
       }
     },
     "card": null,
-    "output": "Invalid ISO date Nothing was saved.",
+    "output": "Invalid ISO date. Nothing was saved.",
     "heard": [
-      "Invalid ISO date Nothing was saved."
+      "Invalid ISO date. Nothing was saved."
     ]
   },
   {
@@ -181,9 +181,9 @@
       "company": "Lumen"
     },
     "card": null,
-    "output": "Invalid UUID Nothing was saved.",
+    "output": "Invalid UUID. Nothing was saved.",
     "heard": [
-      "Invalid UUID Nothing was saved."
+      "Invalid UUID. Nothing was saved."
     ]
   },
   {
@@ -316,9 +316,9 @@
       "day": "soon"
     },
     "card": null,
-    "output": "Invalid ISO date Nothing was saved.",
+    "output": "Invalid ISO date. Nothing was saved.",
     "heard": [
-      "Invalid ISO date Nothing was saved."
+      "Invalid ISO date. Nothing was saved."
     ]
   },
   {

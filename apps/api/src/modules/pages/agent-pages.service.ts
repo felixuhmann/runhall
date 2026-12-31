@@ -5,7 +5,7 @@ import type { Reader } from "../../database/actors.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { applyEdits, explainRefusal } from "../../platform/text-edits.ts";
 import type { Edit } from "../../platform/text-edits.ts";
-import { NOT_FOUND, problemsIn } from "../tools/wording.text.ts";
+import { ended, NOT_FOUND, problemsIn } from "../tools/wording.text.ts";
 import type { Selected } from "./pages.rules.ts";
 import type { Written } from "./pages.schemas.ts";
 import { readerNamesOf, readersOf, saveText } from "./pages.service.ts";
@@ -37,7 +37,7 @@ const receiptOf = (row: PageRow): Written["page"] => ({
   revision: row.revision,
   readers: readerNamesOf(row),
 });
-const refuse = (why: string): Written => ({ text: `${why} Nothing was saved.`, page: null });
+const refuse = (why: string): Written => ({ text: `${ended(why)} Nothing was saved.`, page: null });
 
 const quoted = new Intl.ListFormat("en", { type: "conjunction" });
 const listed = (names: Array<string>) => quoted.format(names.map((name) => `"${name}"`));

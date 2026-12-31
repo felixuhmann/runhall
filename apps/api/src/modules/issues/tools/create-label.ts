@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createLabelInput } from "@company/shared";
 import { z } from "zod";
-import { prepared } from "../../tools/plan.ts";
+import { prepared, refused } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { problemsIn } from "../../tools/wording.text.ts";
@@ -9,7 +9,7 @@ import { problemsIn } from "../../tools/wording.text.ts";
 async function planLabel({ records }: Call, given: { name: string }): Promise<Approvable | string> {
   const { data: label, error } = createLabelInput.safeParse({ id: randomUUID(), ...given });
   if (error) {
-    return `${problemsIn(error)} Nothing was saved.`;
+    return refused(problemsIn(error));
   }
   if (await records.labels.isTaken(label.id, label.name)) {
     return `There is a label called “${label.name}” already. Nothing was saved.`;
