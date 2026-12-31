@@ -1,5 +1,5 @@
 import { api, FILE_NAME_HEADER, problem } from "@company/shared";
-import type { Contract, PathParam, ThreadFile } from "@company/shared";
+import type { Answering, Contract, PathParam, ThreadFile } from "@company/shared";
 import { z } from "zod";
 import type { Named } from "./refusal.ts";
 import { Refusal } from "./refusal.ts";
@@ -67,7 +67,6 @@ interface Options {
   /** For a window that closes. The browser still delivers the request, up to 64 KiB. */
   keepalive?: boolean | undefined;
 }
-type Answering = Contract & { response: z.ZodType };
 
 export function call<C extends Answering>(
   contract: C,

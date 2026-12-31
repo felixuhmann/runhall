@@ -4,6 +4,7 @@ import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
 import { api, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
 import type {
+  Answering,
   Contract,
   Blocked,
   Conversation,
@@ -181,7 +182,7 @@ export function browser(target = app, address = newAddress()) {
       return api.files.upload.response.parse(await response.json());
     },
     /** Expects success and returns the parsed answer. */
-    ask: async <E extends Contract>(
+    ask: async <E extends Answering>(
       endpoint: E,
       params: Params,
       input: BodyOf<E>,

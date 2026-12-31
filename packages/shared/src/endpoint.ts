@@ -14,6 +14,8 @@ export interface Contract {
   /** One message of an answer that goes on, for a stream. */
   event?: z.ZodType;
 }
+/** One that answers with JSON. */
+export type Answering = Contract & { response: z.ZodType };
 /** Those of one thing, by what they do with it. */
 export type Contracts = Record<string, Contract>;
 

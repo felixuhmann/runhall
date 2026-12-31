@@ -26,7 +26,7 @@ import { views } from "./views/endpoints.ts";
 import { workspaces, people } from "./workspaces/endpoints.ts";
 
 export { countingNumber } from "./endpoint.ts";
-export type { Contract, PathParam } from "./endpoint.ts";
+export type { Answering, Contract, PathParam } from "./endpoint.ts";
 
 /**
  * The browser API, by what it is about. The server registers these and the client calls them, so neither
