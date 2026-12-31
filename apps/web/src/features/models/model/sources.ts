@@ -59,6 +59,25 @@ export const withoutNewCosts = (
     return models.length > 0 || source.models.length === 0 ? [{ ...source, models }] : [];
   });
 
+/** What someone searches for, in the names of the sources and in what people call their models. */
+export function matching<Picked extends ThreadModel>(
+  sources: Array<ModelSource<Picked>>,
+  query: string,
+): Array<ModelSource<Picked>> {
+  const words = query.trim().toLowerCase();
+  return sources.flatMap((source) => {
+    const models = source.name.toLowerCase().includes(words)
+      ? source.models
+      : source.models.filter((model) =>
+          `${model.model} ${titleIn(source, model)}`.toLowerCase().includes(words),
+        );
+    // One without models stays, because its note says why.
+    return models.length > 0 || (!words && source.models.length === 0)
+      ? [{ ...source, models }]
+      : [];
+  });
+}
+
 /** What a new agent starts with: the owner's default, or the only one there is. */
 export function startingModel(choices: ModelChoices | undefined): PickedModel | null {
   const offered = choices ? endpointsOf(choices).flatMap(({ models }) => models) : [];

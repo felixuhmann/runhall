@@ -84,19 +84,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
             {others.length === 0 ? (
               <p className="wrap-anywhere">It connects to the workspace {only.name}.</p>
             ) : (
-              <FormField label="Workspace">
-                {(control) => (
-                  <OptionSelect
-                    {...control}
-                    isLong
-                    className="w-full"
-                    placeholder="Choose a workspace"
-                    options={me.workspaces.map(({ id, name }) => ({ value: id, label: name }))}
-                    value={workspaceId}
-                    onChange={setChosen}
-                  />
-                )}
-              </FormField>
+              <WorkspaceChoice me={me} value={workspaceId} onChange={setChosen} />
             )}
             <TextField
               label="Code"
@@ -108,17 +96,7 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
               placeholder="XXXX-XXXX"
               onText={setCode}
             />
-            <div className="grid gap-2 text-sm text-muted-foreground">
-              <p>When an agent works with your own plan on this computer:</p>
-              <ul className="grid list-disc gap-1 pl-5">
-                <li>What it reads goes to your own account at the provider.</li>
-                <li>
-                  The thread keeps what it reads and changes on this computer, on the server of this
-                  Runhall.
-                </li>
-                <li>This Runhall can update the runner on your computer.</li>
-              </ul>
-            </div>
+            <WhatItMeans />
             {error ? <ErrorText>{explain(error)}</ErrorText> : null}
             <div className="flex flex-wrap gap-2">
               <PendingButton
@@ -154,3 +132,41 @@ function Decision({ me, requestId, name }: { me: Me; requestId: string; name: st
     </>
   );
 }
+
+const WorkspaceChoice = ({
+  me,
+  value,
+  onChange,
+}: {
+  me: Me;
+  value: string | null;
+  onChange: (workspaceId: string) => void;
+}) => (
+  <FormField label="Workspace">
+    {(control) => (
+      <OptionSelect
+        {...control}
+        isLong
+        className="w-full"
+        placeholder="Choose a workspace"
+        options={me.workspaces.map(({ id, name }) => ({ value: id, label: name }))}
+        value={value}
+        onChange={onChange}
+      />
+    )}
+  </FormField>
+);
+
+/** What someone agrees to with Allow. */
+const WhatItMeans = () => (
+  <div className="grid gap-2 text-sm text-muted-foreground">
+    <p>When an agent works with your own plan on this computer:</p>
+    <ul className="grid list-disc gap-1 pl-5">
+      <li>What it reads goes to your own account at the provider.</li>
+      <li>
+        The thread keeps what it reads and changes on this computer, on the server of this Runhall.
+      </li>
+      <li>This Runhall can update the runner on your computer.</li>
+    </ul>
+  </div>
+);

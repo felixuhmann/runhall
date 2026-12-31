@@ -11,13 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { pauseText } from "@/features/chat/model/pauses";
 import { ownUsageQuery } from "@/features/usage/api/queries";
 import { PlanUsageView } from "@/features/usage/components/plan-usage";
-import {
-  MonthSelect,
-  UsageSplits,
-  UsageSummary,
-  isUsedUp,
-  leftOf,
-} from "@/features/usage/components/usage-report";
+import { MonthSelect, UsageSplits, UsageSummary } from "@/features/usage/components/usage-report";
+import { isUsedUp, leftOf } from "@/features/usage/model/spending";
 import { useShell } from "@/hooks/use-shell";
 
 const tabs = ["company", "plans"] as const;

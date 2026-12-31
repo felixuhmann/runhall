@@ -1,5 +1,6 @@
-import type { Budget, SpendingInput, Usage } from "@company/shared";
+import type { Budget, Spending, SpendingInput, Usage, UsedBudget } from "@company/shared";
 import { createParser } from "nuqs";
+import { formatAmount } from "@/lib/format/numbers";
 
 export type Whose = SpendingInput["whose"];
 
@@ -16,6 +17,20 @@ export function readWhose(value: string): Whose | null {
 }
 
 export const parseAsWhose = createParser({ parse: readWhose, serialize: writeWhose });
+
+/** The people whose use is on screen. */
+export function peopleOf({ people, roles }: Pick<Spending, "people" | "roles">, whose: Whose) {
+  switch (whose.kind) {
+    case "everyone":
+      return people;
+    case "person":
+      return people.filter(({ id }) => id === whose.id);
+    case "role": {
+      const role = roles.find(({ id }) => id === whose.id);
+      return people.filter(({ id }) => role?.memberIds.includes(id));
+    }
+  }
+}
 
 const inUtc = (style: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en", { ...style, timeZone: "UTC" });
@@ -64,3 +79,9 @@ export const costOf = ({ cost, tokensWithoutPrice }: Usage): string | null =>
 /** Null when every cost is known. */
 export const withoutPrice = ({ tokensWithoutPrice }: Usage): string | null =>
   tokensWithoutPrice > 0 ? `${formatSum("tokens", tokensWithoutPrice)} without a price` : null;
+
+/** The limit stands as someone entered it, and what is left of it like every other sum. */
+export const leftOf = ({ budget: { unit, amount }, used }: UsedBudget) =>
+  `${formatSum(unit, Math.max(0, amount - used[unit]))} of ${formatAmount(unit, amount)}`;
+
+export const isUsedUp = ({ budget: { unit, amount }, used }: UsedBudget) => used[unit] >= amount;

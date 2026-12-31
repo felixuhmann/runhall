@@ -46,18 +46,11 @@ export function PlanUsageView({ workspaceId }: { workspaceId: string }) {
         )}
       </div>
       <Loaded query={query}>
-        {(usage) =>
-          usage.plans.length === 0 && (usage.rows.length === 0 || view === "limits") ? (
-            <EmptyState
-              icon={Laptop}
-              title="No plan is connected"
-              body="Connect a computer where Claude Code or Codex uses your own plan."
-            >
-              <LinkButton icon={Laptop} to={`/w/${workspaceId}/settings/devices`}>
-                Your devices
-              </LinkButton>
-            </EmptyState>
-          ) : view === "limits" ? (
+        {(usage) => {
+          if (usage.plans.length === 0 && (usage.rows.length === 0 || view === "limits")) {
+            return <NoPlan workspaceId={workspaceId} />;
+          }
+          return view === "limits" ? (
             <PlanLimitCards
               workspaceId={workspaceId}
               plans={usage.plans}
@@ -70,12 +63,24 @@ export function PlanUsageView({ workspaceId }: { workspaceId: string }) {
             >
               <PlanOverviewParts usage={usage} measure={view} period={period} />
             </div>
-          )
-        }
+          );
+        }}
       </Loaded>
     </>
   );
 }
+
+const NoPlan = ({ workspaceId }: { workspaceId: string }) => (
+  <EmptyState
+    icon={Laptop}
+    title="No plan is connected"
+    body="Connect a computer where Claude Code or Codex uses your own plan."
+  >
+    <LinkButton icon={Laptop} to={`/w/${workspaceId}/settings/devices`}>
+      Your devices
+    </LinkButton>
+  </EmptyState>
+);
 
 function PlanOverviewParts({
   usage,

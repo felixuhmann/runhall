@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PersonAvatar } from "@/features/people/parts/names";
 import { BudgetLeft, UsageTable } from "@/features/usage/components/usage-report";
-import { formatMonth } from "@/features/usage/model/spending";
+import { formatMonth, peopleOf } from "@/features/usage/model/spending";
 import type { Whose } from "@/features/usage/model/spending";
 import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
 
@@ -38,27 +38,15 @@ export function ProviderBudgets({ spending: { budgets, report } }: { spending: S
   ) : null;
 }
 
-export function PeopleTable({
-  spending: { people, roles, report },
-  whose,
-}: {
-  spending: SpendingData;
-  whose: Whose;
-}) {
-  const holders = whose.kind === "role" ? roles.find(({ id }) => id === whose.id)?.memberIds : [];
-  const shown = people.filter(
-    ({ id }) =>
-      whose.kind === "everyone" ||
-      (whose.kind === "person" ? id === whose.id : holders?.includes(id)),
-  );
-  const month = formatMonth(report.month);
+export function PeopleTable({ spending, whose }: { spending: SpendingData; whose: Whose }) {
+  const month = formatMonth(spending.report.month);
   return (
     <UsageTable
       title="People"
       month={month}
       note={`Cost and tokens are for ${month}. Budgets are for this week, which began on Monday, 00:00 UTC.`}
       more="Budget this week"
-      rows={shown.map(({ id, name, isMember, usage, week }) => ({
+      rows={peopleOf(spending, whose).map(({ id, name, isMember, usage, week }) => ({
         key: id,
         name: (
           <>

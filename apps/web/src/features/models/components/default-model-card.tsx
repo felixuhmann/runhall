@@ -1,4 +1,3 @@
-import { can } from "@company/shared";
 import type { ModelSettings } from "@company/shared";
 import { toast } from "sonner";
 import { FormField } from "@/components/common/form-field";
