@@ -4,14 +4,8 @@ import type { Page } from "@playwright/test";
 import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { newAgent } from "./desk.ts";
 import { confirm, test, workspaceIn } from "./person.ts";
+import { act, add, calls, row, WEEKLY } from "./routines.ts";
 
-const WEEKLY = {
-  on: "time",
-  days: { week: ["friday"] },
-  times: { at: ["16:00"] },
-  timeZone: "Europe/Vienna",
-};
-const calls = (list: Array<object>) => `Calls: ${JSON.stringify(list)}`;
 const FLAG = calls([{ name: "flag_result", input: { line: "The figures are ready" } }]);
 const ASK = calls([
   { name: "ask_person", input: { questions: [{ question: "Which month?", choices: [] }] } },
@@ -19,24 +13,6 @@ const ASK = calls([
 
 const sql = (text: string, values: Array<string>) =>
   runSql(databaseUrl("runhall_test_e2e"), { text, values });
-
-/** Asks the agent for these routines, all of them in one message. */
-async function add(
-  page: Page,
-  path: string,
-  routines: Array<{ name: string; instruction?: string; when?: object }>,
-) {
-  await page.goto(path);
-  const list = routines.map(({ name, instruction = "Look.", when = WEEKLY }) => ({
-    name: "save_routine",
-    input: { name, instruction, when: [when], answersIn: "new_threads" },
-  }));
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill(calls(list));
-  await page.keyboard.press("Enter");
-  for (const { name } of routines) {
-    await expect(page.getByRole("link", { name, exact: true }).first()).toBeVisible();
-  }
-}
 
 /** Times that came days ago, one for each outcome. */
 async function pass(workspace: string, name: string, outcomes: Array<object>) {
@@ -51,13 +27,6 @@ async function pass(workspace: string, name: string, outcomes: Array<object>) {
 }
 
 const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const row = (page: Page, name: string) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
-const act = async (page: Page, name: string, action: string) => {
-  await page.getByRole("button", { name: `Actions for ${name}` }).click();
-  await page.getByRole("menuitem", { name: action }).click();
-};
-
 for (const width of [1440, 390]) {
   test(`a team sees every routine and whether it can rely on each, at ${width}px`, async ({
     team: { mira, ana, workspace },
@@ -188,10 +157,10 @@ for (const width of [1440, 390]) {
     await ana.goto(page);
     await expect(ana.getByText("Mira Klein", { exact: true })).toBeVisible();
     await mira.goto(page);
-    await act(mira, "Figures", "Delete");
-    await confirm(mira, "Delete routine");
+    await act(mira, "Figures", "Move to Trash");
+    await confirm(mira, "Move to Trash");
     await expect(mira).toHaveURL(/\/agents\/routines$/u);
-    await expect(ana.getByText("This routine is not here")).toBeVisible();
+    await expect(ana.getByText("Figures is in Trash")).toBeVisible();
   });
 }
 
@@ -236,10 +205,10 @@ test("someone looks after a routine with the keyboard alone", async ({
   await tabTo(page, "button", /^Actions for Figures$/u);
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Move to Trash" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alertdialog")).toBeVisible();
-  await tabTo(page, "button", /^Delete routine$/u);
+  await tabTo(page, "button", /^Move to Trash$/u);
   await page.keyboard.press("Enter");
   await expect(page.getByText("No routines yet")).toBeVisible();
 });

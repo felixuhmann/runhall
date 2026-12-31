@@ -5,6 +5,7 @@ import { enter } from "../../database/gate.ts";
 import { searchSales } from "../customers/search.service.ts";
 import { searchIssues } from "../issues/list.service.ts";
 import { searchPages } from "../pages/pages.service.ts";
+import { searchRoutines } from "../routines/search.service.ts";
 import { namedBy, writerOf } from "../runs/history.rules.ts";
 import { wantedBy } from "./passages.service.ts";
 import { snippetOf } from "./snippet.rules.ts";
@@ -21,36 +22,40 @@ export async function search(
 ): Promise<SearchResults> {
   const userId = actor.id;
   const wanted = await wantedBy(runtime, query);
-  const [pages, { issuePrefix, issues }, threads, projects, objectives, sales] = await Promise.all([
-    searchPages(runtime, { userId }, workspaceId, wanted, SNIPPET_LENGTH),
-    enter(runtime.database, { userId, workspaceId }, async (entry) => ({
-      ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
-      issuePrefix: entry.workspace.issuePrefix,
-    })),
-    enter(runtime.database, { userId, workspaceId }, async ({ records }) => {
-      const found = await records.search.threads(wanted, SEARCH_LIMIT);
-      const names = await records.actors.names(found.flatMap(({ hit }) => namedBy(hit?.copied)));
-      return found.map((thread) => ({
-        ...thread,
-        copiedFrom: thread.hit?.copied ? writerOf(thread.hit.copied, names) : null,
-      }));
-    }),
-    enter(
-      runtime.database,
-      { userId, workspaceId },
-      async ({ records }) => (await records.projects.search(wanted, SEARCH_LIMIT, null)).found,
-    ),
-    enter(
-      runtime.database,
-      { userId, workspaceId },
-      async ({ records }) => (await records.objectives.search(wanted, SEARCH_LIMIT, null)).found,
-    ),
-    searchSales(
-      (work) => enter(runtime.database, { userId, workspaceId }, ({ records }) => work(records)),
-      wanted,
-      { limit: SEARCH_LIMIT, length: SNIPPET_LENGTH },
-    ),
-  ]);
+  const [pages, { issuePrefix, issues }, threads, projects, objectives, sales, routines] =
+    await Promise.all([
+      searchPages(runtime, { userId }, workspaceId, wanted, SNIPPET_LENGTH),
+      enter(runtime.database, { userId, workspaceId }, async (entry) => ({
+        ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
+        issuePrefix: entry.workspace.issuePrefix,
+      })),
+      enter(runtime.database, { userId, workspaceId }, async ({ records }) => {
+        const found = await records.search.threads(wanted, SEARCH_LIMIT);
+        const names = await records.actors.names(found.flatMap(({ hit }) => namedBy(hit?.copied)));
+        return found.map((thread) => ({
+          ...thread,
+          copiedFrom: thread.hit?.copied ? writerOf(thread.hit.copied, names) : null,
+        }));
+      }),
+      enter(
+        runtime.database,
+        { userId, workspaceId },
+        async ({ records }) => (await records.projects.search(wanted, SEARCH_LIMIT, null)).found,
+      ),
+      enter(
+        runtime.database,
+        { userId, workspaceId },
+        async ({ records }) => (await records.objectives.search(wanted, SEARCH_LIMIT, null)).found,
+      ),
+      searchSales(
+        (work) => enter(runtime.database, { userId, workspaceId }, ({ records }) => work(records)),
+        wanted,
+        { limit: SEARCH_LIMIT, length: SNIPPET_LENGTH },
+      ),
+      enter(runtime.database, { userId, workspaceId }, ({ records }) =>
+        searchRoutines(records, wanted, { limit: SEARCH_LIMIT, length: SNIPPET_LENGTH }),
+      ),
+    ]);
   const ofKind = (wantedKind: SalesKind) => sales.filter(({ kind }) => kind === wantedKind);
   return {
     pages,
@@ -61,6 +66,7 @@ export async function search(
     companies: ofKind("company"),
     contacts: ofKind("contact"),
     deals: ofKind("deal"),
+    routines,
     threads: threads.map(({ id, title, agent, handedOverBy, hit, copiedFrom }) => ({
       id,
       title,

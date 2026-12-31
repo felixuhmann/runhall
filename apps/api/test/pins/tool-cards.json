@@ -1585,7 +1585,7 @@
           },
           {
             "name": "When to run",
-            "value": "Mondays at 09:00"
+            "value": "Mondays at 09:00, Europe/Vienna"
           }
         ]
       },

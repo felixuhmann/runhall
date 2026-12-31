@@ -77,7 +77,7 @@ async function saveNow(page: Page) {
 async function search(page: Page, query: string) {
   await button(page, "Search").click();
   await page
-    .getByPlaceholder("Search pages, issues, projects, sales and threads, or go to…")
+    .getByPlaceholder("Search pages, issues, projects, sales, routines and threads, or go to…")
     .fill(query);
 }
 
@@ -784,7 +784,7 @@ test("search opens a page from the keyboard", async ({ solo: { page: mira, works
   await expect(heading(mira, "Home")).toBeVisible();
   await mira.keyboard.press("ControlOrMeta+k");
   await expect(
-    mira.getByPlaceholder("Search pages, issues, projects, sales and threads, or go to…"),
+    mira.getByPlaceholder("Search pages, issues, projects, sales, routines and threads, or go to…"),
   ).toBeFocused();
   await mira.keyboard.type("launching");
   await expect(mira.locator("mark")).toHaveText("launched");
@@ -802,7 +802,9 @@ test("search keeps the keyboard when the editor loads behind it", async ({
   await page.goto(workspace + "/brain");
   await expect(heading(page, "Home")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
-  const box = page.getByPlaceholder("Search pages, issues, projects, sales and threads, or go to…");
+  const box = page.getByPlaceholder(
+    "Search pages, issues, projects, sales, routines and threads, or go to…",
+  );
   await expect(box).toBeFocused();
   await expect.poll(() => held.length).toBeGreaterThan(0);
   await Promise.all(held.map((route) => route.continue()));

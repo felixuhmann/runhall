@@ -1,4 +1,4 @@
-import { endpoints, issueKey } from "@company/shared";
+import { issueKey } from "@company/shared";
 import type {
   ActivityTarget,
   Inbox as Entries,
@@ -10,7 +10,7 @@ import type {
   RoutineTrouble,
   SalesNewsItem,
 } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlarmClock,
   ArrowRight,
@@ -61,13 +61,13 @@ import { AgentFace } from "@/features/people/parts/names";
 import { inboxRequestQuery } from "@/features/requests/api/queries";
 import { deviceAwaited, placeOf } from "@/features/requests/model/requests";
 import { RequestCard } from "@/features/requests/parts/request-card";
+import { useRead } from "@/features/routines/api/mutations";
 import { describeTrouble, routinePath } from "@/features/routines/model/routines";
 import { threadQuery } from "@/features/threads/api/queries";
 import { ThreadDialog } from "@/features/threads/parts/thread-forms";
 import { SnoozeItems } from "@/features/threads/parts/thread-menu";
 import { useOrganize } from "@/features/threads/parts/use-organize";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { formatAgo } from "@/lib/format/time";
 
@@ -308,13 +308,8 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
   const { next, goOn } = useNext(routineNewsPath(workspace.id, routineId));
   const findIn = ({ routines }: Entries) =>
     routines.find(({ routine }) => routine.id === routineId);
-  const read = useMutation({
-    mutationFn: (through: string) =>
-      call(endpoints.readRoutineNews, { workspaceId: workspace.id, routineId }, { through }),
-    onSuccess: () => client.invalidateQueries({ queryKey }),
-  });
   const news = findIn(inbox);
-  const [latest] = news?.items ?? [];
+  const read = useRead({ id: routineId, trouble: news?.items ?? [] });
   const thread = news?.items.flatMap((item) =>
     "conversationId" in item && item.conversationId ? [item.conversationId] : [],
   )[0];
@@ -324,7 +319,7 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
       actions={<NextEntry next={next} />}
     >
-      {news && latest ? (
+      {news && news.items.length > 0 ? (
         <>
           <ul aria-label="What happened" className="grid gap-4">
             {news.items.map((item) => (
@@ -350,7 +345,7 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
               variant="outline"
               pending={read.isPending}
               onClick={() => {
-                read.mutate(latest.at, {
+                read.mutate(undefined, {
                   onSuccess: () => {
                     // Something can have happened since.
                     if (!findIn(client.getQueryData(queryKey) ?? nothing)) {
@@ -368,7 +363,7 @@ function NewsOfRoutine({ inbox, routineId }: { inbox: Entries; routineId: string
         <EmptyState
           icon={Inbox}
           title="Nothing new here"
-          body="You have read it, the routine works again, or it was deleted."
+          body="You have read it, the routine works again, or it is in Trash."
         />
       )}
     </Screen>

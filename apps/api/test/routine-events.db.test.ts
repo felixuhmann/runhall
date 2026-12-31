@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { Transaction } from "@company/db";
 import { api, endpoints, nextTime, todayIn } from "@company/shared";
 import type { CreateDealInput, EventStart, Routine } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -19,6 +18,7 @@ import {
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import {
+  addFor,
   addRoutine,
   allLookedAt,
   allow,
@@ -31,13 +31,17 @@ import {
   loseModel,
   look,
   makeDue,
+  noteContact,
   office,
+  on,
   onceIn,
   PLAIN,
   question,
   remove,
   routineOf,
   save,
+  saved,
+  starts,
   tell,
   troubleOf,
   untilRuns,
@@ -49,23 +53,6 @@ beforeAll(async () => {
   await work();
   await work();
 });
-
-const on = (event: string, only?: object) => ({ on: "event", event, ...(only && { only }) });
-/** Adds one with starts as an agent writes them. */
-async function addFor(
-  who: Person,
-  at: Office,
-  when: Array<object>,
-  { instruction = PLAIN, runs }: { instruction?: string; runs?: number } = {},
-) {
-  const [change] = await tell(who, at, [
-    save({ name: "After it", instruction, when, runs, answersIn: "new_threads" }),
-  ]);
-  if (!change?.routine) {
-    throw new Error("The routine was not saved: " + JSON.stringify(change));
-  }
-  return change.routine.id;
-}
 
 /** An office with two companies' worth of sales, and what people do there. */
 async function sales() {
@@ -158,16 +145,6 @@ async function sales() {
   return { ...at, companyId, first, second, addDeal, win, move, addLabel, addContact, comment };
 }
 
-/** The starts that are saved for this routine, the oldest first. */
-const saved = (routineId: string) =>
-  unrestricted((tx) =>
-    tx.routineRun.findMany({ where: { routineId }, orderBy: [{ dueAt: "asc" }, { id: "asc" }] }),
-  );
-/** The same, once a worker has looked at all that happened. */
-async function starts(at: { workspaceId: string }, routineId: string) {
-  await allLookedAt(at);
-  return saved(routineId);
-}
 /** What its runs heard that happened. */
 async function events(at: { workspaceId: string }, routineId: string) {
   await allLookedAt(at);
@@ -352,21 +329,6 @@ describe.concurrent("runs that events started", () => {
     expect((await read(at.jay, thread)).events[0]).toMatchObject({ lateAt: expect.any(String) });
   });
 });
-
-/** Jay added a contact at this moment, and no worker has looked at it yet. */
-async function noteContact(
-  tx: Transaction,
-  { workspaceId, jay }: Awaited<ReturnType<typeof sales>>,
-  createdAt: Date,
-) {
-  const contactId = randomUUID();
-  await tx.contact.createMany({
-    data: { workspaceId, id: contactId, name: "Ren", doNotContact: false },
-  });
-  await tx.workEvent.createMany({
-    data: { workspaceId, contactId, actorId: jay.id, kind: "created", detail: {}, createdAt },
-  });
-}
 
 /** Its agent works again after `loseModel`. */
 async function giveModelBack(at: Office) {
@@ -1049,6 +1011,8 @@ describe.concurrent("a routine that waits for an event", () => {
     // The first routine answers in the last thread.
     const ids = [randomUUID(), randomUUID()].toSorted();
     await unrestricted(async (tx) => {
+      // What the search knows of them holds on to their IDs.
+      await tx.passage.deleteMany({ where: { workspaceId, routineId: { not: null } } });
       for (const [index, id] of ids.entries()) {
         const answersIn = index === 0 ? high : low;
         await tx.$executeRaw`

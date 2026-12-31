@@ -33,8 +33,8 @@ import { latestAnswer } from "@/features/chat/model/messages";
 import type { Authors, ChatMessage } from "@/features/chat/model/messages";
 import type { Started } from "@/features/chat/model/turns";
 import { TaskContext } from "@/features/chat/parts/thread-context";
-import { pathOf, targetOf } from "@/features/editor/model/live-links";
-import { LiveName } from "@/features/editor/parts/live-name";
+import { targetOf } from "@/features/editor/model/live-links";
+import { LiveLink } from "@/features/editor/parts/live-link";
 import { showCard } from "@/features/requests/model/requests";
 import { skillPath } from "@/features/skills/model/address";
 import { namesIn, startedIn } from "@/features/skills/model/typing";
@@ -360,17 +360,20 @@ function UserMessage({
   );
 }
 
-const LINK = /(<(?:issue|page|company|contact|deal):[^\s<>]+>)/u;
+const LINK = /(<(?:issue|page|company|contact|deal|routine):[^\s<>]+>)/u;
 
-/** What a person wrote. In a comment that came here, each issue, page and customer is a link with its name. */
+/** What a person wrote. In a comment that came here, each issue, page, customer and routine is a link with its name. */
 function Written({ text }: { text: string }) {
   const { workspace } = useShell();
   return text.split(LINK).map((part, index) => {
     const target = LINK.test(part) ? targetOf(part.slice(1, -1)) : undefined;
     return target ? (
-      <Link key={`${index} ${part}`} to={pathOf(workspace.id, target)} className="underline">
-        <LiveName target={target} />
-      </Link>
+      <LiveLink
+        key={`${index} ${part}`}
+        workspaceId={workspace.id}
+        target={target}
+        className="underline"
+      />
     ) : (
       part
     );

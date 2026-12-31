@@ -37,6 +37,9 @@ describe("a link to a page that the agent cannot open", () => {
       "an address without a protocol",
       `See [Pay bands](//runhall.example.test:8443${page(CLOSED)}) first.`,
     ],
+    ["a routine", `See [Pay run](routine:${CLOSED}) first.`],
+    ["an autolink of a routine", `See <routine:${CLOSED}> first.`],
+    ["the path of a routine", `See [Pay run](/w/${HERE}/agents/routines/${CLOSED}) first.`],
     ["another protocol", `See http://runhall.example.test:8443${page(CLOSED)} first.`],
   ])("goes with its words: %s", (_, text) => {
     expect(copied(text)).toEqual({ text: "See (link removed) first.", removed: 1 });

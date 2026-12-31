@@ -8,9 +8,9 @@ import { unified } from "unified";
 interface Here {
   baseUrl: string;
   workspaceId: string;
-  /** Whether everyone who will read the text can open this page. */
+  /** Whether everyone who will read the text can open this page or routine. */
   isOpen: (id: string) => boolean;
-  /** Whether this is the ID of a page or thread here. */
+  /** Whether this is the ID of a page, a thread or a routine here. */
   isHere: (id: string) => boolean;
 }
 
@@ -19,8 +19,8 @@ const ids = new RegExp(UUID, "giu");
 
 /**
  * Says of an address or a text whether anything in it leads into this installation, other than to
- * an issue, a project, a company, a contact, a deal, their lists or an open page. It looks for the
- * ID of a page or thread, for the host, and for paths that only exist here.
+ * an issue, a project, a company, a contact, a deal, their lists, or an open page or routine. It looks
+ * for the ID of a page, thread or routine, for the host, and for paths that only exist here.
  */
 function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
   const { hostname, port } = new URL(baseUrl);
@@ -28,14 +28,14 @@ function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
     hostname.replaceAll(/[.[\]]/gu, String.raw`\$&`) + (port ? `:${port}` : "(?::(?:80|443))?");
   const addresses = new RegExp(
     [
-      `page:(?<named>${UUID})`,
+      `(?:page|routine):(?<named>${UUID})`,
       `(?:${[
         String.raw`//${host}(?![\w-]|\.\w|:\d)`,
         String.raw`(?<![\w.-])${host}(?=[/?#])`,
         String.raw`(?<![\w-])(?=/?(?:w|join|api/workspaces)/${UUID})`,
       ].join(
         "|",
-      )})(?:/?w/(?<workspace>${UUID})/(?:issues/\\d+|projects(?:/objectives)?(?:/${UUID}(?:/(?:issues|updates))?)?|sales(?:/follow-ups|/(?:companies|contacts|deals)(?:/${UUID})?)?|brain/(?<page>${UUID}))(?!/?[\\da-z%-]))?`,
+      )})(?:/?w/(?<workspace>${UUID})/(?:issues/\\d+|projects(?:/objectives)?(?:/${UUID}(?:/(?:issues|updates))?)?|sales(?:/follow-ups|/(?:companies|contacts|deals)(?:/${UUID})?)?|(?:brain|agents/routines)/(?<opened>${UUID}))(?!/?[\\da-z%-]))?`,
     ].join("|"),
     "giu",
   );
@@ -44,8 +44,8 @@ function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
       const id = found.toLowerCase();
       return isHere(id) && !isOpen(id);
     }) ||
-    Array.from(value.matchAll(addresses)).some(({ groups: { named, workspace, page } = {} }) => {
-      const id = named ?? page;
+    Array.from(value.matchAll(addresses)).some(({ groups: { named, workspace, opened } = {} }) => {
+      const id = named ?? opened;
       return (
         (!named && workspace?.toLowerCase() !== workspaceId) ||
         (id !== undefined && !isOpen(id.toLowerCase()))
@@ -149,7 +149,7 @@ export function withoutClosedLinks(written: string, here: Here): { text: string;
   return { text: result + text.slice(at), removed };
 }
 
-/** The IDs in a text, of pages, threads and anything else. */
+/** The IDs in a text, of pages, threads, routines and anything else. */
 export function idsIn(text: string, baseUrl: string): Array<string> {
   const values = isQuickToRender(text)
     ? leavesOf(parser.parse(text)).flatMap((leaf) => valuesOf(within(leaf), baseUrl))

@@ -15,7 +15,13 @@ export const question = {
   by: mira,
   skills: [],
 };
-export const search = { kind: "search" as const, query: "launch", found: 1, inSales: 0 };
+export const search = {
+  kind: "search" as const,
+  query: "launch",
+  found: 1,
+  inSales: 0,
+  inRoutines: 0,
+};
 type Draft = NonNullable<Conversation["run"]["draft"]>;
 export const step = (position: number, reply: Partial<Pick<Draft, "text" | "lookups">>) => ({
   position,

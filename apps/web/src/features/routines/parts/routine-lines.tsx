@@ -12,7 +12,8 @@ const DID: Record<Extract<Change, { kind: "routine" }>["did"], string> = {
   resumed: "Resumed routine",
   started: "Started routine",
   ended: "Ended routine",
-  deleted: "Deleted routine",
+  trashed: "Moved to Trash",
+  restored: "Restored routine",
 };
 
 /** What the agent did with its routines since the message above. Each opens beside the chat. */
@@ -30,18 +31,14 @@ export function RoutineLines({ work }: { work: Array<Work> }) {
         className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
       >
         {DID[did]}
-        {did === "deleted" ? (
-          <span className="font-medium wrap-anywhere">{routine.name}</span>
-        ) : (
-          <LinkButton
-            icon={Clock}
-            variant="outline"
-            size="sm"
-            to={routineLink(workspace.id, routine.id)}
-          >
-            <span className="max-w-56 truncate text-foreground">{routine.name}</span>
-          </LinkButton>
-        )}
+        <LinkButton
+          icon={Clock}
+          variant="outline"
+          size="sm"
+          to={routineLink(workspace.id, routine.id)}
+        >
+          <span className="max-w-56 truncate text-foreground">{routine.name}</span>
+        </LinkButton>
       </div>
     );
   });
