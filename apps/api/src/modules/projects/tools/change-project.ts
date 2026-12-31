@@ -5,6 +5,7 @@ import {
   projectKind,
   projectStatus,
 } from "@company/shared";
+import type { ProjectKind } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
@@ -15,8 +16,8 @@ import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, problemsIn } from "../../tools/wording.text.ts";
 import { projectWith } from "../by-name.service.ts";
+import type { ProjectPlan } from "../change.rules.ts";
 import { planProjectChange, saveProjectChange } from "../change.service.ts";
-import type { ProjectPlan } from "../change.service.ts";
 import type { ProjectRow } from "../projects.schemas.ts";
 import { recordsOf } from "../projects.service.ts";
 import { propertiesOf, sayMilestone, whyNot } from "../projects.text.ts";
@@ -43,7 +44,34 @@ const changeInput = z.object({
   ]),
 });
 type Given = z.output<typeof changeInput>["change"];
+type GivenMilestone = Extract<Given, { property: "milestone" }>;
 const ofProjects = new Set<Given["property"]>(["milestone", "page", "web", "unlink", "customer"]);
+
+/** Why a project or an objective cannot have this change, or null when it can. */
+function whyMisplaced(row: ProjectRow, kind: ProjectKind, change: Given): string | null {
+  if (kind === "objective" && ofProjects.has(change.property)) {
+    return "Only a project has a customer, milestones and links. An objective has a home and projects.";
+  }
+  if (kind === "project" && change.property === "project") {
+    return "A project has no projects. Change the objective that it serves.";
+  }
+  return change.property === "milestone" &&
+    change.id !== undefined &&
+    !row.milestones.some(({ id }) => id === change.id)
+    ? `“${row.name}” has no milestone with the ID “${change.id}”. Read the project again.`
+    : null;
+}
+
+/** A milestone is new without an ID, and what the call leaves out of one stays. */
+function asMilestone(row: ProjectRow, { id = randomUUID(), to }: GivenMilestone) {
+  const now = row.milestones.find((milestone) => milestone.id === id);
+  return {
+    property: "milestone",
+    id,
+    from: now ? { name: now.name, dueOn: now.dueOn } : null,
+    to: to && { name: to.name ?? now?.name ?? "", dueOn: to.due ?? now?.dueOn },
+  };
+}
 
 /** The change with the values of now as what the agent saw. It holds the workspace alone. */
 function asChange(row: ProjectRow, given: Given, leadId: string | null) {
@@ -60,16 +88,8 @@ function asChange(row: ProjectRow, given: Given, leadId: string | null) {
     case "summary":
     case "status":
       return { ...given, from: row[given.property] };
-    case "milestone": {
-      const { id = randomUUID(), to } = given;
-      const now = row.milestones.find((milestone) => milestone.id === id);
-      return {
-        property: "milestone",
-        id,
-        from: now ? { name: now.name, dueOn: now.dueOn } : null,
-        to: to && { name: to.name ?? now?.name ?? "", dueOn: to.due ?? now?.dueOn },
-      };
-    }
+    case "milestone":
+      return asMilestone(row, given);
     case "page":
       return { property: "link", to: { kind: "page", pageId: given.pageId } };
     case "web":
@@ -120,27 +140,14 @@ async function planChange(
   if (typeof row === "string") {
     return refused(row);
   }
-  if (kind === "objective" && ofProjects.has(change.property)) {
-    return refused(
-      "Only a project has a customer, milestones and links. An objective has a home and projects.",
-    );
-  }
-  if (kind === "project" && change.property === "project") {
-    return refused("A project has no projects. Change the objective that it serves.");
+  const misplaced = whyMisplaced(row, kind, change);
+  if (misplaced) {
+    return refused(misplaced);
   }
   const lead =
     change.property === "lead" && change.to !== null ? await memberCalled(call, change.to) : null;
   if (typeof lead === "string") {
     return refused(lead);
-  }
-  if (
-    change.property === "milestone" &&
-    change.id !== undefined &&
-    !row.milestones.some(({ id }) => id === change.id)
-  ) {
-    return refused(
-      `“${row.name}” has no milestone with the ID “${change.id}”. Read the project again.`,
-    );
   }
   const { data: input, error } = (
     kind === "project" ? changeProjectInput : changeObjectiveInput

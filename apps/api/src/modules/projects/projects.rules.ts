@@ -1,8 +1,6 @@
-import { isOpen, isOpenProject, progressOf, projectStatus } from "@company/shared";
+import { isOpen, progressOf } from "@company/shared";
 import type { Progress, ProjectStatus } from "@company/shared";
 import type { CountedProject } from "./projects.schemas.ts";
-
-export const OPEN_PROJECT_STATUSES = projectStatus.options.filter(isOpenProject);
 
 /** Of an objective. A project that was canceled is not in the way. */
 export function countProjects(projects: Array<{ status: ProjectStatus }>): Progress {
