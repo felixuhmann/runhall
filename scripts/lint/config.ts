@@ -342,7 +342,6 @@ export const lint: OxlintConfig = {
     {
       // These still ask the server themselves, until the work on routines is done.
       files: [
-        "apps/web/src/features/routines/components/routine-panel.tsx",
         "apps/web/src/features/routines/parts/{comes-back,routine-switch}.tsx",
         "apps/web/src/features/inbox/screens/inbox.tsx",
       ],

@@ -2,7 +2,8 @@ import type { Change } from "@company/shared";
 import { Clock } from "lucide-react";
 import { LinkButton } from "@/components/common/buttons";
 import type { Work } from "@/features/chat/model/conversations";
-import { useRoutineAt } from "@/features/routines/model/routines";
+import { useRoutineLink } from "@/features/routines/model/routines";
+import { useShell } from "@/hooks/use-shell";
 
 const DID: Record<Extract<Change, { kind: "routine" }>["did"], string> = {
   created: "Created routine",
@@ -16,7 +17,8 @@ const DID: Record<Extract<Change, { kind: "routine" }>["did"], string> = {
 
 /** What the agent did with its routines since the message above. Each opens beside the chat. */
 export function RoutineLines({ work }: { work: Array<Work> }) {
-  const at = useRoutineAt();
+  const { workspace } = useShell();
+  const routineLink = useRoutineLink();
   return work.map((entry) => {
     if (entry.kind !== "result" || entry.change?.kind !== "routine" || !entry.change.routine) {
       return null;
@@ -31,7 +33,12 @@ export function RoutineLines({ work }: { work: Array<Work> }) {
         {did === "deleted" ? (
           <span className="font-medium wrap-anywhere">{routine.name}</span>
         ) : (
-          <LinkButton icon={Clock} variant="outline" size="sm" to={at(routine.id)}>
+          <LinkButton
+            icon={Clock}
+            variant="outline"
+            size="sm"
+            to={routineLink(workspace.id, routine.id)}
+          >
             <span className="max-w-56 truncate text-foreground">{routine.name}</span>
           </LinkButton>
         )}

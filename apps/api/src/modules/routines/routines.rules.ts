@@ -114,15 +114,21 @@ export function troubleOf(
     stateAt,
     pausedBecause,
     unavailable,
+    nextAt,
+    isHeldUp,
     readAt,
   }: {
     state: RoutineState;
     stateAt: Date;
     pausedBecause: unknown;
     unavailable: unknown;
+    nextAt: Date | null;
+    /** Whether its time waits for other work in the thread where it answers. */
+    isHeldUp: boolean;
     readAt: Date | null;
   },
   runs: ReadonlyArray<Went>,
+  now: Date,
 ): Array<RoutineTrouble> {
   const failures = failuresIn(runs, stateAt);
   const [newest] = failures;
@@ -150,6 +156,10 @@ export function troubleOf(
   }
   if (unavailable !== null && state === "on") {
     found.push({ kind: "unavailable", ...unavailableTools.parse(unavailable) });
+  }
+  if (nextAt && !isHeldUp && isLate(nextAt, now)) {
+    const at = new Date(nextAt.getTime() + ON_TIME_MS).toISOString();
+    found.push({ kind: "overdue", dueAt: nextAt.toISOString(), at });
   }
   return found
     .filter(({ at }) => readAt === null || new Date(at) > readAt)

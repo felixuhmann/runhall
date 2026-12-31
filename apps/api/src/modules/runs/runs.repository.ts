@@ -260,7 +260,11 @@ export function runRecords(
             AND earlier."picked_at" IS NOT NULL)
         )`;
 
-  const lockRun = async (conversationId: string, which: "first" | "latest") => {
+  const readRun = async (
+    conversationId: string,
+    which: "first" | "latest",
+    lock = Prisma.sql`FOR UPDATE`,
+  ) => {
     const [run] = await tx.$queryRaw<
       Array<{
         id: string;
@@ -281,15 +285,15 @@ export function runRecords(
         "routine_run_id" AS "routineRunId", "agent_version" AS "agentVersion", ${WAITS_FOR_DEVICE} AS "waitsForDevice", "draft"->'command' AS "awaited" FROM "run" r
       WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
       ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
-      FOR UPDATE`;
+      ${lock}`;
     return run;
   };
 
   /** The latest run. It stays as it is until the transaction ends. */
   const hold = async (conversationId: string) => {
     // The first run never changes, so everyone who wants to add one waits here for their turn.
-    await lockRun(conversationId, "first");
-    return lockRun(conversationId, "latest");
+    await readRun(conversationId, "first");
+    return readRun(conversationId, "latest");
   };
 
   /** The last step of a run, and the results of its calls so far. */
@@ -965,6 +969,8 @@ export function runRecords(
     },
 
     hold,
+    /** The latest run as it is now. Whoever changes it needs `hold`. */
+    newest: (conversationId: string) => readRun(conversationId, "latest", Prisma.empty),
 
     /**
      * Like `hold`, for a run that also writes into another thread. Always in the order of the IDs,

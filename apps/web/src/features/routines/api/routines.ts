@@ -1,0 +1,81 @@
+import { endpoints } from "@company/shared";
+import type { ListedRoutine } from "@company/shared";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { inboxQuery } from "@/features/inbox/api/queries";
+import { useRoutineChange } from "@/features/routines/api/mutations";
+import { canRun } from "@/features/routines/model/routines";
+import { threadsKey } from "@/features/threads/api/queries";
+import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api/call";
+import { useChange } from "@/lib/api/use-change";
+
+/** All routines that this person sees. */
+export const routinesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "all-routines"],
+    queryFn: ({ signal }) => call(endpoints.routines, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+export const historyQuery = (workspaceId: string, routineId: string) =>
+  infiniteQueryOptions({
+    queryKey: [...threadsKey(workspaceId), "routine-history", routineId],
+    queryFn: ({ pageParam: before, signal }) =>
+      call(endpoints.routineHistory, { workspaceId, routineId }, { before }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ next }) => next,
+    refetchInterval: 5000,
+  });
+
+const useTarget = (routineId: string) => ({ workspaceId: useShell().workspace.id, routineId });
+
+export function useStart(routineId: string) {
+  const target = useTarget(routineId);
+  return useRoutineChange(target.workspaceId, () =>
+    call(endpoints.startRoutine, target, { runId: crypto.randomUUID() }),
+  );
+}
+
+/** Runs it now, and switches one on again that was paused. */
+export function useRetry(routine: ListedRoutine) {
+  const target = useTarget(routine.id);
+  return useRoutineChange(target.workspaceId, async () => {
+    if (routine.state === "paused" && canRun(routine)) {
+      await call(endpoints.changeRoutine, target, { change: "resume" });
+    }
+    return call(endpoints.startRoutine, target, { runId: crypto.randomUUID() });
+  });
+}
+
+export function useDelete(routineId: string) {
+  const target = useTarget(routineId);
+  return useChange(target.workspaceId, () => call(endpoints.deleteRoutine, target, null));
+}
+
+/** Its trouble so far is no longer news to this person, here and in the inbox. */
+export function useRead({ id, trouble }: ListedRoutine) {
+  const target = useTarget(id);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const [latest] = trouble;
+      if (latest) {
+        await call(endpoints.readRoutineNews, target, { through: latest.at });
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: threadsKey(target.workspaceId) }),
+  });
+}
+
+/** What its runs ask of whoever looks, the oldest first. */
+export function useWaiting({ id }: Pick<ListedRoutine, "id">) {
+  const { workspace } = useShell();
+  const { data } = useQuery(inboxQuery(workspace.id));
+  return (data?.waiting ?? []).filter(({ routineRun }) => routineRun?.routineId === id);
+}
