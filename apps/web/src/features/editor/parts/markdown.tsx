@@ -65,7 +65,8 @@ const NOBODY: Array<Named> = [];
 
 /**
  * What a page says. HTML in the text shows as text. An image becomes a link, because loading it
- * would tell its host who reads the page. Headings start below the title of the page.
+ * would tell its host who reads the page. Headings start below the title of the page. It is always
+ * one element, so that it takes one place in a grid.
  */
 export function Markdown({
   workspaceId,
@@ -106,13 +107,13 @@ export function Markdown({
 /** For text that would freeze or crash the browser as Markdown. */
 function AsWritten({ text }: { text: string }) {
   return (
-    <>
+    <div>
       <Alert role="note">
         <AlertDescription>
           The formatting of this text is too complex to show, so it appears as it was written.
         </AlertDescription>
       </Alert>
       <p className="wrap-anywhere whitespace-pre-wrap">{text}</p>
-    </>
+    </div>
   );
 }
