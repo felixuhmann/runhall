@@ -54,7 +54,7 @@ const fields = [
 function NewContactForm({ company, onCreated, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
-  const { data: companies = [] } = useQuery(companiesQuery(workspace.id));
+  const { data: companies } = useQuery(companiesQuery(workspace.id));
   const [newCompanyId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState({ name: "", email: "", role: "", phone: "" });
   const [ownerId, setOwnerId] = useState<string | null>(me.user.id);
@@ -99,11 +99,15 @@ function NewContactForm({ company, onCreated, onClose }: New) {
   const { problem } = create;
   const written = Object.values(text).join("\n\n");
   const draft = useFormDraft(written.trim() !== "", written, create.isPending);
-  const place = chosen ?? workplaceOf(text.email, companies, newCompanyId);
-  const known = [...companies, ...(company ? [company] : [])];
+  // Before the companies are here it can only be new. The server takes the one that has the domain.
+  const place = chosen ?? workplaceOf(text.email, companies ?? [], newCompanyId);
+  const known = [...(companies ?? []), ...(company ? [company] : [])];
   const current =
     place.kind === "new"
-      ? { id: place.id, name: `New company: ${place.name}` }
+      ? {
+          id: place.id,
+          name: companies || chosen ? `New company: ${place.name}` : "Loading companies…",
+        }
       : (known.find(({ id }) => place.kind === "known" && id === place.id) ?? null);
   return (
     <CreateForm
