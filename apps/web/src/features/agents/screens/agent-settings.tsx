@@ -1,4 +1,4 @@
-import type { Agent, AgentInput, AgentRoles, AgentVersion, ReadRole } from "@company/shared";
+import type { Agent, AgentRoles, AgentVersion, ReadRole } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -69,6 +69,7 @@ import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
+import { useVersionedDraft } from "@/hooks/use-versioned-draft";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatNames } from "@/lib/format/names";
@@ -194,20 +195,14 @@ export function AgentSettings() {
 
 function General({ agent, isGone, onDraft }: TabProps) {
   const { workspace } = useShell();
-  /** What someone writes, and the agent as it was when they began. */
-  const [written, setWritten] = useState<{ on: Agent; values: AgentInput } | null>(null);
-  const edit =
-    written && ![written.on, agent].some((known) => isSameInput(written.values, inputOf(known)))
-      ? written
-      : null;
-  const values = edit?.values ?? inputOf(agent);
-  const isUnsaved = edit !== null;
-  /** Someone else changed what is on screen. A restore of the same text is no conflict. */
-  const isBehind = edit !== null && !isSameInput(inputOf(agent), inputOf(edit.on));
-  const change = useSaveAgent(workspace.id, agent.id, (saved, input) => {
-    // Something written while it was being saved stays.
-    setWritten((now) => (now && !isSameInput(now.values, input) ? { ...now, on: saved } : null));
+  const { values, isUnsaved, isBehind, write, forget, settle } = useVersionedDraft({
+    now: agent,
+    valuesOf: inputOf,
+    isSame: isSameInput,
+    // A restore of the same text is no conflict.
+    isNewer: (now, seen) => !isSameInput(inputOf(now), inputOf(seen)),
   });
+  const change = useSaveAgent(workspace.id, agent.id, settle);
   const draft = useDraft(isUnsaved, writtenIn(values), change.isPending, onDraft);
   const save = () => {
     change.mutate(
@@ -240,7 +235,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
           path={agentSettingsPath(workspace.id, agent.id)}
           onDiscard={() => {
             change.reset();
-            setWritten(null);
+            forget();
           }}
           onOverwrite={save}
         />
@@ -250,9 +245,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
         agentId={agent.id}
         values={values}
         isPublic={agent.access.kind === "public"}
-        onChange={(part) => {
-          setWritten({ on: edit?.on ?? agent, values: { ...values, ...part } });
-        }}
+        onChange={write}
         onSubmit={() => {
           // Enter must not save over what someone else wrote.
           if (!isBehind && !isGone) {

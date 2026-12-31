@@ -73,6 +73,7 @@ import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
+import { useVersionedDraft } from "@/hooks/use-versioned-draft";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
 import { formatInstant } from "@/lib/format/time";
@@ -200,14 +201,16 @@ function Archived({ skill }: { skill: Skill }) {
   );
 }
 
-/** What someone writes, and the skill as it was when they began. */
-type Written = { on: Skill; values: SkillValues } | null;
-
 function General({ skill }: { skill: Skill }) {
   const isUsed = skill.forAll || skill.agents.length > 0;
   const { workspace } = useShell();
   const agents = useQuery(agentsQuery(workspace.id));
-  const [written, setWritten] = useState<Written>(null);
+  const draft = useVersionedDraft({
+    now: skill,
+    valuesOf,
+    isSame: isSameSkill,
+    isNewer: (now, seen) => now.newest.number !== seen.newest.number,
+  });
   return (
     <div className="grid grid-cols-1 gap-8">
       {skill.isArchived ? null : (
@@ -241,20 +244,13 @@ function General({ skill }: { skill: Skill }) {
       {skill.source.kind === "github" || !skill.canEdit ? (
         <ReadVersion skillId={skill.id} version={skill.newest} />
       ) : (
-        <EditSkill skill={skill} written={written} onWrite={setWritten} />
+        <EditSkill skill={skill} draft={draft} />
       )}
       {skill.isArchived ? null : (
         <div className="grid gap-3">
           <CopyItem skill={skill} />
           {skill.canEdit && (skill.isMine || skill.owner) ? <TeamItem skill={skill} /> : null}
-          {skill.canEdit ? (
-            <ArchiveItem
-              skill={skill}
-              onArchived={() => {
-                setWritten(null);
-              }}
-            />
-          ) : null}
+          {skill.canEdit ? <ArchiveItem skill={skill} onArchived={draft.forget} /> : null}
         </div>
       )}
     </div>
@@ -353,29 +349,18 @@ function ReadVersion({ skillId, version }: { skillId: string; version: Skill["ne
 /** An archived one is only to read, unless someone was writing when a teammate archived it. */
 function EditSkill({
   skill,
-  written,
-  onWrite,
+  draft: { from, values, isUnsaved, isBehind, write, forget },
 }: {
   skill: Skill;
-  written: Written;
-  onWrite: (written: Written) => void;
+  draft: ReturnType<typeof useVersionedDraft<Skill, SkillValues>>;
 }) {
   const { workspace } = useShell();
   const [reason, setReason] = useState("");
-  const edit =
-    written && ![written.on, skill].some((known) => isSameSkill(written.values, valuesOf(known)))
-      ? written
-      : null;
-  const from = edit?.on ?? skill;
-  const values = edit?.values ?? valuesOf(skill);
-  const isUnsaved = edit !== null;
-  /** Someone else saved another version since. */
-  const isBehind = edit !== null && edit.on.newest.number !== skill.newest.number;
   const change = useSaveSkill(workspace.id, skill.id, () => {
-    onWrite(null);
+    forget();
     setReason("");
   });
-  const draft = useFormDraft(isUnsaved, "", change.isPending);
+  const guard = useFormDraft(isUnsaved, "", change.isPending);
   const save = () => {
     change.mutate(
       { ...values, reason, base: skill.newest.number },
@@ -395,14 +380,14 @@ function EditSkill({
   }
   return (
     <>
-      <LeaveGuard draft={draft} />
+      <LeaveGuard draft={guard} />
       {isBehind ? (
         <Conflict
           what="skill"
           path={skillPath(workspace.id, skill.id)}
           onDiscard={() => {
             change.reset();
-            onWrite(null);
+            forget();
           }}
           onOverwrite={save}
         />
@@ -411,9 +396,7 @@ function EditSkill({
         values={values}
         from={{ ...from.newest, skillId: skill.id }}
         isLocked={change.isPending}
-        onChange={(part) => {
-          onWrite({ on: from, values: { ...values, ...part } });
-        }}
+        onChange={write}
         onSubmit={() => {
           // Enter must not save over what someone else wrote.
           if (!isBehind) {
