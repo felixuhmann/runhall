@@ -925,9 +925,9 @@ flowchart LR
     W[Clock in each worker] -->|every ten seconds: what is due?| R
     W -->|one transaction| N[Run with its job]
     R -->|a person: Run now| N
-    E[A deal, an issue, a comment<br/>or a contact of a person] -->|same transaction| G[Start that waits]
-    R -->|which wait for this?| G
-    W -->|begins it beside all others| N
+    V[A deal, an issue, a comment<br/>or a contact of a person] -->|same transaction| G[Start that waits]
+    R --> G
+    G -->|next look of the clock, beside all others| N
     G -->|more than 20 in an hour, or nobody it could work for| X
     W -->|Runhall was off or the thread busy for too long, or the last run still works| X[Missed or Skipped, without a run]
     N -->|again and again| O[A new thread for each run]
