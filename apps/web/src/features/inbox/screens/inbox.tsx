@@ -40,8 +40,8 @@ import { ComputerSpace } from "@/features/computers/parts/computer-panel";
 import { customerPath } from "@/features/customers/model/customers";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { Markdown } from "@/features/editor/parts/markdown";
-import { markNewsSeen } from "@/features/inbox/api/mark-seen";
 import type { NewsTarget } from "@/features/inbox/api/mark-seen";
+import { useReadThreadNews, useReadNews } from "@/features/inbox/api/mutations";
 import { inboxQuery } from "@/features/inbox/api/queries";
 import {
   describeDecision,
@@ -214,11 +214,7 @@ function News({ inbox, conversationId }: { inbox: Entries; conversationId: strin
   const { queryKey } = inboxQuery(workspace.id);
   const { next, goOn } = useNext(newsPath(workspace.id, conversationId));
   const findIn = ({ news }: Entries) => news.find(({ thread }) => thread.id === conversationId);
-  const read = useMutation({
-    mutationFn: (through: string) =>
-      call(endpoints.readThread, { workspaceId: workspace.id, conversationId }, { through }),
-    onSuccess: () => client.invalidateQueries({ queryKey }),
-  });
+  const read = useReadThreadNews(workspace.id, conversationId);
   const news = findIn(inbox);
   const [latest] = news?.items ?? [];
   return (
@@ -485,10 +481,7 @@ function NewsOf({
   const { workspace } = useShell();
   const client = useQueryClient();
   const { next, goOn } = useNext(path);
-  const read = useMutation({
-    mutationFn: ({ seen, through }: { seen: NewsTarget; through: number }) =>
-      markNewsSeen(client, workspace.id, seen, through),
-  });
+  const read = useReadNews(workspace.id);
   return (
     <Screen
       title={title ?? "News"}
@@ -511,7 +504,7 @@ function NewsOf({
               onClick={() => {
                 const through = Math.max(...items.map(({ position }) => position));
                 read.mutate(
-                  { seen: target, through },
+                  { target, through },
                   {
                     onSuccess: () => {
                       // Something can have happened since.
