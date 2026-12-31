@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { signInTo } from "../src/chatgpt/server.ts";
+import { chatgpt } from "../src/commands/chatgpt.ts";
 import { codex } from "../src/harnesses/codex/index.ts";
 import { pair } from "../src/connection/pairing.ts";
 import { readOrigin } from "../src/connection/origin.ts";
@@ -51,7 +51,7 @@ const withCodex = async (address: string) => ({
 });
 const [target = "", known = ""] = positionals;
 if (values.openai) {
-  await signInTo(await withCodex(values.openai), known, { say, signal });
+  await chatgpt(await withCodex(values.openai), known, { say, signal });
   process.exit();
 }
 // `run <folder>` starts one again that has connected before.

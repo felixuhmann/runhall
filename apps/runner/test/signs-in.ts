@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { onTestFinished } from "vite-plus/test";
 import { accountIn, changeLogin } from "../src/chatgpt/login.ts";
 import type { ChatGptLogin } from "../src/chatgpt/login.ts";
-import { signInTo } from "../src/chatgpt/server.ts";
+import { chatgpt } from "../src/commands/chatgpt.ts";
 import { tokenFor } from "../src/chatgpt/tokens.ts";
 import { saveDevice } from "../src/device/folder.ts";
 import { thisHost } from "../src/system/host.ts";
@@ -38,7 +38,7 @@ export async function computer() {
     const said: Array<string> = [];
     const stop = new AbortController();
     const link = Promise.withResolvers<string>();
-    const over = signInTo(host, id, {
+    const over = chatgpt(host, id, {
       signal: stop.signal,
       say: (line) => {
         said.push(line);

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { signInTo } from "./chatgpt/server.ts";
+import { chatgpt } from "./commands/chatgpt.ts";
 import { connect } from "./commands/connect.ts";
 import { run } from "./commands/run.ts";
 import { token } from "./commands/token.ts";
@@ -36,7 +36,7 @@ export async function runCommand(
   const signal = stopped();
   const host = thisHost();
   if (command === "chatgpt") {
-    await signInTo(host, target, { say, signal });
+    await chatgpt(host, target, { say, signal });
     return 0;
   }
   const file = await readFile(program);
