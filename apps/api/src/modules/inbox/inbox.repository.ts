@@ -18,6 +18,8 @@ interface Named {
 interface Placed {
   thread: InboxThread;
   isOrigin: boolean;
+  /** The start of a routine to which the step there belongs. */
+  routineRun: { id: string; routineId: string } | null;
 }
 export type NewsRow = { thread: InboxThread; at: Date } & (
   | { kind: "flagged"; agent: Named; line: string; reason: null }
@@ -40,11 +42,17 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
   /** The thread `c` that shows the card `q`: where the work began, or else the one of the agent. */
   const PLACE = Prisma.sql`
     JOIN LATERAL (
-      SELECT c.*, shown."is_origin" FROM "request_thread" shown
+      SELECT c.*, shown."is_origin", shown."step" FROM "request_thread" shown
       JOIN "conversation" c ON c."workspace_id" = shown."workspace_id" AND c."id" = shown."conversation_id"
       WHERE shown."workspace_id" = q."workspace_id" AND shown."request_id" = q."id"
       ORDER BY shown."is_origin" DESC, shown."conversation_id" = q."conversation_id" DESC LIMIT 1
     ) c ON true`;
+  const ROUTINE_RUN = Prisma.sql`(
+    SELECT json_build_object('id', s."id", 'routineId', s."routine_id") FROM "event" e
+    JOIN "run" r ON r."workspace_id" = e."workspace_id" AND r."id" = e."run_id"
+    JOIN "routine_run" s ON s."workspace_id" = r."workspace_id" AND s."id" = r."routine_run_id"
+    WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id" AND e."position" = c."step"
+  )`;
 
   /**
    * The runs of the routine of `s` that are for a later time and began before `w` paused. No later run
@@ -118,12 +126,12 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
       )
       SELECT * FROM (
         SELECT 'request' AS "kind", q."id" AS "requestId", ${THREAD} AS "thread", c."is_origin" AS "isOrigin",
-          NULL AS "agent", NULL AS "line", NULL AS "reason", q."created_at" AS "at"
+          ${ROUTINE_RUN} AS "routineRun", NULL AS "agent", NULL AS "line", NULL AS "reason", q."created_at" AS "at"
         FROM waits w
         JOIN "request" q ON q."workspace_id" = ${workspaceId}::uuid AND q."id" = w."request" ${PLACE}
         WHERE q."asked_id" = ${userId}::uuid OR w."thread" IN (SELECT "conversation_id" FROM owned)
         UNION ALL
-        SELECT n."kind", NULL, ${THREAD}, NULL,
+        SELECT n."kind", NULL, ${THREAD}, NULL, NULL,
           json_build_object('id', a."id", 'name', a."name", 'face', a."face"),
           n."line", n."reason", n."at"
         FROM news n
@@ -134,7 +142,7 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
 
     placeOf: async (requestId: string) => {
       const rows = await tx.$queryRaw<Array<Placed>>`
-        SELECT ${THREAD} AS "thread", c."is_origin" AS "isOrigin" FROM "request" q ${PLACE}
+        SELECT ${THREAD} AS "thread", c."is_origin" AS "isOrigin", ${ROUTINE_RUN} AS "routineRun" FROM "request" q ${PLACE}
         WHERE q."workspace_id" = ${workspaceId}::uuid AND q."id" = ${requestId}::uuid`;
       return rows[0];
     },

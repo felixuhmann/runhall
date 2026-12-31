@@ -5427,6 +5427,20 @@ describe("a routine", () => {
     ).resolves.toBe(1);
   });
 
+  it("says who paused it only when a person of its workspace did", async () => {
+    const agentId = await publicAgent(inForma(mira));
+    const { id } = await routine(inForma(mira), agentId, null);
+    const change = (data: Prisma.RoutineUncheckedUpdateManyInput) =>
+      inScope(db, inForma(kim), (tx) => tx.routine.updateMany({ where: { id }, data }));
+    await expect(change({ pausedBy: kim })).rejects.toThrow(/routine_paused_by/u);
+    const paused = { state: "paused" as const, nextAt: null, pausedBy: kim };
+    await expect(change({ ...paused, pausedBecause: "too_long" })).rejects.toThrow(
+      /routine_paused_by/u,
+    );
+    await expect(change({ ...paused, pausedBy: jay })).rejects.toThrow(/foreign ?key/iu);
+    await expect(change(paused)).resolves.toEqual({ count: 1 });
+  });
+
   it("has one run for each time, and a next time only while it is on", async () => {
     const agentId = await publicAgent(inForma(mira));
     const { id } = await routine(inForma(mira), agentId, mira);

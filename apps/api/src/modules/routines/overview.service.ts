@@ -1,0 +1,199 @@
+import { happened, pauseReason, routinePause, whens } from "@company/shared";
+import type {
+  HistoryPlace,
+  ListedRoutine,
+  Routine,
+  RoutineHistory,
+  RoutineRun,
+  RoutineSummary,
+  RoutineTrouble,
+} from "@company/shared";
+import type { Actor, Runtime } from "../../app/runtime.ts";
+import { enter } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { Problem } from "../../platform/problem.ts";
+import { isHeldUp, isKept } from "./place.service.ts";
+import type { RoutineRow, RunRow, SeenRoutine } from "./routines.repository.ts";
+import { areFailures, isLate, troubleOf } from "./routines.rules.ts";
+
+/** How many of its runs a routine shows without its history. */
+export const RUNS_SHOWN = 5;
+/** A page of its history. */
+const HISTORY_LENGTH = 25;
+
+const summaryOf = (row: RoutineRow): RoutineSummary => ({
+  id: row.id,
+  name: row.name,
+  when: whens.parse(row.when),
+  isShared: row.privateTo === null,
+  runsLeft: row.runsLeft,
+  answersIn: row.answersIn,
+  state: row.state,
+  pausedBecause: routinePause.nullable().parse(row.pausedBecause),
+  nextAt: row.nextAt?.toISOString() ?? null,
+});
+
+const toRun = (run: RunRow): RoutineRun => ({
+  id: run.id,
+  conversationId: run.conversationId,
+  dueAt: run.dueAt.toISOString(),
+  startedBy: run.startedBy,
+  happened: happened.nullable().parse(run.happened),
+  state: run.state,
+  reason: pauseReason.nullable().parse(run.reason),
+  missedBecause: run.missedBecause,
+  computer: run.isAway || run.state === "missed" ? run.computer : null,
+});
+
+/** The newest first. */
+export const runsOf = async (
+  { routines }: WorkspaceRecords,
+  routineId: string,
+  limit: number,
+): Promise<Array<RoutineRun>> => (await routines.runs(routineId, limit)).map(toRun);
+
+/**
+ * The last runs of these routines, by the ID of each, and further back while all of them failed. What
+ * someone has read is the trouble since the first failure, so that has to be there.
+ */
+async function untilFirstFailure(
+  routines: WorkspaceRecords["routines"],
+  ids: Array<string>,
+  limit = 10,
+): Promise<Map<string, Array<RunRow>>> {
+  const runs = Map.groupBy(await routines.recent(ids, limit), ({ routineId }) => routineId);
+  const failing = ids.filter((id) => {
+    const last = runs.get(id) ?? [];
+    return last.length >= limit && areFailures(last);
+  });
+  return failing.length > 0
+    ? new Map([...runs, ...(await untilFirstFailure(routines, failing, limit * 10))])
+    : runs;
+}
+
+/**
+ * How these routines stand: what keeps each from its work, and its newest time that was not skipped. The
+ * inbox and every screen ask here, so a routine needs attention for as long as it has its line there.
+ */
+export async function standingOf<Seen extends SeenRoutine>(
+  records: WorkspaceRecords,
+  rows: Array<Seen>,
+): Promise<Array<{ row: Seen; trouble: Array<RoutineTrouble>; last: RoutineRun | null }>> {
+  if (rows.length === 0) {
+    return [];
+  }
+  const runs = await untilFirstFailure(
+    records.routines,
+    rows.map(({ id }) => id),
+  );
+  const now = new Date();
+  const heldUp = new Set<string>();
+  for (const row of rows) {
+    if (row.nextAt && isLate(row.nextAt, now) && (await isHeldUp(records, row))) {
+      heldUp.add(row.id);
+    }
+  }
+  return rows.map((row) => {
+    const recent = runs.get(row.id) ?? [];
+    const [last] = recent;
+    const trouble = troubleOf({ ...row, isHeldUp: heldUp.has(row.id) }, recent, now);
+    return { row, trouble, last: last ? toRun(last) : null };
+  });
+}
+
+type Standing = Awaited<ReturnType<typeof standingOf>>[number];
+
+const listed = ({ row, trouble, last }: Standing): ListedRoutine => ({
+  ...summaryOf(row),
+  agent: row.agent,
+  computer: row.harness === null ? null : { name: row.computer },
+  pausedBy: row.pauser,
+  trouble,
+  last,
+});
+
+/** As this person sees it now. */
+export async function describeRoutine(
+  records: WorkspaceRecords,
+  userId: string,
+  routineId: string,
+): Promise<Routine> {
+  const { routines } = records;
+  const [standing] = await standingOf(records, await routines.seenBy(userId, routineId));
+  const owner = standing && (await routines.owner(routineId));
+  if (!owner) {
+    throw new Problem("not_found");
+  }
+  const { row, last } = standing;
+  const waitsIn = last?.state === "waits" ? last.conversationId : null;
+  return {
+    ...listed(standing),
+    instruction: row.instruction,
+    endsWithNext: waitsIn !== null && !(await isKept(records, row, waitsIn)),
+    owner,
+    runs: await runsOf(records, routineId, RUNS_SHOWN),
+  };
+}
+
+export function listRoutines(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId }: { workspaceId: string },
+): Promise<Array<ListedRoutine>> {
+  return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, async ({ records }) =>
+    (await standingOf(records, await records.routines.seenBy(actor.id))).map(listed),
+  );
+}
+
+export function listAgentRoutines(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, agentId }: { workspaceId: string; agentId: string },
+): Promise<Array<RoutineSummary>> {
+  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) =>
+    (await records.routines.of(agentId)).map(summaryOf),
+  );
+}
+
+interface Target {
+  workspaceId: string;
+  routineId: string;
+}
+
+export function readRoutine(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, routineId }: Target,
+): Promise<Routine> {
+  return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, ({ records }) =>
+    describeRoutine(records, actor.id, routineId),
+  );
+}
+
+export function readHistory(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, routineId }: Target,
+  { before }: { before: HistoryPlace | null },
+): Promise<RoutineHistory> {
+  const request = { userId: actor.id, workspaceId, isSnapshot: true };
+  return enter(database, request, async ({ records: { routines } }) => {
+    if (!(await routines.find(routineId))) {
+      throw new Problem("not_found");
+    }
+    const found = await routines.runs(routineId, HISTORY_LENGTH + 1, before);
+    const runs = found.slice(0, HISTORY_LENGTH);
+    const last = found.length > HISTORY_LENGTH ? runs.at(-1) : undefined;
+    const work = new Map(
+      (await routines.work(runs.map(({ id }) => id))).map((entry) => [entry.id, entry]),
+    );
+    return {
+      runs: runs.map((run) => ({
+        ...toRun(run),
+        line: work.get(run.id)?.line ?? null,
+        tookSeconds: work.get(run.id)?.tookSeconds ?? null,
+      })),
+      next: last ? { dueAt: last.dueAt.toISOString(), id: last.id } : null,
+    };
+  });
+}

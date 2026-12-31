@@ -240,7 +240,8 @@ model Actor {
   logged       SalesActivity[]
   imported     SalesImport[]
   updates      WorkUpdate[]
-  routines     Routine[]
+  routines     Routine[]        @relation("owner")
+  paused       Routine[]        @relation("pauser")
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -948,6 +949,8 @@ model Routine {
   stateAt       DateTime     @default(now()) @map("state_at") @db.Timestamptz(3)
   /// Why Runhall paused it. Null when a person did, and while it is not paused.
   pausedBecause Json?        @map("paused_because")
+  /// Who paused it, or for whom its agent did. Null when Runhall did, and while it is not paused.
+  pausedBy      String?      @map("paused_by") @db.Uuid
   /// The thread in which every run answers, which never changes. Null opens a new one for each.
   answersIn     String?      @map("answers_in") @db.Uuid
   /// How many more times it runs by time. Null when only a person or its agent ends it.
@@ -966,7 +969,8 @@ model Routine {
 
   agent  Agent         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   person Membership?   @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  owner  Actor         @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owner  Actor         @relation("owner", fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  pauser Actor?        @relation("pauser", fields: [workspaceId, pausedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   thread Conversation? @relation(fields: [workspaceId, answersIn], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `deviceId` to null.
   device Device?       @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)

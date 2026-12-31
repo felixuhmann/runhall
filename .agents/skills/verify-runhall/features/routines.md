@@ -6,28 +6,31 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 
 - `create` is one message to the agent. The line `Created routine` with the name of the routine follows, without a card.
 - `change` is another message. The line `Updated routine` follows. `Edit` in the panel puts `Edit your routine “…”:` into the message box.
-- `panel` opens beside the chat from that name, or from the list. It has a switch with the next run, the instruction, when it runs, who can use it and its last runs. The address has it, so Back and a reload work.
+- `panel` opens beside the chat from that name, or from the list. It has a switch with the next run, the instruction, when it runs, who can use it and its last runs. `Open its page` leads to its own page. The address has it, so Back and a reload work.
 - `list` shows the routines of an agent above its threads, each with its times and a switch. It is there once the agent has a routine.
-- `pause` is the switch. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
+- `page` is **Routines** below **All agents**, with every routine that this person can see. The groups are `Needs attention`, `Scheduled`, `Paused` and `Finished`, each with its count, and the number beside **Routines** counts the first one. A row has the name, a lock for Only me, the times, the agent, the next time and the last run or what is wrong, the switch and a menu. Without a routine the page says how to ask for one.
+- `routine` is the page of one routine: a banner when something waits or went wrong, with what helps, then the instruction, the times, who can use it and all its runs. `Run now`, the switch and the menu with `Edit` and `Delete` stand in the bar.
+- `attention` is the same in the page and in the inbox. `Mark as read` in either place takes it out of both, for this person alone. Then the routine is in the group of its state again.
+- `pause` is the switch. The page says `Paused by you`, or by whom. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
 - `run-now` starts one at once and leaves the times as they are. While the last run works, it says so. One that waits makes room.
 - `run` is a thread that begins with `Started by itself`, `Started late` or `Started by hand`, which opens the instruction it had. Its bar has the time and `Open routine`.
 - `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes, in an open window without a reload, also in an Only me thread. While other work goes on there or is paused, the line says `once nothing else goes on here`. A run of its own that failed or waits for a computer makes room, unless a person continued it.
 - `cancel` ends it. The panel says `Finished`, and its switch turns it on again while the time is still ahead.
 - `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
 - `event` is a start such as `When a deal is won` or `When an issue gets the label Bug`, with a flash instead of a clock. It has no next time, so the switch says only `Active`. It counts for what a person did, and not for what a run of a routine changed.
-- `happened` is what began such a run, above its thread as `Started when Jay won the deal …`, and in `Last runs`. Several of them stand side by side.
+- `happened` is what began such a run, above its thread as `Started when Jay won the deal …`, in `Last runs`, and under `What happened` on the page. Several of them stand side by side.
 - `limit` is `Missed` once an hour after 20 starts by events within an hour, in the history and in the inbox.
-- `start-gone` is a routine whose label, stage, project or person was deleted. It is `Paused`, and the panel names what is gone.
+- `start-gone` is a routine whose label, stage, project or person was deleted. It is `Paused`, and the panel, the list and the page name what is gone, with `Edit` instead of `Try again`.
 - `finished` has no switch once no time or run is left, and leaves the list above the threads. One that was paused when its last time passed stays there as `Paused`, also without a switch. A last time without a run says `Missed` in the inbox.
 - `quiet` keeps a run with nothing to say out of the threads and the inbox. Only `Last runs` leads to it. A flagged result, a card, a pause or a message there brings it into the list, and so does a card or a pause in a task below it.
 - `works-for` is the person whose words the run has read last, also when it began for someone else. Their time zone counts, and what the agent makes or hands on is theirs. When a task reports or someone decides a card, the agent goes on for whoever had asked, also when others asked something in between.
 - `who` is Only me, or everyone with access to a public agent, who can then also switch, run and delete it. It never changes, and neither does where it answers. For other people or another place the agent adds a new routine.
-- `history` is `Last runs`, with `Working`, `Waiting for a person`, `Waiting for a computer`, `Done`, `Stopped`, `Missed`, `Skipped`, `Expired` or `Failed`, and the reason below. While the routine is paused for the same reason, a run says only `Failed`. A time that brought no thread has no link.
+- `history` is `Last runs` in the panel and `Runs` on the page, 25 at a time with `Show older runs`. It has `Working`, `Waits for you`, `Waits for a person`, `Waits for a computer`, `Done`, `Stopped`, `Missed`, `Skipped`, `Expired` or `Failed`, and the reason below. One that a person started says `by hand`. While the routine is paused for the same reason, a run says only `Failed`. A time that brought no thread has no link.
 - `expired` is the card of a run that nobody answered before the next one. It cannot be allowed any more.
 - `allow-in-routine` stands under `More` on a card and on an expired one. The next runs use the tool without a card, also after a change of the instruction, and other routines still ask. `Ask again` on the card takes it back.
 - `late` is one run for all times that passed while no worker ran, or while its thread was busy. After 12 hours it is `Missed`.
 - `failed` is a run that paused. After five in a row the next time pauses the routine, and the panel says why.
-- `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow.
+- `trouble` is one line for the routine in the inbox of whoever it falls to. `Missed a run` stays until they read it, however many runs follow. `Did not start` means that its time passed more than two minutes ago and no run began, unless other work goes on in the thread where it answers.
 - `computer` is `Where it runs`, for an Only me routine that was asked for in a thread on one's own computer. One that comes back runs where its thread does.
 - `delete` asks first. Every run that works or waits ends with its tasks and its cards, except in a thread where a person wrote or answered, or to which it came back. Nobody can undo it.
 - `too-close` is what the agent hears when two times of one start are less than 15 minutes apart.
@@ -36,7 +39,8 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 
 - Ask an agent for something regular, then choose the name in the line.
 - Open an agent. Its routines stand above its threads on the right. Below 1024 pixels they are behind `Threads`.
-- In the thread of a run, choose `Open routine`.
+- In the thread of a run, choose `Open routine`. It opens the panel, because the thread is beside it.
+- Choose **Agents** and then **Routines** below **All agents**. The name of a routine opens its page, and so does `Open routine` in the inbox.
 
 ## Driving it with verify-app
 
@@ -60,9 +64,9 @@ FLAG='Look at the projects. Calls: [{"name":"flag_result","input":{"line":"Two p
 
 - **Create.** Run `new_routine mira "Quiet projects" "$FLAG" "$(in_minutes 2)"` and `app as mira click "getByRole('link', { name: 'Quiet projects', exact: true })"`. The panel has the instruction, `Every day at` with the time, `Vienna time`, `Everyone with access to Cleo` and `No runs yet`. After `app as mira reload` it is still open.
 - **By itself.** Run `app as ana goto "$AGENT"` and wait for the time. Within ten seconds and the length of the run, the thread `Quiet projects` stands in Ana’s list with a clock. Open it. `app see ana "Started by itself"` finds how it began, and `Open routine` opens the panel. `Two projects moved this week` is in Mira’s inbox and not in Ana’s.
-- **Pause.** Run `new_routine mira "Contacts" "Look at the contacts." "$(in_minutes 2)"`. As Ana run `app as ana click "getByRole('region', { name: 'Routines' }).getByRole('switch', { name: 'Contacts' })"`. The row says `Paused`. Wait until the time has passed and switch it on. The panel says `Next run: Tomorrow` with the time and `No runs yet`, also a minute later.
+- **Pause.** Run `new_routine mira "Contacts" "Look at the contacts." "$(in_minutes 2)"`. As Ana run `app as ana click "getByRole('region', { name: 'Routines' }).getByRole('switch', { name: 'Contacts' })"`. The row says `Paused`. Wait until the time has passed and switch it on. The panel says `Next run tomorrow` with the time and `No runs yet`, also a minute later.
 - **Quiet.** Open `Contacts` and choose `Run now`. `Last runs` has it with `Working` and then `Done`, and the list of threads does not. Choose the run and write a message. Then it is in the list.
-- **Question of a task.** Create a routine whose instruction ends with `Calls: [{"name":"delegate","input":{"tasks":[{"title":"Figures","task":"Task now.\nCalls: [{\"name\":\"ask_person\",\"input\":{\"questions\":[{\"question\":\"Which month?\",\"choices\":[\"May\",\"June\"]}]}}]"}]}}]` and choose `Run now`. `Last runs` says `Waiting for a person`. The thread of the run comes into the list with `Waiting`, also for Ana, and Mira’s inbox has the question.
+- **Question of a task.** Create a routine whose instruction ends with `Calls: [{"name":"delegate","input":{"tasks":[{"title":"Figures","task":"Task now.\nCalls: [{\"name\":\"ask_person\",\"input\":{\"questions\":[{\"question\":\"Which month?\",\"choices\":[\"May\",\"June\"]}]}}]"}]}}]` and choose `Run now`. `Last runs` says `Waits for you`, and `Waits for a person` for Ana. The thread of the run comes into the list with `Waiting`, also for Ana, and Mira’s inbox has the question.
 - **Too close.** Create one for Mondays at `09:00` and `09:10`. The answer of the tool says `Leave at least 15 minutes between two starts`, and there is no new routine.
 - **Comes back.** Open Cleo as Mira and run the lines below. The line above the thread says `Cleo comes back today` with the time. `Look again` in it opens the panel with `Once, on` and the day, and `The thread where someone asked for it`. As Ana, open the same thread. Within ten seconds after the time and the length of the run, both see one answer below `Came back by itself`, and the line is gone. The panel says `Finished` without a switch, and a minute later there is still one answer.
 
@@ -100,9 +104,24 @@ on_event mira "Won deals" "$FLAG" '{"on":"event","event":"deal_won"}'
 - **Expired.** Give `delegate` the rule Ask in **Tools**. Create a routine whose instruction ends with a call of `delegate` as in **Question of a task**, and choose `Run now`. Open the run as Ana, and choose `Run now` again as Mira. Ana’s card says `Expired` and has no `Allow once`. Mira’s inbox has one card, the new one. As Ana choose `Allow in this routine` on the old card, then `Run now` as Mira. That run ends with `Done` and has no card.
 - **An email.** Connect the mail server of the scripted models to Cleo as in [Connections](connections.md), and create a routine. Its instruction has to be `Use mail send.`, which `teammate` would follow in the chat too, so change it with `sql "UPDATE routine SET instruction = 'Use mail send.' WHERE name = '<name>'"`. `Allow in this routine` on the first card sends it. `due "<name>" "1 minute"` begins the next run, which sends another without a card.
 - **Missed and late.** The clock looks at the database, so a time can be moved there. `due "Contacts" "13 hours"` brings `Missed` with `Runhall was off` within ten seconds, and one line in Mira’s inbox. `due "Contacts" "3 hours"` brings a run that says `Started late`. Choose a time of day for the routine that is not within the last 12 hours, or the later one counts.
-- **Fails.** Remove the model of the agent in **Models**, and run `due` five times, each after the last run says `Failed`. The inbox has one line all the time. The sixth `due` pauses the routine, and the panel says `Paused, because its runs failed` with the reason once. Its runs say only `Failed`.
-- **Own computer.** Connect a computer as in [Your devices](devices.md), and ask in an Only me thread on it for a routine. The panel names it under `Where it runs`. Run `app runner desk --sleep`, wait a minute and choose `Run now`. The run says `Waiting for a computer`, and Ana sees neither the routine nor the run. After `--wake` it ends with `Done`.
-- **Proof.** Run `app proof` for the line, the panel, the list, a run and the inbox, on a desktop and after `app as mira resize 390 844`.
+- **Fails.** Remove the model of the agent in **Models**, and run `due` five times, each after the last run says `Failed`. The inbox has one line all the time. The sixth `due` pauses the routine, and the panel says `Paused after failures` with the reason once. Its runs say only `Failed`.
+- **Own computer.** Connect a computer as in [Your devices](devices.md), and ask in an Only me thread on it for a routine. The panel names it under `Where it runs`. Run `app runner desk --sleep`, wait a minute and choose `Run now`. The run says `Waits for a computer`, and Ana sees neither the routine nor the run. After `--wake` it ends with `Done`.
+- **Page.** Create `Figures` with `$FLAG`, `Question` as in **Question of a task**, `Contacts`, and one for Only me. Open the page as Mira and as Ana with `app as mira goto "$BRAIN"`, **Agents** and **Routines**. Ana does not have the one for Only me. Switch `Contacts` off as Mira. Within five seconds it is under `Paused` for both, with `Paused by you` and `Paused by Mira Klein`. Choose `Run now` in the menu of `Question` as Mira. Her row says `Waits for you` and that of Ana `Waits for a person`.
+- **Attention.** Run `due "Contacts" "13 hours"` after switching it on. The row stands under `Needs attention` for both with `Missed a run`, the number beside **Routines** is 1, and Mira’s inbox has it. Choose `Mark as read` in the menu as Ana. It goes for her alone. Open it as Mira from the inbox, and choose `Mark as read` in the banner. The inbox does not have it any more.
+- **Two in one thread.** Create two routines with a question each and `"answersIn":"this_thread"` in one message, and choose `Run now` for both. The page of each says `1 request waits for you` with its own question, and `Open thread` leads to that one. It does not say that the request ends.
+- **Paused stays paused.** Pause a routine that missed a run and choose `Run now` in its banner. It runs once and stays `Paused by you`. Only `Try again` switches one on.
+- **Did not start.** Stop the worker and run `due "Contacts" "3 minutes"`. The row says `Did not start`. Start the worker again. A run begins, and the row is under `Scheduled`.
+- **All its runs.** Open `Figures` from the page and choose `Run now`. The new run stands at the top with `by hand` and `Two projects moved this week`, and leads to its thread. Add old times as below. `Show older runs` brings the rest, and none of them has a link.
+
+```sh
+old_runs() { # name of the routine, how many
+  sql "INSERT INTO routine_run (workspace_id, id, routine_id, due_at, started_by, outcome, ended_at) SELECT workspace_id, gen_random_uuid(), id, now() - day * interval '1 day', 'time', (ARRAY['{\"kind\":\"missed\",\"because\":\"off\"}', '{\"kind\":\"skipped\",\"reason\":null}', '{\"kind\":\"expired\"}', '{\"kind\":\"failed\",\"reason\":\"model_failed\"}'])[1 + day % 4]::jsonb, now() FROM routine, generate_series(1, $2) day WHERE name = '$1'"
+}
+old_runs "Figures" 30
+```
+
+- **Keyboard alone.** On the page, use only Tab, Space, Enter and the arrows: switch a routine off, which keeps the focus on its switch in the other group, open it, choose `Run now`, open the run, go back and delete the routine from the menu. After opening one, the focus is on its name.
+- **Proof.** Run `app proof` for the line, the panel, the list, the page, one routine, a run and the inbox, on a desktop and after `app as mira resize 390 844`.
 
 ## Gotchas
 

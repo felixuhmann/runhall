@@ -11,7 +11,7 @@ Everyone sees in one place what waits for them in the threads they own: question
 - `news` shows one row for each thread, the newest first. Opening the thread or `Mark as read` takes it away for that person alone. What came in after the list was shown stays. Settling the thread takes it away for all owners.
 - `issues` are in the news of whoever is assigned or mentioned, and of followers for other comments and closing. Opening the issue or `Mark as read` takes them away for that person alone.
 - `sales` puts comments, mentions, new owners and won or lost [deals and companies](sales.md) in the news by the same rules.
-- `routines` has one row for each [routine](routines.md) of this person that missed a run, failed, was paused or works without some of its tools. `Mark as read` takes it away for that person alone.
+- `routines` has one row for each [routine](routines.md) of this person that missed a run, failed, was paused, did not start or works without some of its tools. `Open routine` leads to its page. `Mark as read` takes it away for that person alone, here and on the page of routines.
 - `count` stands on the inbox in the sidebar and counts what waits, not news.
 - `notifications` are off until `Notify me`. A new request then notifies once, without its content, while Runhall is open and nobody looks at the request in a window of that browser.
 

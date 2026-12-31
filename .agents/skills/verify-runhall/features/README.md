@@ -97,7 +97,7 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 8. [Conversations](conversations.md) covers asking an agent a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.
 9. [Agents](agents.md) covers making an agent, talking to it, sharing and updating it, its versions, choosing a person or agent with `@`, following and stopping tasks, and deleting it.
 10. [Inbox](inbox.md) covers deciding what waits in the threads someone owns, one entry after another, news of flagged results, paused work, issues, deals and companies, and browser notifications.
-11. [Routines](routines.md) covers asking an agent for something regular, runs that begin by themselves, their history, pausing, running at once, changing and deleting.
+11. [Routines](routines.md) covers asking an agent for something regular, runs that begin by themselves, the page with every routine and what needs attention, one routine with all its runs, pausing, running at once, changing and deleting.
 12. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.
 13. [Connections](connections.md) covers MCP servers, plugins, accounts and the tools of an agent.
 14. [Issues](issues.md) covers adding issues, changing their properties and text, two people changing one, their lists, links and Trash, and what happens when an assignee leaves.
