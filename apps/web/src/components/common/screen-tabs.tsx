@@ -4,10 +4,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const TabLinks = ({
   tabs,
-  isReplacing = false,
+  isReplacing,
 }: {
   tabs: Array<{ value: string; label: string; to: string }>;
-  isReplacing?: boolean;
+  /** Otherwise the router decides, which replaces only the address that is open already. */
+  isReplacing?: true;
 }) => (
   <TabsList>
     {tabs.map(({ value, label, to }) => (
@@ -15,7 +16,7 @@ const TabLinks = ({
         key={value}
         value={value}
         nativeButton={false}
-        render={<Link to={to} replace={isReplacing} />}
+        render={<Link to={to} {...(isReplacing && { replace: true })} />}
       >
         {label}
       </TabsTrigger>
