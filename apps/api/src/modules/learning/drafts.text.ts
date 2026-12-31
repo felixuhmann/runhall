@@ -1,6 +1,7 @@
-import { SKILL_BODY_LENGTH, SKILL_DESCRIPTION_LENGTH, SKILL_NAME_LENGTH } from "@company/shared";
+import { SKILL_BODY_LENGTH, SKILL_DESCRIPTION_LENGTH } from "@company/shared";
 import type { SkillDraft } from "@company/shared";
 import type { ModelMessage } from "ai";
+import { nameFrom } from "../skills/markdown.rules.ts";
 import { draftInput } from "./drafts.schemas.ts";
 import type { Lines } from "./recordings.rules.ts";
 
@@ -49,14 +50,9 @@ export const draftPrompt = ({
     1,
   );
 
-const nameFrom = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replaceAll(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, "-")
-    .slice(0, SKILL_NAME_LENGTH)
-    .replaceAll(/^-|-$/gu, "") || "shown-task";
+/** Keeps the letter below an accent, so that ü becomes u. */
+const nameOf = (said: string) =>
+  nameFrom(said.normalize("NFKD").replaceAll(/\p{M}/gu, "")) || "shown-task";
 
 /** Without what nobody typed on purpose. PostgreSQL does not store some of it. */
 const printable = (said: string) =>
@@ -103,7 +99,7 @@ export function readDraft(messages: Array<ModelMessage>) {
   ].join("\n\n");
   return {
     draft: {
-      name: nameFrom(data.name),
+      name: nameOf(data.name),
       description: printable(data.description).slice(0, SKILL_DESCRIPTION_LENGTH).toWellFormed(),
       body: printable(body).slice(0, SKILL_BODY_LENGTH).toWellFormed(),
     } satisfies SkillDraft,
