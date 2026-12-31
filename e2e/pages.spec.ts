@@ -3,6 +3,7 @@ import type { Page, Route } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import {
   addPage,
+  allowError,
   callApi,
   choose,
   confirm,
@@ -381,6 +382,7 @@ test("text that would break the browser stays Markdown and can be repaired", asy
   const home = { workspaceId: workspaceIn(workspace), pageId: workspaceIn(workspace) };
   // Ana's, so that the repair does not take the place of this version.
   await callApi(ana, endpoints.savePage, home, { title: "Home", body, baseRevision: 1 });
+  allowError(mira, "Error: This text is nested too deeply");
   await mira.goto(workspace + "/brain");
   // Finding out that it is too deep takes the machines of GitHub some seconds.
   await expect(mira.getByText(asWritten)).toBeVisible({ timeout: 20_000 });
@@ -422,6 +424,7 @@ test("a screen that fails leaves everything around it", async ({ solo: { page, w
   await page.getByRole("link", { name: "Inbox" }).click();
   await expect(heading(page, "Inbox")).toBeVisible();
   await breakDates(true);
+  allowError(page, "Error: Broken on purpose");
   await page.goBack();
   const broken = heading(page, "This screen stopped working");
   await expect(broken).toBeVisible();
