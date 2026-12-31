@@ -5,7 +5,12 @@ import { useParams } from "react-router";
 import { LinkButton } from "@/components/common/buttons";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
-import { customersPath, newImportPath, salesPath } from "@/features/customers/model/address";
+import {
+  customersPath,
+  newImportPath,
+  salesPath,
+  trailTo,
+} from "@/features/customers/model/address";
 import { manyCustomers } from "@/features/customers/model/names";
 import { customerIcon } from "@/features/customers/parts/icons";
 import { importQuery } from "@/features/sales-import/api/queries";
@@ -13,7 +18,6 @@ import { ChangedSince } from "@/features/sales-import/components/changed-since";
 import { ImportCounts } from "@/features/sales-import/components/import-counts";
 import { ImportTitle } from "@/features/sales-import/components/import-title";
 import { UndoImport } from "@/features/sales-import/components/undo-import";
-import { trailTo } from "@/features/sales-import/model/address";
 import { countsOf, newFieldsInWords } from "@/features/sales-import/model/sales-import";
 import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/format/time";
