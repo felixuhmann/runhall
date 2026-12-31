@@ -1,4 +1,4 @@
-import { inputInWords, runsInWords } from "@company/shared";
+import { inputInWords, runsInWords, whensInZones } from "@company/shared";
 import type { CreateRoutineInput, RoutineSuggestion } from "@company/shared";
 import { thenOf } from "@/features/routines/model/form";
 import type { RoutineValues } from "@/features/routines/model/form";
@@ -38,7 +38,10 @@ export function fieldsOf(suggestion: RoutineSuggestion, timeZone: string) {
   const looksAt = when.flatMap((start) => (start.on === "change" && inputInWords(start)) || []);
   return [
     { name: "Instruction", value: instruction },
-    ...(then && "sentence" in then ? [{ name: "When to run", value: then.sentence }] : []),
+    {
+      name: "When to run",
+      value: then && "sentence" in then ? then.sentence : whensInZones(when),
+    },
     ...(looksAt.length > 0 ? [{ name: "Looks at", value: looksAt.join(" · ") }] : []),
     ...(runsLeft === null ? [] : [{ name: "How often", value: runsInWords(runsLeft) }]),
     { name: "Answers in", value: answersHere ? "This thread" : "A new thread for each run" },

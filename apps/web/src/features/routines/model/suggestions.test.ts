@@ -43,8 +43,15 @@ it("says why it cannot be added as it is", () => {
   const label = { id: "0b9f8d5e-9c7f-4b0e-8d3b-0a4a3c1f7e24", name: null };
   const gone = suggestion({ when: [{ on: "event", event: "issue_labeled", only: { label } }] });
   expect(problemOf(gone, ZONE)).toBe("Something that its start names was deleted.");
-  // Its card has no sentence about a time that never comes.
-  expect(fieldsOf(gone, ZONE).map(({ name }) => name)).not.toContain("When to run");
+  // The card still says when it was meant to run, without a first run.
+  expect(fieldsOf(passed, ZONE)).toContainEqual({
+    name: "When to run",
+    value: "Once, on Tue 7 Jan at 09:00, Europe/Vienna",
+  });
+  expect(fieldsOf(gone, ZONE)).toContainEqual({
+    name: "When to run",
+    value: "When an issue gets the label (deleted)",
+  });
 });
 
 it("says who decided", () => {
