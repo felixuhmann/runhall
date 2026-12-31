@@ -1,4 +1,4 @@
-import { endpoints, TRASH_DAYS } from "@company/shared";
+import { TRASH_DAYS } from "@company/shared";
 import type { TrashedPage } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Trash2, Undo2 } from "lucide-react";
@@ -14,11 +14,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useRestorePage } from "@/features/pages/api/mutations";
 import { trashQuery } from "@/features/pages/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { useChange } from "@/lib/api/use-change";
 
 const lifetime = `Pages are deleted for good ${TRASH_DAYS} days after they were moved here.`;
 
@@ -59,9 +58,7 @@ export function Trash() {
 
 function TrashRow({ page: { id: pageId, title, daysLeft } }: { page: TrashedPage }) {
   const { workspace } = useShell();
-  const restore = useChange(workspace.id, () =>
-    call(endpoints.restorePage, { workspaceId: workspace.id, pageId }, null),
-  );
+  const restore = useRestorePage(workspace.id, pageId);
   return (
     <TableRow>
       <TableCell className="max-w-96 truncate">{title}</TableCell>

@@ -8,7 +8,7 @@ import type { Ref } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
-import { Completion, useCompletion } from "@/features/editor/model/completion";
+import { Completion } from "@/features/editor/model/completion";
 import { liveLinkWithSpace } from "@/features/editor/model/schema";
 import { Search } from "@/features/editor/model/search";
 import { PageRelations } from "@/features/pages/parts/page-relations";
@@ -33,6 +33,7 @@ import { SlashMenu } from "./slash.tsx";
 import { useTextEditor } from "./text-editor.tsx";
 import type { TextHandle } from "./text-editor.tsx";
 import { Toolbar } from "./toolbar.tsx";
+import { useCompletion } from "./use-completion.ts";
 import { elementAt, useScrollMemory } from "./view.ts";
 
 const extensions = [Search, Completion];

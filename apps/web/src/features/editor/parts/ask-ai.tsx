@@ -1,5 +1,3 @@
-import { endpoints } from "@company/shared";
-import { useMutation } from "@tanstack/react-query";
 import type { EditorEvents } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { cn } from "cn";
@@ -20,11 +18,10 @@ import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
+import { useRewriteText } from "@/features/editor/api/mutations";
 import { diffLines, passageIn, rangeIn, replacePassage } from "@/features/editor/model/passage";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { Refusal } from "@/lib/api/refusal";
 import { COMMANDS } from "./commands.ts";
 import type { TextSession } from "./commands.ts";
 import { keyText } from "./keys.tsx";
@@ -100,32 +97,21 @@ export function AskAi({
   const accept = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController>(null);
 
-  const { mutate, data, error, isPending, reset } = useMutation({
-    mutationFn: async (wanted: string) => {
-      if (!passage) {
-        return null;
-      }
-      request.current = new AbortController();
-      const { text } = await call(
-        endpoints.rewriteText,
-        { workspaceId: workspace.id, pageId },
-        { text: passage.text, instruction: wanted },
-        request.current.signal,
-      );
-      if (!replacePassage(editor.state, passage, text)) {
-        throw new Refusal("model_failed");
-      }
-      return { before: passage.text, after: text.trim() };
-    },
-  });
+  const { mutate, data, error, isPending, reset } = useRewriteText(workspace.id, pageId);
 
   const close = () => {
     onClose();
     editor.view.focus();
   };
   const run = (wanted: string) => {
-    if (wanted.trim() && !isPending) {
-      mutate(wanted.trim());
+    if (passage && wanted.trim() && !isPending) {
+      request.current = new AbortController();
+      mutate({
+        text: passage.text,
+        instruction: wanted.trim(),
+        fits: (text) => replacePassage(editor.state, passage, text) !== null,
+        signal: request.current.signal,
+      });
     }
   };
   const tellMenu = (what: "show" | "updatePosition") => {
