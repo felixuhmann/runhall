@@ -13,8 +13,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { SalesPlace } from "@/features/comments/api/mutations";
 import { toTyped, withAddresses } from "@/features/comments/model/comments";
 import { CommentBox } from "@/features/comments/parts/comment-box";
-import { OwnMenu } from "@/features/comments/parts/comments";
-import type { Boxes } from "@/features/comments/parts/comments";
+import { OwnMenu } from "@/features/comments/parts/own-menu";
+import type { Boxes } from "@/features/comments/parts/use-comment-boxes";
 import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { customerPath } from "@/features/customers/model/address";
 import { ContactOptions } from "@/features/customers/parts/contact-picker";
