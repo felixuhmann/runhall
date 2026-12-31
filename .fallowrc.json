@@ -174,7 +174,7 @@
       },
       {
         "from": "runner-masking",
-        "allow": ["runner-masking", "runner-chatgpt", "shared"]
+        "allow": ["runner-masking", "shared"]
       },
       {
         "from": "runner-harnesses",
@@ -185,7 +185,6 @@
         "allow": [
           "runner-claude",
           "runner-harnesses",
-          "runner-masking",
           "runner-device",
           "runner-system",
           "shared"
@@ -197,7 +196,6 @@
           "runner-codex",
           "runner-harnesses",
           "runner-chatgpt",
-          "runner-masking",
           "runner-device",
           "runner-system",
           "shared"
@@ -217,6 +215,7 @@
           "runner-commands",
           "runner-connection",
           "runner-turns",
+          "runner-masking",
           "runner-claude",
           "runner-codex",
           "runner-harnesses",

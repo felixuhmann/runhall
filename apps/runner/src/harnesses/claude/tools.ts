@@ -6,7 +6,7 @@ import type { ContentBlock } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { outputText } from "../history.ts";
 import { pictureParts } from "../pictures.ts";
-import type { TurnIO } from "../harness.ts";
+import type { HarnessTurn } from "../harness.ts";
 
 /** What Claude Code puts before the names of the tools of Runhall. */
 export const TOOL_PREFIX = "mcp__runhall__";
@@ -24,7 +24,7 @@ const objectSchema = z.looseObject({ type: z.literal("object") });
 export function runhallTools(
   tools: TurnBegin["tools"],
   known: (callId: string) => Promise<boolean>,
-  result: TurnIO["result"],
+  result: HarnessTurn["result"],
 ): McpSdkServerConfigWithInstance {
   const instance = new McpServer(
     { name: "runhall", version: "1.0.0" },

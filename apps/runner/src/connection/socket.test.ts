@@ -4,9 +4,16 @@ import { DEVICE_HEADER } from "@company/shared";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 import { stayConnected, waitAfter } from "./socket.ts";
+import { createMasker } from "../masking/masker.ts";
 import { openTurns } from "../turns/turns.ts";
 
-const noTurns = () => openTurns([], { say: vi.fn(), stayAwake: () => vi.fn() });
+const noTurns = () =>
+  openTurns([], {
+    masker: createMasker(() => []),
+    platform: "macos",
+    say: vi.fn(),
+    stayAwake: () => vi.fn(),
+  });
 
 it("waits longer after every failure, up to half a minute, and never the same everywhere", () => {
   expect([0, 1, 2, 3, 4, 5, 50].map((failures) => waitAfter(failures, 1))).toEqual([

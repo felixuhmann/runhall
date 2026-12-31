@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  macCallOf,
-  masked,
-  maskedDraft,
-  maskedHere,
-  maskedInput,
-  shaOf,
-  SHOWN_BYTES,
-  shownText,
-} from "./masker.ts";
+import { createMasker, shaOf, SHOWN_BYTES } from "./masker.ts";
+
+const {
+  text: masked,
+  here: maskedHere,
+  draft: maskedDraft,
+  input: maskedInput,
+  result: shownText,
+  call: macCallOf,
+} = createMasker(() => []);
 
 const PEM = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nQmFz\n-----END RSA PRIVATE KEY-----";
 
@@ -177,5 +177,28 @@ describe("a long text", () => {
       "Look " + "a".repeat(20_000) + " ",
     );
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("what signs this computer in", () => {
+  it("is left out by its value, also the one of before", () => {
+    let secrets = ["the-first-login-token", "short"];
+    const { text } = createMasker(() => secrets);
+    secrets = ["the-second-login-token"];
+    expect(text("the-first-login-token, the-second-login-token, short")).toBe(
+      "[masked], [masked], short",
+    );
+  });
+
+  it("is read again for whatever leaves next, and before a program starts", async () => {
+    let secret = "the-first-login-token";
+    const { text, learn } = createMasker(() => [secret]);
+    secret = "the-second-login-token";
+    learn();
+    secret = "the-third-login-token";
+    expect(text("the-second-login-token the-third-login-token")).toBe("[masked] [masked]");
+    await Promise.resolve();
+    secret = "the-fourth-login-token";
+    expect(text("the-fourth-login-token")).toBe("[masked]");
   });
 });

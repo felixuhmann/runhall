@@ -1,7 +1,6 @@
 import { relative } from "node:path";
 import type { MacCall, TokenCounts } from "@company/shared";
 import { z } from "zod";
-import { shownText } from "../../masking/masker.ts";
 
 const item = z.discriminatedUnion("type", [
   z.object({ type: z.literal("dynamicToolCall"), id: z.string() }),
@@ -192,7 +191,7 @@ export function outcomeOf(its: OwnItem | null): { status: "done" | "failed"; tex
     case "commandExecution": {
       const { status, exitCode: code } = its;
       const text = (code ? `Exit code ${code}\n` : "") + (its.aggregatedOutput ?? "");
-      return { status: status === "completed" ? "done" : "failed", text: shownText(text) };
+      return { status: status === "completed" ? "done" : "failed", text };
     }
     case "fileChange":
       return its.status === "completed"

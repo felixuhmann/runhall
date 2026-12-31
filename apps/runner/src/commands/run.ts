@@ -1,7 +1,9 @@
 import { watch } from "node:fs";
 import { stayAwake } from "../system/awake.ts";
+import { signInsIn } from "../chatgpt/login.ts";
 import { signOut } from "../chatgpt/tokens.ts";
 import { isDeviceFolder, readDevice, SIGNED } from "../device/folder.ts";
+import { createMasker } from "../masking/masker.ts";
 import type { Harness } from "../harnesses/harness.ts";
 import type { Host } from "../system/host.ts";
 import { stayConnected } from "../connection/socket.ts";
@@ -27,7 +29,12 @@ export async function run(
     throw new Error("This is not a folder of Runhall.");
   }
   const device = readDevice(folder);
-  const turns = openTurns(harnesses, { say, stayAwake: () => stayAwake(host.platform) });
+  const turns = openTurns(harnesses, {
+    say,
+    stayAwake: () => stayAwake(host.platform),
+    masker: createMasker(() => signInsIn(folder)),
+    platform: host.platform,
+  });
   // The person signs in or out with a command of their own.
   const watching = watch(folder, (_, name) => {
     if (name === SIGNED) {

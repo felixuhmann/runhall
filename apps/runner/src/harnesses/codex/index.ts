@@ -3,7 +3,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { CLOCK, MAC } from "@company/shared";
+import { CLOCK } from "@company/shared";
 import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { startAppServer } from "./app-server.ts";
@@ -23,29 +23,13 @@ import {
 import type { Item, OwnItem } from "./items.ts";
 import { keyIn, logIn, programIn, threadIn } from "../../device/folder.ts";
 import { stateOf } from "../workspace.ts";
-import {
-  CHANGED_NOW,
-  closed,
-  failed,
-  isHarnessFailure,
-  refused as refusedBy,
-  tellRefusal,
-} from "../harness.ts";
+import { closed, failed, isHarnessFailure, refused as refusedBy } from "../harness.ts";
 import { endingOf, whenAborted } from "../ending.ts";
 import { installed } from "../installed.ts";
 import { oneByOne } from "../queue.ts";
-import type { Harness, HarnessFailure, TurnIO } from "../harness.ts";
+import type { Harness, HarnessFailure, HarnessTurn, Step } from "../harness.ts";
 import { findProgram } from "../../system/host.ts";
 import type { Host } from "../../system/host.ts";
-import {
-  hideSignIns,
-  macCallOf,
-  masked,
-  maskedDraft,
-  maskedHere,
-  maskedInput,
-  shaOf,
-} from "../../masking/masker.ts";
 import { startedBy } from "../../system/processes.ts";
 import { asText, outputText } from "../history.ts";
 import { pictureParts } from "../pictures.ts";
@@ -236,7 +220,6 @@ interface Call {
 
 /** Codex of the person, with a sign-in to ChatGPT of its own. `device` is the folder of the device. */
 export function codex(host: Host, device: string): Harness {
-  hideSignIns(device);
   const env = () => ({
     ...Object.fromEntries(
       Object.entries(host.env).filter(([name]) => !/^(?:CODEX|OPENAI)_/u.test(name)),
@@ -310,8 +293,7 @@ export function codex(host: Host, device: string): Harness {
     return { state: "ready", harness, pays: "plan", plan: null, limits: null, models };
   }
 
-  async function work(begin: TurnBegin, io: TurnIO): Promise<void> {
-    hideSignIns(device);
+  async function work(begin: TurnBegin, io: HarnessTurn): Promise<void> {
     const program = await findProgram(host, "codex");
     const account = await accountIn(device);
     if (!program || !account) {
@@ -354,13 +336,10 @@ export function codex(host: Host, device: string): Harness {
         tokens = { input: 0, output: 0 };
       }
     };
-    const tellPlan = tellRefusal(io);
-    const tell = (problem: HarnessFailure | null) => {
-      if (problem) {
-        // Runhall reads nothing after a refusal.
-        sendCost();
-      }
-      tellPlan(problem);
+    const tell = (problem: HarnessFailure) => {
+      // Runhall reads nothing after a refusal.
+      sendCost();
+      io.refused(problem);
     };
     const over = Promise.withResolvers<z.infer<typeof completed>["turn"]>();
     // It can fail before anything waits for it.
@@ -415,11 +394,11 @@ export function codex(host: Host, device: string): Harness {
       return call;
     };
 
-    function send({ text: said, tokens: cost }: Call, callId: string, tool: string, input: string) {
+    function send({ text: said, tokens: cost }: Call, call: Step["calls"][number]) {
       unsent -= 1;
       io.step({
-        text: masked(said),
-        calls: [{ callId, tool, input }],
+        text: said,
+        calls: [call],
         tokens: cost,
         isLast: false,
         session: null,
@@ -440,7 +419,7 @@ export function codex(host: Host, device: string): Harness {
         return;
       }
       const { callId, tool, arguments: input } = toolAsks.parse(heard.params);
-      send(call, callId, tool, maskedInput(input));
+      send(call, { callId, of: "runhall", tool, input });
       const result = await Promise.race([io.result(callId), closing]);
       if (!result) {
         return;
@@ -470,7 +449,7 @@ export function codex(host: Host, device: string): Harness {
         heard && its.type === "commandExecution" ? commandAsks.parse(heard.params) : null;
       const { tool, input } = toolOf(its, folder, asks);
       const callId = its.id;
-      send(call, callId, MAC, JSON.stringify(macCallOf(tool, input, host.platform)));
+      send(call, { callId, of: "harness", tool, input });
       if (heard) {
         const isAllowed = await mayRun(its, asks, tool, input);
         await checkSignIn();
@@ -523,25 +502,18 @@ export function codex(host: Host, device: string): Harness {
               .digest("hex");
       };
       const place = asks?.cwd ?? folder;
-      const before = await stamp();
-      const { isAllowed, message } = await io.ask({
+      const { isAllowed, message } = await io.mayRun({
         callId: its.id,
-        sha: shaOf(exactly(its, asks), place),
-        stamp: before,
-        folder: place === folder ? null : maskedHere(place),
+        input: exactly(its, asks),
+        folder: place,
+        isElsewhere: place !== folder,
+        stamp,
       });
-      let no = message;
-      if (isAllowed && (await stamp()) !== before) {
-        no = CHANGED_NOW;
-        io.did({ callId: its.id, status: "not_run", text: no });
-      } else if (isAllowed) {
-        return true;
-      }
-      if (io.closing.aborted) {
-        return false;
+      if (isAllowed || io.closing.aborted) {
+        return isAllowed;
       }
       const about = `${tool} ${JSON.stringify(input).slice(0, 300)}`;
-      const note = `Note from Runhall, not from a person, about your call ${about}\n${no}`;
+      const note = `Note from Runhall, not from a person, about your call ${about}\n${message}`;
       await checkSignIn();
       await server
         .request("turn/steer", {
@@ -601,7 +573,7 @@ export function codex(host: Host, device: string): Harness {
         case "item/agentMessage/delta":
           writing += delta.parse(params).delta;
           if (unsent === 0) {
-            io.draft(maskedDraft([text, writing].filter(Boolean).join("\n\n")));
+            io.draft([text, writing].filter(Boolean).join("\n\n"));
           }
           break;
         case "item/started": {
@@ -660,7 +632,9 @@ export function codex(host: Host, device: string): Harness {
         case "turn/completed": {
           isOver = true;
           const { turn } = completed.parse(params);
-          tell(turn.error ? failureOf(turn.error) : null);
+          if (turn.error) {
+            tell(failureOf(turn.error));
+          }
           for (const { end } of calls.values()) {
             end.resolve(null);
           }
@@ -704,7 +678,7 @@ export function codex(host: Host, device: string): Harness {
         throw failed("failed", "Codex ended without an answer");
       }
       io.step({
-        text: masked(text),
+        text,
         calls: [],
         tokens,
         isLast: true,
@@ -715,7 +689,7 @@ export function codex(host: Host, device: string): Harness {
       if (!io.signal.aborted) {
         // An answer that came before a failure may have cost something.
         if (text) {
-          io.step({ text: masked(text), calls: [], tokens, isLast: false, session: null });
+          io.step({ text, calls: [], tokens, isLast: false, session: null });
         } else {
           sendCost();
         }

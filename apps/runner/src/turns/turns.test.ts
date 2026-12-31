@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { DeviceHarness, FromDevice, TurnBegin } from "@company/shared";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { failed, HarnessFailure } from "../harnesses/harness.ts";
-import type { TurnIO } from "../harnesses/harness.ts";
+import type { HarnessTurn } from "../harnesses/harness.ts";
+import { createMasker } from "../masking/masker.ts";
 import { openTurns } from "./turns.ts";
 
 const begin: TurnBegin = {
@@ -16,9 +18,16 @@ const begin: TurnBegin = {
   own: true,
   resume: null,
 };
+const LOGIN = "the-login-of-this-computer";
+const host = { masker: createMasker(() => [LOGIN]), platform: "macos" } as const;
 const step = (text: string, ...callIds: Array<string>) => ({
   text,
-  calls: callIds.map((callId) => ({ callId, tool: "search_pages", input: "{}" })),
+  calls: callIds.map((callId) => ({
+    callId,
+    of: "runhall" as const,
+    tool: "search_pages",
+    input: {},
+  })),
   tokens: { input: null, output: null },
   isLast: callIds.length === 0,
   session: null,
@@ -30,11 +39,12 @@ const parts = (sent: Array<FromDevice>) =>
 const report = () => Promise.resolve({ state: "missing" as const, harness: "scripted" as const });
 
 /** A runner with one turn, and what goes over its connection. */
-async function desk(work: (io: TurnIO) => Promise<void>) {
+async function desk(work: (io: HarnessTurn) => Promise<void>) {
   const slept = vi.fn();
   const stayAwake = vi.fn(() => slept);
-  const run = vi.fn((_: TurnBegin, io: TurnIO) => work(io));
+  const run = vi.fn((_: TurnBegin, io: HarnessTurn) => work(io));
   const turns = openTurns([{ name: "scripted", report, run }], {
+    ...host,
     say: vi.fn(),
     stayAwake,
   });
@@ -90,12 +100,19 @@ it("gives a result to a call that asks before or after it, each only once", asyn
   });
 });
 
+const question = (stamp: () => string | null) => ({
+  callId: "a",
+  input: { file_path: "a.txt" },
+  folder: "/work",
+  isElsewhere: false,
+  stamp: () => Promise.resolve(stamp()),
+});
+
 it("asks again about the next call with the same ID", async () => {
   const heard: Array<unknown> = [];
-  const sha = "0".repeat(64);
   const { turns, turnId, sent, ack } = await desk(async (io) => {
-    for (const stamp of ["one", "two"]) {
-      heard.push((await io.ask({ callId: "a", sha, stamp, folder: null })).isAllowed);
+    for (const now of ["one", "two"]) {
+      heard.push((await io.mayRun(question(() => now))).isAllowed);
     }
     io.step(step("Done."));
   });
@@ -104,6 +121,9 @@ it("asks again about the next call with the same ID", async () => {
     turns.take({ type: "result", turnId, number, result });
   };
   ack(1);
+  await vi.waitFor(() => {
+    expect(parts(sent).at(-1)).toMatchObject([2, { kind: "asks", stamp: "one" }]);
+  });
   answer(2, true);
   await vi.waitFor(() => {
     expect(parts(sent).at(-1)).toMatchObject([3, { kind: "asks", stamp: "two" }]);
@@ -113,6 +133,55 @@ it("asks again about the next call with the same ID", async () => {
   await vi.waitFor(() => {
     expect(heard).toEqual([true, false]);
   });
+});
+
+it("runs nothing on a file that changed while someone decided", async () => {
+  const stamps = ["one", "two"];
+  const heard = vi.fn();
+  const { turns, turnId, sent, ack } = await desk(async (io) => {
+    heard(await io.mayRun(question(() => stamps.shift() ?? null)));
+    io.step(step("Done."));
+  });
+  ack(1);
+  await vi.waitFor(() => {
+    expect(parts(sent).at(-1)).toMatchObject([2, { kind: "asks", stamp: "one", folder: null }]);
+  });
+  const result = { callId: "a", isAllowed: true, message: "" };
+  turns.take({ type: "result", turnId, number: 1, result });
+  const message = "The file changed at this moment. Nothing was done.";
+  await vi.waitFor(() => {
+    expect(parts(sent)[2]).toEqual([
+      3,
+      { kind: "did", callId: "a", status: "not_run", text: message },
+    ]);
+  });
+  expect(heard).toHaveBeenCalledWith({ isAllowed: false, message });
+});
+
+it("masks every word of a harness that masks nothing itself", async () => {
+  const { sent, ack } = await desk(async (io) => {
+    io.draft(`I found ${LOGIN} there`);
+    await sleep(450);
+    const place = { folder: "/work/" + LOGIN, isElsewhere: true };
+    const asked = io.mayRun({ ...question(() => null), ...place });
+    await sleep(1);
+    io.did({ callId: "a", status: "done", text: "It says " + LOGIN });
+    io.step({
+      ...step("Found " + LOGIN),
+      calls: [
+        { callId: "b", of: "runhall", tool: "write_page", input: { text: LOGIN } },
+        { callId: "c", of: "harness", tool: "Bash", input: { command: "echo " + LOGIN } },
+      ],
+    });
+    await asked.catch(() => undefined);
+  });
+  ack(1);
+  await vi.waitFor(() => {
+    const kinds = sent.flatMap((it) => (it.type === "part" ? [it.part.kind] : []));
+    expect(kinds).toEqual(["begun", "asks", "did", "step"]);
+  });
+  expect(JSON.stringify(sent)).not.toContain(LOGIN);
+  expect(JSON.stringify(sent).match(/\[masked\]/gu)).toHaveLength(6);
 });
 
 it("says again what Runhall has not confirmed, over the next connection", async () => {
@@ -233,11 +302,11 @@ it("starts nothing that was on its way while the computer slept", async () => {
 it("says at once that a plan is used up, and still what became of the calls", async () => {
   const refusal = { reason: "extra_usage", resetsAt: null } as const;
   const { sent, ack } = await desk((io) => {
-    io.refused(refusal);
+    const failure = new HarnessFailure({ kind: "refused", ...refusal, isOver: true }, "Used up");
+    io.refused(failure);
+    io.refused(failure);
     io.did({ callId: "a", status: "done", text: "Two files" });
-    return Promise.reject(
-      new HarnessFailure({ kind: "refused", ...refusal, isOver: true }, "Used up"),
-    );
+    return Promise.reject(failure);
   });
   ack(1);
   await vi.waitFor(() => {
@@ -256,7 +325,7 @@ const usages = (sent: Array<FromDevice>) =>
   sent.flatMap((message) => (message.type === "usage" ? [message.models] : []));
 
 it("says again what a turn used over the next connection, also when it was given up", async () => {
-  let io: TurnIO | undefined;
+  let io: HarnessTurn | undefined;
   const { turns, turnId, sent, line, ack } = await desk((its) => {
     io = its;
     its.usage(used(1));
@@ -290,6 +359,7 @@ it("sends only the report that began last, also when an older one ends after it"
     return { state: "outdated", harness: "scripted", version, needs: "3" };
   });
   const turns = openTurns([{ name: "scripted", report: read, run: vi.fn() }], {
+    ...host,
     say: vi.fn(),
     stayAwake: () => vi.fn(),
   });
@@ -316,7 +386,7 @@ it("offers the other coding tools when it cannot look at one, and looks again la
       { name: "codex", report: read, run: vi.fn() },
       { name: "scripted", report, run: vi.fn() },
     ],
-    { say, stayAwake: () => vi.fn() },
+    { ...host, say, stayAwake: () => vi.fn() },
   );
   onTestFinished(turns.end);
   const sent: Array<FromDevice> = [];

@@ -14,36 +14,19 @@ import type {
   SDKUserMessage,
   SDKRateLimitInfo,
 } from "@anthropic-ai/claude-agent-sdk";
-import { MAC, macCall } from "@company/shared";
+import { macCall } from "@company/shared";
 import type { DeviceHarness, PlanFailure, TokenCounts, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { stateOf } from "../workspace.ts";
 import { threadIn } from "../../device/folder.ts";
-import {
-  CHANGED_NOW,
-  closed,
-  failed,
-  isHarnessFailure,
-  refused as refusedBy,
-  tellRefusal,
-} from "../harness.ts";
+import { closed, failed, isHarnessFailure, refused as refusedBy } from "../harness.ts";
 import { endingOf } from "../ending.ts";
 import { installed } from "../installed.ts";
 import { oneByOne } from "../queue.ts";
-import type { Harness, HarnessFailure, TurnIO } from "../harness.ts";
+import type { Harness, HarnessFailure, HarnessTurn } from "../harness.ts";
 import { findProgram } from "../../system/host.ts";
 import type { Host } from "../../system/host.ts";
 import { limitsOf } from "./limits.ts";
-import {
-  hideSignIns,
-  macCallOf,
-  masked,
-  maskedDraft,
-  maskedHere,
-  maskedInput,
-  shaOf,
-  shownText,
-} from "../../masking/masker.ts";
 import { startedBy } from "../../system/processes.ts";
 import { asText } from "../history.ts";
 import { pictureParts } from "../pictures.ts";
@@ -237,7 +220,7 @@ const inputOf = (json: string) => macCall.shape.input.parse(JSON.parse(json || "
  * Takes the messages of Claude Code apart into the steps and calls of a turn. `onUsage` hears what an
  * answer used so far.
  */
-function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof countingUsage>) {
+function reading(io: HarnessTurn, onUsage: ReturnType<typeof countingUsage>) {
   const calls = new Map<string, PromiseWithResolvers<boolean>>();
   /** Calls that Runhall refused already. */
   const refusals = new Set<string>();
@@ -272,15 +255,14 @@ function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof coun
     spent = isNothing ? tokens : { input: 0, output: 0 };
     if (!isNothing) {
       io.step({
-        text: masked(text),
-        calls: shown.map(({ id, name, json }) => {
+        text,
+        calls: shown.map(({ id: callId, name, json }) => {
+          const input = inputOf(json);
           if (name.startsWith(TOOL_PREFIX)) {
-            const tool = name.slice(TOOL_PREFIX.length);
-            return { callId: id, tool, input: maskedInput(inputOf(json)) };
+            return { callId, of: "runhall", tool: name.slice(TOOL_PREFIX.length), input };
           }
-          own.add(id);
-          const call = macCallOf(name, inputOf(json), platform);
-          return { callId: id, tool: MAC, input: JSON.stringify(call) };
+          own.add(callId);
+          return { callId, of: "harness", tool: name, input };
         }),
         tokens,
         isLast,
@@ -320,7 +302,7 @@ function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof coun
       open.calls.push({ id, name, json: "" });
     } else if (event.type === "content_block_delta" && "text" in event.delta) {
       open.text += event.delta.text;
-      io.draft(maskedDraft(open.text));
+      io.draft(open.text);
     } else if (event.type === "content_block_delta" && "partial_json" in event.delta) {
       const call = open.calls.at(-1);
       if (call) {
@@ -359,7 +341,7 @@ function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof coun
               : given.map((it) => it.text ?? `[${it.type}]`).join("\n");
           void known(id).promise.then((isKnown) => {
             if (isKnown && own.has(id) && !refusals.has(id)) {
-              io.did({ callId: id, status: isError ? "failed" : "done", text: shownText(text) });
+              io.did({ callId: id, status: isError ? "failed" : "done", text });
             }
           });
         }
@@ -391,7 +373,6 @@ function reading(io: TurnIO, { platform }: Host, onUsage: ReturnType<typeof coun
 
 /** Claude Code of the person, with their own sign-in. `device` is the folder of the device. */
 export function claude(host: Host, device: string): Harness {
-  hideSignIns(device);
   const optionsFor = async (program: string) =>
     ({
       pathToClaudeCodeExecutable: program,
@@ -443,7 +424,7 @@ export function claude(host: Host, device: string): Harness {
             limits: payer.pays === "plan" ? await readLimits(asking) : null,
             models: models.map(({ value, displayName }) => ({
               name: value,
-              title: maskedHere(displayName),
+              title: displayName,
               contextWindow: null,
             })),
           }
@@ -457,8 +438,7 @@ export function claude(host: Host, device: string): Harness {
   }
 
   /** Returns false when the session is gone that the turn should go on with. */
-  async function work(begin: TurnBegin, io: TurnIO): Promise<boolean> {
-    hideSignIns(device);
+  async function work(begin: TurnBegin, io: HarnessTurn): Promise<boolean> {
     const program = await findProgram(host, "claude");
     if (!program) {
       throw refused("signed_out");
@@ -469,10 +449,9 @@ export function claude(host: Host, device: string): Harness {
     const folder = await realpath(made);
     /** Only for a plan. What pays is known before anything is asked. */
     let count: ReturnType<typeof countingUsage> | null = null;
-    const turn = reading(io, host, (...used) => count?.(...used));
+    const turn = reading(io, (...used) => count?.(...used));
     let child: ChildProcessByStdio<Writable, Readable, null> | undefined;
     let problem: HarnessFailure | null = null;
-    const tell = tellRefusal(io);
     /** Where each call runs. A command can move those after it into another folder. */
     const folders = new Map<string, string>();
     const processes = startedBy(host, () => child?.pid);
@@ -491,21 +470,11 @@ export function claude(host: Host, device: string): Harness {
         return no("This cannot run here.");
       }
       const stamp = () => (CHANGES.has(tool) ? stampOf(input, place) : Promise.resolve(null));
-      const before = await stamp();
       const { isAllowed, message } = await ending.unlessOver(
-        io.ask({
-          callId,
-          sha: shaOf(input, place),
-          stamp: before,
-          folder: place === folder ? null : maskedHere(place),
-        }),
+        io.mayRun({ callId, input, folder: place, isElsewhere: place !== folder, stamp }),
       );
       if (!isAllowed) {
         return no(message);
-      }
-      if ((await stamp()) !== before) {
-        io.did({ callId, status: "not_run", text: CHANGED_NOW });
-        return no(CHANGED_NOW);
       }
       if (ending.isOver()) {
         return Promise.withResolvers<never>().promise;
@@ -632,7 +601,9 @@ export function claude(host: Host, device: string): Harness {
     try {
       for await (const message of asking) {
         problem = reasonOf(problem, read(message, turn, begin));
-        tell(problem);
+        if (problem) {
+          io.refused(problem);
+        }
         // After calls, `goOn` ends it, and what became of them is still said.
         const isRetry = message.type === "system" && message.subtype === "api_retry";
         if (problem && (isRetry || (problem.part.reason === "extra_usage" && turn.isCutOff()))) {

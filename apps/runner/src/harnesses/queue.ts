@@ -6,17 +6,21 @@ import type { Harness } from "./harness.ts";
  */
 export function oneByOne(run: Harness["run"]): Harness["run"] {
   const turns = new Map<string, Promise<void>>();
-  return async (begin, io) => {
+  const start: Harness["run"] = (begin, turn) => {
+    turn.begins();
+    return run(begin, turn);
+  };
+  return async (begin, turn) => {
     if (!begin.own) {
-      await run(begin, io);
+      await start(begin, turn);
       return;
     }
     const { conversationId } = begin;
     const before = turns.get(conversationId);
     const now = (async () => {
       await before;
-      if (!io.signal.aborted) {
-        await run(begin, io);
+      if (!turn.signal.aborted) {
+        await start(begin, turn);
       }
     })();
     const settled = now.catch(() => undefined);
