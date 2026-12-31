@@ -1,12 +1,9 @@
 import { byId, clashOf, customerOf } from "@company/shared";
 import type {
-  Assignment,
   Clash,
   CustomerName,
   Issue,
-  IssueSide,
   IssueSummary,
-  Placement,
   Places,
   ProjectChoice,
   TrashedIssue,
@@ -19,8 +16,6 @@ import type { Entry } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { daysLeft } from "../workspaces/trash.rules.ts";
-import { relationAt, sideAt } from "./activity.rules.ts";
-import type { Relation } from "./activity.rules.ts";
 
 export interface Target {
   workspaceId: string;
@@ -160,54 +155,6 @@ export async function checkLabels(records: WorkspaceRecords, ids: Array<string>)
   }
 }
 
-/**
- * The names of a project and a milestone. The project cannot be in Trash and has that milestone.
- * Needs either workspace lock, so that neither can go in between.
- */
-export function placementOf(projects: Array<ProjectChoice>, assignment: Assignment): Placement {
-  if (!assignment) {
-    return null;
-  }
-  const project = projects.find(({ id }) => id === assignment.projectId);
-  const milestone = project?.milestones.find(({ id }) => id === assignment.milestoneId) ?? null;
-  if (!project || (assignment.milestoneId !== null && !milestone)) {
-    throw new Problem("invalid");
-  }
-  return { project: { id: project.id, name: project.name }, milestone };
-}
-
-/** The other issue of a relation has to be there, and not in Trash. */
-export async function checkOther({ issues }: WorkspaceRecords, number: number) {
-  const other = await issues.find({ number });
-  if (!other || other.trashedAt) {
-    throw new Problem("invalid");
-  }
-}
-
-/** Adds or removes a relation and says so on both issues, except on one that is about to be purged. */
-export async function saveRelation(
-  { issues, relations, workEvents }: WorkspaceRecords,
-  by: Signer,
-  relation: Relation,
-  added: boolean,
-) {
-  await (added ? relations.relate(relation) : relations.unrelate(relation));
-  const { source, target } = relation;
-  for (const [number, other] of [
-    [source, target],
-    [target, source],
-  ] as const) {
-    const id = await issues.idOf(number);
-    if (id) {
-      const detail = { side: sideAt(number, relation), number: other, added };
-      await workEvents.record(by, id, { kind: "relation", detail });
-      if (number === source) {
-        await issues.touch([id]);
-      }
-    }
-  }
-}
-
 export function readIssue(
   { database }: Runtime,
   actor: Actor,
@@ -220,20 +167,6 @@ export function readIssue(
 
 export const originalOf = ({ pointsTo }: IssueRow) =>
   pointsTo.find(({ kind }) => kind === "duplicate")?.number ?? null;
-
-/**
- * Whether a new relation would lead an issue back to itself. Needs the workspace alone: two changes
- * that each look fine can close a loop together, also when they have no issue in common.
- */
-export function closesLoop(
-  { relations }: WorkspaceRecords,
-  number: number,
-  side: IssueSide,
-  other: number,
-) {
-  const { source, kind, target } = relationAt(number, side, other);
-  return relations.leads(kind, target, source);
-}
 
 /** Doing either twice changes nothing the second time. */
 export async function setIssueTrashed(

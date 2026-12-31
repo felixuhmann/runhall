@@ -1,171 +1,36 @@
-import { randomUUID } from "node:crypto";
 import {
-  NOBODY,
-  NO_CUSTOMER,
-  NO_DEAL,
-  NO_LABEL,
-  NO_MILESTONE,
   NO_PARENT,
-  NO_PROJECT,
-  createCommentInput,
-  byId,
-  clashOf,
-  customerOf,
-  givenCustomerOf,
   describeClash,
-  inOrder,
   issueKey,
-  issuePriority,
-  issueStatus,
   pageTextInput,
-  priorityName,
   progressOf,
-  SEARCH_LIMIT,
-  searchInput,
   sideName,
-  statusName,
-  todayIn,
-  withNames,
 } from "@company/shared";
-import type {
-  CustomerName,
-  IssuePriority,
-  IssueSide,
-  IssueStatus,
-  IssueSummary,
-  Label,
-  Placement,
-  ProjectChoice,
-  RelationSide,
-} from "@company/shared";
-import { z } from "zod";
+import type { IssueSide, RelationSide } from "@company/shared";
+import type { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
-import { PART_LENGTH, partOf } from "../../../platform/text-part.ts";
-import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
-import { wantedBy } from "../../search/passages.service.ts";
-import { memberCalled, textNaming } from "../../tools/people.ts";
+import { partOf } from "../../../platform/text-part.ts";
+import { memberCalled } from "../../tools/people.ts";
 import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Reading } from "../../tools/tool.ts";
-import { problemsIn, ended, listOf } from "../../tools/wording.text.ts";
-import type { WorkEvent } from "../activity.rules.ts";
+import type { Approvable, Call } from "../../tools/tool.ts";
+import { problemsIn, ended } from "../../tools/wording.text.ts";
+import type { WorkEvent } from "../activity.schemas.ts";
 import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by-name.service.ts";
 import { plannedChange, savePlannedChange } from "../change.service.ts";
-import { addComment } from "../comments.service.ts";
-import { openIssue } from "../create.service.ts";
-import { filterCalled, labelsCalled } from "../filter-by-name.rules.ts";
-import { placeIds } from "../issues.rules.ts";
-import {
-  findIssuesTool,
-  readIssueTool,
-  person,
-  labelNames,
-  parentKey,
-  placeId,
-  isDay,
-  NO_DAY,
-  changeInput,
-} from "../issues.schemas.ts";
-import {
-  clashNow,
-  closesLoop,
-  customerNow,
-  originalOf,
-  placementOf,
-  placesAmong,
-} from "../issues.service.ts";
+import { labelsCalled } from "../filter-by-name.rules.ts";
+import { placeIds, placementOf } from "../issues.rules.ts";
+import { findIssuesTool, readIssueTool, isDay, NO_DAY, changeInput } from "../issues.schemas.ts";
+import { customerNow, originalOf, placesAmong } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
-import { allIssues, searchIssues } from "../list.service.ts";
-
-const namesOf = (labels: Array<Label>, ids: Array<string>) =>
-  labels.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []));
-const forModel = ({
-  issue: { key, number, title, status, priority, assignee, dueOn, labelIds, assignment },
-  agent,
-  labels,
-  projects,
-  deal,
-  customer,
-}: {
-  issue: IssueSummary & { key: string };
-  /** What the one that works on it is called. */
-  agent: string | null;
-  /** All of the workspace. */
-  labels: Array<Label>;
-  projects: Array<ProjectChoice>;
-  deal: CustomerName | null;
-  customer: CustomerName | null;
-}) => ({
-  key,
-  number,
-  title,
-  status,
-  priority,
-  assignee: assignee?.name ?? null,
-  agent,
-  due: dueOn,
-  labels: namesOf(labels, labelIds),
-  project: null,
-  milestone: null,
-  ...placementOf(projects, assignment),
-  deal: deal && { id: deal.id, name: deal.name },
-  customer,
-});
-
-const titled = ({ key, title }: { key: string; title: string }) => `${key} ${title}`;
-
-const createInput = z.object({
-  title: z.string(),
-  description: z.string().optional(),
-  status: issueStatus.optional(),
-  priority: issuePriority.optional(),
-  assignee: person,
-  due: z.string().nullable().optional(),
-  labels: labelNames,
-  parent: parentKey,
-  project: placeId,
-  milestone: placeId,
-  deal: placeId,
-  customer: placeId,
-});
-
-interface Stands {
-  status: IssueStatus;
-  priority: IssuePriority;
-  assigneeId: string | null;
-  assignee: { name: string } | null;
-  dueOn: string | null;
-  labels: Array<string>;
-  place: Placement;
-  deal: { name: string } | null;
-  customer: CustomerName | null;
-}
-/** What people and models read about each property, and which changes are about it. */
-const properties: Array<{
-  name: string;
-  kinds: Array<WorkEvent["kind"]>;
-  say: (issue: Stands) => string;
-}> = [
-  { name: "Status", kinds: ["status"], say: ({ status }) => statusName[status] },
-  { name: "Priority", kinds: ["priority"], say: ({ priority }) => priorityName[priority] },
-  {
-    name: "Assignee",
-    kinds: ["assignee", "assignee_left"],
-    say: ({ assignee }) => assignee?.name ?? NOBODY,
-  },
-  { name: "Due", kinds: ["due"], say: ({ dueOn }) => dueOn ?? "No day" },
-  { name: "Labels", kinds: ["label"], say: ({ labels }) => labels.join(", ") || NO_LABEL },
-  {
-    name: "Project",
-    kinds: ["project"],
-    say: ({ place }) =>
-      place ? `${place.project.name}, ${place.milestone?.name ?? NO_MILESTONE}` : NO_PROJECT,
-  },
-  { name: "Deal", kinds: ["deal"], say: ({ deal }) => deal?.name ?? NO_DEAL },
-  { name: "Customer", kinds: ["customer"], say: ({ customer }) => customer?.name ?? NO_CUSTOMER },
-];
+import { titled, namesOf, properties, forModel } from "../issues.text.ts";
+import { closesLoop } from "../relations.service.ts";
+import { commentInput, planComment } from "./comment-on-issue.ts";
+import { createInput, planNew } from "./create-issue.ts";
+import { findIssues } from "./find-issues.ts";
+import { commentsIn } from "./read-issue.ts";
 
 /** What a card says about the issues that a change adds or takes away, and their IDs. */
 async function relationsIn({ issues, workspaces }: WorkspaceRecords, events: Array<WorkEvent>) {
@@ -202,134 +67,6 @@ async function relationsIn({ issues, workspaces }: WorkspaceRecords, events: Arr
       ),
     ],
     ids: changes.flatMap(({ ids }) => ids),
-  };
-}
-
-async function planNew(
-  call: Call,
-  {
-    title,
-    description = "",
-    status = "todo",
-    priority,
-    assignee = null,
-    due = null,
-    labels: labelled = [],
-    parent: above = null,
-    ...given
-  }: z.output<typeof createInput>,
-): Promise<Approvable | string> {
-  const { data: text, error } = pageTextInput.safeParse({ title, body: description });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  if (!isDay(due)) {
-    return refused(NO_DAY);
-  }
-  const member = assignee === null ? null : await memberCalled(call, assignee);
-  if (typeof member === "string") {
-    return refused(member);
-  }
-  const labels = labelsCalled(await call.records.labels.all(), labelled);
-  if (typeof labels === "string") {
-    return refused(labels);
-  }
-  const parent = above === null ? null : await issueCalled(call.records, above, true);
-  if (typeof parent === "string") {
-    return refused(parent);
-  }
-  const projects = await call.records.projects.choices();
-  const project = given.project === undefined ? parent?.assignment?.projectId : given.project;
-  const assignment = assignmentCalled(projects, { ...given, project }, null);
-  if (typeof assignment === "string") {
-    return refused(assignment);
-  }
-  const place = placementOf(projects, assignment);
-  const named = await dealCalled(call.records, given.deal);
-  if (typeof named === "string") {
-    return refused(named);
-  }
-  const places = await placesAmong(call.records, projects, [
-    named?.id ?? null,
-    parent?.dealId ?? null,
-  ]);
-  // Like the project, the deal and the customer of the parent hold only where the call names none. The
-  // deal also has to fit what the call does name.
-  const inherited =
-    given.deal === undefined && parent?.dealId ? places.deals.get(parent.dealId) : undefined;
-  const isFitting =
-    inherited &&
-    !clashOf({ assignment, dealId: inherited.id }, places) &&
-    (given.customer === undefined || given.customer?.trim() === inherited.companyId);
-  const deal = isFitting ? inherited : named;
-  const at = { assignment, dealId: deal?.id ?? null };
-  const clash = await clashNow(call.records, at, places);
-  if (clash) {
-    return refused(describeClash(clash));
-  }
-  const chosen = await customerCalled(call.records, given.customer, at, places);
-  if (typeof chosen === "string") {
-    return refused(chosen);
-  }
-  const own =
-    chosen.companyId === undefined && parent
-      ? (await customerNow(call.records, parent, places))?.id
-      : chosen.companyId;
-  const companyId = givenCustomerOf(at, places) === null ? (own ?? null) : null;
-  const customer = await customerNow(call.records, { ...at, companyId }, places);
-  const values = {
-    status,
-    priority: priority ?? parent?.priority ?? "none",
-    assigneeId: member?.userId ?? null,
-    dueOn: due,
-  };
-  return {
-    title: `Create the issue “${text.title}”`,
-    content: {
-      kind: "fields",
-      fields: [
-        ...(text.body ? [{ name: "Description", value: text.body }] : []),
-        ...(parent ? [{ name: sideName.parent, value: titled(parent) }] : []),
-        ...properties.map(({ name, say }) => ({
-          name,
-          value: say({
-            ...values,
-            assignee: member,
-            labels: labels.map((it) => it.name),
-            place,
-            deal,
-            customer,
-          }),
-        })),
-      ],
-    },
-    plan: {
-      ids: [
-        ...(member ? [member.userId] : []),
-        ...labels.map(({ id }) => id),
-        ...placeIds(place),
-        ...(deal ? [deal.id] : []),
-        ...(customer ? [customer.id] : []),
-      ],
-    },
-    run: async () => {
-      const { issues, workspaces } = call.records;
-      await issues.lockCounter();
-      const number = await openIssue(call.records, signerOf(call), {
-        id: randomUUID(),
-        ...text,
-        ...values,
-        parent: parent?.number ?? null,
-        labelIds: labels.map((label) => label.id),
-        ...at,
-        companyId,
-      });
-      const key = issueKey(await workspaces.prefix(), number);
-      return saved({
-        text: `Created ${key} “${text.title}”.`,
-        issue: { number, key, title: text.title },
-      });
-    },
   };
 }
 
@@ -511,174 +248,6 @@ async function planChange(
       });
     },
   };
-}
-
-type Comments = Awaited<ReturnType<WorkspaceRecords["comments"]["list"]>>;
-
-const COMMENTS = 30;
-/** The newest of the first `until` comments that fit into one part, and how to get those before them. */
-function commentsIn({ comments, nameOf }: Comments, until?: number) {
-  const written = comments
-    .flatMap(({ body, ...comment }) => (body === null ? [] : [{ ...comment, body }]))
-    .slice(0, until);
-  const shown = [];
-  let left = PART_LENGTH;
-  for (const comment of written.slice(-COMMENTS).toReversed()) {
-    const text = withNames(comment.body, nameOf);
-    if (shown.length > 0 && text.length > left) {
-      break;
-    }
-    left -= text.length;
-    shown.unshift({
-      id: comment.id,
-      by: comment.by.name,
-      at: comment.at,
-      text,
-      ...(comment.parentId && { replyTo: comment.parentId }),
-    });
-  }
-  const older = written.length - shown.length;
-  return {
-    comments: shown,
-    ...(older > 0 && {
-      moreComments: `Older comments that are not here: ${older}. Read them with olderComments: ${older}.`,
-    }),
-  };
-}
-
-const commentInput = z.object({
-  issue: z.string(),
-  text: z.string(),
-  replyTo: z.string().optional(),
-});
-
-async function planComment(
-  call: Call,
-  { issue: name, text, replyTo }: z.output<typeof commentInput>,
-): Promise<Approvable | string> {
-  const { records } = call;
-  const row = await issueCalled(records, name, true);
-  if (typeof row === "string") {
-    return refused(row);
-  }
-  const written = await textNaming(call, text);
-  if (typeof written === "string") {
-    return refused(written);
-  }
-  const { ids, names, nameOf: memberName } = written;
-  const { data: body, error } = createCommentInput.shape.body.safeParse(written.body);
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  const { comments, nameOf } = await records.comments.list(row.id);
-  const answered = comments.find(({ id }) => id === replyTo);
-  // Replies are one level deep, so an answer to one stands below the same comment.
-  const first = comments.find(({ id }) => id === (answered?.parentId ?? replyTo));
-  if (replyTo !== undefined && !(answered?.body && first?.body)) {
-    return refused("The comment in replyTo is not there. Read the issue again.");
-  }
-  const { number, key, title } = row;
-  return {
-    title: `Comment on ${key} “${title}”`,
-    content: {
-      kind: "fields",
-      fields: [
-        ...(answered?.body
-          ? [{ name: `Answers ${answered.by.name}`, value: withNames(answered.body, nameOf) }]
-          : []),
-        { name: "Comment", value: withNames(body, memberName) },
-      ],
-    },
-    plan: { ids },
-    run: async () => {
-      await addComment(records, signerOf(call), row.id, {
-        id: randomUUID(),
-        parentId: first?.id ?? null,
-        body,
-      });
-      const told = names.length > 0 ? ` and mentioned ${listOf(names)}` : "";
-      return saved({ text: ended(`Commented on ${key}${told}`), issue: { number, key, title } });
-    },
-  };
-}
-
-/** The same filter and order as in the lists of people. It comes before the limit. */
-async function findIssues(
-  { runtime, reader, inRecords }: Reading,
-  { words = "", order, ...named }: z.output<typeof findIssuesTool.input>,
-): Promise<z.output<typeof findIssuesTool.output> | string> {
-  // A model may ask with a whole paragraph.
-  const query = words.trim().slice(0, 200);
-  const { error } = query ? searchInput.safeParse({ query }) : {};
-  if (error) {
-    return problemsIn(error);
-  }
-  const wanted = query ? await wantedBy(runtime, query) : null;
-  return inRecords(async (entry) => {
-    const { issuePrefix, timeZone } = entry.workspace;
-    const { agents, labels, projects, deals, members } = entry.records;
-    const all = await allIssues(entry.records);
-    const known = { labels: await labels.all(), projects: await projects.choices() };
-    const inside = { projects: byId(known.projects), deals: byId(await deals.choices()) };
-    const companies = await entry.records.companies.live();
-    const working = await agents.onIssues();
-    const me = "userId" in reader ? reader.userId : reader.privateTo;
-    // Someone who left still stands on closed issues.
-    const people = new Map([
-      ...all.flatMap(({ assignee }) => (assignee ? [[assignee.userId, assignee] as const] : [])),
-      ...(await members.list()).map(
-        ({ userId, user }) => [userId, { userId, name: user.name }] as const,
-      ),
-    ]);
-    const filter = filterCalled(named, {
-      people: [...people.values()],
-      // Those on issues that this reader cannot use come too.
-      agents: [...working, ...(await agents.usable())],
-      ...known,
-      deals: inside.deals,
-      companies,
-      me,
-    });
-    if (typeof filter === "string") {
-      return filter;
-    }
-    const fitting = inOrder(
-      all,
-      { filters: [filter], order: order ?? "newest" },
-      { me, today: todayIn(timeZone, new Date()), ...inside },
-    );
-    const describe = (issue: IssueSummary) => {
-      const customerId = customerOf(issue, inside);
-      const { project, milestone, deal, customer, ...rest } = forModel({
-        issue: { ...issue, key: issueKey(issuePrefix, issue.number) },
-        agent: working.find(({ id }) => id === issue.agentId)?.name ?? null,
-        ...known,
-        deal: (issue.dealId !== null && inside.deals.get(issue.dealId)) || null,
-        customer: companies.find(({ id }) => id === customerId) ?? null,
-      });
-      return {
-        ...rest,
-        project: project?.name ?? null,
-        milestone: milestone?.name ?? null,
-        deal: deal?.name ?? null,
-        customer: customer?.name ?? null,
-      };
-    };
-    if (!wanted) {
-      return { total: fitting.length, issues: fitting.slice(0, SEARCH_LIMIT).map(describe) };
-    }
-    const { total, issues: found } = await searchIssues(entry, query, wanted, PASSAGE_LENGTH, {
-      ids: fitting.map(({ id }) => id),
-      isOrdered: order !== undefined,
-    });
-    return {
-      total,
-      issues: found.map((match) => ({
-        ...describe(match),
-        found: match.snippet.map(({ text }) => text).join(""),
-      })),
-    };
-  });
 }
 
 /** Everyone in a workspace can see and change its issues, and so can every agent. */

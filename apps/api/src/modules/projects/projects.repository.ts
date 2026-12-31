@@ -4,13 +4,10 @@ import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../datab
 import type { Signer } from "../../database/actors.ts";
 import { closeToBest, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
-import {
-  OPEN_PROJECT_STATUSES,
-  leadsIn,
-  projectEvent,
-  toProjectActivity,
-} from "./projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
+import { toProjectActivity } from "./activity.rules.ts";
+import { OPEN_PROJECT_STATUSES } from "./projects.rules.ts";
+import { leadsIn, projectEvent } from "./projects.schemas.ts";
+import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.schemas.ts";
 
 type Kind = Prisma.ProjectCreateManyInput["kind"];
 interface Named {

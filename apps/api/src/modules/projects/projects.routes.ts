@@ -8,12 +8,11 @@ import {
   listObjectives,
   listProjects,
   listTrashedProjects,
-  listUpdates,
-  postUpdate,
   readProject,
   restoreProject,
   trashProject,
 } from "./projects.service.ts";
+import { listUpdates, postUpdate } from "./updates.service.ts";
 
 const { projects, objectives } = api;
 /** What a path about a project or an objective is about. */

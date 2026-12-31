@@ -7,19 +7,18 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { chosenCustomer } from "../customers/customers.service.ts";
-import { relationAt } from "./activity.rules.ts";
 import { recordChange } from "./change.service.ts";
+import { placementOf } from "./issues.rules.ts";
 import {
-  saveRelation,
   describeIssue,
   checkAssignee,
   checkLabels,
-  placementOf,
   placesAmong,
   clashNow,
-  checkOther,
   describeNow,
 } from "./issues.service.ts";
+import { relationAt } from "./relations.rules.ts";
+import { saveRelation, checkOther } from "./relations.service.ts";
 
 /**
  * Needs the lock on the parent and then the one on the counter. Whoever creates an issue follows it,

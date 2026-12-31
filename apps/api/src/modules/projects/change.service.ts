@@ -12,8 +12,8 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { chosenCustomer } from "../customers/customers.service.ts";
-import { projectEvent } from "./projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
+import { projectEvent } from "./projects.schemas.ts";
+import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.schemas.ts";
 import { checkLead, alone, live, recordsOf, describeNow } from "./projects.service.ts";
 import type { Target, Described } from "./projects.service.ts";
 

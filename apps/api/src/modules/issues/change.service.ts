@@ -17,24 +17,22 @@ import { Problem } from "../../platform/problem.ts";
 import { checkAgent } from "../agents/agents.service.ts";
 import { chosenCustomer } from "../customers/customers.service.ts";
 import { nextRevision } from "../pages/pages.rules.ts";
-import { relationAt, workEvent } from "./activity.rules.ts";
-import type { RelationChange, WorkEvent } from "./activity.rules.ts";
-import { COLUMNS } from "./issues.rules.ts";
+import { workEvent } from "./activity.schemas.ts";
+import type { RelationChange, WorkEvent } from "./activity.schemas.ts";
+import { COLUMNS, placementOf } from "./issues.rules.ts";
 import type { IssueRow, Target } from "./issues.service.ts";
 import {
   placesAmong,
-  placementOf,
   clashNow,
   customerNow,
   originalOf,
-  saveRelation,
-  closesLoop,
-  checkOther,
   liveIssue,
   checkLabels,
   checkAssignee,
   describeNow,
 } from "./issues.service.ts";
+import { relationAt } from "./relations.rules.ts";
+import { saveRelation, checkRelation } from "./relations.service.ts";
 
 /** In the order of their lines in the activity. */
 const PROPERTIES = ["agent", "status", "priority", "assignee", "due"] as const;
@@ -274,17 +272,6 @@ export async function savePlannedChange(
       await issues.deleteRevision(row.id, replaces);
     }
   }
-}
-
-async function checkRelation(
-  records: WorkspaceRecords,
-  number: number,
-  { side, number: other }: RelationChange,
-) {
-  if (await closesLoop(records, number, side, other)) {
-    throw new Problem("issue_loop");
-  }
-  await checkOther(records, other);
 }
 
 /**

@@ -2,20 +2,14 @@ import { randomUUID } from "node:crypto";
 import {
   changeObjectiveInput,
   changeProjectInput,
-  createProjectInput,
-  healthName,
-  postUpdateInput,
   projectKind,
   projectStatus,
   SEARCH_LIMIT,
-  uuid,
-  workHealth,
 } from "@company/shared";
-import type { CustomerName, ProjectKind } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { filterOfCustomers, noCustomerCalled } from "../../customers/by-name.rules.ts";
+import { filterOfCustomers } from "../../customers/by-name.rules.ts";
 import { wantedBy } from "../../search/passages.service.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
@@ -23,113 +17,23 @@ import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, problemsIn } from "../../tools/wording.text.ts";
+import { projectWith } from "../by-name.service.ts";
 import { planProjectChange, saveProjectChange } from "../change.service.ts";
 import type { ProjectPlan } from "../change.service.ts";
 import { countProject } from "../projects.rules.ts";
-import type { ProjectRow } from "../projects.rules.ts";
 import { findProjectsTool, readProjectTool } from "../projects.schemas.ts";
-import type { FoundProject } from "../projects.schemas.ts";
-import { addUpdate, createWithHome, recordsOf } from "../projects.service.ts";
+import type { FoundProject, ProjectRow } from "../projects.schemas.ts";
+import { recordsOf } from "../projects.service.ts";
 import {
-  noProjectCalled,
   propertiesOf,
   sayMilestone,
   whyNot,
   projectForModel,
   objectiveForModel,
+  NO_CUSTOMER_HERE,
 } from "../projects.text.ts";
-
-/** The project or the objective with this ID, or why there is none. */
-async function projectWith(records: WorkspaceRecords, kind: ProjectKind, given: string) {
-  const { data: id } = uuid.safeParse(given.trim());
-  const row = id && (await recordsOf(records, kind).find(id));
-  return row && !row.trashedAt ? row : noProjectCalled(given, kind);
-}
-
-/** The company that a call names by its ID, or why it is not there. */
-async function customerCalled(
-  { companies }: WorkspaceRecords,
-  given: string | null,
-): Promise<CustomerName | null | string> {
-  if (given === null) {
-    return null;
-  }
-  const { data: id } = uuid.safeParse(given.trim());
-  const row = id && (await companies.find(id));
-  return row && !row.trashedAt
-    ? { id: row.id, name: row.name }
-    : noCustomerCalled(given, "company");
-}
-const NO_CUSTOMER_HERE = "Only a project has a customer. An objective has none.";
-
-const createInput = z.object({
-  kind: projectKind,
-  name: z.string(),
-  summary: z.string().nullable().optional(),
-  lead: z.string().nullable().optional(),
-  status: projectStatus.optional(),
-  start: z.string().nullable().optional(),
-  target: z.string().nullable().optional(),
-  customer: z.string().nullable().optional(),
-});
-
-async function planNew(
-  call: Call,
-  {
-    kind,
-    lead: called = null,
-    summary = null,
-    status = kind === "project" ? "backlog" : "in_progress",
-    start = null,
-    target = null,
-    customer = null,
-    name,
-  }: z.output<typeof createInput>,
-): Promise<Approvable | string> {
-  const lead = called === null ? null : await memberCalled(call, called);
-  if (typeof lead === "string") {
-    return refused(lead);
-  }
-  if (kind === "objective" && customer !== null) {
-    return refused(NO_CUSTOMER_HERE);
-  }
-  const company = await customerCalled(call.records, customer);
-  if (typeof company === "string") {
-    return refused(company);
-  }
-  const { data, error } = createProjectInput.safeParse({
-    id: randomUUID(),
-    name,
-    summary,
-    leadId: lead?.userId ?? null,
-    status,
-    startOn: start,
-    targetOn: target,
-    companyId: company?.id ?? null,
-  });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  return {
-    title: `Create the ${kind} “${data.name}”`,
-    content: {
-      kind: "fields",
-      fields: [
-        ...propertiesOf(kind).flatMap((it) =>
-          it.name === "Name" ? [] : [{ name: it.name, value: it.say({ ...data, lead, company }) }],
-        ),
-        { name: "Home page", value: "A new page that everyone can read" },
-      ],
-    },
-    plan: { ids: [...(lead ? [lead.userId] : []), ...(company ? [company.id] : [])] },
-    run: async () => {
-      const { id, home } = await createWithHome(call.records, signerOf(call), kind, data);
-      const project = { kind, id, name: data.name };
-      const text = `Created the ${kind} “${data.name}”.`;
-      return { output: { text, project, home }, isDone: true };
-    },
-  };
-}
+import { createInput, planNew } from "./create-project.ts";
+import { updateInput, planUpdate } from "./post-update.ts";
 
 const text = z.string().nullable();
 const changeInput = z.object({
@@ -300,46 +204,6 @@ async function planChange(
       return saved({
         text: ended(`Changed the ${kind} “${row.name}”: ${what}`),
         project: { kind, id: row.id, name: next.name },
-      });
-    },
-  };
-}
-
-const updateInput = z.object({
-  kind: projectKind,
-  id: z.string(),
-  health: workHealth,
-  text: z.string(),
-});
-
-async function planUpdate(
-  call: Call,
-  { kind, id: given, health, text }: z.output<typeof updateInput>,
-): Promise<Approvable | string> {
-  const row = await projectWith(call.records, kind, given);
-  if (typeof row === "string") {
-    return refused(row);
-  }
-  const { data, error } = postUpdateInput.safeParse({ id: randomUUID(), health, body: text });
-  if (error) {
-    return refused(problemsIn(error));
-  }
-  const { id, name } = row;
-  return {
-    title: `Post an update on the ${kind} “${name}”`,
-    content: {
-      kind: "fields",
-      fields: [
-        { name: "Health", value: healthName[health] },
-        { name: "Update", value: data.body },
-        { name: "Readers", value: "Everyone in the workspace. Nobody can change or delete it." },
-      ],
-    },
-    run: async () => {
-      await addUpdate(call.records, signerOf(call), { kind, id }, data);
-      return saved({
-        text: `Posted an update on the ${kind} “${name}”: ${healthName[health]}.`,
-        project: { kind, id, name },
       });
     },
   };

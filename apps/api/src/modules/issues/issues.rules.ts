@@ -1,4 +1,5 @@
-import type { Placement } from "@company/shared";
+import type { Placement, Assignment, ProjectChoice } from "@company/shared";
+import { Problem } from "../../platform/problem.ts";
 
 /** What stands before the numbers of a new workspace: the first letters of its name. */
 export function prefixFor(name: string): string {
@@ -22,3 +23,19 @@ export const COLUMNS = {
 
 export const placeIds = (place: Placement) =>
   place ? [place.project.id, ...(place.milestone ? [place.milestone.id] : [])] : [];
+
+/**
+ * The names of a project and a milestone. The project cannot be in Trash and has that milestone.
+ * Needs either workspace lock, so that neither can go in between.
+ */
+export function placementOf(projects: Array<ProjectChoice>, assignment: Assignment): Placement {
+  if (!assignment) {
+    return null;
+  }
+  const project = projects.find(({ id }) => id === assignment.projectId);
+  const milestone = project?.milestones.find(({ id }) => id === assignment.milestoneId) ?? null;
+  if (!project || (assignment.milestoneId !== null && !milestone)) {
+    throw new Problem("invalid");
+  }
+  return { project: { id: project.id, name: project.name }, milestone };
+}

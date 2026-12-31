@@ -19,9 +19,16 @@ import type { z } from "zod";
 import { noCustomerCalled } from "../customers/by-name.rules.ts";
 import { idsInWords, LINKED_ALREADY, NOT_FOUND, lower } from "../tools/wording.text.ts";
 import { countProject, countProjects } from "./projects.rules.ts";
-import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
 import { findProjectsTool, readProjectTool, changedProject } from "./projects.schemas.ts";
-import type { FoundProject, progress, aProject, anObjective } from "./projects.schemas.ts";
+import type {
+  FoundProject,
+  progress,
+  aProject,
+  anObjective,
+  ProjectEvent,
+  ProjectRow,
+  ProjectValues,
+} from "./projects.schemas.ts";
 
 export function projectLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
   if (toolName === "find_projects") {
@@ -217,3 +224,5 @@ export const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
       : input.property === "link" && input.to.kind === "web"
         ? LINKED_ALREADY
         : NOT_FOUND;
+
+export const NO_CUSTOMER_HERE = "Only a project has a customer. An objective has none.";
