@@ -582,3 +582,30 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   await expect(financeRole).toContainText("Its people can edit Desk and Helper");
   await expect(financeRole).not.toContainText("with it");
 });
+
+test("whoever takes away their own right to change an agent lands in its chat", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
+  const roleId = crypto.randomUUID();
+  const { user } = await callApi(ana, api.accounts.me, {}, null);
+  await callApi(
+    mira,
+    api.people.saveReadRole,
+    { workspaceId: target.workspaceId, roleId },
+    { name: "Finance", unrestricted: false, memberIds: [user.id] },
+  );
+  await callApi(mira, api.agents.create, target, {
+    name: "Desk",
+    face: "🛟",
+    instructions: "Help.",
+    model: null,
+    skillIds: [],
+    access: { kind: "public", reads: [], edits: [roleId] },
+  });
+  await ana.goto(`${workspace}/agents/${target.agentId}/settings/roles`);
+  await ana.getByRole("switch", { name: "Finance can edit" }).click();
+  await ana.getByRole("button", { name: "Save roles" }).click();
+  await expect(ana.getByText("Roles saved.")).toBeVisible();
+  await ana.waitForURL(`**/agents/${target.agentId}`);
+});

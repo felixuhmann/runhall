@@ -1,5 +1,5 @@
 import type { Agent, ReadRole } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -8,7 +8,6 @@ import { ErrorText, Loaded } from "@/components/common/feedback";
 import { LeaveGuard } from "@/components/common/leave-guard";
 import { SaveBar } from "@/components/common/save-bar";
 import { useSetAgentRoles } from "@/features/agents/api/mutations";
-import { agentQuery } from "@/features/agents/api/queries";
 import { AgentRolesFields, useAccessWith } from "@/features/agents/components/agent-roles";
 import { RolesConflict } from "@/features/agents/components/roles-conflict";
 import { useRolesDraft } from "@/features/agents/hooks/use-roles-draft";
@@ -36,14 +35,13 @@ function RolesForm({
   readRoles,
 }: TabProps & { readRoles: Array<ReadRole> }) {
   const { workspace } = useShell();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const choice = useRolesDraft(agent);
   const { saved, roles, isUnsaved, isBehind, isAsking } = choice;
   const { isOutOfReach } = useAccessWith(roles, readRoles);
-  const change = useSetAgentRoles(workspace.id, agent.id, choice.toSave, choice.forget);
   const draft = useTabDraft(isUnsaved, "", onDraft);
   const onSaved = (changed: Agent) => {
+    choice.forget();
     draft.set(false);
     toast.success("Roles saved. They count from now on, also for what the agent is doing.");
     if (!changed.canEdit) {
@@ -51,6 +49,7 @@ function RolesForm({
       void navigate(next, { replace: true });
     }
   };
+  const change = useSetAgentRoles(workspace.id, agent.id, choice.toSave, onSaved);
   const save = () => {
     if (isOutOfReach || !isUnsaved) {
       return;
@@ -59,7 +58,7 @@ function RolesForm({
       change.reset();
       choice.ask();
     } else {
-      change.mutate(undefined, { onSuccess: onSaved });
+      change.mutate();
     }
   };
   return (
@@ -109,12 +108,7 @@ function RolesForm({
         body={`Without a role to read with, everyone in ${workspace.name} can use this agent and read its shared threads, also what it answered from pages they cannot open.`}
         action="Save roles"
         mutation={change}
-        onDone={() => {
-          const changed = client.getQueryData(agentQuery(workspace.id, agent.id).queryKey);
-          if (changed) {
-            onSaved(changed);
-          }
-        }}
+        onDone={() => undefined}
       />
     </form>
   );

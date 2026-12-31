@@ -66,12 +66,15 @@ export function useSetAgentTools(workspaceId: string, agentId: string, onSaved: 
   });
 }
 
-/** `onSaved` runs once the answer is in the cache, before everything loads again. */
+/**
+ * `onSaved` runs once the answer is in the cache, before everything loads again. Whoever took away
+ * their own right to edit no longer sees the form after that.
+ */
 export function useSetAgentRoles(
   workspaceId: string,
   agentId: string,
   input: SetAgentRolesInput,
-  onSaved: () => void,
+  onSaved: (changed: Agent) => void,
 ) {
   const client = useQueryClient();
   const query = agentQuery(workspaceId, agentId);
@@ -82,7 +85,7 @@ export function useSetAgentRoles(
         json: input,
       });
       client.setQueryData(query.queryKey, changed);
-      onSaved();
+      onSaved(changed);
       return changed;
     } catch (error) {
       await reloadChanged(client, error, query);
