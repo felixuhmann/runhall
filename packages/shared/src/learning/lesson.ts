@@ -32,6 +32,4 @@ export const lesson = z.object({
 /** Someone took back the lesson at the position `lesson`. */
 export const undoneLesson = z.object({ lesson: z.int(), by: id });
 
-export const setLearnsInput = z.object({ learns: z.boolean() });
-
 export type Lesson = z.infer<typeof lesson>;

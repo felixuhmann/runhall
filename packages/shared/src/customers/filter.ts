@@ -3,8 +3,8 @@ import { id } from "../primitives.ts";
 import type { SalesField } from "../sales-fields/field.ts";
 import { fieldFilter, fieldTexts, fieldsMatch } from "../sales-fields/filter.ts";
 import { hasWords } from "../text.ts";
-import { relationship } from "../threads/conversation.ts";
 import type { CompanySummary, ContactSummary } from "./customer.ts";
+import { relationship } from "./relationship.ts";
 
 const NONE = "none";
 export const ownerFilter = z.array(z.union([z.enum(["me", NONE]), id]));

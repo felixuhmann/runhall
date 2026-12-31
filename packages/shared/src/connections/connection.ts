@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { namedAgent, pluginName } from "../names.ts";
 import { id, instant } from "../primitives.ts";
-import { namedAgent, pluginName } from "../skills/skill.ts";
 
 const label = z.string().trim().min(1).max(80);
 const tool = z.object({ name: z.string().min(1).max(256), fingerprint: z.string().length(64) });

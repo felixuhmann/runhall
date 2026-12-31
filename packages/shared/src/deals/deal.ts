@@ -1,20 +1,14 @@
 import { z } from "zod";
 import { contactSummary } from "../customers/customer.ts";
-import { label } from "../issues/issue.ts";
 import { linkTarget, workLink } from "../links.ts";
-import { id } from "../primitives.ts";
-import { dealLine, dealSource, followed, lastContact } from "../sales-activity/activity.ts";
+import { label, customerName, workPerson } from "../names.ts";
+import { pageTextInput } from "../pages/page.ts";
+import { id, currency, day, oneLine } from "../primitives.ts";
+import { dealLine, followed, lastContact } from "../sales-activity/activity.ts";
 import { changeFieldInput, changeFieldSettings, fieldValues } from "../sales-fields/field.ts";
-import {
-  currency,
-  customerName,
-  day,
-  oneLine,
-  pageTextInput,
-  workPerson,
-} from "../threads/conversation.ts";
-import type { Currency } from "../threads/conversation.ts";
-import { amount, closing } from "./closing.ts";
+import { closing } from "./closing.ts";
+import { amount } from "./money.ts";
+import { dealSource } from "./state.ts";
 
 /** Those of a new workspace, from left to right. */
 export const FIRST_STAGES = ["Lead", "Qualified", "Proposal", "Negotiation"];
@@ -122,20 +116,3 @@ export const changeSalesSettingsInput = z.discriminatedUnion("change", [
   ...changeFieldSettings,
 ]);
 export type ChangeSalesSettingsInput = z.infer<typeof changeSalesSettingsInput>;
-
-export const NO_VALUE = "No value yet";
-/** Such as €1,800, or €1,800.50 when it is not whole. */
-export const formatMoney = (hundredths: number, of: Currency): string =>
-  new Intl.NumberFormat("en", {
-    style: "currency",
-    currency: of,
-    trailingZeroDisplay: "stripIfInteger",
-  }).format(hundredths / 100);
-/** Such as €24,000 + €1,800 a month. */
-export const formatValue = (
-  { once, monthly }: { once: number | null; monthly: number | null },
-  of: Currency,
-): string =>
-  [once ? formatMoney(once, of) : null, monthly ? `${formatMoney(monthly, of)} a month` : null]
-    .filter((part) => part !== null)
-    .join(" + ") || NO_VALUE;

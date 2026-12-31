@@ -1,7 +1,14 @@
 import { z } from "zod";
-import { label } from "../issues/issue.ts";
 import { linkTarget, webUrl, workLink } from "../links.ts";
-import { email, id } from "../primitives.ts";
+import {
+  label,
+  activityLine as line,
+  customerName,
+  projectName,
+  salesRef,
+  workPerson,
+} from "../names.ts";
+import { email, id, oneLine } from "../primitives.ts";
 import { workHealth } from "../projects/project.ts";
 import {
   dealLine,
@@ -11,15 +18,7 @@ import {
   writtenLines,
 } from "../sales-activity/activity.ts";
 import { changeFieldInput, fieldActivity, fieldValues } from "../sales-fields/field.ts";
-import {
-  activityLine as line,
-  customerName,
-  oneLine,
-  projectName,
-  relationship,
-  salesRef,
-  workPerson,
-} from "../threads/conversation.ts";
+import { relationship } from "./relationship.ts";
 
 export const NO_OWNER = "No owner";
 export const NO_COMPANY = "No company";

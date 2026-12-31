@@ -1,18 +1,17 @@
 import { z } from "zod";
-import { lostReason } from "../deals/closing.ts";
-import { comment, label } from "../issues/issue.ts";
-import { id } from "../primitives.ts";
-import { fieldActivity } from "../sales-fields/field.ts";
+import { lostReason, dealSource } from "../deals/state.ts";
+import { comment } from "../issues/comment.ts";
 import {
+  label,
   aboutSales,
   activityLine as line,
   customerName,
-  day,
   projectName,
-  words,
   workPerson,
-  workThread,
-} from "../threads/conversation.ts";
+} from "../names.ts";
+import { id, day, words } from "../primitives.ts";
+import { fieldActivity } from "../sales-fields/field.ts";
+import { workThread } from "../threads/thread.ts";
 
 export const activityTarget = aboutSales.pick({ kind: true, id: true });
 export type ActivityTarget = z.infer<typeof activityTarget>;
@@ -97,24 +96,6 @@ export const followed = {
   following: z.boolean(),
   /** Up to which of them the caller has seen. Null for someone for whom nothing was news. */
   seen: z.int().nullable(),
-};
-
-export const dealSource = z.enum([
-  "referral",
-  "existing_customer",
-  "inbound",
-  "outreach",
-  "event",
-  "other",
-]);
-export type DealSource = z.infer<typeof dealSource>;
-export const dealSourceName: Record<DealSource, string> = {
-  referral: "Referral",
-  existing_customer: "Existing customer",
-  inbound: "Inbound",
-  outreach: "Outreach",
-  event: "Event",
-  other: "Other",
 };
 
 /** Null once the other one was deleted. Its name is that of today. */

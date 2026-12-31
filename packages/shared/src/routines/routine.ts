@@ -1,14 +1,10 @@
 import { z } from "zod";
+import { personName } from "../accounts/account.ts";
 import { instantOf } from "../local-time.ts";
-import { instant, id } from "../primitives.ts";
-import { namedAgent } from "../skills/skill.ts";
-import {
-  pauseReason,
-  personName,
-  routineRef,
-  routineStart,
-  timeZone,
-} from "../threads/conversation.ts";
+import { namedAgent } from "../names.ts";
+import { instant, id, timeZone } from "../primitives.ts";
+import { pauseReason } from "../threads/run.ts";
+import { routineRef, routineStart } from "./ref.ts";
 
 export const weekday = z.enum([
   "monday",

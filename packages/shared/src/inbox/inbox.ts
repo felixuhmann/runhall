@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { issueStatus } from "../issues/issue.ts";
+import { issueStatus } from "../issues/status.ts";
+import { author, salesRef, namedAgent } from "../names.ts";
 import { instant, id } from "../primitives.ts";
 import { routineNews } from "../routines/routine.ts";
 import { activityTarget } from "../sales-activity/activity.ts";
-import { author, inboxNews, inboxRequest, salesRef } from "../threads/conversation.ts";
+import { requestCard } from "../threads/request.ts";
+import { pauseReason } from "../threads/run.ts";
 
 /** `position` is its number among the news of the issue, company or deal. */
 const numbered = z.object({ by: author, at: instant, position: z.int() });
@@ -45,6 +47,25 @@ export const salesNews = z.object({
 });
 export type SalesNews = z.infer<typeof salesNews>;
 
+/** A thread that has something in the inbox. */
+const inboxThread = z.object({ id, agentId: id, name: z.string() });
+/**
+ * A card that waits for the caller. `thread` is where the work began. Without `isOrigin`, the caller
+ * cannot open that one, and it is the thread of the agent.
+ */
+export const inboxRequest = z.object({
+  card: requestCard,
+  thread: inboxThread,
+  isOrigin: z.boolean(),
+});
+/** What an agent put there, or work that only a person can continue. */
+const inboxItem = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("flagged"), agent: namedAgent, line: z.string(), at: instant }),
+  z.object({ kind: z.literal("paused"), agent: namedAgent, reason: pauseReason, at: instant }),
+]);
+/** What happened in one thread since the caller last saw it, newest first. */
+export const inboxNews = z.object({ thread: inboxThread, items: z.array(inboxItem).min(1) });
+
 export const inbox = z.object({
   /** Oldest first. */
   waiting: z.array(inboxRequest),
@@ -58,3 +79,7 @@ export const inbox = z.object({
   routines: z.array(routineNews),
 });
 export type Inbox = z.infer<typeof inbox>;
+
+export type InboxRequest = z.infer<typeof inboxRequest>;
+export type InboxNews = z.infer<typeof inboxNews>;
+export type InboxItem = InboxNews["items"][number];

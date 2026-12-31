@@ -1,18 +1,15 @@
 import { z } from "zod";
-import { projectDeal } from "../deals/closing.ts";
+import { projectDeal } from "../deals/state.ts";
 import { linkTarget, workLink } from "../links.ts";
-import { id } from "../primitives.ts";
 import {
   activityLine as line,
   customerName,
-  day,
-  oneLine,
   projectName,
   projectRef,
-  words,
   workPerson,
-} from "../threads/conversation.ts";
-import type { ProjectKind } from "../threads/conversation.ts";
+} from "../names.ts";
+import type { ProjectKind } from "../names.ts";
+import { id, day, oneLine, words } from "../primitives.ts";
 
 /** What the person is called who leads a project or owns an objective, and nobody. */
 export const leadName: Record<ProjectKind, string> = { project: "Lead", objective: "Owner" };

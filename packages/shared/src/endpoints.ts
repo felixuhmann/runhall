@@ -1,5 +1,30 @@
 import { z } from "zod";
-import { computer, desktop, threadFile } from "./computers/computer.ts";
+import {
+  installation,
+  inviteeInput,
+  joinInput,
+  joinPreview,
+  me,
+  timeZoneInput,
+  signUpPolicy,
+} from "./accounts/account.ts";
+import {
+  setLearnsInput,
+  agent,
+  agentChange,
+  agentSummary,
+  agentVersion,
+  createAgentInput,
+  setAgentRolesInput,
+  mentions,
+  restoreAgentInput,
+  saveAgentInput,
+  shareAgentInput,
+  updateAgentInput,
+} from "./agents/agent.ts";
+import { personNote, saveNoteInput } from "./agents/note.ts";
+import { agentTool, setAgentToolInput } from "./agents/tool-rule.ts";
+import { computer, desktop } from "./computers/computer.ts";
 import {
   accountAction,
   serverInput,
@@ -23,40 +48,69 @@ import { mergeInput, mergePreview } from "./customers/merge.ts";
 import { closeDealInput, startRenewalInput } from "./deals/closing.ts";
 import { changeDealInput, changeSalesSettingsInput, createDealInput, deal } from "./deals/deal.ts";
 import { dealList } from "./deals/filter.ts";
+import { devices } from "./devices/device.ts";
 import {
   allowDeviceInput,
   deviceRequestInput,
   deviceRequestMade,
   deviceRequestPreview,
-  devices,
   deviceState,
-  planUsage,
-  planUsageInput,
-} from "./devices/turn.ts";
-import { inbox } from "./inbox/inbox.ts";
+} from "./devices/pairing.ts";
+import { threadFile } from "./files/file.ts";
+import { inbox, inboxRequest } from "./inbox/inbox.ts";
+import { createCommentInput, editCommentInput } from "./issues/comment.ts";
 import { issueList, issuesInput } from "./issues/filter.ts";
 import {
   changeIssueInput,
-  createCommentInput,
   createIssueInput,
-  createLabelInput,
-  editCommentInput,
   followInput,
   issue,
-  label,
   readIssueInput,
-  renameLabelInput,
   saveIssueTextInput,
   trashedIssue,
 } from "./issues/issue.ts";
-import { setLearnsInput } from "./learning/lesson.ts";
+import { createLabelInput, renameLabelInput } from "./issues/label.ts";
 import {
   answerDraftInput,
   recording,
   recordingSummary,
   saveDraftInput,
 } from "./learning/recording.ts";
-import { ownUsage, ownUsageInput, spending, spendingInput } from "./models/spending.ts";
+import { budget } from "./models/budget.ts";
+import {
+  connectionResult,
+  modelInput,
+  offeredModel,
+  pickedModel,
+  modelChoices,
+  modelConnection,
+  modelSettings,
+  saveConnectionInput,
+} from "./models/model.ts";
+import { planUsage, planUsageInput } from "./models/plan-usage.ts";
+import {
+  ownUsage,
+  ownUsageInput,
+  spending,
+  spendingInput,
+  personBudget,
+} from "./models/spending.ts";
+import { label } from "./names.ts";
+import {
+  completeInput,
+  createPageInput,
+  movePageInput,
+  page,
+  pageListItem,
+  pageRevision,
+  pageRevisionSummary,
+  restoreRevisionInput,
+  rewriteInput,
+  savePageInput,
+  setPageAccessInput,
+  trashedPage,
+  writtenText,
+} from "./pages/page.ts";
 import { instant } from "./primitives.ts";
 import {
   changeObjectiveInput,
@@ -92,23 +146,20 @@ import {
   salesImport,
   salesImportDetail,
 } from "./sales-import/import.ts";
-import { searchResults } from "./search/search.ts";
+import { searchResults, searchInput } from "./search/search.ts";
+import { installSkillsInput, previewSkillsInput, skillPreview } from "./skills/install.ts";
+import { plugin, removePluginInput } from "./skills/plugin.ts";
 import {
   applySkillUpdateInput,
   checkSkillInput,
   copySkillInput,
   createSkillInput,
-  installSkillsInput,
-  plugin,
-  previewSkillsInput,
-  removePluginInput,
   restoreSkillInput,
   saveSkillInput,
   setSkillForAllInput,
   skill,
   skillFileInput,
   skillFileText,
-  skillPreview,
   skillSummary,
   skillUpdate,
   skillVersion,
@@ -116,87 +167,42 @@ import {
   skillZip,
   switchSkillInput,
 } from "./skills/skill.ts";
+import { commandNow } from "./threads/command.ts";
 import {
-  agent,
-  agentChange,
-  agentSummary,
-  agentTool,
-  agentVersion,
-  connectionResult,
-  createAgentInput,
-  setAgentRolesInput,
-  setAgentToolInput,
-  modelInput,
-  offeredModel,
   askInput,
-  mentions,
-  pickedModel,
-  budget,
-  personBudget,
-  changeRoleInput,
-  completeInput,
-  commandNow,
   conversation,
-  conversationList,
-  conversationsInput,
-  createPageInput,
-  createWorkspaceInput,
-  decideInput,
-  editWorkspaceInput,
-  inboxRequest,
-  installation,
-  invitation,
-  inviteeInput,
-  inviteInput,
-  joinInput,
-  joinPreview,
-  me,
-  member,
-  modelChoices,
-  modelConnection,
-  modelSettings,
-  movePageInput,
-  organizeInput,
-  readInput,
-  timeZoneInput,
-  page,
-  pageListItem,
-  pageRevision,
-  pageRevisionSummary,
-  people,
-  personNote,
-  readRole,
-  requestCard,
-  requestContent,
-  restoreAgentInput,
-  restoreRevisionInput,
-  rewriteInput,
-  saveAgentInput,
-  saveConnectionInput,
-  saveNoteInput,
-  savePageInput,
-  saveReadRoleInput,
   sayInput,
-  searchInput,
-  stepResults,
   stopInput,
   companyInput,
-  setPageAccessInput,
-  shareAgentInput,
-  shareInput,
-  sharePreview,
-  sharePreviewInput,
-  signUpPolicy,
+} from "./threads/conversation.ts";
+import { decideInput, requestCard, requestContent } from "./threads/request.ts";
+import { shareInput, sharePreview, sharePreviewInput } from "./threads/share.ts";
+import { stepResults } from "./threads/step.ts";
+import {
+  conversationList,
+  conversationsInput,
+  organizeInput,
+  readInput,
   thread,
   threadPeople,
+} from "./threads/thread.ts";
+import { createViewInput, renameViewInput, savedView, updateViewInput } from "./views/view.ts";
+import {
+  changeRoleInput,
+  invitation,
+  inviteInput,
+  member,
+  people,
+  readRole,
+  saveReadRoleInput,
+} from "./workspaces/people.ts";
+import {
+  createWorkspaceInput,
+  editWorkspaceInput,
   transferInput,
-  trashedPage,
-  updateAgentInput,
   workspace,
   workspaceSummary,
-  writtenText,
-} from "./threads/conversation.ts";
-import { createViewInput, renameViewInput, savedView, updateViewInput } from "./views/view.ts";
+} from "./workspaces/workspace.ts";
 
 interface Endpoint {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";

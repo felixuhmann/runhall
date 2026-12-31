@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { author, salesKind, salesRef } from "../names.ts";
+import type { SalesKind } from "../names.ts";
 import { instant, id } from "../primitives.ts";
 import { fieldType } from "../sales-fields/field.ts";
-import { author, salesKind, salesRef } from "../threads/conversation.ts";
-import type { SalesKind } from "../threads/conversation.ts";
 
 export const IMPORT_ROW_LIMIT = 10_000;
 export const IMPORT_COLUMN_LIMIT = 200;

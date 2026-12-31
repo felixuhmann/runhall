@@ -1,22 +1,16 @@
 import { z } from "zod";
+import { dayAfter } from "../days.ts";
+import { namedAgent, customerName, label as issueLabel } from "../names.ts";
+import type { NamedAgent } from "../names.ts";
 import { id } from "../primitives.ts";
 import { isOpenProject, projectChoice } from "../projects/project.ts";
-import type { ProjectChoice } from "../projects/project.ts";
-import { namedAgent } from "../skills/skill.ts";
-import type { NamedAgent } from "../skills/skill.ts";
-import { customerName, savedViewOf } from "../threads/conversation.ts";
-import {
-  customerOf,
-  dealChoice,
-  isOpen,
-  issuePriority,
-  issueStatus,
-  issueSummary,
-  label as issueLabel,
-} from "./issue.ts";
-import type { IssueStatus, IssueSummary, Places } from "./issue.ts";
-
-const NONE = "none";
+import { savedViewOf } from "../views/saved-view.ts";
+import { customerOf } from "./customer.ts";
+import { dealChoice } from "./issue.ts";
+import { NONE, weekOf, manualKey, passes, isDue, PRIORITIES, inOrder, compare } from "./order.ts";
+import type { Due, Looker } from "./order.ts";
+import { isOpen, issuePriority, issueStatus, issueSummary } from "./status.ts";
+import type { IssueStatus, IssueSummary } from "./status.ts";
 
 /** Values of one field are alternatives, and all fields have to fit. An empty field allows everything. */
 export const issueFilter = z.object({
@@ -121,54 +115,6 @@ export const issueList = z.object({
   views: z.array(savedIssueView),
 });
 export type IssueList = z.infer<typeof issueList>;
-/** Whoever looks, when, and what an issue alone does not say. */
-export interface Looker extends Places {
-  /** Null when nobody is `me`. */
-  me: string | null;
-  /** The day it is in the time zone of the workspace. */
-  today: string;
-  projects: ReadonlyMap<string, ProjectChoice>;
-}
-
-/** The day it is somewhere, such as 2027-01-05. */
-export function todayIn(timeZone: string, now: Date): string {
-  const parts = new Intl.DateTimeFormat("en", {
-    timeZone,
-    calendar: "gregory",
-    numberingSystem: "latn",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const part = (type: string) => parts.find((each) => each.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
-
-export function dayAfter(day: string, days: number): string {
-  const date = new Date(day);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-/** Monday and Sunday of the week around a day. */
-function weekOf(day: string): [string, string] {
-  const sinceMonday = (new Date(day).getUTCDay() + 6) % 7;
-  return [dayAfter(day, -sinceMonday), dayAfter(day, 6 - sinceMonday)];
-}
-
-type Due = Pick<IssueSummary, "dueOn" | "status">;
-export const isLate = ({ dueOn, status }: Due, today: string) =>
-  dueOn !== null && isOpen(status) && dueOn < today;
-
-function isDue({ dueOn, status }: Due, when: IssueFilter["due"][number], today: string): boolean {
-  if (when === NONE) {
-    return dueOn === null;
-  }
-  if (when === "overdue") {
-    return isLate({ dueOn, status }, today);
-  }
-  const [monday, sunday] = weekOf(today);
-  return dueOn !== null && isOpen(status) && monday <= dueOn && dueOn <= sunday;
-}
 
 /** Where an issue stands by its due day. What is closed is due no more. */
 export const dueGroup = z.enum(["overdue", "today", "tomorrow", "week", "later", NONE, "closed"]);
@@ -209,50 +155,6 @@ export function dayIn(group: DueGroup, today: string): string | null | undefined
   }
 }
 
-const fits = <Value>(allowed: Array<Value>, test: (value: Value) => boolean) =>
-  allowed.length === 0 || allowed.some(test);
-
-export function matches(
-  issue: IssueSummary,
-  { status, priority, assignee, agent, label, project, deal, customer, due }: IssueFilter,
-  looker: Looker,
-): boolean {
-  const { me, today } = looker;
-  const userId = issue.assignee?.userId ?? null;
-  return (
-    fits(status, (value) => value === issue.status) &&
-    fits(priority, (value) => value === issue.priority) &&
-    fits(assignee, (value) =>
-      value === NONE
-        ? userId === null
-        : userId !== null && userId === (value === "me" ? me : value),
-    ) &&
-    fits(agent, (value) => value === (issue.agentId ?? NONE)) &&
-    fits(label, (value) =>
-      value === NONE ? issue.labelIds.length === 0 : issue.labelIds.includes(value),
-    ) &&
-    fits(project, (value) => value === (issue.assignment?.projectId ?? NONE)) &&
-    fits(deal, (value) =>
-      value === "any"
-        ? issue.dealId !== null && looker.deals.get(issue.dealId)?.state === "open"
-        : value === (issue.dealId ?? NONE),
-    ) &&
-    fits(customer, (value) => value === (customerOf(issue, looker) ?? NONE)) &&
-    fits(due, (value) => isDue(issue, value, today))
-  );
-}
-
-export const matchesAll = (issue: IssueSummary, filters: Array<IssueFilter>, looker: Looker) =>
-  filters.every((filter) => matches(issue, filter, looker));
-
-/** The issues that fit, in their order. */
-export const inOrder = (
-  issues: Array<IssueSummary>,
-  { filters, order }: Pick<IssueArrangement, "filters" | "order">,
-  looker: Looker,
-): Array<IssueSummary> =>
-  issues.filter((issue) => matchesAll(issue, filters, looker)).toSorted(ORDERS[order]);
-
 /** What people, agents and the rest are called, by their ID. Who left has only the name on their issues. */
 export const namesIn = (
   issues: Array<IssueSummary>,
@@ -267,17 +169,11 @@ export const namesIn = (
     ...[...agents, ...things].map((named) => [named.id, named.name] as const),
   ]);
 
-const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
 /** A list begins with what is nearly done, and a board follows the work from left to right. */
 const STATUSES: Record<IssueLayout, ReadonlyArray<IssueStatus>> = {
   list: ["in_review", "in_progress", "todo", "backlog", "done", "canceled", "duplicate"],
   board: ["backlog", "todo", "in_progress", "in_review", "done", "canceled", "duplicate"],
 };
-
-/** Ten digits for every number, and smaller ones for newer issues. */
-const newestFirst = (number: number) => 6_000_000_000 - number;
-/** Compared as text. Two issues with the same position still differ in their numbers. */
-const manualKey = ({ position, number }: IssueSummary) => `${position ?? ""}${newestFirst(number)}`;
 
 /** The shortest digits that sort after the issue above and before the one below, for any number. */
 export function positionBetween(above?: IssueSummary, below?: IssueSummary): string {
@@ -295,36 +191,6 @@ export function positionBetween(above?: IssueSummary, below?: IssueSummary): str
       high = "";
     }
   }
-}
-
-const compare = <Value extends string | number>(one: Value, other: Value) =>
-  one < other ? -1 : one > other ? 1 : 0;
-const byNumber = (one: IssueSummary, other: IssueSummary) => other.number - one.number;
-const ORDERS: Record<IssueOrder, (one: IssueSummary, other: IssueSummary) => number> = {
-  priority: (one, other) =>
-    PRIORITIES.indexOf(one.priority) - PRIORITIES.indexOf(other.priority) || byNumber(one, other),
-  manual: (one, other) => compare(manualKey(one), manualKey(other)),
-  newest: byNumber,
-  // No day sorts after every day.
-  due: (one, other) => compare(one.dueOn ?? "~", other.dueOn ?? "~") || byNumber(one, other),
-};
-
-/** The open follow-ups of each deal, the one that is due first at the beginning. */
-export function followUpsIn(
-  issues: Array<IssueSummary>,
-): ReadonlyMap<string, [IssueSummary, ...Array<IssueSummary>]> {
-  const known = new Map<string, [IssueSummary, ...Array<IssueSummary>]>();
-  for (const issue of issues.toSorted(ORDERS.due)) {
-    if (issue.dealId !== null && isOpen(issue.status)) {
-      const others = known.get(issue.dealId);
-      if (others) {
-        others.push(issue);
-      } else {
-        known.set(issue.dealId, [issue]);
-      }
-    }
-  }
-  return known;
 }
 
 /** `key` is a status, a priority, a `DueGroup`, or the ID of a person, an agent, a label, a project or a company. Without one it is `none`. */
@@ -376,7 +242,7 @@ function isAllowed(filter: IssueFilter, group: IssueGroup, key: string, today: s
     const dueOn = dayIn(dueGroup.parse(key), today);
     return (
       dueOn !== undefined &&
-      fits(filter.due, (when) => isDue({ dueOn, status: "todo" }, when, today))
+      passes(filter.due, (when) => isDue({ dueOn, status: "todo" }, when, today))
     );
   }
   const allowed: ReadonlyArray<string> = filter[group];

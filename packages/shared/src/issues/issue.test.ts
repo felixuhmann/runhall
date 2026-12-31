@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { readIssueKey } from "./issue.ts";
+import { readIssueKey } from "./status.ts";
 
 it("reads the key of an issue here, and none of anything else", () => {
   for (const key of ["FOR-12", "for-12", " For-12 ", "#12"]) {

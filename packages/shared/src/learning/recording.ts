@@ -1,19 +1,12 @@
 import { z } from "zod";
-import { planPause } from "../devices/turn.ts";
+import { planPause } from "../devices/harness.ts";
+import { budgetUsedUp } from "../models/budget.ts";
 import { id, instant } from "../primitives.ts";
 import { createSkillInput } from "../skills/skill.ts";
 
 /** One thing that a person did, in words, and the page it happened on. */
 export const recordedLine = z.object({ url: z.string(), text: z.string() });
 
-/**
- * The monthly budget of a provider or the weekly one of a person. Both are named as they were called
- * then, because they can be renamed or removed.
- */
-export const budgetUsedUp = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("budget_used_up"), provider: z.string() }),
-  z.object({ kind: z.literal("weekly_budget_used_up"), person: z.string() }),
-]);
 /** Why no draft was written. */
 export const draftProblem = z.union([
   z.enum(["model_removed", "device_away", "model_failed", "too_long"]),
@@ -59,7 +52,6 @@ export const saveDraftInput = createSkillInput.extend({ skillId: id });
 export type Recording = z.infer<typeof recording>;
 export type SkillDraft = z.infer<typeof skillDraft>;
 export type RecordingSummary = z.infer<typeof recordingSummary>;
-export type BudgetUsedUp = z.infer<typeof budgetUsedUp>;
 export type DraftProblem = z.infer<typeof draftProblem>;
 export type AnswerDraftInput = z.infer<typeof answerDraftInput>;
 export type SaveDraftInput = z.infer<typeof saveDraftInput>;

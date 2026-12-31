@@ -1,36 +1,10 @@
 import { z } from "zod";
-import { id } from "../primitives.ts";
-import { customerName, day, oneLine, projectName, relationship } from "../threads/conversation.ts";
+import { relationship } from "../customers/relationship.ts";
+import { customerName, projectName } from "../names.ts";
+import { id, day, oneLine } from "../primitives.ts";
+import { amount } from "./money.ts";
+import { lostReason, dealState } from "./state.ts";
 
-/** Won and lost are the two ends of a deal. It keeps the stage that it had. */
-export const dealState = z.enum(["open", "won", "lost"]);
-export type DealState = z.infer<typeof dealState>;
-export const dealStateName: Record<DealState, string> = { open: "Open", won: "Won", lost: "Lost" };
-
-export const lostReason = z.enum([
-  "price",
-  "timing",
-  "competitor",
-  "no_need",
-  "no_answer",
-  "other",
-]);
-export type LostReason = z.infer<typeof lostReason>;
-export const lostReasonName: Record<LostReason, string> = {
-  price: "Too expensive",
-  timing: "Bad timing",
-  competitor: "Chose someone else",
-  no_need: "No need",
-  no_answer: "No answer",
-  other: "Other",
-};
-
-/** In hundredths of the currency. Nothing is null and never 0. */
-export const amount = z
-  .int()
-  .min(1, "Enter an amount above 0, or none.")
-  .max(100_000_000_000, "Enter a billion or less.")
-  .nullable();
 export const runsWell = ({
   startsOn,
   endsOn,
@@ -145,10 +119,3 @@ export const closing = {
   /** The day on which someone added it. */
   addedOn: day,
 };
-/** A deal behind a project. */
-export const projectDeal = customerName.extend({
-  state: dealState,
-  once: z.int().nullable(),
-  monthly: z.int().nullable(),
-});
-export type ProjectDeal = z.infer<typeof projectDeal>;
