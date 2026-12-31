@@ -48,3 +48,4 @@ export function endingOf(signal: AbortSignal, end: () => Promise<void>) {
     },
   };
 }
+export type Ending = ReturnType<typeof endingOf>;

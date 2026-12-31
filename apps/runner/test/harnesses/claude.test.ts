@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { Answer } from "../anthropic.ts";
 import { claudeDesk, onPlan } from "../desk.ts";
 import type { Said } from "../desk.ts";
-import { DISALLOWED, LOWEST_VERSION } from "../../src/harnesses/claude/index.ts";
+import { LOWEST_VERSION } from "../../src/harnesses/claude/index.ts";
+import { DISALLOWED } from "../../src/harnesses/claude/options.ts";
 
 // What is the same as with Codex is in harnesses.test.ts.
 const parts = (said: Array<Said>) =>
