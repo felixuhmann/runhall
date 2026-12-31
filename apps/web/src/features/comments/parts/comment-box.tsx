@@ -23,7 +23,6 @@ import type { CommentDraft, CommentDrafts } from "@/features/comments/model/comm
 import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { NO_MODEL } from "@/features/issues/model/wording";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
-import { useOnce } from "@/hooks/use-once";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
@@ -125,7 +124,6 @@ export function CommentBox({
   }, []);
   const [isSavingText, setIsSavingText] = useState(false);
   const isPending = isSavingText || save.isPending;
-  const once = useOnce();
   const submit = async () => {
     if (isPending) {
       return;
@@ -189,7 +187,7 @@ export function CommentBox({
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
-              once(() => void submit());
+              void submit();
             } else {
               inputProps.onKeyDown(event);
             }

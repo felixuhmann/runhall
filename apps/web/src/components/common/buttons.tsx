@@ -5,35 +5,22 @@ import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { useOnce } from "@/hooks/use-once";
 
 interface Labelled {
   /** Every button that does something important shows one beside its words. */
   icon: LucideIcon;
 }
 
-/** While `pending` it ignores clicks but keeps keyboard focus. A double click counts once. */
+/** While `pending` it ignores clicks but keeps keyboard focus. */
 export function PendingButton({
   icon: Icon,
   pending,
   disabled = false,
-  onClick,
   children,
   ...props
 }: ComponentProps<typeof Button> & Labelled & { pending: boolean }) {
-  const once = useOnce();
   return (
-    <Button
-      {...props}
-      disabled={pending || disabled}
-      focusableWhenDisabled={pending}
-      onClick={(event) => {
-        // Enter in a field of its form arrives here as a click too.
-        if (!once(() => onClick?.(event))) {
-          event.preventDefault();
-        }
-      }}
-    >
+    <Button {...props} disabled={pending || disabled} focusableWhenDisabled={pending}>
       {pending ? (
         <Spinner aria-hidden data-icon="inline-start" />
       ) : (
