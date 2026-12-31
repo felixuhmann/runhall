@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { desktopQuery } from "@/features/computers/api/queries";
+import type { Awake } from "@/features/computers/model/desktop";
 import { useShell } from "@/hooks/use-shell";
 import type { View } from "./computer-context.ts";
 import { ComputerContext } from "./computer-context.ts";
-import type { Awake } from "./desktop-view.tsx";
-import { Picture } from "./desktop-view.tsx";
+import { Picture } from "./picture.ts";
 import { OpenDrafts } from "./teaching.tsx";
 
 const statusOf = ({ driver, recording }: Awake) => {

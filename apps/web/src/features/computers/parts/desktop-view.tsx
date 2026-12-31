@@ -1,43 +1,24 @@
-import type { Desktop, RequestCard } from "@company/shared";
+import type { RequestCard } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Hand,
-  Lock,
-  Maximize2,
-  Minimize2,
-  Monitor,
-  MousePointer2,
-  Power,
-  TriangleAlert,
-  X,
-} from "lucide-react";
-import { lazy, Suspense, use, useRef, useState } from "react";
-import type { RefObject } from "react";
-import { Link } from "react-router";
+import { Hand, Maximize2, Minimize2, MousePointer2, X } from "lucide-react";
+import { use, useRef, useState } from "react";
 import { PendingButton } from "@/components/common/buttons";
-import { EmptyState, ErrorText, Loaded } from "@/components/common/feedback";
+import { ErrorText, Loaded } from "@/components/common/feedback";
 import { IconButton } from "@/components/common/icon-button";
 import { PanelEdge } from "@/components/common/panel-edge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
-import { agentComputerPath } from "@/features/agents/model/address";
 import { TaskContext } from "@/features/chat/parts/thread-context";
-import { useSetDriver, useWakeComputer } from "@/features/computers/api/mutations";
-import { computerQuery, desktopQuery } from "@/features/computers/api/queries";
-import { wakeProblems } from "@/features/computers/model/wording";
+import { useSetDriver } from "@/features/computers/api/mutations";
+import { desktopQuery } from "@/features/computers/api/queries";
+import { ComputerContext } from "@/features/computers/parts/computer-context";
+import type { View } from "@/features/computers/parts/computer-context";
+import { DesktopScreen } from "@/features/computers/parts/desktop-screen";
+import { Wake } from "@/features/computers/parts/wake";
 import { WaitingRequests } from "@/features/requests/parts/waiting-requests";
 import { useCover } from "@/hooks/use-cover";
 import type { Panel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
 import { explain } from "@/lib/api/explain";
-import type { View, Place } from "./computer-context.ts";
-import { ComputerContext } from "./computer-context.ts";
-import { Teach } from "./teaching.tsx";
-
-export const Picture = lazy(() => import("./live-desktop.tsx"));
-
-export type Awake = Extract<Desktop, { state: "awake" }>;
 
 /** Whether it fills the window. Someone who takes over needs the room. */
 const usualSize = { watching: false, control: true };
@@ -173,7 +154,7 @@ export function DesktopView({
         <Loaded query={query}>
           {(current) =>
             current.state === "awake" ? (
-              <Screen
+              <DesktopScreen
                 desktop={current}
                 conversationId={conversationId}
                 agent={agent}
@@ -189,124 +170,5 @@ export function DesktopView({
         </Loaded>
       </div>
     </aside>
-  );
-}
-
-function Wake({ agentId }: { agentId: string }) {
-  const {
-    workspace: { id: workspaceId },
-  } = useShell();
-  const { data } = useQuery({ ...computerQuery(workspaceId, agentId), refetchInterval: 1000 });
-  const wake = useWakeComputer(workspaceId, agentId);
-  if (data?.state === "lost") {
-    return (
-      <p>
-        Its files are missing. Open{" "}
-        <Link className="underline" to={agentComputerPath(workspaceId, agentId)}>
-          computer settings
-        </Link>{" "}
-        to start again.
-      </p>
-    );
-  }
-  const waking = data?.state === "waking";
-  return (
-    <>
-      <p>
-        {data && (data.state === "asleep" || data.state === "waking") && data.problem
-          ? wakeProblems[data.problem]
-          : waking
-            ? "Waking up…"
-            : "The computer is asleep."}
-      </p>
-      <div>
-        <PendingButton
-          icon={Power}
-          pending={wake.isPending || waking}
-          onClick={() => wake.mutate()}
-        >
-          Wake up
-        </PendingButton>
-      </div>
-      {wake.error ? <ErrorText>{explain(wake.error)}</ErrorText> : null}
-    </>
-  );
-}
-
-function Screen({
-  agent,
-  conversationId,
-  desktop: { driver, canDrive, isPublic, recording },
-  handBack,
-  isCovering,
-}: Place & {
-  desktop: Awake;
-  isCovering: boolean;
-  handBack: RefObject<HTMLButtonElement | null>;
-}) {
-  const context = use(ComputerContext);
-  const control = driver?.isYou === true;
-  const teach = (
-    <Teach
-      agentId={agent.id}
-      conversationId={conversationId}
-      recording={recording}
-      canStart={canDrive && (!driver || control)}
-      done={handBack}
-    />
-  );
-  if (driver && !control) {
-    return (
-      <>
-        {teach}
-        <EmptyState
-          icon={Lock}
-          title={driver.name + " is using this computer"}
-          body="The screen is private until they hand it back."
-        />
-      </>
-    );
-  }
-  const isShown = control || !isPublic || context?.watched === agent.id;
-  return (
-    <>
-      {!isShown ? (
-        <>
-          <p>
-            Everyone who uses this agent shares one desktop. They can see tabs from Only me threads
-            too.
-          </p>
-          <div>
-            <Button variant="outline" onClick={() => context?.setWatched(agent.id)}>
-              <Monitor aria-hidden data-icon="inline-start" />
-              Watch the computer
-            </Button>
-          </div>
-        </>
-      ) : null}
-      <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <div className="grid min-w-0 grow-3 basis-96 gap-3">{teach}</div>
-        {isPublic && canDrive ? (
-          <div className="grow basis-72">
-            <Alert>
-              <TriangleAlert />
-              <AlertDescription>This agent’s users share signed-in accounts.</AlertDescription>
-            </Alert>
-          </div>
-        ) : null}
-      </div>
-      {isShown ? (
-        <Suspense fallback={<Spinner />}>
-          <Picture
-            key={String(control)}
-            conversationId={conversationId}
-            control={control}
-            isCovering={isCovering}
-            leave={() => handBack.current?.focus()}
-            next={recording ? "Done" : "Hand back"}
-          />
-        </Suspense>
-      ) : null}
-    </>
   );
 }
