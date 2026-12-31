@@ -1,6 +1,6 @@
 import type { Agent } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { describeDeletion, describeSaved, skillsForAll } from "./agent.ts";
+import { describeDeletion, describeSaved, nameSkills, skillsForAll } from "./agent.ts";
 
 const version = (number: number): Agent["newest"] => ({
   number,
@@ -24,6 +24,18 @@ it("gives a public agent only skills that everyone has", () => {
     { id: "desk", isMine: false, owner },
   ];
   expect(skillsForAll(["desk", "mine", "team", "unknown"], known)).toEqual(["team"]);
+});
+
+it("names the skills of a version", () => {
+  const known = [
+    { id: "b", name: "Reports" },
+    { id: "a", name: "Emails" },
+  ];
+  expect(nameSkills([], known)).toBe("No skills");
+  expect(nameSkills(["b", "a"], known)).toBe("Emails\nReports");
+  expect(nameSkills(["c"], known)).toBe("A skill that only its owner sees");
+  expect(nameSkills(["c"], undefined)).toBe("1 skill");
+  expect(nameSkills(["a", "b"], undefined)).toBe("2 skills");
 });
 
 it("says when a change counts for others", () => {

@@ -51,6 +51,23 @@ export const skillsForAll = (
 ) =>
   skillIds.filter((id) => known.some((skill) => skill.id === id && !skill.isMine && !skill.owner));
 
+/** One name on each line. `known` is undefined as long as nobody could load the skills. */
+export function nameSkills(
+  skillIds: Array<string>,
+  known: Array<Pick<SkillSummary, "id" | "name">> | undefined,
+): string {
+  if (skillIds.length === 0) {
+    return "No skills";
+  }
+  if (!known) {
+    return skillIds.length === 1 ? "1 skill" : `${skillIds.length} skills`;
+  }
+  return skillIds
+    .map((id) => known.find((skill) => skill.id === id)?.name ?? "A skill that only its owner sees")
+    .toSorted()
+    .join("\n");
+}
+
 /** When a change of an agent counts, once it is saved. */
 export function describeSaved(
   { access, newest, shares }: Pick<Agent, "access" | "newest" | "shares">,
