@@ -25,6 +25,7 @@ import { ProjectStatusIcon } from "@/features/projects/parts/project-status";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";
+import { rebase } from "@/lib/rebase";
 
 /** `start` is what someone saw when they opened the dialog, or null for a new one. */
 interface Open<Start = MilestoneInput | null> {
@@ -224,10 +225,7 @@ function MilestoneDialog({
       return;
     }
     // What this person left alone follows the newer one, so that Save does not turn it back.
-    setValues({
-      name: values.name === seenName ? now.name : values.name,
-      dueOn: values.dueOn === seenDay ? now.dueOn : values.dueOn,
-    });
+    setValues(rebase(values, seen ?? empty, now));
     setSeen(now);
     setLate("changed");
   };

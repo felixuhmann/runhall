@@ -23,6 +23,7 @@ import { LeadPicker } from "@/features/projects/parts/pickers";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell, useToday } from "@/hooks/use-shell";
+import { rebase } from "@/lib/rebase";
 import { Box, CheckField, FollowUpChoices } from "./closing-fields.tsx";
 import { DealProjectPicker } from "./deal-project-picker.tsx";
 
@@ -113,14 +114,7 @@ function WonForm({ deal, onClose }: Props) {
       return;
     }
     const next = sawOf(now);
-    const [before, after] = [textOf(saw, today), textOf(next, today)];
-    const shown = { ...text };
-    for (const field of ["once", "monthly", "startsOn", "endsOn"] as const) {
-      if (shown[field] === before[field]) {
-        shown[field] = after[field];
-      }
-    }
-    setText(shown);
+    setText({ ...text, ...rebase(text, textOf(saw, today), textOf(next, today)) });
     const isProjectTouched =
       kind !== (saw.projectId === null ? "new" : "known") ||
       knownId !== saw.projectId ||
