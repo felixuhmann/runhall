@@ -56,6 +56,9 @@ const filterInWords = (
   ...due.map((value) => dueName[value]),
 ];
 
+/** What a card for Trash says of an issue that has some. */
+export const SUB_ISSUES = "Its sub-issues";
+
 export function issueLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
   const isDone = output !== undefined;
   if (toolName === "find_issues") {
