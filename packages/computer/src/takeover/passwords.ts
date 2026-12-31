@@ -176,8 +176,8 @@ export function searchFor(words: Iterable<string>): Search {
     if (/^\d{4,}$/u.test(digits)) {
       numbers.add(digits);
     }
-    // One without separators is found as a number already.
-    if (word.length >= 4 && !numbers.has(word)) {
+    // Also a number, because what stands around it can look like a part of a page.
+    if (word.length >= 4) {
       formsOf(word).forEach((form) => forms.add(form));
     }
   }

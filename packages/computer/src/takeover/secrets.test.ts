@@ -53,6 +53,13 @@ const secrets: Record<string, [secret: string, report: () => void, around?: stri
   "number that is shown in other groups": ["62 07  -  38", () => password("other", "6207--38", "")],
   code: ["482 913", () => code("482913")],
   "code typed in groups": ["605814", () => code("605 814")],
+  // Looks like the role of an element of a page, with something in brackets after it.
+  "code in brackets in a list": ["371946", () => code("371946"), "steps\n- enter [{}] to go on"],
+  "password of digits in brackets in a list": [
+    "85209631",
+    () => password("brackets", "85209631", ""),
+    "steps\n- enter [{}] to go on",
+  ],
   "card number": ["4111 1111 1111 1111", () => {}],
   "card number with its date": ["4242 4242 4242 4242", () => {}, "{} 12/27"],
   "card number after a percent sign": ["4111111111111111", () => {}, "100%{}"],
