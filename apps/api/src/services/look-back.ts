@@ -228,7 +228,8 @@ async function look({
           write.card &&
           write.run &&
           (await isDue(records)) &&
-          (await ruleFor(call, tool, write)).rule === "on"
+          // It is no work of a routine, also in the thread of one.
+          (await ruleFor(call, tool, write, { routineId: null })).rule === "on"
           ? (await write.run(call)).output
           : REFUSED;
       });
