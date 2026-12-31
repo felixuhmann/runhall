@@ -2,21 +2,18 @@ import { randomUUID } from "node:crypto";
 import { can, changeSalesSettingsInput, currency } from "@company/shared";
 import type { ChangeSalesSettingsInput, Currency, DealStage, SalesField } from "@company/shared";
 import { z } from "zod";
-import type { Signer } from "../../../database/actors.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
-import { stageCalled, stagesCalled } from "../../deals/tools/change-deal.ts";
-import { listOf } from "../../issues/filter-by-name.rules.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { prepared, workOf, writes } from "../../tools/tool.ts";
+import { stageCalled, stagesCalled } from "../../deals/by-name.service.ts";
+import { prepared, unchanged, signerOf } from "../../tools/plan.ts";
+import { workOf, writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { listOf, problemsIn } from "../../tools/wording.text.ts";
 import { roleOf } from "../../workspaces/workspaces.rules.ts";
 import { planSalesSettings } from "../settings.service.ts";
 import { fieldCardOf, fieldChangeOf, fieldSettings, fieldsInWords } from "./field-settings.ts";
 import type { FieldCard } from "./field-settings.ts";
 
-const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-const refused = (why: string) => `${why} Nothing was changed.`;
 const input = z.object({
   change: z.discriminatedUnion("what", [
     z.object({ what: z.literal("currency"), to: currency }),
@@ -129,24 +126,24 @@ async function planSettings(
   const workspace = await records.workspace();
   const member = await records.member((await workOf(call)).personId);
   if (!workspace || !member || !can(roleOf(workspace, member), "workspace.edit")) {
-    return refused("Only the owner and admins can change this, and you work for neither here.");
+    return unchanged("Only the owner and admins can change this, and you work for neither here.");
   }
   const stages = await records.stages.all();
   const fields = await records.fields.all();
   const change = changeOf(given, stages, currency.parse(workspace.currency), fields);
   if (typeof change === "string") {
-    return refused(change);
+    return unchanged(change);
   }
   const { data, error } = changeSalesSettingsInput.safeParse(change);
   if (error) {
-    return refused(problemsIn(error));
+    return unchanged(problemsIn(error));
   }
   let save: Awaited<ReturnType<typeof planSalesSettings>>;
   try {
     save = await planSalesSettings({ records, workspace }, data);
   } catch (error_) {
     if (isProblem(error_) && isReason(error_.code)) {
-      return refused(REASONS[error_.code]);
+      return unchanged(REASONS[error_.code]);
     }
     throw error_;
   }

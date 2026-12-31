@@ -22,7 +22,7 @@ import type { AppOptions } from "../src/app/http.ts";
 import { startWorker } from "../src/app/jobs.ts";
 import { runtimeOptions } from "../src/app/options.ts";
 import { computerOptions } from "../src/modules/computers/host.service.ts";
-import type { Docker } from "../src/modules/computers/host.service.ts";
+import type { Docker } from "../src/platform/docker.ts";
 import { readEnv } from "../src/platform/env.ts";
 import { hashToken } from "../src/platform/token.ts";
 import { checkAnswer } from "./extra-fields.ts";

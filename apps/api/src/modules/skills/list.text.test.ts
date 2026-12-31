@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { SKILL_LIST as limits } from "../runs/limits.rules.ts";
+import { SKILL_LIST as limits } from "./limits.rules.ts";
 import { skillList } from "./list.text.ts";
 
 const skill = (name: string, description = "Do it") => ({ name, description });

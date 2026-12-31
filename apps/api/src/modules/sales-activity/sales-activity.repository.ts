@@ -1,13 +1,14 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import type { AboutSales } from "@company/shared";
+import { mentionedIn } from "@company/shared";
 import { actorFields, authorOf, namesOf, runFields, threadOf } from "../../database/actors.ts";
 import { purgeExpired } from "../customers/sales-rows.repository.ts";
-import { namedIn } from "../issues/activity.rules.ts";
-import type { About, WrittenRow } from "./sales-activity.rules.ts";
+import type { WrittenRow } from "./sales-activity.rules.ts";
 
-type Target = Pick<About, "kind" | "id">;
+type Target = Pick<AboutSales, "kind" | "id">;
 export interface SalesNewsRow {
-  about: About;
+  about: AboutSales;
   position: number;
   kind: "comment" | "owner" | "won" | "lost";
   by: { name: string; face: string | null };
@@ -29,7 +30,7 @@ const place = {
 } satisfies Prisma.SalesActivitySelect;
 type Named = { id: string; name: string } | null;
 /** The table checks that it is one of the two. */
-const aboutOf = ({ company, deal }: { company: Named; deal: Named }): About =>
+const aboutOf = ({ company, deal }: { company: Named; deal: Named }): AboutSales =>
   company ? { kind: "company", ...company } : { kind: "deal", id: "", name: "", ...deal };
 
 /**
@@ -61,7 +62,7 @@ export function salesActivityRecords(tx: Transaction, workspaceId: string) {
       },
       orderBy: { createdAt: "asc" },
     });
-    const written = rows.map((row) => ({ row, named: namedIn(row) }));
+    const written = rows.map((row) => ({ row, named: mentionedIn(row.body ?? "") }));
     const nameOf = await namesOf(
       tx,
       workspaceId,
@@ -296,7 +297,7 @@ export function salesActivityRecords(tx: Transaction, workspaceId: string) {
         nameOf: await namesOf(
           tx,
           workspaceId,
-          rows.flatMap(namedIn).map(({ id }) => id),
+          rows.flatMap(({ body }) => mentionedIn(body ?? "")).map(({ id }) => id),
         ),
       };
     },

@@ -6,7 +6,7 @@ import { nameOf } from "../../database/actors.ts";
 import { enter } from "../../database/gate.ts";
 import type { Entry } from "../../database/gate.ts";
 import { Problem } from "../../platform/problem.ts";
-import { prefixFor } from "../issues/activity.rules.ts";
+import { prefixFor } from "../issues/issues.rules.ts";
 import { HOME_PAGE } from "../pages/pages.rules.ts";
 import { roleOf } from "./workspaces.rules.ts";
 

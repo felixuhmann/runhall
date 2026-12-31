@@ -234,9 +234,6 @@ export function typesFor(cells: Array<string>, delimiter: string): Array<FieldTy
   ];
 }
 
-const dayText = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
-export const sayDay = (iso: string) => dayText.format(new Date(iso));
-
 /** What a column has, without empty cells. */
 export const cellsOf = ({ rows }: Pick<CsvTable, "rows">, index: number): Array<string> =>
   rows.map(({ cells }) => cells[index] ?? "").filter((cell) => cell !== "");

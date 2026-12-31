@@ -3,29 +3,18 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chosenTools } from "@company/shared";
 import type { AccountAction, ChosenTools, ToolOwner } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem, isProblem } from "../../platform/problem.ts";
 import { sealKey } from "../../platform/sealed-key.ts";
 import type { Resource } from "../skills/server-skills.schemas.ts";
+import { accountOf, chosenWith, openGrant, place, resolveConnection } from "./access.service.ts";
 import type { Grant } from "./connections.repository.ts";
-import {
-  accountOf,
-  checked,
-  chosenWith,
-  openGrant,
-  place,
-  resolveConnection,
-} from "./connections.service.ts";
+import { catalog } from "./connections.schemas.ts";
+import { checked } from "./connections.service.ts";
 import type { Target, WithAccounts } from "./connections.service.ts";
-import {
-  catalog,
-  isRefused,
-  listCatalog,
-  readSkillFile,
-  callTool as sendTool,
-} from "./mcp.client.ts";
+import { isRefused, listCatalog, readSkillFile, callTool as sendTool } from "./mcp.client.ts";
 import type { Outcome, ToolInput } from "./mcp.client.ts";
 import { issue, requestedScopes } from "./oauth.client.ts";
 

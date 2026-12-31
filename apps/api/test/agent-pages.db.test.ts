@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { PAGE_BODY_LENGTH, endpoints } from "@company/shared";
 import type { AgentAccess, PageAccessInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { isSamePlan } from "../src/modules/pages/agent-pages.service.ts";
-import type { Selected } from "../src/modules/pages/pages.service.ts";
+import type { Selected } from "../src/modules/pages/pages.rules.ts";
+import { isSamePlan } from "../src/modules/runs/approvals.rules.ts";
 import { agentIn } from "./agent-work.ts";
 import {
   accessOf,

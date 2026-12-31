@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { downloadHeader, filesText, freeName, pathIn, safeName } from "./files.rules.ts";
+import { pathIn } from "../computers/folders.rules.ts";
+import { downloadHeader, freeName, safeName } from "./files.rules.ts";
+import { filesText } from "./files.text.ts";
 
 describe("the name of a file", () => {
   it.each([

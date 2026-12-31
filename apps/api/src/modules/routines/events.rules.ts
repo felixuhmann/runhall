@@ -1,7 +1,8 @@
 import { eventStart, issueStatus, routineEvent, when as start } from "@company/shared";
 import type { EventStart, When } from "@company/shared";
 import { z } from "zod";
-import { noneCalled, peopleCalled } from "../issues/filter-by-name.rules.ts";
+import { noneCalled } from "../tools/wording.text.ts";
+import { peopleCalled } from "../workspaces/people-by-name.rules.ts";
 
 const name = z.string().trim().min(1).optional();
 /** A start by an event as an agent gives it, with names instead of IDs. */

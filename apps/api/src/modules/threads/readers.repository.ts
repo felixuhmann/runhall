@@ -1,5 +1,5 @@
 import type { Transaction } from "@company/db";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 
 type Row = { agentId: string } & (
   | { agentKind: "public"; privateTo: string | null }

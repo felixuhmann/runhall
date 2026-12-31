@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { z } from "zod";
-import { checkPaths, skillPath } from "./markdown.rules.ts";
+import { checkPaths, skillPath } from "./files.rules.ts";
 
 const resource = z.object({
   uri: z.string().max(4096),

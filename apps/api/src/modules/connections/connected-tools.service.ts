@@ -4,34 +4,18 @@ import { chosenTools } from "@company/shared";
 import { jsonSchema, tool } from "ai";
 import type { ToolSet } from "ai";
 import { z } from "zod";
-import { enterAs } from "../../../database/gate.ts";
-import type { WorkspaceRecords } from "../../../database/records.ts";
-import { TICK_MS } from "../../runs/instructions.text.ts";
-import type { Claim } from "../../runs/runs.repository.ts";
-import { manifest } from "../../skills/server-skills.schemas.ts";
-import type { Outside, Write } from "../../tools/tool.ts";
-import { callTool } from "../accounts.service.ts";
-import { aliasOf, searchInput, searchTools } from "../connected-tools.rules.ts";
-import { chosenWith } from "../connections.service.ts";
-import { catalog, invalidInput, schema } from "../mcp.client.ts";
+import { enterAs } from "../../database/gate.ts";
+import type { WorkspaceRecords } from "../../database/records.ts";
+import { TICK_MS } from "../models/request.client.ts";
+import type { Claim } from "../runs/runs.repository.ts";
+import type { Outside, Write } from "../tools/tool.ts";
+import { chosenWith } from "./access.service.ts";
+import { callTool } from "./accounts.service.ts";
+import { aliasOf, searchInput, searchTools } from "./connected-tools.rules.ts";
+import { schema, connected, serverSkill } from "./connections.schemas.ts";
+import type { ServerSkill } from "./connections.schemas.ts";
+import { invalidInput } from "./mcp.client.ts";
 
-const connected = catalog.shape.tools.element.extend({
-  serverId: z.uuid(),
-  server: z.string(),
-  label: z.string(),
-  connectionId: z.uuid(),
-  revision: z.uuid(),
-  account: z.string(),
-  alias: z.string(),
-});
-const serverSkill = connected
-  .pick({ serverId: true, server: true, connectionId: true, revision: true })
-  .extend({
-    name: z.string(),
-    description: z.string(),
-    manifest,
-  });
-export type ServerSkill = z.infer<typeof serverSkill>;
 export const snapshot = z.object({
   accounts: z.array(z.object({ name: z.string(), connected: z.boolean() })),
   tools: z.array(connected),

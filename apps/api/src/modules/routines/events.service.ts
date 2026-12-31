@@ -1,7 +1,8 @@
 import { issueStatus, mentionedIn, MOST_FAILURES, statusName, withNames } from "@company/shared";
 import type { Happened, RoutineOutcome, When } from "@company/shared";
 import type { z } from "zod";
-import type { Database, Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
+import type { Database } from "../../database/database.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import type { Waiting } from "./events.repository.ts";

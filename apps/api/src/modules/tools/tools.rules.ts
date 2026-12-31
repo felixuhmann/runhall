@@ -39,3 +39,5 @@ export function effectiveRule(
   );
   return rule === "ask" && isAllowedHere ? "on" : rule;
 }
+
+export const defaultRule = (readOnly: boolean): "on" | "ask" => (readOnly ? "on" : "ask");

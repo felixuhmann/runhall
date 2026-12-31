@@ -1,8 +1,9 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { openCalls, toMessages, toScreen } from "./history.rules.ts";
-import type { RunEvent, Step } from "./history.rules.ts";
+import { openCalls, toMessages } from "./history.rules.ts";
 import { SWITCHED_OFF, waiting } from "./requests.text.ts";
+import type { RunEvent, Step } from "./runs.schemas.ts";
+import { toScreen } from "./timeline.rules.ts";
 
 const JAY = "00000000-0000-4000-8000-000000000001";
 const [ONE, TWO] = ["00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b"];

@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import type { PauseReason } from "@company/shared";
 import type { HandBack, Queue } from "../../platform/queue.ts";
-import type { Reason } from "./history.rules.ts";
 
 type Task = Prisma.TaskModel;
 
@@ -72,7 +72,7 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
         waitingFor,
         ...data
       }: Pick<Task, "state" | "waitingAgentId" | "handOffs" | "endedAt" | "resultPosition"> & {
-        waitingFor: Reason | "request" | null;
+        waitingFor: PauseReason | "request" | null;
       },
     ) =>
       tx.task.updateMany({

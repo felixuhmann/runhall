@@ -6,8 +6,8 @@ import {
   relationshipName,
 } from "@company/shared";
 import type { FieldValue, MergeProperty, SalesField } from "@company/shared";
-import { sayDay } from "../sales-import/cells.rules.ts";
-import type { CompanyRow, ContactRow } from "./activity.rules.ts";
+import { sayDay } from "../sales-import/sales-import.text.ts";
+import type { CompanyRow, ContactRow } from "./activity.schemas.ts";
 
 const inWords = ({ type, choices }: SalesField, value: FieldValue | undefined) => {
   if (value === undefined) {

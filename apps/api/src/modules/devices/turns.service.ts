@@ -10,15 +10,15 @@ import type {
 import { DEVICE_ENVELOPE, DEVICE_MESSAGE_LIMIT, MAC, modelKey } from "@company/shared";
 import type { DeviceModel, TurnPart } from "@company/shared";
 import type { Runtime } from "../../app/runtime.ts";
-import type { Reader } from "../../database/database.ts";
+import type { Reader } from "../../database/actors.ts";
 import { enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
-import type { DeviceInUse } from "../models/models.service.ts";
+import type { DeviceInUse } from "../models/open-model.service.ts";
+import { REPLY_LIMIT } from "../models/request.client.ts";
 import { answersIn } from "../runs/history.rules.ts";
-import type { ContentOf } from "../runs/history.rules.ts";
-import { REPLY_LIMIT } from "../runs/instructions.text.ts";
 import { howToShow, picturesOf } from "../runs/pictures.service.ts";
 import type { Seen } from "../runs/pictures.service.ts";
+import type { ContentOf } from "../runs/runs.schemas.ts";
 import type { TurnOf } from "./turns.repository.ts";
 import { savedBegin, savedResult } from "./turns.schemas.ts";
 

@@ -1,7 +1,8 @@
 import { IMPORT_DAYS, fieldTypeName, importProperties, leftOutText } from "@company/shared";
 import type { ImportPreview, SalesField, SalesKind } from "@company/shared";
-import { listOf } from "../issues/filter-by-name.rules.ts";
-import { MANY, typeInWords } from "../sales-fields/by-name.rules.ts";
+import { MANY } from "../sales-fields/by-name.rules.ts";
+import { typeInWords } from "../sales-fields/sales-fields.text.ts";
+import { listOf } from "../tools/wording.text.ts";
 
 const inFull = (count: number) => count.toLocaleString("en");
 export const countOf = (count: number, kind: SalesKind) =>
@@ -125,3 +126,6 @@ export function previewInWords(
     `A column can go to ${listOf(properties)}.`,
   ].join("\n");
 }
+
+const dayText = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+export const sayDay = (iso: string) => dayText.format(new Date(iso));

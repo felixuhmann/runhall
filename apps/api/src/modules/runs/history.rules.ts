@@ -1,229 +1,33 @@
-import {
-  awaitedCommand,
-  harnessName,
-  lesson,
-  MAC,
-  macCall,
-  modelKey,
-  pauseReason,
-  pickedModel,
-  threadFile,
-  undoneLesson,
-} from "@company/shared";
-import type {
-  Change,
-  ConversationEvent,
-  PauseReason,
-  Reply,
-  Run,
-  ThreadModel,
-} from "@company/shared";
-import { modelMessageSchema } from "ai";
+import { MAC, macCall, modelKey } from "@company/shared";
+import type { PauseReason, ThreadModel } from "@company/shared";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
-import { z } from "zod";
-import { isAboutNote, isLeftOut, remembered } from "../agents/notes.rules.ts";
-import { stoppedReceipt, toldOf } from "../computers/receipts.text.ts";
-import { macAllowed } from "../devices/call-card.rules.ts";
-import { filesText } from "../files/files.rules.ts";
-import type { SentFile } from "../files/files.rules.ts";
-import { routineMessage, routineStarted } from "../routines/routines.rules.ts";
-import { keptText, loadedIn, startedSkill, startedText } from "../skills/loaded-skill.text.ts";
-import type { StartedSkill } from "../skills/loaded-skill.text.ts";
-import { changeBy, forModel, lookupOf, resultOf } from "../tools/results.text.ts";
-import { estimateTokens, summaryMessage } from "./compaction.text.ts";
-import type { Placed } from "./compaction.text.ts";
+import type { z } from "zod";
+import { isLeftOut } from "../agents/notes.rules.ts";
+import { toldOf } from "../computers/receipts.text.ts";
+import { forModel } from "../connections/connected-tools.text.ts";
+import { macAllowed } from "../devices/calls.text.ts";
+import { filesText } from "../files/files.text.ts";
+import { routineMessage } from "../routines/routines.rules.ts";
+import { keptText, loadedIn, startedText } from "../skills/loaded-skill.text.ts";
+import { summaryMessage } from "./compaction.text.ts";
+import type { Placed } from "./context.rules.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.rules.ts";
 import { withoutReasoning } from "./reasoning.rules.ts";
 import {
   agentFor,
   answersMessage,
-  cardOf,
-  closed,
   closedMessage,
-  decided,
   declinedMessage,
   handedBackMessage,
-  made,
   madeMessage,
   stillWaitingMessage,
   STOPPED,
   stoppedCommandMessage,
   UNKNOWN,
 } from "./requests.text.ts";
-import { assignment, reports, resultsMessage, taskMessage } from "./tasks.text.ts";
-
-const text = z.object({ text: z.string() });
-/** What came with the words, under the names it has in the thread. */
-const files = z.array(threadFile);
-/** What a person said, and the actor who said it. */
-const words = text.extend({ by: z.uuid(), files });
-/** `for` is the person an agent works for that wrote this. Null when a person wrote it. */
-const written = words.extend({ for: z.uuid().nullable() });
-/** `delegateTo` is the agent chosen with `@`, and `skills` are those started with `/`. */
-const addressed = written.extend({
-  /** The routine that caused it when an agent wrote it. Null when a person did or asked for it. */
-  routineId: z.uuid().nullable(),
-  delegateTo: z.uuid().nullable(),
-  skills: z.array(startedSkill),
-});
-const claim = z.int();
-/** What one finished model request reported. */
-const request = z.object({
-  model: z.string(),
-  tokens: z.object({ input: z.number().nullable(), output: z.number().nullable() }),
-  /** In US dollars. */
-  cost: z.number().nullable(),
-  milliseconds: z.number(),
-  claim,
-});
-/** Two endpoints or devices can offer a model of the same name. */
-const requested = <Shape extends z.ZodRawShape, Own extends z.ZodRawShape>(
-  rest: Shape,
-  onDevice: Own,
-) =>
-  z.union([
-    request.extend({ connectionId: z.uuid(), ...rest }),
-    request.extend({ deviceId: z.uuid(), harness: harnessName, ...onDevice, ...rest }),
-  ]);
-
-const runEvent = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("task"), content: assignment }),
-  z.object({ kind: z.literal("routine"), content: routineStarted }),
-  z.object({ kind: z.literal("results"), content: reports }),
-  z.object({
-    kind: z.literal("result"),
-    content: z.object({
-      step: z.int(),
-      toolCallId: z.string(),
-      tool: z.string(),
-      output: z.json(),
-      /** The card that a person decides about, which the same call can have opened before. */
-      waitsFor: cardOf.nullable(),
-    }),
-  }),
-  z.object({ kind: z.literal("decided"), content: decided }),
-  z.object({
-    kind: z.literal("sent"),
-    content: z.object({ step: z.int(), toolCallId: z.string(), detail: z.json() }),
-  }),
-  z.object({ kind: z.literal("made"), content: made }),
-  z.object({ kind: z.literal("closed"), content: closed }),
-  /** Begins a run. Only a follow-up has the ID that the browser gave it. */
-  z.object({
-    kind: z.literal("question"),
-    content: addressed.extend({ id: z.string().optional() }),
-  }),
-  /** Joins the run under way, which then goes on after its answer. */
-  z.object({ kind: z.literal("message"), content: addressed.extend({ id: z.string() }) }),
-  /**
-   * Words for the teammates in `to`, in a shared thread, or those of another agent, which name
-   * nobody. They start nothing and keep no run open.
-   */
-  z.object({
-    kind: z.literal("note"),
-    content: written.extend({ id: z.string(), to: z.array(z.uuid()) }),
-  }),
-  z.object({
-    kind: z.literal("step"),
-    content: requested(
-      {
-        /** The whole reply with its reasoning and tool results, because some providers need it back. */
-        messages: z.array(modelMessageSchema),
-        instructions: z.int(),
-        /** The newest version of the note about the person that its request had shown. */
-        note: z.int().nullable(),
-        /** The position of the newest event when it began. */
-        seen: z.int(),
-      },
-      /** The session of the harness that ended with it. Null for a step that was not the last one. */
-      { session: z.string().nullable() },
-    ),
-  }),
-  /** Stands for everything up to and with the step at `upTo`, apart from what the person said. */
-  z.object({
-    kind: z.literal("summary"),
-    content: requested({ text: z.string(), upTo: z.int() }, {}),
-  }),
-  /**
-   * What an answer on a device cost, when the device knew it only after the step with its calls. Nobody
-   * sees more of it than the sum.
-   */
-  z.object({ kind: z.literal("spent"), content: requested({}, {}) }),
-  /** `command` is the one that it waited for. */
-  z.object({
-    kind: z.literal("stopped"),
-    content: text.extend({ command: awaitedCommand.nullable() }),
-  }),
-  /** The agent hears about it as the result of its call, or never when it only looked back. */
-  z.object({ kind: z.literal("learned"), content: lesson }),
-  /** `name` is that of the lesson. */
-  z.object({ kind: z.literal("undone"), content: undoneLesson.extend({ name: z.string() }) }),
-  z.object({
-    kind: z.literal("continued"),
-    content: z.object({
-      id: z.string(),
-      text: z.string().nullable(),
-      delegateTo: z.uuid().nullable(),
-      /** Why it had been paused. */
-      reason: pauseReason,
-      claim,
-      by: z.uuid(),
-      skills: z.array(startedSkill),
-      files,
-    }),
-  }),
-  /**
-   * The run waits for its device from here on. `hasStarted` says that the device had begun to work on
-   * something that no step says. It may have cost something, so it counts like a lost worker.
-   */
-  z.object({
-    kind: z.literal("waited"),
-    content: z.object({ deviceId: z.uuid(), hasStarted: z.boolean() }),
-  }),
-  /**
-   * Begins a run on a model of the workspace, which goes on with the work of the run `from` on `device`.
-   * That is its name, because it can be gone later. After a question it says that the thread left the
-   * device with that.
-   */
-  z.object({
-    kind: z.literal("company"),
-    content: z.object({
-      id: z.string(),
-      by: z.uuid(),
-      from: z.object({ runId: z.uuid(), claim }),
-      device: z.string(),
-      picked: pickedModel,
-    }),
-  }),
-  /**
-   * A message of a private thread that its person shared as this one. It is history and began nothing
-   * here. `at` is when it was written there.
-   */
-  z.object({
-    kind: z.literal("copied"),
-    content: written.extend({
-      /** Whether an agent answered with it. */
-      isAnswer: z.boolean(),
-      at: z.iso.datetime(),
-      /** Tells the same request from another one with this ID. Only the first message has it. */
-      request: z.string().nullable(),
-    }),
-  }),
-]);
-export type Draft = NonNullable<Run["draft"]>;
-export type Reason = PauseReason;
-export type RunEvent = z.infer<typeof runEvent>;
-export type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>["content"];
-export type Step = ContentOf<"step">;
-export type Summary = ContentOf<"summary">;
-export type Cost = ContentOf<"spent">;
-export type Copied = ContentOf<"copied">;
-export type Waited = ContentOf<"waited">;
-type Company = ContentOf<"company">;
-export interface Saved {
-  position: number;
-  event: RunEvent;
-}
+import type { RunEvent, Saved, ContentOf, Company, Copied, OfRun } from "./runs.schemas.ts";
+import { isStep, isSummary } from "./runs.schemas.ts";
+import { resultsMessage, taskMessage } from "./tasks.text.ts";
 
 /** The routine that caused the work which this event gives. Null when a person gave it. */
 export const routineIn = ({ kind, content }: RunEvent): string | null =>
@@ -232,22 +36,6 @@ export const routineIn = ({ kind, content }: RunEvent): string | null =>
 /** The person who gave the work of this event, or for whom an agent did. Null when a routine did. */
 export const personIn = ({ content }: RunEvent): string | null =>
   "for" in content && content.for !== null ? content.for : "by" in content ? content.by : null;
-
-export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
-  runEvent.parse(stored);
-
-/** Whoever said something in these events, or was told something. */
-export const namedIn = (saved: Array<Saved>): Array<string> => [
-  ...new Set(
-    saved.flatMap(({ event: { content } }) => [
-      ...("by" in content ? [content.by] : []),
-      ...("delegateTo" in content && content.delegateTo ? [content.delegateTo] : []),
-      ...("for" in content && content.for ? [content.for] : []),
-      ...("done" in content ? [...content.done, ...content.waiting].map((it) => it.agent) : []),
-      ...("to" in content ? content.to : []),
-    ]),
-  ),
-];
 
 /** In the order the model learned it. What the person said during a step comes after that step. */
 function asLearned(saved: Array<Saved>): Array<Saved> {
@@ -275,7 +63,7 @@ const inResult = (value: z.core.util.JSONType) =>
     ? ({ type: "text", value } as const)
     : ({ type: "json", value } as const);
 
-const partsOf = (messages: Array<ModelMessage>) =>
+export const partsOf = (messages: Array<ModelMessage>) =>
   messages.flatMap((message): Array<Part> => {
     if (typeof message.content === "string") {
       return [{ type: "text", text: message.content }];
@@ -646,9 +434,6 @@ function waitingIn(saved: Array<Saved>, steps: ReadonlySet<number>, position: nu
   return [...waiting.values()];
 }
 
-const isSummary = ({ event }: Saved) => event.kind === "summary";
-const isStep = ({ event }: Saved) => event.kind === "step";
-
 /**
  * Everything before a request, as the model gets it. Later requests only add to the end, until a summary.
  * `onDevice` says where that model runs.
@@ -702,24 +487,6 @@ export function toMessages(
   ];
 }
 
-/** What the model requests that finished cost. */
-const requestsIn = (saved: Array<Saved>) =>
-  saved.flatMap(({ event }) =>
-    event.kind === "step" || event.kind === "summary" || event.kind === "spent"
-      ? [event.content]
-      : [],
-  );
-
-/** What a request used. An endpoint that reports nothing counts as none. */
-const tokensOf = ({ tokens: { input, output } }: Pick<Step, "tokens">) =>
-  (input ?? 0) + (output ?? 0);
-
-/** Whether there is a summary that no step has used yet. */
-export const hasNewSummary = (saved: Array<Saved>) =>
-  saved.findLastIndex(isSummary) > saved.findLastIndex(isStep);
-
-type OfRun = Saved & { runId: string };
-
 /** What the harness of the session does not know, or what broke off its work. */
 const ENDS_SESSION = new Set<RunEvent["kind"]>([
   "summary",
@@ -756,278 +523,3 @@ export function sessionOf(
     ? content.session
     : null;
 }
-
-const stepMessages = (rows: Array<Saved>) =>
-  rows.flatMap(({ event }) => (event.kind === "step" ? event.content.messages : []));
-
-/**
- * Tokens in the next request. The endpoint counted all but what came after the last reply. When
- * that reply ended an answer, it also counted the reasoning of that answer, which `kept` no longer
- * has.
- */
-export function contextSize(
-  saved: Array<OfRun>,
-  kept: Array<OfRun>,
-  messages: Array<Placed>,
-): number {
-  const start = saved.findLastIndex(isSummary) + 1;
-  const counted = saved.slice(start).findLast(({ event }) => event.kind === "step");
-  const tokens = counted?.event.kind === "step" ? tokensOf(counted.event.content) : 0;
-  if (!counted || !tokens) {
-    return estimateTokens(messages);
-  }
-  const isLeftOut = !kept.includes(counted);
-  const ofAnswer = (rows: Array<OfRun>) =>
-    isLeftOut ? stepMessages(rows.slice(start).filter(({ runId }) => runId === counted.runId)) : [];
-  const since = messages.findLastIndex(({ role }) => role === "assistant") + 1;
-  return (
-    tokens -
-    (estimateTokens(ofAnswer(saved)) - estimateTokens(ofAnswer(kept))) +
-    estimateTokens(messages.slice(since))
-  );
-}
-
-/**
- * What a run used. `isCutOff` says that one of its requests ended without a report. Those on a
- * device cost nothing, so they do not make the cost unknown.
- */
-export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
-  const requests = requestsIn(own);
-  const paid = requests.filter((request) => "connectionId" in request);
-  const costs = paid.flatMap(({ cost }) => cost ?? []);
-  const usd =
-    costs.length > 0 && costs.length === paid.length
-      ? costs.reduce((sum, cost) => sum + cost, 0)
-      : null;
-  return {
-    usd,
-    tokens: requests.reduce((sum, request) => sum + tokensOf(request), 0),
-    isAtLeast:
-      isCutOff ||
-      (usd === null &&
-        requests.some(
-          ({ cost, tokens }) => cost === null && tokens.input === null && tokens.output === null,
-        )),
-  };
-}
-
-const named = (skills: Array<StartedSkill>) =>
-  skills.map(({ id, name, version }) => ({ id, name, version }));
-
-function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): Change | null {
-  if (event.content.waitsFor) {
-    return null;
-  }
-  if (isAboutNote(event)) {
-    const { data } = remembered.safeParse(event.content.output);
-    return { kind: "note", about: forId, isSaved: data?.isSaved ?? false };
-  }
-  return changeBy(event.content);
-}
-
-/** Null for what only the card shows. */
-export function toScreen({
-  position,
-  event,
-  runId,
-  forId,
-}: OfRun & { forId: string }): ConversationEvent | null {
-  const { kind, content } = event;
-  switch (kind) {
-    case "question":
-    case "message":
-      return {
-        position,
-        kind,
-        text: content.text,
-        by: content.by,
-        for: content.for,
-        delegateTo: content.delegateTo,
-        skills: named(content.skills),
-        files: content.files,
-      };
-    case "result":
-      return { position, kind, change: changeOf(event, forId) };
-    case "made": {
-      const change = content.tool === MAC ? null : changeBy(content);
-      const isChanged =
-        change &&
-        (change.kind !== "page" || change.page) &&
-        (change.kind !== "issue" || change.issue) &&
-        (change.kind !== "project" || change.project) &&
-        (change.kind !== "customer" || change.customer) &&
-        (change.kind !== "label" || change.isDone) &&
-        (change.kind !== "salesSettings" || change.isDone) &&
-        (change.kind !== "trash" || change.item) &&
-        (change.kind !== "routine" || change.routine) &&
-        (change.kind !== "thread" || change.thread);
-      return isChanged ? { position, kind: "result", change } : null;
-    }
-    case "sent":
-    case "closed":
-    case "waited":
-    case "spent":
-      return null;
-    case "company":
-      return {
-        position,
-        kind,
-        runId,
-        by: content.by,
-        device: content.device,
-        model: content.picked.model,
-      };
-    case "decided":
-      return { position, kind, runId, requestId: content.requestId };
-    case "results":
-      return {
-        position,
-        kind,
-        runId,
-        done: content.done.map(({ taskId, state, files }) => ({ taskId, state, files })),
-        waiting: content.waiting.map(({ taskId, reason, questions }) => ({
-          taskId,
-          state: questions.length > 0 ? "asks" : reason === "request" ? "undecided" : "paused",
-        })),
-      };
-    case "task":
-      return {
-        position,
-        kind,
-        text: content.text,
-        by: content.by,
-        for: content.for,
-        files: content.files,
-      };
-    case "routine": {
-      const { routine, text, at, startedBy, happened, isBack, late } = content;
-      const lateAt = late?.at ?? null;
-      return { position, kind, routine, text, at, startedBy, happened, isBack, lateAt };
-    }
-    case "step":
-      return { position, kind, ...replyOf(content.messages) };
-    case "summary":
-      return { position, kind, text: content.text, upTo: content.upTo };
-    case "continued":
-      return {
-        position,
-        kind,
-        text: content.text,
-        reason: content.reason,
-        by: content.by,
-        delegateTo: content.delegateTo,
-        skills: named(content.skills),
-        files: content.files,
-      };
-    case "stopped":
-      return {
-        position,
-        kind,
-        text: content.text,
-        change: content.command && stoppedReceipt(content.command).shown,
-      };
-    case "note":
-      return {
-        position,
-        kind,
-        text: content.text,
-        by: content.by,
-        for: content.for,
-        to: content.to,
-        files: content.files,
-      };
-    case "learned":
-      return { position, kind, ...content };
-    case "undone":
-      return { position, kind, lesson: content.lesson, by: content.by };
-    case "copied": {
-      const { request: _, ...shown } = content;
-      return { position, kind, ...shown, sharedBy: forId };
-    }
-  }
-}
-
-function lookupsOf(messages: Array<ModelMessage>) {
-  const parts = partsOf(messages);
-  const results = new Map(
-    parts.flatMap((part) => (part.type === "tool-result" ? [[part.toolCallId, part.output]] : [])),
-  );
-  return parts.flatMap((part) => {
-    if (part.type !== "tool-call") {
-      return [];
-    }
-    const stored = results.get(part.toolCallId);
-    const output = stored && "value" in stored ? stored.value : null;
-    const lookup = lookupOf(part, output);
-    return lookup ? [{ lookup, output }] : [];
-  });
-}
-
-export const replyOf = (messages: Array<ModelMessage>): Reply => ({
-  text: partsOf(messages)
-    .map((part) => (part.type === "text" ? part.text : ""))
-    .join(""),
-  lookups: lookupsOf(messages).map(({ lookup }) => lookup),
-});
-
-/**
- * What people and agents wrote, for the search and for agents that read a thread. Never what a tool
- * was asked or answered: that would find every page an agent ever read, and what it noted about a
- * person. A report stands in the thread it comes from.
- */
-export function wordsIn({ kind, content }: RunEvent): string {
-  switch (kind) {
-    case "task":
-      return `${content.title}\n\n${content.text}`;
-    case "step":
-      return replyOf(content.messages).text;
-    case "question":
-    case "message":
-    case "note":
-    case "stopped":
-    case "copied":
-      return content.text;
-    case "continued":
-      return content.text ?? "";
-    case "decided": {
-      const { decision } = content;
-      return decision.kind === "answer"
-        ? decision.answers.map(({ question, text }) => `${question}\n${text}`).join("\n\n")
-        : decision.kind === "decline"
-          ? (decision.reason ?? "")
-          : "";
-    }
-    // Each run repeats the instruction.
-    case "routine":
-    case "sent":
-    case "result":
-    case "made":
-    case "closed":
-    case "results":
-    case "summary":
-    case "learned":
-    case "undone":
-    case "waited":
-    case "spent":
-    case "company":
-      return "";
-  }
-}
-
-/** What the agent attached to its answers. */
-export const attachedIn = (saved: Array<Saved>): Array<SentFile> =>
-  saved.flatMap(({ event }) => {
-    const change =
-      event.kind === "result" || event.kind === "made" ? changeBy(event.content) : null;
-    return change?.kind === "file" ? [change.file] : [];
-  });
-
-/** What the lookups of a step gave the model, or a call that changed something. */
-export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
-  kind === "step"
-    ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
-    : kind === "result" || kind === "made"
-      ? [resultOf(content.output, content.tool)]
-      : kind === "stopped" && content.command
-        ? [resultOf(stoppedReceipt(content.command))]
-        : [];

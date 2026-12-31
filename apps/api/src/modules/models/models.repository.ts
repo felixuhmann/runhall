@@ -1,6 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { Step } from "../runs/history.rules.ts";
+import type { Step } from "../runs/runs.schemas.ts";
 import type { PickedModel } from "./picked-model.rules.ts";
 
 const connectionFields = {

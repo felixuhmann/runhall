@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma, Transaction } from "@company/db";
-import type { SentFile } from "./files.rules.ts";
+import type { ThreadFile } from "@company/shared";
 
 /** Row-level security leaves out the files of threads that whoever acts cannot see. */
 export function fileRecords(tx: Transaction, workspaceId: string) {
@@ -51,7 +51,7 @@ export function fileRecords(tx: Transaction, workspaceId: string) {
      * They stay like that until the transaction ends. Everyone locks them in the same order.
      */
     hold: (ids: Array<string>, by: string, conversationId: string) =>
-      tx.$queryRaw<Array<SentFile & { conversationId: string | null }>>`
+      tx.$queryRaw<Array<ThreadFile & { conversationId: string | null }>>`
         SELECT "id", "name", "size", "conversation_id" AS "conversationId" FROM "file"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])
           AND "by" = ${by}::uuid
@@ -72,7 +72,7 @@ export function fileRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** Needs `hold`, and a message that names them. Leaves out those that already have a thread. */
-    send: async (conversationId: string, files: Array<SentFile>) => {
+    send: async (conversationId: string, files: Array<ThreadFile>) => {
       for (const { id, name } of files) {
         await tx.file.updateMany({
           where: { workspaceId, id, conversationId: null },
@@ -82,7 +82,7 @@ export function fileRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** Adds the same bytes to another thread, for whoever acts. False when they cannot see the file. */
-    copy: async (from: string, { id, name }: Omit<SentFile, "size">, conversationId: string) =>
+    copy: async (from: string, { id, name }: Omit<ThreadFile, "size">, conversationId: string) =>
       (await tx.$executeRaw`
         INSERT INTO "file" ("workspace_id", "id", "conversation_id", "name", "size", "content", "by")
         SELECT "workspace_id", ${id}::uuid, ${conversationId}::uuid, ${name}, "size", "content", scope_actor()

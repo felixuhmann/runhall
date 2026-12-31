@@ -1,35 +1,11 @@
-import type { Lookup } from "@company/shared";
 import type { ModelMessage } from "ai";
-import { z } from "zod";
+import type { z } from "zod";
 import { partOf } from "../../platform/text-part.ts";
-import { KEPT_SKILLS, NAMED_FILES } from "../runs/limits.rules.ts";
+import { KEPT_SKILLS, NAMED_FILES } from "./limits.rules.ts";
+import { loadSkillTool } from "./skills.schemas.ts";
+import type { UsedSkill, StartedSkill } from "./skills.schemas.ts";
 
-/** The version of a skill that a run has. */
-const usedSkill = z.object({ id: z.string(), name: z.string(), version: z.int() });
-export type UsedSkill = z.infer<typeof usedSkill>;
-
-/** A skill that a person started with `/`, before the run checks its tools. */
-export const startedSkill = usedSkill.extend({ text: z.string(), requires: z.array(z.string()) });
-export type StartedSkill = z.infer<typeof startedSkill>;
-
-const from = z.int().min(0).optional();
-export const loadSkillTool = {
-  input: z.object({ name: z.string(), file: z.string().optional(), from }),
-  output: z.object({
-    skill: z.union([usedSkill, z.object({ id: z.string(), server: z.string(), name: z.string() })]),
-    file: z.string().optional(),
-    text: z.string(),
-    more: z.string().optional(),
-    files: z.array(z.string()).optional(),
-    note: z.string().optional(),
-  }),
-};
 type Loaded = z.infer<typeof loadSkillTool.output>;
-
-export const findSkillsTool = {
-  input: z.object({ query: z.string() }),
-  output: z.object({ skills: z.array(z.object({ name: z.string(), description: z.string() })) }),
-};
 
 export interface FileFacts {
   path: string;
@@ -164,44 +140,4 @@ export function keptText(skills: Array<Pick<StartedSkill, "id" | "text">>): stri
   return kept.length > 0
     ? `These skills were loaded earlier in this conversation:\n${kept.map(({ text }) => text).join("\n")}`
     : null;
-}
-
-/** What the tools for skills look like to a person. Null for any other tool. */
-export function skillLookup(toolName: string, input: unknown, output?: unknown): Lookup | null {
-  if (toolName === "find_skills") {
-    const { data: call } = findSkillsTool.input.safeParse(input);
-    const { data: result } = findSkillsTool.output.safeParse(output);
-    return call
-      ? {
-          kind: "skills",
-          query: call.query,
-          found: output === undefined ? null : (result?.skills.length ?? 0),
-        }
-      : null;
-  }
-  if (toolName !== "load_skill") {
-    return null;
-  }
-  const { data: call } = loadSkillTool.input.safeParse(input);
-  const { data: result } = loadSkillTool.output.safeParse(output);
-  return call
-    ? {
-        kind: "skill",
-        name: call.name,
-        file: call.file ?? null,
-        skill: result?.skill ?? null,
-        isDone: output !== undefined,
-      }
-    : null;
-}
-
-/** What `find_skills` gave the model, as Markdown. Null for another result. */
-export function foundSkills(output: unknown): string | null {
-  const { data } = findSkillsTool.output.safeParse(output);
-  return (
-    (data &&
-      (data.skills.map(({ name, description }) => `- **${name}** ${description}`).join("\n") ||
-        "It found no skills.")) ??
-    null
-  );
 }

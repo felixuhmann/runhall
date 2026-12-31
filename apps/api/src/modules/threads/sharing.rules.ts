@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { answerIn } from "@company/shared";
 import type { Run, ShareInput, SharePreview } from "@company/shared";
-import { estimateTokens } from "../runs/compaction.text.ts";
-import type { Placed } from "../runs/compaction.text.ts";
-import { attachedIn, NOTE, replyOf, toMessages, toScreen } from "../runs/history.rules.ts";
-import type { Copied, RunEvent, Saved } from "../runs/history.rules.ts";
-import { COPY } from "../runs/limits.rules.ts";
+import { estimateTokens } from "../runs/context.rules.ts";
+import type { Placed } from "../runs/context.rules.ts";
+import { NOTE, toMessages } from "../runs/history.rules.ts";
+import type { Copied, RunEvent, Saved } from "../runs/runs.schemas.ts";
+import { attachedIn, replyOf, toScreen } from "../runs/timeline.rules.ts";
 
 type Row = Saved & { runId: string; forId: string; at: Date };
 /** A message of a private thread before its links were checked. */
@@ -179,3 +179,9 @@ const shortened = (threadId: string | null) =>
   `${NOTE}The history that was copied into this thread is too long to be here in full, so older messages or the end of a long one are missing. ${
     threadId ? `Read them with read_thread and threadId ${threadId}.` : "Say so when they matter."
   }`;
+
+/**
+ * The part of it that the messages of a copied thread may fill, and the tokens of the window where an
+ * endpoint does not say.
+ */
+export const COPY = { share: 0.25, window: 64_000 };

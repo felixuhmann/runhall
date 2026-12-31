@@ -3,8 +3,9 @@ import type { MacCall, ThreadModel } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { withoutNote } from "../agents/notes.rules.ts";
 import { sessionOf } from "../runs/history.rules.ts";
-import type { Saved } from "../runs/history.rules.ts";
-import { macAllowed, macCard, macTitle, macWaiting } from "./call-card.rules.ts";
+import type { Saved } from "../runs/runs.schemas.ts";
+import { macCard, macTitle } from "./call-card.rules.ts";
+import { macAllowed, macWaiting } from "./calls.text.ts";
 
 const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}): MacCall => ({
   tool,

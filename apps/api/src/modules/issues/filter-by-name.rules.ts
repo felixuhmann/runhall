@@ -1,107 +1,9 @@
-import type {
-  CustomerName,
-  DealChoice,
-  IssueFilter,
-  Label,
-  ProjectChoice,
-  ProjectKind,
-  SalesKind,
-} from "@company/shared";
-import { literal } from "../search/search.rules.ts";
+import type { CustomerName, DealChoice, IssueFilter, Label, ProjectChoice } from "@company/shared";
+import { noCustomerCalled, filterOfCustomers } from "../customers/by-name.rules.ts";
+import { projectCalled, noProjectCalled } from "../projects/projects.text.ts";
+import { lower, noneCalled, isNone, isAny } from "../tools/wording.text.ts";
+import { filterOfPeople, peopleCalled } from "../workspaces/people-by-name.rules.ts";
 import type { NamedFilter } from "./issues.schemas.ts";
-
-const NAMES = 50;
-const listed = new Intl.ListFormat("en", { type: "conjunction" });
-/** Such as “Ana, Ben, and Mira”. */
-export const listOf = (names: Array<string>) => listed.format(names);
-
-/** Ends a sentence once, also when the words at its end bring their own full stop. */
-export const ended = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`);
-
-/** Says that nothing has this name, and which names there are. */
-export function noneCalled(
-  given: string,
-  [one, many]: [
-    (
-      | "member"
-      | "person"
-      | "agent"
-      | "label"
-      | "stage"
-      | "project"
-      | "field"
-      | "choice"
-      | "file"
-      | "column"
-      | "property"
-    ),
-    string,
-  ],
-  names: Array<string>,
-): string {
-  const first = names.length > NAMES ? `The first ${NAMES} ${many} are` : `The ${many} are`;
-  const some =
-    names.length === 0 ? `There are no ${many}.` : `${first} ${listOf(names.slice(0, NAMES))}.`;
-  return `There is no ${one} called “${given}”. ${some}`;
-}
-
-/** Those with this name or, when nobody has it, those with this first name. */
-export function peopleCalled<Person extends { name: string }>(
-  people: Array<Person>,
-  given: string,
-): Array<Person> {
-  const wanted = given.trim().toLowerCase();
-  const exact = people.filter(({ name }) => name.toLowerCase() === wanted);
-  return exact.length > 0
-    ? exact
-    : people.filter(({ name }) => name.toLowerCase().split(/\s+/u)[0] === wanted);
-}
-
-/**
- * A text in which `@Ana` or `@Ana Rivera` names someone, as it is saved. `unclear` are the names that
- * several people have. An `@` before anything else stays as it is.
- */
-export function namingIn(text: string, people: Array<{ userId: string; name: string }>) {
-  const names = people
-    .flatMap(({ name }) => [name, ...name.split(/\s+/u).slice(0, 1)])
-    .toSorted((one, other) => other.length - one.length)
-    .map(literal);
-  const unclear: Array<string> = [];
-  const named = new RegExp(`(?<![\\p{L}\\p{N}_])@(${names.join("|")})(?![\\p{L}\\p{N}_])`, "giu");
-  const body = text.replaceAll(named, (words, name: string) => {
-    const [person, another] = peopleCalled(people, name);
-    if (another) {
-      unclear.push(name);
-    }
-    return person ? `<person:${person.userId}>` : words;
-  });
-  return { body, unclear };
-}
-
-/** Names as someone gave them, and what `me` and `none` stand for. */
-export const said = (names: Array<string>, own: Record<string, string>) =>
-  names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
-
-const lower = (name: string) => name.trim().toLowerCase();
-export const isNone = (name: string) => lower(name) === "none";
-export const isAny = (name: string) => lower(name) === "any";
-
-/**
- * The IDs of a filter as people read them. Their names are those of what was found. One of which
- * nothing was found is `one`.
- */
-export function idsInWords(
-  ids: Array<string>,
-  found: Array<string | null>,
-  { one, none }: { one: string; none: string },
-): Array<string> {
-  const names = [...new Set(found.flatMap((name) => name ?? []))];
-  const chosen = ids.filter((id) => !isNone(id));
-  return [
-    ...chosen.map((_, at) => names[at] ?? one),
-    ...(chosen.length < ids.length ? [none] : []),
-  ];
-}
 
 /** The labels with these names, or why one is not there. */
 export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<Label> | string {
@@ -115,48 +17,6 @@ export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<
         ["label", "labels"],
         labels.map(({ name }) => name),
       )} create_label makes a new one.`;
-}
-
-/** Several can have one name, so an agent names a project by its ID. */
-export const projectCalled = <Project extends { id: string }>(
-  projects: Array<Project>,
-  id: string,
-) => projects.find((project) => project.id === lower(id));
-export const noProjectCalled = (id: string, kind: ProjectKind = "project") =>
-  `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_projects.`;
-export const noCustomerCalled = (id: string, kind: SalesKind) =>
-  `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with ${kind === "deal" ? "find_deals" : "find_customers"}.`;
-
-/**
- * The IDs of the people with these names, or why one is not there. A name that several people have
- * stands for all of them. `me` is null where several people can write.
- */
-export function filterOfPeople(
-  names: Array<string>,
-  people: Array<{ userId: string; name: string }>,
-  me: string | null,
-): IssueFilter["assignee"] | string {
-  const wanted: IssueFilter["assignee"] = [];
-  for (const name of names) {
-    const isMe = lower(name) === "me";
-    if (isMe && me === null) {
-      return "Several people can write in this thread, so “me” is nobody. Give a name.";
-    }
-    const found = isMe
-      ? ["me" as const]
-      : isNone(name)
-        ? ["none" as const]
-        : peopleCalled(people, name).map(({ userId }) => userId);
-    if (found.length === 0) {
-      return noneCalled(
-        name,
-        ["person", "people"],
-        people.map((it) => it.name),
-      );
-    }
-    wanted.push(...found);
-  }
-  return wanted;
 }
 
 /** The IDs of the labels with these names, or why one is not there. */
@@ -173,15 +33,6 @@ export function filterOfLabels(
   return typeof chosen === "string"
     ? chosen
     : [...(names.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)];
-}
-
-/** The IDs of these companies, or why one is not there. */
-export function filterOfCustomers(
-  ids: Array<string>,
-  companies: Array<CustomerName>,
-): IssueFilter["customer"] | string {
-  const unknown = ids.find((id) => !isNone(id) && !companies.some((it) => it.id === lower(id)));
-  return unknown === undefined ? ids.map(lower) : noCustomerCalled(unknown, "company");
 }
 
 /** A filter with the IDs of whom and what it names, or why one is not there. */

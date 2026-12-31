@@ -1,21 +1,17 @@
 import { searchInput } from "@company/shared";
 import { z } from "zod";
-import { enterAs } from "../../../database/gate.ts";
 import { isProblem } from "../../../platform/problem.ts";
+import { connectedResult } from "../../connections/connected-tools.text.ts";
 import { searchSales } from "../../customers/search.service.ts";
 import { transcript } from "../../runs/compaction.text.ts";
 import { paired } from "../../runs/history.rules.ts";
 import { wantedBy } from "../../search/passages.service.ts";
-import type { Snippet } from "../../search/search.rules.ts";
-import {
-  connectedResult,
-  NOT_FOUND,
-  partOf,
-  readPageTool,
-  readStepTool,
-  searchPagesTool,
-} from "../../tools/results.text.ts";
+import type { Snippet } from "../../search/snippet.rules.ts";
+import { readStepTool } from "../../threads/threads.schemas.ts";
+import { partOf } from "../../tools/results.text.ts";
 import { reads } from "../../tools/tool.ts";
+import { NOT_FOUND } from "../../tools/wording.text.ts";
+import { readPageTool, searchPagesTool } from "../pages.schemas.ts";
 import { readPageWithRelations, searchPages } from "../pages.service.ts";
 
 /** Of one that was found, for a model. */
@@ -38,7 +34,7 @@ export const pageTools = {
       'Finds pages by the words and the meaning of the query, the best match first, and in sales the companies, contacts and deals that fit, also by what people wrote about them in comments, calls, meetings and emails. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use "quotes" for words that must stand together and -word to leave something out. The text is the passage that fits best. Read a page with read_page, a deal with read_deal, and a company or contact with read_customer.',
     input: searchPagesTool.input,
     run: async (
-      { runtime, reader, job: { workspaceId } },
+      { runtime, reader, job: { workspaceId }, inRecords },
       input,
     ): Promise<z.output<typeof searchPagesTool.output>> => {
       // A model may ask with a whole paragraph.
@@ -49,11 +45,10 @@ export const pageTools = {
       const wanted = await wantedBy(runtime, data.query);
       const [pages, sales] = await Promise.all([
         searchPages(runtime, reader, workspaceId, wanted, PASSAGE_LENGTH),
-        searchSales(
-          (work) => enterAs(runtime.database, workspaceId, reader, ({ records }) => work(records)),
-          wanted,
-          { limit: SALES_LIMIT, length: PASSAGE_LENGTH },
-        ),
+        searchSales((work) => inRecords(({ records }) => work(records)), wanted, {
+          limit: SALES_LIMIT,
+          length: PASSAGE_LENGTH,
+        }),
       ]);
       return {
         pages: pages.map(({ id, title, snippet }) => ({ id, title, snippet: textOf(snippet) })),
@@ -111,11 +106,8 @@ export const pageTools = {
     description:
       "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words. Give toolCallId for the saved reply from a connected tool.",
     input: readStepTool.input,
-    run: async (
-      { runtime, reader, job: { workspaceId, conversationId } },
-      { step, from, toolCallId },
-    ) => {
-      return enterAs(runtime.database, workspaceId, reader, async ({ records: { runs } }) => {
+    run: async ({ job: { conversationId }, inRecords }, { step, from, toolCallId }) => {
+      return inRecords(async ({ records: { runs } }) => {
         const event = await runs.event(conversationId, step);
         if (event?.kind !== "step") {
           return "There is no step with this number.";

@@ -1,6 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { About } from "../sales-activity/sales-activity.rules.ts";
+import type { AboutSales } from "@company/shared";
 import { NAME_LENGTH } from "./threads.rules.ts";
 import type { Place, Work, WorkOn } from "./threads.rules.ts";
 
@@ -52,7 +52,7 @@ export type ThreadRow = {
   waitsForDevice: boolean;
   isWaiting: boolean;
   issueNumber: number | null;
-  sales: About | null;
+  sales: AboutSales | null;
   routine: { id: string; name: string } | null;
   returns: Array<{ id: string; name: string; nextAt: string | null }>;
   revision: number;

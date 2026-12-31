@@ -13,7 +13,7 @@ import { enter } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
 import { Problem } from "../../platform/problem.ts";
 import { alone } from "../customers/customers.service.ts";
-import { checkPeople } from "../issues/comments.service.ts";
+import { checkPeople } from "../workspaces/people.service.ts";
 
 interface Place {
   workspaceId: string;

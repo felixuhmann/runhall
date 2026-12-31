@@ -3,7 +3,7 @@ import { endpoints } from "@company/shared";
 import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { createRuntime } from "../src/app/runtime.ts";
+import { createRuntime } from "../src/app/create-runtime.ts";
 import {
   followConversation,
   readConversation,

@@ -1,11 +1,15 @@
 import { z } from "zod";
-import { registerFamily } from "../src/modules/tools/registry.ts";
+import { startWorker } from "../src/app/jobs.ts";
+import { runtimeOptions } from "../src/app/options.ts";
+import type { Family } from "../src/modules/tools/registry.ts";
 import { outside } from "../src/modules/tools/tool.ts";
+import { dockerClient } from "../src/platform/docker.ts";
+import { readEnv } from "../src/platform/env.ts";
 
 /** Each checkpoint is observed by the parent process, which can cut the reply or kill this one. */
-for (const rule of ["ask", "on"] as const) {
+const testTools = (["ask", "on"] as const).map((rule): Family => {
   const name = "post_" + rule;
-  registerFamily({
+  return {
     rule,
     tools: {
       [name]: outside({
@@ -27,5 +31,15 @@ for (const rule of ["ask", "on"] as const) {
         },
       }),
     },
-  });
-}
+  };
+});
+
+// The worker of the product, with two tools more.
+const env = readEnv(process.env);
+const options = { ...runtimeOptions(env), testTools };
+await options.embed("Ready");
+const stop = await startWorker(options, env.DOCKER_SOCKET ? dockerClient(env.DOCKER_SOCKET) : null);
+console.info("Worker ready");
+
+process.once("SIGINT", () => void stop());
+process.once("SIGTERM", () => void stop());

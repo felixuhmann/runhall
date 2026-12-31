@@ -9,15 +9,14 @@ import type {
   WorkUpdate,
   WrittenLine,
 } from "@company/shared";
-import { ofComments } from "../issues/activity.rules.ts";
-import type { CommentLine } from "../issues/activity.rules.ts";
+import { ofComments } from "../issues/comments.rules.ts";
+import type { CommentLine } from "../issues/comments.rules.ts";
 
 /** A company or a deal by its name of now. */
-export type About = AboutSales;
 
 /** Something written about a company or a deal, also once it was deleted. */
 export type WrittenRow = CommentLine & {
-  about: About;
+  about: AboutSales;
   kind: "comment" | LoggedKind;
   /** Null for a comment. */
   day: string | null;

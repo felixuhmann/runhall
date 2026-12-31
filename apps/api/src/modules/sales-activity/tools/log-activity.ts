@@ -11,18 +11,15 @@ import {
 import type { ActivityTarget } from "@company/shared";
 import { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
-import type { ChangedCustomer } from "../../customers/customers.text.ts";
-import { withId } from "../../customers/tools/change-customer.ts";
-import { customerMissing, dealWith } from "../../deals/tools/change-deal.ts";
-import { listOf } from "../../issues/filter-by-name.rules.ts";
-import { problemsIn } from "../../pages/agent-pages.service.ts";
-import { textNaming } from "../../runs/tools/ask-person.ts";
-import { prepared, writes } from "../../tools/tool.ts";
+import type { ChangedCustomer } from "../../customers/customers.schemas.ts";
+import { customerMissing, dealWith } from "../../deals/by-name.service.ts";
+import { textNaming } from "../../tools/people.ts";
+import { withId, prepared, refused } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
+import { listOf, problemsIn } from "../../tools/wording.text.ts";
 import { addActivity } from "../sales-activity.service.ts";
 import { loggedWith } from "../sales-activity.text.ts";
-
-const refused = (why: string) => `${why} Nothing was saved.`;
 
 const logInput = z.object({
   on: activityTarget.shape.kind,

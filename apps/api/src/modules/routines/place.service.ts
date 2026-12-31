@@ -1,5 +1,5 @@
-import { isUnderWay } from "@company/shared";
 import type { WorkspaceRecords } from "../../database/records.ts";
+import { OPEN } from "../runs/runs.rules.ts";
 import type { RoutineRow } from "./routines.repository.ts";
 
 export type Open = Awaited<ReturnType<WorkspaceRecords["routines"]["open"]>>;
@@ -44,11 +44,10 @@ export async function holdPlace(
   }
   await turns.holdTree(answersIn);
   const latest = await runs.hold(answersIn);
-  const isPaused = latest?.status === "paused";
-  if (!latest || (!isPaused && !isUnderWay(latest.status))) {
+  if (!latest || !OPEN.includes(latest.status)) {
     return { isBusy: false, left: null };
   }
-  const isStuck = isPaused || latest.waitsForDevice;
+  const isStuck = latest.status === "paused" || latest.waitsForDevice;
   // Not once a person gave it other work.
   const isLeft =
     isStuck &&

@@ -1,5 +1,5 @@
 import { afterAll } from "vite-plus/test";
-import { createRuntime } from "../src/app/runtime.ts";
+import { createRuntime } from "../src/app/create-runtime.ts";
 import { enterAs } from "../src/database/gate.ts";
 import { editNote } from "../src/modules/agents/notes.service.ts";
 import {

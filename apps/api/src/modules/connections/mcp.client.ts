@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { serverHeaders, toolSummary } from "@company/shared";
+import { serverHeaders } from "@company/shared";
 import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
@@ -11,17 +11,10 @@ import { UNKNOWN } from "../runs/requests.text.ts";
 import { filesOf, manifest } from "../skills/server-skills.schemas.ts";
 import type { Manifest, Resource } from "../skills/server-skills.schemas.ts";
 import type { Server } from "./connections.repository.ts";
+import { schema, catalog } from "./connections.schemas.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
-export const schema = z
-  .record(z.string(), z.json())
-  .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= 65_536);
 const extension = "io.modelcontextprotocol/skills";
-export const catalog = z.object({
-  tools: z.array(toolSummary.extend({ inputSchema: schema })),
-  skills: z.array(manifest),
-  skillProblem: z.string().nullable(),
-});
 
 const pageSchema = z.object({
   ttlMs: z.number(),

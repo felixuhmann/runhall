@@ -11,7 +11,7 @@ import {
 } from "@company/shared";
 import type { Lookup } from "@company/shared";
 import { z } from "zod";
-import { said } from "../issues/filter-by-name.rules.ts";
+import { said } from "../tools/wording.text.ts";
 import { toHundredths, valueOf } from "./deals.text.ts";
 
 export const USUAL_PERIOD = "twelve_months";

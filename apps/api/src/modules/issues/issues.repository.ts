@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { mentionedIn, issueStatus, isOpen } from "@company/shared";
 import {
   actorFields,
   authorOf,
@@ -12,16 +13,12 @@ import type { Signer } from "../../database/actors.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "../../database/ranking.ts";
 import type { Wanted } from "../../database/ranking.ts";
 import type { ThreadRow } from "../threads/threads.repository.ts";
-import {
-  OPEN_STATUSES,
-  actorsIn,
-  namedIn,
-  sideAt,
-  toActivity,
-  workEvent,
-} from "./activity.rules.ts";
-import type { Relation, TextLine, WorkEvent } from "./activity.rules.ts";
+import { actorsIn, sideAt, toActivity, workEvent } from "./activity.rules.ts";
+import type { Relation, WorkEvent } from "./activity.rules.ts";
 import { commentRecords } from "./comments.repository.ts";
+import type { TextLine } from "./comments.rules.ts";
+
+const OPEN_STATUSES = issueStatus.options.filter(isOpen);
 
 type NamedAgent = ThreadRow["agent"];
 
@@ -281,7 +278,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       const nameOf = await namesOf(
         tx,
         workspaceId,
-        rows.flatMap(({ text }) => namedIn({ body: text })).map(({ id }) => id),
+        rows.flatMap(({ text }) => mentionedIn(text)).map(({ id }) => id),
       );
       return { total: rows[0]?.total ?? 0, rows, nameOf };
     },
