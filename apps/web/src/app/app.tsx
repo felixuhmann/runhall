@@ -57,7 +57,6 @@ import { RoutinesScreen } from "@/features/routines/screens/routines";
 import { SalesSettings } from "@/features/sales-fields/screens/sales-settings";
 import { ImportedScreen } from "@/features/sales-import/screens/imported";
 import { ImportScreen } from "@/features/sales-import/screens/sales-import";
-import { SalesReportsScreen } from "@/features/sales-reports/screens/sales-reports";
 import { AddSkill } from "@/features/skills/screens/add-skill";
 import { DraftScreen } from "@/features/skills/screens/draft";
 import { SkillScreen } from "@/features/skills/screens/skill";
@@ -73,6 +72,9 @@ const AgentScreen = lazy(async () => ({
 }));
 const ThreadScreen = lazy(async () => ({
   default: (await import("@/features/chat/screens/agent")).ThreadScreen,
+}));
+const SalesReportsScreen = lazy(async () => ({
+  default: (await import("@/features/sales-reports/screens/sales-reports")).SalesReportsScreen,
 }));
 const Spending = lazy(async () => ({
   default: (await import("@/features/usage/screens/spending")).Spending,
