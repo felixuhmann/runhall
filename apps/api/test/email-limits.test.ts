@@ -26,6 +26,9 @@ const sent = async (): Promise<Invitation> => ({
 vi.mock(import("../src/modules/workspaces/people.service.ts"), async (original) => ({
   ...(await original()),
   sendPasswordReset: async () => null,
+}));
+vi.mock(import("../src/modules/workspaces/invitations.service.ts"), async (original) => ({
+  ...(await original()),
   invite: async () => sent(),
   resendInvitation: async () => sent(),
 }));

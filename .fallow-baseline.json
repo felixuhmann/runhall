@@ -57,16 +57,11 @@
     "test_only_dependencies": [],
     "dev_dependencies_in_production": [],
     "boundary_violations": [
-      "boundary-violation:apps/api/src/modules/computers/computer.client.ts:apps/api/src/app/runtime.ts",
-      "boundary-violation:apps/api/src/modules/computers/tools/browser-act.ts:apps/api/src/modules/computers/computer.client.ts",
-      "boundary-violation:apps/api/src/modules/computers/tools/run-command.ts:apps/api/src/database/gate.ts",
-      "boundary-violation:apps/api/src/modules/computers/tools/run-command.ts:apps/api/src/modules/computers/computer.client.ts",
       "boundary-violation:apps/api/src/modules/connections/mcp.client.ts:apps/api/src/app/runtime.ts",
       "boundary-violation:apps/api/src/modules/connections/mcp.client.ts:apps/api/src/modules/connections/connections.repository.ts",
       "boundary-violation:apps/api/src/modules/connections/oauth.client.ts:apps/api/src/app/runtime.ts",
       "boundary-violation:apps/api/src/modules/models/endpoint.client.ts:apps/api/src/modules/models/models.repository.ts",
       "boundary-violation:apps/api/src/modules/runs/instructions.text.ts:apps/api/src/database/records.ts",
-      "boundary-violation:apps/api/src/modules/runs/pictures.service.ts:apps/api/src/modules/computers/tools/screen-act.ts",
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/pages/tools/search-pages.ts",
       "boundary-violation:apps/api/src/modules/threads/tools/message-thread.ts:apps/api/src/modules/search/passages.service.ts"
     ],
