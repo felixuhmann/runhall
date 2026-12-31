@@ -1,8 +1,8 @@
 import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { thisHost } from "../src/host.ts";
-import type { Host } from "../src/host.ts";
+import { thisHost } from "../src/system/host.ts";
+import type { Host } from "../src/system/host.ts";
 
 /** The real program, which the SDK brings along for development. */
 const installed = createRequire(

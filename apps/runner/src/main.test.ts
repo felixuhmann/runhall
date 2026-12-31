@@ -6,7 +6,7 @@ import { text } from "node:stream/consumers";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { signedIn } from "../test/codex.ts";
 import { startOpenAi } from "../test/openai.ts";
-import { accountIn } from "./chatgpt.ts";
+import { accountIn } from "./chatgpt/login.ts";
 
 const main = resolve(import.meta.dirname, "main.ts");
 
