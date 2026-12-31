@@ -151,6 +151,11 @@ describe("a call as Runhall may see it", () => {
 });
 
 describe("a long text", () => {
+  it("with several signs still hides what comes after an escaped end of a line", () => {
+    const text = String.raw`token: === {"password":"a=b\nMARK"}`;
+    expect(shownText(text)).not.toContain("MARK");
+  });
+
   // The shorter one takes seconds when it goes wrong, and the longer one would never end.
   it.each([37, 5000])("with %i signs in a row is masked at once", (count) => {
     const text = `Checking the token: ${"=".repeat(count)}\n`;

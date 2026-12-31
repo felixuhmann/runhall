@@ -11,12 +11,14 @@ const MASKED = "[masked]";
 const NAME = String.raw`(?:password|passwd|secret|token|(?:api|access|private|secret)[_-]?key)(?:\\?["'])?\s*`;
 /** The end of a line, which is escaped in JSON. */
 const END = String.raw`(?:\\r)?\\n|[\r\n]`;
+/** What can stand before that sign: any character, signs that compare, or an arrow. */
+const TYPE = String.raw`(?:(?!${END}|=)[^]|==+(?!=)|=>)`;
 /**
- * From the sign after a name with a type to the value. It is no sign that compares, and no arrow. Three
- * or more can also be a line that someone drew before the value. Each run of them goes in one piece,
- * because it can be split in so many ways that a long one would never end.
+ * From the sign after a name with a type to the value. It is no sign that compares, and no arrow. Only
+ * when the line has none, it is the last of three or more, which someone can draw before a value. Each
+ * run goes in one piece, because it can be split in so many ways that a long one would never end.
  */
-const TYPED = String.raw`[?!]?:(?:(?!${END}|=)[^]|==+(?!=)|=>){0,500}?(?:==+)?=(?![=>])[ \t]*`;
+const TYPED = String.raw`[?!]?:(?:${TYPE}{0,500}?|${TYPE}{0,499}==+)=(?![=>])[ \t]*`;
 const KEY = "(?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?";
 /**
  * What signs someone in and shows it by its form. Each keeps what is in its first group. An address
