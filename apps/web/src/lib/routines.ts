@@ -81,6 +81,7 @@ const missedText = (because: MissedBecause, computer: string | null) =>
     busy: "Other work went on in its thread",
     working: "The last run still worked",
     failed: "The runs before it failed",
+    access: "You could not use its agent then",
   })[because];
 
 type Went = Pick<RoutineRun, "state" | "reason" | "computer" | "missedBecause">;

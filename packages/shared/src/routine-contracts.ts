@@ -141,9 +141,9 @@ export type RoutineSummary = z.infer<typeof routineSummary>;
  * Why a time was missed. Runhall was off, the computer of the run was away until the next time, or other
  * work went on in the thread where the routine answers. The last time of a routine is missed instead of
  * skipped, because no other one makes up for it: the last run still worked, or it failed and its plan
- * did not work yet.
+ * did not work yet, or its person had no access to the agent.
  */
-export const missedBecause = z.enum(["off", "away", "busy", "working", "failed"]);
+export const missedBecause = z.enum(["off", "away", "busy", "working", "failed", "access"]);
 export type MissedBecause = z.infer<typeof missedBecause>;
 /**
  * What no thread can say about a time. It was skipped because the last run still worked, or for the

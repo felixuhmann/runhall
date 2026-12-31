@@ -11,7 +11,7 @@ A person asks an agent for something regular, such as “every Friday at 4, summ
 - `pause` is the switch. A time that passes meanwhile starts nothing, and switching it on says when the next run is.
 - `run-now` starts one at once and leaves the times as they are. While the last run works, it says so. One that waits makes room.
 - `run` is a thread that begins with `Started by itself`, `Started late` or `Started by hand`, which opens the instruction it had. Its bar has the time and `Open routine`.
-- `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes, in an open window without a reload, also in an Only me thread. While other work goes on there or is paused, the line says `once nothing else goes on here`. A run of its own that failed or waits for a computer makes room.
+- `comes-back` is a line above the thread that asked, with the time, the name of the routine and `Cancel`. At its time the agent answers in the thread below `Came back by itself`, and the line goes, in an open window without a reload, also in an Only me thread. While other work goes on there or is paused, the line says `once nothing else goes on here`. A run of its own that failed or waits for a computer makes room, unless a person continued it.
 - `cancel` ends it. The panel says `Finished`, and its switch turns it on again while the time is still ahead.
 - `runs` is a number of runs by time. The panel says how many are left, and after the last one `Finished`.
 - `finished` has no switch once no time or run is left, and leaves the list above the threads. One that was paused when its last time passed stays there as `Paused`, also without a switch. A last time without a run says `Missed` in the inbox.
@@ -91,7 +91,7 @@ come_back mira 2 '{}'
 ## Gotchas
 
 - The clock is in the worker. `/api/health` at the address that `app up` prints says when it last looked. More than ten seconds ago means that no worker runs.
-- A run without a model pauses. Then it is in the list and says `Failed`, and the routine is in the inbox.
+- A run without a model pauses. Then it is in the list and says `Failed`, and the routine is in the inbox. When a newer run is `Done` already, the inbox has the thread instead.
 - A new time passes without a run only while the last run works. A run that waits or failed makes room.
 - A line `once nothing else goes on here` that stays belongs to a thread whose work is paused. Stop or continue that.
 - A thread where someone wrote stays as it is when the next run begins.

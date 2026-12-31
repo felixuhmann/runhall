@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   chosenTools,
   LEAST_MINUTES,
@@ -75,7 +76,12 @@ function found(row: RoutineRow, [last]: Routine["runs"]) {
     runsLeft: row.runsLeft,
     answersInThread: row.answersIn,
     who: row.privateTo === null ? "everyone" : "only_me",
-    where: row.harness === null ? "workspace" : "computer of its person",
+    where:
+      row.answersIn !== null
+        ? "where its thread runs"
+        : row.harness === null
+          ? "workspace"
+          : "computer of its person",
     lastRun: last ? { at: last.dueAt, state: last.state } : null,
   };
 }
@@ -312,7 +318,12 @@ async function prepareSave(call: Call, given: Given): Promise<Approvable | strin
   const isAgain = old?.state === "finished" && (given.when ?? given.runs) !== undefined;
   const state = !old || isAgain ? "on" : old.state;
   const now = new Date();
-  const nextAt = await nextOf(records, saved, now);
+  // A time that is due and waits for its thread stays when only other settings change.
+  const isSameTime =
+    old?.state === "on" &&
+    old.runsLeft === runsLeft &&
+    isDeepStrictEqual(timesOf(old), timesOf(saved));
+  const nextAt = isSameTime ? old.nextAt : await nextOf(records, saved, now);
   if (state !== "finished" && !nextAt) {
     return runsLeft === 0
       ? "It has no run left. Give runs too. Nothing was saved."

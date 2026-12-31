@@ -55,7 +55,7 @@ type OwnedRow = Pick<Row, "id" | "name" | "state" | "stateAt" | "pausedBecause" 
  * thread: from the last run of a model that belongs to it, its cards and its tasks. What a person began
  * there later does not count.
  */
-const described = (rows: Prisma.Sql) => Prisma.sql`
+export const described = (rows: Prisma.Sql) => Prisma.sql`
   SELECT s."id", s."routine_id" AS "routineId", s."conversation_id" AS "conversationId", s."due_at" AS "dueAt",
     s."started_by"::text AS "startedBy", latest."id" AS "latestId",
     CASE

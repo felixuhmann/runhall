@@ -15,7 +15,7 @@ const LOOK_MS = 10_000;
 const HEALTH_MS = 5000;
 
 /** Nobody works for a person who can no longer use the agent. */
-const isForSomeone = async ({ threads }: WorkspaceRecords, reader: Reader) =>
+const hasPerson = async ({ threads }: WorkspaceRecords, reader: Reader) =>
   !("agentId" in reader) ||
   !reader.privateTo ||
   (await threads.people(reader.agentId)).some(({ userId }) => userId === reader.privateTo);
@@ -32,12 +32,17 @@ const moveTo = (
  * works, the time is skipped, and one that waits makes room. That needs the workspace alone, because it
  * walks down the tasks of that run. Without `isAlone`, it then does nothing yet and returns false.
  * While other work goes on in the thread where the routine answers, the time stays due, and the next
- * look comes back to it.
+ * look comes back to it. Without `isForSomeone`, nobody is there for whom it could work.
  */
 async function meet(
   records: WorkspaceRecords,
   routine: RoutineRow & { nextAt: Date },
-  { now, isAlone, place }: { now: Date; isAlone: boolean; place: Place },
+  {
+    now,
+    isAlone,
+    place,
+    isForSomeone,
+  }: { now: Date; isAlone: boolean; place: Place; isForSomeone: boolean },
 ): Promise<boolean> {
   const { routines } = records;
   const { id: routineId, nextAt: first } = routine;
@@ -57,6 +62,13 @@ async function meet(
     return true;
   };
 
+  if (!isForSomeone && !next) {
+    return pass({ kind: "missed", because: "access" }, "access");
+  }
+  if (!isForSomeone) {
+    await moveTo(records, routine, next);
+    return true;
+  }
   const open = await routines.open(routineId);
   if (open.some(({ isWorking }) => isWorking)) {
     return pass({ kind: "skipped", reason: null }, "working");
@@ -126,11 +138,8 @@ async function startOne(
         if (!routine) {
           return true;
         }
-        if (await isForSomeone(records, reader)) {
-          return meet(records, routine, { now: at, isAlone: lock === true, place });
-        }
-        await moveTo(records, routine, await nextOf(records, routine, at));
-        return true;
+        const isForSomeone = await hasPerson(records, reader);
+        return meet(records, routine, { now: at, isAlone: lock === true, place, isForSomeone });
       },
       lock,
     );

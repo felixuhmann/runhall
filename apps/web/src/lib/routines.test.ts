@@ -27,6 +27,9 @@ describe("the reason below a run", () => {
     );
     expect(whyOf(run("missed", { missedBecause: "working" }))).toBe("The last run still worked");
     expect(whyOf(run("missed", { missedBecause: "failed" }))).toBe("The runs before it failed");
+    expect(whyOf(run("missed", { missedBecause: "access" }))).toBe(
+      "You could not use its agent then",
+    );
     expect(whyOf(run("skipped"))).toBe("The last run still worked");
     expect(whyOf(run("skipped", { reason: limit }))).toMatch(
       /^The run before it failed\. Your Claude plan/u,

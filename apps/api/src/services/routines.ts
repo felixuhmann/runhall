@@ -148,8 +148,11 @@ export async function holdPlace(
     return { isBusy: false, left: null };
   }
   const isStuck = latest.status === "paused" || latest.waitsForDevice;
-  // Not once a person gave it other work.
-  const isLeft = isStuck && (await runs.workOf(latest.id)).routineId === id;
+  // Not once a person gave it other work or continued it.
+  const isLeft =
+    isStuck &&
+    (await runs.workOf(latest.id)).routineId === id &&
+    !(await runs.isContinued({ conversationId: answersIn, runId: latest.id }));
   return { isBusy: !isLeft, left: isLeft ? latest : null };
 }
 
@@ -285,7 +288,7 @@ export async function moveOn(
   return { ...routine, ...next };
 }
 
-/** Whether a person wrote or answered a question in this thread or in one of the tasks below it. */
+/** Whether a person wrote, answered a question or continued work in this thread or in one of the tasks below it. */
 async function hasPerson(records: WorkspaceRecords, conversationId: string): Promise<boolean> {
   const threads = [conversationId];
   for (const id of threads) {
@@ -317,8 +320,8 @@ async function saveOutcome({ routines }: WorkspaceRecords, id: string) {
 
 /**
  * Ends these runs, whether they work or wait. Their cards expire, so that nobody can begin the work
- * again. When a person wrote in the thread of a run or in one of its tasks, it is theirs with
- * everything in it: it is in their list, and they can stop it there. The thread in which a routine
+ * again. When a person wrote or continued work in the thread of a run or in one of its tasks, it is
+ * theirs with everything in it: it is in their list, and they can stop it there. The thread in which a routine
  * answers was theirs before. Needs the workspace alone.
  */
 async function endRuns(records: WorkspaceRecords, { answersIn }: RoutineRow, open: Open) {

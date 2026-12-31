@@ -1,7 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { endpoints, MOST_FAILURES } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { holdAnswer, read, requestsAbout, say, unrestricted, untilRun, work } from "./harness.ts";
+import {
+  holdAnswer,
+  read,
+  requestsAbout,
+  say,
+  stop,
+  unrestricted,
+  untilRun,
+  work,
+} from "./harness.ts";
 import {
   allow,
   ask,
@@ -10,7 +19,9 @@ import {
   bringForward,
   cardOf,
   changeTo,
+  clockOf,
   comeDue,
+  daily,
   doing,
   FRIDAY,
   hoursAgo,
@@ -20,11 +31,15 @@ import {
   office,
   onceIn,
   page,
+  PLAIN,
   question,
   remove,
   routineOf,
   runNow,
+  save,
   see,
+  tell,
+  told,
   troubleOf,
   untilLast,
   untilRuns,
@@ -112,6 +127,25 @@ describe.concurrent("a time that comes while other work goes on in the thread", 
     expect(heard.at(-1)).toContain("because Runhall was off or other work went on here");
   });
 
+  it("stays due when the routine gets another name, and moves with new times", async () => {
+    const at = await office();
+    const { id, target } = await askToComeBack(at.jay, at, {
+      when: [daily(clockOf(hoursAgo(1)))],
+      answersIn: "this_thread",
+    });
+    const release = await keepBusy(at, target);
+    const due = await makeDue(id);
+    await tell(at.jay, at, [save({ routineId: id, name: "Renamed" })]);
+    await expect(routineOf(at.jay, at, id)).resolves.toMatchObject({
+      name: "Renamed",
+      nextAt: due,
+    });
+    await tell(at.jay, at, [save({ routineId: id, when: [FRIDAY] })]);
+    const { nextAt } = await routineOf(at.jay, at, id);
+    expect(Date.parse(nextAt ?? due)).toBeGreaterThan(Date.now());
+    await release();
+  });
+
   it.each(["works", "is paused"] as const)(
     "is missed after twelve hours in which the thread %s",
     async (how) => {
@@ -195,6 +229,22 @@ describe.concurrent("the last time of a routine never ends without a word", () =
     await untilRuns(at.jay, at, id, ["missed", "done"]);
   });
 
+  it("when its person could not use the agent", async () => {
+    const at = await office();
+    const { workspaceId, mira } = at;
+    const { id } = await askToComeBack(at.jay, at);
+    const roleId = randomUUID();
+    const role = { name: "Finance", unrestricted: false, memberIds: [] };
+    await mira.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    const all = { reads: [], edits: [] };
+    const finance = { reads: [roleId], edits: [] };
+    await mira.ask(endpoints.setAgentRoles, at.agentOf(), { ...finance, base: all });
+    await bringForward(id);
+    await look();
+    await mira.ask(endpoints.setAgentRoles, at.agentOf(), { ...all, base: finance });
+    await expect(endOf(at, id)).resolves.toEqual({ because: "access", heard: ["access"] });
+  });
+
   it("when its runs failed too often", async () => {
     const at = await office();
     const { id } = await askToComeBack(at.jay, at);
@@ -252,6 +302,85 @@ describe.concurrent("a routine that comes back and fails", () => {
     await runNow(at.jay, at, id);
     await vi.waitFor(async () => expect(await runsOf(id)).toBe(MOST_FAILURES + 1));
     await untilRuns(at.jay, at, id, failed);
+  });
+});
+
+/** A later run did its work. */
+async function works(at: Office, id: string, target: Parameters<typeof read>[1]) {
+  await tell(at.jay, at, [save({ routineId: id, instruction: PLAIN })]);
+  await comeDue(id, hoursAgo(1));
+  await untilRuns(at.jay, at, id, ["done", "waits"]);
+  await untilRun(at.jay, target, "complete");
+}
+/** A later run failed, and then someone turned the routine off and on. */
+async function failsBefore(
+  at: Office,
+  routineId: string,
+  { workspaceId, conversationId }: Parameters<typeof read>[1],
+) {
+  const outcome = { kind: "failed", reason: "model_removed" };
+  const when = { dueAt: hoursAgo(1), endedAt: hoursAgo(0.5), startedBy: "time" as const };
+  const row = { id: randomUUID(), workspaceId, routineId, conversationId, outcome, ...when };
+  await unrestricted((tx) => tx.routineRun.createMany({ data: row }));
+  await changeTo(at.jay, at, routineId, "pause");
+  await changeTo(at.jay, at, routineId, "resume");
+}
+
+describe.concurrent("a run that fails when no line of its routine says it", () => {
+  it.each([
+    ["a newer one did its work", works, "done"],
+    ["someone turned it on again after a newer one failed", failsBefore, "failed"],
+  ] as const)("is news of its thread, after %s", async (_, happens, state) => {
+    const at = await office();
+    const { jay, workspaceId } = at;
+    const { id, target } = await askToComeBack(jay, at, {
+      ...weekly,
+      instruction: doing(question),
+    });
+    await comeDue(id, hoursAgo(2));
+    await untilRuns(jay, at, id, ["waits"]);
+    await untilRun(jay, target, "complete");
+    const { id: requestId } = await cardOf(jay, target);
+    await happens(at, id, target);
+    await loseModel(at);
+    const answer = { decision: "answer" as const, answers: ["May"] };
+    await jay.ask(endpoints.decide, { workspaceId, requestId }, answer);
+    await untilRuns(jay, at, id, [state, "failed"]);
+    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+      news: [{ thread: { id: target.conversationId }, items: [{ kind: "paused" }] }],
+      routines: [],
+      waiting: [],
+    });
+    // The next failure is one line of the routine, as always.
+    await stop(jay, target);
+    await comeDue(id);
+    await untilRuns(jay, at, id, ["failed", state, "stopped"]);
+    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+      news: [],
+      routines: [{ routine: { id } }],
+    });
+  });
+
+  it("is news for another owner of its thread", async () => {
+    const at = await office();
+    const { mira, jay, workspaceId } = at;
+    const target = await ask(mira, at, [], { words: "Hello. Continue.", shared: true });
+    await untilRun(mira, target, "complete");
+    await say(jay, target, doing(save({ name: "Look again", instruction: PLAIN, ...weekly })));
+    await untilRun(jay, target, "complete");
+    const [change] = await told(jay, target);
+    const id = change?.routine?.id ?? "";
+    await loseModel(at);
+    await comeDue(id);
+    await untilRuns(jay, at, id, ["failed"]);
+    await expect(jay.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+      news: [],
+      routines: [{ routine: { id } }],
+    });
+    await expect(mira.ask(endpoints.inbox, { workspaceId }, null)).resolves.toMatchObject({
+      news: [{ thread: { id: target.conversationId }, items: [{ kind: "paused" }] }],
+      routines: [],
+    });
   });
 });
 

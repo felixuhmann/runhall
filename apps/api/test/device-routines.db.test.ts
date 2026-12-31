@@ -10,12 +10,15 @@ import {
   untilOnline,
   untilWaits,
 } from "./devices.ts";
-import { outcome, problem, read, unrestricted, untilRun, work } from "./harness.ts";
+import { outcome, problem, read, say, unrestricted, untilRun, work } from "./harness.ts";
 import {
+  ask,
   comeDue,
   FRIDAY,
   HOUR_MS,
   hoursAgo,
+  look,
+  makeDue,
   office,
   PLAIN,
   routineOf,
@@ -68,6 +71,43 @@ async function desk(more: object = {}) {
   };
   return { ...at, deviceId, device, line, leave, thread, id: routine?.id ?? "" };
 }
+
+/** Its run used up the plan, and Mira presses Continue there while the MacBook is away. */
+async function continued(more?: object) {
+  const at = await desk(more);
+  const { mira, id } = at;
+  await comeDue(id, hoursAgo(2));
+  const refused = { kind: "refused", reason: "limit", resetsAt: null, isOver: true } as const;
+  (await at.line.begin()).say(2, refused);
+  const old = await untilLast(mira, at, id, "failed");
+  await at.leave(at.line);
+  await say(mira, old, null);
+  await untilLast(mira, at, id, "waits");
+  return { at, old };
+}
+
+describe.concurrent("a run that a person continued while their computer is away", () => {
+  it("stays in the thread where the routine answers, and the next time waits for it", async () => {
+    const { at, old } = await continued({ answersIn: "this_thread" });
+    const due = await makeDue(at.id);
+    await look();
+    await expect(routineOf(at.mira, at, at.id)).resolves.toMatchObject({
+      nextAt: due,
+      runs: [{ id: old.id, state: "waits" }],
+    });
+    const back = await at.device.dial();
+    (await back.begin()).say(2, stepOf("Nothing is late."));
+    await untilRuns(at.mira, at, at.id, ["done"]);
+  });
+
+  it("stays in a thread of its own, and the next one begins beside it", async () => {
+    const { at, old } = await continued();
+    await comeDue(at.id);
+    await untilRuns(at.mira, at, at.id, ["waits", "waits"]);
+    const { runs } = await routineOf(at.mira, at, at.id);
+    expect(runs[1]?.id).toBe(old.id);
+  });
+});
 
 describe.concurrent("a routine that someone asks for on their own computer", () => {
   it("waits for that computer, names it only to them, and runs there once it is back", async () => {
@@ -194,6 +234,18 @@ describe.concurrent("a routine that someone asks for on their own computer", () 
     await expect(troubleOf(mira, at, id)).resolves.toMatchObject([
       { kind: "missed", because: "away", conversationId: old.conversationId },
     ]);
+  });
+
+  it("tells its agent that it runs where its thread does when it comes back to one", async () => {
+    const at = await desk({ answersIn: "this_thread" });
+    const calls = [{ name: "read_routine", input: { routineId: at.id } }];
+    const target = await ask(at.mira, at, calls, { words: "Show tools" });
+    await untilRun(at.mira, target, "complete");
+    const { events } = await read(at.mira, target);
+    const shown = events.findLast(({ kind }) => kind === "step");
+    expect(shown).toMatchObject({
+      text: expect.stringContaining('"where":"where its thread runs"'),
+    });
   });
 
   it("goes to the workspace when they say so", async () => {

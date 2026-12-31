@@ -1047,14 +1047,15 @@ export function runRecords(
       return found;
     },
 
-    /** Whether a person wrote in the thread or answered a question there. */
+    /** Whether a person wrote in the thread, answered a question or continued work there. */
     hasPerson: async (conversationId: string) => {
       const [found] = await tx.$queryRaw<[{ has: boolean }]>`
         SELECT EXISTS (
           SELECT 1 FROM "event"
           WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
             AND "content"->>'for' IS NULL AND (
-              ("kind" IN ('question', 'message', 'note', 'continued') AND "content"->>'text' IS NOT NULL)
+              ("kind" IN ('question', 'message', 'note') AND "content"->>'text' IS NOT NULL)
+              OR "kind" = 'continued'
               OR ("kind" = 'decided' AND "content"->'decision'->>'kind' = 'answer')
             )
         ) AS "has"`;
@@ -1069,6 +1070,10 @@ export function runRecords(
       });
       return stored && { ...stored, ...readEvent(stored) };
     },
+
+    /** Only people continue a run, with words or without. */
+    isContinued: async (run: RunKey) =>
+      (await tx.event.count({ where: { workspaceId, ...run, kind: "continued" } })) > 0,
 
     hasContinuedAfter: (run: RunKey, position: number) => hasAfter(["continued"], run, position),
 
