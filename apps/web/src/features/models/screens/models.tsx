@@ -39,14 +39,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { modelsQuery } from "@/features/models/api/queries";
 import { AddModelDialog } from "@/features/models/components/add-model-dialog";
 import { ConnectionDialog } from "@/features/models/components/connection-dialog";
 import { ModelIcon } from "@/features/models/parts/model-icon";
 import { ProviderBudgetDialog } from "@/features/usage/parts/budget-dialog";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatAmount, formatNames } from "@/lib/messages";
-import { modelsQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
+import { formatAmount } from "@/lib/format/numbers";
 
 export function Models() {
   const { workspace } = useShell();

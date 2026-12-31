@@ -38,7 +38,9 @@ import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { agentNotePath } from "@/features/agents/model/agents";
+import { commandQuery, stepResultsQuery } from "@/features/chat/api/queries";
 import { SentFiles } from "@/features/chat/components/files";
 import {
   aKind,
@@ -62,8 +64,7 @@ import { Whole } from "@/features/requests/parts/request-content";
 import { skillPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 type CommandResult = Extract<Work, { kind: "result" }> & {
   change: Extract<Change, { kind: "command" }>;

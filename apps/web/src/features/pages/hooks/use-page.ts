@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
+import { pageQuery, pagesQuery } from "@/features/pages/api/queries";
 import { pagePath, pagesAbove } from "@/features/pages/model/pages";
 import { useShell } from "@/hooks/use-shell";
-import { pageQuery, pagesQuery } from "@/lib/queries";
 
 /** Loads the page that the URL names. */
 export function usePage() {

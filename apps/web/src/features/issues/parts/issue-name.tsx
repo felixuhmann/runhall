@@ -1,8 +1,8 @@
 import { issueKey, statusName } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
+import { issuesQuery } from "@/features/issues/api/queries";
 import { StatusIcon } from "@/features/issues/parts/icons";
 import { useShell } from "@/hooks/use-shell";
-import { issuesQuery } from "@/lib/queries";
 
 /**
  * What an issue is called now and how it stands. A link shows this without words of its own. All links

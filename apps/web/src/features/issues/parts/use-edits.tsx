@@ -1,8 +1,8 @@
 import { issueKey } from "@company/shared";
 import { toast } from "sonner";
+import { useIssueEdits } from "@/features/issues/api/mutations";
+import type { IssueEdit, RefusedEdit } from "@/features/issues/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { useIssueEdits } from "@/lib/queries";
-import type { IssueEdit, RefusedEdit } from "@/lib/queries";
 
 const untilClosed = { duration: Infinity, closeButton: true };
 

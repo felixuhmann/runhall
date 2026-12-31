@@ -24,8 +24,8 @@ import { useMentionables } from "@/features/comments/parts/use-mentionables";
 import { NO_MODEL } from "@/features/issues/model/issues";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 function explainComment(error: unknown, { what }: CommentPlace) {
   switch (codeOf(error)) {

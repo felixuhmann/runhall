@@ -27,12 +27,15 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { onlyMePath } from "@/features/agents/model/agents";
+import { devicesQuery } from "@/features/devices/api/queries";
+import { harnessText, platformName } from "@/features/devices/model/wording";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { formatInstant, harnessText, platformName } from "@/lib/messages";
-import { agentsQuery, devicesQuery, useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 
 /** The computers that this person connected to this workspace. */
 export function Devices() {

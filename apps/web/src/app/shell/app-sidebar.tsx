@@ -58,8 +58,10 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { AccountMenu } from "@/features/account/parts/account-frame";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { NewAgentDialog } from "@/features/agents/components/new-agent-dialog";
 import { agentPath, agentSettingsPath, agentsPath } from "@/features/agents/model/agents";
+import { inboxQuery } from "@/features/inbox/api/queries";
 import { InboxPanel } from "@/features/inbox/components/inbox-panel";
 import { useNotifier } from "@/features/inbox/hooks/notifications";
 import { IssuesPanel } from "@/features/issues/components/issues-panel";
@@ -70,7 +72,6 @@ import { routinesQuery } from "@/features/routines/api/routines";
 import { needAttention, routinesPath } from "@/features/routines/model/routines";
 import { pluginsPath, skillsPath } from "@/features/skills/model/skills";
 import type { Panel } from "@/hooks/use-panel";
-import { agentsQuery, inboxQuery } from "@/lib/queries";
 
 interface Props {
   me: Me;

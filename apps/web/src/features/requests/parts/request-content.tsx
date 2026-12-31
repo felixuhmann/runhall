@@ -6,9 +6,9 @@ import { Link } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { reachOf } from "@/features/chat/model/conversations";
+import { ownComputer } from "@/features/devices/model/wording";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { pagePath } from "@/features/pages/model/pages";
-import { ownComputer } from "@/lib/messages";
 
 /** From here on, a text gets a height of its own, and a button that shows it whole. */
 const LONG_TEXT = 1500;

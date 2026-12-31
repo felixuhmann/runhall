@@ -15,13 +15,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { agentsQuery } from "@/features/agents/api/queries";
 import { OnlyFor } from "@/features/agents/parts/only-for";
+import { serversQuery } from "@/features/connections/api/queries";
 import { RemoveServer, Account } from "@/features/connections/parts/server-account";
 import { ToolSignIn } from "@/features/connections/parts/tool-sign-in";
 import type { Setup } from "@/features/connections/parts/tool-sign-in";
 import { pluginsPath } from "@/features/skills/model/skills";
 import { useShell } from "@/hooks/use-shell";
-import { agentsQuery, serversQuery } from "@/lib/queries";
 
 export function McpServers() {
   const { workspace } = useShell();

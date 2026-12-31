@@ -15,13 +15,16 @@ import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { agentQuery, noteQuery } from "@/features/agents/api/queries";
 import { agentPath, agentsPath } from "@/features/agents/model/agents";
 import { Author } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 import { formDraft } from "@/lib/leaving";
-import { explain, formatInstant } from "@/lib/messages";
-import { agentQuery, noteQuery, useChange } from "@/lib/queries";
 
 /** What an agent knows about whoever opens this. */
 export function AgentNote() {

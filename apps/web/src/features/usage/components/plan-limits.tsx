@@ -23,11 +23,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { planNameOf, toolNameOf } from "@/features/chat/model/pauses";
 import { limitLeft, limitsByPlan } from "@/features/usage/model/plan-usage";
 import { ManageUsage } from "@/features/usage/parts/chat-gpt";
 import { call } from "@/lib/api/call";
-import { explain, formatAgo, planNameOf, toolNameOf } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
+import { formatAgo } from "@/lib/format/time";
 
 type Reading = PlanUsage["plans"][number];
 

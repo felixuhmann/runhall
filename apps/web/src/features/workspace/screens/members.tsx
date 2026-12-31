@@ -43,12 +43,14 @@ import {
 import { useLeaving } from "@/features/issues/parts/leaving";
 import { PersonAvatar } from "@/features/people/parts/names";
 import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { InviteDialog } from "@/features/workspace/components/invite-dialog";
 import { filterPeople, peopleFilters } from "@/features/workspace/model/people";
+import { explainInvite, roleName } from "@/features/workspace/model/wording";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, explainInvite, roleName } from "@/lib/messages";
-import { peopleQuery, useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 
 const show = parseAsStringLiteral(peopleFilters.map(({ value }) => value)).withDefault("all");
 

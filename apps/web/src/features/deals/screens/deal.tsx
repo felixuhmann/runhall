@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MissingCustomer } from "@/features/customers/components/missing-customer";
 import { salesPath } from "@/features/customers/model/customers";
+import { dealQuery } from "@/features/deals/api/queries";
 import { CloseButtons, Ending } from "@/features/deals/components/closing";
 import { DealContacts } from "@/features/deals/components/deal-contacts";
 import { TrashDeal } from "@/features/deals/components/deal-menu";
@@ -36,7 +37,6 @@ import { WorkThreads } from "@/features/threads/parts/work-threads";
 import { useKeys } from "@/hooks/use-keys";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { dealQuery } from "@/lib/queries";
 
 export function DealScreen() {
   const { workspace } = useShell();

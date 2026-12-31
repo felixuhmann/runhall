@@ -14,13 +14,13 @@ import { issuesPath, openStatuses, startIn } from "@/features/issues/model/issue
 import { DueDay } from "@/features/issues/parts/due-day";
 import { AssigneeIcon } from "@/features/issues/parts/icons";
 import { AgentFace } from "@/features/people/parts/names";
+import { projectsQuery } from "@/features/projects/api/queries";
 import { NewProjectDialog } from "@/features/projects/components/new-project-dialog";
 import { projectPath } from "@/features/projects/model/projects";
 import { Health } from "@/features/projects/parts/health";
 import { ProjectProgress } from "@/features/projects/parts/project-progress";
 import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/format/time";
-import { projectsQuery } from "@/lib/queries";
 
 function ProjectLine({
   project: { id, name, latest, progress, targetOn, lead },

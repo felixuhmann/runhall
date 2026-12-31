@@ -1,14 +1,14 @@
 import type { SalesKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { customerIcon } from "@/features/deals/parts/icons";
-import { useShell } from "@/hooks/use-shell";
 import {
   companiesQuery,
   companyQuery,
   contactQuery,
   contactsQuery,
-  dealsQuery,
-} from "@/lib/queries";
+} from "@/features/customers/api/queries";
+import { dealsQuery } from "@/features/deals/api/queries";
+import { customerIcon } from "@/features/deals/parts/icons";
+import { useShell } from "@/hooks/use-shell";
 
 /** All links of one kind ask together, as those to issues do. */
 function useCustomerNames(kind: SalesKind) {

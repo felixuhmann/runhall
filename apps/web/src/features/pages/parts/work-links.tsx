@@ -17,10 +17,11 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { pagesQuery } from "@/features/pages/api/queries";
 import { addressFrom, pagePath, pastedPage } from "@/features/pages/model/pages";
 import type { Answer, EditState } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { pagesQuery, useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 const [, webTarget] = linkTarget.options;
 const NO_PAGES: Array<string> = [];

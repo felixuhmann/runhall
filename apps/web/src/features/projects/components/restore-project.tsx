@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 
 /** Brings a project back from Trash with its issues in it, or an objective with its projects. */
 export function RestoreProject({

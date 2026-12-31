@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { agentsPath } from "@/features/agents/model/agents";
 import { AgentFace } from "@/features/people/parts/names";
+import { routineQuery } from "@/features/routines/api/queries";
 import { useEdit, useStart } from "@/features/routines/api/routines";
 import { RunHistory } from "@/features/routines/components/run-history";
 import { routinesPath } from "@/features/routines/model/routines";
@@ -23,7 +24,6 @@ import {
 } from "@/features/routines/parts/routine-facts";
 import { RoutineNotices, showError } from "@/features/routines/parts/routine-notices";
 import { useShell } from "@/hooks/use-shell";
-import { routineQuery } from "@/lib/queries";
 
 const useTrail = () => {
   const { workspace } = useShell();

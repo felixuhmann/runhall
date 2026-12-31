@@ -6,9 +6,10 @@ import { toast } from "sonner";
 import { useDealEdits } from "@/features/deals/hooks/use-deal-edit";
 import { dealPath, describeClosingRefusal } from "@/features/deals/model/deals";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 /**
  * Wins, loses or reopens a deal. `problem` says why that did not work. `onChanged` gets the deal as it

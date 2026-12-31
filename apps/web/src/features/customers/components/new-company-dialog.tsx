@@ -14,12 +14,14 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { Input } from "@/components/ui/input";
 import { customerPath, newCompany, typedAddress } from "@/features/customers/model/customers";
 import { OwnerPicker, RelationshipPicker } from "@/features/customers/parts/pickers";
+import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf, knownIn } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { labelsQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf, knownIn } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 export const NewCompanyDialog = ({ onClose }: { onClose: () => void }) => (
   <FormDialog onClose={onClose} className="sm:max-w-xl">

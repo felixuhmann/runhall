@@ -26,10 +26,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { conversationQuery } from "@/features/chat/api/queries";
 import type { Work } from "@/features/chat/model/conversations";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import { ComputerPanel } from "@/features/computers/parts/computer-panel";
+import { inboxQuery } from "@/features/inbox/api/queries";
 import { AgentFace } from "@/features/people/parts/names";
+import { inboxRequestQuery, requestContentQuery } from "@/features/requests/api/queries";
 import {
   deviceAwaited,
   isCounted,
@@ -41,16 +44,11 @@ import {
 import { noAnswers, Questions } from "@/features/requests/parts/questions";
 import type { AnswerDraft } from "@/features/requests/parts/questions";
 import { CallContent, Whole } from "@/features/requests/parts/request-content";
+import { threadsKey } from "@/features/threads/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatInstant } from "@/lib/messages";
-import {
-  conversationQuery,
-  inboxQuery,
-  inboxRequestQuery,
-  requestContentQuery,
-  threadsKey,
-} from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatInstant } from "@/lib/format/time";
 
 /** The cards that these steps, or the tasks they handed over, put in front of people. */
 export function Requests({ work }: { work: Array<Work> }) {

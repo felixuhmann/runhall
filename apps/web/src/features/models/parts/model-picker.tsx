@@ -13,8 +13,9 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { harnessNameOf } from "@/features/chat/model/pauses";
+import { offerText } from "@/features/models/model/wording";
 import { ModelIcon } from "@/features/models/parts/model-icon";
-import { harnessNameOf, offerText } from "@/lib/messages";
 
 /** An endpoint or a coding tool on a device, and what it offers. */
 interface ModelSource<Picked extends ThreadModel = ThreadModel> {

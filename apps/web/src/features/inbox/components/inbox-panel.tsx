@@ -25,6 +25,7 @@ import {
   SidebarMenuItem,
   SidebarMenuSkeleton,
 } from "@/components/ui/sidebar";
+import { inboxQuery } from "@/features/inbox/api/queries";
 import { turnOff, turnOn, useNotifyState } from "@/features/inbox/hooks/notifications";
 import {
   describeNewsItem,
@@ -39,8 +40,8 @@ import {
 import { AuthorFace } from "@/features/people/parts/author";
 import { AgentFace } from "@/features/people/parts/names";
 import { describeTrouble } from "@/features/routines/model/routines";
-import { explain, formatAgo } from "@/lib/messages";
-import { inboxQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatAgo } from "@/lib/format/time";
 
 const hasMore = ({ news, routines, issues, sales }: Inbox) =>
   [news, routines, issues, sales].some(({ length }) => length === NEWS_LIMIT);

@@ -4,9 +4,9 @@ import { Trash2 } from "lucide-react";
 import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
 import { Screen } from "@/components/common/screen";
+import { trashedCustomersQuery } from "@/features/customers/api/queries";
 import { RestoreCustomer } from "@/features/customers/components/restore-customer";
 import { useShell } from "@/hooks/use-shell";
-import { trashedCustomersQuery } from "@/lib/queries";
 
 const inTrash: Record<SalesKind, string> = {
   company:

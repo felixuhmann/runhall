@@ -18,8 +18,8 @@ import {
 import { PeopleGroup } from "@/features/people/parts/people-group";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 
 interface Props {
   agent: Agent;

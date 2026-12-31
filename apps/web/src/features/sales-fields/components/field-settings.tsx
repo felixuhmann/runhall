@@ -19,13 +19,16 @@ import {
 } from "@/components/ui/card";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import {
   countRecords,
   customerViewName,
   describeUses,
   manyCustomers,
 } from "@/features/customers/model/customers";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { FieldIcon } from "@/features/deals/parts/icons";
+import { fieldUsesQuery } from "@/features/sales-fields/api/queries";
 import { NameDialog } from "@/features/sales-fields/components/name-dialog";
 import { NewFieldDialog } from "@/features/sales-fields/components/new-field-dialog";
 import {
@@ -36,13 +39,7 @@ import {
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import {
-  companiesQuery,
-  contactsQuery,
-  dealsQuery,
-  fieldUsesQuery,
-  useChange,
-} from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 /** The values of every company, contact or deal. Undefined until they are here. */
 function useValues(kind: SalesKind): Array<FieldValues> | undefined {

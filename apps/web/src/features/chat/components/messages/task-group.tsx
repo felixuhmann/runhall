@@ -5,6 +5,7 @@ import { ChevronRight, Cpu, Play, RotateCcw, Square } from "lucide-react";
 import { use, useEffect, useState } from "react";
 import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
+import { conversationQuery } from "@/features/chat/api/queries";
 import { SendFailed } from "@/features/chat/components/send-failed";
 import {
   connectedActivity,
@@ -13,13 +14,13 @@ import {
   shortCommand,
 } from "@/features/chat/model/conversations";
 import type { Work } from "@/features/chat/model/conversations";
+import { pauseText } from "@/features/chat/model/pauses";
 import { TaskContext } from "@/features/chat/parts/thread-context";
 import type { Open } from "@/features/chat/parts/thread-context";
 import { AgentFace } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { blockedIn, call, codeOf, providerOf } from "@/lib/api/call";
-import { pauseText } from "@/lib/messages";
-import { conversationQuery } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { blockedIn, codeOf, providerOf } from "@/lib/api/refusal";
 
 export function TaskGroup({ work }: { work: Array<Work> }) {
   const thread = use(TaskContext);

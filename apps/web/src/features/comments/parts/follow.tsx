@@ -3,7 +3,7 @@ import { Bell, BellRing } from "lucide-react";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
 import type { CommentPlace } from "@/features/comments/parts/use-comment-place";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
 
 export function Follow({
   place,

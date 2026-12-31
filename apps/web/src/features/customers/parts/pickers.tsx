@@ -41,21 +41,18 @@ import {
 } from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { companiesQuery, contactsQuery } from "@/features/customers/api/queries";
 import { newCompany } from "@/features/customers/model/customers";
+import { dealsQuery } from "@/features/deals/api/queries";
 import { NO_AMOUNT, readAmount, writeAmount } from "@/features/deals/model/deals";
 import { RelationshipIcon, SourceIcon, StageIcon } from "@/features/deals/parts/icons";
 import { assigneeOptions } from "@/features/people/parts/person-picker";
+import { projectsQuery } from "@/features/projects/api/queries";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import {
-  companiesQuery,
-  contactsQuery,
-  dealsQuery,
-  peopleQuery,
-  projectsQuery,
-  useChange,
-} from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
 import { OpenCompany } from "./open-company.tsx";
 
 const relationshipOptions = relationship.options.map((value) => ({

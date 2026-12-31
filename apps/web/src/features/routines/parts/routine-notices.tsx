@@ -10,7 +10,7 @@ import { placeOf } from "@/features/requests/model/requests";
 import { useRead, useRetry, useStart, useWaiting } from "@/features/routines/api/routines";
 import { describeTrouble, nextText, outcomeText, whyOf } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
 
 export const showError = (error: Error) => {
   toast.error(explain(error));

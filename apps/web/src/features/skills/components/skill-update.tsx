@@ -17,12 +17,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { skillUpdateQuery } from "@/features/skills/api/queries";
 import { shortCommit } from "@/features/skills/model/skills";
 import { ChangedFile } from "@/features/skills/parts/changed-file";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { skillUpdateQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 /** A newer version waits at the source. Nothing changes until someone has seen it and applies it. */
 export function SkillUpdate({ skill, commit }: { skill: SkillSummary; commit: string }) {

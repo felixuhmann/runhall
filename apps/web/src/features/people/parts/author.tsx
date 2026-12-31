@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { conversationPath } from "@/features/chat/model/conversations";
 import { AgentFace, PersonAvatar } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
-import { formatInstant } from "@/lib/messages";
+import { formatInstant } from "@/lib/format/time";
 
 /** The name of whoever saved something, with the face of an agent before it. */
 export function Author({ by: { name, face } }: { by: PageEdit["by"] }) {

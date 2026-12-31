@@ -36,11 +36,14 @@ import {
   skillsPath,
 } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
+import { explainAdded } from "@/features/skills/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatNames } from "@/lib/format/names";
 import { formDraft } from "@/lib/leaving";
-import { explain, explainAdded, formatNames } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
 
 const ways = [
   { path: "", label: "From GitHub", Content: FromGitHub },

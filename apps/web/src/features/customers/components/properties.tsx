@@ -14,12 +14,12 @@ import {
   OwnerPicker,
   RelationshipPicker,
 } from "@/features/customers/parts/pickers";
+import { labelsQuery } from "@/features/labels/api/queries";
 import { LabelPicker } from "@/features/labels/parts/labels";
 import { rowOf } from "@/features/sales-fields/parts/fields";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import { savesText } from "@/hooks/use-edit";
 import { useShell } from "@/hooks/use-shell";
-import { labelsQuery } from "@/lib/queries";
 
 /** Each choice applies at once. */
 export function CompanyProperties({ company }: { company: Company }) {

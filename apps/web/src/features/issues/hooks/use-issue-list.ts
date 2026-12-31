@@ -11,6 +11,8 @@ import type {
 } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { agentsQuery } from "@/features/agents/api/queries";
+import { issuesQuery } from "@/features/issues/api/queries";
 import {
   arrangementOf,
   issuePath,
@@ -18,8 +20,8 @@ import {
   useIssueAddress,
 } from "@/features/issues/model/issues";
 import { tiesIn } from "@/features/issues/model/relations";
+import { peopleQuery } from "@/features/workspace/api/queries";
 import { useShell } from "@/hooks/use-shell";
-import { agentsQuery, issuesQuery, peopleQuery } from "@/lib/queries";
 
 const noMembers: Array<Member> = [];
 const noLabels: Array<Label> = [];

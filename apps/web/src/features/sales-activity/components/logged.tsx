@@ -21,8 +21,8 @@ import { ContactOptions } from "@/features/customers/parts/pickers";
 import { Markdown } from "@/features/editor/parts/markdown";
 import { ThreadLink } from "@/features/people/parts/author";
 import { useShell, useToday } from "@/hooks/use-shell";
-import { formatDay } from "@/lib/format/time";
-import { explain, formatInstant } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
+import { formatDay, formatInstant } from "@/lib/format/time";
 
 type Kind = "comment" | LoggedKind;
 const kinds: Record<Kind, { name: string; icon: LucideIcon }> = {

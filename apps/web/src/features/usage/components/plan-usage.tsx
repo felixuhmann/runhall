@@ -10,7 +10,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { planNameOf } from "@/features/chat/model/pauses";
 import { ModelIcon } from "@/features/models/parts/model-icon";
+import { planUsageQuery } from "@/features/usage/api/queries";
 import { PlanChart, PlanDot } from "@/features/usage/components/plan-chart";
 import { PlanLimitCards } from "@/features/usage/components/plan-limits";
 import {
@@ -25,8 +27,6 @@ import {
 } from "@/features/usage/model/plan-usage";
 import type { PlanMeasure, PlanOverview, Used } from "@/features/usage/model/plan-usage";
 import { formatAxis, formatSum } from "@/features/usage/model/spending";
-import { planNameOf } from "@/lib/messages";
-import { planUsageQuery } from "@/lib/queries";
 
 const views = ["cost", "tokens", "limits"] as const;
 type View = (typeof views)[number];

@@ -9,7 +9,7 @@ import { historyQuery, useWaiting } from "@/features/routines/api/routines";
 import { happenedText, timeOf, tookText } from "@/features/routines/model/routines";
 import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { useShell } from "@/hooks/use-shell";
-import { explain } from "@/lib/messages";
+import { explain } from "@/lib/api/explain";
 
 // Cells of a row where there is room, and one below the other on a phone.
 const CELLS = "flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 @2xl:flex-row @2xl:items-center";

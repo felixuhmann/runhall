@@ -25,6 +25,8 @@ import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { agentComputerPath } from "@/features/agents/model/agents";
 import { TaskContext } from "@/features/chat/parts/thread-context";
+import { computerQuery, desktopQuery } from "@/features/computers/api/queries";
+import { wakeProblems } from "@/features/computers/model/wording";
 import { OpenDrafts, Teach } from "@/features/computers/parts/teaching";
 import { WaitingRequests } from "@/features/requests/parts/waiting-requests";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
@@ -34,8 +36,7 @@ import { COMPUTER, usePanel } from "@/hooks/use-panel";
 import type { Panel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, wakeProblems } from "@/lib/messages";
-import { computerQuery, desktopQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 const Picture = lazy(() => import("./live-desktop.tsx"));
 

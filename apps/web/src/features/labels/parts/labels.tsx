@@ -29,11 +29,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { companiesQuery } from "@/features/customers/api/queries";
 import { countCustomers } from "@/features/customers/model/customers";
+import { dealsQuery } from "@/features/deals/api/queries";
+import { issuesQuery } from "@/features/issues/api/queries";
+import { useListChange } from "@/features/labels/api/mutations";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { companiesQuery, dealsQuery, issuesQuery, useListChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** The first ones by name, and how many more there are. */
 export function LabelChips({ names, most }: { names: Array<string>; most: number }) {

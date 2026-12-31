@@ -22,14 +22,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { revisionQuery, revisionsQuery } from "@/features/pages/api/queries";
 import { usePage, useTrail } from "@/features/pages/hooks/use-page";
 import { pagePath } from "@/features/pages/model/pages";
 import { PageBody } from "@/features/pages/parts/page-body";
 import { Author, Edit, ThreadLink } from "@/features/people/parts/author";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, formatInstant } from "@/lib/messages";
-import { revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 
 export function History() {
   return <LoadedScreen query={usePage()}>{(page) => <VersionList page={page} />}</LoadedScreen>;

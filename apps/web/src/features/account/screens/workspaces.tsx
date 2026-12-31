@@ -22,9 +22,11 @@ import {
 } from "@/components/ui/item";
 import { AccountCard } from "@/features/account/parts/account-frame";
 import { WorkspaceMark } from "@/features/people/parts/names";
-import { call, codeOf } from "@/lib/api/call";
-import { explain, roleName } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { roleName } from "@/features/workspace/model/wording";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 export function Start({ me }: { me: Me }) {
   const [first, second] = me.workspaces;

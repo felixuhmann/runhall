@@ -1,9 +1,10 @@
 import { can, endpoints } from "@company/shared";
 import type { ChangeSalesSettingsInput } from "@company/shared";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
+import { useChange } from "@/lib/api/use-change";
 
 export const useIsSalesEditor = () => can(useShell().workspace.role, "workspace.edit");
 

@@ -4,11 +4,12 @@ import { Clock, X } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { useRoutineChange } from "@/features/routines/api/mutations";
 import { isDue, useRoutineLink } from "@/features/routines/model/routines";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatDayWithin } from "@/lib/messages";
-import { useRoutineChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { formatDayWithin } from "@/lib/format/time";
 
 /** Above a thread in which a routine answers: when its agent does so next, and how to end that. */
 export function ComesBack({

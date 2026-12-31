@@ -18,12 +18,12 @@ import {
   SidebarMenuSkeleton,
   SidebarMenuSub,
 } from "@/components/ui/sidebar";
+import { pagesQuery } from "@/features/pages/api/queries";
 import { isWithin, moveTo, pagePath, pageTree } from "@/features/pages/model/pages";
 import type { PageNode, Side } from "@/features/pages/model/pages";
 import { useMovePage } from "@/features/pages/parts/use-move-page";
 import { useNewPage } from "@/features/pages/parts/use-new-page";
-import { explain } from "@/lib/messages";
-import { pagesQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
 
 /** A page on its way, and the row it is over. */
 interface Drag {

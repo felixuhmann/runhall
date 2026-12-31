@@ -26,10 +26,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { explainInvite, roleAccess, roleName } from "@/features/workspace/model/wording";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explainInvite, formatInstant, roleAccess, roleName } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 
 export function InviteDialog({
   isOpen,

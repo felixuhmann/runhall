@@ -33,10 +33,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { dealsPath } from "@/features/deals/model/deals";
 import { issuesPath } from "@/features/issues/model/issues";
+import { useListChange } from "@/features/labels/api/mutations";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { useListChange } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 const readName = (name: string) => renameViewInput.shape.name.safeParse(name);
 

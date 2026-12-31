@@ -37,7 +37,7 @@ import {
 } from "@/features/sales-fields/hooks/use-sales-settings";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/queries";
+import { useChange } from "@/lib/api/use-change";
 
 export function SalesSettings() {
   return (

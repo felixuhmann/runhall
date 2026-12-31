@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { onlyMePath } from "@/features/agents/model/agents";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { routineQuery } from "@/features/routines/api/queries";
 import { useStart, useWaiting } from "@/features/routines/api/routines";
 import {
   routinePath,
@@ -32,9 +33,8 @@ import { RunOutcome } from "@/features/routines/parts/run-outcome";
 import { useFoldedThreads } from "@/features/threads/parts/threads-button";
 import { ROUTINE, usePanel } from "@/hooks/use-panel";
 import { useShell } from "@/hooks/use-shell";
-import { codeOf } from "@/lib/api/call";
-import { explain } from "@/lib/messages";
-import { routineQuery } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { codeOf } from "@/lib/api/refusal";
 
 type Of = Pick<Agent, "id" | "name">;
 

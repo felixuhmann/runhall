@@ -6,9 +6,12 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { agentQuery } from "@/features/agents/api/queries";
+import { conversationQuery } from "@/features/chat/api/queries";
 import { Chat } from "@/features/chat/components/chat";
 import { AudiencePicker } from "@/features/chat/components/composer/audience";
 import { conversationPath } from "@/features/chat/model/conversations";
+import { modelChoicesQuery } from "@/features/models/api/queries";
 import {
   ModelPicker,
   offeredNow,
@@ -19,8 +22,8 @@ import {
 import { NoModels } from "@/features/models/parts/no-models";
 import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api/call";
-import { agentQuery, conversationQuery, modelChoicesQuery } from "@/lib/queries";
+import { call } from "@/lib/api/call";
+import { codeOf } from "@/lib/api/refusal";
 import { SendFailed } from "./send-failed.tsx";
 
 /** A first message to an agent. Sending it opens the thread. */

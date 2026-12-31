@@ -9,8 +9,9 @@ import { ErrorText } from "@/components/common/feedback";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api/call";
-import { explain, formatInstant } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { explain } from "@/lib/api/explain";
+import { useChange } from "@/lib/api/use-change";
+import { formatInstant } from "@/lib/format/time";
 import type { Setup } from "./tool-sign-in.tsx";
 
 export function RemoveServer({ server }: { server: McpServer }) {
