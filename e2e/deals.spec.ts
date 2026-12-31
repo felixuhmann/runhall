@@ -268,6 +268,38 @@ test("an amount that someone types stays when somebody else moves the deal to Tr
   await expect(heading(ana, "Customer portal is in Trash")).toBeVisible();
 });
 
+test("removing a link waits for the change before it", async ({ solo: { page, workspace } }) => {
+  const { id: companyId } = await addCompany(page, workspace);
+  const { id: dealId } = await addDeal(page, workspace, { companyId });
+  await callApi(
+    page,
+    api.deals.change,
+    { workspaceId: workspaceIn(workspace), dealId },
+    { property: "link", to: { kind: "web", url: "https://northstar.example", title: "Brief" } },
+  );
+  await page.goto(`${workspace}/sales/deals/${dealId}`);
+  const sent: Array<unknown> = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().endsWith(`/deals/${dealId}`)) {
+      sent.push(request.postDataJSON());
+    }
+  });
+  const answer = await delayAnswer(page, "PATCH", `**/deals/${dealId}`);
+  await setAmount(page, "Once", "None", "100");
+  await answer.arrived;
+  await button(page, "Remove the link Brief").click();
+  await confirm(page, "Remove link");
+  await expect(
+    page.getByRole("alertdialog").getByRole("button", { name: "Remove link" }),
+  ).toBeDisabled();
+  expect(sent).toHaveLength(1);
+  answer.release();
+  // Behind the dialog nothing has a role, so the link is looked for once it is closed.
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(link(page, "Brief")).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+});
+
 test("board and table show the same deals and the same sum, with the keyboard too", async ({
   team: { mira, ana, workspace },
 }) => {

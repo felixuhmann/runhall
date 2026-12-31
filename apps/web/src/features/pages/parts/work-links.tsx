@@ -44,6 +44,7 @@ export function WorkLinks({
   /** Pages that it shows somewhere else, so nobody links them here. */
   otherPages?: Array<string>;
   edit: EditState & {
+    queue: string;
     send: (input: { property: "link"; to: LinkTarget }) => Promise<Answer<unknown>>;
   };
   unlink: (linkId: string) => Promise<{ id: string }>;
@@ -125,6 +126,7 @@ export function WorkLinks({
         <RemoveLink
           name={name}
           link={removing}
+          queue={edit.queue}
           unlink={unlink}
           onClose={() => {
             setRemoving(null);
@@ -141,18 +143,21 @@ export function WorkLinks({
 function RemoveLink({
   name,
   link: { id, kind, title },
+  queue,
   unlink,
   onClose,
   onDone,
 }: {
   name: string;
   link: WorkLink;
+  /** That of the other changes, so that this waits for them. */
+  queue: string;
   unlink: (linkId: string) => Promise<{ id: string }>;
   onClose: () => void;
   onDone: () => void;
 }) {
   const { workspace } = useShell();
-  const remove = useChange(workspace.id, () => unlink(id));
+  const remove = useChange(workspace.id, () => unlink(id), queue);
   return (
     <Confirm
       isOpen
