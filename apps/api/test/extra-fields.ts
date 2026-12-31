@@ -1,20 +1,6 @@
 import { answerSchemaOf, contracts } from "./contracts.ts";
 import type { AnyEndpoint } from "./contracts.ts";
 
-/**
- * Fields that answers have beyond their contract, each at its exact place and with its kind of value.
- * The server does not take them out, so a column that a query reads too much of would reach the
- * browser. These were there before anyone looked. Take one out when its answer is put right, and add
- * none.
- */
-const KNOWN = new Set([
-  "GET /api/workspaces/:workspaceId/devices .devices[].isReading: boolean",
-  "POST /api/workspaces/:workspaceId/search .companies[].fit: number",
-  "POST /api/workspaces/:workspaceId/search .contacts[].fit: number",
-  "POST /api/workspaces/:workspaceId/search .deals[].fit: number",
-  "POST /api/workspaces/:workspaceId/skill-sources/preview .gitHub.source.kind: string",
-]);
-
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -72,9 +58,8 @@ export async function expectNoExtraFields(endpoint: AnyEndpoint, response: Respo
   const found = new Set(
     extraFields(raw, schema.parse(raw)).map((field) => `${method} ${path} ${field}`),
   );
-  const unknown = [...found].filter((field) => !KNOWN.has(field));
-  if (unknown.length > 0) {
-    throw new Error("Answers with fields beyond the contract:\n" + unknown.join("\n"));
+  if (found.size > 0) {
+    throw new Error("Answers with fields beyond the contract:\n" + [...found].join("\n"));
   }
 }
 

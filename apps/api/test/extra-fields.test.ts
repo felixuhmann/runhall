@@ -32,22 +32,6 @@ test("fails for such an answer and lets every other one pass", async () => {
   ).resolves.toBeUndefined();
 });
 
-test("lets a known field pass only at its place and with its kind of value", async () => {
-  const devices = {
-    method: "GET",
-    path: "/api/workspaces/:workspaceId/devices",
-    response: z.object({ devices: z.array(z.object({ id: z.string() })) }),
-  } as const;
-  const answer = (more: object, rest: object = {}) =>
-    expectNoExtraFields(devices, Response.json({ devices: [{ id: "1", ...more }], ...rest }));
-  await expect(answer({ isReading: true })).resolves.toBeUndefined();
-  await expect(answer({ isReading: { key: "x" } })).rejects.toThrow(".isReading: object");
-  await expect(answer({}, { isReading: true })).rejects.toThrow("devices .isReading: boolean");
-  await expect(answer({}, { "devices[].isReading": true })).rejects.toThrow(
-    '."devices[].isReading"',
-  );
-});
-
 const pathOf = (method: string, address: string) => contractOf(method, address)?.path;
 
 test("finds the contract of an address", () => {
