@@ -314,6 +314,9 @@ export async function startOpenAi(
       res.destroy();
     });
   });
+  // Node closes a connection that was idle for 6 seconds. When Codex asks again at that moment, its turn
+  // fails and Runhall begins it a second time.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((done) => {
     server.listen(0, "127.0.0.1", done);
   });
