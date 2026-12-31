@@ -1,7 +1,7 @@
 import type { PageTextInput } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode, Ref } from "react";
-import { Screen } from "@/components/common/screen";
+import { createPortal } from "react-dom";
 import type { Controls, Panel } from "@/features/editor/parts/commands";
 import { PlainText } from "@/features/editor/parts/plain-text";
 import { RichText } from "@/features/editor/parts/rich-text";
@@ -17,29 +17,30 @@ import { useShell } from "@/hooks/use-shell";
 /** A page someone writes in place: its title, its text and the tools for both. */
 export function DocumentEditor({
   ref,
-  name,
   start,
   caret,
-  trail,
   description,
   actions,
   notice,
   pageId,
+  bar,
+  tools,
   onEdit,
   onSave,
 }: {
   ref: Ref<DraftHandle>;
-  /** What the bar and the tab call it. */
-  name: string;
   /** The text to begin with. Later changes to it do nothing. */
   start: PageTextInput;
   caret: Caret | null;
-  trail: Array<{ label: string; to: string }>;
   description: ReactNode;
   actions: (controls: Controls) => ReactNode;
   /** Why the last try was not saved. */
   notice: ReactNode;
   pageId: string;
+  /** Where the screen has room for the actions. */
+  bar: HTMLElement | null;
+  /** Where it has room for the tools of the text. */
+  tools: HTMLElement | null;
   onEdit: () => void;
   onSave: () => void;
 }) {
@@ -47,7 +48,6 @@ export function DocumentEditor({
   const { view, change } = useView();
   const [panel, setPanel] = useState<Panel | null>(null);
   const [isFormatted] = useState(() => canFormat(start.body));
-  const [tools, setTools] = useState<HTMLElement | null>(null);
   const { title, setTitle, titleBox, text } = useTitleAndText(
     ref,
     start,
@@ -57,7 +57,8 @@ export function DocumentEditor({
 
   const controls: Controls = { view, changeView: change, open: setPanel };
   return (
-    <Screen title={name} trail={trail} actions={actions(controls)} tools={<div ref={setTools} />}>
+    <>
+      {bar ? createPortal(actions(controls), bar) : null}
       <div className="grid min-w-0 gap-1" data-writing>
         <TitleBox
           ref={titleBox}
@@ -88,6 +89,6 @@ export function DocumentEditor({
           <PageRelations workspaceId={workspace.id} pageId={pageId} />
         </>
       )}
-    </Screen>
+    </>
   );
 }
