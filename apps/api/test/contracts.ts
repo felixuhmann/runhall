@@ -1,9 +1,11 @@
 import { api, endpoints } from "@company/shared";
 import type { Contract } from "@company/shared";
-import type { z } from "zod";
+import { z } from "zod";
+
+const groups: Record<string, Record<string, Contract>> = api;
 
 /** Of an area that is not in `api` yet. */
-export interface OldEndpoint {
+interface OldEndpoint {
   method: string;
   path: string;
   input: z.ZodType;
@@ -33,12 +35,12 @@ export const answerSchemaOf = (endpoint: AnyEndpoint) =>
   "output" in endpoint ? endpoint.output : endpoint.response;
 /** Reads a successful answer. */
 export const answerIn = <E extends AnyEndpoint>(endpoint: E, body: unknown) =>
-  answerSchemaOf(endpoint)?.parse(body) as AnswerOf<E>;
+  z.custom<AnswerOf<E>>().parse(answerSchemaOf(endpoint)?.parse(body));
 
 /** Every endpoint of the contract, with a name such as `issues.read`. */
 export const contracts: Array<[string, AnyEndpoint]> = [
   ...Object.entries(endpoints),
-  ...Object.entries(api).flatMap(([group, its]) =>
+  ...Object.entries(groups).flatMap(([group, its]) =>
     Object.entries(its).map(([name, contract]): [string, AnyEndpoint] => [
       `${group}.${name}`,
       contract,

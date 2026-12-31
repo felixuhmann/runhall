@@ -1,4 +1,5 @@
 import { api } from "@company/shared";
+import type { Contract } from "@company/shared";
 import { z } from "zod";
 import { createApp } from "../src/app/http.ts";
 import type { AppOptions } from "../src/app/http.ts";
@@ -28,6 +29,11 @@ export function bareApp(overrides: Partial<AppOptions> = {}) {
   return app;
 }
 
+/** Hono leaves what a handler is made with on the handler. */
+const madeWith = z.custom<{ validations: Contract }>(
+  (handler) => typeof handler === "function" && "validations" in handler,
+);
+
 /**
  * Every address as "METHOD path" with what a request goes through there, in order. "session" is the
  * check that someone is signed in. It is one function for the whole app, and `me` begins with it.
@@ -36,15 +42,23 @@ export function bareApp(overrides: Partial<AppOptions> = {}) {
 export function registered() {
   const { routes } = bareApp();
   const session = routes.find(({ path }) => path === api.accounts.me.path)?.handler;
-  const all: Array<{ address: string; layers: Array<"session" | "layer"> }> = [];
+  const all: Array<{
+    address: string;
+    layers: Array<"session" | "layer">;
+    /** The address in the contract that it is made with. */
+    contract: string | null;
+  }> = [];
   for (const { method, path, handler } of routes) {
     const address = method + " " + path;
     const layer = handler === session ? "session" : "layer";
+    const made = madeWith.safeParse(handler).data?.validations;
+    const contract = made ? made.method + " " + made.path : null;
     const last = all.at(-1);
     if (last?.address === address) {
       last.layers.push(layer);
+      last.contract ??= contract;
     } else {
-      all.push({ address, layers: [layer] });
+      all.push({ address, layers: [layer], contract });
     }
   }
   return all;

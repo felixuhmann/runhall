@@ -91,7 +91,7 @@ export function call<Path extends string, Input extends z.ZodType, Output extend
 ): Promise<z.output<Output>>;
 export function call(
   { method, path, ...schemas }: Answering | Endpoint<string, z.ZodType, z.ZodType>,
-  request: { param?: Record<string, string>; json?: unknown } & Record<string, unknown>,
+  request: { param?: Record<string, string>; json?: unknown },
   second?: unknown,
   signal?: AbortSignal,
   keepalive?: boolean,

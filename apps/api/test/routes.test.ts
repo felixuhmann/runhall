@@ -44,6 +44,12 @@ test("nothing is registered without a contract, except what is named here", () =
   );
 });
 
+test("a route is made with the contract of its own address", () => {
+  const made = routes.flatMap(({ address, contract }) => (contract ? [[address, contract]] : []));
+  expect(made.length).toBeGreaterThan(0);
+  expect(made.filter(([address, its]) => address !== its)).toEqual([]);
+});
+
 test("every endpoint asks for a session once and before anything else, except what is named here", () => {
   const others = routes.filter(
     ({ layers }) => layers[0] !== "session" || layers.lastIndexOf("session") > 0,

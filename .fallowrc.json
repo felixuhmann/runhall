@@ -246,6 +246,11 @@
         "name": "runtime-creation",
         "patterns": ["apps/api/src/app/create-runtime.ts"]
       },
+      // What every route is made with.
+      {
+        "name": "handlers",
+        "patterns": ["apps/api/src/app/{handler,email-limits}.ts"]
+      },
       {
         "name": "app",
         "patterns": ["apps/api/src/app/*.ts"]
@@ -457,6 +462,7 @@
         "from": "app",
         "allow": [
           "app",
+          "handlers",
           "runtime-creation",
           "runtime",
           "routes",
@@ -503,8 +509,13 @@
         ]
       },
       {
+        "from": "handlers",
+        "allow": ["handlers", "platform", "shared"],
+        "allowTypeOnly": ["runtime"]
+      },
+      {
         "from": "routes",
-        "allow": ["runtime-services", "company-services", "pure", "platform", "shared"],
+        "allow": ["handlers", "runtime-services", "company-services", "pure", "platform", "shared"],
         "allowTypeOnly": ["runtime"]
       },
       {
@@ -693,6 +704,7 @@
           "tool-kernel",
           "database-services",
           "runtime",
+          "handlers",
           "runtime-creation",
           "app",
           "platform"

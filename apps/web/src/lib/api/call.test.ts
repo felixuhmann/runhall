@@ -75,4 +75,30 @@ describe("call", () => {
     expect(error).toBeInstanceOf(Error);
     expect(codeOf(error)).toBeUndefined();
   });
+
+  it("does not compile when it disagrees with the contract", () => {
+    const param = { workspaceId, number: "1" };
+    const label = { workspaceId, labelId: userId };
+    const wrong = [
+      // @ts-expect-error -- the path has a number too
+      () => call(api.issues.read, { param: { workspaceId } }),
+      // @ts-expect-error -- the path has no such name
+      () => call(api.issues.read, { param: { ...param, labelId: userId } }),
+      // @ts-expect-error -- it needs to know which one
+      () => call(api.issues.read, {}),
+      // @ts-expect-error -- it takes no body
+      () => call(api.issues.read, { param, json: { since: null } }),
+      // @ts-expect-error -- it takes nothing at all
+      () => call(api.accounts.me, { json: {} }),
+      // @ts-expect-error -- it needs a body
+      () => call(api.labels.rename, { param: label }),
+      // @ts-expect-error -- the body has a name
+      () => call(api.labels.rename, { param: label, json: { title: "Bug" } }),
+      // @ts-expect-error -- the answer has no title
+      async () => (await call(api.accounts.me, {})) satisfies { title: string },
+      // @ts-expect-error -- a file is no JSON, so the browser downloads it itself
+      () => call(api.files.download, { param: { workspaceId, fileId: userId } }),
+    ];
+    expect(wrong).toHaveLength(9);
+  });
 });

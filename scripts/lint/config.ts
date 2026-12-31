@@ -169,6 +169,22 @@ const programs: Array<OxlintOverride> = [
     excludeFiles: ["apps/api/src/{index,worker}.ts", "apps/api/src/platform/failure-log.ts"],
     rules: { "no-console": "error" },
   },
+  {
+    // One file knows how a request is checked and who may send it, so that no route forgets it.
+    files: ["apps/api/src/**"],
+    excludeFiles: ["apps/api/src/app/handler.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["hono/handler", "hono/validator", "hono/factory"].map((name) => ({
+            name,
+            message: "Take defineHandler from app/handler.ts.",
+          })),
+        },
+      ],
+    },
+  },
   { files: ["packages/shared/src/index.ts"], rules: { "oxc/no-barrel-file": "off" } },
 ];
 

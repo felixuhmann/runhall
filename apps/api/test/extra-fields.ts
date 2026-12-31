@@ -39,6 +39,8 @@ export function extraFields(raw: unknown, parsed: unknown, place = ""): Array<st
   return [];
 }
 
+const names = ({ path }: AnyEndpoint) => path.split(":").length;
+
 /** The endpoint that answers at an address. Words in a path come before the names of parts, as on the server. */
 export function contractOf(
   method: string,
@@ -55,7 +57,6 @@ export function contractOf(
       its.every((part, index) => part.startsWith(":") || part === parts[index])
     );
   });
-  const names = ({ path }: AnyEndpoint) => path.split(":").length;
   return fitting.toSorted((one, other) => names(one) - names(other))[0];
 }
 

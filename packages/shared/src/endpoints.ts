@@ -28,6 +28,7 @@ import { toolsEndpoints } from "./tools/endpoints.ts";
 import { viewsEndpoints } from "./views/endpoints.ts";
 import { workspacesEndpoints } from "./workspaces/endpoints.ts";
 
+export { countingNumber } from "./endpoint.ts";
 export type { Contract, PathParam } from "./endpoint.ts";
 
 /** What the server registers and the browser calls, by what it is about. */
