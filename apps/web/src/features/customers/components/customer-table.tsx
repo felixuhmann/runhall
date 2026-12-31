@@ -2,7 +2,7 @@ import { NO_COMPANY, NO_OWNER, relationshipName } from "@company/shared";
 import type { CompanySummary, ContactSummary, LastContact, SalesField } from "@company/shared";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { TextLink } from "@/components/common/text-link";
 import { Outside } from "@/components/common/text-property";
 import {
   Table,
@@ -203,14 +203,14 @@ function NameCell({
   const { workspace } = useShell();
   return (
     <TableCell className="w-full max-w-0">
-      <Link
+      <TextLink
         to={customerPath(workspace.id, to)}
         title={name}
-        className="flex min-w-0 items-center gap-3 rounded-md py-1 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-w-0 items-center gap-3 py-1"
       >
         <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate font-medium">{name}</span>
-      </Link>
+      </TextLink>
       {note ? (
         <p title={note} className="truncate pl-7 text-xs text-muted-foreground">
           {note}

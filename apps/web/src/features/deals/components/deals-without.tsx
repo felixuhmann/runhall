@@ -1,8 +1,8 @@
 import { NO_OWNER } from "@company/shared";
 import type { DealSummary } from "@company/shared";
 import { Plus, TriangleAlert } from "lucide-react";
-import { Link } from "react-router";
 import { BoardColumn } from "@/components/common/board";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { dealPath } from "@/features/deals/model/address";
 import { AssigneeIcon } from "@/features/people/parts/assignee-icon";
@@ -65,13 +65,9 @@ function DealLine({
   return (
     <li className="@container flex min-h-14 items-center gap-3 py-1.5 pr-4 pl-4 text-sm hover:bg-muted/40">
       <span className="grid min-w-0 flex-1">
-        <Link
-          to={dealPath(workspace.id, id)}
-          title={name}
-          className="truncate rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
+        <TextLink to={dealPath(workspace.id, id)} title={name} className="truncate font-medium">
           {name}
-        </Link>
+        </TextLink>
         <span className="truncate text-xs text-muted-foreground">{about.join(" · ")}</span>
       </span>
       <Button

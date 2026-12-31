@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { EditTextButton } from "@/components/common/buttons";
 import { Fact } from "@/components/common/property-row";
 import { TextDialog } from "@/components/common/text-dialog";
+import { OutsideLink } from "@/components/common/text-link";
 
 export function TextProperty<Value>({
   label,
@@ -45,12 +46,7 @@ export function TextProperty<Value>({
 
 /** An address in the web, by mail or by phone. */
 export const Outside = ({ href, children }: { href: string; children: string }) => (
-  <a
-    href={href}
-    title={children}
-    {...(href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : null)}
-    className="line-clamp-2 min-w-0 rounded-md wrap-anywhere outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-  >
+  <OutsideLink href={href} title={children} className="line-clamp-2 min-w-0 wrap-anywhere">
     {children}
-  </a>
+  </OutsideLink>
 );

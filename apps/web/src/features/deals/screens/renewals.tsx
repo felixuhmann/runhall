@@ -11,13 +11,14 @@ import {
 import type { DealFilter, DealSummary, RenewalWhen } from "@company/shared";
 import { cn } from "cn";
 import { Ban, Layers, ListFilter, Repeat, SquareArrowOutUpRight, X } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
 import { FilterChips, FilterChoices } from "@/components/common/filters";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -231,17 +232,17 @@ function RenewalRow({
   return (
     <TableRow data-row={id}>
       <TableCell className="w-full max-w-0">
-        <Link
+        <TextLink
           to={dealPath(workspace.id, id, { state: ["won"] })}
           title={`${company.name}: ${name}`}
-          className="flex min-w-0 items-center gap-3 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex min-w-0 items-center gap-3"
         >
           <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="grid min-w-0">
             <span className="truncate font-medium">{company.name}</span>
             <span className="truncate text-xs text-muted-foreground">{name}</span>
           </span>
-        </Link>
+        </TextLink>
         <p className="pl-7 text-xs whitespace-normal text-muted-foreground tabular-nums @2xl:hidden">
           {[`${value} a month`, ...(owner ? [owner.name] : [])].join(" · ")}
         </p>

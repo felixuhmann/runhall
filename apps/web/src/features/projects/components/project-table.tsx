@@ -2,7 +2,7 @@ import { NO_CUSTOMER, leadName, noLead, projectStatusName } from "@company/share
 import type { ObjectiveSummary, ProjectKind, ProjectSummary } from "@company/shared";
 import { Box, Goal } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { TextLink } from "@/components/common/text-link";
 import {
   Table,
   TableBody,
@@ -102,14 +102,14 @@ function ProjectRow({
   return (
     <TableRow>
       <TableCell className="w-full max-w-0">
-        <Link
+        <TextLink
           to={projectPath(workspace.id, row)}
           title={name}
-          className="flex min-w-0 items-center gap-3 rounded-md py-1 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex min-w-0 items-center gap-3 py-1"
         >
           <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate font-medium">{name}</span>
-        </Link>
+        </TextLink>
         {summary ? (
           <p title={summary} className="truncate pl-7 text-xs text-muted-foreground">
             {summary}

@@ -4,8 +4,8 @@ import { Mail, MessageSquare, Phone, Plus, Save, Send, Users, X } from "lucide-r
 import type { LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { ErrorText, Loading } from "@/components/common/feedback";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -294,12 +294,12 @@ export function Logged({
               {contacts.map((contact, index) => (
                 <Fragment key={contact.id}>
                   {index === 0 ? " with " : ", "}
-                  <Link
+                  <TextLink
                     to={customerPath(workspace.id, { kind: "contact", id: contact.id })}
-                    className="rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="rounded-sm"
                   >
                     {contact.name}
-                  </Link>
+                  </TextLink>
                 </Fragment>
               ))}
             </span>{" "}

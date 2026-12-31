@@ -7,8 +7,8 @@ import type {
   SalesField,
 } from "@company/shared";
 import { cn } from "cn";
-import { Link } from "react-router";
 import { DayPicker } from "@/components/common/picker";
+import { TextLink } from "@/components/common/text-link";
 import {
   Table,
   TableBody,
@@ -113,16 +113,13 @@ function DealRow({
   return (
     <TableRow data-row={id} aria-busy={isBusy}>
       <TableCell className="w-full max-w-0">
-        <Link
+        <TextLink
           to={path}
           title={name}
-          className={cn(
-            "flex min-w-0 items-center gap-2 rounded-md py-1 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
-            isBusy && "opacity-50",
-          )}
+          className={cn("flex min-w-0 items-center gap-2 py-1", isBusy && "opacity-50")}
         >
           <span className="truncate font-medium">{name}</span>
-        </Link>
+        </TextLink>
         <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           {isOfCompany ? null : (
             <span title={company.name} className="truncate">

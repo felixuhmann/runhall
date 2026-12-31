@@ -3,10 +3,10 @@ import type { Issue, IssueStatus, RelationSide } from "@company/shared";
 import { Ban, CircleEqual, Hand, Link2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link } from "react-router";
 import { QuietButton } from "@/components/common/buttons";
 import { SmallError } from "@/components/common/feedback";
 import { SideSection, SideTitle } from "@/components/common/side-section";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -66,13 +66,13 @@ export function Relations({ issue }: { issue: Issue }) {
                 const key = issueKey(workspace.issuePrefix, number);
                 return (
                   <li key={id} className="flex min-h-8 items-center gap-1">
-                    <Link
+                    <TextLink
                       to={issuePath(workspace.id, number, address)}
                       title={title}
-                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                      className="flex min-w-0 flex-1 items-center gap-2"
                     >
                       <IssueLabel number={number} title={title} status={status} />
-                    </Link>
+                    </TextLink>
                     {icon ? (
                       <Button
                         variant="ghost"

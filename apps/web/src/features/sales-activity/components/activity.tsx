@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { TextLink } from "@/components/common/text-link";
 import { ChangeLine } from "@/features/comments/parts/activity";
 import { companyQuery } from "@/features/customers/api/queries";
 import { customerPath } from "@/features/customers/model/address";
@@ -108,12 +108,12 @@ const LineIcon = ({ icon: Icon }: { icon: LucideIcon }) => (
 function Where({ about }: { about: SalesRef }) {
   const { workspace } = useShell();
   return (
-    <Link
+    <TextLink
       to={customerPath(workspace.id, about)}
-      className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="rounded-sm underline-offset-4 hover:text-foreground"
     >
       {about.name}
-    </Link>
+    </TextLink>
   );
 }
 
@@ -194,12 +194,12 @@ function UpdateLine({
             </>
           ) : null}
           {" · "}
-          <Link
+          <TextLink
             to={`${projectPath(workspace.id, { kind: "project", id: project.id })}/updates`}
-            className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="rounded-sm underline-offset-4 hover:text-foreground"
           >
             {project.name}
-          </Link>
+          </TextLink>
         </p>
         <Health health={health} />
         <p className="wrap-anywhere whitespace-pre-wrap text-foreground">{body}</p>

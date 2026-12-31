@@ -19,13 +19,14 @@ import { useQuery } from "@tanstack/react-query";
 import { FileUp, List, Merge, Undo2, Upload, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/common/buttons";
 import { Confirm } from "@/components/common/confirm";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { Screen } from "@/components/common/screen";
 import { Shown } from "@/components/common/shown";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -233,13 +234,13 @@ function RecentImports() {
           {data.map((each) => (
             <TableRow key={each.id}>
               <TableCell className="w-full max-w-0">
-                <Link
+                <TextLink
                   to={importPath(workspace.id, each.id)}
                   title={each.file}
-                  className="block truncate rounded-md font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="block truncate font-medium"
                 >
                   {each.file}
-                </Link>
+                </TextLink>
                 <span className="block truncate text-xs text-muted-foreground">
                   {countRecords(each.kind, each.newCount)}
                   {each.isUndone ? " · undone" : ""}
