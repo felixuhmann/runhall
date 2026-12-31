@@ -5,9 +5,10 @@ import type { WorkspaceRecords } from "../../../database/records.ts";
 import { labelsCalled } from "../../issues/filter-by-name.rules.ts";
 import { namedIds, valuesCalled } from "../../sales-fields/by-name.rules.ts";
 import { setValues } from "../../sales-fields/sales-fields.service.ts";
-import { valueInWords } from "../../sales-fields/sales-fields.text.ts";
+import { SET_FIELDS, valueInWords } from "../../sales-fields/sales-fields.text.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { refused, signerOf, saved } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
+import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn, NOT_FOUND } from "../../tools/wording.text.ts";
 import { isAmount, NO_CENTS, hundredths } from "../amounts.rules.ts";
@@ -17,7 +18,7 @@ import { addDeal } from "../deals.service.ts";
 import { inCurrency, money } from "../deals.text.ts";
 import { addRenewal, renewalInput } from "../renewal.service.ts";
 
-export const createInput = z.object({
+const input = z.object({
   renews: z.string().optional(),
   name: z.string().optional(),
   customer: z.string().optional(),
@@ -43,10 +44,7 @@ async function renewing(records: WorkspaceRecords, given: string) {
   return { old, ...(await renewalInput(records, old, randomUUID())) };
 }
 
-export async function planNew(
-  call: Call,
-  given: z.output<typeof createInput>,
-): Promise<Approvable | string> {
+async function planNew(call: Call, given: z.output<typeof input>): Promise<Approvable | string> {
   const { records } = call;
   const renewal = given.renews === undefined ? null : await renewing(records, given.renews);
   if (typeof renewal === "string") {
@@ -157,3 +155,13 @@ export async function planNew(
     },
   };
 }
+
+/** Everyone in a workspace can see its deals and add some, and so can every agent. */
+export const createDeal = writes({
+  setting: { title: "Create deals", about: "Adds a deal under its own name." },
+  description: `Creates a deal under your name. Everyone in the workspace and every agent can read it, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_deals first, so that nothing is there twice. customer is the ID of a company from find_customers. create_customer makes a new one. stage is the name of a stage, and the first one unless you say otherwise. owner is the name of a member. once and monthly are amounts in the currency of the workspace, such as 24000 and 1800.5. Leave out what nobody has said yet. closesOn is the day it should close, such as 2027-01-29. sentBy is the ID of the contact who sent it, and then source is mostly referral. contacts are IDs of who takes part, the main one first. labels are names of labels that exist. description is Markdown. renews is the ID of a won deal that ends, and starts its renewal: customer, contacts, owner, values and project come from that deal, so give only what is different. A deal has one renewal. ${SET_FIELDS}`,
+  input,
+  // Nobody deletes the stage or the customer, and nobody leaves while they become the owner.
+  exclusive: () => true,
+  ...prepared(planNew),
+});

@@ -17,7 +17,7 @@ import {
   renewalWhen,
   searchInput,
 } from "@company/shared";
-import type { CreateDealInput, DealChoice, DealSummary, ProjectDeal } from "@company/shared";
+import type { CreateDealInput, DealSummary } from "@company/shared";
 import { z } from "zod";
 import { change } from "../../platform/stored-json.ts";
 import { plain } from "../customers/activity.schemas.ts";
@@ -87,10 +87,6 @@ export function customersOf({ kind, detail }: DealEvent): Array<string> {
   }
 }
 
-/** What an issue says about a deal. */
-export type ChosenDeal = DealChoice;
-/** What a project says about one. */
-export type DealBehind = ProjectDeal;
 export type DealValues = Omit<CreateDealInput, "id" | "contactIds" | "labelIds"> & {
   mainContactId: string | null;
   projectId: string | null;

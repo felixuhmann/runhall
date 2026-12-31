@@ -7,9 +7,12 @@ import { createCustomer } from "../modules/customers/tools/create-customer.ts";
 import { findCustomers } from "../modules/customers/tools/find-customers.ts";
 import { mergeCustomers } from "../modules/customers/tools/merge-customers.ts";
 import { readCustomer } from "../modules/customers/tools/read-customer.ts";
-import { dealTools } from "../modules/deals/tools/change-deal.ts";
-import { closingTools } from "../modules/deals/tools/close-deal.ts";
-import { salesReportTools } from "../modules/deals/tools/read-sales-report.ts";
+import { changeDeal } from "../modules/deals/tools/change-deal.ts";
+import { closeDeal } from "../modules/deals/tools/close-deal.ts";
+import { createDeal } from "../modules/deals/tools/create-deal.ts";
+import { findDeals } from "../modules/deals/tools/find-deals.ts";
+import { readDeal } from "../modules/deals/tools/read-deal.ts";
+import { readSalesReport } from "../modules/deals/tools/read-sales-report.ts";
 import { issueTools } from "../modules/issues/tools/change-issue.ts";
 import { labelTools } from "../modules/issues/tools/create-label.ts";
 import { learningTools } from "../modules/learning/tools/change-skill.ts";
@@ -40,9 +43,12 @@ export const toolFamilies: Array<Family> = [
       read_customer: readCustomer,
       create_customer: createCustomer,
       change_customer: changeCustomer,
-      ...dealTools,
+      find_deals: findDeals,
+      read_deal: readDeal,
+      create_deal: createDeal,
+      change_deal: changeDeal,
       log_activity: logActivity,
-      ...salesReportTools,
+      read_sales_report: readSalesReport,
       ...labelTools,
       ...agentTools,
       ...writingTools,
@@ -63,7 +69,7 @@ export const toolFamilies: Array<Family> = [
   {
     rule: "ask",
     tools: {
-      ...closingTools,
+      close_deal: closeDeal,
       ...trashTools,
       change_sales_settings: changeSalesSettings,
       merge_customers: mergeCustomers,

@@ -347,17 +347,15 @@ async function planClosing(call: Call, given: Given): Promise<Approvable | strin
   };
 }
 
-export const closingTools = {
-  close_deal: writes({
-    setting: {
-      title: "Win, lose and reopen deals",
-      about: "Closes a deal with its project and follow-ups, or opens it again.",
-    },
-    description:
-      "Marks a deal as won or lost, or opens it again, under your name. Read it with read_deal first. All of it is saved together or not at all. on is the day of the answer, and today unless you say otherwise. For won, once and monthly are amounts in the currency of the workspace, startsOn and endsOn the days from which and until which it runs, and what you leave out stays as it is on the deal. project makes a new project with name, lead, which is the name of a member, and target, a day, or takes one that exists by its id. It is for the same customer, its home page begins with the description of the deal, and the pages and links of the deal go along, unless withDescription or withLinks is false. Never make the project with create_project. The answer has its ID, so that you can add issues to it with create_issue afterwards. Without project there is none. followUps say what happens to the open follow-ups, by key: for won done or move, which puts them into the project, and for lost cancel. Those that you do not name stay as they are. So think about each: what the answer made unnecessary is done, and work that is still to do moves. makeCustomer false keeps a prospect a prospect. For lost, reason is price, timing, competitor, no_need, no_answer or other, and note says more in one line. open brings back a won or lost deal in the stage it had, and a project that was made stays. Write down what the customer said with log_activity.",
-    input,
-    // Of two that win at once, the second one finds it won.
-    exclusive: () => true,
-    ...prepared(planClosing),
-  }),
-};
+export const closeDeal = writes({
+  setting: {
+    title: "Win, lose and reopen deals",
+    about: "Closes a deal with its project and follow-ups, or opens it again.",
+  },
+  description:
+    "Marks a deal as won or lost, or opens it again, under your name. Read it with read_deal first. All of it is saved together or not at all. on is the day of the answer, and today unless you say otherwise. For won, once and monthly are amounts in the currency of the workspace, startsOn and endsOn the days from which and until which it runs, and what you leave out stays as it is on the deal. project makes a new project with name, lead, which is the name of a member, and target, a day, or takes one that exists by its id. It is for the same customer, its home page begins with the description of the deal, and the pages and links of the deal go along, unless withDescription or withLinks is false. Never make the project with create_project. The answer has its ID, so that you can add issues to it with create_issue afterwards. Without project there is none. followUps say what happens to the open follow-ups, by key: for won done or move, which puts them into the project, and for lost cancel. Those that you do not name stay as they are. So think about each: what the answer made unnecessary is done, and work that is still to do moves. makeCustomer false keeps a prospect a prospect. For lost, reason is price, timing, competitor, no_need, no_answer or other, and note says more in one line. open brings back a won or lost deal in the stage it had, and a project that was made stays. Write down what the customer said with log_activity.",
+  input,
+  // Of two that win at once, the second one finds it won.
+  exclusive: () => true,
+  ...prepared(planClosing),
+});
