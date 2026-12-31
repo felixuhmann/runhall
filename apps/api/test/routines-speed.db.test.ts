@@ -79,7 +79,7 @@ it(`lists ${ROUTINES} routines with ${RUNS + SKIPPED} runs each in ${FAST_MS} ms
     ["inbox", inbox, INBOX_MS],
   ] as const) {
     const times: Array<number> = [];
-    // Until one is fast, because other tests that run beside this one slow down some of them.
+    // Until one is fast, because something else on the computer can slow down some of them.
     for (let round = 0; round < 20 && !times.some((time) => time < limit); round += 1) {
       const start = performance.now();
       await load();

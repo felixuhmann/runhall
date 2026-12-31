@@ -10,11 +10,13 @@ import { dealLookup, dealsInWords } from "../deals/deals.text.ts";
 import { reportInWords, reportLookup } from "../deals/report.text.ts";
 import { macResult } from "../devices/calls.schemas.ts";
 import { changedIssue, findIssuesTool, readIssueTool } from "../issues/issues.schemas.ts";
-import { issueLookup, didToIssue } from "../issues/issues.text.ts";
+import { didToIssue, issueLookup, labelChange } from "../issues/issues.text.ts";
 import { searchPagesTool, pageName, written } from "../pages/pages.schemas.ts";
 import { projectChange, projectLookup, projectsInWords } from "../projects/projects.text.ts";
 import { changedRoutine, foundRoutines } from "../routines/routines.schemas.ts";
 import { DIFFERS, UNKNOWN } from "../runs/requests.text.ts";
+import { settingsChange } from "../sales-fields/sales-fields.text.ts";
+import { importChange } from "../sales-import/sales-import.text.ts";
 import { foundSkills, skillLookup } from "../skills/skills.text.ts";
 import {
   findThreadsTool,
@@ -23,6 +25,7 @@ import {
   changedThread,
   organized,
 } from "../threads/threads.schemas.ts";
+import { trashChange } from "../workspaces/trash.text.ts";
 
 export { partOf };
 export { PART_LENGTH } from "../../platform/text-part.ts";
@@ -235,7 +238,15 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
       : null;
   }
   if (tool !== "write_page" && tool !== "edit_page") {
-    return projectChange(tool, output) ?? customerChange(tool, output) ?? changeIn(output);
+    return (
+      projectChange(tool, output) ??
+      customerChange(tool, output) ??
+      settingsChange(tool, output) ??
+      importChange(tool, output) ??
+      labelChange(tool, output) ??
+      trashChange(tool, output) ??
+      changeIn(output)
+    );
   }
   const page = written.safeParse(output).data?.page;
   return {

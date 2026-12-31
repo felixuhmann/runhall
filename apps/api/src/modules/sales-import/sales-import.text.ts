@@ -1,8 +1,18 @@
 import { IMPORT_DAYS, fieldTypeName, importProperties, leftOutText } from "@company/shared";
-import type { ImportPreview, SalesField, SalesKind } from "@company/shared";
+import type { Change, ImportPreview, SalesField, SalesKind } from "@company/shared";
 import { MANY } from "../sales-fields/by-name.rules.ts";
 import { typeInWords } from "../sales-fields/sales-fields.text.ts";
 import { listOf } from "../tools/wording.text.ts";
+import { importedSales } from "./sales-import.schemas.ts";
+
+export function importChange(tool: string, output: unknown): Change | null {
+  if (tool !== "import_customers") {
+    return null;
+  }
+  const { data } = importedSales.safeParse(output);
+  const [text = ""] = String(output).split("\n");
+  return { kind: "salesImport", ...(data ?? { did: "imported", text, importId: null }) };
+}
 
 export const inFull = (count: number) => count.toLocaleString("en");
 export const countOf = (count: number, kind: SalesKind) =>

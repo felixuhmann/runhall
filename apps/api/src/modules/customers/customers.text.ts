@@ -6,18 +6,33 @@ import {
   projectStatusName,
   relationshipName,
   statusName,
+  healthName,
 } from "@company/shared";
-import type { Change, Lookup } from "@company/shared";
+import type {
+  Change,
+  Lookup,
+  CompanyActivity,
+  CompanyLine,
+  CompanySummary,
+  ContactActivity,
+  ContactSummary,
+  Currency,
+  FieldChange,
+  RequestContent,
+  SalesField,
+} from "@company/shared";
 import type { z } from "zod";
-import { dealLine } from "../deals/deals.text.ts";
-import { madeLabel } from "../issues/issues.schemas.ts";
-import { activityInWords } from "../sales-activity/sales-activity.text.ts";
-import { savedSettings } from "../sales-fields/sales-fields.schemas.ts";
-import { filtersInWords, valuesLine } from "../sales-fields/sales-fields.text.ts";
-import { importedSales } from "../sales-import/sales-import.schemas.ts";
+import { isProblem } from "../../platform/problem.ts";
+import { dealLine, inOneLine, inWords } from "../deals/deals.text.ts";
+import type { ToldLine } from "../sales-activity/sales-activity.schemas.ts";
+import { activityInWords, toldOf } from "../sales-activity/sales-activity.text.ts";
+import {
+  filtersInWords,
+  valuesLine,
+  describeValues,
+  fieldInWords,
+} from "../sales-fields/sales-fields.text.ts";
 import { said } from "../tools/wording.text.ts";
-import { movedItem } from "../workspaces/trash.schemas.ts";
-import { didWithTrash } from "../workspaces/trash.text.ts";
 import { findCustomersTool, readCustomerTool, changedCustomer } from "./customers.schemas.ts";
 import type { FoundCustomer } from "./customers.schemas.ts";
 
@@ -25,7 +40,7 @@ type Filter = Omit<
   z.infer<typeof findCustomersTool.input>,
   "kind" | "words" | "order" | "orderField"
 >;
-const inWords = ({
+const filterInWords = ({
   owner = [],
   relationship: values = [],
   label = [],
@@ -50,7 +65,7 @@ export function customerLookup(toolName: string, input: unknown, output?: unknow
           kind: "customers",
           of: call.kind,
           query: call.words ?? null,
-          filter: inWords(call),
+          filter: filterInWords(call),
           found: result?.total ?? null,
         }
       : null;
@@ -66,6 +81,12 @@ export function customerLookup(toolName: string, input: unknown, output?: unknow
     : null;
 }
 
+/** What stays when one with projects, issues or follow-ups goes to Trash. */
+export const STAYS = {
+  company: "Its projects and issues, without this customer until it is restored",
+  deal: "Its follow-ups, without this deal until it is restored",
+};
+
 const didToCustomer = {
   create_customer: "created",
   change_customer: "changed",
@@ -79,43 +100,15 @@ const didToCustomer = {
 const savesCustomer = (tool: string): tool is keyof typeof didToCustomer => tool in didToCustomer;
 
 export function customerChange(tool: string, output: unknown): Change | null {
-  if (savesCustomer(tool)) {
-    const saved = changedCustomer.safeParse(output).data;
-    return {
-      kind: "customer",
-      did: didToCustomer[tool],
-      ...(saved ?? { text: String(output), customer: null }),
-    };
+  if (!savesCustomer(tool)) {
+    return null;
   }
-  if (tool === "change_sales_settings") {
-    const saved = savedSettings.safeParse(output).data;
-    return {
-      kind: "salesSettings",
-      text: saved?.text ?? String(output),
-      isDone: saved !== undefined,
-    };
-  }
-  if (tool === "import_customers") {
-    const { data } = importedSales.safeParse(output);
-    const [said = ""] = String(output).split("\n");
-    return {
-      kind: "salesImport",
-      ...(data ?? { did: "imported", text: said, importId: null }),
-    };
-  }
-  if (tool === "create_label") {
-    const saved = madeLabel.safeParse(output).data;
-    return { kind: "label", text: saved?.text ?? String(output), isDone: saved !== undefined };
-  }
-  if (tool === "move_to_trash" || tool === "restore") {
-    const moved = movedItem.safeParse(output).data;
-    return {
-      kind: "trash",
-      did: didWithTrash[tool],
-      ...(moved ?? { text: String(output), item: null }),
-    };
-  }
-  return null;
+  const saved = changedCustomer.safeParse(output).data;
+  return {
+    kind: "customer",
+    did: didToCustomer[tool],
+    ...(saved ?? { text: String(output), customer: null }),
+  };
 }
 
 export function customersInWords(
@@ -176,4 +169,163 @@ export function customersInWords(
   ]
     .filter((part) => part !== "")
     .join("\n\n");
+}
+
+export type Fields = Extract<RequestContent, { kind: "fields" }>["fields"];
+
+/** `own` are the fields of companies. */
+export const companyForModel = (
+  {
+    id,
+    name,
+    website,
+    domain,
+    about,
+    relationship: now,
+    owner,
+    labels,
+    mainContact,
+    contactCount,
+    dealCount,
+    lastContact,
+    fields,
+  }: CompanySummary,
+  own: Array<SalesField>,
+) => ({
+  kind: "company" as const,
+  id,
+  name,
+  website,
+  domain,
+  about,
+  relationship: now,
+  owner: owner?.name ?? null,
+  labels: labels.map((label) => label.name),
+  mainContact,
+  contactCount,
+  dealCount,
+  lastContact,
+  fields: describeValues(fields, own),
+});
+/** `own` are the fields of contacts. */
+export const contactForModel = (
+  {
+    id,
+    name,
+    role,
+    company,
+    emails,
+    phone,
+    link,
+    owner,
+    doNotContact,
+    lastContact,
+    fields,
+  }: ContactSummary,
+  own: Array<SalesField>,
+) => ({
+  kind: "contact" as const,
+  id,
+  name,
+  role,
+  company,
+  emails,
+  phone,
+  link,
+  owner: owner?.name ?? null,
+  doNotContact,
+  lastContact,
+  fields: describeValues(fields, own),
+});
+
+/** Why something cannot be saved. Whoever has a domain or an address is named, to go on with. */
+export function whyNot(error: unknown, otherwise: string): string {
+  if (!isProblem(error)) {
+    throw error;
+  }
+  const { known } = error;
+  if (!known) {
+    return otherwise;
+  }
+  const what = known.kind === "company" ? "domain" : "email address";
+  const { kind, name, id, isTrashed } = known;
+  return `The ${kind} “${name}” (${id}) has this ${what} already.${isTrashed ? " It is in Trash. Bring it back with restore instead." : " Use that one."}`;
+}
+
+export const PROPERTY = {
+  name: "Name",
+  website: "Website",
+  about: "About",
+  relationship: "Relationship",
+  owner: "Owner",
+  mainContact: "Main contact",
+  role: "Role",
+  company: "Company",
+  phone: "Phone",
+  link: "Link",
+  email: "Email",
+  doNotContact: "Do not contact",
+};
+function say(value: string | boolean | null): string {
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  return value ?? "None";
+}
+export const line = (name: string, from: string | boolean | null, to: string | boolean | null) => [
+  { name, value: `${say(from)} → ${say(to)}` },
+];
+export const fieldLine = ({ field, from, to }: FieldChange) => {
+  const shown = (value: typeof from) => (value === null ? null : fieldInWords(value));
+  return line(field.name, shown(from), shown(to));
+};
+
+const called = (other: { name: string | null } | null) => other && (other.name ?? "deleted");
+
+/** What happened to a company or a contact, as its activity says it. */
+export function sayChange(change: CompanyActivity | ContactActivity): string {
+  switch (change.kind) {
+    case "created":
+      return "Created";
+    case "imported":
+      return `Imported from ${change.file}`;
+    case "merged":
+      return `${change.name} was merged into it`;
+    case "trashed":
+      return "Moved to Trash";
+    case "restored":
+      return "Restored";
+    case "owner_left":
+      return `Owner ${change.who.name} left the workspace`;
+    case "label":
+      return `${change.added ? "Adds" : "Removes"} the label ${change.label.name}`;
+    case "owner":
+    case "mainContact":
+    case "company":
+      return line(PROPERTY[change.kind], called(change.from), called(change.to))
+        .map(inOneLine)
+        .join("");
+    case "relationship":
+      return line(PROPERTY[change.kind], relationshipName[change.from], relationshipName[change.to])
+        .map(inOneLine)
+        .join("");
+    case "field":
+      return fieldLine(change).map(inOneLine).join("");
+    default:
+      return line(PROPERTY[change.kind], change.from, change.to).map(inOneLine).join("");
+  }
+}
+export function toldOfCompany(it: CompanyLine, currencyNow: Currency): Array<ToldLine> {
+  if (it.kind === "deal") {
+    return toldOf(it.line, (change) => inOneLine(inWords(change, currencyNow)), {
+      kind: "deal",
+      ...it.deal,
+    });
+  }
+  if (it.kind === "update") {
+    const { at, by, project, health, body } = it;
+    const what = `Update of the project ${project.name}, ${healthName[health]}`;
+    return [{ at, by: by.name, what, text: body }];
+  }
+  return toldOf(it, sayChange);
 }
