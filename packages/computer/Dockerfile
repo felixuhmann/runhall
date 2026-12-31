@@ -21,7 +21,8 @@ COPY image/chromium.json /etc/chromium/policies/managed/runhall.json
 
 WORKDIR /opt/runhall
 COPY package.json ./
-RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
+# npm reads development packages too, even without installing them, and does not know "catalog:" of pnpm.
+RUN npm pkg delete devDependencies && npm install --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY image/entrypoint.sh image/end-marked.sh ./
 COPY src ./src
 
