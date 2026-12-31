@@ -13,23 +13,22 @@ import {
 } from "@company/shared";
 import type { CustomerName, ProjectKind } from "@company/shared";
 import { z } from "zod";
-import type { Signer } from "../../../database/actors.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { filterOfCustomers, noCustomerCalled } from "../../customers/by-name.rules.ts";
 import { wantedBy } from "../../search/passages.service.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome } from "../../tools/tool.ts";
+import type { Approvable, Call } from "../../tools/tool.ts";
 import { ended, problemsIn } from "../../tools/wording.text.ts";
 import { planProjectChange, saveProjectChange } from "../change.service.ts";
 import type { ProjectPlan } from "../change.service.ts";
 import { countProject } from "../projects.rules.ts";
 import type { ProjectRow } from "../projects.rules.ts";
 import { findProjectsTool, readProjectTool } from "../projects.schemas.ts";
-import type { ChangedProject, FoundProject } from "../projects.schemas.ts";
+import type { FoundProject } from "../projects.schemas.ts";
 import { addUpdate, createWithHome, recordsOf } from "../projects.service.ts";
 import {
   noProjectCalled,
@@ -39,13 +38,6 @@ import {
   projectForModel,
   objectiveForModel,
 } from "../projects.text.ts";
-
-const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-const refused = (why: string) => `${why} Nothing was saved.`;
-const saved = <Output extends ChangedProject>(output: Output): Outcome => ({
-  output,
-  isDone: true,
-});
 
 /** The project or the objective with this ID, or why there is none. */
 async function projectWith(records: WorkspaceRecords, kind: ProjectKind, given: string) {

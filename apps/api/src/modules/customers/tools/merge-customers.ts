@@ -1,14 +1,13 @@
 import { customerKind, isToChoose, movesInWords, uuid } from "@company/shared";
 import type { MergeProperty } from "@company/shared";
 import { z } from "zod";
-import { prepared, withId } from "../../tools/plan.ts";
+import { prepared, withId, unchanged } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf } from "../../tools/wording.text.ts";
 import type { ChangedCustomer } from "../customers.schemas.ts";
 import { mergeOf } from "../merge.service.ts";
 
-const refused = (why: string) => `${why} Nothing was changed.`;
 const input = z.object({
   kind: customerKind,
   stays: z.string(),
@@ -43,10 +42,10 @@ async function planMerge(
     await withId<{ id: string; trashedAt: Date | null }>(own, kind, given.other),
   ];
   if (typeof stays === "string" || typeof other === "string") {
-    return refused([stays, other].filter((it) => typeof it === "string").join(" "));
+    return unchanged([stays, other].filter((it) => typeof it === "string").join(" "));
   }
   if (stays.id === other.id) {
-    return refused(
+    return unchanged(
       uuid.parse(given.stays.trim()) === uuid.parse(given.other.trim())
         ? `stays and other are the same ${kind}.`
         : "These two are one already.",
@@ -55,7 +54,7 @@ async function planMerge(
   const { preview, save } = await mergeOf(records, kind, { id: stays.id, otherId: other.id });
   const keys = keysOf(preview.properties, take);
   if (typeof keys === "string") {
-    return refused(keys);
+    return unchanged(keys);
   }
   const { stays: kept, other: gone, properties, agents } = preview;
   const moves = movesInWords(preview);

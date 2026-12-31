@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CLEARED } from "../../agents/notes.rules.ts";
 import { editNote } from "../../agents/notes.service.ts";
 import type { Plan } from "../../runs/approvals.rules.ts";
+import { refused } from "../../tools/plan.ts";
 import { works, writes } from "../../tools/tool.ts";
 import type { Call, Outcome } from "../../tools/tool.ts";
 import {
@@ -21,7 +22,6 @@ const edits = z.array(z.object({ old: z.string(), new: z.string() })).min(1);
 
 const writerOf = ({ agentId, reader, run }: Call): Writer => ({ agentId, reader, runId: run.id });
 
-const refused = (why: string) => `${why} Nothing was saved.`;
 const outcomeOf = (written: Written): Outcome => ({
   output: written,
   isDone: written.page !== null,

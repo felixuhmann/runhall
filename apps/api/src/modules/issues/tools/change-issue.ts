@@ -39,7 +39,6 @@ import type {
   RelationSide,
 } from "@company/shared";
 import { z } from "zod";
-import type { Signer } from "../../../database/actors.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { applyEdits, explainRefusal } from "../../../platform/text-edits.ts";
@@ -47,9 +46,9 @@ import { PART_LENGTH, partOf } from "../../../platform/text-part.ts";
 import { PASSAGE_LENGTH } from "../../pages/tools/search-pages.ts";
 import { wantedBy } from "../../search/passages.service.ts";
 import { memberCalled, textNaming } from "../../tools/people.ts";
-import { prepared } from "../../tools/plan.ts";
+import { prepared, refused, saved, signerOf } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome, Reading } from "../../tools/tool.ts";
+import type { Approvable, Call, Reading } from "../../tools/tool.ts";
 import { problemsIn, ended, listOf } from "../../tools/wording.text.ts";
 import type { WorkEvent } from "../activity.rules.ts";
 import { issueCalled, assignmentCalled, dealCalled, customerCalled } from "../by-name.service.ts";
@@ -69,7 +68,6 @@ import {
   NO_DAY,
   changeInput,
 } from "../issues.schemas.ts";
-import type { ChangedIssue } from "../issues.schemas.ts";
 import {
   clashNow,
   closesLoop,
@@ -80,14 +78,6 @@ import {
 } from "../issues.service.ts";
 import type { IssueRow } from "../issues.service.ts";
 import { allIssues, searchIssues } from "../list.service.ts";
-
-const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-
-const refused = (why: string) => `${why} Nothing was saved.`;
-const saved = (text: string, issue: ChangedIssue["issue"]): Outcome => ({
-  output: { text, issue },
-  isDone: true,
-});
 
 const namesOf = (labels: Array<Label>, ids: Array<string>) =>
   labels.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []));
@@ -335,7 +325,10 @@ async function planNew(
         companyId,
       });
       const key = issueKey(await issues.prefix(), number);
-      return saved(`Created ${key} “${text.title}”.`, { number, key, title: text.title });
+      return saved({
+        text: `Created ${key} “${text.title}”.`,
+        issue: { number, key, title: text.title },
+      });
     },
   };
 }
@@ -512,7 +505,10 @@ async function planChange(
     },
     run: async () => {
       await savePlannedChange(records, signerOf(call), plan);
-      return saved(ended(`Changed ${key}: ${what.join(", ")}`), { number, key, title: text.title });
+      return saved({
+        text: ended(`Changed ${key}: ${what.join(", ")}`),
+        issue: { number, key, title: text.title },
+      });
     },
   };
 }
@@ -601,7 +597,7 @@ async function planComment(
         body,
       });
       const told = names.length > 0 ? ` and mentioned ${listOf(names)}` : "";
-      return saved(ended(`Commented on ${key}${told}`), { number, key, title });
+      return saved({ text: ended(`Commented on ${key}${told}`), issue: { number, key, title } });
     },
   };
 }

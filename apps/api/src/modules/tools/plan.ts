@@ -3,6 +3,8 @@ import type { CustomerKind } from "@company/shared";
 import type { Signer } from "../../database/actors.ts";
 import { noCustomerCalled } from "../customers/by-name.rules.ts";
 import type { ChangedCustomer } from "../customers/customers.schemas.ts";
+import type { ChangedIssue } from "../issues/issues.schemas.ts";
+import type { ChangedProject } from "../projects/projects.schemas.ts";
 import type { Approvable, Call, Outcome, With } from "./tool.ts";
 
 /** The company or the contact with this ID, also of one that was merged into it, or why there is none. */
@@ -18,7 +20,11 @@ export async function withId<Row extends { trashedAt: Date | null }>(
 
 export const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
 export const refused = (why: string) => `${why} Nothing was saved.`;
-export const saved = (output: ChangedCustomer): Outcome => ({ output, isDone: true });
+/** For a tool that would have changed more than one thing, or something that has no text. */
+export const unchanged = (why: string) => `${why} Nothing was changed.`;
+export const saved = <Output extends ChangedCustomer | ChangedIssue | ChangedProject>(
+  output: Output,
+): Outcome => ({ output, isDone: true });
 
 export const refusal = (output: string): Outcome => ({ output, isDone: false });
 

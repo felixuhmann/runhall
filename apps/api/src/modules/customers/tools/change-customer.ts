@@ -41,7 +41,6 @@ import type {
   SalesKind,
 } from "@company/shared";
 import { z } from "zod";
-import type { Signer } from "../../../database/actors.ts";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { isProblem } from "../../../platform/problem.ts";
 import { aboutDeals } from "../../deals/deals.service.ts";
@@ -70,9 +69,9 @@ import {
 } from "../../sales-fields/sales-fields.text.ts";
 import { linkFields } from "../../tools/links.ts";
 import { memberCalled } from "../../tools/people.ts";
-import { prepared, withId } from "../../tools/plan.ts";
+import { prepared, withId, refused, saved, signerOf } from "../../tools/plan.ts";
 import { reads, writes } from "../../tools/tool.ts";
-import type { Approvable, Call, Outcome, Reading } from "../../tools/tool.ts";
+import type { Approvable, Call, Reading } from "../../tools/tool.ts";
 import { ended, listOf, problemsIn, LINKED_ALREADY, NOT_FOUND } from "../../tools/wording.text.ts";
 import { filterOfPeople } from "../../workspaces/people-by-name.rules.ts";
 import type { CompanyRow, ContactRow } from "../activity.schemas.ts";
@@ -96,9 +95,6 @@ import type { ContactPlan } from "../contacts.service.ts";
 import { findCustomersTool, readCustomerTool } from "../customers.schemas.ts";
 import type { ChangedCustomer, FoundCustomer } from "../customers.schemas.ts";
 
-const signerOf = ({ agentId, run }: Call): Signer => ({ id: agentId, runId: run.id });
-const refused = (why: string) => `${why} Nothing was saved.`;
-const saved = (output: ChangedCustomer): Outcome => ({ output, isDone: true });
 type Fields = Extract<RequestContent, { kind: "fields" }>["fields"];
 
 /** `own` are the fields of companies. */

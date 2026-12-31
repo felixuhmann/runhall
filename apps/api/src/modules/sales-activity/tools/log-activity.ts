@@ -14,14 +14,12 @@ import type { WorkspaceRecords } from "../../../database/records.ts";
 import type { ChangedCustomer } from "../../customers/customers.schemas.ts";
 import { customerMissing, dealWith } from "../../deals/by-name.service.ts";
 import { textNaming } from "../../tools/people.ts";
-import { withId, prepared } from "../../tools/plan.ts";
+import { withId, prepared, refused } from "../../tools/plan.ts";
 import { writes } from "../../tools/tool.ts";
 import type { Approvable, Call } from "../../tools/tool.ts";
 import { listOf, problemsIn } from "../../tools/wording.text.ts";
 import { addActivity } from "../sales-activity.service.ts";
 import { loggedWith } from "../sales-activity.text.ts";
-
-const refused = (why: string) => `${why} Nothing was saved.`;
 
 const logInput = z.object({
   on: activityTarget.shape.kind,
