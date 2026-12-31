@@ -1,0 +1,56 @@
+import { endpoints } from "@company/shared";
+import { expect, test } from "vite-plus/test";
+import { registered } from "./bare-app.ts";
+
+/** What the server answers without an entry in the contract, because no JSON goes in and out there. */
+const WITHOUT_CONTRACT = [
+  // The limit on the size of a request.
+  "ALL /*",
+  // Better Auth answers these itself.
+  "GET /api/auth/*",
+  "POST /api/auth/*",
+  // Another service sends people back here after they signed in to a tool.
+  "GET /api/tool-oauth/callback",
+  // The limit on how often a computer can ask to be connected.
+  "ALL /api/device-requests",
+  // The program that a computer downloads.
+  "GET /api/runner/:file",
+];
+
+/** Open to someone who is not signed in. A computer shows its key instead. */
+const WITHOUT_SESSION = [
+  "GET /api/health",
+  "GET /api/sign-ups",
+  "POST /api/join/preview",
+  "POST /api/join/sign-up",
+  "POST /api/device-requests",
+  "GET /api/device/state",
+  "GET /api/device/connection",
+];
+
+const contract = Object.values(endpoints).map(({ method, path }) => method + " " + path);
+const routes = registered();
+const addresses = routes.map(({ address }) => address);
+
+test("every endpoint of the contract is registered once", () => {
+  const counts = contract.map((line) => [line, addresses.filter((it) => it === line).length]);
+  expect(counts.filter(([, count]) => count !== 1)).toEqual([]);
+  expect(new Set(contract).size).toBe(contract.length);
+});
+
+test("nothing is registered without a contract, except what is named here", () => {
+  expect(addresses.filter((address) => !contract.includes(address)).toSorted()).toEqual(
+    WITHOUT_CONTRACT.toSorted(),
+  );
+});
+
+test("every endpoint asks for a session once and before anything else, except what is named here", () => {
+  const others = routes.filter(
+    ({ layers }) => layers[0] !== "session" || layers.lastIndexOf("session") > 0,
+  );
+  expect(others.map(({ address }) => address).toSorted()).toEqual(
+    [...WITHOUT_CONTRACT, ...WITHOUT_SESSION].toSorted(),
+  );
+  // One that is registered twice in a row would only have more layers.
+  expect(others.filter(({ layers }) => layers.length !== 1)).toEqual([]);
+});
