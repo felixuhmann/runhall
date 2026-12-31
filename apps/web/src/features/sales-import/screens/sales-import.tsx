@@ -54,7 +54,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { CustomerLink } from "@/features/customers/components/customer-table";
 import {
   countRecords,
   customerViewName,
@@ -64,6 +63,7 @@ import {
   newImportPath,
   salesPath,
 } from "@/features/customers/model/customers";
+import { CustomerLink } from "@/features/customers/parts/customer-link";
 import { customerIcon } from "@/features/deals/parts/icons";
 import { useFields } from "@/features/sales-fields/parts/use-fields";
 import {
@@ -141,7 +141,6 @@ function ChooseFile({ kind, onFile }: { kind: SalesKind; onFile: (fileId: string
   return (
     <Screen
       title="Import"
-      workspace={workspace.name}
       trail={trailTo(workspace.id, kind)}
       isDocument
       description="Bring in what you have in HubSpot, Pipedrive or a spreadsheet. Save it as CSV there first."
@@ -310,7 +309,6 @@ function CheckFile({
   return (
     <Screen
       title="Import"
-      workspace={workspace.name}
       trail={trailTo(workspace.id, kind)}
       actions={
         <>
@@ -676,11 +674,7 @@ export function ImportedScreen() {
 function GoneImport() {
   const { workspace } = useShell();
   return (
-    <Screen
-      title="Import"
-      workspace={workspace.name}
-      trail={[{ label: "Sales", to: salesPath(workspace.id) }]}
-    >
+    <Screen title="Import" trail={[{ label: "Sales", to: salesPath(workspace.id) }]}>
       <p className="text-sm text-muted-foreground">
         This import is more than {IMPORT_DAYS} days old. What it brought in stays.
       </p>
@@ -696,7 +690,6 @@ function Imported({ imported }: { imported: SalesImportDetail }) {
   return (
     <Screen
       title="Import"
-      workspace={workspace.name}
       trail={trailTo(workspace.id, kind)}
       actions={isUndone ? null : <UndoImport imported={imported} />}
     >

@@ -3,9 +3,10 @@ import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
-import { UnknownScreen, WorkspaceRoute } from "@/app/shell/shell";
+import { WorkspaceRoute } from "@/app/shell/shell";
 import { Loaded, Unavailable } from "@/components/common/feedback";
 import { LeaveBlocker } from "@/components/common/leave-guard";
+import { UnknownScreen } from "@/components/common/loaded-screen";
 import { localTimeZone } from "@/components/common/time-zone";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
 import { AccountFrame } from "@/features/account/parts/account-frame";
@@ -38,7 +39,6 @@ import {
   RequestScreen,
   RoutineNewsScreen,
   SalesNewsScreen,
-  Welcome,
 } from "@/features/inbox/screens/inbox";
 import { IssuesScreen } from "@/features/issues/components/issue-view";
 import { IssueScreen } from "@/features/issues/screens/issue";
@@ -63,6 +63,7 @@ import { Roles } from "@/features/workspace/screens/roles";
 import { GeneralSettings } from "@/features/workspace/screens/settings";
 import { call } from "@/lib/api/call";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
+import { Welcome } from "./welcome.tsx";
 
 const AgentScreen = lazy(async () => ({
   default: (await import("@/features/chat/screens/agent")).AgentScreen,

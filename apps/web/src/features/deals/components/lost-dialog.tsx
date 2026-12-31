@@ -4,6 +4,7 @@ import { Ban, Circle, CircleSlash } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/common/buttons";
+import { DayField } from "@/components/common/day-field";
 import { ErrorText } from "@/components/common/feedback";
 import { CancelButton, FormDialog } from "@/components/common/form-dialog";
 import { FormField } from "@/components/common/form-field";
@@ -17,11 +18,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DayField, FollowUpChoices } from "@/features/deals/components/closing-fields";
 import { useCloseDeal } from "@/features/deals/hooks/use-closing";
 import { useFollowUps } from "@/features/deals/hooks/use-follow-ups";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useToday } from "@/hooks/use-shell";
+import { FollowUpChoices } from "./closing-fields.tsx";
 
 interface Props {
   deal: DealSummary;

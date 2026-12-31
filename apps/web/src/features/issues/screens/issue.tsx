@@ -5,13 +5,13 @@ import { Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { LoadedScreen } from "@/app/shell/shell";
 import { Boundary } from "@/components/common/boundary";
 import { Confirm } from "@/components/common/confirm";
-import { IssueLayout } from "@/components/common/detail-layout";
+import { DetailLayout } from "@/components/common/detail-layout";
 import { EmptyState, Loading, Unavailable } from "@/components/common/feedback";
 import { Heading } from "@/components/common/heading";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { LoadedScreen } from "@/components/common/loaded-screen";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -79,7 +79,7 @@ export function IssueScreen() {
     return <MissingIssue number={number} />;
   }
   return (
-    <LoadedScreen query={query} isKept={isKept} workspace={workspace}>
+    <LoadedScreen query={query} isKept={isKept}>
       {(issue) => <IssueView key={issue.id} issue={issue} gone={gone} onDraft={setHasDraft} />}
     </LoadedScreen>
   );
@@ -175,7 +175,6 @@ function IssueView({
     <Screen
       isFilled
       title={issueKey(workspace.issuePrefix, issue.number)}
-      workspace={workspace.name}
       trail={[
         project
           ? { label: "Projects", to: projectsPath(workspace.id) }
@@ -205,7 +204,7 @@ function IssueView({
       <LeaveGuard draft={comments.all} />
       <LeaveGuard draft={autosave} />
       <SeeIssueNews issue={issue} />
-      <IssueLayout
+      <DetailLayout
         text={
           <>
             <Boundary

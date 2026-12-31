@@ -18,7 +18,6 @@ export function RoutinesScreen() {
   return (
     <Screen
       title="Routines"
-      workspace={workspace.name}
       isDocument
       description="Work that an agent does on its own, at the times you choose."
       trail={[{ label: "Agents", to: agentsPath(workspace.id) }]}

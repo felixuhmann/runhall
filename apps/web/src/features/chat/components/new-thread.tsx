@@ -8,7 +8,6 @@ import { useNavigate, useSearchParams } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Chat } from "@/features/chat/components/chat";
 import { AudiencePicker } from "@/features/chat/components/composer/audience";
-import { NoModels, SendFailed } from "@/features/chat/components/send-failed";
 import { conversationPath } from "@/features/chat/model/conversations";
 import {
   ModelPicker,
@@ -17,10 +16,12 @@ import {
   usesChatGpt,
   withoutDevices,
 } from "@/features/models/parts/model-picker";
+import { NoModels } from "@/features/models/parts/no-models";
 import { ChatGptPlan } from "@/features/usage/parts/chat-gpt";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
 import { agentQuery, conversationQuery, modelChoicesQuery } from "@/lib/queries";
+import { SendFailed } from "./send-failed.tsx";
 
 /** A first message to an agent. Sending it opens the thread. */
 export function NewThread({

@@ -40,7 +40,6 @@ export function SalesReportsScreen() {
     <Screen
       isFilled
       title="Reports"
-      workspace={workspace.name}
       trail={[{ label: "Sales", to: salesPath(workspace.id) }]}
       actions={
         deals.length > 0 ? <ExportReport report={report} deals={deals} owner={whose} /> : null

@@ -3,8 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LockOpen } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UnknownScreen } from "@/app/shell/shell";
 import { Confirm } from "@/components/common/confirm";
+import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -16,9 +16,9 @@ import { meQuery } from "@/lib/queries";
 
 /** Settings for everyone on this server, not for one workspace. */
 export function InstallationSettings() {
-  const { me, workspace } = useShell();
+  const { me } = useShell();
   return me.installation ? (
-    <Screen title="Installation" workspace={workspace.name}>
+    <Screen title="Installation">
       <Card>
         <CardHeader>
           <CardTitle>Accounts</CardTitle>

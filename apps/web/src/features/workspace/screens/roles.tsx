@@ -37,7 +37,6 @@ export function Roles() {
   return (
     <Screen
       title="Roles"
-      workspace={workspace.name}
       actions={
         isManager ? (
           <Button

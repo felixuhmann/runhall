@@ -24,7 +24,7 @@ const lifetime = `Pages are deleted for good ${TRASH_DAYS} days after they were 
 export function Trash() {
   const { workspace } = useShell();
   return (
-    <Screen title="Trash" workspace={workspace.name}>
+    <Screen title="Trash">
       <Loaded query={useQuery(trashQuery(workspace.id))}>
         {(pages) =>
           pages.length > 0 ? (

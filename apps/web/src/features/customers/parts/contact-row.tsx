@@ -6,10 +6,10 @@ import { RowMenu } from "@/components/common/row-menu";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { DoNotContactBadge } from "@/features/customers/components/customer-table";
 import { customerPath } from "@/features/customers/model/customers";
 import { PersonAvatar } from "@/features/people/parts/names";
 import { useShell } from "@/hooks/use-shell";
+import { DoNotContactBadge } from "./do-not-contact.tsx";
 
 /** Someone with their role, and how to write to them. */
 export function ContactRow({

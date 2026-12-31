@@ -12,11 +12,11 @@ import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
-import { UnknownScreen } from "@/app/shell/shell";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loading } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
 import { LeaveGuard } from "@/components/common/leave-guard";
+import { UnknownScreen } from "@/components/common/loaded-screen";
 import { Screen } from "@/components/common/screen";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -69,7 +69,7 @@ export function AddSkill({ isPlugin }: Kind) {
   const base = list.to + "/new";
   const search = given ? audienceSearch(given) : "";
   return (
-    <Screen title={isPlugin ? "Add plugin" : "Add skill"} workspace={workspace.name} trail={[list]}>
+    <Screen title={isPlugin ? "Add plugin" : "Add skill"} trail={[list]}>
       <Tabs value={open.path}>
         <TabsList>
           {tabs.map(({ path, label }) => (

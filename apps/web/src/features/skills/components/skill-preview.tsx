@@ -9,7 +9,6 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { Download, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText } from "@/components/common/feedback";
@@ -35,6 +34,7 @@ import {
   skillPath,
 } from "@/features/skills/model/skills";
 import type { AudienceChoice } from "@/features/skills/model/skills";
+import { Part } from "@/features/skills/parts/part";
 import { SkillNeeds } from "@/features/skills/parts/skill-needs";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api/call";
@@ -475,13 +475,6 @@ export function Details({ details }: { details: SkillVersion["details"] }) {
     </Part>
   ) : null;
 }
-
-export const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="grid grid-cols-1 gap-2">
-    <h3 className="text-sm font-medium">{title}</h3>
-    {children}
-  </section>
-);
 
 /** The text exactly as an agent gets it, not as the formatted page it could be. */
 export const Instructions = ({ text }: { text: string }) => (
