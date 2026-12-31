@@ -16,7 +16,6 @@ import { Problem } from "../../platform/problem.ts";
 import { inOrder, toLogged } from "../sales-activity/sales-activity.rules.ts";
 import { planField } from "../sales-fields/sales-fields.service.ts";
 import type { FieldPlan } from "../sales-fields/sales-fields.service.ts";
-import { contactEvent } from "./activity.schemas.ts";
 import type { ContactEvent, ContactRow, ContactValues } from "./activity.schemas.ts";
 import { addCompany, adoptDomain } from "./companies.service.ts";
 import {
@@ -207,26 +206,32 @@ export async function planContactChange(
   if (!differs(now, from, to)) {
     return null;
   }
-  const plan = (values: ContactPlan["values"]): ContactPlan => ({
+  const plan = (values: ContactPlan["values"], event: ContactEvent): ContactPlan => ({
     row,
     values,
-    events: [contactEvent.parse({ kind, detail: { from, to } })],
+    events: [event],
     email: null,
     field: null,
   });
   switch (kind) {
     case "owner":
       await checkOwner(records, to);
-      return plan({ ownerId: to });
+      return plan({ ownerId: to }, { kind, detail: { from, to } });
     case "company": {
       const company = to === null ? null : await records.companies.find(to);
       if (to !== null && (!company || company.trashedAt)) {
         throw new Problem("invalid");
       }
-      return plan({ companyId: to });
+      return plan({ companyId: to }, { kind, detail: { from, to } });
     }
-    default:
-      return plan({ [kind]: to });
+    case "name":
+      return plan({ name: to }, { kind, detail: { from, to } });
+    case "doNotContact":
+      return plan({ doNotContact: to }, { kind, detail: { from, to } });
+    case "role":
+    case "phone":
+    case "link":
+      return plan({ [kind]: to }, { kind, detail: { from, to } });
   }
 }
 
