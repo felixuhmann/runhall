@@ -6,7 +6,7 @@ import type { Locator, Page, WebSocket } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { databaseUrl } from "../scripts/fresh-database.mts";
 import { computerOf } from "../scripts/stack/remove-computers.ts";
-import { callApi, pickModel, test, workspaceIn } from "./person.ts";
+import { allowError, callApi, pickModel, test, workspaceIn } from "./person.ts";
 
 /** An agent that everyone in the workspace uses together. Returns the path of its page. */
 async function publicAgent(owner: Page, workspace: string, model = "works") {
@@ -766,6 +766,10 @@ test("a person teaches a task, and the agent does it with other data", async ({
 <label>Password<input name="password" type="password"></label>
 <button>Continue</button>
 </form>
+<script>
+// Busy for longer than anyone waits for its answer.
+onkeydown = ({ key }) => { for (const until = Date.now() + 8000; key === "F9" && Date.now() < until;); };
+</script>
 HTML
 cat >order.html <<'HTML'
 <title>Order</title>
@@ -804,6 +808,17 @@ python3 -m http.server 8809 --bind 127.0.0.1 2>/tmp/site.log`;
   await expect(screen.locator("canvas")).toBeFocused();
   await teach.click();
 
+  await expect(recorded).toContainText("1 action");
+  await expect(screen.locator("canvas")).toBeFocused();
+  // Nobody gets a recording while a page could still have a password that it has not reported.
+  await screen.locator("canvas").press("F9");
+  const refusal = mira.waitForResponse((answer) => answer.status() === 502);
+  await screen.getByRole("button", { name: "Done" }).click();
+  allowError(mira, `502 (Bad Gateway) at ${new URL((await refusal).url()).pathname}`);
+  await expect(screen.getByText(/a page on it did not answer/u)).toBeVisible({ timeout: 15_000 });
+  await expect(recorded).toContainText("Recording ended.");
+  await screen.getByRole("button", { name: "Cancel" }).click();
+  await teach.click();
   await expect(recorded).toContainText("1 action");
   await expect(screen.locator("canvas")).toBeFocused();
   await expect(screen.getByText("Press Esc twice to reach Done.")).toBeVisible();

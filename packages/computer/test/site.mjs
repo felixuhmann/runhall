@@ -119,8 +119,31 @@ const pages = {
         held.send();
       }"></label></p>
       <p><label>Word <input id="word" type="password"></label>
-      <button id="go" onclick="history.pushState(null, '', '/tries/' + word.value);
-        this.textContent = 'You tried ' + word.value">Go</button></p>`),
+      <button id="stay" onmousedown="event.preventDefault()" onclick="tried()">Go on</button>
+      <button id="go" onclick="tried()">Go</button></p>
+      <p id="all"></p>
+      <script>
+        const tried = () => {
+          history.pushState(null, "", "/tries/" + word.value);
+          go.textContent = "You tried " + word.value;
+          all.textContent += "/" + word.value;
+        };
+        word.onkeydown = ({ key }) => {
+          if (key === "Enter") {
+            tried();
+          }
+        };
+      </script>`),
+  // The frame is of another site, so this page goes on while that one is busy.
+  "/holds": () =>
+    page(`<iframe id="frame" src="http://localhost:8000/tries" width="900" height="300"></iframe>
+      <p><button id="move" onclick="frame.src = '/'">Move</button>
+      <button id="remove" onclick="frame.remove()">Remove</button></p>`),
+  // Neither frame gets a page: the first one is too far down, and nothing answers the second one.
+  "/unloaded": () =>
+    page(`<label>Note <input id="note" autofocus></label><p style="height:9000px"></p>
+      <iframe src="http://localhost:8000/sign-in" loading="lazy"></iframe>
+      <iframe src="http://localhost:8000/held" style="position:absolute;top:0;right:0"></iframe>`),
   // The new tab runs in the same process, so this page is busy whenever that one is.
   "/opens-busy": () =>
     page(`<button id="open" autofocus onclick="window.open('/busy')">Open</button>`),

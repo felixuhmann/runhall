@@ -60,13 +60,15 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
   };
 
   const numbers = new WeakMap<Element, string>();
-  const reportPassword = (element: HTMLElement) => {
+  /** `isWhole` when someone is done with it for now. A code is whole once each box has its character. */
+  const reportPassword = (element: HTMLElement, isDone: boolean) => {
     const boxes = boxesWith(element);
     const key = boxes[0] ?? element;
     const field = numbers.get(key) ?? String(Math.random());
     numbers.set(key, field);
     const password = boxes.map(({ value }) => value).join("") || valueOf(element);
-    void send({ field, password });
+    const isWhole = boxes.length > 0 ? boxes.every(({ value }) => value !== "") : isDone;
+    void send({ field, password, isWhole });
   };
 
   const ownLabels = (element: Element) =>
@@ -153,10 +155,19 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
       const secret = isSecret(element);
       if (secret) {
         // A page can take over what someone pastes, and then no input event says so.
-        reportPassword(element);
+        reportPassword(element, true);
       }
       report(element, { kind: "type", value: secret ? null : value });
     }
+  };
+
+  /** The field in use, or null. */
+  const fieldInUse = () => {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) {
+      active = active.shadowRoot.activeElement;
+    }
+    return active instanceof HTMLElement && isText(active) ? active : null;
   };
 
   /** Frames have their own `HTMLElement`, but the first element of the path is always from this one. */
@@ -209,7 +220,7 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
   listen("input", (element) => {
     if (isText(element) && isSecret(element)) {
       passwords.add(element);
-      reportPassword(element);
+      reportPassword(element, false);
     } else if (element instanceof HTMLSelectElement) {
       const chosen = [...element.selectedOptions].map((option) => clean(option.text)).join(", ");
       report(element, { kind: "choose", value: isSecret(element) ? null : chosen });
@@ -241,6 +252,11 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     if (event.detail === 0 && isEntering) {
       return;
     }
+    const field = fieldInUse();
+    if (field && field !== element && isSecret(field)) {
+      // A page can keep the focus in its field, and then nothing else says that someone is done there.
+      reportPassword(field, true);
+    }
     const control =
       element.closest<HTMLElement>("a,button,input,select,textarea,label,summary,[role]") ??
       element;
@@ -258,12 +274,9 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     wasPassword: (element) => element instanceof HTMLElement && isSecret(element),
     /** Reports the field in use. Resolves when the server has everything from this frame. */
     async flush() {
-      let active = document.activeElement;
-      while (active?.shadowRoot?.activeElement) {
-        active = active.shadowRoot.activeElement;
-      }
-      if (active instanceof HTMLElement && isText(active)) {
-        reportText(active);
+      const field = fieldInUse();
+      if (field) {
+        reportText(field);
       }
       await send(null);
     },

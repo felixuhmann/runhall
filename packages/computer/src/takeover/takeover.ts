@@ -22,7 +22,14 @@ import {
   setDriver,
   setInput,
 } from "./driver.ts";
-import { beginRecording, deleteRecording, endRecording, runningRecording } from "./recording.ts";
+import {
+  beginRecording,
+  checkRecording,
+  deleteRecording,
+  endRecording,
+  runningRecording,
+  uncheckedRecording,
+} from "./recording.ts";
 
 /**
  * Takeovers, hand-backs and recordings happen one after the other. A repeated request therefore finds
@@ -111,16 +118,19 @@ export const startRecording = (id: string, owner: RecordingOwner) =>
     // Before it begins, so that its address comes before everything that someone does.
     const page = await findFirstPage(owner.thread);
     // Nothing is recorded yet, so this drops what was typed before.
-    await flushFields(2000);
+    await flushFields();
     if (beginRecording(id, owner) && page) {
       recordAddress(page);
     }
   });
 
-/** Does nothing when another recording has begun since. */
+/**
+ * Does nothing when another recording has begun since. Repeated for one that ended while a page was
+ * busy, it asks the pages again.
+ */
 export const stopRecording = (id: string) =>
   inTurn(async () => {
-    if (runningRecording() === id) {
+    if (uncheckedRecording() === id) {
       await waitForInput();
       await finishRecording();
     }
@@ -129,15 +139,21 @@ export const stopRecording = (id: string) =>
 export const dropRecording = (id: string, owner: RecordingOwner) =>
   inTurn(async () => deleteRecording(id, owner));
 
+/** Without an answer from every page, a password could stay readable, so the recording is kept back. */
 async function finishRecording() {
+  if (uncheckedRecording() === null) {
+    return;
+  }
+  const hasAnswers = await flushFields();
   if (runningRecording() !== null) {
     let page: string | null = null;
     try {
-      // Longer, because a password that a busy page has not reported yet cannot be hidden.
-      await flushFields(5000);
       page = await readVisiblePage();
     } finally {
       endRecording(page);
     }
+  }
+  if (hasAnswers) {
+    checkRecording();
   }
 }

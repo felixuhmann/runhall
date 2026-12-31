@@ -22,30 +22,25 @@ export const secretWords = new RegExp(
   "imu",
 );
 
-const report = z.object({ field: z.string(), password: z.string() });
+const report = z.object({ field: z.string(), password: z.string(), isWhole: z.boolean() });
 
-/** What is in each password field, in memory only, and whether it is more than was there before. */
-const fields = new Map<string, { password: string; isMore: boolean }>();
-/** All of them since the browser started, also those that someone replaced after a wrong attempt. */
-const replaced = new Set<string>();
+/** What was typed into each password field since the browser started, in memory only. */
+const fields = new Map<string, string>();
 
-/** Takes what the script in a page reports with each change of a password field. */
+export const knownPasswords = () => fields.values();
+
+/**
+ * Takes what the script in a page reports with each change of a password field. Returns it when someone
+ * was done with it and it was not only a part of one, which can be an ordinary word.
+ */
 export function rememberPassword(reported: unknown) {
   const { data } = report.safeParse(reported);
   if (!data) {
-    return;
+    return null;
   }
   const password = data.password.toWellFormed();
-  const before = fields.get(data.field);
-  // Leaving a field reports it once more.
-  if (before?.password === password) {
-    return;
-  }
-  // Not each part of one that is typed or deleted key by key, because a part can be an ordinary word.
-  if (before?.isMore && !password.startsWith(before.password)) {
-    replaced.add(before.password);
-  }
-  fields.set(data.field, { password, isMore: !before?.password.startsWith(password) });
+  fields.set(data.field, password);
+  return data.isWhole ? password : null;
 }
 
 const literally = (text: string) => text.replaceAll(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`);
@@ -70,8 +65,7 @@ export function hideWords(text: string, words: Iterable<string>) {
 }
 
 /** A form can put a password into an address, and a page can repeat it. */
-export const hidePasswords = (text: string) =>
-  hideWords(text, [...replaced, ...[...fields.values()].map(({ password }) => password)]);
+export const hidePasswords = (text: string) => hideWords(text, fields.values());
 
 /** The check digit that every card number has. */
 function isCard(number: string) {
@@ -83,8 +77,9 @@ function isCard(number: string) {
   return sum % 10 === 0;
 }
 
-/** Also hides card numbers, whatever field or page they are in. */
-export const hideSecrets = (text: string) =>
-  hidePasswords(text).replaceAll(/(?<!\d)[2-6](?:[ -]?\d){13,18}(?!\d)/gu, (number) =>
-    isCard(number) ? "(hidden)" : number,
+/** Also hides card numbers, whatever field or page they are in, and passwords that were replaced. */
+export const hideSecrets = (text: string, replaced: Iterable<string>) =>
+  hideWords(text, [...fields.values(), ...replaced]).replaceAll(
+    /(?<!\d)[2-6](?:[ -]?\d){13,18}(?!\d)/gu,
+    (number) => (isCard(number) ? "(hidden)" : number),
   );

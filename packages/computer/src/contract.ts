@@ -30,7 +30,7 @@ import { z } from "zod";
  * | `PUT /driver`                                 | `takeover`    | `driver` or `busy`              | yes    |
  * | `DELETE /driver?person=`                      |               | `driver`, null or `busy`        | yes    |
  * | `PUT /recordings/:id?person=&thread=`         |               | `recording` or `busy`           | yes    |
- * | `POST /recordings/:id/stop?person=&thread=`   |               | `recording`                     | yes    |
+ * | `POST /recordings/:id/stop?person=&thread=`   |               | `recording` or `busy`           | yes    |
  * | `DELETE /recordings/:id?person=&thread=`      |               | 204, also when it is gone       | yes    |
  * | `GET /viewers?person=&access=`, WebSocket     |               | VNC (RFB 3.8) as binary frames  | yes    |
  *
@@ -55,6 +55,8 @@ import { z } from "zod";
  *
  * Repeating a takeover while it is active does not move the tab or reset its clock. A hand-back
  * and a recording stop may be repeated until a new takeover or recording begins.
+ * A recording that ended stays `busy` until every page has reported the passwords typed into it, because
+ * only then can they be hidden. Each stop asks the pages again. Deleting it always works.
  * Page notes say “Downloading to” when a download starts and “Downloaded to” once the file is ready
  * in ~/threads/:thread/. The status counts unfinished downloads.
  *

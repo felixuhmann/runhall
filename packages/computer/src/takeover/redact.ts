@@ -1,8 +1,14 @@
 import type { RecordedAction } from "../contract.ts";
 import { hideSecrets, hideWords, secretWords } from "./passwords.ts";
 
-/** `codes` are those that were typed during the recording. */
-export const hide = (text: string, codes: Array<string>) => hideWords(hideSecrets(text), codes);
+/** What was typed during the recording: codes, and the passwords that someone was done with. */
+export interface Secrets {
+  codes: Array<string>;
+  passwords: Set<string>;
+}
+
+export const hide = (text: string, { codes, passwords }: Secrets) =>
+  hideWords(hideSecrets(text, passwords), codes);
 
 /** Letters and digits mixed at length are an identifier or a sign-in link rather than words. */
 const isRandom = (part: string) => /(?=[a-z\d]*\d)(?=[a-z\d]*[a-z])[a-z\d]{12}/iu.test(part);
@@ -17,8 +23,8 @@ const hideKeys = (text: string) =>
 const codeWords = /\b(?:code|pin|token|c[oó]digo|codice|kod)\b/iu;
 
 /** For what a page shows, such as “Copy code 482913” or “Your password is: hunter2”. */
-function hideShown(text: string, codes: Array<string>) {
-  const shown = hideKeys(hide(text, codes));
+function hideShown(text: string, secrets: Secrets) {
+  const shown = hideKeys(hide(text, secrets));
   const isSecret = secretWords.test(text);
   const rest = isSecret ? shown.replace(/:\s.+$/su, ": (hidden)") : shown;
   return isSecret || codeWords.test(text)
@@ -28,30 +34,29 @@ function hideShown(text: string, codes: Array<string>) {
 
 const isControl = /^\s*- (?:button|link|textbox|combobox|checkbox|radio|tab|menuitem)\b/u;
 
-/** A page can show a new password or a code that nobody typed, also below its heading. */
-export const withoutSecretLines = (page: string, codes: Array<string>) =>
-  hide(page, codes)
+/**
+ * A page can show a new password or a code that nobody typed, also below its heading. The labels are
+ * those of the page itself, because a password can be a word of one.
+ */
+export const withoutSecretLines = (page: string, secrets: Secrets) =>
+  page
     .split("\n")
     .filter((line, index, lines) => {
       const above = lines[index - 1] ?? "";
       return !secretWords.test(line) && !(secretWords.test(above) && !isControl.test(above));
     })
-    .map((line) => hideShown(line, codes))
+    .map((line) => hideShown(line, secrets))
     .join("\n");
 
 /** Leaves out what is secret in an action, and what is too long. */
-export function cut(
-  action: RecordedAction,
-  isPassword: boolean,
-  codes: Array<string>,
-): RecordedAction {
+export function cut(action: RecordedAction, isPassword: boolean, secrets: Secrets): RecordedAction {
   if (action.kind === "navigate") {
     return action;
   }
   const { role, name } = action.target;
   const target = {
-    role: hide(role, codes).slice(0, 40),
-    name: hideShown(name, codes).slice(0, 120),
+    role: hide(role, secrets).slice(0, 40),
+    name: hideShown(name, secrets).slice(0, 120),
   };
   switch (action.kind) {
     case "type":
@@ -62,10 +67,10 @@ export function cut(
         value:
           isPassword || secretWords.test(name) || action.value === null
             ? null
-            : hideKeys(hide(action.value, codes)).slice(0, 2000),
+            : hideKeys(hide(action.value, secrets)).slice(0, 2000),
       };
     case "upload":
-      return { ...action, target, value: hideKeys(hide(action.value, codes)).slice(0, 2000) };
+      return { ...action, target, value: hideKeys(hide(action.value, secrets)).slice(0, 2000) };
     default:
       return { ...action, target };
   }

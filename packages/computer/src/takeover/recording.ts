@@ -2,8 +2,9 @@ import { z } from "zod";
 import { recordedAction } from "../contract.ts";
 import type { ComputerStatus, Recording, RecordingOwner } from "../contract.ts";
 import { Problem } from "../problem.ts";
-import { secretWords } from "./passwords.ts";
+import { knownPasswords, rememberPassword, secretWords } from "./passwords.ts";
 import { cut, hide, withoutSecretLines, withoutSecrets } from "./redact.ts";
+import type { Secrets } from "./redact.ts";
 
 const MAX_ACTIONS = 1000;
 const MAX_MILLISECONDS = 10 * 60 * 1000;
@@ -12,12 +13,13 @@ const KEEP_MILLISECONDS = 5 * 60 * 1000;
 const PAGE_LENGTH = 8000;
 
 type Kept = Omit<Recording, "state"> &
-  RecordingOwner & {
+  RecordingOwner &
+  Secrets & {
     id: string;
     startedAt: number;
     endedAt: number | null;
-    /** What was typed and looked like a code, to leave it out wherever it turns up. */
-    codes: Array<string>;
+    /** Whether every page has reported its passwords since the end, and they are hidden. */
+    isChecked: boolean;
   };
 
 /** The last recording, in memory only. */
@@ -27,6 +29,9 @@ const stateOf = ({ endedAt }: Kept) => (endedAt === null ? "recording" : "ended"
 
 /** Its ID, or null while nothing is recorded. */
 export const runningRecording = () => (recording?.endedAt === null ? recording.id : null);
+
+/** Its ID, or null once it can be given out. */
+export const uncheckedRecording = () => (recording?.isChecked === false ? recording.id : null);
 
 /** The ID of a running recording that has reached its limit. */
 export const fullRecording = () =>
@@ -53,7 +58,10 @@ export function beginRecording(id: string, { person, thread }: RecordingOwner) {
     endedAt: null,
     actions: [],
     page: null,
+    isChecked: false,
     codes: [],
+    // Someone can replace one that they typed before.
+    passwords: new Set(knownPasswords()),
   };
   return true;
 }
@@ -62,6 +70,21 @@ export function endRecording(page: string | null) {
   if (recording) {
     recording.endedAt = Date.now();
     recording.page = page;
+  }
+}
+
+/**
+ * Looks through everything once more, because a password can have been typed into another field, or
+ * have been on a page, before it was typed into its own. Only for when every page has reported.
+ */
+export function checkRecording() {
+  if (recording?.endedAt) {
+    const kept = recording;
+    kept.actions = kept.actions.map((action) =>
+      cut({ ...action, url: hide(action.url, kept) }, false, kept),
+    );
+    kept.page = kept.page && withoutSecretLines(kept.page, kept).slice(0, PAGE_LENGTH);
+    kept.isChecked = true;
   }
 }
 
@@ -93,22 +116,24 @@ export function currentRecording(): ComputerStatus["recording"] {
   return { id, person, thread, state: stateOf(recording), milliseconds, actions: actions.length };
 }
 
-/**
- * Looks through everything once more, because a password can have been typed into another field, or
- * have been on a page, before it was typed into its own. A slow page can report it after the end.
- */
+/** Nobody gets one that ended before it is checked. */
 export function readRecording(id: string): Recording {
   if (recording?.id !== id) {
     throw new Problem("not_found", "There is no recording with this ID.");
   }
-  const { actions, page, codes } = recording;
-  return {
-    state: stateOf(recording),
-    actions: actions.map((action) =>
-      cut({ ...action, url: hide(action.url, codes) }, false, codes),
-    ),
-    page: page && withoutSecretLines(page, codes).slice(0, PAGE_LENGTH),
-  };
+  const { actions, page, endedAt, isChecked } = recording;
+  if (endedAt !== null && !isChecked) {
+    throw new Problem("busy", "A page has not reported yet what was typed into it. Try again.");
+  }
+  return { state: stateOf(recording), actions, page };
+}
+
+/** Takes what a page reports of a password field, also after the end. */
+export function recordPassword(reported: unknown) {
+  const password = rememberPassword(reported);
+  if (password !== null) {
+    recording?.passwords.add(password);
+  }
 }
 
 /** What a page says about a field. `isShort` is one for few digits without another known purpose. */
@@ -127,7 +152,7 @@ export function record(url: string, reported: unknown) {
   }
   const { data } = recordedAction.safeParse({
     ...Object(reported),
-    url: hide(withoutSecrets(url), recording.codes),
+    url: hide(withoutSecrets(url), recording),
   });
   if (!data) {
     return;
@@ -140,5 +165,5 @@ export function record(url: string, reported: unknown) {
       data.value = null;
     }
   }
-  recording.actions.push(cut(data, isPassword, recording.codes));
+  recording.actions.push(cut(data, isPassword, recording));
 }
