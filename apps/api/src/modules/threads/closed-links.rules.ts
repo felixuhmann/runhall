@@ -57,12 +57,14 @@ const parser = unified().use(remarkParse).use(remarkGfm).freeze();
 
 const GAP: Nodes = { type: "break" };
 /** The words of a link do not run into the text around it. */
-const childrenOf = (node: Nodes): Array<Nodes> =>
-  "children" in node
-    ? node.type === "link" || node.type === "linkReference"
-      ? [GAP, ...node.children, GAP]
-      : node.children
-    : [];
+function childrenOf(node: Nodes): Array<Nodes> {
+  if (!("children" in node)) {
+    return [];
+  }
+  return node.type === "link" || node.type === "linkReference"
+    ? [GAP, ...node.children, GAP]
+    : node.children;
+}
 const within = (node: Nodes): Array<Nodes> => [node, ...childrenOf(node).flatMap(within)];
 
 const LEAVES = new Set(["paragraph", "heading", "tableRow", "footnoteDefinition"]);
@@ -78,9 +80,12 @@ function targetOf(url: string, baseUrl: string) {
 
 /** Everything that is written in some nodes: their text in one piece, and each value alone. */
 function valuesOf(nodes: Array<Nodes>, baseUrl: string): Array<string> {
-  const read = nodes.map((node) =>
-    "value" in node ? node.value : node.type === "tableCell" || node.type === "break" ? " " : "",
-  );
+  const read = nodes.map((node) => {
+    if ("value" in node) {
+      return node.value;
+    }
+    return node.type === "tableCell" || node.type === "break" ? " " : "";
+  });
   const values = nodes.flatMap(({ type: _, ...node }) =>
     Object.entries(node).flatMap(([key, value]: [string, unknown]) =>
       typeof value === "string" ? [key === "url" ? targetOf(value, baseUrl) : value] : [],
