@@ -5,7 +5,7 @@ import { readMarkdown, toMarkdown } from "./markdown.ts";
 import { oneLine } from "./paste.ts";
 import { tableAround } from "./tables.ts";
 
-export interface Passage {
+interface Passage {
   from: number;
   to: number;
   /** The selected words in Markdown, so that a new version can keep their formatting. */

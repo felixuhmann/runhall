@@ -151,7 +151,7 @@ export type ObjectiveSummary = z.infer<typeof objectiveSummary>;
 const milestone = projectName.extend({ dueOn: day, progress, isDone: z.boolean() });
 export type Milestone = z.infer<typeof milestone>;
 
-export const projectActivity = z.discriminatedUnion("kind", [
+const projectActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
   line.extend({ kind: z.literal("name"), from: z.string(), to: z.string() }),
   line.extend({

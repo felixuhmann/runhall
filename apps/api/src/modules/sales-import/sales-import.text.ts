@@ -8,7 +8,7 @@ export const countOf = (count: number, kind: SalesKind) =>
   `${inFull(count)} ${count === 1 ? kind : MANY[kind]}`;
 
 /** What a column goes to, by the name that people see. */
-export function targetName(kind: SalesKind, to: string, fields: Array<SalesField>): string {
+function targetName(kind: SalesKind, to: string, fields: Array<SalesField>): string {
   const own = Object.entries<string>(importProperties[kind]).find(([property]) => property === to);
   const type = Object.entries(fieldTypeName).find(([it]) => to === `new:${it}`)?.[1];
   return (

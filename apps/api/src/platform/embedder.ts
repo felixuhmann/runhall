@@ -16,7 +16,7 @@ export function openEmbedder(folder: string): Embed {
   let last = 0;
   const waiting = new Map<number, Waiting>();
   const start = () => {
-    const started = new Worker(new URL("embedder-thread.ts", import.meta.url), {
+    const started = new Worker(new URL("./embedder-thread.ts", import.meta.url), {
       workerData: folder,
     });
     started.on(

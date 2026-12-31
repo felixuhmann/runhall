@@ -123,7 +123,7 @@ const both = { from: named.nullable(), to: named.nullable() };
 const person = { from: workPerson.nullable(), to: workPerson.nullable() };
 const days = { from: day.nullable(), to: day.nullable() };
 const amounts = { from: z.int().nullable(), to: z.int().nullable() };
-export const dealActivity = z.discriminatedUnion("kind", [
+const dealActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
   /** Made or filled from this file. */
   line.extend({ kind: z.literal("imported"), file: z.string() }),

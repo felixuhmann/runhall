@@ -24,7 +24,7 @@ import { linkFor } from "./mail.ts";
 const ORIGIN = "http://127.0.0.1:" + process.env.E2E_WEB_PORT;
 export const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
 
-export interface Person {
+interface Person {
   name: string;
   email: string;
   password: string;

@@ -23,7 +23,7 @@ import {
 } from "./receipts.text.ts";
 import type { ComputerOptions } from "./receipts.text.ts";
 
-export interface Container {
+interface Container {
   isRunning: boolean;
   fingerprint: string;
   /** The published port. Null while it does not run. */
@@ -114,7 +114,7 @@ export const placeOf = ({ workspaceId, agentId, reader }: AgentThread): Place =>
 });
 
 /** Every transaction about a computer enters as whoever works on it, while they can use the agent. */
-export const atPlace = <T>(
+const atPlace = <T>(
   { database }: Pick<Runtime, "database">,
   { workspaceId, agentId, userId }: Place,
   work: (records: WorkspaceRecords) => Promise<T>,

@@ -196,7 +196,7 @@ export const dealsInOrder = (
     );
 };
 
-export interface StageOfDeals {
+interface StageOfDeals {
   stage: DealStage;
   deals: Array<DealSummary>;
 }

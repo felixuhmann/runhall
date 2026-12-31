@@ -33,7 +33,7 @@ interface Two {
   otherId: string;
 }
 type Target = Two & { workspaceId: string };
-export interface Merge {
+interface Merge {
   preview: MergePreview;
   /** `take` are the properties for which the value of the other one counts. Needs the workspace alone. */
   save: (by: Signer, take: Array<string>) => Promise<void>;

@@ -42,7 +42,7 @@ const searchTool = {
   },
 };
 
-export interface DeskOptions {
+interface DeskOptions {
   settings?: object;
   env?: Record<string, string>;
   verdict?: (callId: string) => Verdict | Promise<Verdict>;

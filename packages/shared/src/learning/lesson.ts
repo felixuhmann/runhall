@@ -4,7 +4,7 @@ const id = z.uuid().toLowerCase();
 const versionNumber = z.int().positive();
 
 /** What one lesson changed, from the version `from` to the version `to`. */
-export const learnedChange = z.discriminatedUnion("of", [
+const learnedChange = z.discriminatedUnion("of", [
   z.object({
     of: z.literal("skill"),
     skillId: id,

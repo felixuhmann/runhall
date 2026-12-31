@@ -5,7 +5,7 @@ export interface Edit {
 }
 
 /** Why none of the edits was made. `edit` counts from 1. */
-export type EditRefusal =
+type EditRefusal =
   | { reason: "missing" | "empty"; edit: number }
   | { reason: "repeated"; edit: number; times: number }
   | { reason: "overlapping"; edit: number; other: number };

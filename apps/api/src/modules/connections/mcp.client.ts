@@ -112,7 +112,7 @@ export type Outcome =
   | { kind: "failed" | "unknown" | "blocked"; text: string }
   | { kind: "success"; text: string; truncated: boolean };
 
-export const unknownOutcome: Outcome = {
+const unknownOutcome: Outcome = {
   kind: "unknown",
   text: UNKNOWN,
 };

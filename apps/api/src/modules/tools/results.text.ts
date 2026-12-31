@@ -146,7 +146,7 @@ export type ChangedThread = z.infer<typeof changedThread>;
 
 export const NO_THREAD = "There is no thread with this ID.";
 /** What `write_page` and `edit_page` give back. The page is null when nothing was saved. */
-export const written = z.object({
+const written = z.object({
   text: z.string(),
   page: pageName.extend({ revision: z.int(), readers: readerNames }).nullable(),
 });

@@ -47,7 +47,7 @@ export type HarnessName = z.infer<typeof harnessName>;
 export const MODEL_NAME_LIMIT = 200;
 const deviceModelName = z.string().min(1).max(MODEL_NAME_LIMIT);
 /** Who pays for what a harness does: a plan of the person, or their own key or cloud account. */
-export const payer = z.enum(["plan", "api_key", "cloud"]);
+const payer = z.enum(["plan", "api_key", "cloud"]);
 export type Payer = z.infer<typeof payer>;
 /** What is used of a plan, by all that its person does with it. */
 const planLimits = z.object({
@@ -86,7 +86,7 @@ export const readyHarness = z.object({
 });
 export type ReadyHarness = z.infer<typeof readyHarness>;
 /** What a harness on a computer can do now. Only one that is ready can take a turn. */
-export const deviceHarness = z.discriminatedUnion("state", [
+const deviceHarness = z.discriminatedUnion("state", [
   readyHarness,
   z.object({ state: z.literal("missing"), harness: harnessName }),
   z.object({
@@ -100,7 +100,7 @@ export const deviceHarness = z.discriminatedUnion("state", [
 ]);
 export type DeviceHarness = z.infer<typeof deviceHarness>;
 export const deviceHarnesses = z.array(deviceHarness).max(10);
-export const device = z.object({
+const device = z.object({
   id,
   name: z.string(),
   platform: devicePlatform,
@@ -132,7 +132,7 @@ export const CLOCK = "When you began this reply, it was ";
  * What the agent saw on the screen of its computer, as a JPEG in base64. Null when it is missing, and
  * then `about` says so.
  */
-export const turnPicture = z.object({ about: z.string(), jpeg: z.string().nullable() });
+const turnPicture = z.object({ about: z.string(), jpeg: z.string().nullable() });
 export type TurnPicture = z.infer<typeof turnPicture>;
 
 /** What a harness gets at the start of a turn. The rest are the results of its calls. */
@@ -271,7 +271,7 @@ export type TurnResult = z.infer<typeof turnResult>;
 
 const spent = z.int().nonnegative();
 /** Tokens at the prices that they have. None is in two of these. */
-export const tokenCounts = z.object({
+const tokenCounts = z.object({
   /** Neither read from the cache nor written to it. */
   input: spent,
   cacheRead: spent,
@@ -283,7 +283,7 @@ export const tokenCounts = z.object({
 });
 export type TokenCounts = z.infer<typeof tokenCounts>;
 /** What a turn has used so far of each model. */
-export const turnUsage = z.array(tokenCounts.extend({ model: deviceModelName })).max(32);
+const turnUsage = z.array(tokenCounts.extend({ model: deviceModelName })).max(32);
 export type TurnUsage = z.infer<typeof turnUsage>;
 
 /** The largest message on the WebSocket of someone who controls a computer, in bytes. */
@@ -345,7 +345,7 @@ export const DEVICE_HEADER = "x-runhall-device";
 export const DEVICE_CLOSED = { gone: 4401, replaced: 4409 } as const;
 
 /** The last 24 hours, or so many days until today. */
-export const planPeriod = z.enum(["24h", "7d", "30d", "90d"]);
+const planPeriod = z.enum(["24h", "7d", "30d", "90d"]);
 export type PlanPeriod = z.infer<typeof planPeriod>;
 export const planUsageInput = z.object({ period: planPeriod });
 /** What the caller used of their own plans in Runhall. */

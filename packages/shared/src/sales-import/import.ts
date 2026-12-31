@@ -50,7 +50,7 @@ export const importProperties = {
 } as const satisfies Record<SalesKind, Record<string, string>>;
 
 /** A property, `field:` with the ID of an own field, or `new:` with the type of a field to make. */
-export const importTarget = z.string().max(60);
+const importTarget = z.string().max(60);
 export const fieldTarget = (fieldId: string) => `field:${fieldId}`;
 export const newFieldTarget = (type: z.infer<typeof fieldType>) => `new:${type}`;
 
@@ -71,7 +71,7 @@ export type PreviewImportInput = z.infer<typeof previewImportInput>;
 export const importInput = previewImportInput.extend({ id, columns });
 export type ImportInput = z.infer<typeof importInput>;
 
-export const leftOutReason = z.enum([
+const leftOutReason = z.enum([
   "empty",
   "no_name",
   "long_name",

@@ -26,7 +26,7 @@ import { countProject, countProjects, projectEvent } from "./projects.rules.ts";
 import type { ProjectEvent, ProjectRow, ProjectValues } from "./projects.rules.ts";
 
 /** Which of the two an ID is of. */
-export interface Named<Kind extends ProjectKind = ProjectKind> {
+interface Named<Kind extends ProjectKind = ProjectKind> {
   kind: Kind;
   id: string;
 }

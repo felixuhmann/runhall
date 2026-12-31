@@ -17,7 +17,7 @@ import { ModelIcon } from "@/features/models/parts/model-icon";
 import { harnessNameOf, offerText } from "@/lib/messages";
 
 /** An endpoint or a coding tool on a device, and what it offers. */
-export interface ModelSource<Picked extends ThreadModel = ThreadModel> {
+interface ModelSource<Picked extends ThreadModel = ThreadModel> {
   id: string;
   name: string;
   /** Who pays, or why nothing can be picked. Null for an endpoint, which always has models. */

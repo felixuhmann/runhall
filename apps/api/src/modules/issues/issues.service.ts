@@ -53,7 +53,7 @@ export interface Target {
 export type IssueRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["issues"]["find"]>>>;
 type SummaryRow = Awaited<ReturnType<WorkspaceRecords["issues"]["changed"]>>["rows"][number];
 
-export const toSummary = ({
+const toSummary = ({
   id,
   number,
   title,
