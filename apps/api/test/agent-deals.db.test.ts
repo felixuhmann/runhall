@@ -361,7 +361,7 @@ describe.concurrent("tools for deals", () => {
   });
 
   it("take the ID of a customer that was merged for the one that stayed", async () => {
-    const { workspaceId, companyId, contactId, run, ...add } = await desk();
+    const { workspaceId, companyId, contactId, run, start, ...add } = await desk();
     const oldCompany = await add.addCompany("Northstar GmbH");
     const oldContact = await add.addContact("R. Ito");
     await add.mergeCompany(oldCompany, companyId);
@@ -396,6 +396,10 @@ describe.concurrent("tools for deals", () => {
       expect.stringContaining("Changed the deal “Audit”"),
       "Changed the deal “Audit”: sent by None → Ren Ito, main contact None → Ren Ito.",
       "Logged a call with Ren Ito of 2026-01-05 on the deal “Audit”.",
+    ]);
+    const { events } = await read(owner, await start([find({ customer: [oldCompany] })]));
+    expect(events.flatMap((it) => (it.kind === "step" ? it.lookups : []))).toMatchObject([
+      { kind: "customers", filter: ["Northstar"], found: 1 },
     ]);
   });
 

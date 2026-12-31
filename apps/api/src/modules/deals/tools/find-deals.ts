@@ -6,7 +6,7 @@ import {
   sumOfDeals,
   todayIn,
 } from "@company/shared";
-import type { DealFilter, DealStage, SalesField } from "@company/shared";
+import type { CustomerName, DealFilter, DealStage, SalesField } from "@company/shared";
 import type { z } from "zod";
 import type { WorkspaceRecords } from "../../../database/records.ts";
 import { customerWith } from "../../customers/by-name.service.ts";
@@ -29,7 +29,7 @@ async function filterOf(
   given: Given,
   stages: Array<DealStage>,
   own: Array<SalesField>,
-): Promise<Omit<DealFilter, "owner"> | string> {
+): Promise<{ filter: Omit<DealFilter, "owner">; customers: Array<string> } | string> {
   const stage = stagesCalled(stages, given.stage ?? []);
   if (typeof stage === "string") {
     return stage;
@@ -38,13 +38,13 @@ async function filterOf(
   if (typeof label === "string") {
     return label;
   }
-  const company: Array<string> = [];
+  const companies: Array<CustomerName> = [];
   for (const id of given.customer ?? []) {
     const row = await customerWith(records, "company", id);
     if (typeof row === "string") {
       return row;
     }
-    company.push(row.id);
+    companies.push(row);
   }
   const fields = filtersCalled(own, "deal", given.fields ?? []);
   if (typeof fields === "string") {
@@ -52,10 +52,10 @@ async function filterOf(
   }
   const { state = [], renewal = [], source = [], closes = [], closed = [] } = given;
   const { lostReason = [], followUp = [] } = given;
-  return {
+  const filter: Omit<DealFilter, "owner"> = {
     state: renewal.length > 0 ? ["won"] : state,
     stage: stage.map(({ id }) => id),
-    company,
+    company: companies.map(({ id }) => id),
     source,
     label,
     closes,
@@ -64,6 +64,7 @@ async function filterOf(
     followUp,
     fields,
   };
+  return { filter, customers: companies.map(({ name }) => name) };
 }
 
 /** The same filter, order and sum as on the screen. It comes before the limit. */
@@ -82,9 +83,9 @@ function find(
     const stages = await records.stages.all();
     const about = await aboutDeals(entry, await allIssues(records));
     const { own, currency, followUps } = about;
-    const filter = await filterOf(records, given, stages, own);
-    if (typeof filter === "string") {
-      return filter;
+    const wanted = await filterOf(records, given, stages, own);
+    if (typeof wanted === "string") {
+      return wanted;
     }
     const field = orderField === undefined ? null : fieldCalled(own, "deal", orderField);
     if (typeof field === "string") {
@@ -92,7 +93,7 @@ function find(
     }
     const today = todayIn(workspace.timeZone, new Date());
     const looker = { me, today, followUps };
-    const found = dealsInOrder(deals, [{ ...filter, owner }], field ?? order, looker).filter(
+    const found = dealsInOrder(deals, [{ ...wanted.filter, owner }], field ?? order, looker).filter(
       (deal) => {
         const when = renewalOf(deal, today);
         const isWanted = renewal.length === 0 || (when !== null && renewal.includes(when));
@@ -104,6 +105,7 @@ function find(
       total: found.length,
       sum: { once: once / 100, monthly: monthly / 100, currency },
       stages: stages.map(({ name }) => name),
+      ofCustomers: wanted.customers,
       ownFields: describeFields(own),
       deals: found.slice(0, SEARCH_LIMIT).map((deal) => dealForModel(deal, about)),
     };

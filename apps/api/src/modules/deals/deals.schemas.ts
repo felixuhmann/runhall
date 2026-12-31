@@ -176,6 +176,8 @@ export const findDealsTool = {
     sum: z.object({ once: z.number(), monthly: z.number(), currency }),
     /** All there are, from left to right. */
     stages: z.array(z.string()),
+    /** The names of those that the call asks for by ID. */
+    ofCustomers: z.array(z.string()),
     /** What the team wants to know about every deal. */
     ownFields,
     deals: z.array(aDeal),
