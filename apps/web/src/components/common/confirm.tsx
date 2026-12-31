@@ -35,7 +35,11 @@ export interface Question {
   typed?: string;
 }
 
-/** Asks before something that is hard to undo. Focus starts before Cancel or on it, so a held Enter key is safe. */
+/**
+ * Asks before something that is hard to undo. Focus starts before Cancel or on it, so a held Enter key
+ * is safe. Once someone went ahead it stays open, because nobody can take that back, and a refusal
+ * shows here.
+ */
 export function Confirm({
   icon,
   isOpen,
@@ -54,6 +58,9 @@ export function Confirm({
     <AlertDialog
       open={isOpen}
       onOpenChange={(next) => {
+        if (mutation.isPending) {
+          return;
+        }
         mutation.reset();
         setText("");
         onOpenChange(next);
@@ -80,7 +87,7 @@ export function Confirm({
         )}
         {mutation.error ? <ErrorText>{explain(mutation.error)}</ErrorText> : null}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={mutation.isPending}>Cancel</AlertDialogCancel>
           <PendingButton
             icon={icon}
             variant="destructive"
