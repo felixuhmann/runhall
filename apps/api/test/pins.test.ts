@@ -15,11 +15,8 @@ import {
   invitationEmail,
   resetPassword,
 } from "../src/modules/accounts/emails.text.tsx";
-import {
-  DRAFT_INSTRUCTIONS,
-  draftInput,
-  draftPrompt,
-} from "../src/modules/learning/drafts.text.ts";
+import { draftInput } from "../src/modules/learning/drafts.schemas.ts";
+import { DRAFT_INSTRUCTIONS, draftPrompt } from "../src/modules/learning/drafts.text.ts";
 import { LOOK_BACK_PROMPT } from "../src/modules/learning/look-back.text.ts";
 import type { findDefaultModel } from "../src/modules/models/open-model.service.ts";
 import type { readPage } from "../src/modules/pages/pages.service.ts";
