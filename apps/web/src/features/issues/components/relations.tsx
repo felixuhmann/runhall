@@ -1,5 +1,5 @@
 import { issueKey, sideName } from "@company/shared";
-import type { Issue, IssueStatus, RelationSide } from "@company/shared";
+import type { Issue, IssueStatus, IssueSummary, RelationSide } from "@company/shared";
 import { Ban, CircleEqual, Hand, Link2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -36,7 +36,6 @@ const SIDES: Array<Side> = [
 /** What other issues are to this one, beside its parent and its sub-issues. */
 export function Relations({ issue }: { issue: Issue }) {
   const { workspace } = useShell();
-  const { address } = useIssueAddress();
   /** What the person is choosing an issue for, and the status they saw when they began. */
   const [picking, setPicking] = useState<{
     side: RelationSide;
@@ -56,39 +55,20 @@ export function Relations({ issue }: { issue: Issue }) {
   return (
     <SideSection label="Relations" title={null} className="gap-4">
       {SIDES.map(({ side, icon }) => {
-        const name = sideName[side];
         const others = othersAt(side);
         return others.length > 0 ? (
-          <div key={side} className="grid grid-cols-1 gap-1">
-            <SideTitle>{name}</SideTitle>
-            <ul aria-label={name}>
-              {others.map(({ id, number, title, status }) => {
-                const key = issueKey(workspace.issuePrefix, number);
-                return (
-                  <li key={id} className="flex min-h-8 items-center gap-1">
-                    <TextLink
-                      to={issuePath(workspace.id, number, address)}
-                      title={title}
-                      className="flex min-w-0 flex-1 items-center gap-2"
-                    >
-                      <IssueLabel number={number} title={title} status={status} />
-                    </TextLink>
-                    {icon ? (
-                      <IconButton
-                        label={`Remove ${key} from ${name}`}
-                        disabled={isPending}
-                        onClick={() => {
-                          void remove(side, number);
-                        }}
-                      >
-                        <X aria-hidden />
-                      </IconButton>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          <RelatedIssues
+            key={side}
+            name={sideName[side]}
+            issues={others}
+            isPending={isPending}
+            onRemove={
+              icon &&
+              ((number) => {
+                void remove(side, number);
+              })
+            }
+          />
         ) : null;
       })}
       <div className="grid justify-items-start gap-1">
@@ -136,5 +116,51 @@ export function Relations({ issue }: { issue: Issue }) {
         />
       ) : null}
     </SideSection>
+  );
+}
+
+/** The other issues that are one thing to this one. */
+function RelatedIssues({
+  name,
+  issues,
+  isPending,
+  onRemove,
+}: {
+  name: string;
+  issues: Array<Pick<IssueSummary, "id" | "number" | "title" | "status">>;
+  isPending: boolean;
+  /** Null where nobody can remove one. */
+  onRemove: ((number: number) => void) | null;
+}) {
+  const { workspace } = useShell();
+  const { address } = useIssueAddress();
+  return (
+    <div className="grid grid-cols-1 gap-1">
+      <SideTitle>{name}</SideTitle>
+      <ul aria-label={name}>
+        {issues.map(({ id, number, title, status }) => (
+          <li key={id} className="flex min-h-8 items-center gap-1">
+            <TextLink
+              to={issuePath(workspace.id, number, address)}
+              title={title}
+              className="flex min-w-0 flex-1 items-center gap-2"
+            >
+              <IssueLabel number={number} title={title} status={status} />
+            </TextLink>
+            {onRemove ? (
+              <IconButton
+                label={`Remove ${issueKey(workspace.issuePrefix, number)} from ${name}`}
+                disabled={isPending}
+                onClick={() => {
+                  onRemove(number);
+                }}
+              >
+                <X aria-hidden />
+              </IconButton>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
