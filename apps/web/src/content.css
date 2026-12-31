@@ -1,10 +1,11 @@
 /*
- * The text of a page, the same while someone reads and writes it. Builds on shadcn's typeset, which
- * the rest of the app uses as it is.
+ * Text whose elements are not ours: those of Markdown and of the editor. Everything else is styled
+ * where it is made. Builds on shadcn's typeset, which the rest of the app uses as it is.
+ * `.typeset-page` is the text of a page, the same while someone reads and writes it.
  */
 
 @layer components {
-  .typeset [data-callout] {
+  [data-callout] {
     --callout: var(--muted-foreground);
     --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E");
     position: relative;
@@ -14,7 +15,7 @@
     background-color: color-mix(in oklab, var(--callout) 7%, transparent);
     padding: 0.75em 1em 0.75em 2.75em;
   }
-  .typeset [data-callout]::before {
+  [data-callout]::before {
     content: "";
     position: absolute;
     inset-block-start: 1.05em;
@@ -24,131 +25,128 @@
     background-color: var(--callout);
     mask: var(--callout-icon) center / contain no-repeat;
   }
-  .typeset [data-callout] > :first-child {
+  [data-callout] > :first-child {
     margin-block-start: 0;
   }
-  .typeset [data-callout] > * + * {
+  [data-callout] > * + * {
     margin-block-start: 0.5em;
   }
-  .typeset [data-callout="tip"] {
+  [data-callout="tip"] {
     --callout: oklch(0.6 0.14 152);
     --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4'/%3E%3C/svg%3E");
   }
-  .typeset [data-callout="important"] {
+  [data-callout="important"] {
     --callout: oklch(0.55 0.18 302);
   }
-  .typeset [data-callout="warning"] {
+  [data-callout="warning"] {
     --callout: oklch(0.65 0.15 70);
   }
-  .typeset [data-callout="caution"] {
+  [data-callout="caution"] {
     --callout: var(--destructive);
   }
-  .typeset :is([data-callout="important"], [data-callout="warning"], [data-callout="caution"]) {
+  :is([data-callout="important"], [data-callout="warning"], [data-callout="caution"]) {
     --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01'/%3E%3C/svg%3E");
   }
-}
 
-@layer components {
-  .page-text .typeset {
+  .typeset-page {
     --typeset-leading: 1.7;
     --typeset-flow: 1em;
     font-size: 0.9375rem;
   }
 
-  .page-text .typeset :is(h2, h3, h4) {
+  .typeset-page :is(h2, h3, h4) {
     letter-spacing: -0.015em;
     text-wrap: balance;
   }
-  .page-text .typeset h2 {
+  .typeset-page h2 {
     font-size: 1.6em;
     line-height: 1.25;
     margin-block-start: 1.6em;
   }
-  .page-text .typeset h3 {
+  .typeset-page h3 {
     font-size: 1.3em;
     line-height: 1.35;
     margin-block-start: 1.5em;
   }
-  .page-text .typeset h4 {
+  .typeset-page h4 {
     font-size: 1.1em;
     line-height: 1.45;
     margin-block-start: 1.4em;
   }
-  .page-text .typeset :is(h5, h6) {
+  .typeset-page :is(h5, h6) {
     font-size: 1em;
     letter-spacing: normal;
     text-transform: none;
     color: var(--foreground);
     margin-block-start: 1.2em;
   }
-  .page-text .typeset :is(h2, h3, h4, h5, h6) + * {
+  .typeset-page :is(h2, h3, h4, h5, h6) + * {
     margin-block-start: 0.5em;
   }
 
-  .page-text .typeset a {
+  .typeset-page a {
     text-underline-offset: 0.2em;
   }
 
-  .page-text .typeset :is(li, li > ul, li > ol, li > p) {
+  .typeset-page :is(li, li > ul, li > ol, li > p) {
     margin-block-start: 0.3em;
   }
-  .page-text .typeset :is(li, li > div) > p:first-child {
+  .typeset-page :is(li, li > div) > p:first-child {
     margin-block-start: 0;
   }
 
-  .page-text .typeset :is(.contains-task-list, [data-type="taskList"]) {
+  .typeset-page :is(.contains-task-list, [data-type="taskList"]) {
     list-style: none;
     padding-inline-start: 0;
   }
-  .page-text .typeset :is(.task-list-item, [data-type="taskList"] > li) {
+  .typeset-page :is(.task-list-item, [data-type="taskList"] > li) {
     position: relative;
     padding-inline-start: 1.75em;
   }
-  .page-text .typeset .task-list-item input,
-  .page-text .typeset [data-type="taskList"] > li > label {
+  .typeset-page .task-list-item input,
+  .typeset-page [data-type="taskList"] > li > label {
     position: absolute;
     inset-block-start: 0.35em;
     inset-inline-start: 0;
     margin: 0;
   }
-  .page-text .typeset [data-type="taskList"] > li > label {
+  .typeset-page [data-type="taskList"] > li > label {
     display: grid;
   }
-  .page-text .typeset :is(.task-list-item, [data-type="taskList"]) input {
+  .typeset-page :is(.task-list-item, [data-type="taskList"]) input {
     width: 1em;
     height: 1em;
     accent-color: var(--primary);
   }
-  .page-text .typeset .task-list-item {
+  .typeset-page .task-list-item {
     color: var(--foreground);
   }
-  .page-text .typeset .task-list-item:has(> input:checked, > p > input:checked),
-  .page-text .typeset [data-type="taskList"] > li[data-checked="true"] > div > p {
+  .typeset-page .task-list-item:has(> input:checked, > p > input:checked),
+  .typeset-page [data-type="taskList"] > li[data-checked="true"] > div > p {
     color: var(--muted-foreground);
   }
 
-  .page-text .typeset blockquote {
+  .typeset-page blockquote {
     border-inline-start-width: 3px;
     color: var(--muted-foreground);
   }
 
-  .page-text .typeset pre {
-    font-size: 0.875em;
+  .typeset-page pre {
     line-height: 1.6;
     border: 1px solid var(--border);
     background-color: color-mix(in oklab, var(--muted) 60%, transparent);
     font-variant-ligatures: none;
   }
 
-  .page-text .typeset hr {
+  .typeset-page hr {
     margin-block: 2em;
   }
 
-  .page-text .typeset :is(.typeset-scroll, .tableWrapper) {
+  .typeset-page :is(.typeset-scroll, .tableWrapper) {
     overflow-x: auto;
     margin-block-start: 1.25em;
   }
-  .page-text .typeset table {
+  .typeset-page table {
     width: 100%;
     max-width: none;
     margin-block-start: 0;
@@ -156,7 +154,7 @@
     border: 0;
     font-size: 0.95em;
   }
-  .page-text .typeset :is(th, td) {
+  .typeset-page :is(th, td) {
     min-width: 5em;
     max-width: 24em;
     border: 1px solid var(--border);
@@ -165,12 +163,68 @@
     vertical-align: top;
     white-space: normal;
   }
-  .page-text .typeset th {
+  .typeset-page th {
     background-color: color-mix(in oklab, var(--muted) 60%, transparent);
     font-weight: 600;
   }
 
-  .page-text .typeset > :first-child {
+  .typeset-page > :first-child {
     margin-block-start: 0;
   }
+
+  /* What only someone who writes sees. ProseMirror makes these elements and sets their classes. */
+  .ProseMirror a {
+    cursor: pointer;
+  }
+  .ProseMirror [data-placeholder]::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+    font-weight: inherit;
+    pointer-events: none;
+  }
+  /* A suggestion to go on takes the place of the placeholder. */
+  .ProseMirror .is-empty:has([data-suggestion])::before {
+    content: none;
+  }
+  .ProseMirror .ProseMirror-selectednode {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .ProseMirror .selectedCell {
+    background-color: color-mix(in oklab, var(--primary) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 25%, transparent);
+  }
+  .ProseMirror :is(td, th) > p {
+    margin: 0;
+  }
+
+  .ProseMirror :is(.hljs-comment, .hljs-quote) {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+  .ProseMirror :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-name, .hljs-built_in) {
+    color: var(--code-keyword);
+  }
+  .ProseMirror :is(.hljs-string, .hljs-attr, .hljs-addition) {
+    color: var(--code-text);
+  }
+  .ProseMirror :is(.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable) {
+    color: var(--code-number);
+  }
+  .ProseMirror :is(.hljs-title, .hljs-section) {
+    color: var(--code-title);
+  }
+  .ProseMirror :is(.hljs-type, .hljs-meta, .hljs-params) {
+    color: var(--code-type);
+  }
+  .ProseMirror .hljs-deletion {
+    color: var(--destructive);
+  }
+}
+
+/* Outside of the layers, because Tiptap writes its own CSS without one. Its line is black. */
+.ProseMirror .ProseMirror-gapcursor::after {
+  border-color: var(--foreground);
 }

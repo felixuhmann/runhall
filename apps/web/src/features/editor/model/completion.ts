@@ -10,14 +10,17 @@ export const key = new PluginKey<Suggestion | null>("completion");
 
 function draw({ text }: Suggestion) {
   const ghost = document.createElement("span");
-  ghost.className = "ghost";
+  ghost.className = "pointer-events-none select-none";
+  ghost.dataset.suggestion = "";
   ghost.ariaHidden = "true";
   const words = document.createElement("span");
-  words.className = "ghost-words";
+  words.className = "whitespace-pre-wrap text-muted-foreground opacity-75";
   words.textContent = text;
   const hint = document.createElement("span");
-  hint.className = "ghost-hint";
+  hint.className =
+    "ms-2 inline-flex items-center gap-1 rounded-[0.375rem] border bg-muted px-[0.35rem] text-[0.65rem] leading-5 font-medium text-muted-foreground";
   const tab = document.createElement("kbd");
+  tab.className = "text-foreground [font:inherit]";
   tab.textContent = "Tab";
   hint.append(tab, " to accept");
   ghost.append(words, hint);
