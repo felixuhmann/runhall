@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { inOrder } from "@/features/threads/model/threads";
+import { inOrder } from "./threads.ts";
 
 const threads = (...ids: Array<string>) => ids.map((id) => ({ id }));
 

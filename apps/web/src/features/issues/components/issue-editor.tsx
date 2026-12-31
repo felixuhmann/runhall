@@ -29,13 +29,12 @@ export default function IssueEditor({
   onState: (draft: IssueDraft) => void;
 }) {
   const { workspace } = useShell();
-  const draft = useDraft({
+  const { handle, autosave, state, start, discard } = useDraft({
     newest: issue,
     caret: null,
     send: useSaveIssueText(workspace.id, issue.number),
     onDraft,
   });
-  const { handle, autosave, state, start } = draft;
   useEffect(() => {
     onState({ state, autosave });
   }, [onState, state, autosave]);
@@ -47,7 +46,9 @@ export default function IssueEditor({
       caret={start.caret}
       notice={
         <DraftNotice
-          draft={draft}
+          autosave={autosave}
+          state={state}
+          discard={discard}
           newest={issue}
           what="issue"
           path={issuePath(workspace.id, issue.number)}

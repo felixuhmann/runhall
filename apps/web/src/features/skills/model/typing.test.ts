@@ -1,7 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-import { audienceSearch } from "./address.ts";
-import { decodeText, encode, encodeText } from "./skill.ts";
-import { gitHubLink } from "./source.ts";
 import { matching, startedIn, typedAt } from "./typing.ts";
 
 const skills = ["weekly-report", "report", "invoice"].map((name) => ({
@@ -41,24 +38,4 @@ it("starts the skills a message names, each once", () => {
   const picked = new Map([["report", "other-id"]]);
   expect(started("/report and /invoice", picked)).toEqual(["other-id", "invoice-id"]);
   expect(started("/invoice", picked)).toEqual(["invoice-id"]);
-});
-
-it("keeps every byte of a file, and knows which are text", () => {
-  const long = "Grüße 👋\n".repeat(20_000);
-  expect(decodeText(encodeText(long))).toBe(long);
-  expect(decodeText(encode(new Uint8Array([0, 1, 255])))).toBeNull();
-});
-
-it("links to a folder or a file at a commit", () => {
-  const place = { owner: "acme", repo: "skills", path: "skills/weekly report" };
-  expect(gitHubLink(place, "abc")).toBe(
-    "https://github.com/acme/skills/tree/abc/skills/weekly%20report",
-  );
-  expect(gitHubLink({ ...place, path: "" }, "abc", "a#b.md")).toBe(
-    "https://github.com/acme/skills/blob/abc/a%23b.md",
-  );
-});
-
-it("leaves out the agent that nobody has chosen yet", () => {
-  expect(audienceSearch({ kind: "agent", agentId: null })).toBe("?for=");
 });

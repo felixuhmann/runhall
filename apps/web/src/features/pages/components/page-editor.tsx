@@ -32,13 +32,12 @@ export default function PageEditor({
   actions: (items: ReactNode) => ReactNode;
 }) {
   const { workspace } = useShell();
-  const draft = useDraft({
+  const { handle, autosave, state, start, discard } = useDraft({
     newest: page,
     caret: isNew(page) ? "title" : null,
     send: useSavePage(workspace.id, page.id),
     onDraft,
   });
-  const { handle, autosave, state, start } = draft;
   return (
     <>
       <LeaveGuard draft={autosave} />
@@ -59,7 +58,9 @@ export default function PageEditor({
         )}
         notice={
           <DraftNotice
-            draft={draft}
+            autosave={autosave}
+            state={state}
+            discard={discard}
             newest={page}
             what="page"
             path={pagePath(workspace.id, page.id)}

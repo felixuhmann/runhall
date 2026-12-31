@@ -15,7 +15,7 @@ import { formatAmount } from "@/lib/format/numbers";
 import { COMMAND_LENGTH } from "./work.ts";
 
 /** The same for a command that an agent sent there. */
-export const commandProblems: Record<ComputerProblem, string> = {
+const commandProblems: Record<ComputerProblem, string> = {
   ...wakeProblems,
   lost: "The files of this computer are gone, so it stays off. You can start it with an empty home folder in the settings of the agent, under Computer.",
 };

@@ -6,19 +6,24 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { explainText } from "@/features/pages/model/wording";
 import { codeOf } from "@/lib/api/refusal";
+import type { Autosave, SaveState } from "@/lib/autosave";
 import { formatInstant } from "@/lib/format/time";
-import type { Version, useDraft } from "./use-draft.ts";
+import type { Version } from "./use-draft.ts";
 
 /** Why the last try was not saved, and what can be done about it. */
 export function DraftNotice<Saved extends Version>({
-  draft: { autosave, state, discard },
+  autosave,
+  state,
+  discard,
   newest,
   what,
   path,
   gone = null,
   whenGone,
 }: {
-  draft: ReturnType<typeof useDraft<Saved>>;
+  autosave: Autosave<Saved>;
+  state: SaveState;
+  discard: () => void;
   newest: Saved;
   what: "page" | "issue";
   /** Where the newer version is. */

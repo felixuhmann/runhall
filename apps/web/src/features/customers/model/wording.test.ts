@@ -3,20 +3,16 @@ import type {
   ChangeContactInput,
   CompanyActivity,
   ContactActivity,
-  DealSummary,
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { Refusal } from "@/lib/api/refusal";
-import { customersIn } from "./address.ts";
-import { companyOfEmail, shortAddress, typedAddress } from "./company.ts";
-import { countCustomers } from "./names.ts";
+import { sam, ren } from "./customers.fixtures.ts";
 import {
   describeLastContact,
   describeCompanyActivity,
   describeCompanyRefusal,
   describeContactActivity,
   describeContactRefusal,
-  describeOwned,
 } from "./wording.ts";
 
 const by = (name: string) => ({
@@ -24,112 +20,6 @@ const by = (name: string) => ({
   at: "2027-01-05T09:00:00.000Z",
   thread: null,
 });
-const ana = { userId: "ana", name: "Ana" };
-const sam = { userId: "sam", name: "Sam" };
-const company = (name: string, owner: typeof ana | null) => ({
-  id: name,
-  name,
-  website: null,
-  domain: `${name.toLowerCase()}.example`,
-  about: null,
-  relationship: "prospect" as const,
-  owner,
-  labels: [],
-  mainContact: null,
-  contactCount: 0,
-  dealCount: 0,
-  lastContact: null,
-  fields: {},
-});
-const contact = (name: string, owner: typeof ana | null) => ({
-  id: name,
-  name,
-  role: null,
-  company: null,
-  emails: [],
-  phone: null,
-  link: null,
-  owner,
-  doNotContact: false,
-  lastContact: null,
-  fields: {},
-});
-const portal: DealSummary = {
-  id: "portal",
-  name: "Customer portal",
-  company: { id: "Northstar", name: "Northstar" },
-  stage: { id: "lead", name: "Lead" },
-  owner: sam,
-  once: null,
-  monthly: null,
-  closesOn: null,
-  source: null,
-  sentBy: null,
-  mainContact: null,
-  state: "open",
-  closedOn: null,
-  lostReason: null,
-  lostNote: null,
-  startsOn: null,
-  endsOn: null,
-  project: null,
-  renews: null,
-  renewal: null,
-  willRenew: true,
-  addedOn: "2026-12-01",
-  labels: [],
-  lastContact: null,
-  fields: {},
-};
-const companies = [company("Northstar", ana), company("Harbor", sam), company("Pier", null)];
-
-describe("who looks after a customer", () => {
-  it("has only those of one person under mine", () => {
-    expect(customersIn("mine", companies, "ana").map(({ id }) => id)).toEqual(["Northstar"]);
-    expect(customersIn("all", companies, "ana")).toHaveLength(3);
-  });
-
-  it("counts what someone who leaves owns", () => {
-    const [ren, lea] = [contact("Ren", sam), contact("Lea", ana)];
-    expect(
-      describeOwned("Sam is", { companies, contacts: [ren, lea], deals: [portal] }, "sam"),
-    ).toBe(" Sam is the owner of 1 company, 1 contact, and 1 deal. They will have no owner.");
-    expect(describeOwned("Ana is", { companies, contacts: [], deals: [] }, "ana")).toBe(
-      " Ana is the owner of 1 company. It will have no owner.",
-    );
-    expect(describeOwned("Kim is", { companies, contacts: [ren], deals: [portal] }, "kim")).toBe(
-      "",
-    );
-    expect(
-      describeOwned(
-        "Sam is",
-        { companies: [], contacts: [], deals: [{ ...portal, state: "won" }] },
-        "sam",
-      ),
-    ).toBe("");
-    expect(countCustomers({ contact: 2 })).toBe("2 contacts");
-  });
-});
-
-describe("an address", () => {
-  it("finds the company, or the name of a new one", () => {
-    expect(companyOfEmail(" Ren@Northstar.example ", companies)).toEqual({ known: companies[0] });
-    expect(companyOfEmail("ada@blue-heron.example", companies)).toEqual({ name: "Blue Heron" });
-  });
-
-  it("speaks of no company at a mail provider or while it is typed", () => {
-    expect(companyOfEmail("ada@gmail.com", companies)).toBeNull();
-    expect(companyOfEmail("ada@north", companies)).toBeNull();
-  });
-
-  it("may be typed without its beginning, and is shown without it", () => {
-    expect(typedAddress("northstar.example/maps")).toBe("https://northstar.example/maps");
-    expect(typedAddress("  ")).toBeNull();
-    expect(shortAddress("https://www.northstar.example/")).toBe("northstar.example");
-  });
-});
-
-const ren = { id: "ren", name: "Ren Ito" };
 const northstar = { id: "northstar", name: "Northstar" };
 
 describe("what happened to a customer", () => {

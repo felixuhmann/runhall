@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { addressFrom, linkedPageId } from "./address.ts";
 import { isBelow, moveTo, pagesAbove, pageTree, withMoved } from "./tree.ts";
 import type { PageNode, Side } from "./tree.ts";
 
 const HOME = "00000000-0000-4000-8000-000000000000";
-const OTHER = "11111111-1111-4111-8111-111111111111";
 
 const page = (id: string, title: string, parentId: string | null = null) => ({
   id,
@@ -52,26 +50,4 @@ describe("the page tree", () => {
     const move = moveTo(listed, HOME, dropped, { targetId, side });
     expect(shape(pageTree(withMoved(listed, HOME, move)))).toEqual(expected);
   });
-});
-
-it("links to a page only by its whole ID", () => {
-  expect(linkedPageId(`page:${OTHER.toUpperCase()}`)).toBe(OTHER);
-  expect(linkedPageId("page:../../settings")).toBeUndefined();
-  expect(linkedPageId(`page:${OTHER}/edit`)).toBeUndefined();
-});
-
-it("completes a typed address and knows when there is none", () => {
-  expect(addressFrom(" https://a.test/x ")).toBe("https://a.test/x");
-  expect(addressFrom("a.test/x?y#z")).toBe("https://a.test/x?y#z");
-  expect(addressFrom("mira@forma.example")).toBe("mailto:mira@forma.example");
-  for (const text of [
-    "",
-    "refunds",
-    "two words.test",
-    "javascript:alert(1)",
-    "/settings",
-    "v1.2",
-  ]) {
-    expect(addressFrom(text)).toBeUndefined();
-  }
 });
