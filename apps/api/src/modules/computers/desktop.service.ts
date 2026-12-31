@@ -1,19 +1,16 @@
 import { driver as driverSchema, status } from "@company/computer";
 import type { Driver } from "@company/computer";
-import { SOCKET_MESSAGE_LIMIT } from "@company/shared";
 import type { Desktop } from "@company/shared";
-import { WebSocket } from "ws";
 import type { Actor, Runtime } from "../../app/runtime.ts";
 import { enter, enterAs } from "../../database/gate.ts";
 import type { WorkspaceRecords } from "../../database/records.ts";
-import { isProblem, Problem } from "../../platform/problem.ts";
+import { Problem } from "../../platform/problem.ts";
 import type { HandBack } from "../../platform/queue.ts";
 import { returned } from "../runs/requests.service.ts";
 import { isNobody, sendTo } from "./computer.client.ts";
 import type { Address } from "./computers.schemas.ts";
-import { computerKey } from "./docker.rules.ts";
 
-interface Target {
+export interface Target {
   workspaceId: string;
   conversationId: string;
 }
@@ -47,7 +44,7 @@ export function screenFor(runtime: Runtime, actor: Actor, { workspaceId, convers
     },
   );
 }
-type Screen = NonNullable<Awaited<ReturnType<typeof screenFor>>>;
+export type Screen = NonNullable<Awaited<ReturnType<typeof screenFor>>>;
 
 async function awake(runtime: Runtime, screen: Address) {
   const answer = await sendTo(runtime, screen, "GET", "/status", {
@@ -119,7 +116,7 @@ export async function checkHandBack(runtime: Runtime, job: HandBack) {
   });
 }
 
-async function changeDriver(
+export async function changeDriver(
   runtime: Runtime,
   screen: Screen,
   actor: Actor,
@@ -199,93 +196,4 @@ export async function desktopFor(
         }
       : null,
   };
-}
-
-export function relay(
-  runtime: Runtime,
-  actor: Actor,
-  target: Target,
-  screen: Screen,
-  client: WebSocket,
-  signedIn: () => Promise<boolean>,
-  closing: AbortSignal,
-) {
-  const access = screen.canDrive ? "act" : "watch";
-  const query = new URLSearchParams({ person: actor.id, access });
-  const computer = new WebSocket("ws://127.0.0.1:" + screen.port + "/viewers?" + query.toString(), {
-    headers: { authorization: "Bearer " + computerKey(runtime.encryptionSecret, screen.id) },
-    handshakeTimeout: 10_000,
-    perMessageDeflate: false,
-  });
-  const close = () => {
-    clearInterval(timer);
-    closing.removeEventListener("abort", close);
-    computer.terminate();
-    client.terminate();
-  };
-  let checking = false;
-  let alive = true;
-  let seconds = 0;
-  async function check() {
-    if (checking) {
-      return;
-    }
-    checking = true;
-    const next =
-      (await signedIn()) &&
-      (await screenFor(runtime, actor, target).catch((error: unknown) => {
-        if (isProblem(error) && error.code === "not_found") {
-          return null;
-        }
-        throw error;
-      }));
-    if (
-      !next ||
-      next.id !== screen.id ||
-      next.port !== screen.port ||
-      next.canDrive !== screen.canDrive
-    ) {
-      close();
-      if (screen.canDrive && (!next || !next.canDrive)) {
-        await changeDriver(runtime, screen, actor, target, "give");
-      }
-    }
-    checking = false;
-  }
-  // The computer can ping this server but not the laptop at the other end.
-  const timer = setInterval(() => {
-    if (++seconds % 20 === 0) {
-      if (!alive) {
-        return close();
-      }
-      alive = false;
-      client.ping();
-    }
-    check().catch(close);
-  }, 1000);
-  client.on("pong", () => {
-    alive = true;
-  });
-  for (const [from, to] of [
-    [client, computer],
-    [computer, client],
-  ] as const) {
-    from.on("error", close);
-    from.on("close", close);
-    from.on("message", (data: Buffer, binary) => {
-      if (
-        !binary ||
-        (from === client && data.byteLength > SOCKET_MESSAGE_LIMIT) ||
-        to.readyState !== WebSocket.OPEN ||
-        to.bufferedAmount > 8 * 1024 * 1024
-      ) {
-        return close();
-      }
-      to.send(data, { binary: true });
-    });
-  }
-  closing.addEventListener("abort", close, { once: true });
-  if (closing.aborted) {
-    close();
-  }
 }

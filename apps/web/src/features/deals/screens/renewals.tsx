@@ -11,20 +11,16 @@ import {
 import type { DealFilter, DealSummary, RenewalWhen } from "@company/shared";
 import { cn } from "cn";
 import { Ban, Layers, ListFilter, Repeat, SquareArrowOutUpRight, X } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/common/buttons";
 import { EmptyState, Loaded } from "@/components/common/feedback";
-import { FilterChips, FilterChoices } from "@/components/common/filters";
+import { FilterChips, FilterChoices, ActiveFilters, FilterMenu } from "@/components/common/filters";
+import { NameCell } from "@/components/common/name-cell";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -81,31 +77,20 @@ export function RenewalsScreen() {
         { label: customerViewName.deal.all, to: dealsPath(workspace.id) },
       ]}
       actions={
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-            <ListFilter aria-hidden data-icon="inline-start" />
-            Filter
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <FilterChoices fields={fields} values={address} onChange={set} />
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <FilterMenu align="end">
+          <FilterChoices fields={fields} values={address} onChange={set} />
+        </FilterMenu>
       }
       tools={
         isFiltered ? (
-          <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+          <ActiveFilters
+            className="px-4 pb-3"
+            onClear={() => {
+              change(none);
+            }}
+          >
             <FilterChips fields={fields} values={address} onChange={set} />
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                change(none);
-              }}
-            >
-              <X aria-hidden data-icon="inline-start" />
-              Clear filters
-            </Button>
-          </div>
+          </ActiveFilters>
         ) : null
       }
     >
@@ -217,7 +202,6 @@ function RenewalRow({
   const navigate = useNavigate();
   const { id, name, company, monthly, lastContact, owner, renewal } = deal;
   const endsOn = deal.endsOn ?? today;
-  const Icon = customerIcon.company;
   const value = formatMoney(monthly ?? 0, workspace.currency);
   const next = renewal ? (
     <RenewalLink renewal={renewal} />
@@ -230,23 +214,17 @@ function RenewalRow({
   );
   return (
     <TableRow data-row={id}>
-      <TableCell className="w-full max-w-0">
-        <Link
-          to={dealPath(workspace.id, id, { state: ["won"] })}
-          title={`${company.name}: ${name}`}
-          className="flex min-w-0 items-center gap-3 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="grid min-w-0">
-            <span className="truncate font-medium">{company.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{name}</span>
-          </span>
-        </Link>
+      <NameCell
+        to={dealPath(workspace.id, id, { state: ["won"] })}
+        icon={customerIcon.company}
+        name={company.name}
+        second={name}
+      >
         <p className="pl-7 text-xs whitespace-normal text-muted-foreground tabular-nums @2xl:hidden">
           {[`${value} a month`, ...(owner ? [owner.name] : [])].join(" · ")}
         </p>
         <div className="mt-1 flex min-w-0 pl-7 text-xs @xl:hidden">{next}</div>
-      </TableCell>
+      </NameCell>
       <TableCell className="hidden @2xl:table-cell">{value}</TableCell>
       <TableCell>
         <span className="grid">

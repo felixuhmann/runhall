@@ -53,9 +53,9 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 | Adding something small | A dialog, such as an invitation, an issue, a project, a company or a model connection. A page has a screen of its own      |
 | The result             | A toast at the top, away from Send. An error stays next to what caused it                                                  |
 
-`Screen` in `apps/web/src/components/common/screen.tsx` draws the bar and the content column.
+`Screen` in `apps/web/src/components/common/screen.tsx` draws the bar and the content column. The same folder has the other parts that several screens share, such as `CreateForm` for a new thing, `SearchPicker` and `SearchDialog` for choosing from a list, `FilterMenu` and `ActiveFilters`, `NameCell`, `GroupHeader` and `ListCard` for lists, and `TrashList`. Look there before you build one.
 
-Each form names what is not saved in it with a `LeaveGuard`. One `LeaveBlocker` above all screens holds back links, Back and closing the window. It saves what saves itself and asks once about the rest, also about what stands behind an open dialog. Closing a dialog asks only about its own words. While a form is on its way nobody can take it back, so its dialog stays open until the answer comes. `FormDialog` does that for every dialog with such a form.
+Each form names what is not saved in it with a `LeaveGuard`. One `LeaveBlocker` above all screens holds back links, Back and closing the window. It saves what saves itself and asks once about the rest, also about what stands behind an open dialog. Closing a dialog asks only about its own words. A draft knows the records and the dialog around it, which `Shown` and `FormDialog` tell it, so nothing depends on what else is open or came later. A record that is gone stays on the screen only for words written on it. While a form is on its way nobody can take it back, so its dialog stays open until the answer comes. `FormDialog` does that for every dialog with such a form.
 
 ## Foundation
 
@@ -872,7 +872,7 @@ flowchart LR
 
 **Stop goes through the queue.** The transaction that stops a thread and the open tasks below it also adds a job for each computer with a command of theirs, also for tasks that have finished. `endCommands` in `modules/runs/tasks.service.ts` alone decides which threads belong to one. The `stopped` event keeps the command that the run waited for with its last output, so the thread and the model know what Stop cut off. The worker tells the computer to end everything of these runs for good, so a command that arrives later does not start. It tries again for 100 seconds. The same happens to the Only me threads of someone who leaves the workspace.
 
-**What a computer needs before a command has one place.** `bringFiles` in `modules/computers/commands.service.ts` copies the files that people sent and the skills that the thread loaded.
+**What a computer needs before a command has one place.** `bringInputs` in `modules/computers/commands.service.ts` copies the files that people sent and the skills that the thread loaded.
 
 **A skill brings its files with the next command.** `run_skill` says which versions the runs of a thread loaded, also by `/`, and which home folder has them. A skill that is only switched on stays away. The computer gets one zip for each version and unpacks it to `skills/<short ID>-<version>/<name>`, whole or not at all. So a new version stands beside the old one. The model hears that the folder is its own copy. A copy that is there is never written again, so what the agent changed stays. A script has no rule of its own: it runs with `run_command`, and a card shows its path. The scripts of a skill from a connected server never go to the computer.
 

@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -29,6 +30,56 @@ export function PendingButton({
     </Button>
   );
 }
+
+/** A quiet one, whose icon stands in line with the text above it. */
+export const QuietButton = ({
+  icon = Plus,
+  pending = false,
+  ...props
+}: Omit<
+  ComponentProps<typeof PendingButton>,
+  "icon" | "pending" | "variant" | "size" | "className"
+> &
+  Partial<Labelled> & { pending?: boolean }) => (
+  <PendingButton
+    {...props}
+    icon={icon}
+    pending={pending}
+    variant="ghost"
+    size="sm"
+    className="-ml-2.5"
+  />
+);
+
+/** Adds a text, or edits the one that is there. It is one button, so that the focus finds it again. */
+export const EditTextButton = ({
+  name,
+  isEmpty,
+  onClick,
+}: {
+  /** What the text is, such as summary. */
+  name: string;
+  isEmpty: boolean;
+  onClick: () => void;
+}) => (
+  <Button
+    variant="ghost"
+    size={isEmpty ? "sm" : "icon-sm"}
+    className={isEmpty ? "-ml-2.5" : ""}
+    aria-label={isEmpty ? undefined : `Edit ${name}`}
+    title={isEmpty ? undefined : `Edit ${name}`}
+    onClick={onClick}
+  >
+    {isEmpty ? (
+      <>
+        <Plus aria-hidden data-icon="inline-start" />
+        Add {name}
+      </>
+    ) : (
+      <Pencil aria-hidden />
+    )}
+  </Button>
+);
 
 /** A link that looks like a button. */
 export function LinkButton({

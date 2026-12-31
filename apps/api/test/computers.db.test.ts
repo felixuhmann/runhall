@@ -8,8 +8,8 @@ import type { Computer } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createRuntime } from "../src/app/create-runtime.ts";
-import { runCommand } from "../src/modules/computers/commands.service.ts";
-import { wake as wakeUp } from "../src/modules/computers/host.service.ts";
+import { sendCommand } from "../src/modules/computers/commands.service.ts";
+import { wake as wakeUp } from "../src/modules/computers/wake.service.ts";
 import type { Sent } from "../src/modules/tools/tool.ts";
 import type { Docker } from "../src/platform/docker.ts";
 import { dockerClient, DockerAway } from "../src/platform/docker.ts";
@@ -352,7 +352,7 @@ async function callAt(port: number) {
   return {
     path: `/runs/${runId}/commands/a`,
     run: () =>
-      runCommand(
+      sendCommand(
         host,
         { ...target, conversationId, reader: { userId: mira.id } },
         { id: "a", command: "echo hi", seconds: 5 },

@@ -8,14 +8,15 @@ import type { Computer } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { createRuntime } from "../src/app/create-runtime.ts";
 import {
-  checkCommand,
-  runCommand,
-  stopCommand,
+  followCommand,
+  sendCommand,
+  endCommand,
+  endCommands,
 } from "../src/modules/computers/commands.service.ts";
-import { endCommands } from "../src/modules/computers/computer.client.ts";
-import { computerOptions, removeLeftovers, wake } from "../src/modules/computers/host.service.ts";
+import { computerOptions, removeLeftovers } from "../src/modules/computers/host.service.ts";
 import type { AgentThread, Host } from "../src/modules/computers/host.service.ts";
-import { attachFile } from "../src/modules/files/files.service.ts";
+import { wake } from "../src/modules/computers/wake.service.ts";
+import { attachFile } from "../src/modules/files/computer-files.service.ts";
 import type { Sent } from "../src/modules/tools/tool.ts";
 import type { Docker } from "../src/platform/docker.ts";
 import { dockerClient } from "../src/platform/docker.ts";
@@ -158,7 +159,7 @@ async function send(
   const { runId } = await take(conversation);
   const isHeld = async () =>
     (await unrestricted((tx) => tx.run.count({ where: { id: runId, status: "running" } }))) === 1;
-  return runCommand(
+  return sendCommand(
     on,
     threadOf(place, conversation, privateTo),
     { id, command, seconds },
@@ -179,7 +180,7 @@ async function send(
 async function look(place: Place, conversation: Target, id: string) {
   const { runId } = await take(conversation);
   const thread = threadOf(place, conversation);
-  return checkCommand(host, thread, { runId, id }, 0, never, async () => true);
+  return followCommand(host, thread, { runId, id }, 0, never, async () => true);
 }
 
 /** As Stop does once it is saved. */
@@ -254,7 +255,7 @@ describe.concurrent("the computer of an agent", () => {
       send(place, stopped, { command: "touch ~/late", seconds: 5 }),
     ).resolves.not.toMatchObject({ state: { state: "ended" } });
     await expect(
-      stopCommand(
+      endCommand(
         host,
         threadOf(place, going),
         { runId: (await take(going)).runId, id },

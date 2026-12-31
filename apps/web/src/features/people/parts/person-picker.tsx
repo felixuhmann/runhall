@@ -26,32 +26,30 @@ export const assigneeOptions = (
   })),
 ];
 
-export function AssigneePicker({
+type PersonProps = PickerProps<string | null> & { former?: Someone | null };
+
+/** One of the members, or nobody. */
+export function PersonPicker({
+  label,
+  nobody,
   former,
   ...props
-}: PickerProps<string | null> & { former?: Someone | null }) {
+}: PersonProps & { label: string; nobody: string }) {
   const { workspace } = useShell();
   const { data } = useQuery(peopleQuery(workspace.id));
   return (
     <Picker
-      label="Assignee"
-      options={assigneeOptions(data?.members ?? [], { former })}
+      label={label}
+      options={assigneeOptions(data?.members ?? [], { former, nobody })}
       {...props}
     />
   );
 }
 
-export function OwnerPicker({
-  former,
-  ...props
-}: PickerProps<string | null> & { former?: { userId: string; name: string } | null }) {
-  const { workspace } = useShell();
-  const { data } = useQuery(peopleQuery(workspace.id));
-  return (
-    <Picker
-      label="Owner"
-      options={assigneeOptions(data?.members ?? [], { former, nobody: NO_OWNER })}
-      {...props}
-    />
-  );
-}
+export const AssigneePicker = (props: PersonProps) => (
+  <PersonPicker label="Assignee" nobody={NOBODY} {...props} />
+);
+
+export const OwnerPicker = (props: PersonProps) => (
+  <PersonPicker label="Owner" nobody={NO_OWNER} {...props} />
+);

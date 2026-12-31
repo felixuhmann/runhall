@@ -9,10 +9,9 @@ export const shortAddress = (url: string) =>
 /** Someone may leave out the https:// at the beginning. */
 export const typedAddress = (text: string) => (text.trim() ? (addressFrom(text) ?? text) : null);
 
-export const newCompany = (
-  known: Pick<CreateCompanyInput, "name"> & Partial<CreateCompanyInput>,
-): CreateCompanyInput => ({
-  id: crypto.randomUUID(),
+type NewCompany = Omit<CreateCompanyInput, "id">;
+/** All but its ID, which whoever sends it makes. */
+export const newCompany = (known: Pick<NewCompany, "name"> & Partial<NewCompany>): NewCompany => ({
   website: null,
   about: null,
   relationship: "prospect",

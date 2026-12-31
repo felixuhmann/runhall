@@ -17,15 +17,12 @@ export interface IssueDraft {
 export default function IssueEditor({
   issue,
   gone,
-  onDraft,
   onState,
 }: {
   /** The newest version this window knows. */
   issue: Issue;
   /** Why it can no longer be read, while there is still a draft of it. */
   gone: Error | null;
-  /** Tells whether something here is not saved. */
-  onDraft: (isUnsaved: boolean) => void;
   onState: (draft: IssueDraft) => void;
 }) {
   const { workspace } = useShell();
@@ -33,7 +30,6 @@ export default function IssueEditor({
     newest: issue,
     caret: null,
     send: useSaveIssueText(workspace.id, issue.number),
-    onDraft,
   });
   useEffect(() => {
     onState({ state, autosave });

@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FacePicker } from "@/features/agents/components/face-picker";
 import { problemsOf } from "@/features/agents/model/agent";
@@ -69,21 +69,17 @@ export function AgentForm({
       <fieldset disabled={isLocked} className="contents">
         {before}
         <div className="flex items-start gap-3">
-          <FormField label="Name" error={problemOf("name")}>
-            {(control) => (
-              <Input
-                {...control}
-                name="name"
-                value={values.name}
-                readOnly={isReadOnly}
-                autoComplete="off"
-                placeholder="Finance"
-                onChange={({ target }) => {
-                  onChange({ name: target.value });
-                }}
-              />
-            )}
-          </FormField>
+          <TextField
+            label="Name"
+            error={problemOf("name")}
+            name="name"
+            value={values.name}
+            readOnly={isReadOnly}
+            placeholder="Finance"
+            onText={(typed) => {
+              onChange({ name: typed });
+            }}
+          />
           <fieldset disabled={isReadOnly} className="shrink-0">
             <FormField label="Face" error={problemOf("face")}>
               {({ id }) => (

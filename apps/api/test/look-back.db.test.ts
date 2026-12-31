@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api } from "@company/shared";
 import type { Budget, PickedModel } from "@company/shared";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import {
   modelServer,
   read,
@@ -77,15 +77,18 @@ const settled = async (target: Target, count = 1) => {
     .poll(async () => (await lookBackJobs(target)).map(({ state }) => state), { timeout: 30_000 })
     .toEqual(Array.from({ length: count }, () => "completed"));
 };
-/** Keeps the next look back about these words waiting for its model. */
-function holdLookBack(words: string) {
+/** Keeps the next request like this waiting for its model, until the test releases it or ends. */
+function hold(matches: Parameters<typeof modelServer.holdNext>[0]) {
   const { promise, resolve } = Promise.withResolvers<void>();
-  modelServer.holdNext(
-    (request) => isLookBack({ body: request }) && JSON.stringify(request).includes(words),
-    () => promise,
-  );
+  modelServer.holdNext(matches, () => promise);
+  // One that a failed test leaves behind would keep the worker from all that come after it.
+  onTestFinished(() => {
+    resolve();
+  });
   return resolve;
 }
+const holdLookBack = (words: string) =>
+  hold((request) => isLookBack({ body: request }) && JSON.stringify(request).includes(words));
 
 describe("looking back", () => {
   it("improves the skill that was used, once, and says so in the thread", async () => {
@@ -165,13 +168,11 @@ describe("looking back", () => {
 
   it("waits for the tasks that are still under way", async () => {
     const words = unique();
-    const { promise, resolve } = Promise.withResolvers<void>();
-    modelServer.holdNext(
+    const release = hold(
       // The task, and not the request that hands it over.
       ({ messages: [, asked] }) =>
         String(asked?.content).includes(`Count ${words}`) &&
         !String(asked?.content).includes("Do: "),
-      () => promise,
     );
     const hand = {
       name: "delegate",
@@ -180,7 +181,7 @@ describe("looking back", () => {
     const target = await begin(mira, await make(mira), doing(search, search, hand));
     await untilRun(mira, target, "complete");
     expect(await lookBackJobs(target)).toEqual([]);
-    resolve();
+    release();
     await settled(target);
   });
 
@@ -370,12 +371,10 @@ describe("a look back under way", () => {
     const release = holdLookBack(name);
     const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
     await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
-    const { promise, resolve: answer } = Promise.withResolvers<void>();
-    modelServer.holdNext(
+    const answer = hold(
       ({ messages }) =>
         String(messages.at(-1)?.content).includes("And now?") &&
         JSON.stringify(messages).includes(name),
-      () => promise,
     );
     await say(mira, target, "And now?");
     // While the agent works on the message, and not only once it has answered.

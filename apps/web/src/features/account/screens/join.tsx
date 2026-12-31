@@ -8,6 +8,7 @@ import { Link, Navigate, useParams } from "react-router";
 import { PendingButton } from "@/components/common/buttons";
 import { ErrorText, Loaded } from "@/components/common/feedback";
 import { FormField } from "@/components/common/form-field";
+import { TextField } from "@/components/common/text-field";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useJoin, useSignUpInvited } from "@/features/account/api/mutations";
@@ -87,25 +88,15 @@ function JoinAsNewAccount({ email, link }: { email: string; link: InvitationLink
         <FormField label="Name" hint="Teammates see this name." error={errors.name?.message}>
           {(control) => <Input {...control} {...form.register("name")} autoComplete="name" />}
         </FormField>
-        <FormField label="Email">
-          {(control) => (
-            <Input {...control} type="email" autoComplete="username" value={email} readOnly />
-          )}
-        </FormField>
-        <FormField
+        <TextField label="Email" type="email" autoComplete="username" value={email} readOnly />
+        <TextField
           label="Password"
           hint={`At least ${PASSWORD_LENGTH.min} characters.`}
           error={errors.password?.message}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              {...form.register("password")}
-              type="password"
-              autoComplete="new-password"
-            />
-          )}
-        </FormField>
+          {...form.register("password")}
+          type="password"
+          autoComplete="new-password"
+        />
         {join.error ? <ErrorText>{explain(join.error)}</ErrorText> : null}
         <PendingButton icon={UserPlus} type="submit" pending={join.isPending}>
           Create account and join

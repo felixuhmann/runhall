@@ -10,9 +10,10 @@ import {
 import type { SalesReport } from "@company/shared";
 import { useId } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Figure } from "@/components/common/figure";
+import { TextLink } from "@/components/common/text-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import {
@@ -39,26 +40,23 @@ interface Part {
   listOf: (shown: Partial<DealAddress>) => string;
 }
 
-const TextLink = ({ to, children }: { to: string; children: ReactNode }) => (
-  <Link
-    to={to}
-    className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-  >
+const ReportLink = ({ to, children }: { to: string; children: ReactNode }) => (
+  <TextLink to={to} className="rounded-sm underline underline-offset-4 hover:text-foreground">
     {children}
-  </Link>
+  </TextLink>
 );
 /** So many deals, with the way to them unless there are none. */
 const Deals = ({ count, to }: { count: number; to: string }) =>
-  count === 0 ? countDeals(0) : <TextLink to={to}>{countDeals(count)}</TextLink>;
+  count === 0 ? countDeals(0) : <ReportLink to={to}>{countDeals(count)}</ReportLink>;
 
 export function ReportFigures({ report, listOf }: Part) {
   const { currency } = useShell().workspace;
   const { won, wonMonthly, lost, share, daysToWin } = report;
   const closed = won.deals + lost;
   const wonDeals = (
-    <TextLink to={listOf({ state: ["won"] })}>
+    <ReportLink to={listOf({ state: ["won"] })}>
       {won.deals === 1 ? "1 won deal" : `${won.deals.toLocaleString("en")} won deals`}
-    </TextLink>
+    </ReportLink>
   );
   return (
     <section aria-label="Won and lost" className="@container">
@@ -89,9 +87,9 @@ export function ReportFigures({ report, listOf }: Part) {
             ) : (
               <>
                 {won.deals} of{" "}
-                <TextLink to={listOf({ state: ["won", "lost"] })}>
+                <ReportLink to={listOf({ state: ["won", "lost"] })}>
                   {closed === 1 ? "1 closed deal" : `${closed} closed deals`}
-                </TextLink>
+                </ReportLink>
               </>
             )
           }
@@ -354,7 +352,7 @@ const ValueLink = ({ text, to, label }: Value & { label: string | null }) =>
   to === null ? (
     text
   ) : (
-    <TextLink to={to}>
+    <ReportLink to={to}>
       {label ? (
         <>
           <span aria-hidden>{text}</span>
@@ -363,5 +361,5 @@ const ValueLink = ({ text, to, label }: Value & { label: string | null }) =>
       ) : (
         text
       )}
-    </TextLink>
+    </ReportLink>
   );

@@ -2,7 +2,6 @@ import { createWorkspaceInput } from "@company/shared";
 import type { Me } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronRight, Plus } from "lucide-react";
-import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate } from "react-router";
 import type { z } from "zod";
@@ -24,8 +23,8 @@ import { useCreateWorkspace } from "@/features/account/api/mutations";
 import { AccountCard } from "@/features/account/parts/account-frame";
 import { WorkspaceMark } from "@/features/people/parts/names";
 import { roleName } from "@/features/workspace/model/wording";
+import { useRetryId } from "@/hooks/use-retry-id";
 import { explain } from "@/lib/api/explain";
-import { codeOf } from "@/lib/api/refusal";
 
 export function Start({ me }: { me: Me }) {
   const [first, second] = me.workspaces;
@@ -67,7 +66,7 @@ export function Workspaces({ me }: { me: Me }) {
 }
 
 export function NewWorkspace({ me }: { me: Me }) {
-  const [workspaceId, setWorkspaceId] = useState(() => crypto.randomUUID());
+  const { id: workspaceId, renewIfTaken } = useRetryId();
   const navigate = useNavigate();
   const create = useCreateWorkspace(workspaceId);
   const form = useForm<z.infer<typeof createWorkspaceInput>>({
@@ -87,11 +86,7 @@ export function NewWorkspace({ me }: { me: Me }) {
           void form.handleSubmit((input) => {
             create.mutate(input, {
               onSuccess: ({ id }) => void navigate(`/w/${id}/welcome`, { replace: true }),
-              onError: (error) => {
-                if (codeOf(error) === "already_created") {
-                  setWorkspaceId(crypto.randomUUID());
-                }
-              },
+              onError: renewIfTaken,
             });
           })(event)
         }

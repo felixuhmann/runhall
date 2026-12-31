@@ -2,21 +2,12 @@ import { NO_DEAL } from "@company/shared";
 import type { DealChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Handshake } from "lucide-react";
-import { useState } from "react";
 import { FirstOptions } from "@/components/common/first-options";
-import { pickerTrigger } from "@/components/common/picker";
 import type { PickerProps } from "@/components/common/picker";
-import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchList, SearchOption, SearchPicker } from "@/components/common/search-list";
+import { CommandGroup } from "@/components/ui/command";
 import { dealsQuery } from "@/features/deals/api/queries";
+import { usePick } from "@/hooks/use-pick";
 import { useShell } from "@/hooks/use-shell";
 
 /** The deal with this ID. It is gone when somebody moved it to Trash. */
@@ -46,80 +37,63 @@ export function DealPicker({
   const { workspace } = useShell();
   const { data: { deals = [] } = {} } = useQuery(dealsQuery(workspace.id));
   const { deal } = useDeal(value);
-  const [isOpen, setIsOpen] = useState(false);
-  const [seen, setSeen] = useState(value);
-  const [text, setText] = useState("");
-  const wanted = text.trim().toLowerCase();
-  const fitting = deals.filter(
-    ({ id, name, company, state }) =>
-      (state === "open" || id === seen) && `${name} ${company.name}`.toLowerCase().includes(wanted),
-  );
+  const pick = usePick(value, onChange, onOpen);
   const name = (deal ?? (known?.id === value ? known : null))?.name ?? NO_DEAL;
-  const choose = (id: string | null) => {
-    setIsOpen(false);
-    if (id !== seen) {
-      onChange(id, seen);
-    }
-  };
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(next) => {
-        setIsOpen(next);
-        if (next) {
-          setSeen(value);
-          setText("");
-          onOpen?.();
-        }
-      }}
+    <SearchPicker
+      label="Deal"
+      name={name}
+      icon={<Handshake aria-hidden />}
+      isPlain={isPlain}
+      pick={pick}
     >
-      <PopoverTrigger render={<Button {...pickerTrigger("Deal", name, isPlain)} />}>
-        <Handshake aria-hidden />
-        <span className="truncate">{name}</span>
-      </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Deal">
-        <Command shouldFilter={false} label="Deals">
-          <CommandInput value={text} onValueChange={setText} placeholder="Find a deal…" />
-          <CommandList>
-            {fitting.length === 0 && wanted ? <CommandEmpty>No deal matches.</CommandEmpty> : null}
+      <SearchList label="Deals" placeholder="Find a deal…" empty={() => "No deal matches."}>
+        {(typed) => {
+          const wanted = typed.toLowerCase();
+          const fitting = deals.filter(
+            ({ id, name, company, state }) =>
+              (state === "open" || id === pick.seen) &&
+              `${name} ${company.name}`.toLowerCase().includes(wanted),
+          );
+          return (
             <CommandGroup>
-              {wanted ? null : (
-                <CommandItem
+              {typed === "" ? (
+                <SearchOption
                   value="none"
-                  data-checked={seen === null}
-                  onSelect={() => {
-                    choose(null);
+                  icon={<Handshake aria-hidden />}
+                  isChosen={pick.seen === null}
+                  onChoose={() => {
+                    pick.choose(null);
                   }}
                 >
-                  <Handshake aria-hidden />
                   {NO_DEAL}
-                </CommandItem>
-              )}
+                </SearchOption>
+              ) : null}
               <FirstOptions
                 options={[
                   ...fitting.filter(({ company }) => company.id === companyId),
                   ...fitting.filter(({ company }) => company.id !== companyId),
                 ]}
               >
-                {(each) => (
-                  <CommandItem
-                    key={each.id}
-                    value={each.id}
-                    data-checked={each.id === seen}
-                    onSelect={() => {
-                      choose(each.id);
+                {({ id, name, company }) => (
+                  <SearchOption
+                    key={id}
+                    value={id}
+                    icon={<Handshake aria-hidden />}
+                    note={company.name}
+                    isChosen={id === pick.seen}
+                    onChoose={() => {
+                      pick.choose(id);
                     }}
                   >
-                    <Handshake aria-hidden />
-                    <span className="truncate">{each.name}</span>
-                    <span className="truncate text-muted-foreground">{each.company.name}</span>
-                  </CommandItem>
+                    {name}
+                  </SearchOption>
                 )}
               </FirstOptions>
             </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+          );
+        }}
+      </SearchList>
+    </SearchPicker>
   );
 }

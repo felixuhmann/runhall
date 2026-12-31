@@ -1,10 +1,11 @@
 import type { CreateDealInput } from "@company/shared";
 import type { DealAddress } from "./address.ts";
 
+type NewDeal = Omit<CreateDealInput, "id">;
+/** All but its ID, which whoever sends it makes. */
 export const newDeal = (
-  known: Pick<CreateDealInput, "stageId" | "companyId"> & Partial<CreateDealInput>,
-): CreateDealInput => ({
-  id: crypto.randomUUID(),
+  known: Pick<NewDeal, "stageId" | "companyId"> & Partial<NewDeal>,
+): NewDeal => ({
   name: "",
   description: "",
   ownerId: null,

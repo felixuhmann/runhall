@@ -1,5 +1,4 @@
 import type { Deal } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -7,7 +6,7 @@ import { CopyLink } from "@/components/common/copy-link";
 import { DetailLayout } from "@/components/common/detail-layout";
 import { Neighbours } from "@/components/common/neighbours";
 import { Screen } from "@/components/common/screen";
-import { Shown, useKept } from "@/components/common/shown";
+import { Shown } from "@/components/common/shown";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -44,7 +43,7 @@ export function DealScreen() {
   return (
     <Shown
       missing={<MissingCustomer kind="deal" id={dealId} />}
-      query={useKept(useQuery(dealQuery(workspace.id, dealId)))}
+      query={dealQuery(workspace.id, dealId)}
     >
       {(deal) => <DealView key={deal.id} deal={deal} />}
     </Shown>

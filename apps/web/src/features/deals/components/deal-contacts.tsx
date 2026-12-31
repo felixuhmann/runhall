@@ -1,7 +1,9 @@
 import type { Deal } from "@company/shared";
-import { CircleUserRound, Plus, UserMinus } from "lucide-react";
+import { CircleUserRound, UserMinus } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { QuietButton } from "@/components/common/buttons";
+import { SmallError } from "@/components/common/feedback";
+import { SideSection } from "@/components/common/side-section";
 import { CommandGroup, CommandItem, CommandSeparator } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -19,8 +21,7 @@ export function DealContacts({ deal }: { deal: Deal }) {
   const set = (contactId: string, isOn: boolean) =>
     void send({ property: "contact", contactId, isOn });
   return (
-    <section aria-label="Contacts" className="mt-6 grid content-start gap-1 text-sm">
-      <h2 className="text-muted-foreground">Contacts</h2>
+    <SideSection label="Contacts">
       {contacts.length > 0 ? (
         <ul className="grid gap-1">
           {contacts.map((contact) => (
@@ -45,11 +46,7 @@ export function DealContacts({ deal }: { deal: Deal }) {
           ))}
         </ul>
       ) : null}
-      {refusal ? (
-        <p role="alert" className="wrap-anywhere text-destructive">
-          {refusal}
-        </p>
-      ) : null}
+      <SmallError>{refusal}</SmallError>
       <div>
         <Popover
           open={isPicking}
@@ -58,10 +55,7 @@ export function DealContacts({ deal }: { deal: Deal }) {
             setIsPicking(next);
           }}
         >
-          <PopoverTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5" />}>
-            <Plus aria-hidden data-icon="inline-start" />
-            Add contact
-          </PopoverTrigger>
+          <PopoverTrigger render={<QuietButton />}>Add contact</PopoverTrigger>
           <PopoverContent align="start" aria-label="Add contact">
             <ContactOptions
               companyId={company.id}
@@ -101,6 +95,6 @@ export function DealContacts({ deal }: { deal: Deal }) {
           }}
         />
       ) : null}
-    </section>
+    </SideSection>
   );
 }

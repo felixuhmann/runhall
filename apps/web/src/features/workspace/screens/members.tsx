@@ -19,18 +19,12 @@ import { toast } from "sonner";
 import { Confirm } from "@/components/common/confirm";
 import type { Question } from "@/components/common/confirm";
 import { Loaded } from "@/components/common/feedback";
+import { OptionSelect } from "@/components/common/option-select";
 import { RowMenu } from "@/components/common/row-menu";
 import { Screen } from "@/components/common/screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -84,22 +78,12 @@ export function Members() {
           return (
             <>
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <Select
-                  items={peopleFilters}
+                <OptionSelect
+                  aria-label="Show"
+                  options={peopleFilters}
                   value={filter}
-                  onValueChange={(value) => void setFilter(value)}
-                >
-                  <SelectTrigger aria-label="Show">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false}>
-                    {peopleFilters.map(({ value, label }) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(value) => void setFilter(value)}
+                />
                 <p className="text-sm text-muted-foreground">
                   {people.seats.used} of {people.seats.limit} seats used
                 </p>

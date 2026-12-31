@@ -4,12 +4,12 @@ import { Mail, MessageSquare, Phone, Plus, Save, Send, Users, X } from "lucide-r
 import type { LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { ErrorText, Loading } from "@/components/common/feedback";
+import { Segmented } from "@/components/common/segmented";
+import { TextLink } from "@/components/common/text-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SalesPlace } from "@/features/comments/api/mutations";
 import { toTyped, withAddresses } from "@/features/comments/model/comments";
 import { CommentBox } from "@/features/comments/parts/comment-box";
@@ -139,27 +139,23 @@ export function LogBox({
   const shared = { place, drafts, name: "new" };
   return (
     <div className="grid gap-2">
-      <ToggleGroup
-        variant="outline"
-        size="sm"
-        spacing={0}
-        aria-label="What to add"
-        value={[kind]}
-        onValueChange={([next]) => {
-          // Pressing the one that is on would leave none.
-          setKind(allKinds.find((each) => each === next) ?? kind);
-        }}
-      >
-        {allKinds.map((each) => {
-          const { name, icon: Icon } = kinds[each];
-          return (
-            <ToggleGroupItem key={each} value={each}>
-              <Icon aria-hidden data-icon="inline-start" className="max-sm:hidden" />
-              {name}
-            </ToggleGroupItem>
-          );
+      <Segmented
+        label="What to add"
+        options={allKinds.map((value) => {
+          const { name, icon: Icon } = kinds[value];
+          return {
+            value,
+            name: (
+              <>
+                <Icon aria-hidden data-icon="inline-start" className="max-sm:hidden" />
+                {name}
+              </>
+            ),
+          };
         })}
-      </ToggleGroup>
+        value={kind}
+        onChange={setKind}
+      />
       {kind === "comment" ? (
         <CommentBox
           key="comment"
@@ -294,12 +290,12 @@ export function Logged({
               {contacts.map((contact, index) => (
                 <Fragment key={contact.id}>
                   {index === 0 ? " with " : ", "}
-                  <Link
+                  <TextLink
                     to={customerPath(workspace.id, { kind: "contact", id: contact.id })}
-                    className="rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="rounded-sm"
                   >
                     {contact.name}
-                  </Link>
+                  </TextLink>
                 </Fragment>
               ))}
             </span>{" "}
