@@ -50,11 +50,11 @@ export function filterOfPeople(
     if (isMe && me === null) {
       return "Several people can write in this thread, so “me” is nobody. Give a name.";
     }
-    const found = isMe
-      ? ["me" as const]
-      : isNone(name)
-        ? ["none" as const]
-        : peopleCalled(people, name).map(({ userId }) => userId);
+    if (isMe || isNone(name)) {
+      wanted.push(isMe ? "me" : "none");
+      continue;
+    }
+    const found = peopleCalled(people, name).map(({ userId }) => userId);
     if (found.length === 0) {
       return noneCalled(
         name,

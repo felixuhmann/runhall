@@ -29,8 +29,10 @@ export function listPeople(
     const members = await records.members.list();
     const invitations = await records.invitations.list();
     const readRoles = await records.readRoles.all();
+    const now = new Date();
+    const open = invitations.filter((row) => isLive(row, now));
     return {
-      seats: { used: members.length + invitations.filter(isLive).length, limit: SEAT_LIMIT },
+      seats: { used: members.length + open.length, limit: SEAT_LIMIT },
       members: members.map((row) => toMember(workspace, row)),
       readRoles,
       invitations: invitations.map(toInvitation),

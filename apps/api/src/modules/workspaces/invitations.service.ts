@@ -15,7 +15,7 @@ export const toInvitation = (row: InvitationRow): Invitation => ({
   id: row.id,
   email: row.email,
   role: row.role,
-  status: isLive(row) ? "pending" : "expired",
+  status: isLive(row, new Date()) ? "pending" : "expired",
   expiresAt: row.expiresAt.toISOString(),
 });
 
@@ -52,8 +52,9 @@ async function sendInvitation(
       if (members.some(({ user }) => user.email === email)) {
         throw new Problem("already_member");
       }
+      const now = new Date();
       const others = (await records.invitations.list()).filter(
-        (row) => isLive(row) && row.email !== email,
+        (row) => isLive(row, now) && row.email !== email,
       );
       if (members.length + others.length >= SEAT_LIMIT) {
         throw new Problem("seats_full");
@@ -63,7 +64,7 @@ async function sendInvitation(
         role,
         tokenHash: hashToken(token),
         invitedBy: actor.id,
-        expiresAt: invitationExpiry(),
+        expiresAt: invitationExpiry(now),
       });
       await records.workspaces.record(actor.id, {
         kind: "invitation.sent",
