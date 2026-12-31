@@ -1,4 +1,3 @@
-import { endpoints } from "@company/shared";
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, useEffect } from "react";
@@ -8,6 +7,7 @@ import { Loaded, Unavailable } from "@/components/common/feedback";
 import { LeaveBlocker } from "@/components/common/leave-guard";
 import { UnknownScreen } from "@/components/common/loaded-screen";
 import { localTimeZone } from "@/components/common/time-zone";
+import { saveTimeZone } from "@/features/account/api/mutations";
 import { meQuery } from "@/features/account/api/queries";
 import { dropWorkspaces, followOtherWindows } from "@/features/account/api/session";
 import { accountPath, useAccountSearch } from "@/features/account/model/next";
@@ -61,7 +61,6 @@ import { InstallationSettings } from "@/features/workspace/screens/installation"
 import { Members } from "@/features/workspace/screens/members";
 import { Roles } from "@/features/workspace/screens/roles";
 import { GeneralSettings } from "@/features/workspace/screens/settings";
-import { call } from "@/lib/api/call";
 import { Welcome } from "./welcome.tsx";
 
 const AgentScreen = lazy(async () => ({
@@ -85,7 +84,7 @@ export function App() {
   useEffect(() => {
     if (userId) {
       // Agents only need it. If it fails, the next visit says it again.
-      call(endpoints.setTimeZone, {}, { timeZone: localTimeZone }).catch(() => undefined);
+      saveTimeZone(localTimeZone).catch(() => undefined);
     }
   }, [userId]);
   return (

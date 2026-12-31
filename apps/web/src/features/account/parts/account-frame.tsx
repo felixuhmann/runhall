@@ -1,5 +1,4 @@
 import type { Me } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ChartColumn, ChevronsUpDown, Laptop, LogOut } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
@@ -17,20 +16,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { callAuth } from "@/features/account/api/auth";
-import { signedOutHere } from "@/features/account/api/session";
+import { useSignOut } from "@/features/account/api/mutations";
 import { Logo, PersonAvatar } from "@/features/people/parts/names";
 import { explain } from "@/lib/api/explain";
 import { askToLeave, stopAsking } from "@/lib/leaving";
 
 /** Ends the session and loads the next page anew. */
-function useSignOut(next = "/sign-in") {
-  const client = useQueryClient();
-  const signOut = useMutation({
-    mutationFn: () => callAuth("sign-out", {}),
-    onSuccess: async () => {
-      stopAsking();
-      await signedOutHere(client);
+function useSignOutThen(next = "/sign-in") {
+  const signOut = useSignOut({
+    onEnded: stopAsking,
+    onSignedOut: () => {
       window.location.replace(next);
     },
     onError: (error) => toast.error(explain(error)),
@@ -53,7 +48,7 @@ export function SignOutButton({
   next: string;
   variant?: "default" | "outline";
 }) {
-  const signOut = useSignOut(next);
+  const signOut = useSignOutThen(next);
   return (
     <PendingButton
       icon={LogOut}
@@ -80,7 +75,7 @@ export function AccountMenu({
   /** Shows only the initials. */
   isCompact?: boolean;
 }) {
-  const signOut = useSignOut();
+  const signOut = useSignOutThen();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={trigger} {...(isCompact && { "aria-label": me.user.name })}>

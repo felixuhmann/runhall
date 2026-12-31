@@ -1,4 +1,4 @@
-import { can, endpoints } from "@company/shared";
+import { can } from "@company/shared";
 import type { Invitation, Member, MemberRole, ReadRole } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -43,14 +43,20 @@ import {
 import { useLeaving } from "@/features/issues/parts/leaving";
 import { PersonAvatar } from "@/features/people/parts/names";
 import { PersonBudgetDialog } from "@/features/usage/parts/budget-dialog";
+import {
+  useChangeRole,
+  useSendPasswordReset,
+  useTransferOwnership,
+  useRemoveMember,
+  useResendInvitation,
+  useRevokeInvitation,
+} from "@/features/workspace/api/mutations";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { InviteDialog } from "@/features/workspace/components/invite-dialog";
 import { filterPeople, peopleFilters } from "@/features/workspace/model/people";
 import { explainInvite, roleName } from "@/features/workspace/model/wording";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
-import { useChange } from "@/lib/api/use-change";
 
 const show = parseAsStringLiteral(peopleFilters.map(({ value }) => value)).withDefault("all");
 
@@ -193,18 +199,13 @@ function MemberRow({ member, readRoles }: { member: Member; readRoles: Array<Rea
 function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
   const { workspace } = useShell();
   const { name, email, userId } = member;
-  const params = { workspaceId: workspace.id, userId };
   const isOwner = member.role === "owner";
   const otherRole: MemberRole = member.role === "admin" ? "member" : "admin";
 
-  const changeRole = useChange(workspace.id, () =>
-    call(endpoints.changeRole, params, { role: otherRole }),
-  );
-  const reset = useChange(workspace.id, () => call(endpoints.sendPasswordReset, params, null));
-  const transfer = useChange(workspace.id, () =>
-    call(endpoints.transferOwnership, { workspaceId: workspace.id }, { userId }),
-  );
-  const remove = useChange(workspace.id, () => call(endpoints.removeMember, params, null));
+  const changeRole = useChangeRole(workspace.id, userId, otherRole);
+  const reset = useSendPasswordReset(workspace.id, userId);
+  const transfer = useTransferOwnership(workspace.id, userId);
+  const remove = useRemoveMember(workspace.id, userId);
   const [asked, setAsked] = useState<"stepDown" | "transfer" | "remove">("remove");
   const [isAsking, setIsAsking] = useState(false);
   const [isBudgeting, setIsBudgeting] = useState(false);
@@ -334,10 +335,9 @@ function InvitationRow({ invitation }: { invitation: Invitation }) {
 
 function InvitationMenu({ invitation: { id: invitationId, email } }: { invitation: Invitation }) {
   const { workspace } = useShell();
-  const params = { workspaceId: workspace.id, invitationId };
   const [isRevoking, setIsRevoking] = useState(false);
-  const resend = useChange(workspace.id, () => call(endpoints.resendInvitation, params, null));
-  const revoke = useChange(workspace.id, () => call(endpoints.revokeInvitation, params, null));
+  const resend = useResendInvitation(workspace.id, invitationId);
+  const revoke = useRevokeInvitation(workspace.id, invitationId);
   return (
     <>
       <RowMenu name={email}>

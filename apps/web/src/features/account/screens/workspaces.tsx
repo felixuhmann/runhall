@@ -1,4 +1,4 @@
-import { createWorkspaceInput, endpoints } from "@company/shared";
+import { createWorkspaceInput } from "@company/shared";
 import type { Me } from "@company/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronRight, Plus } from "lucide-react";
@@ -20,13 +20,12 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { useCreateWorkspace } from "@/features/account/api/mutations";
 import { AccountCard } from "@/features/account/parts/account-frame";
 import { WorkspaceMark } from "@/features/people/parts/names";
 import { roleName } from "@/features/workspace/model/wording";
-import { call } from "@/lib/api/call";
 import { explain } from "@/lib/api/explain";
 import { codeOf } from "@/lib/api/refusal";
-import { useChange } from "@/lib/api/use-change";
 
 export function Start({ me }: { me: Me }) {
   const [first, second] = me.workspaces;
@@ -70,9 +69,7 @@ export function Workspaces({ me }: { me: Me }) {
 export function NewWorkspace({ me }: { me: Me }) {
   const [workspaceId, setWorkspaceId] = useState(() => crypto.randomUUID());
   const navigate = useNavigate();
-  const create = useChange(workspaceId, (input: z.infer<typeof createWorkspaceInput>) =>
-    call(endpoints.createWorkspace, { workspaceId }, input),
-  );
+  const create = useCreateWorkspace(workspaceId);
   const form = useForm<z.infer<typeof createWorkspaceInput>>({
     resolver: zodResolver(createWorkspaceInput),
     defaultValues: { name: "", timeZone: localTimeZone },

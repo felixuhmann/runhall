@@ -1,4 +1,4 @@
-import { can, endpoints } from "@company/shared";
+import { can } from "@company/shared";
 import type { Member, ReadRole } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
@@ -21,11 +21,10 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { agentsQuery } from "@/features/agents/api/queries";
+import { useDeleteRole } from "@/features/workspace/api/mutations";
 import { peopleQuery } from "@/features/workspace/api/queries";
 import { RoleDialog } from "@/features/workspace/components/role-dialog";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api/call";
-import { useChange } from "@/lib/api/use-change";
 import { formatNames } from "@/lib/format/names";
 
 /** Groups of people by what they may read. */
@@ -152,9 +151,7 @@ function RoleItem({
 function RoleMenu({ role, members }: { role: ReadRole; members: Array<Member> }) {
   const { workspace } = useShell();
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
-  const remove = useChange(workspace.id, () =>
-    call(endpoints.deleteReadRole, { workspaceId: workspace.id, roleId: role.id }, null),
-  );
+  const remove = useDeleteRole(workspace.id, role.id);
   const close = () => {
     setOpen(null);
   };
